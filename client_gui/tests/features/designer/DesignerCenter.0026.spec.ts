@@ -1,5 +1,5 @@
 /**
- * flowgate.v02.0026 — Designer Center screen (0003-D §7.1): a real Center session with a fake
+ * Designer Center screen: a real Center session with a fake
  * Graph source, mounted with the real Vue Flow. jsdom measures nothing, so Vue Flow cannot
  * place Edges or replay d3 gestures here — those are checked in the browser (0003-D §7.2).
  * This file alone gives the Canvas a size and a ResizeObserver stand-in (no global setup).
@@ -109,7 +109,7 @@ afterEach(() => {
 })
 
 describe('DesignerCenter — empty / loading / error', () => {
-  // flowgate.v02.0042: no open Flow leaves the Canvas area empty — no guidance text.
+  // no open Flow leaves the Canvas area empty — no guidance text.
   it('without tabs leaves the Canvas area empty: no guidance text, no state and no Canvas', () => {
     const w = mountCenter()
     expect(get(w, 'designer-center').exists()).toBe(true)
@@ -148,6 +148,22 @@ describe('DesignerCenter — empty / loading / error', () => {
 })
 
 describe('DesignerCenter — Flow Tabs', () => {
+  it('updates an inactive Flow conflict mark from the same card facts and removes it after resolution', async () => {
+    const w = mountCenter()
+    const base = graphOf('a')
+    const graph = { ...base, nodes: base.nodes.map(node => ({ ...node, nodeRun: { status: 'done', openedAt: null, finishedAt: null, resultDocId: null, integrationStatus: 'conflict' } })) }
+    await openReady('a', 'Alpha', graph)
+    await openReady('b', 'Beta')
+    expect(tabButton(w, 'a').find('[data-test="designer-flow-tab-conflict"]').exists()).toBe(true)
+    expect(tabButton(w, 'b').find('[data-test="designer-flow-tab-conflict"]').exists()).toBe(false)
+    center.refreshFlow('a')
+    await settle()
+    const resolved = graphOf('a')
+    reads.filter(r => r.flowId === 'a').at(-1)!.resolve(resolved)
+    await settle()
+    expect(tabButton(w, 'a').find('[data-test="designer-flow-tab-conflict"]').exists()).toBe(false)
+  })
+
   it('shows each tab with aria-selected, activates on click and closes with its own button', async () => {
     const w = mountCenter()
     await openReady('a', 'Alpha')
@@ -301,7 +317,7 @@ describe('DesignerCenter — Canvas', () => {
     expect(w.find('[data-test="designer-canvas-sample"]').exists()).toBe(false)
   })
 
-  // flowgate.v02.0045 T0019: no empty-Graph text (and no replacement for it).
+  // no empty-Graph text (and no replacement for it).
   it('a Graph without Nodes keeps the Canvas and shows no empty-Graph text', async () => {
     const w = mountCenter()
     await openReady('a', 'Alpha', { flowId: 'a', nodes: [], edges: [] })
@@ -313,7 +329,7 @@ describe('DesignerCenter — Canvas', () => {
 })
 
 describe('FlowEdgePath', () => {
-  it('draws a curve and an arrow head that ends at the target anchor', () => {
+  it('draws an orthogonal path and an arrow head that ends at the target anchor', () => {
     const w = mount(
       { components: { FlowEdgePath }, template: '<svg><FlowEdgePath id="e1" :source-x="0" :source-y="0" :target-x="200" :target-y="100" /></svg>' },
       { global: { plugins: [i18n] } },
@@ -321,7 +337,7 @@ describe('FlowEdgePath', () => {
     const edge = w.get('[data-test="designer-canvas-edge"]')
     expect(edge.attributes('data-edge-id')).toBe('e1')
     const path = edge.get('[data-test="designer-canvas-edge-path"]').attributes('d')
-    expect(path).toMatch(/^M0,0 C/)
+    expect(path).toBe('M0,0 L100,0 L100,100 L191,100')
     const arrow = edge.get('[data-test="designer-canvas-edge-arrow"]').attributes('d')
     // Tip on the target anchor; the base sits left of it (target handle on the left side).
     expect(arrow).toMatch(/^M200,100 L191,/)

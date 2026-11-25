@@ -1,4 +1,4 @@
-"""Reuse boundary of the work plan deploy (flowgate.v02.0074 T#4, D0006 §2 / §4).
+"""Reuse boundary of the work plan deploy.
 
 Everything this package takes from ``modules.flow_gate`` goes through here, called only: the WP document row, its
 plan body and pre-instruction attachments, the WP save lock, the Flow guard and the document row lock, the Graph's
@@ -147,8 +147,9 @@ def latest_revision(flow_id: str) -> tuple[Optional[int], Optional[dict]]:
 
 
 def write_draft(group_row: dict, user_id: Optional[str], req, registered: set[str],
-                locale: Optional[str] = None) -> dict:
-    return graph_service.write_draft(group_row, user_id, req, None, registered, locale)
+                locale: Optional[str] = None, *, initial_instruction_modes: Optional[dict[str, str]] = None) -> dict:
+    return graph_service.write_draft(group_row, user_id, req, None, registered, locale,
+                                     initial_instruction_modes=initial_instruction_modes)
 
 
 def protected_nodes(flow_id: str) -> set[str]:

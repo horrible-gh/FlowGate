@@ -3,12 +3,12 @@
     <RouterLink to="/" class="gui-brand" :aria-label="t('gui.brand.home_aria')">
       <span class="gui-brandmark" aria-hidden="true"><i></i><i></i><i></i></span>
       <span class="gui-brand-text">
-        <span class="gui-brand-title">FlowGate</span>
+        <span class="gui-brand-title">{{ PRODUCT_NAME }}</span>
         <span class="gui-brand-sub">{{ t('gui.brand.tagline') }}</span>
       </span>
     </RouterLink>
 
-    <!-- Search is a visual shell only (T0011 §7): there is no search feature yet, so the
+    <!-- Search is a visual shell only: there is no search feature yet, so the
          field is disabled and says so instead of pretending to search. -->
     <div class="gui-search-wrap">
       <div class="gui-search" role="search" :title="t('gui.topbar.search_unavailable')">
@@ -51,6 +51,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { useCurrentUser } from '@/core/auth/currentUser'
+import { PRODUCT_NAME } from '@shared/productName'
 import IconButton from '@/components/ui/IconButton.vue'
 import Input from '@/components/ui/Input.vue'
 import NavGlyph from './NavGlyph.vue'
@@ -177,7 +178,7 @@ const roleLabel = computed(() =>
   opacity: 1;
 }
 
-/* Input's own `.ui-input:disabled` rule dims opacity (T0004 §5.3 base); this field was
+/* Input's own `.ui-input:disabled` rule dims opacity; this field was
    always disabled and never dimmed before the Primitive swap, so pin it back to HEAD's
    baseline. The combined selector guarantees it wins regardless of scoped-style
    injection order, unlike a same-specificity single-class override. */

@@ -1,9 +1,10 @@
+<!-- @third-party Lucide: https://github.com/lucide-icons/lucide; ISC (including upstream inherited notices). Full text: third_party/licenses/lucide-LICENSE.txt at repository root. -->
 <template>
-  <!-- flowgate.v02.0031 — bottom of the Conversation (R0001 §8). Every control drives an existing
-       contract through the session; nothing here opens a dialog (0235 R0001) — settings, the
-       menus and the manual-copy fallback are inline. flowgate.v02.0047 (v9): input and send on
+  <!-- bottom of the Conversation. Every control drives an existing
+       contract through the session; nothing here opens a dialog — settings, the
+       menus and the manual-copy fallback are inline. the earlier change (v9): input and send on
        the first line; AI picker, source mode icons, settings (⚙) and the ⋯ menu (mention copy,
-       AI call) on the second. flowgate.v02.0061 T#14: `sourceLocked` turns the source mode icons off with the
+       AI call) on the second. the earlier change the earlier implementation: `sourceLocked` turns the source mode icons off with the
        reason (the Flow's Graph run); nothing else changes. -->
   <form
     class="conv-compose"
@@ -25,7 +26,7 @@
       <textarea class="conv-manual-text" readonly spellcheck="false" :value="manualCopyText" @focus="($event.target as HTMLTextAreaElement).select()"></textarea>
     </div>
 
-    <!-- flowgate.v02test.0029: pasted / dropped images wait here (thumbnail, upload state, ✕) until the message is sent. -->
+    <!-- pasted / dropped images wait here (thumbnail, upload state, ✕) until the message is sent. -->
     <ComposerImageStrip
       :images="attach.images.value"
       :notice="attach.notice.value"
@@ -33,6 +34,25 @@
       @remove="attach.remove"
       @retry="attach.retry"
       @dismiss-notice="attach.dismissNotice"
+    />
+
+    <!-- Voice input: live partial text, "transcribing…" with 취소, and the last voice notice. -->
+    <ComposerVoiceNotice :voice="voice" />
+
+    <!-- flowgate.v02test.0072: quick message buttons right above the input; ＋ 추가 / ✎ 편집 / right-click edit are
+         the row's own (only with project.settings.edit). -->
+    <ComposerQuickMessages
+      :items="quick.items.value"
+      :visible="quick.visible.value"
+      :is-on="quick.isOn"
+      :disabled="!!readOnly"
+      :can-edit="quick.canEdit.value"
+      :editing="quick.editing.value"
+      :save="(input, id) => (id === null ? quick.create(input) : quick.update(id, input))"
+      :remove="quick.remove"
+      :move="quick.move"
+      @toggle="quick.toggle"
+      @update:editing="quick.setEditing"
     />
 
     <div class="conv-pill" :class="{ 'has-side-stop': sendWhileRunning && stopMode !== null }">
@@ -47,9 +67,12 @@
         :disabled="disabled || readOnly || sending"
         @input="onInput"
         @paste="onPaste"
+        @keydown="onQuickKey"
         @keydown.enter.exact.prevent="submit"
       ></textarea>
-      <!-- flowgate.v02test.0029: while the AI answers and something is typed, the message can be sent (its AI call
+      <!-- Voice input: recording pill and mic (always rendered so the row keeps its grid columns). -->
+      <ComposerVoiceBar :voice="voice" :disabled="voiceDisabled" />
+      <!-- while the AI answers and something is typed, the message can be sent (its AI call
            follows the answer); the stop stays next to it. -->
       <button
         v-if="sendWhileRunning && stopMode !== null"
@@ -64,7 +87,7 @@
       >
         <span aria-hidden="true">{{ stopMode === 'requested' ? '…' : '■' }}</span>
       </button>
-      <!-- 0264 R0001: while a chat AI run is in flight the send button is a STOP button. flowgate.v02gui.0011 B: with
+      <!-- while a chat AI run is in flight the send button is a STOP button. the earlier change B: with
            `stopState` it is one from the press of send on (chat created, message stored, AI call starting). -->
       <button
         :type="isStop ? 'button' : 'submit'"
@@ -73,10 +96,10 @@
         data-test="conv-send"
         :title="sendTitle"
         :aria-label="sendTitle"
-        :disabled="isStop ? stopMode === 'requested' : disabled || readOnly || sending || aiPending || draft.trim() === '' || attach.blocked.value"
+        :disabled="isStop ? stopMode === 'requested' : disabled || readOnly || sending || aiPending || (draft.trim() === '' && !hasQuick) || attach.blocked.value"
         @click="isStop && emit('stop')"
       >
-        <!-- flowgate.v02gui.0011 T: a stop under way is a muted spinning ring instead of ■ (… with reduced motion), so a
+        <!-- T: a stop under way is a muted spinning ring instead of ■ (… with reduced motion), so a
              pressed stop button no longer looks like the one that can still be pressed. -->
         <span v-if="stopMode === 'requested'" class="conv-send-stopping" data-test="conv-send-stopping" aria-hidden="true">
           <span class="conv-send-ring"></span>
@@ -86,10 +109,10 @@
       </button>
     </div>
 
-    <!-- flowgate.v02gui.0007 A: a failed send says why on its own bubble (with 다시 시도) and in the timeline's error
+    <!-- flowgate.v02gui.0007 A: a failed send says why on its own bubble (with "다시 시도") and in the timeline's error
          line; the composer no longer repeats it. -->
-    <!-- flowgate.v02test.0030: while the chat's AI is still being read, send waits without any line under the input
-         (flowgate.v02test.0041: the passing "checking" line was removed); if it could not be read, say why and offer a
+    <!-- while the chat's AI is still being read, send waits without any line under the input
+         (the passing "checking" line was removed); if it could not be read, say why and offer a
          retry: nothing is sent on an AI the user did not see chosen. -->
     <div v-if="aiPickStatus === 'error'" class="conv-ai-pick is-error" role="alert" data-test="conv-ai-pick-error">
       <span>{{ aiPickError ? `${t('gui.conversation.composer.ai_pick_failed')} (${aiPickError})` : t('gui.conversation.composer.ai_pick_failed') }}</span>
@@ -117,6 +140,24 @@
         :locked="sourceLocked"
         @set="(mode) => emit('set-source-mode', mode)"
       />
+      <!-- Attachments: opens / closes this Flow's attachment window (the container does it). v02test.0074 0011-T (mockup
+           21wdt1cz case 2): a bordered square button drawn like the source mode group next to it (same height, border,
+           corner, surface, hover / focus / pressed rules), the Lucide paperclip line icon at the mode icons' size and
+           stroke, blue while the window is open, and the AI's waiting upload requests as a yellow dot on its top-right
+           corner (absolute, so the button never grows; none at 0, 99+ above 99). -->
+      <button
+        type="button"
+        class="conv-attach"
+        :class="{ 'is-open': attachmentsOpen }"
+        data-test="conv-attachments"
+        :aria-pressed="attachmentsOpen"
+        :title="attachLabel"
+        :aria-label="attachLabel"
+        @click="emit('toggle-attachments')"
+      >
+        <LineIcon name="paperclip" class="conv-attach-icon" />
+        <span v-if="attachmentsPending > 0" class="conv-attach-badge" aria-hidden="true" data-test="conv-attachments-badge">{{ attachBadge }}</span>
+      </button>
       <span class="conv-assist-spacer"></span>
       <ComposerSettings
         :timeout-enabled="chatId !== null"
@@ -139,21 +180,34 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, type DeepReadonly } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type DeepReadonly } from 'vue'
 import { useI18n } from 'vue-i18n'
+import LineIcon from '../../components/ui/LineIcon.vue'
 import ComposerImageStrip from './ComposerImageStrip.vue'
 import ComposerModelPicker from './ComposerModelPicker.vue'
+import ComposerQuickMessages from './ComposerQuickMessages.vue'
 import ComposerSettings from './ComposerSettings.vue'
 import ComposerSourceModes from './ComposerSourceModes.vue'
 import ComposerToolsMenu from './ComposerToolsMenu.vue'
+import ComposerVoiceBar from './ComposerVoiceBar.vue'
+import ComposerVoiceNotice from './ComposerVoiceNotice.vue'
 import { createComposerImages, isImageFile } from './composerImages'
 import { draftKey, draftUserId, loadDraft, saveDraft, type DraftOwner, type DraftSendSnapshot } from './drafts'
+import { buildOutgoingText, useQuickMessages } from './quickMessages/useQuickMessages'
 import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } from './submissionTrace'
 import type { ChatProvider, ChatSettings, ChatSettingsPatch, SourceAccessMode } from './types'
+import { deleteMessageAudio, type TurnAudio } from './voice/api'
+import { installVoiceMessages } from './voice/messages'
+import { useVoiceInput } from './voice/useVoiceInput'
+import { loadVoice } from './voice/voiceStore'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   /** The open chat; null while a new chat is a draft (its first send creates it). */
   chatId: string | null
+  /** The Flow's attachment window is open (the attachments button shows pressed). */
+  attachmentsOpen?: boolean
+  /** AI upload requests of this chat still waiting for a decision (the attachments button badge; none shown at 0). */
+  attachmentsPending?: number
   projectId?: string | null
   groupId?: string | null
   draftIntentId?: string | null
@@ -163,16 +217,16 @@ const props = defineProps<{
   settings: DeepReadonly<ChatSettings>
   savingSettings: boolean
   pendingSourceMode: SourceAccessMode | null
-  /** flowgate.v02.0061 T#14: the Flow's Graph run locks the source access mode. */
+  /** the Flow's Graph run locks the source access mode. */
   sourceLocked?: boolean
   providers: readonly ChatProvider[]
   selectedProviderId: string
   providersStatus: string
   /**
-   * flowgate.v02test.0030: whether the open chat's AI is settled ('loading' / 'error': send waits). Absent = 'ready'.
+   * whether the open chat's AI is settled ('loading' / 'error': send waits). Absent = 'ready'.
    */
   aiPickStatus?: 'ready' | 'loading' | 'error'
-  /** flowgate.v02test.0030: why the chat's AI could not be read (with 'error'). */
+  /** why the chat's AI could not be read (with 'error'). */
   aiPickError?: string | null
   hasProviders: boolean
   sending: boolean
@@ -181,7 +235,7 @@ const props = defineProps<{
   runStarting: boolean
   cancelling: boolean
   /**
-   * flowgate.v02gui.0011 B: the stop button's state from the press of send on ('available' = can be pressed,
+   * B: the stop button's state from the press of send on ('available' = can be pressed,
    * 'requested' = a stop is under way). Absent: the stop button follows `running` / `runStarting` / `cancelling`.
    */
   stopState?: 'none' | 'available' | 'requested'
@@ -189,9 +243,10 @@ const props = defineProps<{
   manualCopyText: string | null
   /** Sends one message; resolves true when the server accepted it (the draft clears then). */
   onSend: (text: string, snapshot?: DraftSendSnapshot, trace?: SubmissionTrace) => Promise<boolean>
-}>()
+}>(), { attachmentsOpen: false, attachmentsPending: 0 })
 
 const emit = defineEmits<{
+  'toggle-attachments': []
   'select-provider': [providerId: string]
   'retry-ai-pick': []
   'save-settings': [patch: ChatSettingsPatch, done: (ok: boolean) => void]
@@ -204,6 +259,14 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+installVoiceMessages(useI18n({ useScope: 'global' }))
+/** The corner badge: the waiting count, capped so a large number never widens the dot. */
+const attachBadge = computed(() => (props.attachmentsPending > 99 ? '99+' : String(props.attachmentsPending)))
+const attachLabel = computed(() =>
+  props.attachmentsPending > 0
+    ? t('gui.conversation.composer.attachments_pending', { n: props.attachmentsPending })
+    : t('gui.conversation.composer.attachments'),
+)
 
 const inputEl = ref<HTMLTextAreaElement | null>(null)
 function currentOwner(): DraftOwner | null {
@@ -213,13 +276,14 @@ function currentOwner(): DraftOwner | null {
 }
 
 let visibleOwner = currentOwner()
-// flowgate.v02test.0029: the attached images follow the same owner as the text (chat or new-chat draft).
+// the attached images follow the same owner as the text (chat or new-chat draft).
 const ownerRef = shallowRef<DraftOwner | null>(visibleOwner)
 const attach = createComposerImages(() => ownerRef.value)
 attach.restore(visibleOwner)
 const draft = ref(loadDraft(visibleOwner))
 const revisions = new Map<string, number>()
-const pending = new Set<{ snapshot: DraftSendSnapshot; owners: DraftOwner[] }>()
+// `draftBody` = what the input held at the press (the snapshot body also carries the quick messages sent with it).
+const pending = new Set<{ snapshot: DraftSendSnapshot; owners: DraftOwner[]; draftBody?: string }>()
 const sameScope = (a: DraftOwner, b: DraftOwner) => a.userId === b.userId && a.projectId === b.projectId && a.groupId === b.groupId && a.intentId === b.intentId
 
 watch(
@@ -245,6 +309,20 @@ watch(
   },
 )
 
+// ── flowgate.v02test.0072: quick messages — the row above the input and the text a send carries ──────────────
+const quick = useQuickMessages({ projectId: () => props.projectId, userId: draftUserId })
+watch(() => [props.projectId, draftUserId()] as const, () => { void quick.load() }, { immediate: true })
+/** An on quick message lets an empty input be sent (the quick messages alone go out). */
+const hasQuick = computed(() => quick.active.value.length > 0)
+
+/** Alt+1..9 in the input turns the row's 1st..9th button on / off. */
+function onQuickKey(event: KeyboardEvent): void {
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return
+  const digit = /^Digit([1-9])$/.exec(event.code ?? '')?.[1] ?? /^[1-9]$/.exec(event.key ?? '')?.[0]
+  if (!digit || props.readOnly) return
+  if (quick.toggleAt(Number(digit) - 1)) event.preventDefault()
+}
+
 // null = no stop button (the send button shows).
 const stopMode = computed<'available' | 'requested' | null>(() => {
   if (props.stopState !== undefined) return props.stopState === 'none' ? null : props.stopState
@@ -252,7 +330,7 @@ const stopMode = computed<'available' | 'requested' | null>(() => {
   return props.cancelling || props.runStarting ? 'requested' : 'available'
 })
 const aiPending = computed(() => props.aiPickStatus !== undefined && props.aiPickStatus !== 'ready')
-// flowgate.v02test.0029: an AI answering does not hold a typed message: the button sends it, the stop moves beside it.
+// an AI answering does not hold a typed message: the button sends it, the stop moves beside it.
 const sendWhileRunning = computed(() => props.running && !props.sending && draft.value.trim() !== '')
 const isStop = computed(() => stopMode.value !== null && !sendWhileRunning.value)
 
@@ -282,7 +360,7 @@ function onInput(): void {
   autoGrow()
 }
 
-// ── flowgate.v02test.0029: message images — paste, drop, state of the attached ones ──────────────────────
+// ── the earlier change: message images — paste, drop, state of the attached ones ──────────────────────
 const canAttach = computed(() => !props.disabled && !props.readOnly && !props.sending)
 const dragging = ref(false)
 
@@ -316,9 +394,16 @@ function onPaste(event: ClipboardEvent): void {
 
 const carriesFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files')
 
+// 0074 TR0014: a file dragged over the input never goes to the browser — also while sending or when the input is
+// locked (the browser would open the image and leave the app). Then nothing is taken (dropEffect none). Drags
+// without `Files` (text, quick message order) keep their default.
 function onDragOver(event: DragEvent): void {
-  if (!canAttach.value || !carriesFiles(event)) return
+  if (!carriesFiles(event)) return
   event.preventDefault()
+  if (!canAttach.value) {
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'
+    return
+  }
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
   dragging.value = true
 }
@@ -330,43 +415,105 @@ function onDragLeave(event: DragEvent): void {
 
 function onDrop(event: DragEvent): void {
   dragging.value = false
-  if (!canAttach.value || !carriesFiles(event)) return
+  if (!carriesFiles(event)) return
   event.preventDefault()
+  if (!canAttach.value) return
   attach.add(Array.from(event.dataTransfer?.files ?? []))
 }
 
 onBeforeUnmount(() => attach.dispose())
+
+// ── Voice input: the mic records; the text goes into the input, or the recording is sent as a voice message ─────
+const voiceDisabled = computed(() => props.disabled || !!props.readOnly || props.sending)
+const voice = useVoiceInput({
+  owner: currentOwner,
+  onText: insertText,
+  onAudio: sendAudio,
+})
+onMounted(() => { void loadVoice() })
+
+/** Appends transcribed text to the input (a space apart from what is typed) and keeps it as the draft. */
+function insertText(text: string): void {
+  const current = draft.value
+  const separator = current && !/\s$/.test(current) ? ' ' : ''
+  draft.value = `${current}${separator}${text}`
+  onInput()
+  void nextTick(() => {
+    autoGrow()
+    const el = inputEl.value
+    if (!el) return
+    el.focus()
+    el.setSelectionRange?.(draft.value.length, draft.value.length)
+  })
+}
+
+/**
+ * Sends an uploaded recording as its own message (body = the server's transcript, plus the audio id). What is typed
+ * in the input stays there. When the message cannot go out now, the transcript is put into the input instead and the
+ * unsent upload is removed, so nothing said is lost.
+ */
+async function sendAudio(audio: TurnAudio, owner: DraftOwner): Promise<boolean> {
+  const current = currentOwner()
+  if (!current || !sameScope(owner, current) || owner.chatId !== current.chatId) {
+    void deleteMessageAudio(owner.groupId, audio.audioId).catch(() => undefined)
+    return false
+  }
+  const body = audio.text.trim()
+  const blocked = !owner || !body || props.disabled || props.readOnly || props.sending || aiPending.value ||
+    [...pending].some((p) => draftKey(p.snapshot.owner) === draftKey(owner))
+  if (blocked) {
+    const flowId = owner.groupId
+    if (flowId) void deleteMessageAudio(flowId, audio.audioId).catch(() => undefined)
+    if (body) insertText(body)
+    return false
+  }
+  const snapshot: DraftSendSnapshot = { owner: { ...owner }, body, revision: -1, audio: audio.audioId }
+  const send = { snapshot, owners: [snapshot.owner] }
+  pending.add(send)
+  try {
+    return await props.onSend(body, snapshot, createSubmissionTrace())
+  } finally {
+    pending.delete(send)
+  }
+}
 
 async function submit(): Promise<void> {
   const trace = createSubmissionTrace()
   trace.mark('submit')
   const text = draft.value.trim()
   const owner = visibleOwner
-  if (!owner || !text || props.disabled || props.readOnly || props.sending || aiPending.value) return
+  // the on quick messages (row order) go after the typed text; a hidden row (load failed) adds nothing.
+  const quickSent = quick.active.value
+  if (!owner || (!text && !quickSent.length) || props.disabled || props.readOnly || props.sending || aiPending.value) return
   // An image still uploading, failed or gone holds the send: it would otherwise be left out without a word.
   if (attach.blocked.value) return
   if ([...pending].some((p) => draftKey(p.snapshot.owner) === draftKey(owner))) return
   const imageIds = [...attach.readyIds.value]
-  const snapshot: DraftSendSnapshot = { owner: { ...owner }, body: draft.value, revision: revisions.get(draftKey(owner)) ?? 0,
-    ...(imageIds.length ? { images: imageIds } : {}) }
-  const send = { snapshot, owners: [snapshot.owner] }
+  const draftBody = draft.value
+  const outgoing = quickSent.length ? buildOutgoingText(text, quickSent) : text
+  // With quick messages the snapshot body is the text that went out, so a retried bubble still matches this send.
+  const snapshot: DraftSendSnapshot = { owner: { ...owner }, body: quickSent.length ? outgoing : draftBody,
+    revision: revisions.get(draftKey(owner)) ?? 0, ...(imageIds.length ? { images: imageIds } : {}) }
+  const send = { snapshot, owners: [snapshot.owner], draftBody }
   // Persist before the first await, even if this owner is hidden by the time it fails.
-  saveDraft(owner, snapshot.body)
+  saveDraft(owner, draftBody)
   pending.add(send)
   let ok = false
   try {
-    ok = await props.onSend(text, snapshot, trace)
+    ok = await props.onSend(outgoing, snapshot, trace)
   } finally {
     pending.delete(send)
   }
   if (!ok) return
+  // accepted: the once (1회) buttons that went with it turn off; a failed send keeps them on.
+  quick.consume(quickSent)
   // The server linked the images to the message: they leave the composer (they are not deleted).
   if (imageIds.length) attach.sent(send.owners, imageIds)
   for (const target of send.owners) {
     const key = draftKey(target)
-    if ((revisions.get(key) ?? 0) !== snapshot.revision || loadDraft(target) !== snapshot.body) continue
+    if ((revisions.get(key) ?? 0) !== snapshot.revision || loadDraft(target) !== draftBody) continue
     saveDraft(target, '')
-    if (!visibleOwner || draftKey(visibleOwner) !== key || draft.value !== snapshot.body) continue
+    if (!visibleOwner || draftKey(visibleOwner) !== key || draft.value !== draftBody) continue
     draft.value = ''
     await nextTick()
     if (visibleOwner && draftKey(visibleOwner) === key) {
@@ -383,7 +530,7 @@ defineExpose({ focus: () => inputEl.value?.focus() })
 .conv-compose {
   position: relative;
   flex: 0 0 auto;
-  /* flowgate.v02gui.0003: the AI picker's popover caps its width to this box (100cqw). */
+  /* the AI picker's popover caps its width to this box (100cqw). */
   container-type: inline-size;
   padding: 7px 8px;
   border-top: 1px solid var(--fg2-line);
@@ -456,7 +603,8 @@ defineExpose({ focus: () => inputEl.value?.focus() })
 .conv-pill {
   min-height: 43px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 39px;
+  /* input · voice (pill + mic, empty when voice input is not offered) · send */
+  grid-template-columns: minmax(0, 1fr) auto 39px;
   align-items: end;
   border: 1px solid var(--fg2-line-strong);
   border-radius: var(--fg2-control-radius);
@@ -482,9 +630,9 @@ defineExpose({ focus: () => inputEl.value?.focus() })
   color: var(--fg2-muted-2);
 }
 
-/* flowgate.v02test.0029: send while the AI answers — the stop sits left of the send button. */
+/* send while the AI answers — the stop sits left of the send button. */
 .conv-pill.has-side-stop {
-  grid-template-columns: minmax(0, 1fr) 37px 39px;
+  grid-template-columns: minmax(0, 1fr) auto 37px 39px;
 }
 
 .conv-send {
@@ -513,7 +661,7 @@ defineExpose({ focus: () => inputEl.value?.focus() })
   opacity: var(--fg2-control-disabled-opacity);
 }
 
-/* flowgate.v02gui.0011 T: a stop under way — muted, full opacity (a faded ring would be harder to see), spinning ring. */
+/* T: a stop under way — muted, full opacity (a faded ring would be harder to see), spinning ring. */
 .conv-send.is-stopping {
   border-color: var(--fg2-line-strong);
   background: var(--fg2-control-surface);
@@ -580,4 +728,82 @@ defineExpose({ focus: () => inputEl.value?.focus() })
   flex: 1;
   min-width: 0;
 }
+
+/* Attachments button (v02test.0074 0011-T): the source mode group's look (ComposerSourceModes .csm) as one square —
+   27px high like the group, 1px --fg2-line-strong border, the small control radius, the flat control surface, muted
+   icon that turns --fg2-text on hover; pressed (window open) takes the mode buttons' "on" rule: info surface, info
+   icon colour, a thicker stroke and the short underline as a non-colour cue. Theme tokens only. */
+.conv-attach {
+  position: relative;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 27px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius-sm);
+  background: var(--fg2-control-surface-flat);
+  color: var(--fg2-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.conv-attach:hover {
+  color: var(--fg2-text);
+}
+
+.conv-attach:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: -2px;
+}
+
+.conv-attach .conv-attach-icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+
+.conv-attach.is-open {
+  border-color: var(--fg2-status-info-border);
+  background: var(--fg2-status-info-bg);
+  color: var(--fg2-status-info-fg);
+}
+
+.conv-attach.is-open .conv-attach-icon {
+  stroke-width: 2.2;
+}
+
+.conv-attach.is-open::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 10px;
+  height: 2px;
+  transform: translateX(-50%);
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.conv-attach-badge {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: var(--fg2-control-radius-pill);
+  background: var(--fg2-yellow);
+  color: var(--fg2-bg);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
 </style>
+

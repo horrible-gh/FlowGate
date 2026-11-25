@@ -25,19 +25,22 @@ class WorkerConversationTurnAppend(BaseModel):
     based_on_seq: Optional[int] = None
     display_name: Optional[str] = None
     dry_run: bool = False
-    # 0391 T0005 §7-4: optional body fingerprint (proposal 4) + bypass door (proposal 3 §5-6),
+    # optional body fingerprint (proposal 4) + bypass door (proposal 3),
     # same field names as the inbox submit paths.
     body_sha256: Optional[str] = None
     body_chars: Optional[int] = None
     force_encoding_reason: Optional[str] = None
-    # flowgate.v02test.0023: the commit message of an edit-mode chat that changed source.
+    # the commit message of an edit-mode chat that changed source.
     # FlowGate commits the flow's worktree with it when the chat run ends.
-    # flowgate.v02test.0033: required (422 commit_message_required) when the token is an
+    # required (422 commit_message_required) when the token is an
     # edit-mode chat token and the worktree holds changes that run end would commit.
     commit_message: Optional[str] = None
+    # Optional names (graph flows): ``title`` names this chat, ``flow_title`` the whole flow.
+    title: Optional[str] = None
+    flow_title: Optional[str] = None
 
 
-def _fail(status: int, message: str) -> JSONResponse:
+def _fail(status: int, message: str, *, code=None, unknown_keys=None) -> JSONResponse:
     return JSONResponse(
         status_code=status,
         content={
@@ -45,6 +48,7 @@ def _fail(status: int, message: str) -> JSONResponse:
             "http_status": status,
             "error_message": message,
             "help_url": help_url(),
+            **({"code": code, "unknown_keys": unknown_keys or []} if code else {}),
         },
     )
 
@@ -125,7 +129,7 @@ def _list_authenticated(
             **({"through_seq": through_seq} if through_seq is not None else {}),
         )
     except conversation_turn_service.ConversationTurnError as exc:
-        return _fail(exc.status_code, exc.message)
+        return _fail(exc.status_code, exc.message, code=exc.code, unknown_keys=exc.unknown_keys)
     # Reading does not consume the token — a worker must be able to page through a
     # long conversation before it has anything to say.
     return JSONResponse(status_code=200, content=result)
@@ -141,15 +145,15 @@ def _append_authenticated(
         return _fail(422, "idempotency_key must equal the token id.")
 
     actor = {"kind": "worker", "token": token}
-    # T0009 task 4: the encoding/fingerprint violation messages route through the
+    # task 4: the encoding/fingerprint violation messages route through the
     # worker's own continuation_locale (same field mention_service already reads),
     # unchanged default "ko" when absent — mirrors the pattern remote_tool_service uses.
     from modules.flow_gate import template_provision
     locale = template_provision.normalize_locale(token.get("continuation_locale"))
     if body.dry_run:
-        # T0004: validate-only path, checked before the single-use/replay branch so a
+        # validate-only path, checked before the single-use/replay branch so a
         # dry-run never depends on (or inspects) whether the token was already consumed.
-        # flowgate.v02test.0033: a dry run gives the same commit_message verdict.
+        # a dry run gives the same commit_message verdict.
         refusal = _commit_message_refusal(token, body)
         if refusal is not None:
             return refusal
@@ -166,7 +170,7 @@ def _append_authenticated(
                 locale=locale,
             )
         except conversation_turn_service.ConversationTurnError as exc:
-            return _fail(exc.status_code, exc.message)
+            return _fail(exc.status_code, exc.message, code=exc.code, unknown_keys=exc.unknown_keys)
         return JSONResponse(status_code=200, content=result)
 
     try:
@@ -192,6 +196,8 @@ def _append_authenticated(
             body_raw=body.body,
             idempotency_key=body.idempotency_key,
             based_on_seq=body.based_on_seq,
+            naming_title=body.title,
+            naming_flow_title=body.flow_title,
             display_name_hint=body.display_name,
             body_sha256=body.body_sha256,
             body_chars=body.body_chars,
@@ -208,7 +214,7 @@ def _append_authenticated(
         )
         return JSONResponse(status_code=200 if result["replayed"] else 201, content=result)
     except conversation_turn_service.ConversationTurnError as exc:
-        return _fail(exc.status_code, exc.message)
+        return _fail(exc.status_code, exc.message, code=exc.code, unknown_keys=exc.unknown_keys)
 
 
 @router.get("/{doc_id}/images/{image_id}/content")

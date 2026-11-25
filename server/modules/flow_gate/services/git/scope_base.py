@@ -1,6 +1,6 @@
 """Recorded work-base commits and the one group change-scope floor resolver.
 
-flowgate.default.0665 T0004 (NR0003 §5.2/§6/§7.2).  A group forks from its work
+A group forks from its work
 base (``groups.work_base_ref``), but every "what did this group change" question used
 to be answered against ``merge-base(<project base_branch>, HEAD)``.  A group forked
 from ``v0.2`` therefore reported the whole ``main..v0.2`` history as its own work, and
@@ -21,7 +21,7 @@ review package, archive) goes through :func:`resolve_scope_floor`; a floor that 
 missing, unverified or fails an integrity rule is an explicit error, never a silent
 fallback to the project base or ``main``.
 
-Integrity rules (NR0003 §6):
+Integrity rules:
 
 3. the floor is an ancestor of the group HEAD; ``work_base_sha`` is an ancestor of
    ``work_base_sync_sha`` when the latter exists;
@@ -119,6 +119,34 @@ def _ledger_commits(group_id: str) -> list[dict]:
     return rows or []
 
 
+def _group_deliveries(cwd: Path, base_sha: str, floor: str, head_sha: str) -> list[str]:
+    """Group tips the work base absorbed by merging this group's own branch.
+
+    A ``Merge branch '<group>' into '<work base>'`` (Git run up to merge/push) leaves
+    the group's ledger commits inside every later work-base tip.  Such commits are
+    work-base history, not pending group work, so they must not make the next
+    update's floor fail rule 6.  "Own branch" is the group's first-parent chain
+    since its fork: after an update every work-base merge is reachable from HEAD,
+    but only the group's own tips sit on that chain, so another group's delivery
+    never counts.  Returns the second parents of first-parent merges on
+    ``base_sha..floor`` that are on that chain.
+    """
+    own = _git(cwd, ["rev-list", "--first-parent", head_sha, f"^{base_sha}"])
+    if own.returncode != 0:
+        raise FloorCheckFailed("git_error", diagnostic=(own.stderr or "").strip()[:200])
+    own_chain = set((own.stdout or "").split())
+    if not own_chain:
+        return []
+    merges = _git(cwd, ["rev-list", "--first-parent", "--merges", "--parents", f"{base_sha}..{floor}"])
+    if merges.returncode != 0:
+        raise FloorCheckFailed("git_error", diagnostic=(merges.stderr or "").strip()[:200])
+    tips: list[str] = []
+    for line in (merges.stdout or "").splitlines():
+        parents = line.split()[2:]
+        tips.extend(p for p in parents if p in own_chain and p not in tips)
+    return tips
+
+
 def _ledger_shas(rows: list[dict]) -> list[str]:
     shas: list[str] = []
     for row in rows:
@@ -145,7 +173,9 @@ def check_floor(
     """Run rules 3/6/7 and return the verified floor; raise FloorCheckFailed otherwise.
 
     ``exempt_upto`` is a terminal reopen's C1: ledger commits already merged with it
-    are work-base history now, not pending group work.
+    are work-base history now, not pending group work.  Ledger commits the work base
+    took in by merging this group's own branch (:func:`_group_deliveries`) are
+    work-base history for the same reason.
     """
     if not work_base_ref:
         raise FloorCheckFailed(REASON_WORK_BASE_MISSING)
@@ -175,6 +205,7 @@ def check_floor(
     # Rule 6
     rows = ledger_rows if ledger_rows is not None else _ledger_commits(group_id)
     exempt = rev_commit(cwd, exempt_upto) if exempt_upto else None
+    deliveries: Optional[list[str]] = None
     for sha in _ledger_shas(rows):
         full = rev_commit(cwd, sha)
         if full is None:
@@ -186,6 +217,10 @@ def check_floor(
         if exempt is not None and is_ancestor(cwd, full, exempt):
             continue
         if is_ancestor(cwd, full, floor):
+            if deliveries is None:
+                deliveries = _group_deliveries(cwd, base_sha, floor, head_sha)
+            if any(is_ancestor(cwd, full, tip) for tip in deliveries):
+                continue
             raise FloorCheckFailed("floor_contains_group_work", ledger_commit=full, floor_sha=floor)
     return {"floor_sha": floor, "work_base_sha": base_sha, "work_base_sync_sha": sync_sha,
             "head": head_sha}
@@ -259,7 +294,7 @@ def resolve_scope_floor(
     Raises ``GitServiceError(409, group_work_base_unverified | group_work_base_diverged)``.
     Never substitutes the project base or a branch tip for a missing record.
 
-    ``recover=False`` (flowgate.v02.0098 T#1, a read-only caller) never runs the legacy
+    ``recover=False`` (a read-only caller) never runs the legacy
     auto-recovery, which records a floor, an audit row and possibly ``groups.work_base_ref``:
     a group without a record stays ``group_work_base_unverified``.
     """
@@ -517,12 +552,16 @@ def _recover_fork(cwd: Path, group_id: str, work_base_ref: str, rows: list[dict]
     """§7.2 4-3: fork from the parent of the first group commit, against W local/origin."""
     from modules.flow_gate.services import git_service as _gs
     head = rev_commit(cwd, "HEAD")
+    # The anchor sits below the EARLIEST group commit in the history, not the lowest
+    # ledger id: rows can be written out of commit order, and an anchor above an
+    # older group commit always yields a candidate that contains group work.
     first = None
     for sha in _ledger_shas(sorted(rows, key=lambda r: r.get("id") or 0)):
         full = rev_commit(cwd, sha)
-        if full and is_ancestor(cwd, full, head):
+        if not full or full == first or not is_ancestor(cwd, full, head):
+            continue
+        if first is None or is_ancestor(cwd, full, first):
             first = full
-            break
     anchor = rev_commit(cwd, f"{first}^1") if first else head
     if anchor is None:
         return None, REASON_FORK_CONTAINS_GROUP_WORK, {"first_group_commit": first}
@@ -632,7 +671,7 @@ def backfill_project(project_id: str, *, apply: bool = False, actor: Optional[st
     """Dry-run (default) or apply the classification for every group of a project.
 
     Apply also pins a NULL ``groups.work_base_ref`` of a Git-active group to the
-    current effective value (NR0003 §7.3) so a later project base change cannot move it.
+    current effective value so a later project base change cannot move it.
     A group whose pin fails is left unapplied (``applied=False`` + ``apply_error``,
     listed in ``apply_failed``): a floor recorded against a still-mutable name could
     be reinterpreted by the next base change.
@@ -732,7 +771,7 @@ def confirm_work_base(
     sync = (work_base_sync_sha or "").strip() or None
     if sync and sync.lower() == "none":
         sync = None
-    # 0669 unit 9b: the Group's G (the floor check reads only its worktree) through the
+    # unit 9b: the Group's G (the floor check reads only its worktree) through the
     # freeze guard, instead of the project mutex.
     from .worktree import _slot_lock, _slot_unlock
     lock_ctx, held, refused = _slot_lock(project_id, group_id, holder_kind="work_base_confirm")

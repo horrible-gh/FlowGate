@@ -1,3 +1,4 @@
+import { openGitWindowTab } from './openGitWindow'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
@@ -16,16 +17,16 @@ import {
   type FakeWorktreeState,
 } from './fakeWorktreeSource'
 
-// flowgate.v02.0066 T#7 — the Base apply accordion in the real DesignerGitPanel with in-memory
+// the Base apply accordion in the real DesignerGitPanel with in-memory
 // sources (0066 D#2 §3-4, §3-5, §6-4, §6-5): folded first look and header word, target choice and
 // the "확인 중" state (C15), `머지` / `머지 + Push` and their dialogs (C16), approval never a reason
 // (C17), merge results incl. push_rejected (C18), the follow-up Push part (C19), Fetch (C20), the
 // no-workspace area (C22), the `Diff` pane intent (C14 b intent, C23 b·c), read-only / 403 (C25)
 // and the merge button after a revert (C28).
-// flowgate.v02.0067 T#3 — the tab body is no longer folded (no toggle, no header word): its count is
+// the tab body is no longer folded (no toggle, no header word): its count is
 // `미반영 커밋`, only E8-admitted targets are listed and the follow-up Push shows only for a merge that
 // really waits (DesignerGitPanelApply.0067 has the new rules).
-// flowgate.v02.0067 T#4 — a `Diff` row opens its diff in the same tab (no `open-diff` /
+// a `Diff` row opens its diff in the same tab (no `open-diff` /
 // `git-center-diff-refresh`); the list pages by 16 with `이전` / `다음` (DesignerGitPanelDiff.0067).
 registerAppMessages(i18n)
 
@@ -102,7 +103,7 @@ async function confirmDialog() {
   await flushPromises()
 }
 
-// flowgate.v02.0067 T#1 — the worktree parts live in the Git modeless the Git tab entries open;
+// the worktree parts live in the Git modeless the Git tab entries open;
 // every tab stays mounted while it is open, the active one shown.
 const entry = (tab: string) => document.body.querySelector<HTMLElement>(`[data-test="git-worktree-entry"][data-tab="${tab}"]`)
 const windowTab = (tab: string) => document.body.querySelector<HTMLElement>(`[data-test="git-window-tab"][data-tab="${tab}"]`)
@@ -113,7 +114,7 @@ async function openTab(tab: string) {
 }
 
 async function openApply() {
-  await click(entry('merge'))
+  await openGitWindowTab('merge')
 }
 
 describe('Base apply — first look, header word, controls (R §4, C5 d)', () => {
@@ -122,16 +123,17 @@ describe('Base apply — first look, header word, controls (R §4, C5 d)', () =>
     await mountPanel(t)
     // Not in the Git tab itself: the `Base 반영` entry opens the modeless on its tab (0067-R §2-4).
     expect(q('git-apply')).toBeNull()
-    expect(text('git-worktree-entry-count')).toBe('1개')
-    await click(entry('merge'))
+    expect(text('git-worktree-summary-changed')).toBe('1')
+    await openGitWindowTab('merge')
     const apply = q('git-apply')!
     expect(panel('merge')!.contains(apply)).toBe(true)
     expect(panel('files')!.contains(q('git-commit-bar'))).toBe(true)
-    // 0067 T#3: no fold toggle and no header word any more.
+    // no fold toggle and no header word any more.
     expect(q('git-apply-toggle')).toBeNull()
     expect(q('git-apply-status')).toBeNull()
     expect(text('git-apply-ahead')).toBe('3')
-    expect(t.wt.source.loadTargetChanges).not.toHaveBeenCalled()
+    // 0068: the window opens from the footer `Diff` entry, which reads the list once; `Base 반영` adds none.
+    expect(t.wt.source.loadTargetChanges).toHaveBeenCalledTimes(1)
   })
 
   it('opened: target (E8-admitted targets, default marked), Fetch, 머지 후 Push, 머지 — no approval / commit button', async () => {
@@ -147,7 +149,7 @@ describe('Base apply — first look, header word, controls (R §4, C5 d)', () =>
     await mountPanel(t)
     await openApply()
     const options = qa('[data-test="git-apply-target"] option').map((o) => [(o as HTMLOptionElement).value, o.textContent?.trim(), (o as HTMLOptionElement).disabled])
-    // 0067 T#3: a target E8 does not admit (here remote-only) is not listed (R §5-4).
+    // a target E8 does not admit (here remote-only) is not listed (R).
     expect(options).toEqual([
       ['v0.2', 'v0.2 (기본)', false],
       ['release', 'release', false],
@@ -219,7 +221,7 @@ describe('Base apply — target choice (C15)', () => {
     expect(qa('[data-test="git-apply-warning"]').map((e) => e.textContent?.trim())).toEqual([
       '⚠ 작업 기준과 다른 대상입니다.',
     ])
-    // flowgate.v02.0098 TR0013: the unmerge-unsupported warning is not shown on any screen.
+    // the unmerge-unsupported warning is not shown on any screen.
     expect(qa('[data-test="git-apply"]')[0].textContent).not.toContain('되돌리기를 지원하지 않습니다')
   })
 
@@ -304,7 +306,7 @@ describe('Base apply — 머지 / 머지 + Push (C16, C17)', () => {
     expect(text('git-apply-reason')).toBe(
       '미커밋 변경 4개 — 먼저 커밋하거나 되돌리세요 · Git 탭에서 처리할 수 없는 보호 파일 2개 — 작업자 또는 관리자에게 정리를 요청하세요',
     )
-    // 0067 T#3: no "uncommitted … stay" guidance line (R §5-1).
+    // no "uncommitted … stay" guidance line (R).
     expect(q('git-apply-artifacts')).toBeNull()
     expect(q('git-apply')!.textContent).not.toContain('도구 잔재')
   })
@@ -348,7 +350,7 @@ describe('Base apply — merge results (C18)', () => {
     const before = { git: t.fake.source.loadStatus.mock.calls.length, e1: t.wt.source.loadStatus.mock.calls.length }
     await click('git-apply-merge')
     await confirmDialog()
-    expect(text('git-apply-notice')).toContain('원격이 Push를 거절했습니다. 현재 상태를 다시 읽었습니다.')
+    expect(text('git-apply-notice')).toContain('원격 갱신 거절')
     expect(text('git-apply-reject-hint')).toBe('이번 머지는 v0.2에 남아 있지 않습니다. 원격 상태를 확인(Fetch)한 뒤 다시 시도하세요.')
     expect(document.body.textContent).not.toContain('되돌려졌')
     expect(t.fake.source.loadStatus.mock.calls.length).toBe(before.git + 1)
@@ -500,7 +502,7 @@ describe('Base apply — follow-up Push (C19)', () => {
     t.wt.source.pushMergeResult.mockRejectedValueOnce(gitError(500, 'push_rejected'))
     await click('git-result-push-button')
     await confirmDialog()
-    expect(text('git-result-push-notice')).toContain('머지 결과는 그대로 남아 있습니다.')
+    expect(text('git-result-push-notice')).toContain('로컬 반영 보존')
   })
 })
 
@@ -527,10 +529,10 @@ describe('Base apply — Fetch (C20), no workspace (C22), read-only / 403 (C25)'
     await mountPanel(t)
     expect(q('git-changes')).toBeNull()
     expect(q('git-commit-bar')).toBeNull()
-    await click(entry('merge'))
+    await openGitWindowTab('merge')
     expect(q('git-changes')).toBeNull()
     expect(q('git-commit-bar')).toBeNull()
-    // 0067 T#3: one short line instead of the explanation, and no count without a workspace.
+    // one short line instead of the explanation, and no count without a workspace.
     expect(text('git-apply-unavailable')).toBe('작업 공간 없음')
     expect(q('git-apply-stats')).toBeNull()
     expect(q('git-apply-target')).toBeNull()
@@ -611,7 +613,7 @@ describe('Base apply — the `Diff` / `상태` tabs of the Git modeless (C14 b i
     const paths = Array.from({ length: 23 }, (_, i) => [`f${String(i).padStart(2, '0')}.ts`, 'M'] as [string, string])
     const t = setup({ targetChanges: { 'v0.2': list('v0.2', paths) } })
     await mountPanel(t)
-    await click(entry('diff'))
+    await openGitWindowTab('diff')
     expect(qa('[data-test="git-apply-diff-row"]')).toHaveLength(16)
     expect(text('git-apply-diff-range')).toBe('1–16 / 23')
     expect([disabled('git-apply-diff-prev'), disabled('git-apply-diff-next')]).toEqual([true, false])
@@ -631,7 +633,7 @@ describe('Base apply — the `Diff` / `상태` tabs of the Git modeless (C14 b i
   it('`상태`: the v27 numbers and rows from the values already read; a voided judgment never shows the old ones', async () => {
     const t = setup({ merge: manualMergeView({ aheadOfTarget: 2 }) })
     await mountPanel(t)
-    await click(entry('status'))
+    await openGitWindowTab('status')
     expect([text('git-status-changed'), text('git-status-staged'), text('git-status-ahead')]).toEqual(['1', '0', '2'])
     expect(text('git-status-worktree')).toBe('flowgate_v02_0008')
     expect(text('git-status-base')).toBe('v0.2')
@@ -657,7 +659,7 @@ describe('Base apply — the `Diff` / `상태` tabs of the Git modeless (C14 b i
     const t = setup()
     t.wt.source.loadManualMerge.mockRejectedValue(gitError(500, 'git_error'))
     await mountPanel(t)
-    await click(entry('status'))
+    await openGitWindowTab('status')
     expect(text('git-status-ahead')).toBe('—')
     expect(text('git-status-failed')).toBe('머지 판정을 읽지 못했습니다.')
   })
@@ -700,9 +702,9 @@ describe('Base apply — a Flow switch (C23 a for the apply part)', () => {
     await w.setProps({ flow: { groupId: 'p.m.0002', name: 'B' } })
     await flushPromises()
     expect(dialogOpen()).toBe(false)
-    // 0067 T#1: another Flow is another worktree — the Git modeless closes too.
+    // another Flow is another worktree — the Git modeless closes too.
     expect(q('git-window')).toBeNull()
-    await click(entry('merge'))
+    await openGitWindowTab('merge')
     expect((q('git-apply-push-after') as HTMLInputElement).checked).toBe(false)
     expect(text('git-apply-merge')).toBe('머지')
     expect(t.wt.source.manualMerge).not.toHaveBeenCalled()

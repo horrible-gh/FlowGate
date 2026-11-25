@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createConversationSession } from '@/features/conversation/conversationSession'
 import { createFakeSource, httpError, turn } from './fakeConversationSource'
 
-// flowgate.v02.0031 — Conversation session rules with an in-memory source.
+// Conversation session rules with an in-memory source.
 const SCOPE = { projectId: 'p', groupId: 'p.m.0001' }
 const A = 'p.m.0001.0002-CH'
 const B = 'p.m.0001.0004-CH'
@@ -136,6 +136,68 @@ describe('timeline', () => {
 })
 
 describe('send', () => {
+  it('repairs an explicitly rejected future basis from a fresh read, preserving the request key', async () => {
+    const { session, source, data } = setup()
+    await session.setScope(SCOPE)
+    data.turns[A] = [turn(1, 'user', 'restored database')]
+    source.postTurn.mockRejectedValueOnce(httpError(422, 'based_on_seq 2 is ahead of head_seq 1.'))
+    expect(await session.send('after restore')).toBe(true)
+    const calls = source.postTurn.mock.calls
+    expect(calls).toHaveLength(2)
+    expect(calls[0][1].basedOnSeq).toBe(2)
+    expect(calls[1][1]).toMatchObject({ body: 'after restore', basedOnSeq: 1, idempotencyKey: calls[0][1].idempotencyKey })
+    expect(source.fetchTurns).toHaveBeenCalledWith(A, { limit: 1 })
+    expect(session.state.pending).toHaveLength(0)
+    session.dispose()
+  })
+
+  it('leaves a rejected request retryable if the repair read fails, then recovers without F5', async () => {
+    const { session, source, data } = setup()
+    await session.setScope(SCOPE)
+    data.turns[A] = []
+    source.postTurn.mockRejectedValueOnce(httpError(422, 'based_on_seq 2 is ahead of head_seq 0.'))
+    source.fetchTurns.mockRejectedValueOnce(httpError(503, 'database unavailable'))
+    expect(await session.send('retry after database returns')).toBe(false)
+    const failed = session.state.pending[0]
+    expect(failed.failure?.detail).toContain('based_on_seq')
+    source.postTurn.mockRejectedValueOnce(httpError(422, 'based_on_seq 2 is ahead of head_seq 0.'))
+    expect(await session.retry(failed.localId)).toBe(true)
+    expect(source.postTurn.mock.calls.map((call: any[]) => call[1].idempotencyKey)).toEqual([
+      failed.idempotencyKey, failed.idempotencyKey, failed.idempotencyKey,
+    ])
+    expect(source.postTurn.mock.calls.at(-1)[1].basedOnSeq).toBe(0)
+    session.dispose()
+  })
+
+  it('never changes the basis or key after an ambiguous stored response is lost', async () => {
+    const { session, source, data } = setup()
+    await session.setScope(SCOPE)
+    const saved = turn(3, 'user', 'store once')
+    source.postTurn.mockImplementationOnce(async () => {
+      data.turns[A].push(saved)
+      throw new Error('response lost')
+    }).mockResolvedValueOnce({ turn: saved, headSeq: 3 })
+    expect(await session.send('store once')).toBe(true)
+    const calls = source.postTurn.mock.calls
+    expect(calls).toHaveLength(2)
+    expect(calls[1][1]).toEqual(calls[0][1])
+    expect(data.turns[A].filter(t => t.body === 'store once')).toHaveLength(1)
+    expect(session.state.turns.filter(t => t.body === 'store once')).toHaveLength(1)
+    session.dispose()
+  })
+
+  it.each([401, 403, 409, 422])('does not blindly replay a status %s rejection or discard its diagnostic', async status => {
+    const { session, source } = setup()
+    await session.setScope(SCOPE)
+    const reads = source.fetchTurns.mock.calls.length
+    source.postTurn.mockRejectedValueOnce(httpError(status, 'specific refusal', 'refused'))
+    expect(await session.send('keep this draft')).toBe(false)
+    expect(source.postTurn).toHaveBeenCalledTimes(1)
+    expect(source.fetchTurns.mock.calls.length).toBe(reads)
+    expect(session.state.pending[0].failure).toMatchObject({ status, detail: 'specific refusal', code: 'refused' })
+    session.dispose()
+  })
+
   it('shows the message at once and replaces it with the numbered turn', async () => {
     const { session, source } = setup()
     await session.setScope(SCOPE)
@@ -156,7 +218,7 @@ describe('send', () => {
     expect(source.postTurn).toHaveBeenCalledTimes(1)
     const failed = session.state.pending[0]
     expect(failed.failed).toBe(true)
-    // flowgate.v02test.0024 B: a line of the chat's history, recorded on the server (it answered).
+    // B: a line of the chat's history, recorded on the server (it answered).
     expect(session.state.notice).toBeNull()
     expect(session.state.activities.filter((a) => a.kind === 'status')).toMatchObject([
       { code: 'send_failed', tone: 'danger', text: 'corrupted body', chatError: true }])
@@ -349,7 +411,7 @@ describe('command requests', () => {
     source.decideCommand.mockRejectedValueOnce(httpError(500, 'boom'))
     await session.decideCommand('k1', 'approve')
     expect(session.state.activities[0]).toMatchObject({ state: 'pending_approval' })
-    // flowgate.v02test.0024 B: the failure is a line of the chat's history.
+    // B: the failure is a line of the chat's history.
     expect(session.state.notice).toBeNull()
     expect(session.state.activities.find((a) => a.kind === 'status')).toMatchObject({ code: 'command_decision_failed', text: 'boom', chatError: true })
   })
@@ -368,7 +430,7 @@ describe('AI run', () => {
     expect(session.running.value).toBe(false)
     expect(session.state.turns.at(-1)?.body).toBe('reply')
     const statuses = session.state.activities.filter((a) => a.kind === 'status').map((a) => (a.kind === 'status' ? a.code : null))
-    // flowgate.v02.0047 rev3: the reply itself is the news; no run_started / run_finished.
+    // the reply itself is the news; no run_started / run_finished.
     expect(statuses).toEqual([])
     // A delivered answer re-reads the settings (an edit_once mode may have been used up).
     expect(source.fetchChatSettings.mock.calls.length).toBeGreaterThanOrEqual(2)
@@ -396,7 +458,7 @@ describe('AI run', () => {
   })
 
   it('stores a message sent while a run is in flight and warns without providers', async () => {
-    // flowgate.v02test.0029: an AI answering no longer holds the send (sendWhileRunning.v02test0029.spec.ts).
+    // an AI answering no longer holds the send (sendWhileRunning.v02test0029.spec.ts).
     const { session, source } = setup({ activeRun: 'run-live', runs: { 'run-live': ['running'] } }, hold)
     await session.setScope(SCOPE)
     await flushPromises()

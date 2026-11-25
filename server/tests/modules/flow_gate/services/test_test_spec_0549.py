@@ -1,6 +1,6 @@
-"""flowgate.default.0549 T0008 — TS test specification / TSR test report / gate / resume.
+"""TS test specification / TSR test report / gate / resume.
 
-The contract under test (0549 D0006, approved NR0005):
+The contract under test:
 
 * TS → TSR stays a two-document set; no TSC type.
 * A TS that declares ``test_contract_version: 2`` is a human-approved structured test
@@ -272,15 +272,30 @@ def test_overall_is_computed_from_required_cases(statuses, overall):
 # ── 3. Service against a real migrated SQLite result store ─────────────────────
 
 
-class _Store:
+from modules.flow_gate.db import connection as db_connection
+
+
+class _Store(db_connection.FlowGateStore):
     def __init__(self, path: str) -> None:
+        self._db = None
+        self._sq = None
         self._conn = sqlite3.connect(path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA foreign_keys = OFF")
 
+    def table_exists(self, name):
+        return self._fetch_one("SELECT name FROM sqlite_master WHERE type='table' AND name=?", [name]) is not None
+
     def _execute(self, sql, params=None):
         self._conn.execute(sql, params or [])
-        self._conn.commit()
+        if not db_connection.in_transaction():
+            self._conn.commit()
+
+    def _execute_affected(self, sql, params=None):
+        cursor = self._conn.execute(sql, params or [])
+        if not db_connection.in_transaction():
+            self._conn.commit()
+        return cursor.rowcount
 
     def _fetch_one(self, sql, params=None):
         row = self._conn.execute(sql, params or []).fetchone()
@@ -290,8 +305,14 @@ class _Store:
         return [dict(r) for r in self._conn.execute(sql, params or []).fetchall()]
 
     @contextmanager
-    def transaction(self):
-        yield self
+    def _transaction_frame(self):
+        # Exercise the real commit/rollback callback queues and document guard.
+        db_connection._tx_local.txn = self._conn
+        try:
+            with self._conn:
+                yield self
+        finally:
+            db_connection._tx_local.txn = None
 
 
 class _Env:
@@ -329,7 +350,15 @@ def env(monkeypatch, tmp_path, migrated_sqlite_db):
     from modules.flow_gate.workflow import event_logger, pipeline_service
 
     store = _Store(migrated_sqlite_db("spec_0549.db"))
+    # Every imported get_store (document locks and file ownership included)
+    # must use the isolated migrated database, never the unconnected host DB.
+    monkeypatch.setattr(db_connection, "STORE", store)
     monkeypatch.setattr(db_test_runs, "get_store", lambda: store)
+    # Generated TSR ownership checks must read this suite's migrated database too.
+    from modules.flow_gate.graph_workflow.store import definition_store
+    monkeypatch.setattr(definition_store, "get_store", lambda: store)
+    from modules.flow_gate.db import groups as db_groups
+    monkeypatch.setattr(db_groups, "get_store", lambda: store)
     monkeypatch.setattr(db_events, "insert_event", lambda *args, **kwargs: 1)
     e = _Env()
     e.docs[TS_ID] = {
@@ -338,7 +367,7 @@ def env(monkeypatch, tmp_path, migrated_sqlite_db):
         "doc_review_status": "approved", "revision_no": 2, "seq": 10, "file_path": "ts.md",
     }
     e.contents[TS_ID] = SPEC
-    # 0684 T#2: this suite has no Group worktree, so results are recorded without a Basis
+    # this suite has no Group worktree, so results are recorded without a Basis
     # (the compat rule). Suites that judge a Basis stub ``test_basis_service.resolve``.
     from modules.flow_gate.services import source_fingerprint
 
@@ -440,7 +469,7 @@ def _submit(env, results=None, **kw):
 def _automated_results_stand_for_server_records(request, monkeypatch):
     """In this suite, a submitted automated result stands for the record a server run leaves.
 
-    0684 T#3 (D#1 §3-8, CH S6): no person or worker may record an automated Case's result --
+    (CH S6): no person or worker may record an automated Case's result --
     test_spec_entry_points_0684 holds that intake rule. The gate, report and chain contracts
     here predate the server run and feed TC-001 (automated) through ``_submit``/the inbox, so
     for this module only the intake filter lets them pass as the server run's record.
@@ -455,7 +484,7 @@ def _automated_results_stand_for_server_records(request, monkeypatch):
 def _seed_server_result(env, monkeypatch, results):
     """An earlier record that holds an automated Case's result, as a server run leaves it.
 
-    0684 T#3: an automated Case the server runs can no longer be entered, so a fixture that
+    an automated Case the server runs can no longer be entered, so a fixture that
     needs such a record seeds it past the intake rule instead of through it.
     """
     with monkeypatch.context() as patched:
@@ -625,12 +654,33 @@ def test_approval_guard_blocks_a_non_pass_tsr_and_allows_pass(env):
     _submit(env, [{"case_id": "TC-002", "status": "PASS"}])
     pipeline_service._require_test_gate_for_approval(tsr, "ko")  # no raise
 
-    # A legacy TSR (latest run is an executable run) keeps its approval semantics.
+    # A legacy TS keeps its approval semantics; a legacy run cannot exempt a spec TS.
+    env.contents[TS_ID] = LEGACY_TS
     env.store._execute("DELETE FROM test_runs")
     env.store._execute(
         "INSERT INTO test_runs (run_id, doc_id, revision_no, status, triggered_via, runner_id, created_at) "
         "VALUES ('trun_legacy', ?, 2, 'passed', 'ui', 'u', '2026-09-27T00:00:00+09:00')", [TS_ID])
     assert env.svc.tsr_gate_state(tsr) == {"applies": False, "passed": True}
+
+
+def test_report_only_spec_has_no_gate_bypass(env):
+    from modules.flow_gate.workflow import pipeline_service
+    from modules.flow_gate.workflow.pipeline_service import TransitionError
+
+    tsr = {"doc_id": TSR_ID, "target_id": TS_ID, "type_code": "TSR"}
+    tsr["meta"] = json.dumps({"overall": "PASS"})
+    gate = env.svc.tsr_gate_state(tsr)
+    assert gate["applies"] is True and gate["passed"] is False
+    assert gate["reason"] == "case_results_missing"
+    with pytest.raises(TransitionError):
+        pipeline_service._require_test_gate_for_approval(tsr, "ko")
+
+
+def test_legacy_run_does_not_exempt_current_spec(env):
+    env.store._execute(
+        "INSERT INTO test_runs (run_id, doc_id, revision_no, status, triggered_via, runner_id, created_at) "
+        "VALUES ('legacy_for_spec', ?, 2, 'passed', 'ui', 'u', '2026-09-27T00:00:00+09:00')", [TS_ID])
+    assert env.svc.tsr_gate_state({"target_id": TS_ID})["passed"] is False
 
 
 def test_ts_approval_requires_a_valid_specification(env):
@@ -1026,7 +1076,7 @@ def test_structured_editor_route_saves_through_the_content_path(env, monkeypatch
                         or {"data": {"doc_id": doc_id}, "content": body.content})
     env.contents[TS_ID] = "---\nproject: flowgate\ntype: TS\n---\n"
     unrunnable = spec.parse_spec(SPEC)["cases"]
-    # 0094 B0005: an automated case the editor adds must be runnable; nothing is written otherwise.
+    # an automated case the editor adds must be runnable; nothing is written otherwise.
     with pytest.raises(HTTPException) as exc:
         documents_router.save_test_spec(TS_ID, documents_router.TestSpecSaveBody(cases=unrunnable, title="t"),
                                         current_user={"user_id": "usr_admin"})
@@ -1060,10 +1110,10 @@ def test_work_plan_keeps_ts_tsr_two_document_set_without_tsc():
                        for k, v in vars(constants).items() if k.isupper()}, default=str)
     assert "TSC" not in flat
 
-# ── 0632 T#1: basis and contract-2 execution ──────────────────────────────────
+# ── the earlier implementation: basis and contract-2 execution ──────────────────────────────────
 
 def _basis_for_test(tag="a"):
-    # 0684 T#2: Basis v3 shape (a run's copy fingerprint + binding); v1/v2 are outdated.
+    # Basis v3 shape (a run's copy fingerprint + binding); v1/v2 are outdated.
     return {"basis_id": tag * 64, "basis_version": 3, "ts_document_id": TS_ID,
             "ts_revision_no": 2,
             "source": {"kind": "run_source", "exclusion_policy_version": "source-fingerprint-v1",
@@ -1092,7 +1142,7 @@ def test_0632_locator_is_a_restricted_pytest_locator():
 
 
 def test_0632_exact_basis_carry(env, monkeypatch):
-    # 0684 T#1: there is no initialization run any more; carry-over is per exact Basis.
+    # there is no initialization run any more; carry-over is per exact Basis.
     from modules.flow_gate.services import test_basis_service as basis
     current = _basis_for_test()
     monkeypatch.setattr(basis, "resolve", lambda doc, cases, **kw: current)
@@ -1176,7 +1226,7 @@ def test_0632_existing_worker_executes_a_selected_case(env, monkeypatch, tmp_pat
 
 
 def test_0684_source_change_during_the_run_records_a_stale_result(env, monkeypatch, tmp_path):
-    # D#1 §3-3 finalizing: the result is recorded under the Basis the run executed, even
+    # finalizing: the result is recorded under the Basis the run executed, even
     # when the source moved meanwhile; it is marked not valid for the current source, the
     # gate stays closed and nothing resumes.
     from modules.flow_gate.services import test_basis_service as basis
@@ -1302,7 +1352,7 @@ def test_0632_source_identity_change_invalidates_current_gate(env, monkeypatch):
     gate = env.svc.tsr_gate_state(env.docs[TSR_ID])
     assert gate["passed"] is False and gate["overall"] == "NOT_RUN" and gate["stale"]
     assert gate["basis_state"] == "stale" and "source_changed" in gate["basis_reasons"]
-    # 0684 T#2 (D#1 §3-5): a new manual result measures the changed source and is recorded
+    # a new manual result measures the changed source and is recorded
     # under it; nothing carries over from the other Basis.
     recorded = env.svc.record_spec_results(doc_id=TS_ID, runner_id="u", triggered_via="ui",
                                            results=[{"case_id": "TC-001", "status": "PASS"}])
@@ -1339,7 +1389,7 @@ def test_0632_chain_token_starts_spec_execution_without_results(env, monkeypatch
     assert marks[-1] == (GROUP, "test_run_pending")
 
 
-# ── 0682 T#1: one Basis Verdict for every caller ───────────────────────────────
+# ── the earlier implementation: one Basis Verdict for every caller ───────────────────────────────
 
 def _changed_source_basis():
     changed = _basis_for_test()
@@ -1355,7 +1405,7 @@ def _automated_spec(env):
 
 
 def _measured(env, monkeypatch, measured, root):
-    """The run's preparing phase (0684 T#2): its copy is ``root``, its Basis ``measured``."""
+    """The run's preparing phase: its copy is ``root``, its Basis ``measured``."""
     from modules.flow_gate.services import spec_execution_service as execution
     calls = []
 
@@ -1387,7 +1437,7 @@ def test_0682_product_change_is_the_same_stale_for_every_caller(env, monkeypatch
     reasons = [basis.REASON_SOURCE]
     with pytest.raises(HTTPException) as refused:
         execution.admit(TS_ID, case_id=None, runner_id="u", locale="ko")
-    # 0684 T#1 (D#1 §3-2): admission does not measure; only the run in progress keeps it out.
+    # admission does not measure; only the run in progress keeps it out.
     assert refused.value.detail["error"] == "run_in_progress"
     with pytest.raises(HTTPException) as refused:
         env.svc.record_spec_results(doc_id=TS_ID, runner_id="u", triggered_via="ui",
@@ -1441,7 +1491,7 @@ def test_0682_unmeasurable_source_is_unavailable_and_ends_runs_unverifiable(env,
         env.svc.record_spec_results(doc_id=TS_ID, runner_id="u", triggered_via="ui",
                                     results=[{"case_id": "TC-002", "status": "PASS"}])
     assert refused.value.detail["error"] == "basis_unavailable"
-    # 0684 T#1: admission does not measure -- the next run measures (or refuses) itself.
+    # admission does not measure -- the next run measures (or refuses) itself.
     again = execution.admit(TS_ID, case_id="TC-001", runner_id="u", locale="ko")
     assert again["basis_id"] is None and again["selected_case_ids"] == ["TC-001"]
     view = env.svc.describe_test_document(env.docs[TS_ID])
@@ -1449,7 +1499,7 @@ def test_0682_unmeasurable_source_is_unavailable_and_ends_runs_unverifiable(env,
 
 
 def test_0682_prepare_refusal_ends_the_run_without_execution(env, monkeypatch, tmp_path):
-    # 0684 T#1: the run's own measurement refuses (the capture saw the source change);
+    # the run's own measurement refuses (the capture saw the source change);
     # nothing runs, it is not a FAIL, and the report the run opened says why.
     from modules.flow_gate.services import spec_execution_service as execution
     _automated_spec(env)
@@ -1549,7 +1599,7 @@ def test_0684_t2_worker_copies_measures_and_executes_through_the_shared_layer(
     assert view["basis_valid"] is False and view["basis_verdict"]["state"] == "stale"
 
 
-# ── 0684 T#1: approval queues the run, the run opens and fills the report ─────────
+# ── the earlier implementation: approval queues the run, the run opens and fills the report ─────────
 
 CASE_TC1_AUTOMATED = CASE_TC1.replace(
     "- check_points: 권한 검사 / 응답 코드\n",
@@ -1855,7 +1905,7 @@ def test_0684_partial_rerun_report_keeps_the_earlier_record_of_unselected_cases(
 
 
 def test_0684_t2_restart_removes_the_run_copy_and_settles_the_report(env, monkeypatch, tmp_path):
-    # D#1 §3-3: a run copy a server restart left behind is removed at startup.
+    # a run copy a server restart left behind is removed at startup.
     from modules.flow_gate.services import spec_execution_service as execution
     _automated_spec(env)
     monkeypatch.setattr(env.svc, "_emit_started", lambda *a, **k: None)
@@ -1875,7 +1925,7 @@ def test_0684_t2_restart_removes_the_run_copy_and_settles_the_report(env, monkey
     assert started == [1]
 
 
-# 0071 T1 / D0008 r2: structured edits preserve the current server document's suffix.
+# r2: structured edits preserve the current server document's suffix.
 @pytest.mark.parametrize("source_locale", ["ko", "en", "ja"])
 @pytest.mark.parametrize("save_locale", [None, "ko", "en", "ja"])
 def test_structured_editor_preserves_trailing_sections(env, monkeypatch, source_locale, save_locale):
@@ -1936,6 +1986,18 @@ def test_0094_results_do_not_require_instruction_approval(env, review):
         results=[{"case_id": "TC-001", "status": "PASS"}])
     assert response
     assert not any(t.get("action") == "approve" and t.get("doc_id") == TS_ID for t in env.transitions)
+
+
+@pytest.mark.parametrize("legacy_run", [False, True])
+def test_approved_report_without_spec_results_keeps_historical_exemption(env, legacy_run):
+    if legacy_run:
+        env.db_test_runs.insert_run(doc_id=TS_ID, revision_no=2, cases=[], runner_id="u", triggered_via="ui", contract_version=1)
+    report = {"target_id": TS_ID, "doc_review_status": "approved"}
+    assert env.svc.tsr_gate_state(report) == {"applies": False, "passed": True}
+    report["doc_review_status"] = "pending_review"
+    state = env.svc.tsr_gate_state(report)
+    assert state["applies"] and not state["passed"]
+    assert state["reason"] == "case_results_missing"
 
 
 def test_0094_optional_results_keep_failure_evidence_without_blocking():

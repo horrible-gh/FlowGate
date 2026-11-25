@@ -17,7 +17,7 @@ vi.mock('@/features/conversation/api', async (original) => ({
 
 registerAppMessages(i18n)
 
-// flowgate.v02test.0029 T0005 — the composer side of message images: paste / drop → thumbnail → upload at once (by flow
+// the composer side of message images: paste / drop → thumbnail → upload at once (by flow
 // id, also before the chat exists) → send holds until every image is ready → `images: [image_id…]` goes with the text.
 const FLOW = 'p.m.0001'
 const CHAT = 'p.m.0001.0002-CH'
@@ -169,7 +169,8 @@ describe('paste and drop', () => {
   it('does not attach while the composer cannot take input (sending)', async () => {
     const w = mountComposer({ sending: true })
     expect(paste(w, [file()]).defaultPrevented).toBe(false)
-    expect(drop(w, [file()]).defaultPrevented).toBe(false)
+    // 0074 TR0014: the drop is still prevented so the browser never opens the file; nothing is attached.
+    expect(drop(w, [file()]).defaultPrevented).toBe(true)
     await flushPromises()
     expect(net.upload).not.toHaveBeenCalled()
   })

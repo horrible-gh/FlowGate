@@ -1,4 +1,4 @@
-"""retry / cancel / resolve of an accepted gate decision (flowgate.v02.0085 T#3, D0007 §7.2 table, §7.3.1, §7.3.2).
+"""retry / cancel / resolve of an accepted gate decision (table).
 
     POST /runs/{run_id}/nodes/{node_key}/gate-decisions/{decision_id}/retry    {request_id, expected_decision_version}
     POST /runs/{run_id}/nodes/{node_key}/gate-decisions/{decision_id}/cancel   {request_id, expected_decision_version}
@@ -15,13 +15,13 @@ before anything here (``routes``). Then, in this order:
    as the first thing inside it: two copies of one request that both found nothing are serialized by the guard, and
    the second answers the first's stored result (never a version conflict, never a second row).
 1. ``expected_decision_version`` not the decision's now -> 409 ``gate_context_changed`` (``reason=decision_version``);
-   for resolve also the reviewed evidence (D0007 §7.2: the version and the references the person checked, both
+   for resolve also the reviewed evidence (the design: the version and the references the person checked, both
    required): ``evidence_version`` not the decision's evidence version now (``reason=evidence_version``) or
    ``evidence_refs`` not exactly the decision's evidence references now (``reason=evidence_refs``: one per phase row,
    ``<decision>/<phase>@<row version>``; a row that moved or a reference of another decision is stale). The reviewed
    evidence is part of the request's fingerprint and is kept with the close (the request's stored result and the
    close event's payload).
-2. the action's own rules (D0007 §7.2 table):
+2. the action's own rules (table):
 
 - retry: the same decision, job, frozen settings and snapshot go on (the parked job back to pending; the phases read
   their evidence, so nothing done is done again). 202 with run / decision / job; the same job already going on is 202 as
@@ -99,7 +99,7 @@ def fingerprint(action: str, body: dict) -> str:
 # ── wire ─────────────────────────────────────────────────────────────────────
 
 def flags(row: dict, job: Optional[dict] = None) -> dict:
-    """What the common Git job actions may do now (D0007 §7.3 last paragraph): retryable / cancelable / resolvable,
+    """What the common Git job actions may do now (last paragraph): retryable / cancelable / resolvable,
     the effects state, the evidence version and the current phase."""
     store = _store()
     job = job if job is not None else legacy.get_job(row.get("job_id"))
@@ -187,6 +187,64 @@ def _after(flow_id: str, run_id: str, jobs: list) -> None:
     jobs.append(lambda: publish.after_terminal(flow_id, run_id))
 
 
+def _reopen(run: dict, jobs: list, row: dict, job: dict, actor: str) -> None:
+    """Shared retry transition, inside the Flow guard; the job CAS excludes a live writer."""
+    store = _store()
+    if store.gate_writer_active(job) or not store.reopen_gate_publish(job["job_id"]):
+        raise _error(409, JOB_ACTIVE, row, job_id=job["job_id"])
+    if not repo.move(row["decision_id"], row["decision_version"], repo.ACCEPTED, last_error_code=None):
+        raise AssertionError("gate decision moved under the Flow guard")
+    from flowgate.gate_decisions.run_hold import gate_resume_wake
+    gate_resume_wake(legacy.load_context(run, job.get("project_id"), actor, jobs), repo.get(row["decision_id"]))
+    reopened = legacy.get_job(job["job_id"])
+    from flowgate.gate_decisions import publish
+    jobs.append(lambda: publish.notify(reopened))
+    jobs.append(lambda: legacy.notify_job(reopened))
+
+
+def resume_after_merge(merge_id: int) -> bool:
+    """After releasing the review's Git locks, wake only its completed conflict's existing job.
+
+    Replays and competing retry/Sweeper claims are harmless. Failure leaves the durable
+    conflict reservation for the Sweeper or manual retry; it must not fail a completed merge.
+    """
+    try:
+        from modules.flow_gate.services import git_service as gs
+        from flowgate.gate_decisions import publish
+        session = gs.db_git.get_session(merge_id)
+        if session is None or session.get("status") != "done":
+            return False
+        context = gs.db_git.session_context(session)
+        if context.get("git_cleanup_done") is not True:
+            return False
+        decision_id = context.get("gate_sync_decision_id") or context.get("gate_decision_id")
+        row = repo.get(decision_id) if decision_id else None
+        if row is None or row["group_id"] != session.get("group_id"):
+            return False
+        publish.install()
+
+        def resume(run: dict, jobs: list) -> bool:
+            current = repo.get(decision_id)
+            if current is None or current["status"] not in (repo.FAILED, repo.RECOVERY_REQUIRED):
+                return False
+            job = legacy.get_job(current.get("job_id"))
+            store = _store()
+            if (job is None or job.get("status") != "recovery_required"
+                    or job.get("phase_note") != store.GATE_PARKED_CONFLICT
+                    or publish._conflict_merge_id(job) != int(merge_id)):
+                return False
+            fresh = gs.db_git.get_session(merge_id)
+            if fresh is None or fresh.get("status") != "done":
+                return False
+            _reopen(run, jobs, current, job, current["actor_user_id"])
+            return True
+
+        return legacy.guarded_run(row["run_id"], resume)
+    except Exception:
+        _log.warning("gate resume after merge %s deferred to recovery", merge_id, exc_info=True)
+        return False
+
+
 # ── retry ────────────────────────────────────────────────────────────────────
 
 def retry(run_id: str, node_key: str, decision_id: str, user_id: str, body: dict) -> dict:
@@ -215,16 +273,9 @@ def retry(run_id: str, node_key: str, decision_id: str, user_id: str, body: dict
             return answer(run_id, decision_id, 202)                     # the same job is already going on
         if job.get("phase_note") == store.GATE_PARKED_CONFLICT and _conflict_open(row):
             raise _error(409, NOT_RETRYABLE, row, reason="merge_conflict_open")
-        if store.gate_writer_active(job) or not store.reopen_gate_publish(job["job_id"]):
-            raise _error(409, JOB_ACTIVE, row, job_id=job["job_id"])
-        if not repo.move(decision_id, row["decision_version"], repo.ACCEPTED, last_error_code=None):
-            raise AssertionError("gate decision moved under the Flow guard")
+        _reopen(run, jobs, row, job, user_id)
         repo.insert_recovery_request(decision_id, user_id, repo.RETRY, body["request_id"], fp, 202,
                                      {"outcome": "resumed", "job_id": job["job_id"]})
-        from flowgate.gate_decisions.run_hold import gate_resume_wake
-        gate_resume_wake(legacy.load_context(run, job.get("project_id"), user_id, jobs), repo.get(decision_id))
-        reopened = legacy.get_job(job["job_id"])
-        jobs.append(lambda: legacy.notify_job(reopened))
         return answer(run_id, decision_id, 202)
 
     return legacy.guarded_run(run_id, body_of)
@@ -240,7 +291,7 @@ def cancel(run_id: str, node_key: str, decision_id: str, user_id: str, body: dic
         return replay
     store = _store()
     # The decision's own refs, read before the guard (a local read): an archive ref no phase evidence tells of is an
-    # unknown effect, so the intent is never let go as "no effect" (D0007 §7.3.1).
+    # unknown effect, so the intent is never let go as "no effect".
     seen = repo.get(decision_id)
     refs_effects = publish.effects_now(seen) if seen is not None else repo.EFFECTS_NONE
 
@@ -381,10 +432,10 @@ def _remote_holds(slot, row: dict, branch: Optional[str], sha: str) -> bool:
 
 
 def _keep_recovery_refs(row: dict) -> dict:
-    """abandon: the frozen SHA, a local merge result and the last remote sync commit (``-sync``, 0132 T#2) become
+    """abandon: the frozen SHA, a local merge result and the last remote sync commit (``-sync``, the earlier implementation) become
     non-consuming recovery refs (create-only, never deleted here). ``{phase: {"sha", "ref", "kept"}}`` - one entry per SHA, kept or not. A ref that cannot be written
     now (no slot, M busy, a ref error) is NOT stood in for by another ref: it is reported unkept and becomes a
-    retention obligation (D0007 §7.3.2), and the abandon goes on."""
+    retention obligation, and the abandon goes on."""
     from modules.flow_gate.services.git import lock_manager as locks
     decision_id, frozen = row["decision_id"], row.get("frozen_sha")
     wanted = []
@@ -399,7 +450,7 @@ def _keep_recovery_refs(row: dict) -> dict:
         slot = git.slot_of(row["group_id"])
     except git.git_error_type():
         slot = None
-    # 0132 T#2 (NR §4.3): the newest sync commit of the push phase's remote sync is kept the same way - also one that
+    # (NR): the newest sync commit of the push phase's remote sync is kept the same way - also one that
     # landed while its round's row is still unknown / pending (``publish.sync_commit_to_keep``, read only).
     from flowgate.gate_decisions.publish import SYNC_PHASE, sync_commit_to_keep
     synced = sync_commit_to_keep(row, slot)
@@ -475,7 +526,7 @@ def resolve(run_id: str, node_key: str, decision_id: str, user_id: str, body: di
                                    reviewed_evidence_version=reviewed,
                                    **({"evidence": {"verified_by": "server", "changed": True}} if how == "verified"
                                       else {}))
-            # 0132 T#2 (NR §4.3): the push phase's remote sync is no proof item (``_needed``) but its row is the
+            # (NR): the push phase's remote sync is no proof item (``_needed``) but its row is the
             # decision's evidence too: recorded as the person confirmed it (a done sync confirmed, else as it stands).
             sync_row = repo.effect(decision_id, "remote_sync")
             if sync_row is not None:

@@ -1,4 +1,4 @@
-// 내 설정 API adapter (flowgate.v02.0076 T#2, D §2.1/§2.2). Only the existing self-service
+// "내 설정" API adapter (flowgate.v02.0076 T#2, D §2.1/§2.2). Only the existing self-service
 // contracts are called — GET/PATCH /api/v1/me/ui-settings and the /auth session and password
 // routes. The administrator routes (/users/{uid}, /system/users/{id}/tfa-reset) and
 // /auth/totp/setup are never called from here.
@@ -8,13 +8,9 @@
 // gui.settings.self.errors.<code>; anything else falls back to the caller's message.
 
 import { deleteRequest, getRequest, patchRequest, postRequest } from '@shared/api'
-import {
-  RETENTION_DOMAIN_MINUTES,
-  RETENTION_FIELD,
-  UI_SETTINGS_PATH,
-  type UiSettingsResponse,
-} from '@shared/aiFinishedCardRetention'
+import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
 import i18n from '@shared/i18n'
+import { TASKBAR_STYLE_FIELD, type TaskbarStyle } from '@/core/overlay/modelessRegistry'
 
 export interface AuthSession {
   session_id: string
@@ -32,7 +28,7 @@ export class MeRequestError extends Error {
     readonly status: number | null,
     readonly violations: string[] = [],
     /**
-     * flowgate.v02.0088 F17: the gui.settings.self.errors.* key `message` was made from, so a screen that keeps the
+     * the gui.settings.self.errors.* key `message` was made from, so a screen that keeps the
      * error on display can show it again in the current language.
      */
     readonly messageKey: string | null = null,
@@ -71,33 +67,15 @@ async function call<T>(request: () => Promise<{ data: T }>, fallbackKey: string)
   }
 }
 
-// ── 계정 · 화면: 완료 카드 유지 시간 ─────────────────────────────────────────────
+// ── Display settings (GET/PATCH /me/ui-settings) ───────────────────────────────────────────────────
 
 export const getUiSettings = () => call(() => getRequest<UiSettingsResponse>(UI_SETTINGS_PATH), 'load_failed')
 
-/** PATCH only the retention field; nothing else rides along. */
-export const saveRetention = (minutes: number) =>
-  call(() => patchRequest<UiSettingsResponse>(UI_SETTINGS_PATH, { [RETENTION_FIELD]: minutes }), 'save_failed')
+/** Theme writes carry only their own field; the other stored fields remain untouched. */
+export const saveTaskbarStyle = (style: TaskbarStyle) =>
+  call(() => patchRequest<UiSettingsResponse>(UI_SETTINGS_PATH, { [TASKBAR_STYLE_FIELD]: style }), 'save_failed')
 
-/**
- * The choices to draw: the order the server ships (as AiRunMonitorSettingsView does), kept to
- * the members of the shared domain (-1, 0, 30 … 1440) so no other value — e.g. v7's 5 minutes —
- * can become a choice on this screen.
- */
-export function retentionChoices(body: UiSettingsResponse | null | undefined): number[] {
-  const allowed = RETENTION_DOMAIN_MINUTES as readonly number[]
-  const shipped = body?.domain?.[RETENTION_FIELD]
-  const usable = Array.isArray(shipped) ? shipped.filter((v): v is number => typeof v === 'number' && allowed.includes(v)) : []
-  return usable.length > 0 ? usable : [...allowed]
-}
-
-/** The saved value in a GET/PATCH envelope, or null when the envelope does not carry a valid one. */
-export function retentionIn(body: UiSettingsResponse | null | undefined): number | null {
-  const value = body?.settings?.[RETENTION_FIELD]
-  return typeof value === 'number' && (RETENTION_DOMAIN_MINUTES as readonly number[]).includes(value) ? value : null
-}
-
-// ── 보안 · 세션 ───────────────────────────────────────────────────────────────
+// ── "보안" · "세션" ───────────────────────────────────────────────────────────────
 
 /** A body without a session list is a failure, not an empty list. */
 export async function listSessions(): Promise<AuthSession[]> {

@@ -1,5 +1,5 @@
 /**
- * flowgate.v02test.0052 0008 — "복구 동선과 버튼 정리": the Git tab's conflict recovery path, end to end on a mounted
+ * "Recovery paths and button cleanup": the Git tab's conflict recovery path, end to end on a mounted
  * DesignerGitPanel with an in-memory source and a mocked run API.
  *   (1) [병합 중단] on the conflict card: abort, THEN cancel the approval parked on it, then the guidance
  *   (2) a closed merge session: [재시도] / [다시 반영] are off with their reason, [이 승인 취소] leads (card and window)
@@ -86,7 +86,7 @@ describe('(1) [병합 중단] closes the conflict review and cancels the approva
   it('asks with what is undone and what stays; its two buttons are [돌아가기] and [병합 중단]', async () => {
     const fake = createFakeGitSource({ status: status({ pending: [row()] }) })
     await mountPanel(fake)
-    expect(text('git-conflict-abort')).toBe('병합 중단')
+    expect(q('git-conflict-abort')!.getAttribute('aria-label')).toBe('병합 중단')
     await click('git-conflict-abort')
     expect(dialogButtons()).toEqual(['돌아가기', '병합 중단'])
     const message = document.body.querySelector('.ui-confirm-message')!.textContent!

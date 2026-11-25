@@ -110,8 +110,16 @@ def patch_store(tmp_db):
             raise NotImplementedError
 
     conn_mod.STORE = _PatchedStore()
-    yield
-    conn_mod.STORE = original_store
+    # Module-scoped seed fixtures run before the function-scoped startup fixture.
+    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.card_document_edit import integration
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
+        integration.register()
+        try:
+            yield
+        finally:
+            conn_mod.STORE = original_store
 
 
 @pytest.fixture(scope="module")
@@ -154,6 +162,10 @@ def seed_data(tmp_db):
         "INSERT OR IGNORE INTO user_project_roles (user_id, project_id, role_id, granted_at) VALUES (?,?,?,?)",
         ["usr_test_001", "testprj", "role_worker", now],
     )
+    store._execute(
+        "INSERT OR IGNORE INTO user_project_roles (user_id, project_id, role_id, granted_at) VALUES (?,?,?,?)",
+        ["usr_test_001", "OFFPRJ", "role_worker", now],
+    )
     db_groups.create({
         "group_id": "testprj-__ALL__-0001",
         "project_id": "testprj",
@@ -179,8 +191,8 @@ def seed_data(tmp_db):
         "owner_id": "usr_test_001",
         "status": "open",
     })
-    # 0410 T0008: a second document with an AI-provider snapshot, alongside the
-    # legacy null R0001 above, so list responses can be asserted for both states.
+    # a second document with an AI-provider snapshot, alongside the
+    # legacy null the requirement above, so list responses can be asserted for both states.
     db_docs.create({
         "doc_id": "T0002",
         "project_id": "testprj",
@@ -208,14 +220,13 @@ def _build_client():
 def _issue_bearer(tmp_path, user_id: str = "usr_test_001", project: str = "testprj") -> str:
     from modules.flow_gate.services import token_service
 
-    with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "scratch"):
-        issued = token_service.issue(
-            project=project,
-            group_id="testprj-__ALL__-0001",
-            action_scope="new",
-            doc_ref=None,
-            issued_to=user_id,
-        )
+    issued = token_service.issue(
+        project=project,
+        group_id="testprj-__ALL__-0001",
+        action_scope="new",
+        doc_ref=None,
+        issued_to=user_id,
+    )
     return issued["raw_token"]
 
 
@@ -361,8 +372,8 @@ def test_list_documents_bad_sort_400(seed_data, tmp_path):
 
 
 def test_list_documents_offset_includes_origin_snapshot(seed_data, tmp_path):
-    """0410 T0008: offset branch carries origin_provider_name/origin_ai_run_id,
-    explicit null (not omitted) for the legacy R0001 row."""
+    """offset branch carries origin_provider_name/origin_ai_run_id,
+    explicit null (not omitted) for the legacy the requirement row."""
     client = _build_client()
     raw = _issue_bearer(tmp_path)
 
@@ -382,7 +393,7 @@ def test_list_documents_offset_includes_origin_snapshot(seed_data, tmp_path):
 
 
 def test_list_documents_before_includes_origin_snapshot(seed_data, tmp_path):
-    """0410 T0008: the before-cursor branch carries the same two keys as offset."""
+    """the before-cursor branch carries the same two keys as offset."""
     client = _build_client()
     raw = _issue_bearer(tmp_path)
 

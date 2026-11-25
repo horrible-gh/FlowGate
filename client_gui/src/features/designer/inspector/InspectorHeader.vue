@@ -1,19 +1,19 @@
 <template>
-  <!-- flowgate.v02.0036 — Inspector header row (0035 v7, fixed 40px): kind icon box, kind
+  <!-- Inspector header row (v7, fixed 40px): kind icon box, kind
        badge and the Node title on the left; the meta part, the state chip and the actions on the
        right.
        flowgate.v02.0045 TR0020 rev2: a 설계 Node shows the same glyph and name as its Canvas card
        (기본 설계 / 프로토콜 / 로직 / DB설계).
-       flowgate.v02.0048 T#1 (D#1 §8.3 rule 7): the target's real states next to the Canvas state
+       (rule 7): the target's real states next to the Canvas state
        chip — the bound document's review status and, on a Graph Node, its run status — each as
        the display text of the server value (an unknown value shows as sent). The meta / actions
        slots take the parts the Frame lays out from the registry.
-       flowgate.v02.0051 — the rest of the v7 header line, on every card (0035 insp.js render):
+       the rest of the v7 header line, on every card (insp.js render):
        the 읽기 전용 tag from the target, the ✎ 메모 button (no memo API yet: shown disabled, 0051-R
        §2.3), the ● dot on the state pill, and the ⋯ menu at the end with its one common item,
        ID 복사 (the document id, v7 took it out of the header line). Card-specific menu items come
        through the `menu` slot.
-       flowgate.v02.0051 stage 2 — the `kind` slot: a card feature may replace the static kind badge
+       stage 2 — the `kind` slot: a card feature may replace the static kind badge
        (the R/B 종류 배지 ▾ of kindSwitch); the three state texts (document review status · run
        status · ● Canvas state) sit in one pill group, the v7 single status pill; and the line never
        spills: it clips at its own edge, the actions scroll sideways when the Inspector is at its
@@ -26,20 +26,20 @@
        (the server's own Canvas mapping decides "the same"). Internal values (wf_*, run status) never
        show as text: a value without a display name is left to the tooltip (unless it is all there
        is); the raw values sit in the tooltip, in data attributes and in hidden spans.
-       flowgate.v02.0052 T#3 — a Canvas `blocked` is the server's translation of a rejection
+       a Canvas `blocked` is the server's translation of a rejection
        (canvas_mapping.py: rejected → blocked). The pill names what happened — the rejection's own
        display name (반려됨, v7 work.rej `st:['반려됨','danger']`) — instead of the Canvas word (보류);
        the Canvas value stays in data-state, the hidden state span and the Canvas card.
-       flowgate.v02.0052 T#4 — at the 264px Inspector the line keeps its ⋯ and its pill label: the title
+       at the 264px Inspector the line keeps its ⋯ and its pill label: the title
        gives way first, then the meta part (작성 사람) and the actions shrink and clip instead of pushing
        the ⋯ menu out of the line.
-       flowgate.v02.0052 T#4 rev1 (R §2.2: title, state and the real actions stay visible on a narrow
+       (R: title, state and the real actions stay visible on a narrow
        Inspector) — one line cannot hold them below about 560px (measured: the title went to 0 and the
        pill / actions were cut up to a 504px Inspector), so there the header becomes two lines: the
        title line (icon, kind, title, meta, ✎, ⋯) and the state line (읽기 전용, ● pill, actions), the
        actions wrapping instead of scrolling. The frame around the header is the size container the
        header itself is laid out by. Wider Inspectors keep the v7 single 40px line unchanged.
-       flowgate.v02.0070 T#1 (B1, moved here from the Canvas card): the card's own title is edited in its title area. A
+       (B1, moved here from the Canvas card): the card's own title is edited in its title area. A
        title that may be edited now (`target.canEditTitle`, with the host's `saveTitle`) turns into an input in place on a
        click, or on Enter / F2 when focused; a title that only repeats the kind name (so not shown) keeps a small ✎ entry.
        Enter saves, Esc or a press outside cancels; Enter / Esc while an IME composes only end the composition. Right of
@@ -66,10 +66,29 @@
       <slot name="kind">
         <span class="inspector-header-kind" data-test="designer-inspector-kind">{{ t(kindLabelKey) }}</span>
       </slot>
+      <!-- flowgate.v02test.0077: the card's short id (`F74-1`) after the kind chip, before the title. A press copies the full
+           id (`flowgate.v02test.F74-1`) and says 복사됨 for a moment; none while the card has no number. -->
+      <button
+        v-if="target.cardRef"
+        type="button"
+        class="inspector-header-card-id"
+        :class="{ 'is-copied': copiedWhat === 'card' }"
+        :disabled="!clipboard"
+        :title="t('gui.designer.inspector.header.card_id_copy', { id: target.cardRef.full })"
+        :aria-label="t('gui.designer.inspector.header.card_id_copy', { id: target.cardRef.full })"
+        data-test="designer-inspector-card-id"
+        :data-full-id="target.cardRef.full"
+        @click="copyText(target.cardRef?.full, 'card')"
+      >{{ target.cardRef.short }}<span class="inspector-header-card-id-glyph" aria-hidden="true">{{ copiedWhat === 'card' ? '✓' : '⧉' }}</span></button>
+      <span
+        v-if="target.cardRef && copiedWhat === 'card'"
+        class="inspector-header-card-id-copied"
+        role="status"
+        data-test="designer-inspector-card-id-copied"
+      >{{ t('gui.designer.inspector.header.card_id_copied') }}</span>
       <!-- The title area: one header item holding the title (or its input) and the note right of it, so they share
            the title's room and shrink together instead of pushing the ✎ 메모 and ⋯ off the line. -->
       <span
-        v-if="editing || !titleRepeatsKind || titleEditable || note"
         class="inspector-header-title-area"
         :class="{ 'is-editing': editing }"
         data-test="designer-inspector-title-area"
@@ -103,11 +122,12 @@
           @keydown="onTitleKeydown"
         >{{ target.title }}</span>
         <button
-          v-else-if="titleEditable"
+          v-else
           type="button"
           class="inspector-header-title-edit"
-          :aria-label="t('gui.designer.nodeTitle.edit')"
-          :title="t('gui.designer.nodeTitle.edit')"
+          :disabled="!titleEditable"
+          :aria-label="titleEditTooltip"
+          :title="titleEditTooltip"
           data-test="designer-inspector-title-edit"
           @click="openEdit"
         >✎</button>
@@ -191,8 +211,21 @@
             class="inspector-header-menu-item"
             :disabled="!canCopy"
             data-test="designer-inspector-copy-id"
+            :data-copy-id="copyTarget ?? ''"
             @click="copyId"
-          >{{ t(copied ? 'gui.designer.inspector.header.copied' : 'gui.designer.inspector.header.copy_id') }}</button>
+          >{{ t(copiedWhat === 'menu' ? 'gui.designer.inspector.header.copied' : 'gui.designer.inspector.header.copy_id') }}</button>
+          <!-- flowgate.v02test.0077: with a card number ID 복사 copies the card id; the bound document's own id stays
+               copyable here. -->
+          <button
+            v-if="target.cardRef && target.docId"
+            type="button"
+            role="menuitem"
+            class="inspector-header-menu-item"
+            :disabled="!clipboard"
+            :title="target.docId"
+            data-test="designer-inspector-copy-doc-id"
+            @click="copyText(target.docId, 'doc')"
+          >{{ t(copiedWhat === 'doc' ? 'gui.designer.inspector.header.doc_id_copied' : 'gui.designer.inspector.header.copy_doc_id') }}</button>
           <slot name="menu" :close="close" />
         </template>
       </Dropdown>
@@ -203,9 +236,11 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { isDefaultCardTitle } from '../cardDefaultTitle'
 import Dropdown from '../../../components/ui/Dropdown.vue'
 import IconButton from '../../../components/ui/IconButton.vue'
 import { flowNodeKindView, flowNodeStateDisplay } from '../center/canvas/flowNodeKinds'
+import { cardCopyId } from '../center/graph/cardIds'
 import { cardStateReasonText } from './inspectorTarget'
 import { INSPECTOR_HOST } from './inspectorHost'
 import { NODE_TITLE_MAX_CHARS, checkNodeTitle, inspectorCardState, type InspectorTarget, type NodeTitleSaveOutcome } from './inspectorTarget'
@@ -220,7 +255,7 @@ const { t, te } = useI18n()
 const kind = computed(() => flowNodeKindView(props.target.nodeKind, props.target.docType))
 const kindLabelKey = computed(() => kind.value.labelKey)
 const state = computed(() => flowNodeStateDisplay(props.target.canvasState))
-// flowgate.v02.0083 T#4: a Graph card with a run says what its Canvas card says (작업 중 · 작성 대기 · 결과 없음 …).
+// flowgate.v02.0083 T#4: a Graph card with a run says what its Canvas card says (Working · 작성 대기 · 결과 없음 …).
 const cardState = computed(() => inspectorCardState(props.target))
 
 type PillTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
@@ -330,7 +365,7 @@ const pill = computed<HeaderPill | null>(() => {
   // The sub: a server state with a display name that says something else than the label.
   const subs: (string | null)[] = []
   if (card) {
-    // flowgate.v02.0105 T#2 (B-5): the card state alone — a document's review state is no second state beside it
+    // (B-5): the card state alone — a document's review state is no second state beside it
     // (pending_review / revised / approved stay in the tooltip, the documents tab and data-doc-status); 반려됨 stays.
     if (doc === REJECTED) subs.push(docText)
   } else if (canvas) {
@@ -344,43 +379,56 @@ const pill = computed<HeaderPill | null>(() => {
     .filter((text, index, all) => all.indexOf(text) === index)
     .join(' · ')
   const tip = t('gui.designer.inspector.header.state_tip', { doc: tipOf(docText, doc), run: tipOf(runText, run) })
-  // flowgate.v02.0105 T#2 (B-5): why the result waits, in the tooltip only.
-  // flowgate.v02.0121 T#4: a failed AI call's short cause worded as the Canvas card words it (cardStateReasonText);
+  // (B-5): why the result waits, in the tooltip only.
+  // a failed AI call's short cause worded as the Canvas card words it (cardStateReasonText);
   // any other reason as sent.
   const reason = cardStateReasonText(card, t)
   const title = reason ? `${tip}\n${label} (${reason})` : tip
   return { label, tone, sub: sub || null, title }
 })
 
-// ⋯ → ID 복사: the bound document's id to the clipboard. Nothing to copy without a document or
-// without the clipboard API (an insecure context): the item stays, disabled.
+// ⋯ → ID 복사: flowgate.v02test.0077 — the card's full display id (`flowgate.v02test.F74-1`) to the clipboard; while the
+// card has no number, the bound document's id as before. Nothing to copy (neither), or no clipboard API (an insecure
+// context): the item stays, disabled. The header's `F74-1` chip copies the same full id.
 const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
-const canCopy = computed(() => !!props.target.docId && !!clipboard)
-const copied = ref(false)
+const copyTarget = computed(() => cardCopyId(props.target.cardRef, props.target.docId))
+const canCopy = computed(() => !!copyTarget.value && !!clipboard)
+/** What was just copied (its 복사됨 shows for a moment): the ⋯ item, the header chip, or the document id item. */
+const copiedWhat = ref<'menu' | 'card' | 'doc' | null>(null)
 let copiedTimer: ReturnType<typeof setTimeout> | null = null
 
-async function copyId() {
-  const docId = props.target.docId
-  if (!docId || !clipboard) return
+function copyId() {
+  void copyText(copyTarget.value, 'menu')
+}
+
+async function copyText(text: string | null | undefined, what: 'menu' | 'card' | 'doc') {
+  if (!text || !clipboard) return
   try {
-    await clipboard.writeText(docId)
+    await clipboard.writeText(text)
   } catch {
     return
   }
-  copied.value = true
+  copiedWhat.value = what
   if (copiedTimer !== null) clearTimeout(copiedTimer)
   copiedTimer = setTimeout(() => {
-    copied.value = false
+    copiedWhat.value = null
   }, 1500)
 }
 
-// ── flowgate.v02.0070 T#1 (B1): the card title edit (see the head of this file) ──────────────────────────────────
+// ── the earlier change the earlier implementation (B1): the card title edit (see the head of this file) ──────────────────────────────────
 
 const host = inject(INSPECTOR_HOST, null)
 
-/** The title only repeats the kind name of the badge: not shown again (the ✎ entry stays when it may be edited). */
-const titleRepeatsKind = computed(() => props.target.nodeType !== 'gate' && props.target.title.trim() === t(kindLabelKey.value).trim())
+/** Default titles are hidden in every locale; their ✎ entry stays visible, including when locked. */
+const titleRepeatsKind = computed(() => props.target.nodeType !== 'gate' && isDefaultCardTitle(props.target.title, kindLabelKey.value))
 const titleEditable = computed(() => props.target.canEditTitle === true && !!host?.saveTitle)
+const titleEditTooltip = computed(() => {
+  if (titleEditable.value) return t('gui.designer.nodeTitle.edit')
+  if (props.target.titleLock === 'running') return t('gui.designer.nodeTitle.locked')
+  if (props.target.readOnly === 'conflict') return t('gui.designer.inspector.header.read_only_conflict')
+  if (props.target.readOnly === 'revision') return t('gui.designer.inspector.header.read_only_revision')
+  return t('gui.designer.inspector.header.read_only')
+})
 
 const editing = ref(false)
 const draft = ref('')
@@ -532,7 +580,7 @@ onScopeDispose(() => {
 .inspector-header-state-icon { display: inline-flex; width: 16px; height: 16px; }
 .inspector-header-state-icon svg { width: 100%; height: 100%; }
 .inspector-header-pill.is-intervention::before { display: none; }
-/* The size container of the header line (T#4 rev1): a container query cannot change the layout of the
+/* The size container of the header line: a container query cannot change the layout of the
    container itself, so the narrow two-line rule below queries this frame. */
 .inspector-header-frame {
   flex: 0 0 auto;
@@ -572,6 +620,51 @@ onScopeDispose(() => {
   height: 14px;
 }
 
+/* flowgate.v02test.0077: the card's short id chip (mockup v2 `.cid`) — monospace, keeps its width; a press copies. */
+.inspector-header-card-id {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid #2f5d99;
+  border-radius: 4px;
+  background: #15293d;
+  color: #cfe3ff;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.inspector-header-card-id:hover:not(:disabled) {
+  border-color: #4b8fe0;
+  background: #1a3452;
+}
+
+.inspector-header-card-id:disabled {
+  cursor: default;
+}
+
+.inspector-header-card-id-glyph {
+  color: #86a9cc;
+  font-size: 11px;
+}
+
+.inspector-header-card-id.is-copied .inspector-header-card-id-glyph {
+  color: #4fd18e;
+}
+
+.inspector-header-card-id-copied {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  color: #4fd18e;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
 .inspector-header-kind {
   display: inline-flex;
   flex: 0 0 auto;
@@ -588,8 +681,8 @@ onScopeDispose(() => {
 }
 
 /* A long title shrinks first; the kind badge and the right side keep their place. The large shrink
-   weight lets the title give way before the pill, the meta part and the actions (T#4: 264px).
-   flowgate.v02.0070 T#1 rev1: that item is the title area — the title (or its input) with the note right of it —
+   weight lets the title give way before the pill, the meta part and the actions (264px).
+   that item is the title area — the title (or its input) with the note right of it —
    so the input and the note take only the title's room and never push the ✎ 메모 and ⋯ onto another line. */
 .inspector-header-title-area {
   display: flex;
@@ -610,7 +703,7 @@ onScopeDispose(() => {
   white-space: nowrap;
 }
 
-/* flowgate.v02.0070 T#1: the title edit — in place of the title, within the header line (same font). */
+/* the title edit — in place of the title, within the header line (same font). */
 .inspector-header-title.is-editable {
   border-radius: 4px;
   cursor: text;
@@ -689,8 +782,13 @@ onScopeDispose(() => {
   cursor: pointer;
 }
 
-.inspector-header-title-edit:hover {
+.inspector-header-title-edit:hover:not(:disabled) {
   color: var(--fg2-text);
+}
+
+.inspector-header-title-edit:disabled {
+  cursor: not-allowed;
+  opacity: var(--fg2-control-disabled-opacity);
 }
 
 /* The length, a refusal or the lock note: small text right of the title, inside the title area; a long sentence
@@ -734,7 +832,7 @@ onScopeDispose(() => {
   min-width: 8px;
 }
 
-/* The card meta part (the 작업계획 작성 사람 badge): clips on a narrow line rather than pushing the ⋯ out. */
+/* The card meta part (the work plan human writer badge): clips on a narrow line rather than pushing the ⋯ out. */
 .inspector-header-meta {
   display: inline-flex;
   flex: 0 1 auto;
@@ -863,12 +961,12 @@ onScopeDispose(() => {
   }
 }
 
-/* Narrow Inspector (264px up to 560px), T#4 rev1: two lines. The title line keeps the icon, kind,
+/* Narrow Inspector (264px up to 560px), the earlier implementation: two lines. The title line keeps the icon, kind,
    title, meta, ✎ and ⋯ (DOM order); the line break (::after) and the state line (읽기 전용, the
    pill, the actions) follow by `order`. The title takes the free room of its line (so the ✎ and ⋯
    stay at its end) and never goes below a few letters; the meta part shares what is left. The pill
    shows its whole label; the actions keep every button whole and wrap.
-   flowgate.v02.0070 T#1 rev1: the title area does that, the same while editing — it asks the line for no more
+   the title area does that, the same while editing — it asks the line for no more
    than the title did (a 0 basis, 48px at least), so the input and its note fit in the title's room and the
    line never breaks again. */
 @container inspector-header-frame (max-width: 560px) {

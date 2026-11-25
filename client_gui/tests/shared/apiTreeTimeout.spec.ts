@@ -1,11 +1,11 @@
 /**
- * 0283 TS0006 — tree GETs get the 130s ceiling, not the 30s default (TR0005 §A).
+ * tree GETs get the 130s ceiling, not the 30s default.
  *
  * Root cause of bug 0283.0001-B: the base file-tree and group-tree GETs do a synchronous
  * recursive directory walk of the storage root, but fell under the 30s `DEFAULT_TIMEOUT_MS`,
  * so axios aborted healthy-but-slow walks on remote/UNC storage with ECONNABORTED.
  *
- * 0394 T0016 (NR0003 §6.2-라): this suite used to read the committed `shared/api.ts` as
+ * (d): this suite used to read the committed `shared/api.ts` as
  * text, pull the `LONG_RUNNING_PATHS` array literal out with a regex, rebuild each entry
  * into a real RegExp and re-implement the interceptor's decision
  * (`LONG_RUNNING_PATHS.some((re) => re.test(path))`) inside the test. Two things were
@@ -19,10 +19,11 @@
  * axios instance: a stub adapter captures the config the interceptor produced, and the
  * timeout actually applied to the request is what gets asserted.
  */
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
 
 import api from '@shared/api'
+import { setConnectionLost } from '@shared/connectionStatus'
 
 const DEFAULT_TIMEOUT_MS = 30_000
 const LONG_TIMEOUT_MS = 130_000
@@ -30,7 +31,7 @@ const LONG_TIMEOUT_MS = 130_000
 // The exact URLs the explorer store builds (src/main/stores/explorer.ts).
 const FILE_TREE_URL = '/api/v1/projects/flowgate/files/tree?branch=main'
 const GROUP_TREE_URL = '/api/v1/projects/flowgate/groups/tree?branch=main'
-// 0454 T0006 §2.1 — the store now always spells the display variant out in the query. The
+// the store now always spells the display variant out in the query. The
 // policy matches on `/groups/tree`, so the extra parameter must not slip a tree GET back onto
 // the 30s default; both variants are asserted below rather than assumed.
 const GROUP_TREE_URL_FULL = '/api/v1/projects/flowgate/groups/tree?branch=main&include_terminal=true'
@@ -114,7 +115,7 @@ describe('shared/api timeout policy', () => {
   })
 })
 
-// flowgate.v02gui.0017 B4: transient GET failures (network drop, gateway 502/503/504, timeout) are
+// B4: transient GET failures (network drop, gateway 502/503/504, timeout) are
 // re-sent a bounded number of times. A re-sent request must keep the timeout its path was given —
 // a tree GET retried on the 30s default would fail exactly the walks the 130s ceiling exists for.
 describe('shared/api GET retry keeps the per-path timeout (v02gui.0017 B4)', () => {
@@ -122,6 +123,12 @@ describe('shared/api GET retry keeps the per-path timeout (v02gui.0017 B4)', () 
 
   afterAll(() => {
     api.defaults.adapter = stubAdapter
+  })
+
+  // An exhausted GET marks the connection lost (0060), and while lost the next test's GETs would wait in
+  // shared/connectionGate and not be re-sent; each case here starts on a live connection.
+  afterEach(() => {
+    setConnectionLost(false)
   })
 
   /** Fails the first `failures` calls with `fail(config)`, then answers 200; returns every config seen. */

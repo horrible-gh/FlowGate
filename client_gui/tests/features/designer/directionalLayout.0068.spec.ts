@@ -1,7 +1,9 @@
 /**
- * flowgate.v02.0068 T#2 — 가로 / 세로 자동정렬, pure (arrange/directionalLayout.ts):
+ * flowgate.v02.0068 T#2 — horizontal / 세로 자동정렬, pure (arrange/directionalLayout.ts):
  * - 0005-L §5.4 L1 ~ L15, horizontal and vertical, at the coordinates the L rules give (card size 176 x 92 unless
- *   given, movable and shown unless said);
+ *   given, movable and shown unless said). flowgate.v02test.0063: the real card is 176 x 108 now; the L coordinates
+ *   are still the rules' 176 x 92 ones, so the helpers hand that size in as a measured one (`RULE_CARD`). What an
+ *   unmeasured card gets (176 x 108) has its own case at the end;
  * - 0004-D §7 B: branch -> merge, isolated cards apart, a fixed start, a cycle, a collapsed document, a lone sequence
  *   card, the same result after a `tmp_` key became a stored key, wide branches and far merges, branches of other
  *   lengths, several starts and groups, real card sizes, obstacles, a forced candidate refused, and the same sides
@@ -17,6 +19,8 @@ import type { FlowGraph, FlowGraphNode } from '@/features/designer/center/graph/
 import { miniMapEdges } from '@/features/designer/minimap/minimapGeometry'
 
 type Size = { width: number; height: number }
+/** The card size the 0005-L coordinates are written for. */
+const RULE_CARD: Size = { width: 176, height: 92 }
 
 let scatter = 0
 /** A card (a Graph node) somewhere away from where it will go. `root`: a 요구사항 (R) document card. */
@@ -57,7 +61,7 @@ function graph(nodes: FlowGraphNode[], edges: Array<[string, string]>, extra: Pa
 }
 
 function lay(g: FlowGraph, dir: LayoutDirection, sizes: Record<string, Size> = {}, basis?: FlowLayoutBasis) {
-  const plan = planDirectionalLayout(g, basis, dir, (id) => sizes[id])
+  const plan = planDirectionalLayout(g, basis, dir, (id) => sizes[id] ?? RULE_CARD)
   const at = Object.fromEntries(plan.candidate.map((p) => [p.nodeId, [p.x, p.y]]))
   return { plan, at, refusal: checkDirectionalLayout(plan) }
 }
@@ -70,7 +74,7 @@ const applied = (g: FlowGraph, at: Record<string, number[]>): FlowGraph => ({
 
 const rectOf = (g: FlowGraph, id: string, sizes: Record<string, Size> = {}): NodeRect => {
   const node = g.nodes.find((n) => n.id === id)!
-  return { x: node.x, y: node.y, width: sizes[id]?.width ?? 176, height: sizes[id]?.height ?? 92 }
+  return { x: node.x, y: node.y, width: sizes[id]?.width ?? RULE_CARD.width, height: sizes[id]?.height ?? RULE_CARD.height }
 }
 
 /** The side every execution edge leaves from, judged by the unchanged facingSide at the given sizes. */
@@ -104,7 +108,7 @@ describe('0005-L §5.4 L1 ~ L15 (flowgate.v02.0068 T#2)', () => {
     const sizes = { R: { width: 120, height: 60 }, A: { width: 300, height: 200 }, C: { width: 250, height: 150 } }
     const g = graph([R(), card('A', 'A'), card('B', 'B'), card('C', 'C')], [['R', 'A'], ['R', 'B'], ['A', 'C'], ['B', 'C']])
     const h = lay(g, 'horizontal', sizes)
-    expect(h.at).toEqual({ R: [0, 0], A: [240, 0], B: [240, 248], C: [708, 0] })
+    expect(h.at).toEqual({ R: [0, 167], A: [204, 0], B: [204, 248], C: [588, 122] })
     expect([h.refusal, h.plan.remainingPierces]).toEqual([null, 0])
     const v = lay(g, 'vertical', sizes)
     expect(v.at).toEqual({ R: [0, 0], A: [0, 364], B: [348, 364], C: [0, 734] })
@@ -119,7 +123,7 @@ describe('0005-L §5.4 L1 ~ L15 (flowgate.v02.0068 T#2)', () => {
       )
     for (const [a, b] of [['tmp_1', 'tmp_2'], ['node_z', 'node_a']]) {
       const h = lay(make(a, b), 'horizontal')
-      expect(h.at).toEqual({ R1: [0, 0], R2: [0, 140], [a]: [260, 0], [b]: [260, 140] })
+      expect(h.at).toEqual({ R1: [0, 70], R2: [0, 210], [a]: [260, 0], [b]: [260, 140] })
       const v = lay(make(a, b), 'vertical')
       expect(v.at).toEqual({ R1: [0, 0], R2: [224, 0], [a]: [0, 228], [b]: [224, 228] })
       expect([h.refusal, v.refusal]).toEqual([null, null])
@@ -138,9 +142,9 @@ describe('0005-L §5.4 L1 ~ L15 (flowgate.v02.0068 T#2)', () => {
 
 
 
-  it('L5: a short branch merging — no line through a card, every line on the direction sides', () => {
+  it('L5: horizontal branches may pass under cards; vertical layout retains avoidance', () => {
     const h = lay(shortMerge(), 'horizontal')
-    expect(h.at).toEqual({ R: [0, 0], A: [260, 140], B: [520, 0] })
+    expect(h.at).toEqual({ R: [0, 0], A: [260, 0], B: [520, 0] })
     const v = lay(shortMerge(), 'vertical')
     expect(v.at).toEqual({ R: [0, 0], A: [224, 228], B: [0, 456] })
     for (const run of [h, v]) expect([run.refusal, run.plan.remainingPierces]).toEqual([null, 0])
@@ -149,7 +153,7 @@ describe('0005-L §5.4 L1 ~ L15 (flowgate.v02.0068 T#2)', () => {
   it('L6: an edge skipping two stages', () => {
     const g = graph([R(), card('A', 'A'), card('B', 'B'), card('C', 'C')], [['R', 'A'], ['A', 'B'], ['B', 'C'], ['R', 'C']])
     const h = lay(g, 'horizontal')
-    expect(h.at).toEqual({ R: [0, 0], A: [260, 140], B: [520, 140], C: [780, 0] })
+    expect(h.at).toEqual({ R: [0, 0], A: [260, 0], B: [520, 0], C: [780, 0] })
     const v = lay(g, 'vertical')
     expect(v.at).toEqual({ R: [0, 0], A: [224, 228], B: [224, 404], C: [0, 632] })
     for (const run of [h, v]) expect([run.refusal, run.plan.remainingPierces]).toEqual([null, 0])
@@ -159,7 +163,7 @@ describe('0005-L §5.4 L1 ~ L15 (flowgate.v02.0068 T#2)', () => {
 
   it('L7: branch -> merge, the isolated card apart (below / to the right)', () => {
     expect(lay(branchMerge(), 'horizontal').at).toEqual({
-      R: [0, 0], NA: [260, 0], NB: [260, 140], TA: [520, 0], TB: [520, 140], Z: [780, 0], P: [0, 340],
+      R: [0, 70], NA: [260, 0], NB: [260, 140], TA: [520, 0], TB: [520, 140], Z: [780, 70], P: [0, 340],
     })
     expect(lay(branchMerge(), 'vertical').at).toEqual({
       R: [0, 0], NA: [0, 228], NB: [224, 228], TA: [0, 404], TB: [224, 404], Z: [0, 632], P: [508, 0],
@@ -172,12 +176,12 @@ describe('0005-L §5.4 L1 ~ L15 (flowgate.v02.0068 T#2)', () => {
       [...[0, 1, 2, 3, 4].map((i): [string, string] => ['R', `B${i}`]), ...[0, 1, 2, 3, 4].map((i): [string, string] => [`B${i}`, 'Z'])],
     )
 
-  it('L8: five branches and their merge — the farthest branch faces the direction too', () => {
+  it('L8: five branches keep their layout while outer branches use top and bottom ports', () => {
     const h = lay(fiveBranches(), 'horizontal')
-    expect(h.at).toEqual({ R: [0, 0], B0: [564, 0], B1: [564, 140], B2: [564, 280], B3: [564, 420], B4: [564, 560], Z: [1128, 0] })
+    expect(h.at).toEqual({ R: [0, 280], B0: [284, 0], B1: [284, 140], B2: [284, 280], B3: [284, 420], B4: [284, 560], Z: [568, 280] })
     const v = lay(fiveBranches(), 'vertical')
     expect(v.at).toEqual({ R: [0, 0], B0: [0, 900], B1: [224, 900], B2: [448, 900], B3: [672, 900], B4: [896, 900], Z: [0, 1800] })
-    expect(sidesOf(applied(fiveBranches(), h.at)).every((side) => side === 'right')).toBe(true)
+    expect(new Set(sidesOf(applied(fiveBranches(), h.at)))).toEqual(new Set(['right', 'top', 'bottom']))
     expect(sidesOf(applied(fiveBranches(), v.at)).every((side) => side === 'bottom')).toBe(true)
     expect([h.refusal, v.refusal]).toEqual([null, null])
   })
@@ -205,10 +209,11 @@ describe('0005-L §5.4 L1 ~ L15 (flowgate.v02.0068 T#2)', () => {
       [['R', 'A'], ['R', 'B'], ['R', 'C'], ['A', 'B'], ['A', 'C'], ['B', 'C']],
     )
     const h = lay(g, 'horizontal')
-    expect(h.at).toEqual({ R: [0, 0], A: [260, 140], B: [520, 0], C: [780, 0] })
+    expect(h.at).toEqual({ R: [0, 0], A: [260, 0], B: [520, 0], C: [780, 0] })
     const v = lay(g, 'vertical')
     expect(v.at).toEqual({ R: [0, 0], A: [224, 228], B: [0, 456], C: [0, 632] })
-    for (const run of [h, v]) expect([run.refusal, run.plan.remainingPierces]).toEqual([null, 2])
+    expect([h.refusal, h.plan.remainingPierces]).toEqual([null, 0])
+    expect([v.refusal, v.plan.remainingPierces]).toEqual([null, 2])
   })
 
   it('L12: laying L5 out twice gives the same coordinates (also from the laid-out positions)', () => {
@@ -219,9 +224,9 @@ describe('0005-L §5.4 L1 ~ L15 (flowgate.v02.0068 T#2)', () => {
     }
   })
 
-  it('L13: a candidate that skipped the pierce repair is refused (V5 pierce)', () => {
+  it('L13: horizontal permits card crossings; vertical still checks pierce repair', () => {
     const h = lay(shortMerge(), 'horizontal')
-    expect(checkDirectionalLayout(h.plan, [{ nodeId: 'R', x: 0, y: 0 }, { nodeId: 'A', x: 260, y: 0 }, { nodeId: 'B', x: 520, y: 0 }])).toBe('pierce')
+    expect(checkDirectionalLayout(h.plan, [{ nodeId: 'R', x: 0, y: 0 }, { nodeId: 'A', x: 260, y: 0 }, { nodeId: 'B', x: 520, y: 0 }])).toBeNull()
     const v = lay(shortMerge(), 'vertical')
     expect(checkDirectionalLayout(v.plan, [{ nodeId: 'R', x: 0, y: 0 }, { nodeId: 'A', x: 0, y: 176 }, { nodeId: 'B', x: 0, y: 352 }])).toBe('pierce')
   })
@@ -301,9 +306,10 @@ describe('0004-D §7 B — 자동정렬 cases (flowgate.v02.0068 T#2)', () => {
     }
   })
 
-  it('a forced candidate with a line on the wrong sides is refused (V4 direction)', () => {
+  it('allows side-facing connections but refuses reversed stages (V4 direction)', () => {
     const run = lay(graph([R(), card('A', 'A')], [['R', 'A']]), 'vertical')
-    expect(checkDirectionalLayout(run.plan, [{ nodeId: 'R', x: 0, y: 0 }, { nodeId: 'A', x: 400, y: 100 }])).toBe('direction')
+    expect(checkDirectionalLayout(run.plan, [{ nodeId: 'R', x: 0, y: 0 }, { nodeId: 'A', x: 400, y: 100 }])).toBeNull()
+    expect(checkDirectionalLayout(run.plan, [{ nodeId: 'R', x: 0, y: 200 }, { nodeId: 'A', x: 400, y: 0 }])).toBe('direction')
   })
 
   it('V1 / V2: a missing, duplicated, unknown or invalid position is refused', () => {
@@ -324,7 +330,8 @@ describe('0004-D §7 B — 자동정렬 cases (flowgate.v02.0068 T#2)', () => {
   it('same positions, same sides: the Canvas (edgeAnchors) and the MiniMap draw each line from the same points', () => {
     for (const dir of ['horizontal', 'vertical'] as const) {
       const after = applied(branchMerge(), lay(branchMerge(), dir).at)
-      const lines = miniMapEdges(after, new Set(after.edges.map((e) => e.id)))
+      const measured = Object.fromEntries(after.nodes.map((n) => [n.id, RULE_CARD]))
+      const lines = miniMapEdges(after, new Set(after.edges.map((e) => e.id)), measured)
       const canvas = after.edges.map((e) => {
         const a = edgeAnchors(rectOf(after, e.source), rectOf(after, e.target))
         return { id: e.id, x1: a.sourceX, y1: a.sourceY, x2: a.targetX, y2: a.targetY }
@@ -333,5 +340,23 @@ describe('0004-D §7 B — 자동정렬 cases (flowgate.v02.0068 T#2)', () => {
       // Vertical: from the bottom middle of the source to the top middle of the target.
       if (dir === 'vertical') expect(lines[0]).toEqual({ id: 'e0', x1: 88, y1: 92, x2: 88, y2: 228 })
     }
+  })
+
+  it('a card nothing measured is 176 x 108 (flowgate.v02test.0063): stages and lanes keep clear of it', () => {
+    const chain = graph([R(), card('A', 'A'), card('B', 'B')], [['R', 'A'], ['A', 'B']])
+    const fork = graph([R(), card('A', 'A'), card('B', 'B')], [['R', 'A'], ['R', 'B']])
+    const unmeasured = (g: FlowGraph, dir: LayoutDirection) => {
+      const plan = planDirectionalLayout(g, undefined, dir)
+      return { at: Object.fromEntries(plan.candidate.map((p) => [p.nodeId, [p.x, p.y]])), refusal: checkDirectionalLayout(plan) }
+    }
+    // Vertical: a stage is the card's 108 + the 84 gap (it was 92 + 84 = 176).
+    expect(unmeasured(chain, 'vertical')).toEqual({ at: { R: [0, 0], A: [0, 192], B: [0, 384] }, refusal: null })
+    // Horizontal: a lane is the card's 108 + the 48 gap (it was 92 + 48 = 140).
+    const h = unmeasured(fork, 'horizontal')
+    expect(h.refusal).toBeNull()
+    expect(h.at.B[1] - h.at.A[1]).toBe(156)
+    // The Canvas and the MiniMap draw an unmeasured card's line from the same 108px-high box.
+    const after = applied(chain, unmeasured(chain, 'vertical').at)
+    expect(miniMapEdges(after, new Set(['e0']))[0]).toEqual({ id: 'e0', x1: 88, y1: 108, x2: 88, y2: 192 })
   })
 })

@@ -1,4 +1,4 @@
-"""Manual merge, per-target merge results and their follow-up push (0066 D#1 §3-6, §3-8).
+"""Manual merge, per-target merge results and their follow-up push.
 
 E8/E9: ``manual_merge_admission`` replaces finalize()'s approval gates with technical
 guards only (no wf_done, AC or Graph gate). An admitted merge is a ``base_publish`` job
@@ -55,7 +55,7 @@ def _public_error(exc: GitServiceError) -> dict:
     return out
 
 
-# ── Graph execution (D#1 §3-6(3)) ─────────────────────────────────────────────
+# ── Graph execution (the earlier implementation) ─────────────────────────────────────────────
 
 def graph_state(group_id: str) -> dict:
     """``run_present``, ``blocker`` (None or a §3-6(3) reason) and ``gate_open`` (info only)."""
@@ -81,7 +81,7 @@ def graph_state(group_id: str) -> dict:
     return {"run_present": True, "blocker": reason, "gate_open": gate_open}
 
 
-# ── Uncommitted files (D#1 §3-6(4)) ───────────────────────────────────────────
+# ── Uncommitted files (the earlier implementation) ───────────────────────────────────────────
 
 def _excluded_new_untracked(row: dict) -> bool:
     """A new artifact outside the index under an exclusion rule whose policy class is not
@@ -139,7 +139,7 @@ def _uncommitted_error(summary: dict) -> GitServiceError:
                            details=details)
 
 
-# ── Target and merge need (D#1 §3-6(2) 6, 12) ─────────────────────────────────
+# ── Target and merge need (the earlier implementation 6, 12) ─────────────────────────────────
 
 def _readonly_target(group_id: str, project_id: str, cfg: dict,
                      requested: Optional[str]) -> merge_target.MergeTargetContext:
@@ -207,7 +207,7 @@ def merge_need(project_id: str, group_id: str, cfg: dict, state: dict, base_root
     return 0, recovery
 
 
-# ── Admission (D#1 §3-6(1)(2)) ────────────────────────────────────────────────
+# ── Admission (the earlier implementation) ────────────────────────────────────────────────
 
 @dataclass
 class Admission:
@@ -241,7 +241,7 @@ def _judge(group_id: str, requested: Optional[str], *, collect: bool, readonly: 
     except GitServiceError as exc:
         fail(exc)
         return None, blocked, info
-    info.update(cfg=cfg, state=state, project_id=project_id, base_root=base_root)
+    info.update(cfg=cfg, state=state, project_id=project_id, base_root=base_root, wt_path=wt_path)
     try:                                                                   # 3
         gs.guard_group_branch_merge_free(group_id)
     except GitServiceError as exc:
@@ -314,7 +314,7 @@ def _judge(group_id: str, requested: Optional[str], *, collect: bool, readonly: 
 
 
 def manual_merge_admission(group_id: str, target: Optional[str], push: bool) -> Admission:
-    """D#1 §3-6(1): technical guards only; raises the first refusal."""
+    """: technical guards only; raises the first refusal."""
     if not isinstance(push, bool):
         raise GitServiceError(422, "invalid_request", "push must be a boolean")
     adm, _, _ = _judge(group_id, merge_target.normalize_requested_target(target),
@@ -375,7 +375,7 @@ def merge_view(group_id: str, target: Optional[str] = None) -> dict:
                      "final_approval_bound": approval_intent.group_is_final_approval_bound(group_id)},
         "default_target": work_base_ref,
         "targets": _target_candidates(project_id, cfg, info.get("base_root"), work_base_ref),
-        "preview": None, "commit_count": None, "floor_error": None,
+        "preview": None, "commit_count": None, "floor_error": None, "work_base_behind": None,
         "ahead_of_target": info.get("ahead"),
         "merge_needed": bool(info.get("ahead")) or info.get("recovery") is not None,
         "recovery": info.get("recovery") is not None,
@@ -394,10 +394,20 @@ def merge_view(group_id: str, target: Optional[str] = None) -> dict:
             result["preview"] = {"error": _public_error(exc)}
     if info.get("state") is not None:
         try:
-            from . import worktree_manual
-            status = worktree_manual.worktree_status(group_id)
-            result["commit_count"] = (status.get("committed") or {}).get("commit_count")
-            result["floor_error"] = (status.get("floor") or {}).get("error")
+            from . import scope_base
+            root = info["wt_path"]
+            head = gs._rev_parse(root, "HEAD")
+            resolved = scope_base.resolve_scope_floor(project_id, group_id, root,
+                state=info["state"], config=cfg, head=head)
+            result["commit_count"] = _count(root, resolved["floor_sha"] + ".." + head)
+            source = gs._worktree_start_point(info["base_root"], work_base_ref)
+            behind = _count(root, head + ".." + source)
+            # Our own integration merge may add a parent without changing the tree.
+            # Do not report that bookkeeping commit as new work to receive.
+            trees = gs._run_git(["diff", "--quiet", head, source, "--"], cwd=root)
+            result["work_base_behind"] = 0 if trees.returncode == 0 else behind if trees.returncode == 1 else None
+            # E8 needs commit counts, not E1's full file content fingerprints and list.
+            # The UI requests E1 separately; avoid hashing every dirty file twice.
         except GitServiceError as exc:
             result["floor_error"] = _public_error(exc)
     return result
@@ -407,7 +417,7 @@ def merge_view(group_id: str, target: Optional[str] = None) -> dict:
 
 def _run_job(project_id: str, group_id: str, req: dict, payload: dict) -> dict:
     """base_publish's request run; a queued answer also names the job phase and, for a
-    Group an approval froze, the D#1 reason ``group_frozen_for_approval``."""
+    Group an approval froze, the the earlier implementation reason ``group_frozen_for_approval``."""
     try:
         return base_publish._run_request(project_id, group_id, req, payload)
     except GitServiceError as exc:
@@ -510,7 +520,7 @@ def _redact(value, forms: list[str]):
 
 
 def _public_conflict(r: dict) -> dict:
-    """D#1 §3-1(3): an E9 answer (first run, resume, the stored job result) names no
+    """: an E9 answer (first run, resume, the stored job result) names no
     hidden path. Hidden conflict files are counted only; the conflict session keeps the
     real paths the resolution needs. Any other nested string is filtered the same way.
 
@@ -629,7 +639,7 @@ def run(ctx: store.JobContext, entry: str) -> Optional[store.RunResult]:
     return _run_merge(ctx)
 
 
-# ── E10 (D#1 §3-8(4)) ─────────────────────────────────────────────────────────
+# ── E10 (the earlier implementation) ─────────────────────────────────────────────────────────
 
 def _group_blocker(group_id: str, state: dict) -> Optional[str]:
     gs = _gs()
@@ -678,7 +688,7 @@ def _result_row(rec: dict, base_root: Optional[Path], base_branch: str, blocker:
     remote, local_contains = _remote_view(base_root, branch, rec["merge_commit"])
     if not remote["measured"]:
         reason = "unmeasured"
-    elif remote["contains_merge_commit"]:
+    elif remote["contains_merge_commit"] and remote["local_ahead_count"] == 0:
         reason = "already_published"
     elif not local_contains:
         reason = "target_moved"
@@ -716,7 +726,7 @@ def merge_results_view(group_id: str) -> dict:
             "group_blocker": blocker}
 
 
-# ── E11 (D#1 §3-8) ────────────────────────────────────────────────────────────
+# ── E11 ────────────────────────────────────────────────────────────
 
 def _require_group_valid(group_id: str) -> None:
     gs = _gs()
@@ -824,7 +834,7 @@ def _origin_contains(project_id: str, repo: Path, branch: str, sha: str) -> Opti
 
 
 def _revalidate(project_id: str, group_id: str, p: dict) -> Path:
-    """D#1 §3-8(2) 1..5 under G, B/W and R (first run and every resume). Returns the
+    """ 1..5 under G, B/W and R (first run and every resume). Returns the
     repository the push runs from."""
     gs = _gs()
     _require_group_valid(group_id)
@@ -912,12 +922,6 @@ def _pin_and_push(ctx: store.JobContext, p: dict, base_root: Path, phase: str) -
     if published:
         base_publish._phase(ctx, "pushed", remote_head=h1, already_published=phase == "start")
         return
-    merged = _origin_contains(project_id, base_root, branch, p["merge_commit"])
-    if merged is None:
-        raise base_publish._transient("remote_head_unknown")
-    if merged:
-        base_publish._phase(ctx, "pushed", remote_head=None, already_published=True)
-        return
     cfg = gs.db_git.get_config(project_id) or {}
     store.ensure_lease(ctx)
     proc = gs._run_git(["push", "origin", f"{h1}:refs/heads/{branch}"], cwd=base_root,
@@ -928,8 +932,14 @@ def _pin_and_push(ctx: store.JobContext, p: dict, base_root: Path, phase: str) -
         if landed is None:
             raise base_publish._transient("push_result_unknown")
         if not landed:
+            diagnostic = (proc.stderr or "").lower()
+            code = "push_rejected"
+            if any(word in diagnostic for word in ("protected branch", "pre-receive hook declined", "branch policy")):
+                code = "push_protected_branch"
+            elif any(word in diagnostic for word in ("authentication failed", "permission denied", "access denied", "403", "could not read username", "publickey", "not allowed to push")):
+                code = "push_authentication_required"
             raise finalize_publish._fail(GitServiceError(
-                500, "push_rejected", "Git push was rejected", diagnostic=gs._last_line(proc.stderr)))
+                500, code, "Git push was rejected", diagnostic=gs._last_line(proc.stderr)))
     base_publish._phase(ctx, "pushed", remote_head=h1, already_published=False)
 
 

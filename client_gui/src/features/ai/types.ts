@@ -1,6 +1,6 @@
 export type { AiRole, AiRoleValue, AiRoleOption, AiAccountRole, MyAiRoles, AiRoleValues, CardAiRole, CardAiRoles } from './roles/types'
 
-// AI Settings types (v0.2 flowgate.v02.0015 T0003, product semantics flowgate.v02.0017 T0002)
+// AI Settings types (v0.2 the earlier change the earlier implementation, product semantics the earlier change the earlier implementation)
 
 export type ProviderExecType = 'cli' | 'api'
 // Where the AI runs: FlowGate itself (local) or a receiving Agent on another machine (remote).
@@ -28,7 +28,7 @@ export interface ProviderItem {
   target_agent_id?: string | null
 }
 
-// ── Owned AI lists (system settings > 시스템 AI, personal settings > 내 AI) ──────
+// ── Owned AI lists (system settings > "시스템 AI", personal settings > "내 AI") ──────
 
 export interface SystemAiSettings {
   providers: ProviderItem[]
@@ -44,7 +44,7 @@ export interface VisibleSystemAi {
   execution_policy?: undefined
 }
 
-// flowgate.v02test.0025: my display order over system AI and my AI (GET/PUT /me/ai-order). For an administrator the
+// my display order over system AI and my AI (GET/PUT /me/ai-order). For an administrator the
 // system AI's relative order is the fallback order (linked): a save that changes it reports system_order_changed.
 export interface UserAiOrder {
   order: string[]
@@ -286,6 +286,23 @@ export interface AiExecutionPolicy {
   repeat_count_max: number
   repeat_count_min: number
   repeat_count_hard_max: number
+}
+
+// v02test.0089 my AI preferences (GET/PATCH /me/ai-preferences).
+// title_provider: 'auto' (no pick of my own: the system rule), 'off', 'executor' (the AI that answered) or a provider id.
+// repeat_count_max: my own value (null = not set); the effective value is min(mine or system, system).
+export interface MyAiPreferences {
+  title_provider: string
+  title_provider_effective: string
+  repeat_count_max: number | null
+  repeat_count_max_effective: number
+  repeat_count_system_max: number
+  repeat_count_min: number
+}
+
+export interface MyAiPreferencesUpdate {
+  title_provider?: string
+  repeat_count_max?: number | null
 }
 
 // Group profiles are separate from account/card AiRoleValue semantics.

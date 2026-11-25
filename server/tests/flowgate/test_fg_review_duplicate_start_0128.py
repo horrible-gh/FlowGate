@@ -1,4 +1,4 @@
-"""flowgate.v02.0128 T#1: duplicate review-loop starts preserve their assignment.
+"""duplicate review-loop starts preserve their assignment.
 
 Real SQLite assignments, ledger admission, replay and run-end contacts; only the AI
 launcher and the current revision's pass evidence are stand-ins. No AI is invoked.
@@ -40,6 +40,7 @@ def _pending(env, monkeypatch, stage):
         roles(follow, execution="not_used", review="not_used")
         env["follow_key"] = follow
         roles(key, execution="not_used", review=B)
+        stored(key, "review_count", 1)
         start(env)
         doc = write_line(env, key, "report", "## Result\n\nBody\n")["doc_id"]
     else:

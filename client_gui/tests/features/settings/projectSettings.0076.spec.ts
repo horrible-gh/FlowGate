@@ -199,7 +199,7 @@ beforeEach(async () => {
 afterEach(() => {
   wrapper?.unmount()
   wrapper = null
-  // D §2.3 / §2.4 / §2.8, T#5 지시 7 (V25 GUI part): GETs of the three existing contracts only — no
+  // D / /, the earlier implementation instruction 7 (V25 GUI part): GETs of the three existing contracts only — no
   // settings / paths GET, no /system/settings/storage-root, no legacy list, and no write at all.
   // flowgate.v02.0077: the administrator overview's 확인 필요 read is not a project request.
   for (const call of net.requests.filter((r) => r !== 'GET /api/v1/system/agents')) {
@@ -308,7 +308,7 @@ describe('V05 관리자 프로젝트 조회 — list, selection and the three re
   it('system/projects: p1 · p2 · p3 read only with 활성 / 비활성, the p2 row opens p2/general; no Root / Git GET', async () => {
     const w = await open('/settings/system/projects')
     expect(net.requests).toEqual([LIST])
-    expect(w.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'agents', 'users', 'projects'])
+    expect(w.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'agents', 'voice', 'users', 'projects'])
     expect(w.get('.subnav [data-subnav="projects"]').attributes('aria-current')).toBe('page')
     const rows = w.findAll('[data-project-row]')
     expect(rows.map((r) => r.attributes('data-project-row'))).toEqual(['p1', 'p2', 'p3'])
@@ -341,7 +341,7 @@ describe('V05 관리자 프로젝트 조회 — list, selection and the three re
     expect(hub.findAll('[data-scope-card]').map((c) => c.attributes('data-scope-card'))).toEqual(['me', 'project', 'system'])
     expect(hub.get('[data-scope-card="project"] a').attributes('href')).toBe('/app/settings/project')
     expect(hub.get('[data-scope-card="project"]').findAll('.tag').map((t) => t.text())).toEqual(['프로젝트 선택'])
-    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', '시스템 에이전트', '사용자', '전체 프로젝트'])
+    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', '시스템 에이전트', '음성 입력', '사용자', '전체 프로젝트'])
     expect(net.requests).toEqual(['GET /api/v1/system/agents'])
   })
 })
@@ -421,7 +421,7 @@ describe('V22 프로젝트 Root · Git 계약 — values as answered, null = 미
   ])('%s offers no change control: only 다시 불러오기 / 다시 시도 buttons and the picker as the only input', async (url, ready) => {
     const w = await open(url)
     await waitFor(w, ready)
-    const body = w.get('.settings-shell-view') // the picker sits in the navigation (시안 ⑩)
+    const body = w.get('.settings-shell-view') // the picker sits in the navigation (mockup ⑩)
     for (const b of body.findAll('button')) expect(b.attributes('data-testid')).toMatch(/-(refresh|retry)$/)
     expect(body.findAll('input, select, textarea').map((e) => e.attributes('data-testid'))).toEqual(['project-select', 'project-include-inactive'])
     expect(body.findAll('form').length).toBe(0)

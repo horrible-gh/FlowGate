@@ -9,7 +9,7 @@ import { createFakeSource, turn } from './fakeConversationSource'
 
 registerAppMessages(i18n)
 
-// flowgate.v02test.0029 — "답하는 중에도 채팅": a message sent while the chat's AI answers is stored at once and shown as
+// "Chat while an answer is in progress": a message sent while the chat's AI answers is stored at once and shown as
 // 대기; its AI call is not started next to the running one but once that run has ended (one follow-up per chat), unless
 // the answer already read it.
 const SCOPE = { projectId: 'p', groupId: 'p.m.0001' }
@@ -43,6 +43,8 @@ function setup(extra: Parameters<typeof createFakeSource>[0] = {}) {
 }
 
 describe('v02test.0029: sending while the AI answers', () => {
+  // 0067 #46: the waiting marks are kept per chat in localStorage now; each case starts without the last one's.
+  beforeEach(() => localStorage.clear())
   it('stores the message at once, marks it 대기 and starts no second run while the first runs', async () => {
     const { session, source } = setup()
     await session.setScope(SCOPE)

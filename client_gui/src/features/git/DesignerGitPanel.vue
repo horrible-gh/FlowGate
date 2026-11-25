@@ -5,6 +5,7 @@
         :work-branch="session.workBranch.value"
         :base-branch="session.state.status?.baseBranch ?? null"
         :has-flow="!!session.state.flow?.groupId"
+        :flow-id="session.state.flow?.groupId ?? null"
         :flow-base="worktree.state.workBase"
         :status-known="session.state.statusLoad === 'ready'"
         :enabled="session.state.status?.enabled === true"
@@ -13,17 +14,19 @@
         :refreshing="session.state.statusLoad === 'loading'"
         :notice="headerNotice"
         @refresh="refreshAll()"
+        @station="openStation"
       />
     </div>
     <GitStatusErrorCard v-if="statusReadFailed" :reason="statusReadReason" @retry="session.refresh()" />
     <GitUnlinkedCard v-else-if="unlinked" :disabled="readOnly" @connect="openConnect" />
-    <GitExceptionList v-if="!statusReadFailed && (!unlinked || gateOperations.operations.value.length)" />
+    <GitExceptionList :execution-active="worktree.state.execution?.status === 'running' || worktree.state.execution?.status === 'stopped'" v-if="!statusReadFailed && (!unlinked || gateOperations.operations.value.length)" />
     <GitAbortFailures v-if="!statusReadFailed && !unlinked" />
-    <GitWorktreePanel v-if="worktree.gateOpen.value" />
+    <GitWorktreePanel v-if="worktree.gateOpen.value" @settings="openConnect" @station="openStation" />
     <template v-for="win in session.state.windows" :key="win.id">
       <GitConflictWindow v-if="win.kind === 'conflict'" :win="win" />
       <GitPushErrorWindow v-else :win="win" :operation="win.id.startsWith('gate-job:') ? gateOperations.selected.value : null" />
     </template>
+    <GitStationWindow ref="stationRef" :open="stationOpen" :project-id="projectId" :read-only="readOnly" @close="stationOpen = false" @changed="refreshAll()" />
     <GitConnectWindow
       v-model:minimized="connectMinimized"
       :open="connectOpen"
@@ -55,7 +58,7 @@
 </template>
 
 <script setup lang="ts">
-// flowgate.v02.0033 — the Designer right Tool Panel `Git` tab content (0033-D §5.1). Public
+// the Designer right Tool Panel `Git` tab content. Public
 // part of features/git: a Tool Panel Container mounts
 // `<DesignerGitPanel :project-id :flow :active :read-only @badge-change @open-diff
 //   @open-confirm-settings @windows-change />` and may call refresh / restoreWindow /
@@ -65,16 +68,16 @@
 // The panel owns one Git session for its lifetime; the container keeps it mounted after the
 // first show so the badge stays live while the tab is hidden (§3.8).
 //
-// flowgate.v02.0066 — beside it the panel owns the Group worktree session (0066 D#2 §2-2): the
+// beside it the panel owns the Group worktree session: the
 // worktree area below the exception cards once git/status confirmed Git on (§3-1), refresh and
 // tab activation reading both sessions, the worktree count added to a count badge (§3-8), the
 // worktree `open-diff` intent (origin worktree, diffSource group) and `git-center-diff-refresh`.
 // A worktree confirm dialog is bound to the project / Flow / generation it was opened in: it
 // closes when that context goes and its action runs only while the context is still current.
-// T#7: the `Diff` pane rows raise the same intent with the target as compareBase, and a merge
+// the `Diff` pane rows raise the same intent with the target as compareBase, and a merge
 // dialog also closes when the merge target changes (0066 D#2 §3-2-2 ⑤ ⑦).
 //
-// flowgate.v02.0067 T#4 — the worktree diff no longer goes up: the panel owns the Center Diff
+// the worktree diff no longer goes up: the panel owns the Center Diff
 // session and its intents open it as the detail of the Git modeless `Diff` tab (0067-R §6); the
 // session's `git-center-diff-refresh` goes straight to it. Only the 0033 intents (conflict / AI /
 // review / uncommitted Base file) still raise `open-diff`, as before.
@@ -89,6 +92,7 @@ import GitConflictWindow from './GitConflictWindow.vue'
 import GitConnectWindow from './GitConnectWindow.vue'
 import GitExceptionList from './GitExceptionList.vue'
 import GitHeader from './GitHeader.vue'
+import GitStationWindow from './GitStationWindow.vue'
 import GitPushErrorWindow from './GitPushErrorWindow.vue'
 import GitStatusErrorCard from './GitStatusErrorCard.vue'
 import GitUnlinkedCard from './GitUnlinkedCard.vue'
@@ -100,6 +104,7 @@ import { createHttpGitSource, type GitSource } from './gitSource'
 import { createGitSession, GIT_PANEL_CONTEXT, type GitConfirmRequest } from './gitSession'
 import { createGitWorktreeSession, GIT_WORKTREE_CONTEXT, WORKTREE_REFRESH_EVENTS, type WorktreeTicket } from './gitWorktreeSession'
 import { useInspectorEvents } from '../designer/inspector/useInspectorResource'
+import type { GitExecutionStep, GitTabActivity } from './gitExecution'
 import type {
   GitBadge,
   GitConfigSave,
@@ -125,12 +130,14 @@ const props = withDefaults(
     readOnly?: boolean
     source?: GitSource
     /**
-     * flowgate.v02test.0052: a system administrator — the forced cleanup of a merge git refuses to abort is theirs only.
+     * a system administrator — the forced cleanup of a merge git refuses to abort is theirs only.
      * Absent = the signed-in person's own flag (`core/auth/currentUser`, from /auth/me); the server checks it again.
      */
     isAdmin?: boolean
+    /** Raised by one each time the Designer asks for the Git station window (the taskbar's [Git]). */
+    stationRequest?: number
   }>(),
-  { active: true, readOnly: false, source: undefined, isAdmin: undefined },
+  { active: true, readOnly: false, source: undefined, isAdmin: undefined, stationRequest: 0 },
 )
 
 const emit = defineEmits<{
@@ -138,6 +145,10 @@ const emit = defineEmits<{
   'open-diff': [intent: GitDiffIntent]
   'open-confirm-settings': [intent: GitConfirmSettingsIntent]
   'windows-change': [windows: GitWindowDescriptor[]]
+  /** flowgate.v02test.0068: the shown Flow's Git run for its Flow tab (null = no mark). */
+  'git-activity': [flowId: string, activity: GitTabActivity | null]
+  /** flowgate.v02test.0068: the shown Flow's conflict appeared, changed or went (its Flow tab reads its mark again). */
+  'git-conflict-change': [flowId: string]
 }>()
 
 const { t } = useI18n()
@@ -158,7 +169,7 @@ const worktree = createGitWorktreeSession({
   source: props.source,
   onCenterDiffRefresh: (request) => diff.refresh(request),
 })
-// flowgate.v02test.0013 — an AI run of the shown Flow changes working files with no Git action of
+// an AI run of the shown Flow changes working files with no Git action of
 // the panel: when it ends (or the event stream reconnects after a drop) the worktree area reads
 // again, also while the tab is hidden so the count badge stays right (§3-8). Only frames of the
 // shown Flow count; matching events within the coalesce window are one read, and requestReads
@@ -177,7 +188,7 @@ useInspectorEvents(
     changed: () => worktree.refresh(),
   },
 )
-// flowgate.v02gui.0004 (0001-B §A-1, 관찰 2): a conflict (or its end) is shown as it happens — the Git ledger frames of
+// (B §A-1, observation 2): a conflict (or its end) is shown as it happens — the Git ledger frames of
 // the shown Flow read git/status and the conflict again, also while the tab is hidden (badge), with no F5. The
 // inspector event hook coalesces a burst of frames into one read.
 const GIT_LEDGER_EVENTS = [
@@ -198,7 +209,39 @@ useInspectorEvents(
   {
     events: GIT_LEDGER_EVENTS,
     matches: (frame, scope) => frame.groupId === scope.flowId,
-    changed: () => void session.refresh(),
+    changed: () => {
+      void session.refresh()
+      // flowgate.v02test.0068: an open session worktree status names may have just ended (resolved, aborted, swept):
+      // read it again too, or its line / card would stay until the next worktree read.
+      if (worktree.state.status?.blockers.some((b) => b.code === 'session_open')) worktree.refresh()
+    },
+  },
+)
+// flowgate.v02test.0068: the open session worktree status names for the shown Flow goes to the Git session, which shows
+// a 받아오기 conflict in the conflict card even when git/status has no conflict row for it.
+watch(
+  () => {
+    const groupId = session.state.flow?.groupId ?? null
+    const status = worktree.state.status
+    const open = status?.groupId === groupId ? status?.blockers.find((b) => b.code === 'session_open' && b.mergeId != null && !!b.sessionKind) : undefined
+    return groupId && open ? JSON.stringify([groupId, open.mergeId, open.sessionKind]) : ''
+  },
+  (key) => {
+    if (!key) return session.adoptOpenSession(null)
+    const [groupId, mergeId, kind] = JSON.parse(key) as [string, number, string]
+    session.adoptOpenSession({ groupId, mergeId, kind })
+  },
+  { immediate: true },
+)
+// flowgate.v02test.0068: the shown Flow's conflict appeared, changed or went as the panel reads it (a resolve, an abort,
+// 세션 중단): its Flow tab reads its conflict mark again now instead of waiting for a server event that may not come.
+watch(
+  () => {
+    const row = session.pendingRow.value
+    return [session.state.flow?.groupId ?? null, row?.status === 'conflict' ? `${row.mergeId ?? ''}|${row.reviewState ?? ''}` : null] as const
+  },
+  ([groupId, conflict], [prevGroup, prevConflict]) => {
+    if (groupId && groupId === prevGroup && conflict !== prevConflict) emit('git-conflict-change', groupId)
   },
 )
 const pendingConfirm = shallowRef<GitConfirmRequest | null>(null)
@@ -289,6 +332,50 @@ function openTargetDiff(path: string, letter: string, target: string): void {
 
 provide(GIT_WORKTREE_CONTEXT, { worktree, diff, openFileDiff, openTargetDiff, confirm: askConfirm })
 
+// flowgate.v02test.0068: the shown Flow's Git run (실행) or individual 받아오기 / 병합 / 푸시, for its Flow tab — a turning
+// mark while it goes on, then done / update skipped / stopped with the step and code (`git-activity`). A Flow switch
+// stops the old Flow's run on this side, so its running mark goes without a result.
+const TAB_BUSY: readonly string[] = ['execution', 'update', 'merge', 'push']
+function tabResultOf(kind: string): GitTabActivity | null {
+  if (kind === 'execution') {
+    const plan = worktree.state.execution
+    if (!plan) return null
+    if (plan.status === 'stopped') return { state: 'failed', step: plan.steps[plan.cursor] ?? null, code: plan.error }
+    const skipped = plan.skipped?.update ?? null
+    // Work left after the run reads as the run box says it (yellow), not as done.
+    if (plan.status === 'remaining') return { state: 'remaining', step: null, code: skipped }
+    return { state: skipped ? 'skipped' : 'done', step: skipped ? 'update' : null, code: skipped }
+  }
+  const step = kind as GitExecutionStep
+  const notice = worktree.state.notices[kind === 'push' ? 'push' : 'apply']
+  if (notice?.tone === 'error' || notice?.code === 'merge_conflict') {
+    return { state: 'failed', step, code: notice.code === 'failed' ? String(notice.params?.code ?? 'failed') : notice.code }
+  }
+  return { state: 'done', step, code: null }
+}
+watch(
+  () => [session.state.flow?.groupId ?? null, worktree.state.busy, worktree.state.execution?.cursor ?? null] as const,
+  ([groupId, busy], previous) => {
+    const [prevGroup, prevBusy] = previous ?? [null, null, null]
+    const wasRunning = !!prevBusy && TAB_BUSY.includes(prevBusy)
+    if (prevGroup && prevGroup !== groupId && wasRunning) tabActivity(prevGroup, null)
+    if (!groupId) return
+    if (busy && TAB_BUSY.includes(busy)) {
+      const plan = worktree.state.execution
+      const step = busy === 'execution' ? plan?.steps[plan.cursor] ?? null : (busy as GitExecutionStep)
+      tabActivity(groupId, { state: 'running', step, code: null })
+      return
+    }
+    if (prevGroup === groupId && wasRunning) tabActivity(groupId, tabResultOf(prevBusy as string))
+  },
+)
+let runningTab: string | null = null
+function tabActivity(flowId: string, activity: GitTabActivity | null): void {
+  runningTab = activity?.state === 'running' ? flowId : runningTab === flowId ? null : runningTab
+  emit('git-activity', flowId, activity)
+}
+onBeforeUnmount(() => { if (runningTab) emit('git-activity', runningTab, null) })
+
 // Another project or Flow group closes the open diff (it opens only intents of the current one).
 watch(
   () => [session.state.projectId, session.state.flow?.groupId ?? null] as const,
@@ -359,7 +446,7 @@ watch(
   },
 )
 
-// flowgate.v02.0065 — Git 미연동 / read failure / Git 연결 (0065-R §3.1, §3.2). One branch shows
+// flowgate.v02.0065 — "Git 미연동" / read failure / "Git 연결" (0065-R §3.1, §3.2). One branch shows
 // either the read-failure card, the "미연동" card (a status the server answered with Git off) or
 // the 0033 exception area — a failed re-read never leaves an earlier exception card (and its
 // actions) up beside it. "미연동" also hides the header, as v12 does; it stays in the DOM.
@@ -367,7 +454,7 @@ watch(
 // `windows-change` keeps reporting the 0033 windows only.
 //
 // A re-read the network failed keeps the last answer and only notes it on the header (0033
-// §4.5). Over a connected project that is right; over "Git off" it would leave 미연동 up with
+// §4.5). Over a connected project that is right; over "Git off" it would leave Disconnected up with
 // the header (and its note) hidden — even after a connect turned Git on. There it is a read
 // failure: the error card with retry, until a read answers.
 const staleUnlinked = computed(
@@ -381,6 +468,12 @@ const statusReadReason = computed(() => (staleUnlinked.value ? 'network' : sessi
 const unlinked = computed(
   () => !staleUnlinked.value && session.state.statusLoad === 'ready' && session.state.status?.enabled === false,
 )
+const stationOpen = ref(false)
+const stationRef = ref<InstanceType<typeof GitStationWindow> | null>(null)
+function openStation(): void { stationOpen.value = true; stationRef.value?.restore() }
+watch(() => props.projectId, () => { stationOpen.value = false })
+// The taskbar's [Git]: open (or bring back) the station window once per request, also the one that mounted the panel.
+watch(() => props.stationRequest, (count, old) => { if (count > 0 && count !== old) openStation() }, { immediate: true })
 const connectOpen = ref(false)
 const connectMinimized = ref(false)
 const connectInitial = shallowRef<GitConnectInitial | null>(null)
@@ -475,7 +568,7 @@ function openConnect(): void {
 }
 
 // Settings that exist with Git off open the window filled in (never the token: only whether
-// one is stored). A failed read leaves the form empty with a note; 미연동 stays as it is.
+// one is stored). A failed read leaves the form empty with a note; Disconnected stays as it is.
 // A request of a closed window still running is waited for, so the form shows what it left.
 async function loadConnectConfig(projectId: string, gen: number): Promise<void> {
   await connectSettled.get(projectId)
@@ -553,7 +646,7 @@ async function runConnect(projectId: string, gen: number, input: GitConfigSave):
     return stopConnect({ tone: 'error', messageKey: requestFailureKey(error, 'gui.git.connect.result.test_failed') })
   }
 
-  // 2. Save with Git on — `연결` is the Git 사용 switch (0065-R §3.3).
+  // 2. Save with Git on — `연결` is the Git use switch (0065-R §3.3).
   try {
     await connectSrc().saveGitConfig(projectId, input)
   } catch (error) {

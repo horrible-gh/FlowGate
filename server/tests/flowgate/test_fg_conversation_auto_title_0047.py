@@ -1,5 +1,5 @@
 """The one AI title of a new chat -- POST /api/v1/conversations/{doc_id}/auto-title
-(flowgate.v02.0047 R0001 §2.2).
+.
 
 Whether a title is owed is the server's record (``documents.meta.chat_auto_title``, written by
 ``POST /conversations`` with ``auto_title: true``), never the caller's word: a second request,
@@ -79,6 +79,7 @@ def env(monkeypatch):
         _title_write(state["doc"], title)
         return dict(state["doc"])
 
+    monkeypatch.setattr(legacy_adapter, "has_graph_definition", lambda _: False)
     monkeypatch.setattr(legacy_adapter, "get_document", get_document)
     monkeypatch.setattr(legacy_adapter, "has_permission", lambda user, perm, project: perm in state["perms"])
     monkeypatch.setattr(legacy_adapter, "is_group_disposed", lambda group_id: state["disposed"])

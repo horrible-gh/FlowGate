@@ -6,8 +6,8 @@ import { ConversationPanel } from '@/features/conversation'
 import type { CommandRequestActivity, WorkChangeActivity } from '@/features/conversation/types'
 import { createFakeSource, httpError, turn } from './fakeConversationSource'
 
-// flowgate.v02.0032 — what the Conversation panel shows on the production contract
-// (D0006 §6.1–§6.3): server command states and reasons, run change files with their stored
+// what the Conversation panel shows on the production contract
+// : server command states and reasons, run change files with their stored
 // diff, decision recovery and [새 채팅] during an AI run.
 registerAppMessages(i18n)
 
@@ -73,6 +73,24 @@ const find = (sel: string) => wrapper!.find(`[data-test="${sel}"]`)
 const findAll = (sel: string) => wrapper!.findAll(`[data-test="${sel}"]`)
 const windowFind = (sel: string) => new DOMWrapper(document.body).find(`[data-test="${sel}"]`)
 const card = (id: string) => findAll('tl-command').find((c) => c.text().includes(`npm ${id}`))!
+
+describe('Flow run badge', () => {
+  it('keeps archive / unknown source locks from showing a running badge', async () => {
+    await mountPanel({}, { sourceLocked: true })
+    expect(find('conv-flow-running').exists()).toBe(false)
+    expect(wrapper!.findComponent({ name: 'ConversationComposer' }).props('sourceLocked')).toBe(true)
+
+    // A confirmed run shows the badge; returning to an archive / unknown lock hides it.
+    await wrapper!.setProps({ flowRunning: true })
+    expect(find('conv-flow-running').exists()).toBe(true)
+    await wrapper!.setProps({ flowRunning: false })
+    expect(find('conv-flow-running').exists()).toBe(false)
+    expect(wrapper!.findComponent({ name: 'ConversationComposer' }).props('sourceLocked')).toBe(true)
+
+    await wrapper!.setProps({ sourceLocked: false })
+    expect(find('conv-flow-running').exists()).toBe(false)
+  })
+})
 
 describe('command card (D0006 §6.1)', () => {
   it('words each card from the server state and reason, and offers a decision only while pending', async () => {
@@ -185,7 +203,7 @@ describe('[새 채팅] (D0006 §6.1, §6.3)', () => {
     await button.trigger('click')
     await flushPromises()
     expect((find('conv-title-input').element as HTMLInputElement).value).toBe('새 대화')
-    // flowgate.v02.0047: the draft's first send creates the chat.
+    // the draft's first send creates the chat.
     await find('conv-input').setValue('다른 이야기')
     await find('conv-composer').trigger('submit')
     await flushPromises()

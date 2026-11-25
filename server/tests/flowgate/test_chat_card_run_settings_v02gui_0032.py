@@ -1,4 +1,4 @@
-"""flowgate.v02gui.0032 (0002-CH seq 15-17) — a chat reads and changes the review count, restarts and time limit of the
+"""(CH seq 15-17) — a chat reads and changes the review count, restarts and time limit of the
 cards it placed (``flowgate.chat_control.run_settings``), with the roles or alone, and chooses them when it places.
 
 On the card settings harness (real SQLite DB with every migration, real Graph draft saves, real role stores):
@@ -45,9 +45,9 @@ def test_the_read_answers_the_run_settings_with_their_choices(env, decided, guar
     assert answer["applicable_settings"] == ["review_count", "restart", "time_limit", "verify_max_runs", "verify_run_minutes"]
     assert set(answer["settings"]) == {"review_count", "restart", "time_limit", "verify_max_runs", "verify_run_minutes"}
     # flowgate.v02test.0053 0003-T: the two 검증 options show no value of their own (the system default stands) and the presets
-    assert answer["settings"]["verify_max_runs"] == {"value": 3, "stored": False, "default": 3, "choices": [3, 5, 10]}
-    assert answer["settings"]["verify_run_minutes"] == {"value": 2, "stored": False, "default": 2,
-                                                        "choices": [2, 3, 5, 10, 20, 30]}
+    assert answer["settings"]["verify_max_runs"] == {"value": 10, "stored": False, "default": 10, "choices": [1, 2, 3, 5, 10]}
+    assert answer["settings"]["verify_run_minutes"] == {"value": 1, "stored": False, "default": 1,
+                                                        "choices": [1, 2, 3, 5, 10]}
     assert set(answer["settings"]["review_count"]) == {"value", "stored", "default", "choices"}
     assert answer["settings"]["time_limit"]["choices"] == list(fields.TIME_LIMIT_MINUTES)
     assert answer["settings"]["restart"]["default"] == fields.DEFAULT_RESTART_COUNT
@@ -62,7 +62,7 @@ def test_the_read_answers_the_run_settings_with_their_choices(env, decided, guar
 # ── change ───────────────────────────────────────────────────────────────────
 
 def test_the_two_verify_options_are_changed_audited_and_cleared_like_the_other_settings(env, decided, guard):
-    """flowgate.v02test.0053 0003-T (1-A): ``verify_max_runs`` / ``verify_run_minutes`` — any whole number in range (not
+    """(1-A): ``verify_max_runs`` / ``verify_run_minutes`` — any whole number in range (not
     only the presets), one audit row each, null = the system default (no stored row); a TS card has neither."""
     from flowgate.card_settings import repository
     from flowgate.card_settings import verify_limits
@@ -80,7 +80,7 @@ def test_the_two_verify_options_are_changed_audited_and_cleared_like_the_other_s
     assert rows["verify_max_runs"]["after"] == {"value": 7, "stored": True} and rows["verify_max_runs"]["changed"] is True
     back = card_roles.change(_caller(), mine, {"settings": {"verify_max_runs": None}, "expected_settings_version": version + 1})
     assert back["changed_settings"] == ["verify_max_runs"] and "verify_max_runs" not in repository.values(FA, mine)
-    assert verify_limits.resolve_verify_limits(FA, mine).max_runs == 3
+    assert verify_limits.resolve_verify_limits(FA, mine).max_runs == 10
     for bad in (0, -1, 31):
         field = "verify_run_minutes" if bad == 31 else "verify_max_runs"
         err = _refused(lambda: card_roles.change(_caller(), mine, {"settings": {field: bad},
@@ -277,7 +277,7 @@ def test_a_settings_refusal_inside_the_guard_rolls_the_whole_placement_back(env,
     _place([{"label": "first"}])
     before = definition_store.draft(FA)
     kept = card_role_store.placed_keys(FA, CH1)
-    monkeypatch.setattr(service, "_precheck_settings", lambda cards: None)          # the choices changed meanwhile
+    monkeypatch.setattr(service, "_precheck_settings", lambda cards, user_id=None: None)          # the choices changed meanwhile
     real = run_settings.check
     monkeypatch.setattr(run_settings, "check", lambda kind, req, field, choices=None: real(kind, req, field, (0,)))
     err = _refused(lambda: _place([{"label": "a", "roles": {"execution": EXEC_CARD}, "settings": {"review_count": 2}}]),
@@ -328,3 +328,23 @@ def test_tools_and_cli_mention_offer_the_run_settings(monkeypatch):
                  "Decide each card's review count yourself", "review count with a short reason"):
         assert word in text, word
     assert "review count" in tools.PROMPT_HINT and "settings" in tools.PLACE_DESCRIPTION
+
+
+def test_personal_repeat_ceiling_controls_chat_choices_and_writes_without_demoting_stored(env, decided, guard):
+    from modules.flow_gate.db import user_ai_preferences
+    from flowgate.chat_control import card_roles
+
+    mine = _place([{"label": "personal", "settings": {"review_count": 3, "restart": 3}}])["cards"][0]["node_key"]
+    user_ai_preferences.patch("u_kim", {"repeat_count_max": 1})
+    shown = card_roles.view(_caller(), mine)
+    for name in ("review_count", "restart"):
+        assert shown["settings"][name]["choices"] == [-1, 0, 1]
+        assert shown["settings"][name]["value"] == 3
+    before = _snapshot(mine)
+    _refused(lambda: card_roles.change(_caller(), mine, {"settings": {"review_count": 2},
+                                                       "expected_settings_version": before[2]}), 422, "invalid_request")
+    assert _snapshot(mine) == before
+    result = card_roles.change(_caller(), mine, {"settings": {"review_count": 1, "restart": 1},
+                                                "expected_settings_version": before[2]})
+    assert result["settings"]["review_count"]["value"] == 1
+    _refused(lambda: _place([{"label": "invalid", "settings": {"review_count": 2}}]), 422, "invalid_request")

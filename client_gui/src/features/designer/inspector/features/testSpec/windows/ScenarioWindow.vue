@@ -1,5 +1,5 @@
 <template>
-  <ModelessShell v-if="card && state" ref="shell" :open="state.open" :minimized="state.minimized" :title="t(k('title'))"
+  <ModelessShell kind-color="#f0a23a" v-if="card && state" ref="shell" :open="state.open" :minimized="state.minimized" :title="t(k('title'))"
     :initial-x="geometry('x', 90)" :initial-y="geometry('y', 80)" :initial-width="geometry('width', 1040)" :initial-height="geometry('height', 640)"
     :close-on-escape="false" @update:minimized="state.minimized = $event" @close="close">
     <template #header>{{ t(k('title')) }}</template>
@@ -91,9 +91,10 @@ function resultMark(id: string) {
   const item = c.cases.value.find(item => item.caseId === id)
   const runnable = item?.executionMode === 'automated' && ['case_selectable', 'suite_only'].includes(c.view.value?.caseCapabilities[id] ?? '')
   if (c.test.runState.value.active && runnable && (c.presentation.value.runScope === 'all' || c.presentation.value.retryCaseId === id)) return TEST_PENDING_MARK
-  if (!['done', 'unchecked'].includes(c.presentation.value.resultState.key)) return null
+  // Do not disguise a failed read or an obsolete result as a fresh NOT_RUN.
+  if (c.test.status.value !== 'ready' || !['none', 'done', 'unchecked'].includes(c.presentation.value.resultState.key)) return null
   const status = c.rows.value.find(r => r.caseId === id)?.status
-  return status ? testVerdictMark(status) : null
+  return testVerdictMark(status ?? 'NOT_RUN')
 }
 async function rewrite() {
   if (!current() || !card.value?.can('rewriteAll').enabled) return
@@ -168,7 +169,7 @@ h3 { display: flex; gap: 14px; align-items: center; font-size: 13px; } h3 small 
 .table-scroll { overflow: auto; } table { width: 100%; border-collapse: collapse; font-size: 12px; } th { text-align: left; color: var(--fg2-muted); font-weight: normal; }
 th, td { padding: 9px 8px; border-bottom: 1px solid var(--fg2-line); vertical-align: middle; } td:nth-child(3) { min-width: 170px; } td:nth-child(4) { min-width: 130px; }
 .warning { color: var(--fg2-yellow); } .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
-/* flowgate.v02.0094: a case id is written in the list's own type (no monospace of its own), muted, on one line. */
+/* a case id is written in the list's own type (no monospace of its own), muted, on one line. */
 .case-id { color: var(--fg2-muted); white-space: nowrap; } .errors { color: var(--fg2-status-danger-fg); }
 .confirm, footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px; } .confirm { border: 1px solid var(--fg2-line-strong); border-radius: var(--fg2-control-radius); }
 .raw { position: absolute; inset: 0; min-height: 480px; background: var(--fg2-panel); border: 1px solid var(--fg2-line-strong); padding: 14px; box-sizing: border-box; z-index: 1; }

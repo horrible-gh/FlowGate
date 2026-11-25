@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// flowgate.v02.0024 T0005 — Flow file context wrappers added to features/project/api.ts.
+// Flow file context wrappers added to features/project/api.ts.
 const getRequest = vi.hoisted(() => vi.fn())
 const extractApiErrorMessage = vi.hoisted(() => vi.fn((_error: unknown, fallback: string) => fallback))
 
@@ -46,14 +46,14 @@ describe('fetchProjectGitStatus', () => {
         { groupId: 'p.m.0001', branch: 'flow-1', status: 'active', writable: true },
         { groupId: 'p.m.0002', branch: null, status: 'active', writable: false },
       ],
-      // flowgate.v02.0033 additive fields: empty when the server sends none.
+      // additive fields: empty when the server sends none.
       pending: [],
       baseDirty: { files: [], mergeInProgress: false, aiRun: false },
       baseUntracked: { files: [], truncated: false, total: null },
     })
   })
 
-  // flowgate.v02.0033 — what the Designer Git part reads from the same status answer.
+  // what the Designer Git part reads from the same status answer.
   it('normalizes pending rows, Base dirty and untracked without the project default action', async () => {
     getRequest.mockResolvedValue({
       data: {
@@ -135,7 +135,7 @@ describe('fetchProjectGitStatus', () => {
     expect((await fetchProjectGitStatus('p'))?.baseBranch).toBeNull()
   })
 
-  // 0024 TR0006: server project_git_status answers an unset/blank stored Base with its legacy
+  // server project_git_status answers an unset/blank stored Base with its legacy
   // "main" fallback and base_branch_configured=false. That "main" is not the Project Base.
   it.each([
     ['the server main fallback', { base_branch: 'main', base_branch_configured: false }],
@@ -253,13 +253,26 @@ describe('fetchFlowAiActivity', () => {
     await expect(fetchFlowAiActivity('g')).resolves.toEqual(idle)
   })
 
+  // flowgate.v02test.0066 #36-1: the Flow tabs ask the resolver's progress with the same read (opt-in).
+  it('asks and carries the conflict progress only when asked', async () => {
+    getRequest.mockResolvedValueOnce({ data: { ok: true, active: true, status: 'running', run_id: 'r1', action_scope: 'resolve_conflict', conflict_progress: { done: 1, total: 46 } } })
+    await expect(fetchFlowAiActivity('g', { conflictProgress: true })).resolves.toEqual(
+      { active: true, runId: 'r1', status: 'running', actionScope: 'resolve_conflict', conflictProgress: { done: 1, total: 46 } })
+    expect(getRequest).toHaveBeenLastCalledWith('/api/v1/ai-invoke/active', { group_id: 'g', conflict_progress: 1 })
+    // No count from the server (other run, unreadable session, older server) reads as "not known".
+    getRequest.mockResolvedValueOnce({ data: { ok: true, active: true, status: 'running', run_id: 'r1', action_scope: 'resolve_conflict', conflict_progress: null } })
+    await expect(fetchFlowAiActivity('g', { conflictProgress: true })).resolves.toMatchObject({ active: true, conflictProgress: null })
+    getRequest.mockResolvedValueOnce({ data: { ok: true, active: false, conflict_progress: { done: 1, total: 2 } } })
+    await expect(fetchFlowAiActivity('g', { conflictProgress: true })).resolves.toMatchObject({ active: false, conflictProgress: null })
+  })
+
   it('normalizes errors', async () => {
     getRequest.mockRejectedValue(new Error('down'))
     await expect(fetchFlowAiActivity('g')).rejects.toThrow('Failed to load the Flow AI activity.')
   })
 })
 
-// flowgate.v02.0033 — the Designer Git part's file reads.
+// the Designer Git part's file reads.
 describe('fetchBaseFileDiff / fetchMergeReviewFileDiff', () => {
   const side = { exists: true, binary: false, truncated: false, size: 3, content: 'abc' }
 

@@ -1,4 +1,4 @@
-"""flowgate.v02gui.0019 (0004-CH): a bug / requirement Flow has its start card from the moment its root is registered.
+"""(CH): a bug / requirement Flow has its start card from the moment its root is registered.
 
 The Flow's one live root (R or B, ``root_binding.resolve_root``) is the start card a person connects cards from and
 runs: a real draft card of the root's type whose requirement line holds that root (``card_documents.lines``
@@ -7,8 +7,8 @@ card into the draft when the definition has no card of the root's type yet. It i
 
 - when the root is registered (``process_service.create_workflow_root``: the console / GUI and a chat's document
   create);
-- at startup for every Flow made before this rule (``ensure_all``; e.g. flowgate.v02gui.0014, flowgate.tr-update.0001,
-  flowgate.v02.0080): the cards already placed stay as they are;
+- at startup for every Flow made before this rule (``ensure_all``; e.g. the earlier change, flowgate.tr-update.0001,
+  ): the cards already placed stay as they are;
 - by the chat card API (``chat_control.service.place``), whatever the draft already holds.
 
 No edge is made: a person connects the start card (a card nothing connects is left out of a run, as before). Nothing
@@ -32,6 +32,7 @@ from modules.flow_gate.graph_workflow.store import assignment_store, definition_
 
 from .engine_router import read_ownership
 from .root_conversion_cards import ROOT_NAMES, ROOT_PALETTE_IDS
+from .flow_default_names import default_title
 
 log = logging.getLogger(__name__)
 
@@ -82,7 +83,7 @@ def ensure_start_card(group: dict, user_id: Optional[str], locale: Optional[str]
     nodes = [_node_input(i, n) for i, n in enumerate(record["nodes"])]
     nodes.append(dr.NodeInput(index=len(nodes), node_key=None, client_key=CLIENT_START, node_type="document",
                               doc_type=root["doc_type"], palette_item_id=ROOT_PALETTE_IDS[root["doc_type"]],
-                              label=ROOT_NAMES[root["doc_type"]][_locale(locale)]))
+                              label=default_title("root", _locale(locale), doc_type=root["doc_type"])))
     edges = [dr.EdgeInput(index=i, edge_id=e["edge_id"], client_key=None, source=e["source"], target=e["target"],
                           condition=e.get("condition")) for i, e in enumerate(record["edges"])]
     request = dr.DraftRequest(draft_version=int(draft["draft_version"]) if draft else 0, nodes=nodes, edges=edges)

@@ -33,12 +33,13 @@ class ConversationTurnAppend(BaseModel):
     body: str
     idempotency_key: str
     images: Optional[list[str]] = None
+    audio_id: Optional[str] = None
     based_on_seq: Optional[int] = None
     display_name: Optional[str] = None
     # Accepted only for backward wire compatibility.  The session boundary always
     # resolves the actor to a user and never forwards this claim to the service.
     speaker: Literal["user", "ai"] = "user"
-    # 0391 T0005 §7-5: escape hatch for a human whose message is falsely flagged by
+    # escape hatch for a human whose message is falsely flagged by
     # the corrupted-body guard (§5-4). Fingerprints are not exposed here — a browser
     # cannot reliably compute a UTF-8 byte hash of its own textarea the way a file-based
     # worker submission can (§6-4), so only the bypass, not the fingerprint fields.
@@ -47,7 +48,7 @@ class ConversationTurnAppend(BaseModel):
 
 class ConversationReadMark(BaseModel):
     last_read_seq: int
-    # P0003 scenario 5 carries both values on the wire; a session screen only ever
+    # scenario 5 carries both values on the wire; a session screen only ever
     # reports what it actually showed, so "viewed" is the default.
     reason: Literal["viewed", "delivered"] = "viewed"
 
@@ -141,7 +142,7 @@ def list_conversation_turns(
             include_head=bool(include_head),
         )
     except conversation_turn_service.ConversationTurnError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail()) from exc
 
 
 @router.post("/{doc_id}/conversation/read")
@@ -165,7 +166,7 @@ def mark_conversation_read(
             reason=body.reason,
         )
     except conversation_turn_service.ConversationTurnError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail()) from exc
 
 
 def _conversation_doc(doc_id: str) -> dict:
@@ -252,7 +253,7 @@ def get_conversation_markdown(
     try:
         rendered = conversation_markdown_service.render_markdown(doc_id)
     except conversation_turn_service.ConversationTurnError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail()) from exc
     return {
         "ok": True,
         "doc_id": doc_id,
@@ -289,10 +290,11 @@ def append_conversation_turn(
             force_encoding_reason=body.force_encoding_reason,
             timing=timing,
             images=body.images,
+            audio_id=body.audio_id,
         )
     except conversation_turn_service.ConversationTurnError as exc:
         timing.mark("response", exc.status_code)
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail()) from exc
     status = 200 if result["replayed"] else 201
     timing.mark("response", status)
     return JSONResponse(status_code=status, content=result)
@@ -310,4 +312,4 @@ def mutate_conversation_turn(doc_id: str, seq: int, request: Request,
             doc_id=doc_id, seq=seq, actor=_session_actor(request, current_user),
             expected_version=body.get("expected_version"), body_raw=body.get("body"), delete=body.get("delete", False))
     except conversation_turn_service.ConversationTurnError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail()) from exc

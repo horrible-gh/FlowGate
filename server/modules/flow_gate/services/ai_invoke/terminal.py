@@ -1,4 +1,4 @@
-"""Independent, retryable terminal cleanup for an exited provider (0573 T0008).
+"""Independent, retryable terminal cleanup for an exited provider.
 
 No provider execution or workflow advancement belongs here. Callers must cross the
 provider-return boundary first. Each step claims only a short in-memory lock; a
@@ -64,7 +64,7 @@ def provider_stopped(run: dict) -> bool:
     # API runs have no child. The worker flag, not the absence of a PID, fences them.
     if run.get("_provider_active"):
         return False
-    # flowgate.v02.0129 T#2: a remote Job not yet settled (or whose unconfirmed end could
+    # a remote Job not yet settled (or whose unconfirmed end could
     # not be fenced by token revocation) keeps the run "alive" so leases are not released.
     if run.get("remote_job_active"):
         return False
@@ -83,6 +83,12 @@ def release_owned_lease(run: dict, reason: str) -> None:
     if run.get("action_scope") == "resolve_base_dirty":
         project_ai_leases.release(str(run.get("project_id") or ""), run["run_id"])
         row = project_ai_leases.get_active(str(run.get("project_id") or ""))
+    elif run.get("lease_scope") == "conversation":
+        from modules.flow_gate.db import chat_ai_leases
+        chat_ai_leases.release(run["group_id"], run["run_id"], reason=reason)
+        if chat_ai_leases.get_by_run_id(run["run_id"]):
+            raise RuntimeError("terminal chat lease still belongs to this run")
+        return
     elif run.get("group_id"):
         group_ai_leases.release(run["group_id"], run["run_id"], reason=reason)
         row = group_ai_leases.get(run["group_id"])
@@ -141,6 +147,15 @@ def cleanup(run: dict, *, handoff: bool = False, reason: str = "normal_finish") 
         )
 
     attempt(run, "snapshot_cleanup", _cleanup_run_snapshots)
+
+    if run.get("action_scope") == "resolve_conflict" and run.get("merge_id") is not None:
+        # flowgate.v02test.0068: a resolver that ended with conflicts left FAILED - say so on its
+        # session, where the conflict card and the Git execution waiting on it read it.
+        def _note_resolver_end() -> None:
+            from modules.flow_gate.services.git import conflict as git_conflict
+            git_conflict.note_resolver_finished(int(run["merge_id"]), run)
+
+        attempt(run, "resolver_end", _note_resolver_end)
 
     run.setdefault("outcome", "none")
     if not run.get("outcome"):
@@ -201,7 +216,7 @@ def claim_abandon(run: dict) -> bool:
     """Race recovery against successor gate OPEN with no external I/O in the lock."""
     lock = run.setdefault("_terminal_lock", threading.RLock())
     with lock:
-        # 0504 F4: a gate that completed the chain already cleared its intent and released
+        # a gate that completed the chain already cleared its intent and released
         # its lease (review._settle_gate_pass); there is nothing left to abandon or park.
         if run.get("_handoff_succeeded") or run.get("_chain_completed"):
             return False

@@ -1,7 +1,8 @@
-// D0007 §6: gate result and document-tab actions; custom/document card lines retain their existing behavior.
+// gate result and document-tab actions; custom/document card lines retain their existing behavior.
 import { gateHeaderState } from './gateHeaderModel'
 import type { RunGateState } from '../../inspectorTarget'
 import type { InspectorTarget } from '../../inspectorTarget'
+import { instructionSlotVisible } from '../../../center/graph/instructionVisibility'
 
 export type GateSlotTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'running' | 'hold'
 
@@ -40,7 +41,7 @@ export function gateDocumentState(reviewStatus: string | null, docStatus: string
   const status = docStatus?.trim() ?? ''
   if (!status) return null
   if (status === 'closed') return { key: 'slot_state.closed', raw: status, tone: 'neutral' }
-  // flowgate.v02.0056 F1: a document being written asks nothing of the operator — a neutral state draws no badge.
+  // a document being written asks nothing of the operator — a neutral state draws no badge.
   return { key: 'slot_state.writing', raw: status, tone: 'neutral' }
 }
 
@@ -75,7 +76,8 @@ export function gateCardSlots(facts: GateCardFacts, instructionOmitted = false):
       return [{ key: 'result', kind: 'result', id: null, empty: true, emptyKey: 'empty.before', state: null, focus: false, open: 'none' }]
     case 'custom': {
       const report = customLine('report', facts)
-      return instructionOmitted ? [report] : [customLine('instruction', facts), report]
+      const instruction = customLine('instruction', facts)
+      return instructionSlotVisible(instructionOmitted, facts.cardDocuments, instruction.id) ? [instruction, report] : [report]
     }
     case 'document':
       return [filled('document', facts.docId!, facts.docReviewStatus, facts.docStatus)]
@@ -114,12 +116,12 @@ export function gateDecisionReason(
   if (node?.status !== 'open') return 'reason.not_open'
   if (busy) return 'reason.busy'
   if (node.gate?.can_decide !== true) {
-    // flowgate.v02gui.0004 (0001-B §B, 관찰 6): an earlier approval still held — say that, not "wait for your turn".
+    // (B §B, observation 6): an earlier approval still held — say that, not "wait for your turn".
     const gate = node.gate
     if (gate?.decision_in_progress) {
       const conflict = gate.job?.phase_note === 'gate_conflict' || gate.recovery?.status === 'conflict'
       if (conflict) return 'reason.conflict'
-      // flowgate.v02test.0052 0008 할 일 6: the held approval already failed (parked) — it has to be cancelled before approving
+      // task 6: the held approval already failed (parked) — it has to be cancelled before approving
       // again; "in progress" would send the person to wait for something that never finishes.
       const recovery = gate.recovery
       const failed = !!recovery && gate.git_active !== true && (['failed', 'recovery_required'].includes(recovery.status) || (!!recovery.error_code && recovery.status !== 'accepted'))
@@ -186,6 +188,6 @@ export function gateResult(node: { status: string; attemptId?: string | null; ga
     key: state.key === 'pending' || state.key === 'waiting_confirm' ? 'before' : state.key,
     tone: state.tone,
     archived: !!(confirmed && current && gate?.archived && result?.archived && result.archive_id && result.result === 'confirmed' && result.status === 'succeeded'),
-    description: current && (confirmed || rejected) ? (result.comment ?? '') : '',
+    description: current && (confirmed || rejected) ? (result.comment ?? '') : gate?.auto_approval_error ?? '',
   }
 }

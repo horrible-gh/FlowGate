@@ -1,10 +1,10 @@
-"""flowgate.v02gui.0019 (0004-CH) — a Flow never gets stuck on its draft.
+"""(CH) — a Flow never gets stuck on its draft.
 
 1. A card the run opened is put back into the draft (``flowgate.graph_run.draft_restore``): a draft saved while the
-   card was pending and without it (flowgate.v02gui.0011) no longer refuses every later save.
+   card was pending and without it no longer refuses every later save.
 2. A bug / requirement Flow has its start card from the registration of its root on
    (``graph_workflow.services.root_start``): a real draft card holding the root, made at registration, at startup for
-   an older Flow (flowgate.v02gui.0014) and by the chat card API whatever the draft holds. No edge is ever made.
+   an older Flow and by the chat card API whatever the draft holds. No edge is ever made.
 
 On the ``test_fg_card_settings`` harness (real SQLite DB, Graph routes, card document ports).
 """
@@ -104,7 +104,7 @@ def test_a_missing_source_card_of_a_restored_edge_comes_back_too(revision):
 # ── 1. draft_restore on the Graph ────────────────────────────────────────────
 
 def test_a_draft_without_the_card_the_run_opens_gets_it_back_and_saves_again(env, decided):
-    """flowgate.v02gui.0011: the draft (R only) was saved before the run opened T; T opens -> the draft gets T back
+    """the draft (R only) was saved before the run opened T; T opens -> the draft gets T back
     (draft version + 1, its key no longer retired) and a save that places a new card on it goes through."""
     from modules.flow_gate.graph_workflow.store import layout_store, run_store
 
@@ -153,7 +153,7 @@ def test_registration_makes_the_root_the_flow_s_start_card_once(env):
 
 
 def test_an_older_flow_keeps_its_cards_and_gets_its_start_card_without_any_edge(env):
-    """flowgate.v02gui.0014: a draft with a card and no start card."""
+    """a draft with a card and no start card."""
     first = put_draft(env, FA, 0, [node("tmp_n", "N")])
     n = first["key_map"]["tmp_n"]
     key = _ensure()
@@ -191,7 +191,7 @@ def test_the_root_registration_and_startup_call_it():
 
 
 def test_the_chat_card_api_places_the_start_card_whatever_the_draft_holds(env, decided):
-    """flowgate.v02gui.0019 bug 3: a draft with a card and no start card. The start card comes first; the chat then
+    """bug 3: a draft with a card and no start card. The start card comes first; the chat then
     names where its cards go (two cards without a successor: ambiguous, as for any Flow)."""
     from flowgate.chat_control import service
     from modules.flow_gate.graph_workflow.services.errors import GraphApiError
@@ -207,3 +207,52 @@ def test_the_chat_card_api_places_the_start_card_whatever_the_draft_holds(env, d
     card, gate = placed["cards"][0]["node_key"], placed["gate"]["node_key"]
     assert sorted((e["source"], e["target"]) for e in _draft()["edges"]) == sorted([(start, card), (card, gate)])
     assert sum(1 for x in _draft()["nodes"] if x["doc_type"] == "R") == 1
+
+@pytest.mark.parametrize("doc_type,label,palette", [("R", "요구사항", "requirement"), ("B", "버그", "bug")])
+def test_new_root_names_persist_and_existing_labels_stay(env, doc_type, label, palette):
+    # The document's own title is deliberately unrelated: identity is its type.
+    _doc(FB, 1, doc_type)
+    key = _ensure(FB)
+    saved = _draft(FB)
+    root = next(n for n in saved["nodes"] if n["node_key"] == key)
+    assert (root["doc_type"], root["label"], root["palette_item_id"]) == (doc_type, label, palette)
+    assert _ensure(FB) is None
+    assert _draft(FB) == saved
+    # An existing person's title is never reset by another ensure/read.
+    root["label"] = "직접 정한 제목"
+    from modules.flow_gate.graph_workflow.services import root_start, graph_service
+    from modules.flow_gate.graph_workflow.domain import draft_request as request
+    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    nodes = [root_start._node_input(i, n) for i, n in enumerate(saved["nodes"])]
+    with_flow_guard(FB, lambda: graph_service.write_draft(_group(FB), "u_kim", request.DraftRequest(
+        draft_version=saved["draft_version"], nodes=nodes, edges=[]), None, {"R", "B", "T"}, "ko"))
+    assert _ensure(FB) is None
+    assert _draft(FB)["nodes"][0]["label"] == "직접 정한 제목"
+
+
+def test_first_run_default_classification_preserves_custom_titles():
+    from modules.flow_gate.graph_workflow.services.flow_default_names import default_title, is_default_title
+    assert default_title("flow") == "새 플로우"
+    assert default_title("chat") == "새 대화"
+    for target, doc_type, text in [("flow", None, "새 플로우"), ("chat", None, "새 대화"),
+                                  ("root", "R", "요구사항"), ("root", "B", "버그")]:
+        assert is_default_title(text, target, doc_type=doc_type)
+        for custom in (None, "", "직접 정한 제목", text + " "):
+            assert not is_default_title(custom, target, doc_type=doc_type)
+    assert not is_default_title("버그", "root", doc_type="R")
+    assert not is_default_title("요구사항", "root", doc_type="B")
+
+
+
+@pytest.mark.parametrize("locale", ["ko", "ja", "en"])
+def test_default_titles_match_client_i18n_contract(locale):
+    """Both runtimes may retain native resources, but cannot silently drift."""
+    import re
+    from pathlib import Path
+    from modules.flow_gate.graph_workflow.services.flow_default_names import default_title
+
+    root = Path(__file__).resolve().parents[3]
+    source = (root / "client_gui" / "src" / "app" / "i18n" / f"{locale}.ts").read_text(encoding="utf-8")
+    for target, key in (("flow", "flow_new_title"), ("chat", "new_title")):
+        matches = re.findall(r"^\s*" + key + r":\s*'([^']*)',?\s*$", source, re.MULTILINE)
+        assert matches == [default_title(target, locale)], (locale, target, matches)

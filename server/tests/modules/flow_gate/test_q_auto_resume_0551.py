@@ -1,4 +1,4 @@
-"""flowgate.default.0551 T#2: last Q answer resumes the parked requester chain.
+"""last Q answer resumes the parked requester chain.
 
 The production resume engine is exercised rather than reimplemented. Unit cases pin the
 answer-side group gate and best-effort race policy; engine cases reuse 0359's real
@@ -31,7 +31,7 @@ from modules.flow_gate.services import workflow_decision_service as wds  # noqa:
 from modules.flow_gate.services.ai_invoke import finalize  # noqa: E402
 
 import test_ai_invoke_no_output_retry_0359 as base  # noqa: E402
-from test_ai_invoke_no_output_retry_0359 import env  # noqa: E402,F401
+from tests.modules.flow_gate.test_q_responder_startup_0111 import env  # noqa: E402,F401
 
 
 DOC = "flowgate.default.0551.0007-T"
@@ -197,6 +197,8 @@ def test_register_answer_invokes_auto_resume_only_after_last_item(
 ):
     calls = []
     monkeypatch.setattr(q_service, "get_store", lambda: _fake_store())
+    monkeypatch.setattr(q_service.db_documents, "get_by_id",
+                        lambda doc_id: {"doc_id": doc_id, "group_id": GROUP})
     monkeypatch.setattr(
         q_service.db_questions,
         "get_container_by_doc",
@@ -283,7 +285,7 @@ def test_restart_resume_preserves_chain_trace_and_requestions(env, monkeypatch):
         "get_container_by_doc",
         lambda doc_id: {"id": 9, "status": "pending"} if q_state["open"] else None,
     )
-    # 0661 T0004: the question_pending probe is keyed on the hop's OWN open item
+    # the question_pending probe is keyed on the hop's OWN open item
     # (asker_ai_run_id == the run), so each requester hop of this timeline owns one.
     monkeypatch.setattr(
         base.db_question_items,
@@ -298,7 +300,7 @@ def test_restart_resume_preserves_chain_trace_and_requestions(env, monkeypatch):
         "list_open_doc_ids_by_group",
         lambda group_id: [base.DOC_REF] if q_state["open"] else [],
     )
-    # T#1 is independently tested. This timeline controls the answer/resume edge only.
+    # is independently tested. This timeline controls the answer/resume edge only.
     monkeypatch.setattr(finalize, "_dispatch_question_responder", lambda run: None)
 
     base._scripted_worker(env, monkeypatch, [("need an answer", False)])

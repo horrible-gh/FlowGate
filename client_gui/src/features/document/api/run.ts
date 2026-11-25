@@ -16,7 +16,7 @@ const API = '/api/v1'
 /** The longest comment the server takes (run_request.RUN_REASON_MAX_LEN). */
 export const RUN_COMMENT_MAX_LENGTH = 500
 
-export type RunGateDecision = 'confirm' | 'reject'
+export type RunGateDecision = 'confirm' | 'reject' | 'cancel'
 
 export interface RunNodeState {
   readonly nodeKey: string
@@ -24,11 +24,11 @@ export interface RunNodeState {
   readonly status: string
   readonly attemptId?: string | null
   readonly gate?: RunGateState | null
-  /** flowgate.v02.0056 F2-1: the node's result document; absent when not sent. */
+  /** the node's result document; absent when not sent. */
   readonly resultDocId?: string | null
-  /** flowgate.v02.0056 F2-1: the card waits for its approval; absent when not sent. */
+  /** the card waits for its approval; absent when not sent. */
   readonly awaitingApproval?: boolean
-  /** flowgate.v02.0056 F2-1: `instruction` | `result` | null; absent when not sent. */
+  /** `instruction` | `result` | null; absent when not sent. */
   readonly stage?: string | null
 }
 
@@ -38,7 +38,7 @@ export interface RunCurrent {
   readonly status: string
   readonly idleReason?: string | null
   readonly nodes: readonly RunNodeState[]
-  /** flowgate.v02.0056 F2-1: cards approved while the run was stopped (their successors wait); absent when not sent. */
+  /** cards approved while the run was stopped (their successors wait); absent when not sent. */
   readonly pendingPropagationCount?: number
   readonly pendingNodeKeys?: readonly string[]
 }
@@ -84,13 +84,13 @@ export async function runCurrentRead(flowId: string): Promise<RunCurrent | null>
 export async function runGateDecide(runId: string, nodeKey: string, decision: RunGateDecision, comment?: string, intent?: RunGateIntent): Promise<RunCurrent | null> {
   const text = comment?.trim() ?? ''
   const response = await postRequest<Raw>(
-    `${API}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeKey)}/gate-decision`,
-    { decision, ...(text ? { comment: text.slice(0, RUN_COMMENT_MAX_LENGTH) } : {}), ...intent },
+    `${API}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeKey)}/${decision === 'cancel' ? 'gate-cancel' : 'gate-decision'}`,
+    decision === 'cancel' ? { ...intent } : { decision, ...(text ? { comment: text.slice(0, RUN_COMMENT_MAX_LENGTH) } : {}), ...intent },
   )
   return toRunCurrent(response.data?.run)
 }
 
-// D0007 §6/7.2: keep the server's gate facts; no client-side success inference.
+// keep the server's gate facts; no client-side success inference.
 export interface RunGateIntent {
   readonly request_id: string
   readonly expected_attempt_id: string
@@ -132,18 +132,20 @@ export interface RunGateResult {
   readonly effects: readonly Record<string, unknown>[] | null
 }
 export interface RunGateState {
+  readonly auto_approval_error?: string | null
   readonly decision: RunGateResult | null
   readonly decision_in_progress: boolean
   readonly can_decide: boolean
+  readonly can_cancel?: boolean
   readonly settings_locked: boolean
   /**
-   * flowgate.v02.0132 T#4: why the settings are locked (the server's `settings_lock_reason`: `decision_reserved`,
+   * why the settings are locked (the server's `settings_lock_reason`: `decision_reserved`,
    * `merge_conflict`, `time_machine`, `run_not_editable`, `gate_decided`, `recovery_reset_required`), kept only when sent.
    */
   readonly settings_lock_reason?: string | null
-  /** flowgate.v02.0132 T#4 (NR §4.4.3): the server's Git work on the decision is going on now (auto sync), kept only when sent. */
+  /** (NR): the server's Git work on the decision is going on now (auto sync), kept only when sent. */
   readonly git_active?: boolean
-  /** flowgate.v02.0132 T#4: the decision waits for a recovery (parked): no Git work, the run idle; kept only when sent. */
+  /** the decision waits for a recovery (parked): no Git work, the run idle; kept only when sent. */
   readonly parked?: boolean
   readonly archived: boolean
   readonly recovery_reset_required: boolean
@@ -155,9 +157,11 @@ export function toRunGateState(raw: unknown): RunGateState | null {
   const row = raw as Raw
   // The server owns these versioned read contracts, including phase evidence and receipt ids.
   return {
+    ...(typeof row.auto_approval_error === 'string' ? { auto_approval_error: row.auto_approval_error } : {}),
     decision: (row.decision ?? null) as RunGateResult | null,
     decision_in_progress: row.decision_in_progress === true,
     can_decide: row.can_decide === true,
+    can_cancel: row.can_cancel === true,
     settings_locked: row.settings_locked === true,
     ...('settings_lock_reason' in row ? { settings_lock_reason: typeof row.settings_lock_reason === 'string' ? row.settings_lock_reason : null } : {}),
     ...(typeof row.git_active === 'boolean' ? { git_active: row.git_active } : {}),

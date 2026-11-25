@@ -1,23 +1,30 @@
 <template>
-  <!-- flowgate.v02.0026 — Flow Tabs strip (0003-D §3.1.3). Stateless: shows the open tabs and
+  <!-- Flow Tabs strip. Stateless: shows the open tabs and
        raises activate / close requests. ui/Tabs cannot hold a close button per tab, so this
        follows the same tab pattern (tablist, aria-selected, roving tabindex, arrow keys with
        wrap-around and focus following) with [tab button][close button] side by side — never a
        button inside a button. Overflowing tabs scroll sideways inside the strip only.
-       flowgate.v02.0060 T#2: inside the Designer a right click on a tab (that tab's id — it is not activated) or on the
+       inside the Designer a right click on a tab (that tab's id — it is not activated) or on the
        strip's blank part goes to the Designer context menu (닫기 / 다른 탭 닫기 / 전체 닫기).
-       flowgate.v02gui.0001: a tab dragged sideways (primary pointer, past a few px — a shorter press stays a click; the
+       a tab dragged sideways (primary pointer, past a few px — a shorter press stays a click; the
        close button never starts a drag) or moved with Alt+←/→ raises `reorder` (its final index); a drop line shows
        where it lands; held near the strip's ends it keeps scrolling the strip (a requestAnimationFrame loop) until
        moved away. A tab whose Flow's run is running / paused / stopping shows that state's mark before its name.
-       flowgate.v02gui.0023: the strip never shows a scrollbar (it used to take its height out of the 36px and squash the
+       the strip never shows a scrollbar (it used to take its height out of the 36px and squash the
        tabs). The wheel scrolls it sideways, and only while the tabs overflow a list button (VS Code style) sits at the
        right end, outside the tablist: it opens every open Flow in tab order (ui/Dropdown); picking one activates it.
-       flowgate.v02test.0035: an archived Flow's tab is dimmed like its Explorer row (0.5; 0.75 while active) with the
+       an archived Flow's tab is dimmed like its Explorer row (0.5; 0.75 while active) with the
        archive icon before its name. A run that ended while its tab was not active leaves its result mark where the run
        mark was (the run band's tone: success ✓ / warning ! / danger ! / neutral ✓); a chat answer that ended so keeps the
        bubble with a blue dot (orange: failed). The parent clears those marks when the tab is activated; a tab hidden by
-       the overflow that holds one puts a dot on the list button. -->
+       the overflow that holds one puts a dot on the list button. flowgate.v02test.0066 #36-1: a tab with a merge conflict
+       shows the conflict glyph (병합 충돌), turning inside a ring while an AI resolves it (AI 해결 중 · n/m); a hidden tab
+       in either state puts the dot on the list button too, and the list shows the same mark.
+       flowgate.v02test.0088: a double click on a tab (its button, not ×) folds that tab alone to 번호만 보기 and back;
+       the other tabs do not change (folded tabs are kept per flowId in this browser — flowTabCompact). A folded tab shows
+       its marks and its number only (a Flow without a number: the first few letters of its name), also while it is the
+       active tab (the active underline tells it apart), and × shows on it only while it is active or hovered. The full
+       name stays in the tooltip and in the tab's accessible name. -->
   <div ref="barRef" class="flow-tab-bar" data-test="designer-flow-tab-bar">
   <div
     ref="stripRef"
@@ -37,6 +44,7 @@
       class="flow-tab"
       :class="{
         'is-active': tab.flowId === activeFlowId,
+        'is-compact': isCompactTab(tab.flowId),
         'is-archived': isArchived(tab.flowId),
         'is-dragging': drag.active && drag.flowId === tab.flowId,
         'is-drop-before': dropMark?.flowId === tab.flowId && dropMark.side === 'before',
@@ -55,9 +63,10 @@
         class="flow-tab-button"
         :aria-selected="tab.flowId === activeFlowId"
         :tabindex="tab.flowId === activeFlowId ? 0 : -1"
-        :title="tab.name"
+        :title="tabTitle(tab)"
         data-test="designer-flow-tab-button"
         @click="onClick(tab.flowId)"
+        @dblclick="onDblClick(tab.flowId)"
         @keydown="onKeydown($event, tab.flowId)"
       >
         <span
@@ -88,12 +97,30 @@
           data-test="designer-flow-tab-run-end"
           :data-tone="runEndOf(tab.flowId)!.tone"
         ><svg v-if="isCheckTone(runEndOf(tab.flowId)!.tone)" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5.2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M3.6 6.2l1.6 1.6 3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg><svg v-else viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5.6" fill="currentColor" /><path d="M6 3.2v3.4" stroke="var(--fg2-panel, #0d1a28)" stroke-width="1.5" stroke-linecap="round" /><circle cx="6" cy="8.7" r="0.85" fill="var(--fg2-panel, #0d1a28)" /></svg></span>
+        <!-- flowgate.v02test.0066 #36-1: 병합 충돌, or AI 해결 중 (the same glyph inside a turning ring, same 14px box). -->
+        <span v-if="conflictOf(tab.flowId)" class="flow-tab-conflict" :class="{ 'is-resolving': conflictOf(tab.flowId)!.state === 'resolving' }" role="img"
+          :aria-label="conflictLabel(tab.flowId)" :title="conflictLabel(tab.flowId)" :data-conflict-state="conflictOf(tab.flowId)!.state"
+          data-test="designer-flow-tab-conflict"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="HEADER_GLYPHS.conflict" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+        <!-- flowgate.v02test.0068: the Flow's Git run — the Git glyph in a turning ring while it goes on, then its result
+             (done green / update skipped yellow / stopped red) until the tab is activated again. -->
+        <span v-if="gitOf(tab.flowId)" class="flow-tab-git" :class="`is-${gitOf(tab.flowId)!.state}`" role="img"
+          :aria-label="gitLabel(tab.flowId)" :title="gitLabel(tab.flowId)" :data-git-state="gitOf(tab.flowId)!.state"
+          data-test="designer-flow-tab-git"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.3" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="6" cy="19" r="2.3" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="18" cy="7" r="2.3" fill="none" stroke="currentColor" stroke-width="2" /><path d="M6 7.3v9.4M18 9.3c0 4.8-6 4.2-11 7.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></span>
+        <!-- 0078: the Flow has an open terminal (the chat bubble's place; both show when both apply). -->
+        <span v-if="terminalStates?.[tab.flowId]" class="flow-tab-terminal" role="img" :aria-label="terminalMark"
+          :title="terminalMark" data-test="designer-flow-tab-terminal">&gt;_</span>
         <!-- flowgate.v02gui.0020: the right dock's '대화' icon itself, at its 14px size, never rotating. -->
         <span v-if="chatStates?.[tab.flowId]" class="flow-tab-chat" role="img" :aria-label="t('gui.designer.center.tab_chat')"
           :title="t('gui.designer.center.tab_chat')" data-test="designer-flow-tab-chat"><ChatBubbleIcon :size="14" /></span>
         <span v-else-if="chatEndOf(tab.flowId)" class="flow-tab-chat" :class="`is-${chatEndOf(tab.flowId)}`" role="img"
           :aria-label="t(`gui.designer.center.tab_chat_end.${chatEndOf(tab.flowId)}`)" :title="t(`gui.designer.center.tab_chat_end.${chatEndOf(tab.flowId)}`)"
-          data-test="designer-flow-tab-chat-end" :data-chat-end="chatEndOf(tab.flowId)"><ChatBubbleIcon :size="14" /></span>{{ tab.name }}
+          data-test="designer-flow-tab-chat-end" :data-chat-end="chatEndOf(tab.flowId)"><ChatBubbleIcon :size="14" /></span><!--
+          flowgate.v02test.0077: the Flow number before the name, dim (`F77 ID`); none for an id without a group number. -->
+        <span v-if="flowLabel(tab.flowId)" class="flow-tab-no" data-test="designer-flow-tab-no">{{ flowLabel(tab.flowId) }}</span><template
+          v-if="!isCompactTab(tab.flowId)">{{ tab.name }}</template><template v-else><!--
+          flowgate.v02test.0088 번호만 보기: no number → the name's first letters on screen; the full name stays for screen readers. -->
+          <span v-if="!flowLabel(tab.flowId)" class="flow-tab-short" aria-hidden="true" data-test="designer-flow-tab-short">{{ shortTabName(tab.name) }}</span><span
+            class="flow-tab-name-hidden" data-test="designer-flow-tab-name-hidden">{{ tab.name }}</span></template>
       </button>
       <IconButton
         class="flow-tab-close"
@@ -140,7 +167,7 @@
               class="flow-tab-list-item"
               :class="{ 'is-active': tab.flowId === activeFlowId, 'is-archived': isArchived(tab.flowId) }"
               :aria-checked="tab.flowId === activeFlowId ? 'true' : 'false'"
-              :title="tab.name"
+              :title="tabTitle(tab)"
               data-test="designer-flow-tab-list-item"
               :data-flow-id="tab.flowId"
               @click="pickFromList(tab.flowId, close)"
@@ -166,11 +193,19 @@
                 data-test="designer-flow-tab-list-run-end"
                 :data-tone="runEndOf(tab.flowId)!.tone"
               ><svg v-if="isCheckTone(runEndOf(tab.flowId)!.tone)" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5.2" fill="none" stroke="currentColor" stroke-width="1.3" /><path d="M3.6 6.2l1.6 1.6 3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg><svg v-else viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5.6" fill="currentColor" /><path d="M6 3.2v3.4" stroke="var(--fg2-panel, #0d1a28)" stroke-width="1.5" stroke-linecap="round" /><circle cx="6" cy="8.7" r="0.85" fill="var(--fg2-panel, #0d1a28)" /></svg></span>
+              <span v-if="terminalStates?.[tab.flowId]" class="flow-tab-terminal" role="img" :aria-label="terminalMark"
+                data-test="designer-flow-tab-list-terminal">&gt;_</span>
               <span v-if="chatStates?.[tab.flowId]" class="flow-tab-chat" role="img" :aria-label="t('gui.designer.center.tab_chat')"><ChatBubbleIcon :size="14" /></span>
               <span v-else-if="chatEndOf(tab.flowId)" class="flow-tab-chat" :class="`is-${chatEndOf(tab.flowId)}`" role="img"
                 :aria-label="t(`gui.designer.center.tab_chat_end.${chatEndOf(tab.flowId)}`)" data-test="designer-flow-tab-list-chat-end"
                 :data-chat-end="chatEndOf(tab.flowId)"><ChatBubbleIcon :size="14" /></span>
-              <span class="flow-tab-list-name">{{ tab.name }}</span>
+              <span v-if="conflictOf(tab.flowId)" class="flow-tab-conflict" :class="{ 'is-resolving': conflictOf(tab.flowId)!.state === 'resolving' }" role="img"
+          :aria-label="conflictLabel(tab.flowId)" :title="conflictLabel(tab.flowId)" :data-conflict-state="conflictOf(tab.flowId)!.state"
+          data-test="designer-flow-tab-list-conflict"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="HEADER_GLYPHS.conflict" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+              <span v-if="gitOf(tab.flowId)" class="flow-tab-git" :class="`is-${gitOf(tab.flowId)!.state}`" role="img"
+                :aria-label="gitLabel(tab.flowId)" :title="gitLabel(tab.flowId)" :data-git-state="gitOf(tab.flowId)!.state"
+                data-test="designer-flow-tab-list-git"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.3" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="6" cy="19" r="2.3" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="18" cy="7" r="2.3" fill="none" stroke="currentColor" stroke-width="2" /><path d="M6 7.3v9.4M18 9.3c0 4.8-6 4.2-11 7.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></span>
+        <span class="flow-tab-list-name"><span v-if="flowLabel(tab.flowId)" class="flow-tab-no" data-test="designer-flow-tab-list-no">{{ flowLabel(tab.flowId) }}</span>{{ tab.name }}</span>
             </button>
           </div>
         </div>
@@ -187,29 +222,50 @@ import IconButton from '../../../components/ui/IconButton.vue'
 import ChatBubbleIcon from '../../../components/ui/ChatBubbleIcon.vue'
 import Dropdown from '../../../components/ui/Dropdown.vue'
 import LineIcon from '../../../components/ui/LineIcon.vue'
+import { HEADER_GLYPHS } from './canvas/flowNodeKinds'
 import type { FlowTabChatEnd, FlowTabRunEnd, FlowTabRunEndTone } from './flowTabMarks'
+import type { FlowTabConflict } from './flowTabConflicts'
+import { flowLabel } from './graph/cardIds'
+import { readCompactFlowIds, shortTabName, writeCompactFlowIds } from './flowTabCompact'
+import { gitTabActivityLabel, type GitTabActivity } from './gitTabActivity'
+import { wordsFor as terminalWordsFor } from '../flowTerminal/words'
 
 export interface FlowTabStripItem {
   readonly flowId: string
   readonly name: string
 }
 
-/** flowgate.v02gui.0001: the run states a tab marks (the run lock's statuses, each with its own mark). */
+/** flowgate.v02test.0077: a tab's hover text — `F77 · ID` (the name alone for an id without a group number). */
+function tabTitle(tab: FlowTabStripItem): string {
+  const label = flowLabel(tab.flowId)
+  return label ? `${label} · ${tab.name}` : tab.name
+}
+
+/** the run states a tab marks (the run lock's statuses, each with its own mark). */
 export type FlowTabRunState = 'running' | 'paused' | 'stopping'
 
 const props = withDefaults(
   defineProps<{
     tabs: readonly FlowTabStripItem[]
     activeFlowId: string | null
-    /** flowgate.v02gui.0001: a tab's run state by flow id; a tab not in it (or unknown) shows no mark. */
+    /**
+     * a tab's merge conflict by flow id: `true` / `{ state: 'conflict' }` = 병합 충돌, `{ state: 'resolving', done, total }` =
+     * AI 해결 중 (flowgate.v02test.0066 #36-1); absent / false = no mark.
+     */
+    conflicts?: Readonly<Record<string, boolean | FlowTabConflict | undefined>>
     chatStates?: Readonly<Record<string, boolean>>
+    /** 0078: Flows with an open terminal window (`>_` before the name). Not a notice: the list button gets no dot. */
+    terminalStates?: Readonly<Record<string, boolean>>
+    /** a tab's run state by flow id; a tab not in it (or unknown) shows no mark. */
     runStates?: Readonly<Record<string, FlowTabRunState | undefined>>
-    /** flowgate.v02test.0035: Flows shown as archived (dimmed, archive icon); absent / false = not archived. */
+    /** Flows shown as archived (dimmed, archive icon); absent / false = not archived. */
     archived?: Readonly<Record<string, boolean | undefined>>
-    /** flowgate.v02test.0035: a run that ended while its tab was not active (shown while no run mark is). */
+    /** a run that ended while its tab was not active (shown while no run mark is). */
     runEnds?: Readonly<Record<string, FlowTabRunEnd | undefined>>
-    /** flowgate.v02test.0035: a chat answer that ended while its tab was not active (shown while it is not answering). */
+    /** a chat answer that ended while its tab was not active (shown while it is not answering). */
     chatEnds?: Readonly<Record<string, FlowTabChatEnd | undefined>>
+    /** flowgate.v02test.0068: the Flow's Git run and its result, by flow id (gitTabActivity). */
+    gitActivity?: Readonly<Record<string, GitTabActivity | undefined>>
   }>(),
   { runStates: () => ({}), archived: () => ({}), runEnds: () => ({}), chatEnds: () => ({}) },
 )
@@ -217,13 +273,14 @@ const props = withDefaults(
 const emit = defineEmits<{
   activate: [flowId: string]
   close: [flowId: string]
-  /** flowgate.v02gui.0001: move the tab so that it ends at `toIndex` in screen order. */
+  /** move the tab so that it ends at `toIndex` in screen order. */
   reorder: [flowId: string, toIndex: number]
 }>()
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
+const terminalMark = computed(() => terminalWordsFor(locale.value).tabMark)
 
-/** flowgate.v02.0060 T#2: the Designer context menu's tab side, provided by the Designer Shell; null elsewhere. */
+/** the Designer context menu's tab side, provided by the Designer Shell; null elsewhere. */
 interface TabContextMenu {
   tab(event: MouseEvent, flowId: string | null, fallback?: HTMLElement | null): boolean
 }
@@ -247,7 +304,23 @@ function runStateOf(flowId: string): FlowTabRunState | null {
   return props.runStates[flowId] ?? null
 }
 
-/* ───────────── flowgate.v02test.0035: archived tabs, ended run / chat marks ───────────── */
+/** flowgate.v02test.0066 #36-1: the tab's conflict mark (a plain `true` reads as 병합 충돌), or null. */
+function conflictOf(flowId: string): FlowTabConflict | null {
+  const mark = props.conflicts?.[flowId]
+  if (!mark) return null
+  return mark === true ? { state: 'conflict' } : mark
+}
+
+/** 병합 충돌, or AI 해결 중 with the counted progress when the server gave one (AI 해결 중 · 1/46). */
+function conflictLabel(flowId: string): string {
+  const mark = conflictOf(flowId)
+  if (mark?.state !== 'resolving') return t('gui.designer.center.integration.conflict')
+  return mark.done !== null && mark.total !== null && mark.total > 0
+    ? t('gui.designer.center.tab_conflict.resolving_progress', { done: mark.done, total: mark.total })
+    : t('gui.designer.center.tab_conflict.resolving')
+}
+
+/* ───────────── the earlier change: archived tabs, ended run / chat marks ───────────── */
 
 function isArchived(flowId: string): boolean {
   return props.archived[flowId] === true
@@ -255,6 +328,16 @@ function isArchived(flowId: string): boolean {
 
 function runEndOf(flowId: string): FlowTabRunEnd | null {
   return props.runEnds[flowId] ?? null
+}
+
+/** flowgate.v02test.0068: the Flow's Git run (running / done / skipped / remaining / failed), or null. */
+function gitOf(flowId: string): GitTabActivity | null {
+  return props.gitActivity?.[flowId] ?? null
+}
+
+function gitLabel(flowId: string): string {
+  const activity = gitOf(flowId)
+  return activity ? gitTabActivityLabel(activity, locale.value) : ''
 }
 
 function chatEndOf(flowId: string): FlowTabChatEnd | null {
@@ -266,7 +349,7 @@ function isCheckTone(tone: FlowTabRunEndTone): boolean {
   return tone === 'success' || tone === 'neutral'
 }
 
-/** The result's name: 실행 완료, else the run band's idle reason words (개입 필요, 오류로 멈춤 …), else 실행 끝남. */
+/** The result's name: Execution complete, else the run band's idle reason words (개입 필요, 오류로 멈춤 …), else Execution ended. */
 function runEndLabel(flowId: string): string {
   const reason = runEndOf(flowId)?.reason ?? ''
   if (reason === 'completed') return t('gui.designer.center.tab_run_end.completed')
@@ -290,7 +373,7 @@ function onKeydown(event: KeyboardEvent, flowId: string) {
   const index = props.tabs.findIndex((tab) => tab.flowId === flowId)
   if (index === -1 || count === 0) return
   const step = event.key === 'ArrowRight' ? 1 : -1
-  // flowgate.v02gui.0001: Alt+←/→ moves the tab itself one place (no wrap-around); focus stays on it.
+  // Alt+←/→ moves the tab itself one place (no wrap-around); focus stays on it.
   if (event.altKey) {
     const to = index + step
     if (to < 0 || to >= count) return
@@ -303,7 +386,7 @@ function onKeydown(event: KeyboardEvent, flowId: string) {
   focusTab(next.flowId)
 }
 
-/* ─────────────────────── flowgate.v02gui.0001: drag to reorder ─────────────────────── */
+/* ─────────────────────── the earlier change: drag to reorder ─────────────────────── */
 
 /** A press moving less than this stays a click. */
 const DRAG_THRESHOLD = 4
@@ -461,6 +544,27 @@ function onClick(flowId: string) {
   emit('activate', flowId)
 }
 
+/* ─────────── flowgate.v02test.0088: 번호만 보기 per tab (double click folds that tab only, kept per flowId in this browser) ─────────── */
+
+/** The flowIds of the tabs folded to their number. A flowId of a closed tab may stay: it folds again when reopened. */
+const compactIds = ref<string[]>(readCompactFlowIds())
+
+/** A tab drawn short: one the person folded with a double click — active or not. */
+function isCompactTab(flowId: string): boolean {
+  return compactIds.value.includes(flowId)
+}
+
+/** The double click's first click has already activated the tab (onClick); this folds / unfolds that tab only. The close
+ *  button sits beside the tab button, so a double click on × never gets here. A drag's release is not a click. */
+function onDblClick(flowId: string) {
+  if (suppressClick || drag.active) return
+  compactIds.value = compactIds.value.includes(flowId)
+    ? compactIds.value.filter((id) => id !== flowId)
+    : [...compactIds.value, flowId]
+  writeCompactFlowIds(compactIds.value)
+  revealTab(flowId)
+}
+
 // A tab closed while it is being dragged ends the drag.
 watch(
   () => props.tabs.map((tab) => tab.flowId).join('\n'),
@@ -484,7 +588,7 @@ function revealTab(flowId: string | null) {
 // A newly active tab is scrolled into view inside the strip.
 watch(() => props.activeFlowId, revealTab)
 
-/* ─────────────── flowgate.v02gui.0023: hidden scrollbar, wheel, list button ─────────────── */
+/* ─────────────── the earlier change: hidden scrollbar, wheel, list button ─────────────── */
 
 const barRef = ref<HTMLElement | null>(null)
 const listRef = ref<{ close: () => void; isOpen: boolean } | null>(null)
@@ -492,7 +596,8 @@ const listItemsRef = ref<HTMLElement | null>(null)
 /** The tabs do not fit: the list button shows. Measured against the whole bar (not the strip, which the button itself
  *  narrows), so the button never keeps itself shown once the tabs would fit without it. */
 const overflowing = ref(false)
-/** flowgate.v02test.0035: a tab scrolled out of the strip's view holds an ended run / chat mark. */
+/** a tab scrolled out of the strip's view holds something to look at: an ended run / chat mark, a merge conflict
+ *  (병합 충돌) or a conflict an AI is resolving (AI 해결 중) — flowgate.v02test.0066 #36-1. */
 const hiddenMark = ref(false)
 let resizeObserver: ResizeObserver | null = null
 
@@ -512,7 +617,7 @@ function updateHiddenMark() {
   }
   const view = strip.getBoundingClientRect()
   hiddenMark.value = props.tabs.some((tab) => {
-    if (!hasEndMark(tab.flowId)) return false
+    if (!conflictOf(tab.flowId) && !hasEndMark(tab.flowId) && !gitOf(tab.flowId)) return false
     const rect = tabRefs.get(tab.flowId)?.getBoundingClientRect()
     return !!rect && (rect.left < view.left - 1 || rect.right > view.right + 1)
   })
@@ -530,7 +635,7 @@ onMounted(() => {
 watch(
   () => [props.tabs.map((tab) => `${tab.flowId}\t${tab.name}`).join('\n'), JSON.stringify(props.runStates ?? {}),
     JSON.stringify(props.chatStates ?? {}), JSON.stringify(props.archived ?? {}), JSON.stringify(props.runEnds ?? {}),
-    JSON.stringify(props.chatEnds ?? {}), props.activeFlowId],
+    JSON.stringify(props.chatEnds ?? {}), JSON.stringify(props.conflicts ?? {}), JSON.stringify(props.terminalStates ?? {}), JSON.stringify(props.gitActivity ?? {}), props.activeFlowId, compactIds.value.join('\n')],
   () => nextTick(updateOverflow),
 )
 
@@ -590,7 +695,7 @@ function pickFromList(flowId: string, close: () => void) {
 </script>
 
 <style scoped>
-/* flowgate.v02gui.0023: the bar holds the height; the strip scrolls without a scrollbar, so the tabs keep it. */
+/* the bar holds the height; the strip scrolls without a scrollbar, so the tabs keep it. */
 .flow-tab-bar {
   display: flex;
   flex: none;
@@ -636,7 +741,7 @@ function pickFromList(flowId: string, close: () => void) {
   position: relative;
 }
 
-/* flowgate.v02test.0035: a hidden tab holds an ended run / chat mark. */
+/* a hidden tab holds an ended run / chat mark. */
 .flow-tab-list-button.has-mark::after {
   content: '';
   position: absolute;
@@ -770,6 +875,15 @@ function pickFromList(flowId: string, close: () => void) {
   height: 14px;
 }
 
+/* flowgate.v02test.0077: the Flow number before a tab name — dim, monospace, never taking the name's colour. */
+.flow-tab-no {
+  margin-right: 5px;
+  color: #7d95ab;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 400;
+}
+
 .flow-tab-list-name {
   min-width: 0;
   overflow: hidden;
@@ -798,17 +912,40 @@ function pickFromList(flowId: string, close: () => void) {
   color: var(--fg2-muted);
 }
 
+/* flowgate.v02test.0088 F88-3: a short line between tabs (half the tab's height). It is the tab's own left-edge
+   background, not a pseudo element, so the drop line (::before / ::after) never shares an element with it. */
+.flow-tab + .flow-tab {
+  background-image: linear-gradient(var(--fg2-line-strong), var(--fg2-line-strong));
+  background-repeat: no-repeat;
+  background-position: left center;
+  background-size: 1px 16px;
+}
+
 .flow-tab:hover {
+  background-color: rgba(154, 181, 210, 0.06);
   color: var(--fg2-text);
+}
+
+/* no line on either side of the active or the hovered tab, none between number chips (the chip is the edge), and none
+   where a drop line shows (it would sit right beside it). */
+.flow-tab:hover,
+.flow-tab:hover + .flow-tab,
+.flow-tab.is-active + .flow-tab,
+.flow-tab.is-compact,
+.flow-tab.is-compact + .flow-tab,
+.flow-tab.is-drop-before,
+.flow-tab.is-drop-after + .flow-tab {
+  background-image: none;
 }
 
 .flow-tab.is-active {
   border-bottom-color: var(--fg2-blue);
-  background: rgba(75, 163, 255, 0.08);
+  border-radius: 6px 6px 0 0;
+  background: rgba(75, 163, 255, 0.12);
   color: var(--fg2-text);
 }
 
-/* flowgate.v02test.0035: an archived Flow's tab is dimmed like its Explorer row; the active one stays readable. */
+/* an archived Flow's tab is dimmed like its Explorer row; the active one stays readable. */
 .flow-tab.is-archived {
   opacity: 0.5;
 }
@@ -817,7 +954,7 @@ function pickFromList(flowId: string, close: () => void) {
   opacity: 0.75;
 }
 
-/* flowgate.v02gui.0001: the dragged tab is dimmed; a line marks where it lands. */
+/* the dragged tab is dimmed; a line marks where it lands. */
 .flow-tab.is-dragging {
   opacity: 0.55;
 }
@@ -863,11 +1000,15 @@ function pickFromList(flowId: string, close: () => void) {
   outline-offset: -2px;
 }
 
-/* flowgate.v02gui.0001: the run mark — running spins, stopping spins dimmed, paused shows two bars. */
+/* the run mark — running spins, stopping spins dimmed, paused shows two bars. */
+/* 0078: an open terminal — a small `>_`, the chat bubble's size and place. */
+.flow-tab-terminal { display: inline-flex; align-items: center; justify-content: center; height: 14px; padding: 0 2px; margin-right: 6px;
+  vertical-align: -2px; border-radius: 3px; background: #173a35; color: #7fe6cc; font: 700 9px/14px ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  letter-spacing: -0.5px; }
 .flow-tab-chat { position: relative; display: inline-flex; width: 14px; height: 14px; margin-right: 6px; vertical-align: -3px; }
 .flow-tab-chat :deep(svg) { display: block; }
 
-/* flowgate.v02test.0035: an answer that ended while the tab was not active — blue dot (done), orange dot (failed). */
+/* an answer that ended while the tab was not active — blue dot (done), orange dot (failed). */
 .flow-tab-chat.is-done::after,
 .flow-tab-chat.is-failed::after {
   content: '';
@@ -883,6 +1024,73 @@ function pickFromList(flowId: string, close: () => void) {
 
 .flow-tab-chat.is-failed::after {
   background: var(--fg2-orange);
+}
+
+.flow-tab-conflict {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  color: var(--fg2-status-warning-fg, #ffc072);
+}
+.flow-tab-conflict svg { width: 14px; height: 14px; }
+
+/* flowgate.v02test.0066 #36-1 — AI 해결 중: the same glyph, smaller, inside a ring that turns like the run mark (same
+   keyframes and speed). The box stays 14px, so the tab name does not move when the state changes; the ring keeps the
+   conflict's orange so it is not taken for the blue run mark beside it. */
+.flow-tab-conflict.is-resolving svg { transform: scale(0.62); }
+.flow-tab-conflict.is-resolving::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1.6px solid rgba(255, 192, 114, 0.28);
+  border-top-color: var(--fg2-status-warning-fg, #ffc072);
+  border-radius: 50%;
+  animation: flow-tab-spin 0.8s linear infinite;
+}
+
+/* flowgate.v02test.0068 — the Flow's Git run: the Git glyph (14px, like the conflict mark). Running: smaller, inside a
+   blue turning ring (the run mark's keyframes); ended: coloured by the result with a dot of the same colour. */
+.flow-tab-git {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  color: var(--fg2-blue, #8bb5ef);
+}
+.flow-tab-git svg { width: 14px; height: 14px; }
+.flow-tab-git.is-running svg { transform: scale(0.62); }
+.flow-tab-git.is-running::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1.6px solid rgba(139, 181, 239, 0.25);
+  border-top-color: var(--fg2-blue, #8bb5ef);
+  border-radius: 50%;
+  animation: flow-tab-spin 0.8s linear infinite;
+}
+.flow-tab-git.is-done { color: var(--fg2-status-success-fg, #4fe0d3); }
+.flow-tab-git.is-skipped,
+.flow-tab-git.is-remaining { color: var(--fg2-status-warning-fg, #ffc072); }
+.flow-tab-git.is-failed { color: var(--fg2-status-danger-fg, #ff96a6); }
+.flow-tab-git:not(.is-running)::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid var(--fg2-panel, #0d1a28);
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .flow-tab-archive {
@@ -901,7 +1109,7 @@ function pickFromList(flowId: string, close: () => void) {
   height: 12px;
 }
 
-/* flowgate.v02test.0035: the ended run's result in the run mark's place and size, coloured like the run band. */
+/* the ended run's result in the run mark's place and size, coloured like the run band. */
 .flow-tab-end {
   display: inline-flex;
   flex: none;
@@ -959,7 +1167,8 @@ function pickFromList(flowId: string, close: () => void) {
 
 @media (prefers-reduced-motion: reduce) {
   .flow-tab-run.is-running,
-  .flow-tab-run.is-stopping {
+  .flow-tab-run.is-stopping,
+  .flow-tab-conflict.is-resolving::after {
     animation: none;
   }
 }
@@ -968,4 +1177,77 @@ function pickFromList(flowId: string, close: () => void) {
   width: 22px;
   height: 22px;
 }
+
+/* flowgate.v02test.0088 — 번호만 보기: an inactive tab is its marks and its number (about 40–50px); × only while hovered
+   (or holding focus), so it takes no room otherwise. The active tab keeps its name and ×. */
+.flow-tab-button {
+  user-select: none;
+}
+
+.flow-tab.is-compact {
+  padding: 0 3px;
+}
+
+.flow-tab.is-compact .flow-tab-button {
+  padding: 0 2px;
+}
+
+/* F88-3: an inactive tab's number is a bordered chip — same width per digit count, centred, bright (not dimmed). */
+.flow-tab.is-compact .flow-tab-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 20px;
+  margin: 0;
+  padding: 0 6px;
+  border: 1px solid rgba(154, 181, 210, 0.16);
+  border-radius: 5px;
+  background: rgba(154, 181, 210, 0.07);
+  color: #c6d5e6;
+  font: 600 11px/1 system-ui, 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2px;
+  vertical-align: middle;
+}
+
+/* hovered: the chip turns blue instead of the tab taking a background. */
+.flow-tab.is-compact:hover {
+  background-color: transparent;
+}
+
+.flow-tab.is-compact:hover .flow-tab-no {
+  border-color: rgba(75, 163, 255, 0.45);
+  background: rgba(75, 163, 255, 0.18);
+  color: var(--fg2-text);
+}
+
+.flow-tab.is-compact .flow-tab-archive,
+.flow-tab.is-compact .flow-tab-run,
+.flow-tab.is-compact .flow-tab-end,
+.flow-tab.is-compact .flow-tab-conflict,
+.flow-tab.is-compact .flow-tab-git,
+.flow-tab.is-compact .flow-tab-terminal,
+.flow-tab.is-compact .flow-tab-chat {
+  margin-right: 4px;
+}
+
+/* a folded tab keeps × while it is the active tab, like any active tab. */
+.flow-tab.is-compact:not(.is-active):not(:hover):not(:focus-within) .flow-tab-close {
+  display: none;
+}
+
+/* the name a compact tab does not show stays in its accessible name (visually hidden, not display:none). */
+.flow-tab-name-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
 </style>
+

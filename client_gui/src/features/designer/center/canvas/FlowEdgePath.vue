@@ -1,38 +1,20 @@
 <template>
-  <!-- flowgate.v02.0026 — FlowGate Edge (0003-D §6.3): a smooth curve ending in an arrow head
-       at the target anchor, in the FlowGate line colour. Rendered inside Vue Flow's edge
-       <svg>; it draws the arrow itself instead of using the library's marker / theme. -->
-  <!-- flowgate.v02.0045 S3: an editable draft edge has a wider hit line (double click removes it,
-       FlowCanvas); one the last validation reported is drawn in the warning colour and names the
-       problem on hover. -->
-  <!-- flowgate.v02.0045 T0019: an Edge the work already went through (`progressed`) is drawn in a
-       bright solid colour, one not yet taken stays a neutral line. Every Edge has a wide hit line so
-       it can be selected (click); the selected Edge is highlighted. Selection and removal are apart:
-       only a selected Edge that is `deletable` shows the remove button — a progressed one shows
-       that it cannot be removed instead. -->
-  <!-- flowgate.v02.0045 TR0020 rev4: one kind of line only — a reference relation is not drawn
-       (vueFlowMapping). The Edge leaves its source card and enters its target card on the sides
-       that face each other (edgeGeometry.ts over the live node rectangles, `sourceNode` /
-       `targetNode`), so a card moved below another one is reached from its top, not always from
-       the left. Without the two nodes (a bare use) the anchor props Vue Flow computed are drawn. -->
-  <!-- flowgate.v02.0061 T#14: a third look next to progressed / pending — `running`, a line into a node the work is
-       going through now: a dashed line in the info colour that moves toward its target (still when the user asks
-       for reduced motion). A line into a done / open / review node (`protectedTarget`) is never removed; selected, it
-       shows the progressed line's lock mark. -->
+  <!-- Orthogonal lines share side-centre ports and run below the cards. -->
   <g
     class="flow-edge"
     :class="{
       'flow-edge-editable': editable,
       'flow-edge-issue': issue,
-      'flow-edge-progressed': progressed && !running,
-      'flow-edge-running': running,
-      'flow-edge-pending': !progressed && !running,
+      'flow-edge-progressed': showProgressed && !showRunning,
+      'flow-edge-running': showRunning,
+      'flow-edge-pending': !showProgressed && !showRunning,
       'is-selected': selected,
     }"
     data-test="designer-canvas-edge"
     :data-edge-id="id"
+    data-route="ready"
     :data-edge-class="edgeClass ?? ''"
-    :data-progress="running ? 'running' : progressed ? 'progressed' : 'pending'"
+    :data-progress="showRunning ? 'running' : showProgressed ? 'progressed' : 'pending'"
     :data-protected="protectedTarget ? 'true' : 'false'"
     :data-selected="selected ? 'true' : 'false'"
     :data-deletable="deletable ? 'true' : 'false'"
@@ -42,9 +24,9 @@
     <title v-if="issue && issueText">{{ issueText }}</title>
     <path class="flow-edge-hit" :d="path" data-test="designer-canvas-edge-hit" />
     <path class="flow-edge-path" :d="path" data-test="designer-canvas-edge-path" />
-    <path class="flow-edge-arrow" :d="arrow" data-test="designer-canvas-edge-arrow" />
+    <path v-if="routedEdge?.drawArrow !== false" class="flow-edge-arrow" :d="arrow" data-test="designer-canvas-edge-arrow" />
     <g
-      v-if="selected && deletable"
+      v-if="path && selected && deletable"
       class="flow-edge-remove"
       role="button"
       :aria-label="t('gui.designer.center.edge.remove')"
@@ -58,7 +40,7 @@
       <path d="M-3.5,-3.5 L3.5,3.5 M3.5,-3.5 L-3.5,3.5" />
     </g>
     <g
-      v-else-if="selected && (progressed || protectedTarget)"
+      v-else-if="path && selected && (progressed || protectedTarget)"
       class="flow-edge-locked"
       :transform="`translate(${middle.x},${middle.y})`"
       data-test="designer-canvas-edge-locked"
@@ -73,8 +55,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Position, getBezierPath, type GraphNode } from '@vue-flow/core'
-import { edgeAnchors, nodeRect, type EdgeAnchors } from './edgeGeometry'
+import { Position, type GraphNode } from '@vue-flow/core'
+import { routeEdge, routeDrawing, type RoutedEdge } from './edgeRouting'
+import { nodeRect, type EdgeAnchors } from './edgeGeometry'
 
 const props = withDefaults(
   defineProps<{
@@ -93,12 +76,15 @@ const props = withDefaults(
     issue?: boolean
     /** What the last validation reported on this Edge (hover text). */
     issueText?: string
+    routedEdge?: RoutedEdge
+    /** Target state controls colour; progressed retains its deletion/lock meaning. */
+    targetState?: string | null
     progressed?: boolean
     selected?: boolean
     deletable?: boolean
-    /** flowgate.v02.0061 T#14: a line into a done / open / review node (never removed). */
+    /** a line into a done / open / review node (never removed). */
     protectedTarget?: boolean
-    /** flowgate.v02.0061 T#14: a line into a node the work is going through now. */
+    /** a line into a node the work is going through now. */
     running?: boolean
   }>(),
   {
@@ -124,6 +110,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const showProgressed = computed(() => props.targetState != null ? props.targetState === 'done' : props.progressed)
+const showRunning = computed(() => props.running || ['in_progress', 'review'].includes(props.targetState ?? ''))
 
 const ARROW_LENGTH = 9
 const ARROW_HALF_WIDTH = 5
@@ -136,20 +124,15 @@ const ARROW_DIRECTION: Record<Position, [number, number]> = {
   [Position.Bottom]: [0, -1],
 }
 
-// Where the Edge leaves and enters: the facing sides of the two cards (edgeGeometry.ts) when the
-// nodes are known — they follow a dragged card at once — else the anchors handed in.
-const anchors = computed<EdgeAnchors>(() =>
+const route = computed(() => props.routedEdge ?? (
   props.sourceNode && props.targetNode
-    ? edgeAnchors(nodeRect(props.sourceNode), nodeRect(props.targetNode))
-    : {
-        sourceX: props.sourceX,
-        sourceY: props.sourceY,
-        sourcePosition: props.sourcePosition,
-        targetX: props.targetX,
-        targetY: props.targetY,
-        targetPosition: props.targetPosition,
-      },
-)
+    ? routeEdge(nodeRect(props.sourceNode), nodeRect(props.targetNode))
+    : null
+))
+const anchors = computed<EdgeAnchors>(() => route.value?.anchors ?? {
+  sourceX: props.sourceX, sourceY: props.sourceY, sourcePosition: props.sourcePosition,
+  targetX: props.targetX, targetY: props.targetY, targetPosition: props.targetPosition,
+})
 
 // The curve stops at the arrow's base so the line never pokes through the arrow tip.
 const lineEnd = computed(() => {
@@ -157,21 +140,20 @@ const lineEnd = computed(() => {
   return { x: anchors.value.targetX - dx * ARROW_LENGTH, y: anchors.value.targetY - dy * ARROW_LENGTH }
 })
 
-const bezier = computed(() =>
-  getBezierPath({
-    sourceX: anchors.value.sourceX,
-    sourceY: anchors.value.sourceY,
-    sourcePosition: anchors.value.sourcePosition,
-    targetX: lineEnd.value.x,
-    targetY: lineEnd.value.y,
-    targetPosition: anchors.value.targetPosition,
-  }),
-)
-
-const path = computed(() => bezier.value[0])
-
-/** Middle of the curve (getBezierPath's label point): where the remove / locked mark sits. */
-const middle = computed(() => ({ x: bezier.value[1], y: bezier.value[2] }))
+const routed = computed(() => {
+  if (route.value) return routeDrawing(route.value, ARROW_LENGTH)
+  const a = anchors.value
+  const horizontal = a.targetPosition === Position.Left || a.targetPosition === Position.Right
+  const trunk = horizontal ? (a.sourceX + a.targetX) / 2 : (a.sourceY + a.targetY) / 2
+  return routeDrawing({ anchors: a, points: [
+    { x: a.sourceX, y: a.sourceY },
+    horizontal ? { x: trunk, y: a.sourceY } : { x: a.sourceX, y: trunk },
+    horizontal ? { x: trunk, y: a.targetY } : { x: a.targetX, y: trunk },
+    { x: a.targetX, y: a.targetY },
+  ] }, ARROW_LENGTH)
+})
+const path = computed(() => routed.value.path)
+const middle = computed(() => routed.value.middle)
 
 const arrow = computed(() => {
   const { targetX, targetY, targetPosition } = anchors.value
@@ -195,7 +177,7 @@ const arrow = computed(() => {
   stroke: none;
 }
 
-/* flowgate.v02.0045 T0019: not yet taken — the neutral line above; already taken — bright, thicker. */
+/* not yet taken — the neutral line above; already taken — bright, thicker. */
 .flow-edge-progressed .flow-edge-path {
   stroke: var(--fg2-status-success-fg);
   stroke-width: 2.2;
@@ -205,7 +187,7 @@ const arrow = computed(() => {
   fill: var(--fg2-status-success-fg);
 }
 
-/* flowgate.v02.0061 T#14: running — the info colour, dashed, moving toward the target. */
+/* running — the info colour, dashed, moving toward the target. */
 .flow-edge-running .flow-edge-path {
   stroke: var(--fg2-status-info-fg);
   stroke-width: 2.2;

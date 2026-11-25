@@ -1,4 +1,4 @@
-"""flowgate.v02.0053 T#2 — a Graph node's card restarts reach the AI invoke engine.
+"""a Graph node's card restarts reach the AI invoke engine.
 
 A Graph node starts its AI as one single 'new' run (``ai_node_starter``), and a single run was always
 one-shot: the no-output retry (0359 / 0443) was continuous-only. The card's restart setting rides the start
@@ -36,7 +36,7 @@ from tests.modules.flow_gate.test_ai_invoke_no_output_retry_0359 import (  # noq
 
 @pytest.fixture
 def run_identity_db(migrated_sqlite_db, monkeypatch):
-    """flowgate.v02.0146 T#2: the 0359 harness has no database, but ``start_run`` allocates its run id from the run-id
+    """the 0359 harness has no database, but ``start_run`` allocates its run id from the run-id
     allocator contract and claims it (``ai_run_identity``), both of which read the database. Run on its own (or in
     another order, as ``--dist loadfile`` does) it used to fail with ``'NoneType' ... 'execute'`` and only passed when
     an earlier module had left a store behind. Give it its own migrated SQLite store with the contract initialized, the
@@ -81,6 +81,10 @@ def engine(env, run_identity_db, monkeypatch):
         (p for p in env["chain"]["providers"] if p["id"] == pid), None))
     monkeypatch.setattr(git_service, "get_branch_merge_group_claim", lambda group_id: None)
     monkeypatch.setattr(db_jobs, "get_group_freeze_claim", lambda group_id: None)
+    # This suite exercises the real identity claim; override the no-DB harness
+    # allocator stub with the committed allocator backed by run_identity_db.
+    from modules.flow_gate.db import ai_run_identity
+    monkeypatch.setattr(svc, "_next_run_id", ai_run_identity.allocate)
     return env
 
 

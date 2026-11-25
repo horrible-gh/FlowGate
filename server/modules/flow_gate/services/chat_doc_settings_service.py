@@ -1,4 +1,4 @@
-"""Per-chat settings of one user: the chat's AI and its context checkpoint (flowgate.v02test.0025).
+"""Per-chat settings of one user: the chat's AI and its context checkpoint.
 
 * **The chat's AI.**  Each chat keeps the AI its user picked, so switching chats no longer carries
   one chat's pick into another. The screen sends the pick with every AI call (``provider_id`` of
@@ -11,7 +11,7 @@
   Both context paths (the API model window in ``ai_invoke.worker`` and the CLI/Agent mention in
   ``invoke_mention_service``) get their window from :func:`context_window`, so the two can never
   disagree. Earlier turns stay readable through the backward link. The AI is told only the range it
-  received, never the checkpoint itself (flowgate.v02test.0041).
+  received, never the checkpoint itself.
 
 Like the user-level chat settings, a broken row must never stop a chat: the context readers never
 raise, and a bad value arriving in a PATCH is a 422 naming its field.
@@ -176,7 +176,7 @@ def context_window(
     ``checkpoint_seq`` / ``checkpoint_kind`` are set only when a checkpoint actually decided the window.
     """
     mode = settings["context_mode"]
-    turns = int(settings.get("checkpoint_max_turns", 10) if mode == "checkpoint_recent" else settings["context_turns"])
+    turns = int(settings.get("checkpoint_max_turns", 5) if mode == "checkpoint_recent" else settings["context_turns"])
     checkpoint = checkpoint_safe(user_id, doc_id) if mode in ("checkpoint", "checkpoint_recent") else None
     seq, include = checkpoint if checkpoint else (None, True)
     head_seq = head_seq_of(doc_id) if chat_settings_service.window_needs_head(mode, seq) else 0

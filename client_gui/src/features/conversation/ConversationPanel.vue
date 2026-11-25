@@ -1,20 +1,20 @@
 <template>
-  <!-- flowgate.v02.0031 — the Conversation part for the Designer's right tool area:
+  <!-- the Conversation part for the Designer's right tool area:
        header (chat list / title / new chat) · participants · one chronological timeline ·
-       composer (flowgate.v02.0047: the v9 order). It owns no tab button, panel header,
-       collapse or width (R0001 §10): a Tool Panel Container puts this element in its body and
+       composer (the v9 order). It owns no tab button, panel header,
+       collapse or width: a Tool Panel Container puts this element in its body and
        gives it the height to fill.
-       flowgate.v02.0061 T#14 (WP answer 2): `sourceLocked` — the Flow's Graph run is running / paused / stopping: the
+       (WP answer 2): `sourceLocked` — the Flow's Graph run is running / paused / stopping: the
        AI source access mode cannot change (the reason on the mode icons); messages, AI calls and read use go on. A
        refused edit / edit-once call (409 graph_run_locked) says so in the notice.
-       flowgate.v02test.0013: `subscribeEvents` (the container's project event stream) keeps the open chat in line with
+       `subscribeEvents` (the container's project event stream) keeps the open chat in line with
        the server while it is open — shown or not — and `active` (the container shows this part) makes coming back to
        the Dock tab a return like the browser tab's. -->
   <section class="conv-panel" data-test="conversation-panel" :aria-label="t('gui.conversation.label')">
     <ConversationHeader
       :chats="state.chats"
       :chats-status="state.chatsStatus"
-      :reconnecting="listReconnecting"
+      :reconnecting="listReconnecting || offline"
       :active-chat="activeChat"
       :has-scope="state.scope !== null"
       :creating="state.creatingChat"
@@ -22,6 +22,8 @@
       :read-only="readOnly"
       :draft="start.isDraft.value"
       :title="headerTitle"
+      :flow-running="flowRunning || session.flowRunning.value"
+      :chat-running="session.running.value"
       @select="session.selectChat"
       @rename="start.rename"
       @create="onCreate"
@@ -41,7 +43,7 @@
     </Alert>
     <ConversationTimeline
       :items="session.timeline.value"
-      :status="state.turnsStatus"
+      :status="state.turnsStatus === 'error' && offline ? 'loading' : state.turnsStatus"
       :has-more-before="state.hasMoreBefore"
       :loading-older="state.loadingOlder"
       :deciding="state.deciding"
@@ -53,7 +55,10 @@
       :can-checkpoint="checkpointMode && session.supportsChatDocSettings && !readOnly && !!state.activeChatId"
       :checkpoint-busy="state.savingCheckpoint"
       :my-participant-key="state.myParticipantKey"
+      :reply-now="replyNowView"
       @mutate="session.mutateTurn"
+      @reply-now="session.replyNow"
+      @cancel-wait="session.cancelFlowWait"
       @retry-history="session.recover({ history: true })"
       @dismiss-history="session.dismissHistoryWarning"
       @load-older="session.loadOlder"
@@ -103,6 +108,9 @@
       :copying-mention="state.copyingMention"
       :manual-copy-text="state.manualCopyText"
       :on-send="start.send"
+      :attachments-open="attachmentsOpen"
+      :attachments-pending="attachmentsPending"
+      @toggle-attachments="emit('toggle-attachments')"
       @select-provider="session.selectProvider"
       @retry-ai-pick="session.retryChatProvider"
       @save-settings="onSaveSettings"
@@ -118,12 +126,14 @@
 
 <script setup lang="ts">
 import { useRequestRecovery } from '@shared/requestRecovery'
+import { useSelfHeal } from '@shared/selfHeal'
+import { connectionLost } from '@shared/connectionStatus'
 // The panel is handed its scope (the current Project and the active Flow's v0.1 group id)
 // and creates one Conversation session for its own lifetime. A container that already has a
 // session-wide data source (or a test) passes `source`; otherwise the HTTP source of the
 // existing contracts is used. The panel owns modeless run-change windows (0151 T-B); the
 // optional `open-change` event remains a notification. File contents stay outside the log.
-// flowgate.v02.0047: with no chat open the composer starts one — [+] only leaves
+// with no chat open the composer starts one — [+] only leaves
 // the open chat, and the chat is created by its first send (chatStart.ts).
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -138,7 +148,7 @@ import RunChangeWindow from './RunChangeWindow.vue'
 import { REVISIT_CATCHUP_MIN_MS, createConversationSession } from './conversationSession'
 import { useChatEvents, type SubscribeChatEvents } from './conversationEvents'
 import { createHttpConversationSource, type ConversationSource } from './conversationSource'
-import { ATTACHMENT_REQUEST_BULK, ATTACHMENT_REQUEST_REFRESH, ATTACHMENT_REQUEST_ROW, type ChatSettingsPatch, type ChatSummary, type WorkChangeActivity } from './types'
+import { ATTACHMENT_LINK_CONTEXT, ATTACHMENT_REQUEST_BULK, ATTACHMENT_REQUEST_REFRESH, ATTACHMENT_REQUEST_ROW, type AttachmentLinkContext, type ChatSettingsPatch, type ChatSummary, type WorkChangeActivity } from './types'
 
 const props = withDefaults(
   defineProps<{
@@ -147,27 +157,45 @@ const props = withDefaults(
     groupId: string | null
     source?: ConversationSource
     readOnly?: boolean
-    /** flowgate.v02.0061 T#14: the Flow's Graph run locks the AI source access mode. */
+    /** the Flow's Graph run locks the AI source access mode. */
     sourceLocked?: boolean
-    /** flowgate.v02test.0013: the project event stream; without it the chat hears no server event. */
+    /** Confirmed Flow run activity, separate from archive / unknown edit locks. */
+    flowRunning?: boolean
+    /** the project event stream; without it the chat hears no server event. */
     subscribeEvents?: SubscribeChatEvents
-    /** flowgate.chat.0017 CH0002: the AI attachment request row the container draws requests with. */
+    /** the AI attachment request row the container draws requests with. */
     attachmentRequestRow?: Component
-    /** flowgate.chat.0017 CH0002: the approve all / reject all bar of a request block. */
+    /** the approve all / reject all bar of a request block. */
     attachmentRequestBulk?: Component
-    /** flowgate.v02test.0013: the container shows this part (false while another Dock tab is shown). */
+    /** the container shows this part (false while another Dock tab is shown). */
     active?: boolean
+    /** the Flow's attachment window is open (the 📎 button of the input shows it pressed). */
+    attachmentsOpen?: boolean
+    /** Waiting AI attachment requests of the whole Flow (every chat and card), for the badge of the 📎 button; the container reads it. */
+    attachmentsPending?: number
+    /**
+     * v02test.0074: shows one file of a Flow in that Flow's attachment window (the container's `focusAttachment`); the
+     * name of a message's file chip calls it. Resolves false when the file or the window is not there.
+     */
+    focusAttachment?: (flowId: string, key: string) => Promise<boolean>
   }>(),
-  { source: undefined, readOnly: false, sourceLocked: false, subscribeEvents: undefined, active: true, attachmentRequestRow: undefined, attachmentRequestBulk: undefined },
+  { source: undefined, readOnly: false, sourceLocked: false, flowRunning: false, subscribeEvents: undefined, active: true, attachmentRequestRow: undefined, attachmentRequestBulk: undefined, attachmentsOpen: false, attachmentsPending: 0, focusAttachment: undefined },
 )
 
 const emit = defineEmits<{
   'open-change': [activity: WorkChangeActivity]
+  /** the 📎 button of the input: the container opens / closes the Flow's attachment window. */
+  'toggle-attachments': []
 }>()
 
-// flowgate.chat.0017 CH0002: the attachment request blocks of the timeline draw their rows with the container's component.
+// the attachment request blocks of the timeline draw their rows with the container's component.
 provide(ATTACHMENT_REQUEST_ROW, computed(() => props.attachmentRequestRow ?? null))
 provide(ATTACHMENT_REQUEST_BULK, computed(() => props.attachmentRequestBulk ?? null))
+// v02test.0074: a message's file chips download from this chat's Flow and go to the attachment window through the container.
+provide<AttachmentLinkContext>(ATTACHMENT_LINK_CONTEXT, {
+  flowId: () => props.groupId,
+  focus: (flowId, key) => props.focusAttachment?.(flowId, key) ?? Promise.resolve(false),
+})
 
 const { t, te } = useI18n()
 
@@ -177,7 +205,7 @@ const session = createConversationSession({
   onAutoCopyMention: () => void copyMention(true),
 })
 const state = session.state
-// flowgate.chat.0017 CH0002: a request block reads the activities again after a bulk call (a failed one too).
+// a request block reads the activities again after a bulk call (a failed one too).
 provide(ATTACHMENT_REQUEST_REFRESH, () => session.recover({ activities: true }))
 const start = createChatStart({ session, source, defaultTitle: () => t('gui.conversation.header.new_title') })
 const composerEl = ref<InstanceType<typeof ConversationComposer> | null>(null)
@@ -229,8 +257,8 @@ const headerTitle = computed(() => {
   return start.isDraft.value ? (start.draftTitle.value ?? t('gui.conversation.header.new_title')) : ''
 })
 
-// flowgate.v02test.0025: the chat's checkpoint (⋯ menu, divider) exists only under 체크포인트 사용; another context
-// setting hides it but keeps it stored, so choosing 체크포인트 사용 again applies it again.
+// flowgate.v02test.0025: the chat's checkpoint (⋯ menu, divider) exists only under "체크포인트 사용"; another context
+// setting hides it but keeps it stored, so choosing "체크포인트 사용" again applies it again.
 const checkpointMode = computed(() => (state.settings.contextMode === 'checkpoint' || state.settings.contextMode === 'checkpoint_recent'))
 
 // A draft can be written once the Flow's chat list has been read (a send before that could
@@ -256,9 +284,35 @@ const listReconnecting = useRequestRecovery(
     notice.groupId === props.groupId && notice.typeCode === 'CH',
 )
 
+// 0060: while the server is unreachable the App Shell shows one banner; this part says it is reconnecting instead of
+// showing its own failures, and reads again by itself.
+const offline = computed(() => connectionLost.value)
+
+// 0060: a failed chat list and a chat whose read failed read again by themselves (5 s, 10 s, 20 s, then every 30 s)
+// instead of waiting for the event stream's resync, which may never come.
+useSelfHeal({
+  failed: () => state.scope !== null && state.chatsStatus === 'error',
+  busy: () => state.chatsStatus === 'loading',
+  reload: () => void session.recoverChatList(),
+})
+useSelfHeal({
+  failed: () => state.activeChatId !== null && state.turnsStatus === 'error',
+  busy: () => state.turnsStatus === 'loading',
+  reload: () => void session.recover(),
+})
+
+// 0060: a message whose send was cut off (no answer, 5xx) goes out again by itself once the server answers: when the
+// connection is back and whenever the open chat has been read again. Same idempotency key — never stored twice.
+function resendInterrupted(): void {
+  void session.resendInterrupted()
+}
+watch(() => state.turnsStatus, (status, before) => {
+  if (status === 'ready' && before !== 'ready') resendInterrupted()
+})
+
 const emptyText = computed(() => {
   if (!state.scope) return t('gui.conversation.timeline.no_flow')
-  if (state.chatsStatus === 'loading') return t(listReconnecting.value ? 'gui.conversation.header.reconnecting' : 'gui.conversation.header.list_loading')
+  if (state.chatsStatus === 'loading' || (state.chatsStatus === 'error' && offline.value)) return t(listReconnecting.value || offline.value ? 'gui.conversation.header.reconnecting' : 'gui.conversation.header.list_loading')
   if (state.chatsStatus === 'error') return t('gui.conversation.header.list_failed')
   return t('gui.conversation.timeline.empty')
 })
@@ -268,7 +322,7 @@ const noticeText = computed(() => {
   if (!notice) return ''
   const key = `gui.conversation.notice.${notice.code}`
   const label = te(key) ? t(key) : notice.code
-  // flowgate.v02.0088 F12: only a separate server diagnostic is added, never the notice again.
+  // only a separate server diagnostic is added, never the notice again.
   return notice.detail && notice.detail !== label ? `${label} (${notice.detail})` : label
 })
 
@@ -281,11 +335,20 @@ function reloadChat(): void {
   if (state.activeChatId) void session.selectChat(state.activeChatId)
 }
 
-// flowgate.v02gui.0011 B: the stop button from the press of send on. The session owns it once the message is being
+// B: the stop button from the press of send on. The session owns it once the message is being
 // stored (and while the AI call starts or runs); before that, while a new chat is being created, chatStart does.
 const stopState = computed(() => {
   const own = session.startStop.value
   return own !== 'none' ? own : start.stopState.value
+})
+// flowgate.v02test.0067 card 3: [지금 멈추고 다시 답하기] sits on the follow-up line, only while a message waits.
+const replyNowView = computed(() => {
+  const view = session.followUp.value
+  return view && view.reason === 'run' && !props.readOnly ? { stopping: view.stopping, editsFiles: view.editsFiles } : undefined
+})
+// flowgate.v02test.0067 #2: the Designer saw the Flow's run lock go off — a call waiting for the Flow looks again now.
+watch(() => props.sourceLocked, (locked, was) => {
+  if (was && !locked) session.wakeFlowWait()
 })
 function onStop(): void {
   if (session.startStop.value !== 'none') void session.stopRun()
@@ -313,7 +376,7 @@ async function copyManualAgain(): Promise<void> {
   if (await copyToClipboard(text)) session.setManualCopyText(null)
 }
 
-// flowgate.v02test.0013: every server event about the open chat (a message, its AI run starting or ending, a command
+// every server event about the open chat (a message, its AI run starting or ending, a command
 // request, a run's changes) and a reconnect of the stream recover what it may have changed — also while the part is
 // hidden behind another Dock tab, so it is current when shown again.
 useChatEvents(
@@ -324,14 +387,14 @@ useChatEvents(
     return scope && chatId ? { projectId: scope.projectId, groupId: scope.groupId, chatId } : null
   },
   (parts) => void session.recover(parts),
-  // flowgate.v02gui.0017 B3: a chat list whose read failed (dropped connection, server restart) used to stay failed
+  // B3: a chat list whose read failed (dropped connection, server restart) used to stay failed
   // until [다시 시도] was pressed. When the stream reconnects or the browser is online again it reads again by itself.
   { projectId: () => state.scope?.projectId ?? null, restored: () => void session.recoverChatList() },
 )
 
-// flowgate.v02.0151 T-A2 (NR §2.6-3 ②): coming back to the panel — the tab visible again, the window focused again —
+// T-A2 (NR ②): coming back to the panel — the tab visible again, the window focused again —
 // catches the open chat up. At most once per REVISIT_CATCHUP_MIN_MS (both events fire on one return), never while
-// hidden. flowgate.v02test.0013: events missed meanwhile (a dropped stream, a throttled background tab) are why the
+// hidden. the earlier change: events missed meanwhile (a dropped stream, a throttled background tab) are why the
 // return recovers everything — the chat's active run included, which the open chat may have missed — and a run
 // being polled is not skipped any more: its poll reads now instead of at the end of its wait. Showing the Dock's
 // chat tab again is a return too; a window focus while another Dock tab is shown is not.
@@ -339,9 +402,9 @@ let lastRevisitCatchUp = Number.NEGATIVE_INFINITY
 
 function onRevisit(): void {
   if (document.visibilityState === 'hidden' || !props.active) return
-  // flowgate.v02gui.0017 B3: a failed chat list reads again on return as well (no-op unless it failed).
+  // B3: a failed chat list reads again on return as well (no-op unless it failed).
   void session.recoverChatList()
-  // flowgate.v02gui.0031 T0005 ③: a chat whose first read failed is read again too (session.recover opens it again).
+  // ③: a chat whose first read failed is read again too (session.recover opens it again).
   if (!state.activeChatId || (state.turnsStatus !== 'ready' && state.turnsStatus !== 'error')) return
   const now = Date.now()
   if (now - lastRevisitCatchUp < REVISIT_CATCHUP_MIN_MS) return
@@ -363,11 +426,15 @@ function onVisibilityChange(): void {
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener('focus', onRevisit)
+  window.addEventListener('fg:connection_recovered', resendInterrupted)
+  window.addEventListener('online', resendInterrupted)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('focus', onRevisit)
+  window.removeEventListener('fg:connection_recovered', resendInterrupted)
+  window.removeEventListener('online', resendInterrupted)
 })
 
 onBeforeUnmount(() => session.dispose())

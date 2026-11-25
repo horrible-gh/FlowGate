@@ -1,4 +1,4 @@
-// flowgate.v02.0033 — Git action adapter of the Designer Git part. Every endpoint here is an
+// Git action adapter of the Designer Git part. Every endpoint here is an
 // existing server contract the v0.1 GitStatusPanel / GitMergeReviewDialog already use
 // (0033-D §2.3, §4.4); this file only adds the request shapes and the snake_case-to-model
 // boundary. The status / AI activity / file diff reads live in features/project.
@@ -15,7 +15,7 @@
 //   AI          POST  /api/v1/ai-invoke/start (resolve_conflict) · POST /api/v1/ai-invoke/{run}/cancel
 //   providers   GET   /api/v1/ai-invoke/providers?project=
 //
-// flowgate.v02.0065 — the project Git settings contracts the v0.1 GitSettingsView uses, for the
+// the project Git settings contracts the v0.1 GitSettingsView uses, for the
 // Git tab's own `Git 연결` window (no new endpoint, no new field):
 //
 //   config      GET   /api/v1/projects/{pid}/git/config
@@ -23,13 +23,14 @@
 //   test        POST  /api/v1/projects/{pid}/git/test-connection   { repo_url, username, secret, base_branch, provider }
 //   provision   GET | POST /api/v1/projects/{pid}/git/provision
 //
-// flowgate.v02.0066 — the Group worktree contracts (0066 D#1 E1–E12) of the Git tab's worktree
+// the Group worktree contracts of the Git tab's worktree
 // area, in their own section at the end ("Group worktree"); none of the functions above changes.
 //
 // Errors are thrown as GitRequestError carrying `normalizeGitError`'s code / status — the
 // server `message` is never surfaced (0033-D §4.5).
 import { getRequest, postRequest, putRequest } from '@shared/api'
 import { normalizeGitError, type NormalizedGitError } from '@shared/gitErrors'
+import type { GitExecution, GitExecutionRequest } from './gitExecution'
 import type {
   GitApproveResult,
   GitBaseCommitResult,
@@ -40,6 +41,7 @@ import type {
   GitConfigView,
   GitAbortFailure,
   GitAbortFailureSession,
+  GitResolverAttempt,
   GitConflictSession,
   GitConnectionTest,
   GitForceCleanupPreview,
@@ -110,6 +112,26 @@ export function gitErrorOf(error: unknown): NormalizedGitError {
   return normalizeGitError(cause ?? error)
 }
 
+export interface StationBranch {
+  name: string
+  kind: string
+  canBeSource: boolean
+  ahead: number | null
+  behind: number | null
+}
+export async function fetchStationBranches(projectId: string): Promise<StationBranch[]> {
+  const data = await call<Envelope & { branches?: Array<Record<string, unknown>> }>(() => getRequest(`/api/v1/projects/${encodeURIComponent(projectId)}/git/branches`))
+  if (!Array.isArray(data.branches) || data.branches.some(row => typeof row.name !== 'string' || typeof row.kind !== 'string')) throw new Error('invalid_branch_response')
+  return data.branches.map(row => ({ name: row.name as string, kind: row.kind as string, canBeSource: row.can_be_create_source === true,
+    ahead: typeof row.ahead_of_base === 'number' ? row.ahead_of_base : null, behind: typeof row.behind_base === 'number' ? row.behind_base : null }))
+}
+export async function createStationBranch(projectId: string, name: string, sourceBranch: string): Promise<void> {
+  await call(() => postRequest<Envelope>(`/api/v1/projects/${encodeURIComponent(projectId)}/git/branches`, { name, source_branch: sourceBranch }))
+}
+export async function importStationBranch(projectId: string, name: string): Promise<void> {
+  await call(() => postRequest<Envelope>(`/api/v1/projects/${encodeURIComponent(projectId)}/git/branches/import`, { name }))
+}
+
 interface Envelope {
   ok?: boolean
   error?: unknown
@@ -145,8 +167,9 @@ interface RawConflicts extends Envelope {
   tr_conflict?: Record<string, unknown> | null
   files?: Array<{ path?: string; conflict_count?: number; content?: string | null }> | null
   resolved_paths?: string[] | null
-  // flowgate.v02test.0052: the last failed abort / cleanup and the files resolved along with the session's own.
+  // the last failed abort / cleanup and the files resolved along with the session's own.
   abort_failure?: Record<string, unknown> | null
+  resolver_attempt?: Record<string, unknown> | null
   companion_files?: Array<{ path?: unknown; source_path?: unknown }> | null
 }
 
@@ -155,6 +178,18 @@ export function abortFailureOf(raw: unknown): GitAbortFailure | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const row = raw as Record<string, unknown>
   return { trigger: str(row.trigger), reason: str(row.reason), returncode: num(row.returncode), at: str(row.at) }
+}
+
+/** `resolver_attempt` of the server; null when absent, not an object, or of an unknown state. */
+export function resolverAttemptOf(raw: unknown): GitResolverAttempt | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const row = raw as Record<string, unknown>
+  if (row.state !== 'rejected' && row.state !== 'failed') return null
+  const lines = Array.isArray(row.lines) ? row.lines.filter((v): v is string => typeof v === 'string' && !!v) : []
+  return {
+    runId: str(row.run_id), state: row.state, code: str(row.code), path: str(row.path), lines,
+    lineCount: typeof row.line_count === 'number' ? row.line_count : lines.length, provider: str(row.provider),
+  }
 }
 
 /** git's own reason line of a refused request (`error.details.reason`, also `error.params.reason`), or null. */
@@ -177,9 +212,9 @@ export async function fetchConflicts(groupId: string, mergeId: number): Promise<
     baseBranch: str(data.base_branch),
     targetBranch: str(data.target_branch),
     trConflict: (!!data.tr_conflict && typeof data.tr_conflict === 'object') || TR_SESSION_KINDS.includes(str(data.kind) ?? ''),
-    // flowgate.v02test.0042: a Graph card result's merge (kind graph_attempt_merge) is handled in the card, not here.
+    // a Graph card result's merge (kind graph_attempt_merge) is handled in the card, not here.
     graphMerge: str(data.kind) === 'graph_attempt_merge',
-    // flowgate.v02gui.0004: the file content is kept — the direct resolver shows its chunks.
+    // the file content is kept — the direct resolver shows its chunks.
     files: (data.files ?? [])
       .filter((f) => f && typeof f.path === 'string' && f.path)
       .map((f) => ({
@@ -189,6 +224,7 @@ export async function fetchConflicts(groupId: string, mergeId: number): Promise<
         resolved: resolved.has(toSlashes(f.path as string)),
       })),
     abortFailure: abortFailureOf(data.abort_failure),
+    resolverAttempt: resolverAttemptOf(data.resolver_attempt),
     companionFiles: (data.companion_files ?? [])
       .filter((c) => c && typeof c.path === 'string' && c.path)
       .map((c) => ({ path: toSlashes(c.path as string), sourcePath: typeof c.source_path === 'string' && c.source_path ? toSlashes(c.source_path) : null })),
@@ -199,7 +235,7 @@ export async function abortMerge(groupId: string, mergeId: number): Promise<void
   await call(() => postRequest<Envelope>(`${mergePath(groupId, mergeId)}/abort`, {}))
 }
 
-// ── Administrator force cleanup (flowgate.v02test.0052 T0003 API, used by 0008) ──────────────────
+// ── Administrator force cleanup (API, used by 0008) ──────────────────
 
 interface RawForceCleanup extends Envelope {
   result?: Record<string, unknown> | null
@@ -267,7 +303,7 @@ export function splitGroupId(groupId: string): { project: string; module: string
 }
 
 /**
- * POST …/merge/{id}/resolve for one file, chunk by chunk (flowgate.v02gui.0004 direct resolve).
+ * POST …/merge/{id}/resolve for one file, chunk by chunk (direct resolve).
  * `complete` is always sent: the server only closes the conflict (resolved_pending_review) once no
  * file has markers left, so a file saved while others remain answers `conflict`. No `auto`: the
  * commit stays the person's own approve press.
@@ -289,7 +325,7 @@ export async function resolveConflictFile(
 
 /**
  * POST /ai-invoke/start for a group conflict (not the branch-merge `ai-resolve`). No `auto`
- * authority. flowgate.v02gui.0004: the AI the person picked goes out pinned; none = the server's
+ * authority. the earlier change: the AI the person picked goes out pinned; none = the server's
  * default chain (the endpoint already takes provider_id / provider_pinned for resolve_conflict).
  */
 export async function startConflictAi(groupId: string, mergeId: number, providerId: string | null = null): Promise<string | null> {
@@ -487,7 +523,7 @@ export async function baseRemove(projectId: string, files: string[]): Promise<Gi
   return { results: fileResults(data), remainingUntracked: strList(data.result?.remaining_untracked) }
 }
 
-// ── Project Git settings (flowgate.v02.0065) ───────────────────────────────────────────
+// ── Project Git settings ───────────────────────────────────────────
 
 interface RawConfig {
   repo_url?: string | null
@@ -702,6 +738,25 @@ async function resultOf(request: () => Promise<{ data: ResultEnvelope; status?: 
   return isRecord(data.result) ? data.result : {}
 }
 
+function executionOf(raw: Record<string, unknown>): GitExecution | null {
+  const value = raw.execution
+  if (!isRecord(value) || typeof value.jobId !== 'string' || !Array.isArray(value.steps)
+    || !Array.isArray(value.completed) || typeof value.cursor !== 'number'
+    || !['commit', 'merge', 'push'].includes(String(value.scope))
+    || !['running', 'stopped', 'remaining', 'complete'].includes(String(value.status))) return null
+  return value as unknown as GitExecution
+}
+
+export async function fetchGitExecution(groupId: string): Promise<GitExecution | null> {
+  return executionOf(await resultOf(() => getRequest<ResultEnvelope>(`${groupGit(groupId)}/execution`)))
+}
+
+export async function startGitExecution(groupId: string, input: GitExecutionRequest): Promise<GitExecution> {
+  const result = executionOf(await resultOf(() => postRequest<ResultEnvelope>(`${groupGit(groupId)}/execution`, input)))
+  if (!result) throw new Error('Invalid Git execution response')
+  return result
+}
+
 const STAGE_LETTERS: readonly string[] = ['A', 'M', 'D', 'T', 'U']
 const WORK_LETTERS: readonly string[] = ['M', 'D', 'T']
 
@@ -773,7 +828,13 @@ function toWorktreeStatus(raw: Record<string, unknown>, groupId: string): Worktr
     },
     ownership: { available: flag(ownership.available), reason: str(ownership.reason) },
     blockers: records(raw.blockers)
-      .map((b) => ({ code: str(b.code), operations: strings(b.operations) }))
+      .map((b) => ({
+        code: str(b.code),
+        operations: strings(b.operations),
+        // session_open (flowgate.v02test.0068): carried only when the server names the session.
+        ...(str(b.session_kind) !== null ? { sessionKind: str(b.session_kind) } : {}),
+        ...(num(b.merge_id) !== null ? { mergeId: num(b.merge_id) } : {}),
+      }))
       .filter((b): b is WorktreeBlocker => b.code !== null),
   }
 }
@@ -785,6 +846,21 @@ function statusAfter(raw: Record<string, unknown>, groupId: string): WorktreeSta
 }
 
 /** E1 — the worktree files split into Stage / working changes, tokens, floor and blockers. */
+export async function syncWorktreeRemote(groupId: string, target: string): Promise<{ status: string; mergeId: number | null }> {
+  const raw = await resultOf(() => postRequest<ResultEnvelope>(`${groupGit(groupId)}/remote-sync`, { target_branch: target }))
+  return { status: str(raw.status) ?? '', mergeId: int(raw.merge_id) }
+}
+
+export async function updateWorktreeFromBase(groupId: string): Promise<{ status: string; mergeId: number | null }> {
+  const raw = await resultOf(() => postRequest<ResultEnvelope>(`${worktreePath(groupId)}/update-from-base`, {}))
+  return { status: str(raw.status) ?? '', mergeId: int(raw.merge_id) }
+}
+
+export async function reconstructWorktree(groupId: string): Promise<{ status: string; mergeId: number | null }> {
+  const raw = await resultOf(() => postRequest<ResultEnvelope>(`${worktreePath(groupId)}/reconstruct`, {}))
+  return { status: str(raw.status) ?? '', mergeId: int(raw.merge_id) }
+}
+
 export async function fetchWorktreeStatus(groupId: string): Promise<WorktreeStatus> {
   const raw = await resultOf(() => getRequest<ResultEnvelope>(`${worktreePath(groupId)}/status`))
   return toWorktreeStatus(raw, groupId)
@@ -952,6 +1028,7 @@ export async function fetchManualMerge(groupId: string, target: string | null): 
     preview: toManualMergePreview(raw.preview),
     commitCount: num(raw.commit_count),
     floorError: bodyError(raw.floor_error),
+    ...('work_base_behind' in raw ? { workBaseBehind: num(raw.work_base_behind) } : {}),
     aheadOfTarget: num(raw.ahead_of_target),
     mergeNeeded: flag(raw.merge_needed),
     recovery: flag(raw.recovery),

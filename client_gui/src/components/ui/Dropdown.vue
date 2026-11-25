@@ -10,9 +10,9 @@
 </template>
 
 <script setup lang="ts">
-// Domain-free menu shell (T0004 §5.9): trigger + open/close + outside click + ESC +
+// Domain-free menu shell: trigger + open/close + outside click + ESC +
 // keyboard focus + a slot for menu item data. It never carries Project/Git/AI menu content
-// itself (T0004 §11) — the caller supplies that through the default slot. The menu is
+// itself — the caller supplies that through the default slot. The menu is
 // teleported to <body> and positioned from the trigger's measured rect for the same
 // clipping/z-index reasons as Tooltip.vue; Vue keeps this component's scope attribute on
 // teleported nodes, so `<style scoped>` still applies after the menu moves under <body>.
@@ -46,6 +46,8 @@ function positionMenu() {
 
 function open() {
   isOpen.value = true
+  document.addEventListener('pointerdown', onDocPointerdown, true)
+  document.addEventListener('keydown', onDocKeydown)
   positionMenu()
   nextTick(() => {
     const first = menuRef.value?.querySelector<HTMLElement>('[role="menuitem"], button, a, [tabindex]')
@@ -56,6 +58,7 @@ function open() {
 function close() {
   if (!isOpen.value) return
   isOpen.value = false
+  removeDocumentListeners()
   const trigger = triggerWrapRef.value?.querySelector<HTMLElement>('button, a, [tabindex]')
   trigger?.focus()
 }
@@ -65,7 +68,7 @@ function toggle() {
   else open()
 }
 
-function onDocMousedown(event: MouseEvent) {
+function onDocPointerdown(event: PointerEvent) {
   if (!isOpen.value) return
   const target = event.target as Node
   if (triggerWrapRef.value?.contains(target)) return
@@ -77,13 +80,12 @@ function onDocKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') close()
 }
 
-document.addEventListener('mousedown', onDocMousedown)
-document.addEventListener('keydown', onDocKeydown)
-
-onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', onDocMousedown)
+function removeDocumentListeners() {
+  document.removeEventListener('pointerdown', onDocPointerdown, true)
   document.removeEventListener('keydown', onDocKeydown)
-})
+}
+
+onBeforeUnmount(removeDocumentListeners)
 
 defineExpose({ close, isOpen })
 </script>

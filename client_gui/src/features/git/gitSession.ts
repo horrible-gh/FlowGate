@@ -1,4 +1,4 @@
-// flowgate.v02.0033 — Git session: the single owner of the Designer Git part's state
+// Git session: the single owner of the Designer Git part's state
 // (0033-D §4.2). Not a Pinia store: DesignerGitPanel creates one and it lives and dies with the
 // panel, like the Conversation / Designer Center sessions. Cards read `state` and the derived
 // views and change them only through the actions; every server call goes through GitSource.
@@ -61,12 +61,12 @@ const NOTICE_CODES: readonly string[] = [
   'base_dirty',
   'base_untracked_conflict',
   'final_approval_bound',
-  // flowgate.v02gui.0004 — direct resolve refusals.
+  // direct resolve refusals.
   'conflict_markers_remain',
   'conflict_side_dropped',
   'conflict_supersede_invalid',
   'conflict_source_changed',
-  // flowgate.v02test.0052 — the server refuses a resolve on a session whose workspace is no longer merging, and the
+  // the server refuses a resolve on a session whose workspace is no longer merging, and the
   // administrator's forced cleanup refuses to guess (HEAD moved / another branch / not a managed workspace).
   'merge_not_in_progress',
   'force_cleanup_head_moved',
@@ -141,7 +141,20 @@ export interface GitState {
   aiProviderId: string | null
   // How the last AI run on the open conflict ended while markers remained (null = none / gone).
   aiOutcome: GitAiOutcome | null
+  // flowgate.v02test.0068: the Flow's open Git session as its worktree status names it (adoptOpenSession); null = none.
+  openSession: GitOpenSession | null
 }
+
+/** The Flow's open Git session as worktree status names it (`session_open`): its group, id and kind. */
+export interface GitOpenSession {
+  groupId: string
+  mergeId: number
+  kind: string
+}
+
+/** Session kinds whose conflict the conflict card resolves with no git/status row of its own: 받아오기 only. A merge
+ *  session always has its row (the group status), and a TR / branch / card merge is handled elsewhere. */
+export const ADOPTED_SESSION_KINDS: readonly string[] = ['group_update']
 
 /** The merge session a forced cleanup is about (default: the shown group's open conflict). */
 export interface ForceCleanupTarget {
@@ -165,7 +178,7 @@ export interface GitSession {
   readonly badge: ComputedRef<GitBadge | null>
   readonly workBranch: ComputedRef<string | null>
   readonly defaultProviderId: ComputedRef<string | null>
-  /** flowgate.v02gui.0004 — the AI the picker starts on: last used here, else the project default, else the first. */
+  /** the AI the picker starts on: last used here, else the project default, else the first. */
   readonly preferredProviderId: ComputedRef<string | null>
   /** False while read-only, forbidden or another action runs. */
   readonly canAct: ComputedRef<boolean>
@@ -185,7 +198,19 @@ export interface GitSession {
   abortForReapproval(): Promise<boolean>
   abortMerge(): Promise<void>
   /**
-   * flowgate.v02test.0052 (0008 할 일 3): the administrator's forced cleanup of an open merge whose abort git refuses.
+   * flowgate.v02test.0068: aborts the Flow's open Git session that no card shows (git/status has no conflict row for it —
+   * a branch merge, a graph attempt merge …), the one worktree status names with `session_open`. null = the server closed
+   * it; otherwise why not (the code, and git's own reason line when it gave one). Both status reads follow.
+   */
+  abortOpenSession(target: ForceCleanupTarget): Promise<{ code: string; reason: string | null } | null>
+  /**
+   * flowgate.v02test.0068: the open session worktree status names for the shown Flow (null = none). A 받아오기 conflict
+   * session git/status gave no conflict row for is shown by the conflict card all the same, so it can always be
+   * resolved or aborted there; git/status is read again when that changes the card.
+   */
+  adoptOpenSession(open: GitOpenSession | null): void
+  /**
+   * (task 3): the administrator's forced cleanup of an open merge whose abort git refuses.
    * `preview` reads what it would reset (null when it cannot be read); `run` does it and true means the server closed
    * the session. `target` names another group's session (the admin list); default is the shown group's conflict.
    */
@@ -227,9 +252,10 @@ export interface GitSessionOptions {
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-const isResolving = (ai: FlowAiActivity | null): boolean => !!ai?.active && ai.actionScope === 'resolve_conflict'
+/** A conflict resolver run owns the group. Exported: the Flow tabs judge 「AI 해결 중」 by this same rule (v02test.0066 #36-1). */
+export const isResolving = (ai: FlowAiActivity | null): boolean => !!ai?.active && ai.actionScope === 'resolve_conflict'
 
-// flowgate.v02gui.0004 — the AI last pinned for a conflict in a project, kept in this browser so
+// the AI last pinned for a conflict in a project, kept in this browser so
 // the picker starts on it next time. Storage failures (private mode, quota) only lose the hint.
 const LAST_PROVIDER_KEY = 'flowgate.git.conflictAi.'
 function lastProvider(projectId: string | null): string | null {
@@ -286,6 +312,7 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
     windows: [],
     aiProviderId: null,
     aiOutcome: null,
+    openSession: null,
   })
 
   let disposed = false
@@ -301,18 +328,27 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
 
   // ── Derived views ──────────────────────────────────────────────────────────────────
 
-  const pendingRow = computed(() => {
+  const pendingRow = computed<DeepReadonly<ProjectGitPendingRow> | null>(() => {
     const gid = state.flow?.groupId
     if (!gid || !state.status?.enabled) return null
-    return state.status.pending.find((row) => row.groupId === gid) ?? null
+    const row = state.status.pending.find((item) => item.groupId === gid) ?? null
+    // flowgate.v02test.0068: the conflict card used to depend on git/status alone. An open 받아오기 conflict session that
+    // worktree status names but git/status has no conflict row for (an answer read before the session opened, a failed
+    // session read on the server) left only 「열린 Git 세션」 and no way to resolve it. It is the group's conflict row here.
+    const open = state.openSession
+    if (open && open.groupId === gid && ADOPTED_SESSION_KINDS.includes(open.kind) && !(row?.status === 'conflict' && row.mergeId !== null)) {
+      return { groupId: gid, status: 'conflict', mergeId: open.mergeId, acDocId: row?.acDocId ?? null, reviewState: null, finalApprovalBound: false, plan: null }
+    }
+    return row
   })
 
   const groupCard = computed<GitGroupCard>(() => {
     const row = pendingRow.value
     if (!row || state.statusLoad === 'error') return null
     if (row.status === 'waiting') return 'hold'
-    if (row.status !== 'conflict' || row.mergeId === null) return null
-    // flowgate.v02test.0042: a Graph card result's merge is handled in its card — the conflict card only points there.
+    if (row.status !== 'conflict') return null
+    if (row.mergeId === null) return 'conflict'
+    // a Graph card result's merge is handled in its card — the conflict card only points there.
     if (state.conflict?.mergeId === row.mergeId && state.conflict.graphMerge) return 'unsupported'
     // A running resolver wins over any review state (§3.3).
     if (isResolving(state.ai)) return 'ai'
@@ -465,7 +501,7 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
     }
     if (err.code && NOTICE_CODES.includes(err.code)) return setNotice(card, { code: err.code })
     if (err.code?.startsWith('merge_target_')) return setNotice(card, { code: 'merge_target' })
-    // flowgate.v02test.0052 (0001-B 1절 완료 기준 1): git's own reason line is shown, never `git_error` alone. A failed
+    // (B section 1, completion criterion 1): git's own reason line is shown, never `git_error` alone. A failed
     // abort that the administrator's forced cleanup can get out of (`details.recovery`) says so.
     const reason = gitReasonOf(err)
     const code = err.code ?? String(err.status ?? '')
@@ -539,9 +575,27 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
       state.conflictLoad = 'ready'
     } catch (error) {
       if (myCtx !== ctx || disposed) return
+      // flowgate.v02test.0068: a conflict card built from worktree status' open session (no git/status conflict row) can outlive
+      // the session: resolving closes it while worktree status still names it for a moment. The server answers 404 for a
+      // session that is not open — that is "the session ended", not a failure: drop the stale name and read Git again.
+      const err = gitErrorOf(error)
+      if (!err.network && err.status === 404 && isAdoptedOnly(groupId, mergeId)) {
+        state.conflictLoad = 'idle'
+        state.openSession = null
+        void load({ forceConflicts: true })
+        return
+      }
       state.conflictLoad = 'error'
       reportError(state.windows.some((w) => w.kind === 'conflict') ? 'window' : 'conflict', error)
     }
+  }
+
+  // The session is shown only because worktree status names it: git/status has no conflict row for this merge.
+  function isAdoptedOnly(groupId: string, mergeId: number): boolean {
+    const open = state.openSession
+    if (!open || open.groupId !== groupId || open.mergeId !== mergeId) return false
+    const row = state.status?.pending.find((item) => item.groupId === groupId)
+    return !(row?.status === 'conflict' && row.mergeId === mergeId)
   }
 
   async function loadReviewFor(myCtx: number, groupId: string, mergeId: number): Promise<void> {
@@ -604,7 +658,7 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
     const endedRun = aiEnded ? { status: state.ai?.status ?? null, providerId: state.aiProviderId } : null
     const reads: Promise<void>[] = []
     if (forceConflicts || aiEnded || state.conflict?.mergeId !== mergeId) reads.push(loadConflictsFor(myCtx, gid, mergeId))
-    // flowgate.v02gui.0004: the conflict card's AI picker needs the list too, not only reject.
+    // the conflict card's AI picker needs the list too, not only reject.
     if (state.projectId && !row.reviewState) reads.push(loadProviders(myCtx, state.projectId))
     if (!resolving && row.reviewState && REVIEW_STATES.includes(row.reviewState)) {
       reads.push(loadReviewFor(myCtx, gid, mergeId))
@@ -694,6 +748,16 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
     return load({ forceConflicts: true })
   }
 
+  function adoptOpenSession(open: GitOpenSession | null): void {
+    const now = state.openSession
+    if ((now?.groupId ?? null) === (open?.groupId ?? null) && (now?.mergeId ?? null) === (open?.mergeId ?? null) && (now?.kind ?? null) === (open?.kind ?? null)) return
+    const key = () => { const row = pendingRow.value; return row ? `${row.groupId}|${row.status}|${row.mergeId ?? ''}` : '' }
+    const before = key()
+    state.openSession = open ? { groupId: open.groupId, mergeId: open.mergeId, kind: open.kind } : null
+    // The card changed (a session git/status did not show, or one that is gone): read its files / what Git says now.
+    if (key() !== before) void load({ forceConflicts: true })
+  }
+
   function loadConflicts(): Promise<void> {
     const row = pendingRow.value
     if (!row || row.mergeId === null || row.status !== 'conflict') return Promise.resolve()
@@ -772,11 +836,31 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
   function abortMerge(): Promise<void> {
     const target = activeConflict()
     if (!target) return Promise.resolve()
-    // The review card's 취소 needs no conflicts answer; the conflict card's does (§3.7).
+    // The review card's "취소" needs no conflicts answer; the conflict card's does (§3.7).
     if (groupCard.value !== 'review' && !conflictActionable.value) return Promise.resolve()
     const card: GitCardKey = groupCard.value === 'review' ? 'review' : 'conflict'
     // The conflicts answer is read again either way: a refused abort leaves "정리 실패" (`abort_failure`) on the session.
     return act(card, 'abort', () => src().abortMerge(target.groupId, target.mergeId), { forceConflicts: true })
+  }
+
+  async function abortOpenSession(target: ForceCleanupTarget): Promise<{ code: string; reason: string | null } | null> {
+    // Not a notice code: the Git tab words it (GitQuickActions REASONS.git_busy).
+    const busyCode = 'git_busy'
+    if (!canAct.value || disposed) return { code: busyCode, reason: null }
+    const myCtx = ctx
+    let refused: { code: string; reason: string | null } | null = null
+    state.busy = 'abort'
+    try {
+      await src().abortMerge(target.groupId, target.mergeId)
+    } catch (error) {
+      const err = gitErrorOf(error)
+      if (err.status === 403 || err.code === 'forbidden') state.forbidden = true
+      refused = { code: err.network ? 'network' : err.code ?? String(err.status ?? 'failed'), reason: gitReasonOf(err) }
+    } finally {
+      state.busy = null
+    }
+    if (myCtx === ctx && !disposed) await load({ forceConflicts: true })
+    return refused
   }
 
   async function forceCleanupPreview(target?: ForceCleanupTarget): Promise<GitForceCleanupPreview | null> {
@@ -818,7 +902,7 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
     if (state.projectId) void loadProviders(ctx, state.projectId)
   }
 
-  // flowgate.v02gui.0004 — direct resolve: one file's chunks, then the conflicts / status read
+  // direct resolve: one file's chunks, then the conflicts / status read
   // again so the file's state (and, once nothing is left, the review card) follows the server.
   async function resolveFile(path: string, chunks: GitChunkResolution[]): Promise<boolean> {
     const target = activeConflict()
@@ -832,7 +916,7 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
     return ok
   }
 
-  // §B (0001-B 결정 사항): step 1 of "새 커밋으로 다시 승인" — close the conflict review with the
+  // §B (0001-B decisions): step 1 of "새 커밋으로 다시 승인" — close the conflict review with the
   // existing abort. The decision cancel and the new approval stay with the gate (and the person).
   async function abortForReapproval(): Promise<boolean> {
     const target = activeConflict()
@@ -1122,6 +1206,8 @@ export function createGitSession(options: GitSessionOptions = {}): GitSession {
     resolveFile,
     abortForReapproval,
     abortMerge,
+    abortOpenSession,
+    adoptOpenSession,
     forceCleanupPreview,
     forceCleanup,
     loadAbortFailures,
@@ -1161,7 +1247,7 @@ export interface GitConfirmRequest {
 
 export interface GitPanelContext {
   session: GitSession
-  /** flowgate.v02test.0052: whether the person is a system administrator (forced cleanup is theirs only). Absent = no. */
+  /** whether the person is a system administrator (forced cleanup is theirs only). Absent = no. */
   isAdmin?: () => boolean
   openDiff(origin: GitFileOrigin, path: string, status: GitFileLetter | null): void
   openSettings(): void

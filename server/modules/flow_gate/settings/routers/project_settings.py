@@ -13,6 +13,7 @@ GET                   /api/v1/jobs/{job_id}/status
 from __future__ import annotations
 
 import os
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
@@ -107,7 +108,7 @@ class ProjectCreate(BaseModel):
     project_id: str | None = None
     description: str | None = None
     color: str | None = None
-    # flowgate.v02.0020: the workspace the project belongs to (default workspace when omitted).
+    # the workspace the project belongs to (default workspace when omitted).
     workspace_id: str | None = None
 
 
@@ -269,7 +270,7 @@ def _doc_type_to_view(row: dict) -> dict:
         "is_system": row.get("is_system"),
         "is_active": row.get("is_active"),
         "sort_order": row.get("sort_order"),
-        # P0009 §4.1: "can this type be counted in a work plan, and in what unit".
+        # "can this type be counted in a work plan, and in what unit".
         # Additive — every key above keeps its meaning.
         "countable": annotated.get("countable"),
         "unit": annotated.get("unit"),
@@ -280,7 +281,7 @@ def _doc_type_to_view(row: dict) -> dict:
 
 
 def _work_plan_countable_view(entry: dict) -> dict:
-    """0429 T0004 작업 2: the work-plan-only sort/dedup registry, additive to `data`.
+    """0429 T0004 task 2: the work-plan-only sort/dedup registry, additive to `data`.
 
     Field names mirror _doc_type_to_view (code/label/category/unit/pair_code) so the
     client can read both shapes the same way, without hardcoding the type order itself.
@@ -307,7 +308,7 @@ def list_doc_types(
     from modules.flow_gate.services import work_plan_service
 
     types = list_document_types(project_id, locale=locale)
-    # 0429 T0004 작업 2: additive — the existing `data` shape/order (series, sort_order,
+    # task 2: additive — the existing `data` shape/order (series, sort_order,
     # type_code) stays exactly as settings screens expect it. This second array is the
     # sole work-plan-scope sort/dedup registry (list_countable_types), so the create
     # dialog / editor / proposal dialog never re-derive it by hand from `data`.
@@ -413,9 +414,9 @@ def delete_doc_type(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Project messages (R0001 group 0004; P0006 §3-5, L0007, DB0008).
+# Project messages (the earlier change; the plan, the earlier implementation, ).
 # Settings > Project management > Message management CRUD + mention-add dialog query.
-# Reuses the project.settings.* RBAC keys (P0006 §3.1); dedicated message keys
+# Reuses the project.settings.* RBAC keys; dedicated message keys
 # were DEFERRED by DB0008. [All] travels as doc_type="*" with no transform (§3.4).
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -427,6 +428,10 @@ def _message_to_view(row: dict) -> dict:
         "doc_type": row.get("doc_type"),
         "message": row.get("message"),
         "updated_at": row.get("updated_at"),
+        "usage": row.get("message_usage"),
+        "title": row.get("title"),
+        "kind": row.get("kind"),
+        "sort_order": row.get("sort_order"),
     }
 
 
@@ -434,6 +439,7 @@ def _message_to_view(row: dict) -> dict:
 def list_messages(
     project_id: str,
     doc_type: str | None = Query(None),
+    usage: Literal["document", "chat"] = Query("document"),
     user=Depends(require_permission("project.settings.read", "project_id")),
 ):
     """Management list (no doc_type) or mention-add dialog union (doc_type given).
@@ -441,7 +447,9 @@ def list_messages(
     With doc_type: returns the requested type + [All]('*') union (P0006 §4.5).
     Display order/priority/dedup is L0007's concern; this returns the wire set as-is.
     """
-    if doc_type is not None:
+    if usage == "chat":
+        rows = messages_db.list_by_project(project_id, "chat")
+    elif doc_type is not None:
         rows = messages_db.list_for_dialog(project_id, doc_type)
     else:
         rows = messages_db.list_by_project(project_id)
@@ -451,6 +459,19 @@ def list_messages(
 class MessageCreate(BaseModel):
     doc_type: str | None = None
     message: str | None = None
+    usage: Literal["document", "chat"] = "document"
+    title: str | None = None
+    kind: Literal["sticky", "once"] = "once"
+    sort_order: int = 0
+
+
+def _message_title(title: str | None, required: bool) -> str:
+    if title is None and not required:
+        return ""
+    title = (title or "").strip()
+    if not title or len(title) > 12:
+        raise HTTPException(status_code=422, detail="title must contain 1 to 12 characters")
+    return title
 
 
 @router.post("/projects/{project_id}/messages", status_code=201)
@@ -459,19 +480,24 @@ def create_message(
     body: MessageCreate,
     user=Depends(require_permission("project.settings.edit", "project_id")),
 ):
-    doc_type = (body.doc_type or "").strip()
+    doc_type = "*" if body.usage == "chat" else (body.doc_type or "").strip()
+    title = _message_title(body.title, body.usage == "chat")
     message = (body.message or "").strip()
     if not doc_type:
         raise HTTPException(status_code=422, detail="doc_type is required")
     if not message:
         raise HTTPException(status_code=422, detail="message is required")
-    row = messages_db.create(project_id, doc_type, message)
+    row = messages_db.create(project_id, doc_type, message, usage=body.usage,
+                             title=title, kind=body.kind, sort_order=body.sort_order)
     return _message_to_view(row)
 
 
 class MessagePatch(BaseModel):
     doc_type: str | None = None
     message: str | None = None
+    title: str | None = None
+    kind: Literal["sticky", "once"] | None = None
+    sort_order: int | None = None
 
 
 @router.patch("/projects/{project_id}/messages/{message_id}")
@@ -481,18 +507,29 @@ def update_message_endpoint(
     body: MessagePatch,
     user=Depends(require_permission("project.settings.edit", "project_id")),
 ):
+    current = messages_db.get_by_id(message_id)
+    if not current or current["project"] != project_id:
+        raise HTTPException(status_code=404, detail="Message not found")
     updates: dict = {}
+    provided = body.model_dump(exclude_unset=True)
+    if any(value is None for value in provided.values()):
+        raise HTTPException(status_code=422, detail="message fields must not be null")
+    if "title" in provided:
+        updates["title"] = _message_title(body.title, True)
+    for field in ("kind", "sort_order"):
+        if field in provided:
+            updates[field] = provided[field]
     if body.doc_type is not None:
         doc_type = body.doc_type.strip()
         if not doc_type:
             raise HTTPException(status_code=422, detail="doc_type must not be empty")
-        updates["doc_type"] = doc_type
+        updates["doc_type"] = "*" if current["message_usage"] == "chat" else doc_type
     if body.message is not None:
         message = body.message.strip()
         if not message:
             raise HTTPException(status_code=422, detail="message must not be empty")
         updates["message"] = message
-    row = messages_db.update(message_id, updates)
+    row = messages_db.update(message_id, updates, project=project_id)
     if not row:
         raise HTTPException(status_code=404, detail="Message not found")
     return _message_to_view(row)
@@ -504,13 +541,13 @@ def delete_message_endpoint(
     message_id: int,
     user=Depends(require_permission("project.settings.edit", "project_id")),
 ):
-    if not messages_db.delete(message_id):
+    if not messages_db.delete(message_id, project=project_id):
         raise HTTPException(status_code=404, detail="Message not found")
     return {"detail": "deleted"}
 
 
 # -----------------------------------------------------------------------------
-# Project test commands (flowgate.default.0152; R0001->D0002->P0003->L0004->T0005).
+# Project test commands.
 # Settings > Project > "Test commands" CRUD. Reuses the project.settings.* RBAC keys
 # (P section auth). A user DELETE never physically deletes — the service flips the row to
 # status='suppressed' (a tombstone). Auto-reflection from passed remote runs and the TS-mention
@@ -582,7 +619,7 @@ def delete_test_command(
     return {"detail": "deleted"}
 
 
-# ── Template-body provision (group 0024 — P0012 G1/G2) ───────────────────────
+# ── Template-body provision ───────────────────────
 # Registered BEFORE the /templates/{template_id}/... management routes so the
 # reserved literal `active` is never mistaken for a numeric {template_id}.
 
@@ -634,7 +671,7 @@ def get_active_template_meta(
         raise HTTPException(status_code=404, detail=f"Unknown document type '{type_code}'")
 
 
-# ── Template-body management (group 0024 — P0011 E1~E7) ──────────────────────
+# ── Template-body management ──────────────────────
 
 @router.get("/projects/{project_id}/templates")
 def list_tpls(

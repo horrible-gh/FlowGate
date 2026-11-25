@@ -1,8 +1,58 @@
 // v0.2 (/app) screen strings, merged into the shared i18n instance under `gui.*`
 // (see ./index.ts). Copy follows the approved 01-dashboard.html; lines broken with \n
 // in the mockup are "\n" here and rendered with white-space: pre-line.
+import { PRODUCT_NAME } from '../../shared/productName.ts'
+
 export default {
+  licenses: {
+    "window_title": "오픈소스 라이선스",
+    "close": "닫기",
+    "tab_project": "FlowGate 전체",
+    "col_component": "구성요소",
+    "col_file": "파일",
+    "col_license": "라이선스",
+    "col_source": "원문",
+    "source_link": "원문",
+    "open_for": "{name} 라이선스 정보 보기",
+    "open": "라이선스 정보 보기",
+    "summary": "엔진 {engine} · 모델 {model}",
+    "pending": "확인 중",
+    "pending_sample_rights": "샘플 권리 확인 중",
+    "direct_download": "모든 파일은 공식 배포처에서 직접 받습니다. 오프라인 설치 묶음은 라이선스 파일 확인 뒤 제공합니다. FFmpeg은 묶음에 넣지 않습니다.",
+    "project_third_party": "제3자 라이선스 전문",
+    "project_license": "프로젝트 LICENSE",
+    "loading": "불러오는 중…",
+    "load_failed": "불러오지 못했습니다",
+    "nav_title": "오픈소스 고지",
+    "component_type": {
+      "engine": "엔진",
+      "weights": "모델",
+      "runtime": "런타임",
+      "other": "기타",
+      "ffmpeg": "FFmpeg",
+      "sample": "샘플"
+    },
+    "notice": {
+      "whisper_runtime_subset": "검증된 배포 파일의 런타임 파일 6개만 포함하며, 소스 출처 주석과 MIT·zlib·Apache 라이선스 전문을 제공합니다.",
+      "microsoft_system_prerequisites": "Microsoft VC++ x64 런타임과 OpenMP(MSVCP140/VCRUNTIME140/VCRUNTIME140_1/VCOMP140)는 함께 넣지 않으며, 시스템에 따로 설치되어 있어야 합니다.",
+      "onnxruntime_notices": "onnxruntime.dll 1.17.1: 공식 1.17.1 배포본에서 LICENSE와 ThirdPartyNotices를 확보했습니다.",
+      "cargs_license": "cargs.dll 1.0.3: MIT 라이선스 전문을 확보했습니다.",
+      "sherpa_static_notices_pending": "sherpa-onnx-c-api.dll에 정적으로 연결된 의존성(kaldi-native-fbank, OpenFst 등): 고지 확인 중이며, 재배포는 계속 보류합니다.",
+      "gcc_runtime_exception": "libgcc_s_seh-1.dll / libstdc++-6.dll: GCC 10 런타임 예외 조항을 확보했으나, 정확한 GCC 패치 버전은 확인되지 않았습니다.",
+      "mingw_notices_pending": "libwinpthread-1.dll: mingw-w64 버전과 고지가 확인되지 않아 재배포를 계속 보류합니다.",
+      "vosk_static_notices_pending": "libvosk.dll에 정적으로 연결된 Kaldi/OpenFst/BLAS 고지: 확인 중이며, 재배포는 계속 보류합니다."
+    }
+  },
+  voice: {
+    "system": { "default_unavailable": "기본으로 쓸 수 없음", "download_upstream": "공식 배포처에서 받기" },
+    "test_upload": "녹음 파일 올리기",
+    "test_no_file": "선택한 파일 없음",
+    "unavailable_windows": "이 버전은 Windows x64에서만 쓸 수 있습니다"
+  },
+  taskbar: {"label": "태스크바", "menu": "메뉴", "more": "최소화한 창 {count}개 더 보기", "theme": "테마", "theme_hint": "태스크바와 메뉴, 창 제목줄 모양을 고릅니다.", "style": "태스크바 스타일", "screen": "화면", "theme_window": "내 설정 · 테마", "group_ai": "내 AI 관리", "group_settings": "내 설정", "my_ai": "내 AI", "my_ai_desc": "기본 AI · 순서 · 추가", "my_ai_window": "AI 관리 · 내 AI", "question_policy": "질의 방침", "question_policy_desc": "AI가 내게 물어볼 기준", "question_policy_window": "AI 관리 · 질의 방침", "agents": "에이전트", "agents_desc": "개인 에이전트 목록 · 등록", "account": "계정·화면", "account_window": "내 설정 · 계정·화면", "account_desc": "로그인 정보와 표시 언어", "agents_window": "내 설정 · 에이전트", "security": "보안·세션", "security_desc": "비밀번호 변경 · 로그인 세션", "style_flowgate": `${PRODUCT_NAME}`, "style_modern": "모던", "style_dock": "독", "style_classic": "클래식", "security_window": "내 설정 · 보안·세션", "pin_project": "프로젝트 열기", "pin_attachments": "첨부파일", "pin_terminal": "터미널", "pin_git": "Git", "pin_search": "찾기"},
   agent_capacity: {"label": "최대 동시 실행 수", "running": "지금 실행 중", "summary": "실행 중 {running} / 최대 {max}", "queued": "대기 {count}", "invalid": "1~32 사이의 정수를 입력하세요.", "hint": "채팅과 카드 작업을 합친 수이며, 넘는 작업은 순서대로 대기합니다.", "lowered": "실행 중인 작업은 끝까지 진행하고, 새 값 아래로 내려간 뒤부터 다음 작업을 받습니다.", "cli_missing": "AI CLI 없음 · 이 PC에서 AI CLI를 찾지 못해 작업을 받을 수 없습니다.", "connect": "연결", "token_hint": "등록 토큰은 10분 동안 사용할 수 있습니다. 다시 발급하면 이전 토큰은 사용할 수 없습니다.", "waiting": "에이전트 접속을 기다리는 중 · 5초마다 확인", "enable_first": "사용을 켜고 저장하면 등록 토큰을 발급할 수 있습니다.", "enabled": "사용", "workdir_hint": "비어 있으면 작업을 받을 수 없습니다. 에이전트 PC에서 작업 폴더를 만들 위치를 지정하세요. 예: /data/flowgate, C:\\flowgate", "sec_basic": "기본 정보", "sec_run": "실행", "sec_workdir": "작업 폴더", "create_sub": "이름만 입력하면 바로 등록됩니다. 나머지는 나중에 바꿀 수 있습니다.", "not_connected": "아직 이 PC와 연결되지 않았습니다", "enabled_on": "켜져 있으면 이 에이전트가 작업을 받습니다.", "enabled_off": "작업을 받지 않습니다.", "unit_jobs": "개", "running_now": "지금 {running}개 실행 중", "queued_now": "대기 {count}개", "workdir_label": "작업 폴더 위치", "workdir_preview": "작업마다 {path} 폴더를 새로 만듭니다.", "cleanup_on": "작업이 끝나고 {hours}시간 뒤 폴더를 지웁니다 (1~720).", "cleanup_off": "끄면 작업 폴더를 지우지 않고 그대로 둡니다.", "cli_missing_detail": "이 PC에서 AI CLI를 찾지 못해 작업을 받을 수 없습니다. 설치하면 다음 접속부터 자동으로 작업을 받습니다.", "token_title": "등록 토큰", "token_until": "{at}까지", "no_token": "토큰이 없습니다 · 10분간 유효", "no_token_hint": "창을 닫았거나 10분이 지나 토큰이 만료됐습니다. 지우고 다시 등록할 필요 없이 새로 발급하면 됩니다.", "no_changes": "변경 사항 없음", "changes": "저장하지 않은 변경 {count}개", "changes_one": "저장하지 않은 변경 1개", "workdir_shared": "지금은 모든 작업이 {path} 폴더 하나를 같이 씁니다. 이 칸을 고쳐 저장하면 작업마다 폴더를 나눕니다."},
+  // 0060: the App Shell's one banner while the server is unreachable (shared/connectionStatus).
+  connection_banner: {"reconnecting": "서버 연결이 끊겼습니다 · 자동으로 다시 연결하는 중…", "hint": "연결되면 목록과 대화가 저절로 돌아오고, 보내지 못한 메시지도 다시 보냅니다.", "unknown_error": "알 수 없는 오류가 발생했습니다", "reload": "새로 고침"},
   accountMenu: {"settings": "내 설정", "profile": "내 프로필", "password": "비밀번호 변경", "logout": "로그아웃", "confirmLogout": "로그아웃하시겠습니까?"},
   notification_ai: {"detail": "상세보기", "provider": "제공자", "finished": "종료 시간", "reason": "종료 사유", "success": "성공", "failure": "실패", "stopped": "중단", "unknown": "상태 확인 필요"},
   // flowgate.chat.0017 CH0002 — AI 첨부 승인 요청 (채팅 메시지 하단 · 플로우 첨부파일 창 · 실행 결과 · 설정).
@@ -11,6 +61,8 @@ export default {
     pending_n: '승인 대기 {n}건',
     target: '대상: {title}',
     by_ai: '{name} 요청',
+    // v02test.0074: the name of an approved request goes to its file in the attachment window.
+    open_in_window: '첨부파일 창에서 보기: {name}',
     tab_pending: '대기 {n}',
     tab_section: 'AI 첨부 승인 대기 {n}건',
     run_result_pending: '첨부 승인 대기 {n}건',
@@ -249,7 +301,7 @@ export default {
   card: { bodyUnreadable: "AI가 읽을 수 없는 문서 있음" },
   brand: {
     tagline: 'Turn Ideas into Working Flow',
-    home_aria: 'FlowGate 대시보드로 이동',
+    home_aria: `${PRODUCT_NAME} 대시보드로 이동`,
   },
   common: {
     cancel: '취소',
@@ -284,15 +336,15 @@ export default {
   sidebar: {
     help: '도움말',
     help_unavailable: '도움말은 아직 준비 중입니다.',
-    version: 'FlowGate v0.2',
+    version: `${PRODUCT_NAME} v0.2`,
     build: 'Build {build}',
   },
   dashboard: {
     greeting_line1: '좋은 하루입니다.',
     greeting_line2: '지금, 새로운 가능성을 이어가세요.',
-    lead: 'FlowGate는 아이디어를 실제 작업으로 이어가는 공간입니다.',
+    lead: `${PRODUCT_NAME}는 아이디어를 실제 작업으로 이어가는 공간입니다.`,
     quote: '“작은 아이디어도\n올바른 흐름을 만나면\n큰 변화를 만듭니다.”',
-    quote_by: '— FlowGate',
+    quote_by: `— ${PRODUCT_NAME}`,
     cards_aria: '화면 바로가기',
     unavailable: '준비 중',
     cards: {
@@ -359,6 +411,8 @@ export default {
       // flowgate.v02gui.0001: a tab's run mark (its accessible name).
       tab_run: { running: '실행 중', paused: '일시정지', stopping: '중지 중' },
       tab_chat: '채팅 AI 응답 중',
+      // flowgate.v02test.0066 #36-1: a tab whose merge conflict an AI is resolving (with the counted files when known).
+      tab_conflict: { resolving: 'AI 해결 중', resolving_progress: 'AI 해결 중 · {done}/{total}' },
       // flowgate.v02test.0035: an archived Flow's tab, and the ends seen while another tab was active.
       tab_archived: '아카이브됨',
       tab_run_end: { completed: '실행 완료', ended: '실행 끝남' },
@@ -465,6 +519,7 @@ export default {
       // flowgate.v02.0056 F2-1 — a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
       // 작업 중 (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
       card_states: {
+        canceled: '취소됨',
         needs_intervention: '개입 필요',
         system_error: '시스템 오류',
         waiting_confirm: '확인 대기',
@@ -634,11 +689,15 @@ export default {
       unavailable: '아카이브 상태를 확인할 수 없습니다.',
       failed: '아카이브 상태를 변경하지 못했습니다.',
       group_restore_failed: '그룹을 복원하지 못했습니다.',
+      // v02test.0083: asked once before archiving a Flow that is not completed.
+      confirm_title: '플로우 아카이브',
+      confirm_incomplete: '완료되지 않은 플로우입니다. 아카이브할까요? 우클릭 → 복원으로 되돌릴 수 있습니다.',
+      cancel: '취소',
     },
     project_explorer: {
       title: '프로젝트',
       refresh: '새로고침',
-      search_placeholder: '프로젝트, 그룹, 플로우 검색',
+      search_placeholder: '프로젝트, 그룹, 플로우, F77-12 검색',
       search_clear: '검색어 지우기',
       loading: '프로젝트 구조를 불러오는 중...',
       load_failed: '프로젝트 구조를 불러오지 못했습니다.',
@@ -648,6 +707,12 @@ export default {
       no_flows: '플로우가 없습니다.',
       group_menu: '그룹 메뉴',
       no_results: '일치하는 프로젝트, 그룹, 플로우가 없습니다.',
+      reconnecting: '다시 연결하는 중…',
+      // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
+      module_key: '{name} · ID에 쓰는 이름: {key}',
+      archived: '아카이브',
+      cards: '카드',
+      enter_open: 'Enter 열기',
     },
     // flowgate.v02.0024 T0005 — Designer File Explorer.
     file_explorer: {
@@ -760,6 +825,11 @@ export default {
         more: '더보기',
         copy_id: 'ID 복사',
         copied: 'ID 복사됨',
+        // flowgate.v02test.0077 — the card id chip (F74-1) and the bound document's own id in the ⋯ menu.
+        card_id_copy: '누르면 {id} 복사',
+        card_id_copied: '복사됨',
+        copy_doc_id: '문서 ID 복사',
+        doc_id_copied: '문서 ID 복사됨',
         kind_bug: '버그',
         // flowgate.v02.0052 묶음 A — the status pill tooltip: the server values behind the one label.
         state_tip: '문서 상태: {doc} / 실행 상태: {run}',
@@ -856,8 +926,8 @@ export default {
           ai: 'AI',
           questions: '질의응답',
         },
-        project_only: '현재 프로젝트 {name}의 실행만 표시합니다.',
-        empty_runs: '진행 중이거나 대기 중인 실행이 없습니다.',
+        project_only: '현재 프로젝트 {name}의 작업입니다. 실행 숫자는 실행 중인 AI 작업만 셉니다.',
+        empty_runs: '실행·대기·결과 회수 중인 작업이 없습니다.',
         // flowgate.v02test.0042 — a card result's merge waiting in a Flow (its '병합 · 충돌' tab opens from [열기]).
         merge: {
           needs_choice: '‘{title}’ 카드 병합 충돌 — 선택 필요',
@@ -887,6 +957,9 @@ export default {
         failure: '실패',
         unknown: '상태 미확인',
         phases: {
+          queued_capacity: '대기 (Agent 자리 없음)',
+          retrieving: '결과 회수 중',
+          settling: '종료 확인 중',
           running: '실행 중',
           queued: '대기 중',
           starting: '시작 중',
@@ -901,6 +974,8 @@ export default {
           unknown: '모드 미확인',
         },
         truncated: '전체 {total}개 중 {shown}개만 표시합니다. 표시되지 않은 항목이 있습니다.',
+        show_more: '{count}개 더 보기',
+        show_less: '접기',
         unknown_time: '시각 미확인',
       },
       search: {
@@ -964,7 +1039,7 @@ export default {
         window_reset_layout: '창 배치 초기화',
         shortcuts: '단축키',
         guide: '사용 가이드',
-        about: 'FlowGate 정보',
+        about: `${PRODUCT_NAME} 정보`,
       },
       panels: { left: '좌측 패널', right: '우측 도구 패널', inspector: 'Inspector', minimap: '미니맵' },
       tabs: { project: '프로젝트 탐색기', file: '파일 탐색기', palette: '팔레트', conversation: '대화', git: 'Git' },
@@ -1014,6 +1089,7 @@ export default {
         blocked_rejected: '반려로 멈춤',
         error: '오류로 멈춤',
         stopped: '중지됨',
+        updated: '베이스 변경을 받아왔습니다.',
         merge_conflict: '병합 충돌',
         hold: 'Hold로 대기',
         step_done: '다음 단계 완료',
@@ -1177,6 +1253,9 @@ export default {
       list_loading: '채팅 목록을 불러오는 중...',
       list_failed: '채팅 목록을 불러오지 못했습니다.',
       list_empty: '이 플로우에 채팅이 없습니다.',
+      // flowgate.v02test.0067 #2: the Flow's card run and the chat's own AI call, told apart.
+      flow_running: '플로우 실행 중',
+      chat_running: '채팅 호출 중',
     },
     timeline: {
       loading: '대화를 불러오는 중...',
@@ -1206,7 +1285,7 @@ export default {
       user: '나',
       ai: 'AI',
       // flowgate.v02test.0023: FlowGate's own turn (e.g. the chat commit result).
-      system: 'FlowGate',
+      system: `${PRODUCT_NAME}`,
       sending: '보내는 중',
       failed: '전송하지 못했습니다.',
       // flowgate.v02gui.0007 A: the failed bubble's short reason.
@@ -1222,9 +1301,28 @@ export default {
       // flowgate.v02test.0029: a message sent while the AI answered.
       waiting: '대기',
       waiting_title: '지금 답변이 끝나면 AI가 이 메시지까지 읽고 이어서 답합니다.',
+      // flowgate.v02test.0067 #2: a read chat's answer written while a card of the flow ran.
+      seen_during_card_run: '카드 실행 중 조회',
+      seen_during_card_run_title: '카드가 실행되는 동안 읽은 내용입니다. 카드가 고치는 중인 파일은 바뀌었을 수 있습니다.',
       copy: '원문 복사',
       copied: '복사했습니다',
       copy_failed: '복사하지 못했습니다',
+      // v02test.0074: a message's linked Flow attachments (file chips, the linked file list).
+      file: {
+        deleted: '삭제됨',
+        replaced: '변경됨',
+        open: '첨부파일 창에서 보기: {name}',
+        download: '{name} 다운로드',
+        linked_n: '이 답변에 링크된 파일 {n}개',
+        zip: '모두 받기(ZIP)',
+        preview: '미리보기',
+        hide_preview: '미리보기 닫기',
+        download_failed: '파일을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+        not_found: '첨부파일 창에서 이 파일을 찾지 못했습니다.',
+        preview_loading: '불러오는 중…',
+        preview_failed: '미리보기를 불러오지 못했습니다.',
+        preview_none: '미리 볼 수 없는 파일입니다. 다운로드해서 확인해 주세요.',
+      },
     },
     command: {
       title: '명령 실행 요청',
@@ -1306,6 +1404,17 @@ export default {
     },
     status: {
       run_running: 'AI가 답하는 중…',
+      // flowgate.v02test.0067 #46: messages sent while the AI answered wait for the answer after it.
+      follow_up_waiting: '이어 답변 대기',
+      follow_up_waiting_count: '{n}개',
+      // flowgate.v02test.0067 card 3: stop the running answer now and answer again.
+      follow_up_reply_now: '멈추고 재답변',
+      follow_up_reply_now_stopping: '멈추는 중…',
+      follow_up_reply_now_edit_warning: '하던 수정이 중간까지 남을 수 있음',
+      // flowgate.v02test.0067 #2: an edit / edit-once / execute call waits for the card run of the flow; [중지] cancels the wait only.
+      follow_up_flow_waiting: '카드 종료 후 답변',
+      follow_up_flow_cancel: '중지',
+      follow_up_flow_cancel_title: '기다림만 취소합니다. 카드 실행은 계속됩니다.',
       run_timeout: '설정한 시간이 지나 AI 호출이 종료되었습니다.',
       run_cancelled: 'AI 호출을 중지했습니다',
       run_no_reply: 'AI 호출이 답변 없이 끝났습니다',
@@ -1330,6 +1439,8 @@ export default {
       label: '참여',
     },
     composer: {
+      attachments: '첨부파일',
+      attachments_pending: '첨부파일 · 승인 대기 {n}건',
       creating: "대화 생성 중…",
       loading: "대화 이력 확인 중…",
       sending: "메시지 전송 중… (시도 {attempt})",
@@ -1453,8 +1564,11 @@ export default {
   },
   // flowgate.v02.0033 — Designer Git part (features/git).
   git: {
-    gate_job: {"job": "작업", "decision": "결정","title": "Git 작업 실패", "phase": "처리 단계", "retry": "재시도", "cancel": "취소", "reviewed": "단계별 증거와 남은 효과를 확인했습니다", "reason": "해결 사유", "confirm_effects": "효과 확정", "abandon": "복구 포기", "retry_same": "재시도는 수락됐지만 같은 이유로 다시 실패했습니다", "retry_changed": "재시도는 수락됐지만 다른 이유로 실패했습니다", "retry_blocked": "지금은 재시도할 수 없음 · 서버 처리 대기", "retry_blocked_cancel": "지금은 재시도할 수 없음 · [!] 상세에서 취소 가능", "cancel_approval": "이 승인 취소", "closed_note": "이 승인은 다시 반영할 수 없습니다. 병합 세션이 이미 닫혔습니다.", "closed_next": "[이 승인 취소] 뒤 확인 카드에서 [승인] → 현재 커밋으로 반영", "retry_blocked_closed": "재시도가 꺼진 이유: 닫힌 병합 세션을 다시 읽기만 해서 항상 같은 결과가 나옵니다.", "goto_gate": "확인 카드로 이동", "retry_same_next": "원인이 그대로라 다시 눌러도 같습니다. [!] 상세에서 원인을 확인하거나, [취소] 뒤 확인 카드에서 다시 승인하세요.", "retry_changed_next": "이번에는 다른 이유로 막혔습니다. [!] 상세에서 새 원인을 확인하세요.", "retry_closed_next": "병합 세션이 닫혀 있어 다시 해도 같습니다. [이 승인 취소] 뒤 확인 카드에서 [승인]을 눌러 현재 커밋으로 다시 반영하세요."},
+    gate_job: {"job": "작업", "decision": "결정","title": "Git 작업 실패", "phase": "처리 단계", "retry": "재시도", "cancel": "취소", "reviewed": "단계별 증거와 남은 효과를 확인했습니다", "reason": "해결 사유", "confirm_effects": "효과 확정", "abandon": "복구 포기", "retry_same": "재시도는 수락됐지만 같은 이유로 다시 실패했습니다", "retry_changed": "재시도는 수락됐지만 다른 이유로 실패했습니다", "retry_blocked": "반영 작업 상태를 확인하고 있습니다. [!] 상세에서 현재 단계를 확인하세요.", "retry_blocked_conflict": "충돌 해결 검토 완료 대기 · 완료되면 자동으로 이어집니다. 상태는 5초마다 확인합니다.", "retry_blocked_cancel": "지금은 재시도할 수 없음 · [!] 상세에서 취소 가능", "cancel_approval": "이 승인 취소", "closed_note": "이 승인은 다시 반영할 수 없습니다. 병합 세션이 이미 닫혔습니다.", "closed_next": "[이 승인 취소] 뒤 확인 카드에서 [승인] → 현재 커밋으로 반영", "retry_blocked_closed": "재시도가 꺼진 이유: 닫힌 병합 세션을 다시 읽기만 해서 항상 같은 결과가 나옵니다.", "goto_gate": "확인 카드로 이동", "retry_same_next": "원인이 그대로라 다시 눌러도 같습니다. [!] 상세에서 원인을 확인하거나, [취소] 뒤 확인 카드에서 다시 승인하세요.", "retry_changed_next": "이번에는 다른 이유로 막혔습니다. [!] 상세에서 새 원인을 확인하세요.", "retry_closed_next": "병합 세션이 닫혀 있어 다시 해도 같습니다. [이 승인 취소] 뒤 확인 카드에서 [승인]을 눌러 현재 커밋으로 다시 반영하세요."},
     header: {
+      station: 'Git 스테이션',
+      reconstruct: '최신 베이스로 재구성',
+      reconstruct_message: '현재 충돌 해결을 취소하고, 작업 커밋을 최신 베이스에 다시 반영합니다.',
       base: '프로젝트 베이스',
       flow_base: '플로우 베이스',
       none: '—',
@@ -1472,7 +1586,7 @@ export default {
     files_more: '외 {n}개 보기',
     files_count: '{n}개 파일',
     conflict: {
-      title_target: '충돌 · {target} 반영 중단',
+      title_target: '{target} 반영 멈춤 · 충돌 해결 필요',
       count: '해결 {done} · 남음 {open} (서버 기록 기준)',
       ai_again: '다시 실행',
       ai_other: '다른 AI로',
@@ -1484,7 +1598,14 @@ export default {
       ai_close: '닫기',
       ai_server_default: '서버 기본 AI',
       ai_ended: 'AI 해결 종료({status}) · {name} · 남은 충돌 {n}개',
+      ai_failed: 'AI 해결 실패 · {why}',
+      ai_failed_next: '다른 AI로 다시 하거나 직접 해결하세요.',
+      ai_why: { dropped: '한쪽 변경이 빠짐', lines: '빠진 줄 {n}개', markers: '충돌 표시가 남음', ended: '해결하지 못하고 끝남', cancelled: '중지됨' },
+      abort_short: '중단',
       blocked: {
+        missing_merge: '충돌 번호 없음 · Git 상태를 새로고침하세요',
+        load_failed: '충돌 파일을 불러오지 못해 해결할 수 없음 · 아래 오류를 확인하세요',
+        unavailable: '충돌 정보를 확인할 수 없음 · Git 상태를 새로고침하세요',
         read_only: '읽기 전용이라 조작할 수 없음',
         forbidden: '권한 없음',
         busy: '다른 Git 작업 처리 중',
@@ -1493,6 +1614,7 @@ export default {
       ai: 'AI 해결',
       manual: '직접 해결',
       abort: '병합 중단',
+      abort_hint: '병합을 닫고 연결된 승인도 취소합니다. 기록은 남습니다.',
       abort_title: '병합 중단',
       abort_message: '작업공간을 병합 전으로 되돌립니다. 그룹 브랜치는 그대로 남습니다.',
       abort_cancel_approval: '이 승인({sha} 기준)도 취소합니다. 기록은 남습니다.',
@@ -1533,6 +1655,8 @@ export default {
       lines_hidden: '{n}줄 생략',
     },
     reapprove: {
+      restart: '처음부터 다시 승인',
+      new_commit: '승인한 뒤 새 커밋 있음 · {from} → {to}',
       pinned: '승인한 커밋 {sha}',
       pinned_unknown: '승인한 커밋 확인 불가',
       head: '현재 HEAD {sha}',
@@ -1549,6 +1673,7 @@ export default {
       reason: {
         merge_conflict_open: '충돌 검토가 열려 있음',
         gate_conflict: '반영 중 충돌',
+        updated: '베이스 변경을 받아왔습니다.',
         merge_conflict: '반영 중 충돌',
         gate_decision_not_cancelable: '이전 승인을 취소할 수 없음',
         gate_job_active: 'Git 작업이 아직 진행 중',
@@ -1824,7 +1949,7 @@ export default {
       row_select: '{name} 선택',
       tag: {
         managed: '🔒',
-        managed_tip: 'FlowGate 관리 파일 — 직접 변경 불가',
+        managed_tip: `${PRODUCT_NAME} 관리 파일 — 직접 변경 불가`,
         excluded: '도구 잔재',
         excluded_tip: '도구 잔재 파일',
         excluded_new: '도구 잔재',
@@ -1883,6 +2008,8 @@ export default {
         merged_pushed: '{target}에 머지하고 Push했습니다.',
         recovered: '앞서 머지된 결과를 기록했습니다({target}).',
         recovered_pushed: '앞서 머지된 결과를 기록하고 Push했습니다({target}).',
+        updated: '받아오기 완료',
+        update_no_change: '이미 최신',
         merge_conflict: '충돌 — 위 카드에서 해결하세요.',
         judgment_changed: '판정이 바뀌었습니다. 다시 확인하세요.',
         merge_push_rejected: "원격 갱신 거절",
@@ -1891,7 +2018,7 @@ export default {
         already_recorded: '이미 머지된 결과입니다 — 아래 Push로 반영하세요.',
         uncommitted_changes: '미커밋 변경 {n}개 — 먼저 커밋하거나 되돌리세요.',
         uncommitted_protected: '미커밋 변경 {n}개 — 먼저 커밋하거나 되돌리세요. Git 탭에서 처리할 수 없는 보호 파일 {protected}개는 작업자 또는 관리자에게 정리를 요청하세요.',
-        queued: '다른 Git 작업 뒤에 실행됩니다. 새로고침으로 결과를 확인하세요.',
+        queued: '다른 Git 작업 대기 중 · 새로고침으로 확인',
         merge_target_unavailable: '머지 대상 사용 불가 ({code}). 다시 읽었습니다.',
         graph_execution_active: 'Graph 실행 중이라 지금은 머지할 수 없습니다.',
         merge_conflict_open: '다른 그룹의 충돌이 Base를 점유 중입니다.',
@@ -2377,7 +2504,7 @@ export default {
   },
   placeholder: {
     badge: '준비 중',
-    body: '이 화면은 FlowGate v0.2에서 아직 구현되지 않았습니다.',
+    body: `이 화면은 ${PRODUCT_NAME} v0.2에서 아직 구현되지 않았습니다.`,
     back: '대시보드로 돌아가기',
   },
   not_found: {
@@ -2386,7 +2513,7 @@ export default {
   },
   ai: {
     title: 'AI 관리',
-    subtitle: 'AI를 연결하고 평가한 뒤, 팀을 구성해 FlowGate에서 사용합니다.',
+    subtitle: `AI를 연결하고 평가한 뒤, 팀을 구성해 ${PRODUCT_NAME}에서 사용합니다.`,
     load_failed_title: 'AI 정보를 불러올 수 없습니다',
     tabs_aria: 'AI 관리 탭',
     tabs: {
@@ -2462,6 +2589,16 @@ export default {
       field_enabled: '사용 여부',
       repeat_max: '최대 반복 횟수',
       repeat_max_hint: '검수 / 재시작 등 반복형 선택지의 상한 (시스템 설정)',
+      title_ai: '제목 짓기 AI',
+      title_ai_off: '끄기',
+      title_ai_executor: '실행한 AI 그대로',
+      // v02test.0089: system values on the AI management screen, my own values in the 내 AI window.
+      repeat_max_system: '최대 반복 횟수 상한(시스템)',
+      title_ai_system: '제목 짓기 AI 기본값(시스템)',
+      my_repeat_max_hint: '검수 / 재시작 등 반복형 선택지의 내 상한 · 시스템 상한 {max}',
+      my_repeat_reset: '기본값(시스템 {max})으로',
+      title_ai_auto: '자동',
+      title_ai_answered: '답한 AI 그대로',
       ai_enabled: '이 프로젝트에서 AI 사용',
       ai_off_caption: '모든 AI 호출이 꺼져 있습니다',
       reorder_aria: '{name} 순서 변경 (↑/↓)',
@@ -2495,6 +2632,7 @@ export default {
       limit_reached: 'AI는 최대 {max}개까지 등록할 수 있습니다.',
       title: 'AI 목록',
       subtitle: '시스템 AI는 관리자가, 내 AI는 각자 관리합니다. 둘 다 이 목록에서 고르고 씁니다.',
+      empty_mine: '아직 내 AI가 없습니다. [＋ AI 추가]로 만들 수 있습니다.',
       filter_aria: '소유 구분으로 거르기',
       filter_all: '전체',
       filter_system: '시스템',
@@ -2524,7 +2662,7 @@ export default {
       local_api: '로컬 API',
       remote_cli: '원격 CLI',
       remote_api: '원격 API',
-      local_hint: 'FlowGate에서 실행',
+      local_hint: `${PRODUCT_NAME}에서 실행`,
       remote_hint: '원격 에이전트에서 실행',
       unsupported: '미지원',
     },
@@ -2710,6 +2848,10 @@ export default {
       order_save: 'AI 순서를 저장하지 못했습니다.',
       connection_test_load: '연결 테스트를 불러오지 못했습니다.',
       repeat_limit_save: '반복 상한을 저장하지 못했습니다.',
+      title_provider_load: '제목 짓기 AI 설정을 불러오지 못했습니다.',
+      title_provider_save: '제목 짓기 AI 설정을 저장하지 못했습니다.',
+      my_preferences_load: '내 AI 설정을 불러오지 못했습니다.',
+      my_preferences_save: '내 AI 설정을 저장하지 못했습니다.',
       human_review_save: '사람 검토를 저장하지 못했습니다.',
       evaluation_sets_load: '평가 세트를 불러오지 못했습니다.',
       evaluation_set_save: '평가 세트를 저장하지 못했습니다.',
@@ -2730,6 +2872,8 @@ export default {
       internal_error: '서버 내부 오류로 처리하지 못했습니다. 서버 로그를 확인하세요.',
       project_not_found: '프로젝트를 찾을 수 없습니다.',
       ai_role_setup_cards_running: '실행 중인 카드가 있어 AI 설정을 저장하지 않았습니다: {cards}',
+      invalid_title_provider: '고를 수 없거나 꺼진 AI는 제목 짓기 AI로 정할 수 없습니다.',
+      repeat_count_out_of_range: '최대 반복 횟수가 허용 범위(1 ~ 시스템 상한)를 벗어났습니다.',
       ai_role_setup_unavailable: '이 서버에서는 아직 AI 설정을 저장할 수 없습니다.',
       ai_role_setup_busy: '이 계정의 다른 AI 설정을 저장하는 중입니다. 잠시 후 다시 저장하세요.',
       provider_not_found: 'AI 연결을 찾을 수 없습니다.',
@@ -2787,7 +2931,7 @@ export default {
     scope_sub: {
       me: '이 계정에만 적용',
       project: '선택한 프로젝트에만 적용',
-      system: 'FlowGate 서버 전체 · 관리자',
+      system: `${PRODUCT_NAME} 서버 전체 · 관리자`,
     },
     system_groups: {
       ops: '운영',
@@ -3290,6 +3434,7 @@ export default {
       general: '일반',
       agents: '시스템 에이전트',
       projects: '전체 프로젝트',
+      voice: '음성 입력',
     },
     me_nav: {
       account: '계정 · 화면',
@@ -3304,14 +3449,6 @@ export default {
         readonly_hint: '로그인 정보는 이 화면에서 바꿀 수 없습니다.',
         language: '표시 언어',
         language_hint: '이 브라우저의 화면 언어입니다. 이후 서버 요청에도 같은 언어가 전달됩니다.',
-        retention: '완료 카드 유지 시간',
-        retention_label: '유지 시간',
-        retention_hint: '헤더의 AI 실행 모니터에서 끝난 실행 카드를 얼마 동안 보여 줄지 정합니다.',
-        never: '직접 정리할 때까지 유지',
-        immediate: '표시 안 함',
-        minutes: '{minutes}분',
-        hour: '{hours}시간',
-        hours: '{hours}시간',
       },
       security: {
         sessions: '로그인 세션',
@@ -3397,6 +3534,12 @@ export default {
         lower_title_values: '반복 상한 {from} → {to}',
         lower_impact: '저장·일시정지된 실행의 반복 선택은 이후 실행/재개 시 현재 상한으로 재평가됩니다. 상한을 넘은 기존 선택은 검수 없음 또는 기본 재시작 횟수로 처리될 수 있습니다.',
         lower_no_rewrite: '이 화면은 실행별 저장값을 바꾸거나 실행을 재개하지 않습니다.',
+      },
+      attach_read: {
+        title: 'AI 첨부 읽기 상한',
+        label: '최대 크기 (MB)',
+        invalid: '{min}~{max} 사이의 정수(MB)를 입력하세요.',
+        hint: 'AI가 첨부 파일을 읽을 수 있는 최대 크기입니다. 1~64MB, 기본값은 1MB입니다. 저장하면 서버 재시작 없이 바로 적용됩니다. 첨부 요청 미리보기는 1MB 그대로입니다.',
       },
       leave: {
         title: '저장하지 않은 변경이 있습니다',
@@ -3485,7 +3628,7 @@ export default {
         },
         author_name: 'Author 이름',
         author_email: 'Author 이메일',
-        author_default: '미설정 (FlowGate 기본값)',
+        author_default: `미설정 (${PRODUCT_NAME} 기본값)`,
         secret: 'Secret',
         secret_set: '등록됨',
         secret_unset: '등록 안 됨',

@@ -1,5 +1,5 @@
-"""Run settings of the cards a chat placed: review count, restarts, time limit (flowgate.v02gui.0032, 0002-CH seq 15-17),
-and the two 검증 options (flowgate.v02test.0053 0003-T: ``verify_max_runs`` / ``verify_run_minutes``, a run card only).
+"""Run settings of the cards a chat placed: review count, restarts, time limit (seq 15-17),
+and the two verification options (``verify_max_runs`` / ``verify_run_minutes``, a run card only).
 
 The chat's card role API wrote only the three AI roles, so a chat could neither read nor change a card's review count:
 it had to ask the user to set it in the Inspector AI tab. The same three run values the AI tab shows next to the roles
@@ -7,8 +7,8 @@ are opened here, and nothing else (hold, merge, assignee, instruction use, revie
 
 - ``FIELDS``: ``review_count``, ``restart``, ``time_limit``, ``verify_max_runs``, ``verify_run_minutes``. A card has those
   of its kind (``fields.fields_of``): a work card (T, run kind) all five, a test card (TS) only ``review_count``. Another
-  one is 422 ``setting_not_applicable``. The two 검증 options take any whole number inside their range (``fields``), their
-  ``choices`` are the screen combo's presets; ``null`` takes the card default (3 runs / 2 minutes) back.
+  one is 422 ``setting_not_applicable``. The two verification options take any whole number inside their range (``fields``), their
+  ``choices`` are the screen combo's presets; ``null`` takes the card default (10 runs / 1 minute) back.
 - The values are the person's screen's (``fields.check_value`` with ``legacy.repeat_choices()`` / the time limit
   minutes): a value the screen cannot pick is 422 with the field's ``choices``. ``null`` takes the default back (no
   stored row), as the person's PATCH does.
@@ -72,11 +72,11 @@ def values(flow_id: str, node_key: str, kind: Optional[str]) -> dict:
     return {name: shown[name]["value"] for name in applicable(kind)}
 
 
-def check(kind: Optional[str], requested: dict, field: str, choices: Optional[Iterable[int]] = None) -> dict:
+def check(kind: Optional[str], requested: dict, field: str, choices: Optional[Iterable[int]] = None, user_id=None) -> dict:
     """``{name: value to store or None}`` of ``requested`` for a card of ``kind``, else 422 naming every fault
     (``setting_not_applicable``, or the value check's reason with the field's ``choices``). Nothing is written."""
     own = applicable(kind)
-    repeat = tuple(legacy.repeat_choices() if choices is None else choices)
+    repeat = tuple(legacy.repeat_choices(user_id) if choices is None else choices)
     errors, checked = [], {}
     for name, value in requested.items():
         if name not in own:
@@ -107,7 +107,7 @@ def write(flow_id: str, node_key: str, kind: Optional[str], requested: dict, use
           field: str = "settings") -> tuple[list[str], dict, dict]:
     """Inside the caller's Flow guard: the checked values written (null removes the stored one). Returns ``(changed
     fields, before, after)`` with each requested field's ``{value, stored}``; the caller moves the version."""
-    choices = tuple(legacy.repeat_choices())
+    choices = tuple(legacy.repeat_choices(user_id))
     checked = check(kind, requested, field, choices)
     stored = repository.values(flow_id, node_key)
     before = {name: _state(kind, stored, name, choices) for name in checked}

@@ -1,3 +1,4 @@
+<!-- @third-party Feather; user icon: https://github.com/feathericons/feather; MIT. Full text: third_party/licenses/feather-LICENSE.txt at repository root. -->
 <template>
   <div class="fg-login-step">
     <h1 id="fg-login-title" class="fg-login-title">{{ t('auth.login.title') }}</h1>
@@ -57,7 +58,7 @@
       </button>
     </form>
 
-    <!-- R0001 §2: shown as in the mockup; OS sign-in itself comes later, so it does nothing yet. -->
+    <!-- shown as in the mockup; OS sign-in itself comes later, so it does nothing yet. -->
     <button class="fg-login-secondary" type="button" data-testid="os-login">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="15" rx="2" /><path d="M8 22h8m-4-4v4" /></svg>
       <span>{{ t('auth.login.os_login') }}</span>

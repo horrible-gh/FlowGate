@@ -1,4 +1,4 @@
-"""The checks of a confirm before anything is accepted (flowgate.v02.0085 T#2, D0007 §7.1 / §7.3.1).
+"""The checks of a confirm before anything is accepted.
 
 A confirm fixes the gate card's settings as they are (the settings snapshot and version) and what they ask for:
 
@@ -13,7 +13,7 @@ A confirm fixes the gate card's settings as they are (the settings snapshot and 
   never a branch guessed from ``origin``; a work base that is missing or is the group's own branch is refused.
   The target branch's name and its SHA of the moment are recorded; commit records the group branch and its HEAD.
 
-The group result itself (the frozen SHA) is taken later by the job under the group's Git lock (D0007 §7.3), not here:
+The group result itself (the frozen SHA) is taken later by the job under the group's Git lock, not here:
 these checks only read local refs and the remote's presence - no lock, no network.
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ def settings_of(flow_id: str, node_key: str) -> tuple[dict, int]:
 
     stored = repository.values(flow_id, node_key)
     view = fields.view(fields.CHECK, stored, ())
-    shown = {name: view[name]["value"] for name in ("merge_mode", "merge_target", "merge_target_branch", "push", "keep_branch", "archive")
+    shown = {name: view[name]["value"] for name in ("merge_mode", "merge_target", "merge_target_branch", "push", "keep_branch", "auto_approve")
              if name in view}
     return shown, repository.settings_version(flow_id, node_key)
 
@@ -45,7 +45,7 @@ def effective(shown: dict) -> dict:
     """What the settings make a confirm do (hold / unset: no remote, push or keep branch)."""
     mode = shown.get("merge_mode")
     git = mode in GIT_MODES
-    return {"merge_mode": mode if git else (mode or None), "git_apply": git, "archive": bool(shown.get("archive")),
+    return {"merge_mode": mode if git else (mode or None), "git_apply": git, "archive": False,
             "merge_target": shown.get("merge_target") if git else None,
             "merge_target_branch": shown.get("merge_target_branch") if mode == "merge" else None,
             "push": bool(shown.get("push")) if git else False,

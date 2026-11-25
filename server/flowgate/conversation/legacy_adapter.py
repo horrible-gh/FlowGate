@@ -1,4 +1,4 @@
-"""The one boundary between the Conversation contract and ``modules.flow_gate`` (D0006 §2.2).
+"""The one boundary between the Conversation contract and ``modules.flow_gate``.
 
 Everything this package reuses from the existing tree -- AI invoke run records and
 clocks, the group worktree and Git helpers, the self-check process executor, chat
@@ -15,7 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Optional
 
-# The API worker's tool-result cap. Read, never copied (D0006 §3.5).
+# The API worker's tool-result cap. Read, never copied.
 from modules.flow_gate.services.ai_invoke.runtime import API_TOOL_RESULT_MAX_CHARS  # noqa: F401
 
 
@@ -37,6 +37,13 @@ def get_run_record(run_id: Optional[str]) -> Optional[dict]:
         return None
 
 
+def persisted_naming_run(run_id):
+    if not run_id:
+        return None
+    from modules.flow_gate.db import ai_invoke_runs
+    return ai_invoke_runs.get(str(run_id))
+
+
 def now_mono() -> float:
     """The engine's monotonic clock (the one its watchdog reads)."""
     return float(_ai_invoke()._now_mono())
@@ -46,7 +53,7 @@ def absolute_remaining_sec(run: dict) -> float:
     """Seconds left before the run's hard ceiling (``runtime._absolute_remaining_sec``).
 
     The hop's ``_remaining_sec`` is deliberately NOT offered here: it turns negative for
-    a run that keeps working past ``timeout_sec`` (D0006 §3.5.1).
+    a run that keeps working past ``timeout_sec``.
     """
     from modules.flow_gate.services.ai_invoke import runtime
 
@@ -97,6 +104,13 @@ def diff_status(old: dict, new: dict, path: str) -> str:
 
 def git_service_error_type() -> type:
     return _git_service().GitServiceError
+
+
+def source_ledger():
+    """The per-run record of own source writes (``run_source_ledger``)."""
+    from modules.flow_gate.services import run_source_ledger
+
+    return run_source_ledger
 
 
 def emit_event(event_type: str, project_id: str, group_id: Optional[str], payload: dict) -> None:
@@ -172,7 +186,7 @@ def get_document(doc_id: Optional[str]) -> Optional[dict]:
 
 
 def owned_chats(project_id: str, group_id: str, owner_id: str) -> list[dict]:
-    """The CH rows ``owner_id`` made in a group (0135 T#3: a create intent's earlier result)."""
+    """The CH rows ``owner_id`` made in a group (a create intent's earlier result)."""
     from modules.flow_gate.db.connection import get_store
 
     return get_store()._fetch_all(
@@ -185,6 +199,11 @@ def get_project(project_id: str) -> Optional[dict]:
     from modules.flow_gate.db import projects as db_projects
 
     return db_projects.get_by_id(project_id)
+
+
+def has_graph_definition(flow_id: str) -> bool:
+    from modules.flow_gate.graph_workflow.store import definition_store
+    return bool(definition_store.draft(flow_id) or definition_store.latest_revision_no(flow_id))
 
 
 def get_group(group_id: str) -> Optional[dict]:
@@ -307,6 +326,35 @@ def complete_prompt(project_id: str, provider_id: str, prompt: str, *, timeout: 
     if outcome.kind != probe.PROBE_OK:
         return None, connection.FAILURE_REASON.get(outcome.kind, "internal_error")
     return outcome.text, None
+
+
+def complete_naming(project_id, executor_id, prompt, user_id, *, timeout, max_tokens):
+    from modules.flow_gate.settings import ai_title_provider, ai_settings_service
+    provider_id = ai_title_provider.selected(executor_id, user_id=user_id)
+    if provider_id is None:
+        return None, "title_disabled"
+    provider = ai_settings_service.selectable_provider(project_id, provider_id, user_id)
+    if provider is None:
+        return None, "provider_unavailable"
+    if provider.get("exec_type") == "cli" and provider.get("exec_location") == "remote":
+        from . import title_remote
+        return title_remote.complete(project_id, provider, prompt, user_id, timeout)
+    return complete_prompt(project_id, provider_id, prompt, timeout=timeout, max_tokens=max_tokens)
+
+
+def naming_remote_provider(project_id: str, provider_id: str) -> bool:
+    """Check effective provider metadata without invoking the connection-test path."""
+    from modules.flow_gate.services import ai_connection_test_service as connection
+    view = connection._effective(project_id)
+    provider = next((p for p in view.get("providers", []) if p.get("id") == provider_id), {})
+    return provider.get("exec_type") == "cli" and provider.get("exec_location") == "remote"
+
+
+def naming_chat(flow_id):
+    from modules.flow_gate.db.connection import get_store
+    row = get_store()._fetch_one(
+        "SELECT doc_id FROM documents WHERE group_id = ? AND type_code = 'CH' ORDER BY doc_id LIMIT 1", [flow_id])
+    return row["doc_id"] if row else None
 
 
 # ── conversation turns ───────────────────────────────────────────────────────
