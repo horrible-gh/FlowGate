@@ -230,6 +230,8 @@ export function testSpecStatusKey(status: string | null): string {
 }
 
 export interface TestSpecHistoryRow {
+  /** The run's number in the whole server history (#1 = the oldest kept run), counted before the list is cut to `limit`. */
+  readonly no: number
   readonly runId: string
   readonly statusKey: string
   readonly verdictKey: string | null
@@ -237,16 +239,44 @@ export interface TestSpecHistoryRow {
   readonly at: string | null
 }
 
-/** The newest runs first, at most `limit` (the server already keeps the newest 30). */
+/**
+ * The newest runs first, at most `limit` (the server already keeps the newest 30). Each row's `no` is numbered over
+ * the whole `view.history` (newest = its length), so a new run never renumbers the older rows shown.
+ */
 export function testSpecHistory(view: TestSpecViewFacts | null, limit = 5): TestSpecHistoryRow[] {
   if (view === null || testSpecForm(view) !== 'spec') return []
-  return view.history.slice(0, limit).map((run) => ({
+  const total = view.history.length
+  return view.history.slice(0, limit).map((run, index) => ({
+    no: total - index,
     runId: run.runId,
     statusKey: testSpecStatusKey(run.status),
     verdictKey: run.overall ? testSpecVerdictKey(run.overall) : null,
     counts: run.counts,
     at: run.finishedAt ?? run.startedAt ?? run.createdAt,
   }))
+}
+
+/** Run error codes with their own sentence under `run_error.`; any other code is shown inside the generic sentence. */
+const RUN_ERRORS = new Set(['group_worktree_unavailable'])
+
+export interface TestSpecRunError {
+  /** Message key (under `gui.inspector.testSpec.`). */
+  readonly key: string
+  /** The server's raw code, kept for the generic sentence (cause tracing). */
+  readonly code: string
+}
+
+/**
+ * The reason line of a run that failed to prepare or execute: the server's `prepare_refused` / `error` code, bare
+ * (`group_worktree_unavailable`) or prefixed (`basis_capture_failed:group_worktree_unavailable`). Null otherwise.
+ */
+export function testSpecRunError(state: TestSpecRunState | null): TestSpecRunError | null {
+  if (!state || (state.key !== 'prepare_failed' && state.key !== 'execution_failed')) return null
+  const code = state.error?.trim() ?? ''
+  if (!code) return null
+  const tail = code.split(':').map((part) => part.trim()).filter(Boolean).pop() ?? ''
+  if (RUN_ERRORS.has(tail)) return { key: `run_error.${tail}`, code }
+  return { key: state.key === 'prepare_failed' ? 'run_error.other' : 'run_error.execution_other', code }
 }
 
 export type TestSpecOperation = 'read' | 'open' | 'run' | 'cancel'
