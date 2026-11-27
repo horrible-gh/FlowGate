@@ -12,8 +12,11 @@
       <LoginForm
         v-if="showLogin"
         :loading="auth.state === 'SUBMITTING'"
+        :mode="auth.loginMode"
+        :os-available="auth.osLoginAvailable"
         @submit="onLogin"
         @invalid="setLocalError"
+        @switch-mode="onSwitchMode"
       />
       <TotpStep
         v-else-if="showTotp"
@@ -81,7 +84,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PRODUCT_NAME } from '@shared/productName'
-import { MAX_LOGIN_ATTEMPTS, useAuthStore, type LoginCredentials } from './stores/auth'
+import { MAX_LOGIN_ATTEMPTS, useAuthStore, type LoginCredentials, type LoginMode } from './stores/auth'
 import BackupCodeStep from './components/BackupCodeStep.vue'
 import InviteStep from './components/InviteStep.vue'
 import LanguageToggle from './components/LanguageToggle.vue'
@@ -132,7 +135,14 @@ onMounted(() => {
   syncDocumentLanguage()
   const token = new URLSearchParams(window.location.search).get('invite')
   if (token) void auth.openInvite(token)
+  // v02test.0090: whether the "OS 로그인" button can be used (GET /auth/login-options, no sign-in).
+  void auth.loadLoginOptions()
 })
+
+const onSwitchMode = (mode: LoginMode) => {
+  localError.value = null
+  auth.setLoginMode(mode)
+}
 
 const onLogin = (credentials: LoginCredentials) => {
   localError.value = null
@@ -179,6 +189,9 @@ const loginErrorLines = (): string[] => {
   const network = mapNetworkError(auth.error)
   if (network) return [network]
   if (auth.error === 'code_expired') return [t('auth.totp.error.code_expired')]
+  if (auth.error === 'os_login_unavailable') return [t('auth.login.error.os_login_unavailable')]
+  // Only for OS sign-in: the FlowGate password sign-in keeps showing this answer as before (server error).
+  if (auth.error === 'account_inactive' && auth.loginMode === 'os') return [t('auth.login.error.account_inactive')]
   if (auth.error !== 'invalid_credentials') return auth.error ? [t('error.server')] : []
   const lines = [t('auth.login.error.invalid_credentials')]
   if (auth.failedCount >= 1) lines.push(t('auth.login.error.attempt_count', { count: auth.failedCount }))

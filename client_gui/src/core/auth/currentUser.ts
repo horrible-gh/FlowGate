@@ -67,6 +67,8 @@ export interface CurrentUser {
   capabilities?: CapabilityBlock
   teams?: readonly MyTeam[]
   projects?: readonly MyProject[]
+  /** v02test.0090: 'os' = signs in with an OS account (no FlowGate password). Absent from an older server. */
+  authSource?: 'local' | 'os'
 }
 
 /** idle = never asked, loading = /auth/me in flight, ready = answered (or set), failed = request failed. */
@@ -79,6 +81,7 @@ interface MeResponse {
   capabilities?: unknown
   teams?: unknown
   projects?: unknown
+  auth_source?: unknown
 }
 
 const current = ref<CurrentUser | null>(null)
@@ -145,6 +148,8 @@ export function toCurrentUser(data: unknown): CurrentUser | null {
   if (teams) user.teams = teams
   const projects = toProjects(me.projects)
   if (projects) user.projects = projects
+  const authSource = me.auth_source
+  if (authSource === 'os' || authSource === 'local') user.authSource = authSource
   return user
 }
 
