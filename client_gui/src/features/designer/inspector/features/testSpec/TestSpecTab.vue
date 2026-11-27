@@ -20,10 +20,10 @@
           <IconButton v-if="form !== 'legacy' && !card?.test.availability.value.cancel.visible" :label="t(k('card.run'))" :title="shownReason ? t(k(shownReason)) : t(k('card.run'))" variant="secondary" size="sm" :disabled="!runAvailability.enabled" data-test="test-spec-run" :data-busy="card?.test.busy.value === 'run' ? 'true' : undefined" @click="card?.run()">▶</IconButton>
           <IconButton v-if="form !== 'legacy' && card?.test.availability.value.cancel.visible" :label="t(k('card.cancel'))" :title="shownReason ? t(k(shownReason)) : t(k('card.cancel'))" variant="secondary" size="sm" :disabled="!card.test.availability.value.cancel.enabled" data-test="test-spec-cancel" :data-busy="card.test.busy.value === 'cancel' ? 'true' : undefined" @click="card?.cancel()">■</IconButton>
           <Dropdown v-if="card?.test.history.value.length">
-            <template #trigger="{ toggle, triggerAttrs }"><IconButton v-bind="triggerAttrs" :label="t(k('card.run_number'), { n: card.test.history.value.length })" :title="t(k('card.run_number'), { n: card.test.history.value.length })" variant="secondary" size="sm" data-test="test-card-run-history" @click="toggle">↺</IconButton></template>
+            <template #trigger="{ toggle, triggerAttrs }"><IconButton v-bind="triggerAttrs" :label="t(k('card.run_number'), { n: card.test.history.value[0].no })" :title="t(k('card.run_number'), { n: card.test.history.value[0].no })" variant="secondary" size="sm" data-test="test-card-run-history" @click="toggle">↺</IconButton></template>
             <ul class="test-card-history">
-              <li v-for="(row, index) in card.test.history.value" :key="row.runId" data-test="test-spec-history-row" :data-run="row.runId">
-                #{{ card.test.history.value.length - index }} · {{ t(k(row.statusKey)) }} · {{ row.at }}
+              <li v-for="row in card.test.history.value" :key="row.runId" data-test="test-spec-history-row" :data-run="row.runId">
+                #{{ row.no }} · {{ t(k(row.statusKey)) }} · {{ row.at }}
                 <span v-if="row.counts">{{ t(k('counts'), { ...row.counts }) }}</span>
                 <span v-if="row.verdictKey">{{ t(k(row.verdictKey)) }}</span>
               </li>
@@ -42,6 +42,7 @@
     <InspectorReason v-if="lines.some(line => line.key === 'report' && line.id) && stage.hasScenario && stage.resultState.key === 'none' && !card?.test.runState.value.active && card?.test.status.value === 'ready'" :text="t(k('missing_case_results'))" data-test="test-spec-missing-results" />
     <InspectorReason v-if="decisions.failure.value" tone="danger" :text="decisions.failure.value" role="alert" data-test="document-decision-failure" />
     <InspectorReason v-if="card?.test.failure.value" tone="danger" :text="t(k(card.test.failure.value.key))" data-test="test-spec-failure" />
+    <InspectorReason v-if="runError" tone="danger" :text="t(k(runError.key), { code: runError.code })" data-test="test-spec-run-error" :data-code="runError.code" />
   </section>
 </template>
 <script setup lang="ts">
@@ -61,7 +62,7 @@ import InspectorReason from '../../parts/InspectorReason.vue'
 import type { InspectorTarget } from '../../inspectorTarget'
 import { cardDocumentContext, DocumentIoGroup, openDocumentHistory, useDocumentRefusals } from '../../openDocument'
 import { type TestCardWindowKind } from './testCardSession'
-import { testCardPresentation, type TestSpecSlotTone } from './testSpecModel'
+import { testCardPresentation, testSpecRunError, type TestSpecSlotTone } from './testSpecModel'
 import { useTestCard } from './useTestCard'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
@@ -75,6 +76,8 @@ const view = computed(() => card.value?.view.value ?? null)
 const stage = computed(() => card.value?.presentation.value ?? testCardPresentation(null))
 const form = computed(() => card.value?.test.form.value ?? 'none')
 const runState = computed(() => card.value?.test.runState.value ?? stage.value.resultState)
+/** flowgate.v02test.0090: why the newest run failed to prepare / execute, as a sentence (the chip keeps "준비 실패"). */
+const runError = computed(() => testSpecRunError(runState.value))
 const runAvailability = computed(() => card.value?.can('run') ?? { enabled: false, reason: 'reason.busy' })
 const shownReason = computed(() => card.value?.test.availability.value.cancel.visible ? card.value.test.availability.value.cancel.reason : runAvailability.value.reason)
 const writing = computed(() => card.value?.writing.value === 'initial' || card.value?.writing.value === 'rewrite-all')
