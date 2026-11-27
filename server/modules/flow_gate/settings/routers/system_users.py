@@ -18,7 +18,7 @@ from __future__ import annotations
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from modules.flow_gate.rbac.decorators import require_permission
 from modules.flow_gate.settings import security_policy_service as security
@@ -34,13 +34,38 @@ def _run(call):
         raise HTTPException(status_code=exc.status, detail={"code": exc.code}) from None
 
 
+class _LocalCreateFields(BaseModel):
+    # Preserve the original required string email and nullable start contract.
+    email: str
+    start: Optional[Literal["invite", "password"]] = "invite"
+
+
 class UserCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str
-    email: str
-    start: Literal["invite", "password"] = "invite"
+    email: Optional[str] = None
+    start: Optional[Literal["invite", "password"]] = "invite"
+    auth_source: Literal["local", "os"] = "local"
+    username: Optional[str] = None
     is_admin: bool = False
     workspace_id: Optional[str] = None
+
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_local_fields(cls, data):
+        if isinstance(data, dict) and data.get("auth_source", "local") == "local":
+            _LocalCreateFields.model_validate(data)
+        return data
+
+    @model_validator(mode="after")
+    def validate_source(self):
+        if self.auth_source == "os":
+            if not self.username or "start" in self.model_fields_set:
+                raise ValueError("OS users require username and cannot accept start")
+        elif "username" in self.model_fields_set:
+            raise ValueError("Local users cannot accept username")
+        return self
 
 
 class AdminPatch(BaseModel):
@@ -58,6 +83,7 @@ class SecurityPatch(BaseModel):
     lock_minutes: Optional[Literal[5, 15, 60]] = None
     idle_timeout: Optional[Literal["30m", "2h", "8h", "7d"]] = None
     logout_on_tighten: Optional[bool] = None
+    os_login_enabled: Optional[bool] = None
 
 
 @router.get("/users")
@@ -72,7 +98,7 @@ def get_system_user(user_id: str, user: dict = Depends(require_permission("syste
 
 @router.post("/users", status_code=201)
 def create_system_user(body: UserCreate, user: dict = Depends(require_permission("system.user.create"))):
-    return _run(lambda: svc.create_user(user, body.name, body.email, body.start, body.is_admin, body.workspace_id))
+    return _run(lambda: svc.create_user(user, body.name, body.email, (body.start or "invite") if body.auth_source == "local" else None, body.is_admin, body.workspace_id, auth_source=body.auth_source, username=body.username))
 
 
 @router.put("/users/{user_id}/admin")
