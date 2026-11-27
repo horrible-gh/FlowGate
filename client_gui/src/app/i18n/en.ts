@@ -2347,6 +2347,7 @@ export default {
       filter_ai_review: 'AI reviews',
       empty: 'No history.',
       tag_reject: 'Rejected',
+      reason_graph_document_rejected: 'Rejected on the card (no reason given)',
       tag_ai_review: 'AI review',
       verdict: {
         pass: 'Pass',

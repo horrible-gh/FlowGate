@@ -37,7 +37,7 @@
         <span v-if="view.current.hasAiReview" data-test="documents-current-ai-review">{{ t(k('ai_reviewed')) }}</span>
       </div>
       <div v-if="view.current.rejectionReason" data-test="documents-rejection-reason">
-        <InspectorReason tone="danger" :text="t(k('rejection_reason'), { reason: view.current.rejectionReason })" />
+        <InspectorReason tone="danger" :text="t(k('rejection_reason'), { reason: reasonText(view.current.rejectionReason) })" />
       </div>
       <InspectorPaneState v-if="status === 'loading' && !stale" state="loading" />
       <InspectorPaneState v-else-if="errorKey" state="error" :message="t(k(errorKey))" retryable @retry="reload" />
@@ -75,7 +75,7 @@
       <ul class="inspector-documents-list">
         <li v-for="item in view.rejections" :key="item.key" data-test="documents-rejection">
           <span v-if="item.rejectedAt" class="inspector-documents-time">{{ item.rejectedAt }}</span>
-          <span class="inspector-documents-text">{{ item.reason }}</span>
+          <span class="inspector-documents-text">{{ reasonText(item.reason) }}</span>
           <span v-if="item.aiResponse" class="inspector-documents-sub" data-test="documents-rejection-ai">{{ t(k('rejections.ai_response'), { text: item.aiResponse }) }}</span>
         </li>
       </ul>
@@ -108,6 +108,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { documentHistoryReasonText } from '@/features/documentWindow'
 import { cardDocumentContext, DocumentIoGroup } from '../../openDocument'
 import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
 import InspectorPaneState from '../../parts/InspectorPaneState.vue'
@@ -125,6 +126,11 @@ const { t, te } = useI18n()
 const k = (key: string) => `gui.inspector.documents.${key}`
 
 const { view, availability, status, stale, errorKey, reload, open } = useDocuments(() => props.target)
+
+/** A rejection reason as shown: a known server code is translated, a person's own reason stays as written. */
+function reasonText(value: string | null): string {
+  return documentHistoryReasonText(value, (key) => t(k(key)))
+}
 
 /** Display text of a review status; an unknown value shows as sent. */
 function reviewText(value: string): string {

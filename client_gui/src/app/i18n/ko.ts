@@ -2361,6 +2361,7 @@ export default {
       filter_ai_review: 'AI 검수',
       empty: '이력이 없습니다.',
       tag_reject: '반려',
+      reason_graph_document_rejected: '카드 화면에서 반려함(사유 입력 없음)',
       tag_ai_review: 'AI 검수',
       verdict: {
         pass: '통과',

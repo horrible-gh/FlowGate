@@ -2347,6 +2347,7 @@ export default {
       filter_ai_review: 'AI レビュー',
       empty: '履歴がありません。',
       tag_reject: '差し戻し',
+      reason_graph_document_rejected: 'カード画面で差し戻し（理由入力なし）',
       tag_ai_review: 'AI レビュー',
       verdict: {
         pass: '合格',
