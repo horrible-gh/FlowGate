@@ -31,7 +31,7 @@ export default {
     tally: '케이스 {total}개 · 자동 {automated} · 수동 {manual} · 외부 {external}',
     runnable: '서버 실행 대상 {runnable}개',
     spec_errors: '테스트 지시에 형식 오류가 {count}개 있습니다.',
-    counts: 'PASS {pass} · FAIL {fail} · BLOCKED {blocked} · NOT_RUN {notRun}',
+    counts: '통과 {pass} · 실패 {fail} · 막힘 {blocked} · 미실행 {notRun}',
     progress: '{done}/{total}',
     gate: {
       passed: '테스트 게이트 통과',
@@ -64,10 +64,10 @@ export default {
       other: '알 수 없음',
     },
     verdict: {
-      pass: 'PASS',
-      fail: 'FAIL',
-      blocked: 'BLOCKED',
-      not_run: 'NOT_RUN',
+      pass: '통과',
+      fail: '실패',
+      blocked: '막힘',
+      not_run: '미실행',
       other: '판정 없음',
     },
     reason: {
@@ -156,7 +156,7 @@ export default {
     tally: '{total} cases · automated {automated} · manual {manual} · external {external}',
     runnable: '{runnable} runnable on the server',
     spec_errors: 'The test spec has {count} format errors.',
-    counts: 'PASS {pass} · FAIL {fail} · BLOCKED {blocked} · NOT_RUN {notRun}',
+    counts: 'Pass {pass} · fail {fail} · blocked {blocked} · not run {notRun}',
     progress: '{done}/{total}',
     gate: {
       passed: 'Test gate passed',
@@ -189,10 +189,10 @@ export default {
       other: 'Unknown',
     },
     verdict: {
-      pass: 'PASS',
-      fail: 'FAIL',
-      blocked: 'BLOCKED',
-      not_run: 'NOT_RUN',
+      pass: 'Pass',
+      fail: 'Fail',
+      blocked: 'Blocked',
+      not_run: 'Not run',
       other: 'No verdict',
     },
     reason: {
@@ -281,7 +281,7 @@ export default {
     tally: 'ケース {total} 件 · 自動 {automated} · 手動 {manual} · 外部 {external}',
     runnable: 'サーバー実行対象 {runnable} 件',
     spec_errors: 'テスト指示に形式エラーが {count} 件あります。',
-    counts: 'PASS {pass} · FAIL {fail} · BLOCKED {blocked} · NOT_RUN {notRun}',
+    counts: '通過 {pass} · 失敗 {fail} · 停止 {blocked} · 未実行 {notRun}',
     progress: '{done}/{total}',
     gate: {
       passed: 'テストゲート通過',
@@ -314,10 +314,10 @@ export default {
       other: '不明',
     },
     verdict: {
-      pass: 'PASS',
-      fail: 'FAIL',
-      blocked: 'BLOCKED',
-      not_run: 'NOT_RUN',
+      pass: '通過',
+      fail: '失敗',
+      blocked: '停止',
+      not_run: '未実行',
       other: '判定なし',
     },
     reason: {

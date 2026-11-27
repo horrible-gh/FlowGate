@@ -60,7 +60,7 @@
                   @click="toggle(entry.key)"
                 >{{ folded.has(entry.key) ? '▸' : '▾' }}</button>
               </div>
-              <p class="history-text history-reason" :class="{ 'is-folded': folded.has(entry.key) }" data-test="history-reason">{{ entry.rejection.reason }}</p>
+              <p class="history-text history-reason" :class="{ 'is-folded': folded.has(entry.key) }" data-test="history-reason">{{ documentHistoryReasonText(entry.rejection.reason, (key) => t(k(key))) }}</p>
             </div>
             <div v-if="entry.rejection.aiResponse" class="history-response" data-test="history-response">
               <div class="history-head">
@@ -141,6 +141,7 @@ import {
   DOCUMENT_HISTORY_FILTERS,
   documentHistoryCounts,
   documentHistoryFiltered,
+  documentHistoryReasonText,
   documentHistorySupersedes,
   documentHistoryTimeline,
   documentHistoryVerdictKey,
