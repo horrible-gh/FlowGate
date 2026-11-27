@@ -108,6 +108,9 @@ export interface SystemUserWorkspace {
   role: WorkspaceRole
 }
 
+/** v02test.0090: how the person signs in — a FlowGate password ('local') or an OS account ('os'). */
+export type AuthSource = 'local' | 'os'
+
 export interface SystemUser {
   user_id: string
   username: string
@@ -118,6 +121,8 @@ export interface SystemUser {
   workspaces: SystemUserWorkspace[]
   last_login_at: string | null
   created_at: string | null
+  /** Absent from an older server: read as 'local'. */
+  auth_source?: AuthSource
 }
 
 /** GET /system/users/{id}: the row plus the teams the person is in and the final role on each project. */
@@ -150,6 +155,10 @@ export interface CreateUserInput {
   email: string
   start: 'invite' | 'password'
   is_admin: boolean
+  /** v02test.0090: 'os' creates an OS user — no invitation, no temporary password. Default 'local'. */
+  auth_source?: AuthSource
+  /** The OS account name (DOMAIN\user or user) of an OS user; the server normalises it. */
+  username?: string
 }
 
 /** A one-time credential the administrator hands over: an invitation link or a temporary

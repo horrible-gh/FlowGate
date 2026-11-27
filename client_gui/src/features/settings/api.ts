@@ -212,12 +212,22 @@ export const listSystemUsers = () =>
 export const getSystemUser = (id: string) =>
   call(() => getRequest<SystemUserDetail>(user(id)), 'load_failed')
 
-/** Only the four fields the server reads; workspace_id is never sent. */
+/**
+ * A FlowGate account: only the four fields the server reads; workspace_id is never sent.
+ * An OS user (v02test.0090): auth_source 'os' with the OS account name, the name, is_admin and the
+ * email only when one was typed (optional); never start or a password.
+ */
 export const createSystemUser = (input: CreateUserInput) =>
   call(
-    () => postRequest<UserCredentialResult>(`${API}/system/users`, {
-      name: input.name, email: input.email, start: input.start, is_admin: input.is_admin,
-    }),
+    () => postRequest<UserCredentialResult>(
+      `${API}/system/users`,
+      input.auth_source === 'os'
+        ? {
+            auth_source: 'os', username: input.username ?? '', name: input.name, is_admin: input.is_admin,
+            ...(input.email ? { email: input.email } : {}),
+          }
+        : { name: input.name, email: input.email, start: input.start, is_admin: input.is_admin },
+    ),
     'save_failed',
   )
 

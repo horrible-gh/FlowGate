@@ -116,7 +116,10 @@
             >
               <div class="fgs-who">
                 <div class="fgs-av">{{ initials(row.username) }}</div>
-                <div><b>{{ row.username }}</b><span>{{ row.email }}</span></div>
+                <div>
+                  <b>{{ row.username }}<span v-if="isOsUser(row)" class="fgs-pill os-badge" data-testid="user-os-badge" :title="t('gui.settings.users.auth_os')">{{ t('gui.settings.users.os_badge') }}</span></b>
+                  <span>{{ row.email }}</span>
+                </div>
               </div>
               <div>
                 <span v-if="row.is_admin" class="adm"><SettingsIcon name="star" size="sm" />{{ t('gui.settings.users.admin') }}</span>
@@ -148,6 +151,7 @@
             <h3>{{ selected.username }}</h3>
             <p>{{ selected.email }}</p>
             <span class="fgs-pill" :class="statePill(selected.state)"><span class="fgs-dot" :class="stateDot(selected.state)" />{{ t(`gui.settings.state.${selected.state}`) }}</span>
+            <span v-if="isOsUser(selected)" class="fgs-pill os-badge" data-testid="drawer-os-badge">{{ t('gui.settings.users.os_badge') }}</span>
           </div>
           <button type="button" class="fgs-iconbtn" :title="t('gui.common.close')" :aria-label="t('gui.common.close')" @click="closeDrawer"><SettingsIcon name="x" /></button>
         </div>
@@ -179,6 +183,12 @@
               <button type="button" class="fgs-btn sm" :disabled="busy || !selected.tfa_enabled || !can('system.user.update')" data-testid="drawer-tfa-reset" @click="askTfaReset">
                 <SettingsIcon name="reset" size="sm" />{{ t('gui.settings.users.reset') }}
               </button>
+            </div>
+            <div class="fgs-actrow" data-testid="drawer-auth-source">
+              <span class="fgs-tico sm"><SettingsIcon name="key" /></span>
+              <b>{{ t('gui.settings.users.auth_source') }}</b>
+              <span class="fgs-spacer" />
+              <span class="fgs-muted">{{ isOsUser(selected) ? t('gui.settings.users.auth_os') : t('gui.settings.users.auth_local') }}</span>
             </div>
             <div class="fgs-actrow">
               <span class="fgs-tico sm"><SettingsIcon name="clock" /></span>
@@ -224,7 +234,9 @@
           </template>
         </div>
         <div class="dr-ft">
-          <button v-if="selected.state === 'invited'" type="button" class="fgs-btn sm" :disabled="busy || !can('system.user.update')" data-testid="drawer-resend" @click="resend">
+          <!-- v02test.0090: an OS user has no FlowGate password and no invitation (the server answers 409 os_user_no_password). -->
+          <span v-if="isOsUser(selected)" class="fgs-muted" data-testid="drawer-os-no-password">{{ t('gui.settings.users.os_no_password') }}</span>
+          <button v-else-if="selected.state === 'invited'" type="button" class="fgs-btn sm" :disabled="busy || !can('system.user.update')" data-testid="drawer-resend" @click="resend">
             <SettingsIcon name="mail" size="sm" />{{ t('gui.settings.users.resend_invite') }}
           </button>
           <button v-else type="button" class="fgs-btn sm" :disabled="busy || selected.state === 'disabled' || !can('system.user.update')" data-testid="drawer-password" @click="askPassword">
@@ -273,14 +285,26 @@
     <ModalShell :open="createOpen" size="sm" :aria-label="t('gui.settings.users.create')" @close="createOpen = false">
       <template #header><h2 class="fgs-modal-title">{{ t('gui.settings.users.create') }}</h2></template>
       <div class="fgs-formfield">
+        <span class="label">{{ t('gui.settings.users.auth_source') }}</span>
+        <div class="fgs-chips">
+          <button type="button" class="fgs-chip" :class="{ on: form.auth_source !== 'os' }" data-auth-source="local" @click="form.auth_source = 'local'"><SettingsIcon name="user" size="sm" />{{ t('gui.settings.users.auth_local') }}</button>
+          <button type="button" class="fgs-chip" :class="{ on: form.auth_source === 'os' }" data-auth-source="os" @click="form.auth_source = 'os'"><SettingsIcon name="key" size="sm" />{{ t('gui.settings.users.auth_os') }}</button>
+        </div>
+      </div>
+      <div v-if="form.auth_source === 'os'" class="fgs-formfield">
+        <label for="new-user-os-username">{{ t('gui.settings.users.os_username') }}</label>
+        <input id="new-user-os-username" v-model="form.username" class="fgs-input" spellcheck="false" autocomplete="off" :placeholder="t('gui.settings.users.os_username_placeholder')" data-testid="new-user-os-username" />
+        <span class="fgs-hint">{{ t('gui.settings.users.os_username_hint') }}</span>
+      </div>
+      <div class="fgs-formfield">
         <label for="new-user-name">{{ t('gui.settings.users.name') }}</label>
         <input id="new-user-name" v-model="form.name" class="fgs-input" :placeholder="t('gui.settings.users.name_placeholder')" data-testid="new-user-name" />
       </div>
       <div class="fgs-formfield">
-        <label for="new-user-email">{{ t('gui.settings.users.email') }}</label>
+        <label for="new-user-email">{{ form.auth_source === 'os' ? t('gui.settings.users.email_optional') : t('gui.settings.users.email') }}</label>
         <input id="new-user-email" v-model="form.email" type="email" class="fgs-input" placeholder="name@example.com" data-testid="new-user-email" />
       </div>
-      <div class="fgs-formfield">
+      <div v-if="form.auth_source !== 'os'" class="fgs-formfield">
         <span class="label">{{ t('gui.settings.users.start') }}</span>
         <div class="fgs-chips">
           <button type="button" class="fgs-chip" :class="{ on: form.start === 'invite' }" data-start="invite" @click="form.start = 'invite'"><SettingsIcon name="mail" size="sm" />{{ t('gui.settings.users.start_invite') }}</button>
@@ -299,7 +323,7 @@
       <template #footer>
         <div class="fgs-modal-actions">
           <button type="button" class="fgs-btn" @click="createOpen = false">{{ t('gui.common.cancel') }}</button>
-          <button type="button" class="fgs-btn pri" :disabled="busy || !form.name.trim() || !form.email.trim()" data-testid="user-create-confirm" @click="submitCreate">
+          <button type="button" class="fgs-btn pri" :disabled="busy || !createReady" data-testid="user-create-confirm" @click="submitCreate">
             {{ t('gui.settings.users.create_confirm') }}
           </button>
         </div>
@@ -366,6 +390,9 @@ import {
 import { downloadCsv, initials, relativeTime, shortDate, toCsv } from '../format'
 import { allows, reportsCapabilities, useAccessLists } from '../capabilities'
 import type { CreateUserInput, SystemUser, SystemUserDetail, SystemUsersResponse, UserCredentialResult, UserState } from '../types'
+
+/** v02test.0090: an OS user signs in with an OS account; an older server sends no auth_source (FlowGate account). */
+const isOsUser = (row: SystemUser | null | undefined) => row?.auth_source === 'os'
 
 const { t, te, locale } = useI18n()
 const route = useRoute()
@@ -654,10 +681,17 @@ async function resend() {
 // ── create ──
 const createOpen = ref(false)
 const formError = ref<string | null>(null)
-const form = reactive<CreateUserInput>({ name: '', email: '', start: 'invite', is_admin: false })
+const form = reactive<CreateUserInput>({ name: '', email: '', start: 'invite', is_admin: false, auth_source: 'local', username: '' })
+
+// A FlowGate account needs a name and an email; an OS user needs a name and the OS account name (email optional).
+const createReady = computed(() =>
+  form.auth_source === 'os'
+    ? Boolean(form.name.trim() && (form.username ?? '').trim())
+    : Boolean(form.name.trim() && form.email.trim()),
+)
 
 function openCreate() {
-  Object.assign(form, { name: '', email: '', start: 'invite', is_admin: false })
+  Object.assign(form, { name: '', email: '', start: 'invite', is_admin: false, auth_source: 'local', username: '' })
   formError.value = null
   createOpen.value = true
 }
@@ -666,11 +700,17 @@ async function submitCreate() {
   busy.value = true
   formError.value = null
   try {
-    const result = await createSystemUser({ name: form.name.trim(), email: form.email.trim(), start: form.start, is_admin: form.is_admin })
+    const os = form.auth_source === 'os'
+    const result = await createSystemUser(
+      os
+        ? { name: form.name.trim(), email: form.email.trim(), start: form.start, is_admin: form.is_admin, auth_source: 'os', username: (form.username ?? '').trim() }
+        : { name: form.name.trim(), email: form.email.trim(), start: form.start, is_admin: form.is_admin },
+    )
     createOpen.value = false
     // The invite link / temporary password is shown once whatever the re-read does: it is the
     // server's answer and cannot be fetched again. The "created" notice waits for the re-read.
-    credential.value = result
+    // An OS user gets neither, so there is nothing to hand over.
+    if (!os) credential.value = result
     if (await reloadAfterChange()) pushToast(t('gui.settings.users.created', { name: result.user.username }))
   } catch (err) {
     formError.value = err instanceof Error ? err.message : String(err)
@@ -707,6 +747,15 @@ onMounted(async () => {
 <style scoped>
 .fgs-refresh-error {
   margin-bottom: 12px;
+}
+
+.os-badge {
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
 }
 
 .avstack {
