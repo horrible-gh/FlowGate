@@ -168,8 +168,11 @@ def password_reset(
     user: dict = Depends(require_permission("system.user.update")),
 ):
     password = body.new_password or secrets.token_urlsafe(12)
-    if not reset_password(uid, password):
-        raise HTTPException(status_code=404, detail="User not found")
+    try:
+        if not reset_password(uid, password):
+            raise HTTPException(status_code=404, detail="User not found")
+    except system_users.SystemUserError as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code}) from None
     return {"detail": "password reset", "new_password": password}
 
 

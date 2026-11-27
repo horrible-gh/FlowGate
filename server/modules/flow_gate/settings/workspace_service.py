@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from modules.flow_gate.db.users import public_email
 from typing import Iterable, Optional
 
 from modules.flow_gate.db import connection as _connection
@@ -226,7 +227,7 @@ def _summary(ws: dict, user: dict, member_counts: dict, project_counts: dict, ow
         "member_count": member_counts.get(ws["workspace_id"], 0),
         "project_count": projects,
         "ai_policy_mode": ws.get("ai_policy_mode") or "off",
-        "owner": {"user_id": owner["user_id"], "username": owner["username"], "email": owner.get("email")}
+        "owner": {"user_id": owner["user_id"], "username": owner["username"], "email": public_email(owner.get("email"))}
         if owner else None,
         "my_role": member_role(ws["workspace_id"], user.get("user_id")),
         "capabilities": capabilities.workspace(user, ws),
@@ -266,7 +267,7 @@ def get_detail(user: dict, workspace_id: str) -> dict:
         members.append({
             "user_id": row["user_id"],
             "username": row["username"],
-            "email": row.get("email"),
+            "email": public_email(row.get("email")),
             "role": row["role"],
             "state": user_state(row),
             "is_system_admin": bool(row.get("is_admin")),
@@ -382,11 +383,11 @@ def list_member_candidates(user: dict, workspace_id: str, query: Optional[str] =
     )
     params: list = [workspace_id]
     if query:
-        sql += " AND (u.username LIKE ? OR u.email LIKE ?)"
+        sql += " AND (u.username LIKE ? OR (u.email NOT LIKE 'os-no-email:%' AND u.email LIKE ?))"
         params += [f"%{query}%", f"%{query}%"]
     sql += " ORDER BY u.username LIMIT 50"
     return [
-        {"user_id": r["user_id"], "username": r["username"], "email": r.get("email"), "state": user_state(r)}
+        {"user_id": r["user_id"], "username": r["username"], "email": public_email(r.get("email")), "state": user_state(r)}
         for r in _store()._fetch_all(sql, params)
     ]
 

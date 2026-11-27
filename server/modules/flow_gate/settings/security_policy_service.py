@@ -37,9 +37,10 @@ CHOICES: dict[str, tuple] = {
     "lock_minutes": (5, 15, 60),
     "idle_timeout": ("30m", "2h", "8h", "7d"),
 }
-BOOLEANS = ("recovery_codes", "logout_on_tighten")
+BOOLEANS = ("recovery_codes", "logout_on_tighten", "os_login_enabled")
 
 DEFAULTS: dict = {
+    "os_login_enabled": True,
     "tfa_scope": "off",
     "tfa_grace_days": 7,
     "recovery_codes": True,

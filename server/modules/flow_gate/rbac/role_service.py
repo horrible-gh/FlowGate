@@ -20,6 +20,7 @@ from typing import Optional
 from modules.flow_gate.db.connection import get_store, now_iso
 from modules.flow_gate.rbac import permission_service as _permission_service
 from modules.flow_gate.db import roles as db_roles
+from modules.flow_gate.db.users import public_email
 
 SYSTEM_PROJECT = "__SYSTEM__"
 
@@ -57,7 +58,7 @@ def list_user_roles(user_id: str) -> list[dict]:
 
 def list_project_members(project_id: str) -> list[dict]:
     """Direct project members with their role information."""
-    return get_store()._fetch_all(
+    rows = get_store()._fetch_all(
         """
         SELECT upr.user_id, upr.project_id, upr.role_id,
                upr.granted_at, upr.granted_by,
@@ -71,6 +72,8 @@ def list_project_members(project_id: str) -> list[dict]:
         """,
         [project_id],
     )
+
+    return [{**row, "email": public_email(row.get("email"))} for row in rows]
 
 
 def assign_role(
