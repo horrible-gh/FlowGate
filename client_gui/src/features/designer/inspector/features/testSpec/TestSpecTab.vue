@@ -87,11 +87,6 @@ function canOpen(kind: TestCardWindowKind) {
 function openReason(kind: TestCardWindowKind) {
   return t(k(canOpen(kind) ? 'open_hint' : card.value?.openReason(kind) ?? 'reason.busy'))
 }
-/** ✎: the instruction's editor window, unless the server refuses changing documents (the line's name still opens it to read). */
-function editBrief() {
-  if (refusals.update.value !== null) return
-  openWindow('brief')
-}
 /**
  * [AI 호출] on the scenario line: F81 removed the instruction line (and its ✎), so the scenario's AI writing is this
  * card's document change entry point; the server's refusal of `project.document.update` turns it off too.
