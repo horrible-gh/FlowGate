@@ -84,6 +84,10 @@ export interface TestSpecViewFacts {
   readonly basisValid: boolean | null
   readonly basisState: string | null
   readonly gate: { readonly applies: boolean; readonly passed: boolean; readonly overall: string | null } | null
+  /** F81: false = the server cannot run this TS now (no working folder); absent (an earlier server) = it can. */
+  readonly runAvailable?: boolean
+  /** F81: every run id of the TS, oldest first, read while `history` is full (`TEST_SPEC_HISTORY_CAP`). */
+  readonly runOrder?: readonly string[] | null
 }
 
 /** spec = a specification TS (or its TSR) with a TS to run; legacy = an executable TS of the v0.1 runner. */
@@ -189,7 +193,10 @@ export function testSpecRunState(view: TestSpecViewFacts | null): TestSpecRunSta
   }
   const latest = view.latest
   const last = view.lastExecution
-  if (last && (last.status === 'failed' || last.status === 'cancelled') && stamp(last) >= stamp(latest)) {
+  // F81: while the server says this Flow cannot run (`run_available=false`), an earlier prepare refusal is not shown
+  // as "준비 실패": ▶ is off and its tooltip says why; the line shows the result state instead.
+  const quietRefusal = !!last?.prepareRefused && view.runAvailable === false
+  if (last && !quietRefusal && (last.status === 'failed' || last.status === 'cancelled') && stamp(last) >= stamp(latest)) {
     if (last.status === 'cancelled') return { ...base, key: 'cancelled', active: false, runId: last.runId, tone: 'warning' }
     return {
       ...base,
@@ -230,17 +237,48 @@ export function testSpecStatusKey(status: string | null): string {
 
 export interface TestSpecHistoryRow {
   readonly runId: string
+  /**
+   * F81: the run's fixed number — its place in creation order over every run of the TS, the oldest run #1 (never its
+   * place in the list shown). null while it cannot be known (a full list without the full order): no number is guessed.
+   */
+  readonly number: number | null
   readonly statusKey: string
   readonly verdictKey: string | null
   readonly counts: TestSpecCountsFacts | null
   readonly at: string | null
 }
 
-/** The newest runs first, at most `limit` (the server already keeps the newest 30). */
+/** How many runs the test view's `run_history` keeps (the newest; `describe_test_document`). */
+export const TEST_SPEC_HISTORY_CAP = 30
+
+/**
+ * F81: each run's number by creation order over every run of the TS (the oldest #1), so a new run does not renumber
+ * the earlier ones. `order` is every run id of the TS, oldest first (the document read's uncut history): when it holds
+ * every listed run, the numbers are its positions. Without it, a list shorter than the cap is already every run and is
+ * numbered by its own creation order (runs without a time keep the server's order, newest first); a full list may have
+ * lost its oldest runs, so it gets no numbers rather than shifted ones.
+ */
+export function testSpecRunNumbers(history: readonly { readonly runId: string; readonly createdAt?: string | null; readonly startedAt?: string | null }[], order?: readonly string[] | null): Map<string, number> {
+  if (order) {
+    const positions = new Map(order.map((runId, position) => [runId, position + 1]))
+    if (history.every((run) => positions.has(run.runId))) return positions
+  }
+  if (history.length >= TEST_SPEC_HISTORY_CAP) return new Map()
+  const ordered = history.map((run, index) => ({ run, index }))
+    .sort((a, b) => {
+      const at = a.run.createdAt ?? a.run.startedAt ?? '', bt = b.run.createdAt ?? b.run.startedAt ?? ''
+      return at && bt && at !== bt ? (at < bt ? -1 : 1) : b.index - a.index
+    })
+  return new Map(ordered.map(({ run }, position) => [run.runId, position + 1]))
+}
+
+/** The newest runs first, at most `limit` (the server already keeps the newest 30); numbered over the whole list. */
 export function testSpecHistory(view: TestSpecViewFacts | null, limit = 5): TestSpecHistoryRow[] {
   if (view === null || testSpecForm(view) !== 'spec') return []
+  const numbers = testSpecRunNumbers(view.history, view.runOrder)
   return view.history.slice(0, limit).map((run) => ({
     runId: run.runId,
+    number: numbers.get(run.runId) ?? null,
     statusKey: testSpecStatusKey(run.status),
     verdictKey: run.overall ? testSpecVerdictKey(run.overall) : null,
     counts: run.counts,
@@ -291,6 +329,9 @@ export function testSpecRunDisabledReason(input: TestSpecInput): string | null {
   if (input.denied) return 'reason.forbidden'
   const view = input.view
   if (view === null) return 'reason.busy'
+  // F81: the server's run judgment (`run_available=false`, e.g. no working folder): ▶ is off from the start and
+  // says why in its tooltip only — nothing is sent, so no prepare failure is made.
+  if (view.runAvailable === false) return 'reason.worktree_missing'
   if (view.tsrReviewStatus === 'approved') return 'reason.report_approved'
   // Only a TS view carries its Cases; a TSR's run is judged by the server (422 no_automated_bindings).
   if (view.kind === 'TS') {

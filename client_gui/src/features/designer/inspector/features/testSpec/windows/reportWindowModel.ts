@@ -1,7 +1,7 @@
 // · · · — the report and follow-up windows' rules. Pure functions over the card
 // session's view, result rows and presentation; the windows draw them and call session commands only.
 import { testSpecCasePayload, type TestSpecCaseDetail, type TestSpecEvidence, type TestSpecRecordRow, type TestSpecView } from '@/features/document'
-import type { TestCardPresentation } from '../testSpecModel'
+import { testSpecRunNumbers, type TestCardPresentation } from '../testSpecModel'
 import { shownCommand } from './scenarioWindowModel'
 
 export type ReportCause = 'impl' | 'scen' | 'env' | 'pass'
@@ -175,10 +175,12 @@ export function reportRerunOutcome(items: readonly ReportItem[], caseId: string,
   return item?.status === 'PASS' && !item.pending ? 'passed' : 'kept'
 }
 
-/** The number the run list gives a run (#1 = the oldest kept run), or null when the list does not hold it (§6.8). */
-export function reportRunNumber(history: readonly { readonly runId: string }[], runId: string | null | undefined): number | null {
-  const index = runId ? history.findIndex((run) => run.runId === runId) : -1
-  return index < 0 ? null : history.length - index
+/**
+ * The run's fixed number, the same one the card's run list shows (#1 = the TS's oldest run, by creation order;
+ * `order` = every run id of the TS, oldest first: the view's `runOrder`), or null when it cannot be known (§6.8).
+ */
+export function reportRunNumber(history: readonly { readonly runId: string; readonly createdAt?: string | null; readonly startedAt?: string | null }[], runId: string | null | undefined, order?: readonly string[] | null): number | null {
+  return runId ? testSpecRunNumbers(history, order).get(runId) ?? null : null
 }
 
 export type ReportCauseMode = 'ai' | 'human'
