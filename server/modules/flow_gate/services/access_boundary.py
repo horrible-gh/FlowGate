@@ -1,0 +1,220 @@
+"""Authentication and minimum project access before routing or body validation.
+
+The checked-in inventory is deliberately exact: adding an endpoint or method
+requires an access classification. Handler-specific write/ownership checks still
+apply after this boundary. Database work never runs on the event loop.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import anyio.to_thread
+from fastapi import HTTPException, Request
+from fastapi.routing import APIRoute
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
+from starlette.routing import Match, Mount, Route
+
+from modules.flow_gate.auth.middleware import get_current_user, verify_token
+from modules.flow_gate.rbac import access
+
+INVENTORY = json.loads(Path(__file__).with_name("access_inventory.json").read_text(encoding="utf-8"))
+TARGETS = {
+    "project_id": "project", "project": "project", "p": "project",
+    "group_id": "group", "gid": "group", "flow_id": "group",
+    "doc_id": "document", "doc_ref": "document", "document_id": "document",
+    "prev_doc_id": "document", "parent_doc_id": "document",
+    "target_doc_id": "document", "tr_doc_id": "document", "ts_id": "document",
+}
+
+
+def route_key(route, method, context):
+    path = route.path_format
+    if context and path.startswith(context + "/"):
+        path = path[len(context):]
+    return method + " " + path
+
+
+def annotate_access_routes(app, context):
+    missing = []
+    for route in app.routes:
+        if not isinstance(route, APIRoute):
+            if isinstance(route, Mount) and route.name != "app_assets":
+                missing.append("MOUNT " + route.path)
+            elif isinstance(route, Route) and route.name not in {"openapi", "swagger_ui_html", "swagger_ui_redirect", "redoc_html"}:
+                missing.append("ROUTE " + route.path)
+            continue
+        policies = {}
+        for method in sorted(route.methods):
+            key = route_key(route, method, context)
+            policy = INVENTORY.get(key)
+            if policy not in {"public", "authenticated", "machine", "project:project.document.read",
+                              "project:project.git.read", "project:project.git.write"}:
+                missing.append(key)
+            policies[method] = policy
+        route.access_policies = policies
+    if missing:
+        raise RuntimeError("Unclassified access routes: " + ", ".join(missing))
+
+
+def authenticate(raw, *, replay=False, machine=False):
+    if not raw:
+        raise HTTPException(401, "Not authenticated", headers={"WWW-Authenticate": "Bearer"})
+    if machine:
+        from modules.flow_gate.api.v1.agent_routes import svc
+        from modules.flow_gate.services.agent_registry import AgentError
+        try:
+            return {"machine": svc().authenticate(raw)}
+        except AgentError as exc:
+            raise HTTPException(exc.status, exc.code) from exc
+    # JWT errors cannot turn a signed session into a worker identity.
+    if raw.count(".") == 2:
+        return {"user": get_current_user(verify_token(raw))}
+    from modules.flow_gate.services import token_service
+    token = token_service.inspect_for_replay(raw) if replay else token_service.verify(raw)
+    from modules.flow_gate.services.auth_outbound import _load_active_user
+    user = _load_active_user(token.get("issued_to"))
+    if not user or not user.get("is_active"):
+        raise HTTPException(401, "User account is inactive")
+    access.require(user, token.get("project"), access.READ_PERMISSION)
+    return {"user": user, "worker": token}
+
+
+def check_projects(identity, values, permission):
+    from modules.flow_gate.db import documents, groups, projects
+    resolved = set()
+    explicit = set()
+    stored = set()
+    for field, value in values:
+        kind = TARGETS.get(field)
+        if not kind or value is None or value == "":
+            continue
+        if not isinstance(value, (str, int)) or isinstance(value, bool):
+            raise HTTPException(422, "Invalid resource identifier")
+        value = str(value).strip()
+        if not value:
+            continue
+        row = {"project": projects, "group": groups, "document": documents}[kind].get_by_id(value)
+        if not row:
+            raise HTTPException(404, "Resource not found")
+        project = row.get("project_id")
+        if not project:
+            raise HTTPException(403, "Resource has no project")
+        resolved.add(project)
+        (explicit if kind == "project" else stored).add(project)
+    # A caller may not pair its own project's URL with another project's target,
+    # even when the caller happens to have membership in both projects.
+    if explicit and stored and not stored.issubset(explicit):
+        raise HTTPException(403, "Project/resource mismatch")
+    worker = identity.get("worker")
+    for project in resolved:
+        if worker and worker.get("project") != project:
+            raise HTTPException(403, "Worker project mismatch")
+        access.require(identity["user"], project, permission)
+
+
+class AccessBoundaryMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app, *, routes, context):
+        super().__init__(app)
+        self.routes = routes
+        self.context = context.rstrip("/")
+
+    async def dispatch(self, request: Request, call_next):
+        route = None
+        child = {}
+        for candidate in self.routes:
+            match, candidate_scope = candidate.matches(request.scope)
+            if match == Match.FULL:
+                route, child = candidate, candidate_scope
+                break
+        if route is None:
+            return await call_next(request)
+        if not isinstance(route, APIRoute):
+            # Static mounts are public. FastAPI documentation is authenticated.
+            if getattr(route, "name", None) == "app_assets":
+                return await call_next(request)
+            policy = "authenticated" if getattr(route, "name", None) in {
+                "openapi", "swagger_ui_html", "swagger_ui_redirect", "redoc_html"
+            } else None
+        else:
+            policy = getattr(route, "access_policies", {}).get(request.method)
+        if policy == "public":
+            return await call_next(request)
+        if not policy:
+            return JSONResponse({"detail": "Unclassified access route"}, status_code=403)
+        try:
+            auth = request.headers.get("authorization", "")
+            raw = auth[7:] if auth.startswith("Bearer ") else None
+            key = route_key(route, request.method, self.context) if isinstance(route, APIRoute) else ""
+            if key == "GET /api/v1/events/stream":
+                raw = request.query_params.get("token") or raw
+            replay = key == "POST /api/v1/conversation/{doc_id}/turn"
+            identity = await anyio.to_thread.run_sync(
+                lambda: authenticate(raw, replay=replay, machine=policy == "machine")
+            )
+            if policy != "machine":
+                path_params = child.get("path_params", {})
+                values = list(path_params.items())
+                values += await anyio.to_thread.run_sync(
+                    lambda: indirect_targets(request.url.path, path_params, self.context)
+                )
+                values += list(request.query_params.multi_items())
+                # Only JSON request objects carry source target identifiers here;
+                # multipart uploads retain their route's existing resource checks.
+                if request.headers.get("content-type", "").split(";", 1)[0] == "application/json":
+                    try:
+                        body = await request.json()
+                    except (ValueError, UnicodeDecodeError):
+                        body = None
+                    if isinstance(body, dict):
+                        values += list(body.items())
+                # Creation payloads name a new resource, not an existing target.
+                if key in {"POST /api/v1/projects", "POST /api/v1/groups", "POST /api/v1/documents",
+                           "POST /api/v1/conversations", "POST /api/v1/inbox"}:
+                    keep = "project" if key != "POST /api/v1/projects" else None
+                    values = [(k, v) for k, v in values if TARGETS.get(k) == keep and keep]
+                permission = policy.split(":", 1)[1] if policy.startswith("project:") else access.READ_PERMISSION
+                await anyio.to_thread.run_sync(lambda: check_projects(identity, values, permission))
+            request.state.access_identity = identity
+        except HTTPException as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+        return await call_next(request)
+
+# Indirect resource URLs must resolve their owner before handler validation.
+# SQL identifiers here are fixed server constants; request values remain parameters.
+INDIRECT = (
+    ("/api/v1/chat-commands/", "request_id", "chat_command_requests"),
+    ("/api/v1/attachment-requests/", "request_id", "attachment_upload_requests"),
+    ("/api/v1/snapshots/", "snapshot_id", "snapshot_requests"),
+    ("/api/v1/runs/", "run_id", "graph_runs"),
+    ("/api/v1/self-check/", "run_id", "tr_self_check_runs"),
+    ("/api/v1/documents/test-run/", "run_id", "test_runs"),
+)
+
+
+def indirect_targets(path, params, context):
+    from modules.flow_gate.db.connection import get_store
+    relative = path[len(context):] if context and path.startswith(context + "/") else path
+    for prefix, field, table in INDIRECT:
+        value = params.get(field)
+        if relative.startswith(prefix) and value:
+            row = get_store()._fetch_one(
+                f"SELECT * FROM {table} WHERE {field} = ?", [value]
+            )
+            if not row:
+                raise HTTPException(404, "Resource not found")
+            targets = next(([(k, row[k])] for k in ("project_id", "group_id", "doc_id") if row.get(k)), [])
+            if not targets:
+                raise HTTPException(403, "Resource has no project")
+            return targets
+    if relative.startswith("/api/v1/ai-invoke/") and params.get("run_id"):
+        from modules.flow_gate.services import ai_invoke_service
+        row = ai_invoke_service.get_run_record(params["run_id"])
+        if not row:
+            raise HTTPException(404, "Resource not found")
+        targets = next(([(k, row[k])] for k in ("project_id", "group_id", "doc_ref") if row.get(k)), [])
+        if not targets:
+            raise HTTPException(403, "Resource has no project")
+        return targets
+    return []

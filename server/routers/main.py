@@ -4,7 +4,6 @@ from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse
-from . import files as _files_router
 from modules.flow_gate.auth.auth_api import router as _auth_router
 from modules.flow_gate.documents.routers.documents import router as _documents_router
 from modules.flow_gate.documents.routers.conversation_turns import router as _conversation_turns_router
@@ -229,6 +228,8 @@ app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(RequestScopeMiddleware)
 # the durable group lease is the authoritative write boundary for every route.
 app.add_middleware(GroupMutationPolicyMiddleware)
+from modules.flow_gate.services.access_boundary import AccessBoundaryMiddleware, annotate_access_routes
+app.add_middleware(AccessBoundaryMiddleware, routes=app.routes, context=CONTEXT)
 
 # Legacy login/register endpoints removed — replaced by /flowgate/auth/login (B001 fix)
 # app.include_router(login.router, prefix=f"{CONTEXT}/login", tags=["Login"])
@@ -314,7 +315,6 @@ app.include_router(_card_merge_router, prefix=f"{CONTEXT}", tags=["CardMerge"]) 
 app.include_router(_work_plan_deploy_router, prefix=f"{CONTEXT}", tags=["WorkPlanDeploy"])
 app.include_router(_graph_time_machine_router, prefix=f"{CONTEXT}", tags=["GraphTimeMachine"])
 app.include_router(_gate_decisions_router, prefix=f"{CONTEXT}", tags=["GateDecisions"])
-app.include_router(_files_router.router, prefix="/api", tags=["Files"])
 # Every mutation route must carry an inventory classification. Group routes also name
 # the standard resolver used by GroupMutationPolicyMiddleware.
 annotate_mutation_routes(app)
@@ -493,4 +493,7 @@ app.router.add_api_route(
     "/{full_path:path}", _serve_client, methods=["GET"], include_in_schema=False,
     route_class_override=api_aware_fallback(CONTEXT),
 )
+
+# Include the static client fallback in the same closed route inventory.
+annotate_access_routes(app, CONTEXT.rstrip("/"))
 

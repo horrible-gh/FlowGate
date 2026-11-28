@@ -1,5 +1,21 @@
 from __future__ import annotations
 
+import pytest
+from authenticated_source_support import source_session
+
+_AUTH_HEADERS = {}
+
+
+@pytest.fixture(autouse=True)
+def authenticated_source_session(monkeypatch, migrated_sqlite_db):
+    global _AUTH_HEADERS
+    _AUTH_HEADERS = source_session(monkeypatch, migrated_sqlite_db)
+    yield
+    from modules.flow_gate.auth import auth_cache
+    auth_cache.invalidate_everything()
+    _AUTH_HEADERS = {}
+
+
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -33,10 +49,10 @@ def _prepare_root() -> Path:
 
 def _client(monkeypatch) -> TestClient:
     root = _prepare_root()
-    monkeypatch.setattr(db_projects, "get_by_id", lambda project_id: {"project_name": "t509-project"} if project_id == TEST_PROJECT_ID else None)
+    monkeypatch.setattr(db_projects, "get_by_id", lambda project_id: {"project_id": project_id, "project_name": "t509-project"} if project_id == TEST_PROJECT_ID else None)
     monkeypatch.setattr(db_projects, "get_settings", lambda _project_id: {"branch": "main"})
     monkeypatch.setattr(storage_paths, "src_root", lambda _project_name, _branch: root)
-    return TestClient(app)
+    return TestClient(app, headers=_AUTH_HEADERS)
 
 
 def teardown_module(_module) -> None:
@@ -119,6 +135,8 @@ def test_restore_deleted_group_file_checks_out_head_and_emits_refresh(monkeypatc
     target = root / "docs" / "gone.md"
     target.parent.mkdir(parents=True)
     calls = []
+    from modules.flow_gate.services import tr2_file_policy
+    monkeypatch.setattr(tr2_file_policy, "_group_root", lambda _pid, _gid: root)
 
     monkeypatch.setattr(
         "modules.flow_gate.api.inbox_routes._editable_source_path",

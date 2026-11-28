@@ -81,7 +81,7 @@ def list_pending(project_id=None, group_id=None):
     ]
 
 
-def list_created(project_id=None, group_id=None, run_id=None, *, include_lineage=True):
+def list_created(project_id=None, group_id=None, run_id=None, *, include_lineage=True, user=None):
     where = ["status='created'"]
     if not include_lineage:
         where.append("(chain_id IS NULL OR chain_id='')")
@@ -92,9 +92,14 @@ def list_created(project_id=None, group_id=None, run_id=None, *, include_lineage
         if value:
             where.append(f"{column}=?")
             params.append(value)
+    if user is not None:
+        from modules.flow_gate.rbac import access
+        clause, allowed = access.member_permission_clause(user, access.READ_PERMISSION, "sr.project_id")
+        where.append("1=1" + clause)
+        params.extend(allowed)
     return [
         _decode(row) for row in get_store()._fetch_all(
-            "SELECT * FROM snapshot_requests WHERE " + " AND ".join(where)
+            "SELECT sr.* FROM snapshot_requests sr WHERE " + " AND ".join(where)
             + " ORDER BY created_at ASC",
             params,
         )

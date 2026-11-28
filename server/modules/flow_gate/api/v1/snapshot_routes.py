@@ -20,7 +20,7 @@ def active(project_id:str|None=None,group_id:str|None=None,user=Depends(get_curr
  # db.list_created already existed for the earlier implementation's own use, nothing new is written here.
  # group_id-scoped calls refresh staleness live (bounded to one group's rows) so the
  # warning reflects the current worktree, not a value cached at materialize time.
- rows=db.list_created(project_id,group_id)
+ rows=db.list_created(project_id,group_id,user=user)
  if group_id:
   rows=[materialization.refresh_stale(row["snapshot_id"],actor=user["user_id"]) for row in rows]
  return {"ok":True,"requests":rows}

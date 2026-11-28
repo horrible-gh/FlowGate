@@ -335,7 +335,7 @@ def _remark_author_name(auth: dict) -> str:
 @router.get("/documents/{ts_id}/test-spec/remarks")
 def get_spec_remarks(ts_id: str, request: Request, case_id: Optional[str] = None):
     """Remarks of a scenario: ``{ok, doc_id, remarks: [...], counts: {case: {open, resolved}}}``."""
-    auth = _remark_auth(ts_id, request, "perm_document_read")
+    auth = _remark_auth(ts_id, request, "project.document.read")
     if isinstance(auth, JSONResponse):
         return auth
     from modules.flow_gate.services import test_remark_service
@@ -350,7 +350,7 @@ def get_spec_remarks(ts_id: str, request: Request, case_id: Optional[str] = None
 @router.post("/documents/{ts_id}/test-spec/cases/{case_id}/remarks")
 def post_spec_remark(ts_id: str, case_id: str, body: TestRemarkBody, request: Request):
     """A person's remark on a case -> 201 ``{ok, remark}``. Nothing is locked or approved by it."""
-    auth = _remark_auth(ts_id, request, "perm_document_update")
+    auth = _remark_auth(ts_id, request, "project.document.update")
     if isinstance(auth, JSONResponse):
         return auth
     from modules.flow_gate.services import test_remark_service
@@ -368,7 +368,7 @@ def post_spec_remark(ts_id: str, case_id: str, body: TestRemarkBody, request: Re
 @router.patch("/documents/{ts_id}/test-spec/remarks/{remark_id}")
 def patch_spec_remark(ts_id: str, remark_id: str, body: TestRemarkUpdateBody, request: Request):
     """Resolve a remark or open it again -> ``{ok, remark}``."""
-    auth = _remark_auth(ts_id, request, "perm_document_update")
+    auth = _remark_auth(ts_id, request, "project.document.update")
     if isinstance(auth, JSONResponse):
         return auth
     from modules.flow_gate.services import test_remark_service
@@ -467,7 +467,7 @@ def _evidence_auth(ts_id, request, write=False):
                 or auth.get("action_scope") not in ("test_run", "edit")):
             raise HTTPException(403, detail={"error": "evidence_scope_forbidden"})
         # This grants only evidence on the exact bound TS, never general source access.
-    permission = "perm_document_update" if write else "perm_document_read"
+    permission = "project.document.update" if write else "project.document.read"
     if not (auth.get("is_admin") or has_permission(auth.get("issued_to"), doc["project_id"], permission)):
         raise HTTPException(403, detail={"error": "permission_denied"})
     return doc, {"user_id": auth.get("issued_to"), "is_admin": bool(auth.get("is_admin"))}
