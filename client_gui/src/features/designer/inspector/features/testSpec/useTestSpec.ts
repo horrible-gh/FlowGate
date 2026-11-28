@@ -18,6 +18,7 @@ import {
   type TestSpecResultEntry,
   testSpecRunCancel,
   testSpecRunStart,
+  testSpecRunOrderRead,
   type TestSpecView,
 } from '@/features/document'
 import { cardDocumentContext, openDocument } from '../../openDocument'
@@ -42,6 +43,7 @@ import {
   testSpecRunDisabledReason,
   testSpecTally,
   testSpecTargetDocId,
+  TEST_SPEC_HISTORY_CAP,
   type TestSpecAvailability,
   type TestSpecCountsFacts,
   type TestSpecForm,
@@ -135,14 +137,33 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
   // The matcher reads the view this resource holds, so a TSR also hears its TS's run frames.
   let resource: InspectorResource<TestSpecView> | null = null
   const resourceView = () => resource?.data.value ?? null
+  // F81: the run numbers count every run of the TS. The test view keeps the newest 30 only, so once its list is full the
+  // whole order is read from the TS's document; it is kept while it still holds every listed run (a new run reads it again).
+  let runOrder: { readonly tsDocId: string; readonly ids: readonly string[] } | null = null
+  async function withRunOrder(view: TestSpecView): Promise<TestSpecView> {
+    const tsDocId = view.tsDocId
+    if (!tsDocId || view.history.length < TEST_SPEC_HISTORY_CAP) return view
+    const kept = runOrder
+    if (kept && kept.tsDocId === tsDocId && view.history.every((run) => kept.ids.includes(run.runId))) return { ...view, runOrder: kept.ids }
+    try {
+      const ids = await testSpecRunOrderRead(tsDocId)
+      runOrder = { tsDocId, ids }
+      return { ...view, runOrder: ids }
+    } catch {
+      // The numbers stay unknown (none is guessed); the rest of the view is shown as read.
+      return { ...view, runOrder: null }
+    }
+  }
   resource = useInspectorResource<TestSpecView>({
     target: scope,
     read: async (id) => {
       const view = await testSpecRead(id)
-      if (view.kind !== 'TSR' || !view.tsDocId) return view
+      if (view.kind !== 'TSR' || !view.tsDocId) return withRunOrder(view)
       const ts = await testSpecRead(view.tsDocId)
-      return { ...view, cases: ts.cases, caseCapabilities: ts.caseCapabilities,
-        details: ts.details ? { ...ts.details, rows: view.details?.rows ?? [], storedRows: view.details?.storedRows ?? [] } : view.details }
+      // F81: the TS's run judgment counts too (either answer saying "cannot run" turns ▶ off).
+      return withRunOrder({ ...view, cases: ts.cases, caseCapabilities: ts.caseCapabilities,
+        runAvailable: view.runAvailable !== false && ts.runAvailable !== false, runBlockReason: view.runBlockReason ?? ts.runBlockReason ?? null,
+        details: ts.details ? { ...ts.details, rows: view.details?.rows ?? [], storedRows: view.details?.storedRows ?? [] } : view.details })
     },
     events: TEST_SPEC_EVENTS,
     matches: testSpecEventMatches(resourceView),
