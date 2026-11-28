@@ -232,6 +232,25 @@ function toTestSpecCounts(raw: unknown): TestSpecCounts | null {
   return { total, pass: whole(row.pass) ?? 0, fail: whole(row.fail) ?? 0, blocked: whole(row.blocked) ?? 0, notRun: whole(row.not_run) ?? 0 }
 }
 
+/**
+ * A prepare refusal (`prepare_refused { error, reasons }`) as one code: `error:reason`, the shape the test
+ * section reads its reason from (testSpecModel testSpecRunError reads the code after the last colon). `reasons`
+ * is a string or a list (its first non-empty string code); without one, or when `error` already carries a
+ * colon, `error` alone. Null without an `error`.
+ */
+function toPrepareRefused(raw: unknown): string | null {
+  const refusal = record(raw)
+  const error = text(refusal.error)
+  if (error === null) return null
+  if (error.includes(':')) return error
+  const reasons = refusal.reasons
+  // trim() only decides emptiness; a non-empty code is appended as sent.
+  const reason = typeof reasons === 'string'
+    ? reasons
+    : list(reasons).find((item): item is string => typeof item === 'string' && item.trim() !== '') ?? ''
+  return reason.trim() ? `${error}:${reason}` : error
+}
+
 /** One run / result record; null without a run_id. */
 export function toTestSpecRun(raw: unknown): TestSpecRun | null {
   const row = record(raw)
@@ -250,7 +269,7 @@ export function toTestSpecRun(raw: unknown): TestSpecRun | null {
     reportedCases: list(row.reported_case_ids).length,
     counts: toTestSpecCounts(record(row.summary).counts),
     error: text(row.error),
-    prepareRefused: text(record(row.prepare_refused).error),
+    prepareRefused: toPrepareRefused(row.prepare_refused),
     tsrDocId: text(row.tsr_doc_id),
     startedAt: text(row.started_at),
     finishedAt: text(row.finished_at),
