@@ -249,7 +249,8 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     }
     if (['run', 'rerunCase', 'resultEntry'].includes(operation)) {
       if (!test.view.value) return item('reason.busy')
-      const reason = operation === 'run' ? test.runDisabledReason.value : test.caseDisabledReason.value
+      const reason = operation === 'run' ? test.runDisabledReason.value
+        : operation === 'resultEntry' ? test.resultDisabledReason.value : test.caseDisabledReason.value
       if (reason) return item(reason)
       if (operation === 'run') return item(null, test.form.value !== 'legacy')
       const found = view.value?.cases.find((c) => c.caseId === caseId)
