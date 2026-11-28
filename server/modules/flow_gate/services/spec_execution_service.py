@@ -91,6 +91,23 @@ def check_automation_assets(doc: dict, selected: list[dict]) -> None:
                 raise ValueError(f"{exc}: {case['case_id']}: {path}") from exc
 
 
+def run_availability(doc: dict, execution_token: dict | None = None) -> dict:
+    """Use Self-check's managed tree resolver, without its TR/settings restrictions."""
+    from modules.flow_gate.services import tr_self_check_service as self_check, graph_source_hooks
+    target = doc
+    try:
+        if execution_token:
+            scope = graph_source_hooks.attempt_scope(
+                execution_token, project_id=doc["project_id"], group_id=doc["group_id"])
+            if scope:
+                target = {**doc, "attempt_id": scope["attempt_id"],
+                          "input_commit": scope["input_commit"], "attempt_token": execution_token}
+        self_check._worktree(target)
+    except (self_check.SelfCheckError, graph_source_hooks.GraphSourceError):
+        return {"run_available": False, "run_block_reason": "managed_worktree_missing"}
+    return {"run_available": True, "run_block_reason": None}
+
+
 def admission_blocker(doc_id: str) -> dict | None:
     """The run that keeps a new run out: one in progress, or a FAIL awaiting its origin."""
     running = db_test_runs.get_running_by_doc(doc_id)
@@ -230,6 +247,9 @@ def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
             return attached
     all_cases = parsed["cases"]
     selected = _select(all_cases, case_id, doc_id)
+    availability = run_availability(doc, execution_token)
+    if not availability["run_available"]:
+        raise runner._http_error(409, availability["run_block_reason"], doc_id=doc_id)
     with runner._admission_lock:
         blocker = admission_blocker(doc_id)
         if blocker:
