@@ -1315,10 +1315,13 @@ def record_spec_results(
     except test_spec_service.SpecResultError as exc:
         raise _http_error(422, exc.code, doc_id=doc_id, detail=exc.detail,
                           errors=exc.errors) from exc
-    if triggered_via == "ui":
+    # A person's own entry on the screen is recorded under the authenticated user;
+    # a server execution (even one started from the UI) is not a human self-check.
+    human_entry = triggered_via == "ui" and execution_basis is None
+    if human_entry:
         recorder = test_spec_service.human_result_by(runner_id, at=now)
-        for result in normalized:
-            result["result_by"] = dict(recorder)
+        for row in normalized:
+            row.update(result_by=dict(recorder), origin="manual", checked_by=runner_id)
     refused: list[dict] = []
     if execution_basis is None:
         # the official result of a Case the server runs comes from a
@@ -1342,7 +1345,10 @@ def record_spec_results(
 
     revision_no = doc.get("revision_no") or 0
     with _admission_lock:
-        test_evidence_service.validate_passes(doc, parsed["cases"], normalized, execution_run_id)
+        # Human self-check entries do not claim a server execution or its evidence.
+        # Server executions (including UI-started runs) and tokens keep PASS checks.
+        if not human_entry:
+            test_evidence_service.validate_passes(doc, parsed["cases"], normalized, execution_run_id)
         pending = db_test_runs.get_pending_failure_origin(doc_id)
         if pending is not None:
             raise _http_error(
