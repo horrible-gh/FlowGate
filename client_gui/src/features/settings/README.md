@@ -13,24 +13,29 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
 - Routes: every `/app/settings` screen is a lazily loaded child of `SettingsLayout`
   (`routing.ts`, registered in `app/router/index.ts`). The layout shows a neutral loading state
   while `/auth/me` is still out and mounts no settings view until then.
-- Access (`access.ts`): Project / System screens are shown to system administrators only; anyone
-  else is replaced onto the overview with a notice before the view mounts. The retired
+- Access (`access.ts`): each screen that needs a permission names it (system actions such as `system.user.read`, or
+  `project.settings.read` in some visible project for the project screens) and is shown only when the server's
+  capabilities (`shared/permissions`, from /auth/me and the project list) allow it; anyone else is replaced onto the
+  overview with a "no permission" notice before the view mounts. Nothing reads `is_admin` or a role name
+  (flowgate.v02test.0090). The retired
   `/settings/workspaces[/…]` and `/settings/system/security` URLs, and any `/settings/*` path
   without a registered view, are replaced onto the overview (no query/hash kept). This is a
   GUI exposure rule only — the server's permission checks are unchanged.
 - Menus (`settingsMenu.ts`): the hub cards, the scope headings of `SettingsNav` and the System
-  sub-navigation list a screen only once its route is registered, so nothing is shown as
+  sub-navigation list a screen only once its route is registered and its `requires` (same rule as the route guard,
+  `isSettingsRequirementMet`) is allowed by the server, so nothing is shown as
   "Coming soon" or disabled. Registered today: the overview, My settings › Account / Display / Security / Sessions,
   Project (selection + General information / Storage paths / Git) and System › General / System Agent / Users / All projects.
 - System › General (`SystemGeneralSettingsView`; flowgate.v02.0076 T#3, D §2.5), administrators only:
   - Storage Root: GET `/api/v1/system/storage-root` (configured_value / effective_value /
     effective_source / env_override), read only — no input, save or move, and `storage_root` is
     never sent. `/system/settings/storage-root` is a different contract and is not used.
-  - Scratch retention and AI repeat limit from the rows of GET `/api/v1/system/settings`, saved
-    separately on PATCH `/api/v1/system/settings`: `scratch_ttl_value` + `scratch_ttl_unit`
+  - Scratch retention and AI attachment read limit from the rows of GET `/api/v1/system/settings`,
+    saved separately on PATCH `/api/v1/system/settings`: `scratch_ttl_value` + `scratch_ttl_unit`
     together in one request (strings, never minutes; the server writes the pair in one
-    transaction), `ai_repeat_count_max` alone (1~30; lowering it shows the re-evaluation impact
-    first). A save counts only when `updated` and a re-read GET both match; invalid input is never
+    transaction), `attach_read_max_mb` alone. The AI repeat limit is not on this screen (v02test.0096 F96-11):
+    the max repeat count is a personal setting only (⚙ AI tab, 1~30). The title AI is not on this screen either
+    (v02test.0096 F96-13): it is a personal setting only (⚙ AI tab / AI 관리 › 기타 설정). A save counts only when `updated` and a re-read GET both match; invalid input is never
     sent, a failure keeps the input. The Saved notice is for the saved value only: editing
     again takes it away.
   - Unsaved-change navigation guard (D §3.2): with an unsaved input or a save still out, a move to another route
