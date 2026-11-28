@@ -1278,6 +1278,14 @@ def record_spec_results(
     except test_spec_service.SpecResultError as exc:
         raise _http_error(422, exc.code, doc_id=doc_id, detail=exc.detail,
                           errors=exc.errors) from exc
+    human_entry = triggered_via == "ui" and execution_basis is None
+    if human_entry:
+        from modules.flow_gate.db import users as db_users
+        user = db_users.get_by_id(runner_id) or {}
+        human_result_by = {"kind": "human", "name": str(
+            user.get("display_name") or user.get("name") or user.get("username") or runner_id)}
+        for row in normalized:
+            row.update(result_by=human_result_by, origin="manual", checked_by=runner_id)
     refused: list[dict] = []
     if execution_basis is None:
         # the official result of a Case the server runs comes from a
@@ -1301,7 +1309,10 @@ def record_spec_results(
 
     revision_no = doc.get("revision_no") or 0
     with _admission_lock:
-        test_evidence_service.validate_passes(doc, parsed["cases"], normalized, execution_run_id)
+        # Human self-check entries do not claim a server execution or its evidence.
+        # Server executions (including UI-started runs) and tokens keep PASS checks.
+        if not human_entry:
+            test_evidence_service.validate_passes(doc, parsed["cases"], normalized, execution_run_id)
         pending = db_test_runs.get_pending_failure_origin(doc_id)
         if pending is not None:
             raise _http_error(
