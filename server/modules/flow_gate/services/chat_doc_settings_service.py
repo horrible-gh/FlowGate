@@ -6,8 +6,9 @@
   selectable is not an error on read: the screen falls back to the user's default AI.
 * **The context checkpoint.**  A message seq plus a kind: ``include`` (send from this message) or
   ``exclude`` (send from the next message). It applies only while the user's context mode is
-  [checkpoint]; [checkpoint] without a checkpoint in this chat sends the last 5 turns, and [recent] /
-  [all] ignore it (the stored checkpoint is kept, so going back to [checkpoint] applies it again).
+  [checkpoint] or [checkpoint_recent]. Without a checkpoint, [checkpoint] sends the last 5 turns
+  and [checkpoint_recent] sends the configured last X turns. With a checkpoint, [checkpoint_recent]
+  also caps the window at X turns. [recent] / [all] ignore it (the stored checkpoint is kept).
   Both context paths (the API model window in ``ai_invoke.worker`` and the CLI/Agent mention in
   ``invoke_mention_service``) get their window from :func:`context_window`, so the two can never
   disagree. Earlier turns stay readable through the backward link. The AI is told only the range it
