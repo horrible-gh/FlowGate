@@ -271,8 +271,6 @@ def _post_spec_execution_in_session(ts_id: str, case_id: Optional[str], request:
         return JSONResponse(status_code=403, content={"error": "permission_denied"})
     from modules.flow_gate.services import spec_execution_service
     try:
-        if not auth.get("_is_user_jwt") and graph_source_hooks.binding(auth):
-            graph_source_hooks.source_root(auth)  # fail closed before admission
         result = spec_execution_service.admit(
             ts_id, case_id=case_id, runner_id=auth.get("issued_to") or "system",
             locale=request.headers.get("x-locale") or "ko",
