@@ -447,7 +447,10 @@ def env(monkeypatch, tmp_path, migrated_sqlite_db):
     e.contents[TS_ID] = SPEC
     # this suite has no Group worktree, so results are recorded without a Basis
     # (the compat rule). Suites that judge a Basis stub ``test_basis_service.resolve``.
-    from modules.flow_gate.services import source_fingerprint
+    from modules.flow_gate.services import source_fingerprint, tr_self_check_service
+    # Admission has a managed directory; source measurement remains stubbed below.
+    monkeypatch.setattr(tr_self_check_service.git_service, "effective_src_root_ex",
+                        lambda *args: (str(tmp_path), "worktree"))
 
     def no_worktree(project_id, group_id):
         raise source_fingerprint.SourceFingerprintError("group_worktree_unavailable", "no worktree")
@@ -2076,6 +2079,66 @@ def test_approved_report_without_spec_results_keeps_historical_exemption(env, le
     state = env.svc.tsr_gate_state(report)
     assert state["applies"] and not state["passed"]
     assert state["reason"] == "case_results_missing"
+
+
+@pytest.mark.parametrize("user, expected", [
+    ({"display_name": "김검수", "username": "kim"}, "김검수"),
+    ({"username": "kim"}, "kim"), (None, None),
+])
+def test_0081_human_result_name_saved_and_legacy_uuid_read(env, monkeypatch, user, expected):
+    from modules.flow_gate.db import users
+    uid = "4d96c7c2-c0be-4f4e-8594-bd65d2a8fa39"
+    monkeypatch.setattr(users, "get_by_id", lambda value: user if value == uid else None)
+    recorded = env.svc.record_spec_results(
+        doc_id=TS_ID, runner_id=uid, triggered_via="ui",
+        results=[{"case_id": "TC-002", "result": "pass",
+                  "result_by": {"kind": "ai", "name": "forged"}}])
+    stored = next(row for row in env.db_test_runs.list_cases(recorded["run"]["run_id"])
+                  if row["case_no"] == "TC-002")
+    actor = json.loads(stored["case_meta"])["result_by"]
+    assert actor == {"kind": "human", "id": uid, "name": expected, "at": actor["at"]}
+    assert actor["at"]
+    legacy = spec.stored_case_to_row({"case_no": "TC-002", "case_status": "PASS",
+        "case_meta": json.dumps({"result_by": {"kind": "human", "name": uid, "at": "old"}})})
+    assert legacy["result_by"] == {"kind": "human", "id": uid, "name": expected, "at": "old"}
+
+
+@pytest.mark.parametrize("exists", [False, True])
+def test_0081_run_availability_matches_self_check_and_rejects_before_insert(env, monkeypatch, tmp_path, exists):
+    from modules.flow_gate.services import spec_execution_service as execution
+    from modules.flow_gate.services import tr_self_check_service as self_check
+    root = tmp_path / "worktree"
+    if exists:
+        root.mkdir()
+    monkeypatch.setattr(self_check.git_service, "effective_src_root_ex",
+                        lambda *args: (str(root), "worktree"))
+    env.contents[TS_ID] = SPEC.replace("- check_points: 권한 검사 / 응답 코드\n",
+        "- check_points: 권한 검사 / 응답 코드\n- run_command: python -V\n")
+    view = env.svc.describe_test_document(env.docs[TS_ID])
+    assert view["run_available"] is exists
+    assert view["run_block_reason"] == (None if exists else "managed_worktree_missing")
+    if exists:
+        result = execution.admit(TS_ID, case_id="TC-001", runner_id="u", locale="ko")
+        assert result["selected_case_ids"] == ["TC-001"]
+    else:
+        monkeypatch.setattr(execution, "_insert_run", lambda *a, **kw: pytest.fail("run inserted"))
+        with pytest.raises(HTTPException) as error:
+            execution.admit(TS_ID, case_id="TC-001", runner_id="u", locale="ko")
+        assert error.value.status_code == 409
+        assert error.value.detail["error"] == "managed_worktree_missing"
+
+
+def test_0081_attempt_tree_does_not_fall_back_to_group(env, monkeypatch, tmp_path):
+    from modules.flow_gate.services import spec_execution_service as execution, graph_source_hooks
+    from modules.flow_gate.services import tr_self_check_service as self_check
+    token = {"token_id": "worker"}
+    def missing(*a, **kw):
+        raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable")
+    monkeypatch.setattr(graph_source_hooks, "attempt_scope", missing)
+    monkeypatch.setattr(self_check.git_service, "effective_src_root_ex",
+                        lambda *a: pytest.fail("attempt fell back to group"))
+    assert execution.run_availability(env.docs[TS_ID], token) == {
+        "run_available": False, "run_block_reason": "managed_worktree_missing"}
 
 
 def test_0094_optional_results_keep_failure_evidence_without_blocking():

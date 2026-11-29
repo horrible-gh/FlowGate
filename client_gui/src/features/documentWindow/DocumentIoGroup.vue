@@ -5,6 +5,7 @@
     :upload="upload"
     :download="view.download"
     :upload-title="uploadTitle"
+    :hide-upload="uploadHidden"
     :data-doc="docId"
     @upload="!uploadOff && documentIoUpload(docId, { context: { projectId, groupId }, card: card ?? null })"
     @download="documentIoDownload(docId)"
@@ -51,6 +52,8 @@ const props = defineProps<{
    * report is made again by the server from the case results, so an uploaded file would be overwritten.
    */
   uploadOff?: string | null
+  /** F81: the line draws no [업로드] at all (a test card's report); download stays. Omitted = drawn as before. */
+  uploadHidden?: boolean
 }>()
 
 const view = computed(() => documentIoButtons(props.docId))

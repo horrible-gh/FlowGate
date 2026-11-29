@@ -1315,6 +1315,13 @@ def record_spec_results(
     except test_spec_service.SpecResultError as exc:
         raise _http_error(422, exc.code, doc_id=doc_id, detail=exc.detail,
                           errors=exc.errors) from exc
+    # A person's own entry on the screen is recorded under the authenticated user;
+    # a server execution (even one started from the UI) is not a human self-check.
+    human_entry = triggered_via == "ui" and execution_basis is None
+    if human_entry:
+        recorder = test_spec_service.human_result_by(runner_id, at=now)
+        for row in normalized:
+            row.update(result_by=dict(recorder), origin="manual", checked_by=runner_id)
     refused: list[dict] = []
     if execution_basis is None:
         # the official result of a Case the server runs comes from a
@@ -1338,7 +1345,10 @@ def record_spec_results(
 
     revision_no = doc.get("revision_no") or 0
     with _admission_lock:
-        test_evidence_service.validate_passes(doc, parsed["cases"], normalized, execution_run_id)
+        # Human self-check entries do not claim a server execution or its evidence.
+        # Server executions (including UI-started runs) and tokens keep PASS checks.
+        if not human_entry:
+            test_evidence_service.validate_passes(doc, parsed["cases"], normalized, execution_run_id)
         pending = db_test_runs.get_pending_failure_origin(doc_id)
         if pending is not None:
             raise _http_error(
@@ -2046,6 +2056,8 @@ def describe_test_document(doc: dict) -> dict:
                      "doc_title": doc.get("title") or "",
                      "intro": test_spec_service.brief_parts(content)[1]}
         if contract == test_spec_service.CONTRACT_SPEC:
+            from modules.flow_gate.services.spec_execution_service import run_availability
+            out.update(run_availability(doc))
             parsed = test_spec_service.parse_spec(content)
             latest = db_test_runs.latest_spec_run(doc["doc_id"])
             out.update({
@@ -2168,7 +2180,7 @@ def describe_test_document(doc: dict) -> dict:
                 for key in ("test_basis", "basis_valid", "basis_verdict", "basis_source",
                             "effective_result",
                             "stale_previous_result", "run_history", "active_run", "progress",
-                            "pending_case_ids", "last_execution"):
+                            "pending_case_ids", "last_execution", "run_available", "run_block_reason"):
                     out[key] = ts_view.get(key)
                 # the TSR body offers [run again] only while its TS may run.
                 out["ts_review_status"] = ts_view.get("doc_review_status")

@@ -15,13 +15,13 @@ import type { InspectorTarget } from '@/features/designer/inspector/inspectorTar
 import { prepareInspectorI18n, targetOf } from '../../support/inspectorSupport'
 import { TS_DOC, TS_NODE, testSelection, tsDocument, liveRun, runRow } from '../testSpecFixtures'
 
-const mocks = vi.hoisted(() => ({ read: vi.fn(), node: vi.fn(), choices: vi.fn(), setting: vi.fn(), guard: vi.fn(), activity: vi.fn(), save: vi.fn(), rawRead: vi.fn(), rawSave: vi.fn(), ai: vi.fn(), history: vi.fn(), briefRead: vi.fn(), briefSave: vi.fn(), retry: vi.fn(), remarks: vi.fn(), remarkUpdate: vi.fn() }))
+const mocks = vi.hoisted(() => ({ read: vi.fn(), node: vi.fn(), choices: vi.fn(), setting: vi.fn(), guard: vi.fn(), activity: vi.fn(), save: vi.fn(), rawRead: vi.fn(), rawSave: vi.fn(), ai: vi.fn(), history: vi.fn(), briefRead: vi.fn(), briefSave: vi.fn(), retry: vi.fn(), remarks: vi.fn(), remarkUpdate: vi.fn(), enter: vi.fn(), evidence: vi.fn() }))
 vi.mock('@/features/document', async (original) => {
   const actual = await original<typeof import('@/features/document')>()
   return { ...actual, testSpecRead: mocks.read, settingsNodeRead: mocks.node, settingsChoicesRead: mocks.choices, settingsNodeWrite: mocks.setting,
     reviewDocumentRead: mocks.guard, reviewActivityRead: mocks.activity, documentHistoryRead: mocks.history,
     // F81: the case window's ▶ 실행 and the remark window's ✓ 해결 use these existing calls.
-    testSpecCaseRun: (...args: unknown[]) => mocks.retry(...args), testSpecRemarksRead: (...args: unknown[]) => mocks.remarks(...args), testSpecRemarkUpdate: (...args: unknown[]) => mocks.remarkUpdate(...args),
+    testSpecResultEnter: mocks.enter, testSpecCaseRun: (...args: unknown[]) => mocks.retry(...args), testSpecRemarksRead: (...args: unknown[]) => mocks.remarks(...args), testSpecRemarkUpdate: (...args: unknown[]) => mocks.remarkUpdate(...args),
     // the windows read and save through the card document v2 calls. The bridge below answers them from
     // the spec's own mocks (stored text / revision / case list), so the assertions keep stating what was saved.
     documentContentRead: mocks.rawRead,
@@ -655,4 +655,22 @@ describe('F81 screen paths (0081-T: first case, edit after approval, ▶ 실행,
     const reply = w.get('[data-remark="r1"] [data-test="remark-resolved-reply"]').text()
     expect(reply).toContain('Kim'); expect(reply).not.toContain('Old AI answer')
   })
+})
+
+
+vi.mock('@shared/api', async (original) => ({ ...await original<typeof import('@shared/api')>(), getRequest: (...args: unknown[]) => mocks.evidence(...args) }))
+it.each(['exit_zero_required', 'output_evidence_required'])('allows a human pass while showing %s guidance without a working folder', async (passReason) => {
+  server.run_available = false
+  mocks.evidence.mockResolvedValue({ data: { attachments: [], cases: { 'TC-1': { attempt: 1, pass_reason: passReason } } } })
+  mocks.enter.mockResolvedValue(undefined)
+  const w = await render('case')
+  const buttons = w.get('[data-test="case-result"]').findAll('button')
+  expect(buttons).toHaveLength(4)
+  for (const button of buttons) expect(button.attributes('disabled')).toBeUndefined()
+  expect(w.get('[data-test="case-pass-reason"]').attributes('data-reason')).toBe(passReason)
+  expect(w.get('[data-test="case-pass-reason"]').text()).toContain(passReason === 'exit_zero_required' ? '정상 종료' : '출력 증거 파일')
+  await buttons.find(button => button.text() === '합격')!.trigger('click')
+  await flushPromises()
+  expect(mocks.enter).toHaveBeenCalledWith(TS_DOC, { case_id: 'TC-1', result: 'pass' })
+  expect(w.get('[data-test="case-run"]').attributes('disabled')).toBeDefined()
 })

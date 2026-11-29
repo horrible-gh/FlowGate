@@ -81,15 +81,17 @@ def attempt_for(doc_id, case_id, run_id=None):
 
 
 def pass_reason(doc, case, evidence=None, run_id=None):
+    if spec.case_check(case)[0] != "code":
+        return None
     cid = case["case_id"]
-    if spec.case_check(case)[0] == "code":
-        runs = executions(doc["doc_id"], cid)
-        if (not runs or (run_id and runs[-1]["run_id"] != run_id)
-                or int(runs[-1].get("revision_no") or 0) != int(doc.get("revision_no") or 0)):
-            return "exit_zero_required"
-        rows = test_runs.list_cases(runs[-1]["run_id"])
-        observation = next((r for r in rows if spec.case_id_key(r.get("case_no") or "") == spec.case_id_key(cid)), {})
-        return None if observation.get("exit_code") == 0 else "exit_zero_required"
+    runs = executions(doc["doc_id"], cid)
+    if (not runs or (run_id and runs[-1]["run_id"] != run_id)
+            or int(runs[-1].get("revision_no") or 0) != int(doc.get("revision_no") or 0)):
+        return "exit_zero_required"
+    rows = test_runs.list_cases(runs[-1]["run_id"])
+    observation = next((r for r in rows if spec.case_id_key(r.get("case_no") or "") == spec.case_id_key(cid)), {})
+    if observation.get("exit_code") != 0:
+        return "exit_zero_required"
     current = attempt_for(doc["doc_id"], cid)
     for row in evidence if evidence is not None else tagged(doc):
         tag = row["test_evidence"]
@@ -108,7 +110,7 @@ def validate_passes(doc, cases, results, run_id=None):
         case = by_id.get(spec.case_id_key(result.get("case_id") or ""))
         if not case:
             continue
-        if spec.case_check(case)[0] != "code" and evidence is None:
+        if spec.case_check(case)[0] == "code" and evidence is None:
             evidence = tagged(doc)
         reason = pass_reason(doc, case, evidence, run_id)
         if reason:

@@ -249,12 +249,15 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     }
     if (['run', 'rerunCase', 'resultEntry'].includes(operation)) {
       if (!test.view.value) return item('reason.busy')
-      const reason = operation === 'run' ? test.runDisabledReason.value : test.caseDisabledReason.value
+      const reason = operation === 'run' ? test.runDisabledReason.value
+        : operation === 'resultEntry' ? test.resultDisabledReason.value : test.caseDisabledReason.value
       if (reason) return item(reason)
       if (operation === 'run') return item(null, test.form.value !== 'legacy')
       const found = view.value?.cases.find((c) => c.caseId === caseId)
       if (!found) return item('guard.no_case')
       if (operation === 'rerunCase' && (found.executionMode !== 'automated' || view.value?.caseCapabilities[caseId!] !== 'case_selectable')) return item('guard.case_unavailable')
+      // F81: no working folder — a case's ▶ is off too (results and evidence stay possible).
+      if (operation === 'rerunCase' && view.value?.runAvailable === false) return item('reason.worktree_missing')
     }
     if (operation === 'rewriteAll' && test.runState.value.active) return item('reason.run_active')
     if (['caseSave', 'caseDelete'].includes(operation) && !presentation.value.hasScenario
