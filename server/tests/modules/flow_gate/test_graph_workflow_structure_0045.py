@@ -159,9 +159,16 @@ def test_store_writes_only_graph_tables():
             assert table.startswith("graph_"), f"{path.name} writes {table}"
 
 
+# Graph routers registered beside the Graph workflow's own (flowgate.flow.graph.http): the AI graph read
+# (flow/graph/read) and the Graph Time Machine (flow/graph/time_machine). They are not 0045's touch point.
+OTHER_GRAPH_ROUTERS = ("_ai_graph_read_router", "_graph_time_machine_router")
+
+
 def test_route_registration_is_the_only_main_py_touch_point():
-    main = (SERVER / "routers" / "main.py").read_text(encoding="utf-8")
-    graph_lines = [line for line in main.splitlines() if "graph" in line.lower()]
+    main = (SERVER / "flowgate" / "app" / "routers.py").read_text(encoding="utf-8")
+    graph_lines = [line.strip() for line in main.splitlines()
+                   if "graph" in line.lower() and not line.lstrip().startswith("#")
+                   and not any(name in line for name in OTHER_GRAPH_ROUTERS)]
     assert graph_lines == [
         "from flowgate.flow.graph.http.canvas_routes import router as _graph_canvas_router",
         "from flowgate.flow.graph.http.graph_routes import router as _graph_definition_router",

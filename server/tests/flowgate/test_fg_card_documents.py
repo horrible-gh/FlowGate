@@ -729,7 +729,7 @@ def test_without_the_port_handlers_a_draft_save_makes_no_documents(env):
 
 
 def test_startup_registers_the_card_document_ports():
-    import startup
+    from flowgate.app import lifecycle as startup
     from flowgate.flow.graph.ports import card_document_ports as ports
 
     from flowgate.flow.card.documents import integration
@@ -743,7 +743,7 @@ def test_startup_registers_the_card_document_ports():
         from flowgate.flow.card.document_edit import integration as card_document_edit_integration
         card_document_edit_integration.register()
         assert all(ports.registered(name) for name in ports.PORT_NAMES)
-        startup_source = (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
+        startup_source = (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
         assert "start_card_document_integration()" in startup_source
         assert "card_document_edit_integration.register()" in startup_source
     finally:

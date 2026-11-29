@@ -9,7 +9,7 @@ from flowgate.workspace.project.repository import groups
 from flowgate.flow.graph.canvas import first_names_store as ledger
 from flowgate.flow.graph.canvas.flow_default_names import default_title, is_default_title
 from flowgate.flow.graph.store import title_store
-from flowgate.interaction.chat.session import auto_title as a, first_names_ports as p, first_names_triggers as t, legacy_adapter
+from flowgate.interaction.chat.session import auto_title as a, first_names_triggers as t, legacy_adapter
 
 pytestmark = pytest.mark.usefixtures("legacy_cards")
 
@@ -51,15 +51,15 @@ def test_prompts_name_different_subjects():
 
 
 def test_root_lookup_failure_does_not_block_chat_and_recovers(naming, monkeypatch):
-    original = p.title_views
+    original = a.title_views
     def fail(*args):
         raise RuntimeError("root unavailable")
-    monkeypatch.setattr(p, "title_views", fail)
+    monkeypatch.setattr(a, "title_views", fail)
     result = run(naming)
     assert result["targets"]["chat"] == "done" and "root" not in result["targets"]
     assert documents.get_by_id(naming["chat"])["title"] == CHAT_T
     assert title_store.state(FA, naming["key"]) is None
-    monkeypatch.setattr(p, "title_views", original)
+    monkeypatch.setattr(a, "title_views", original)
     assert run(naming)["targets"]["root"] == "done"
     assert titles(naming) == ALL and naming["calls"] == 3
 
@@ -216,16 +216,16 @@ def test_local_failure_only_one_call_per_target_and_safe_reason(naming, monkeypa
 
 
 def test_remote_partial_save_reuses_candidate(naming, monkeypatch):
-    original = p.apply
+    original = a.apply
     def fail(flow, kind, *args):
         if kind == "chat":
             raise RuntimeError("temporary")
         return original(flow, kind, *args)
-    monkeypatch.setattr(p, "apply", fail)
+    monkeypatch.setattr(a, "apply", fail)
     monkeypatch.setattr(legacy_adapter, "naming_remote_provider", lambda *args: True)
     assert a.generate_flow_names(FA, USER, "remote", chat_doc_id=naming["chat"], title=CHAT_T,
                                  flow_title=FLOW_T)["status"] == "pending"
-    monkeypatch.setattr(p, "apply", original)
+    monkeypatch.setattr(a, "apply", original)
     assert a.generate_flow_names(FA, USER, "remote", chat_doc_id=naming["chat"])["status"] == "done"
     assert titles(naming) == (FLOW_T, "로그인 장애 요구사항", CHAT_T)
     assert naming["calls"] == 0

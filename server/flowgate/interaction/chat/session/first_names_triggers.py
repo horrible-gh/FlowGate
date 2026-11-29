@@ -96,8 +96,7 @@ def run_context(flow_id, revision_no, provider_id=None):
     if not binding.get("doc_id"):
         # A draft card can already hold a document before confirmation persists a
         # run binding. Reuse the naming target's resolution; never guess among roots.
-        from flowgate.interaction.chat.session.first_names_ports import root_binding_context
-        _, preview = root_binding_context(flow_id)
+        _, preview = auto_title.root_binding_context(flow_id)
         if preview.status in ("bindable", "inherited") and preview.doc_id:
             root = documents.get_by_id(preview.doc_id)
     text = ""

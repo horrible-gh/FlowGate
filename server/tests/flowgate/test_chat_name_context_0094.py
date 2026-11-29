@@ -107,9 +107,9 @@ def test_changed_input_renews_only_its_attempt_budget(naming, monkeypatch, kind,
 
 
 def test_legacy_exhausted_flow_gets_one_budget(naming, monkeypatch):
-    from flowgate.interaction.chat.session import first_names_ports as p
+    from flowgate.interaction.chat.session import auto_title as p
     _, targets = p.targets(FA, None, chat_only=False, root=False)
-    p.guard(FA, lambda: ledger.save(FA, {"names": {"flow": {
+    p.with_flow_guard(FA, lambda: ledger.save(FA, {"names": {"flow": {
         "id": targets["flow"]["id"], "state": "exhausted", "attempts": 3}}}))
     calls = []
     monkeypatch.setattr(legacy_adapter, "complete_naming", lambda *args, **kwargs:

@@ -11,7 +11,7 @@ def scratch_identity(identity_db, monkeypatch, tmp_path):
     monkeypatch.setattr(identity, "get_store", lambda: identity_db[1])
     # GC regressions call startup.run_all(). Keep the real lease/sweep order,
     # but isolate unrelated process registries, supervisors and service bootstraps.
-    import startup
+    from flowgate.app import lifecycle as startup
     for name in ("configure_console_encoding", "record_deployment", "preload_singletons",
                  "register_server_instance", "recover_git_sessions", "start_conversation_integration",
                  "start_card_document_integration", "start_card_settings_integration",

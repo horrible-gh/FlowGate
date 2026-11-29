@@ -18,7 +18,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-import startup  # noqa: E402
+from flowgate.app import lifecycle as startup  # noqa: E402
 from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs  # noqa: E402
 from flowgate.ai.invoke.repository import group_ai_leases as db_leases  # noqa: E402
 from flowgate.ai.invoke import service as svc  # noqa: E402

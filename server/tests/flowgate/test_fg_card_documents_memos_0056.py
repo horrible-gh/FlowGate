@@ -1209,7 +1209,7 @@ def test_main_mounts_the_t3_routes_and_the_packages_reach_modules_only_through_t
     from flowgate.flow.card.documents.routes import router as documents_router
     from flowgate.flow.card.memos.routes import router as memos_router
 
-    main = (_SERVER_DIR / "routers" / "main.py").read_text(encoding="utf-8")
+    main = (_SERVER_DIR / "flowgate" / "app" / "routers.py").read_text(encoding="utf-8")
     for name, module in (("card_documents", "flow.card.documents"), ("card_memos", "flow.card.memos")):
         assert f"from flowgate.{module}.routes import router as _{name}_router" in main
         assert f'app.include_router(_{name}_router, prefix=f"{{CONTEXT}}"' in main
@@ -1248,7 +1248,7 @@ def test_the_t3_routes_are_no_group_document_mutations_of_the_lease_policy():
 def test_startup_registers_the_memo_port_and_the_port_is_stdlib_only():
     import ast
 
-    import startup
+    from flowgate.app import lifecycle as startup
     from flowgate.flow.card.identity import card_memo_hooks as hooks
 
     from flowgate.flow.card.memos import integration
@@ -1258,7 +1258,7 @@ def test_startup_registers_the_memo_port_and_the_port_is_stdlib_only():
     assert hooks.memo_section(FA, node_key="gn_x") == ""
     startup.start_card_memo_integration()
     assert hooks.registered(hooks.MEMO_SECTION)
-    assert "start_card_memo_integration()" in (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
+    assert "start_card_memo_integration()" in (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
     path = _SERVER_DIR / "flowgate" / "flow" / "card" / "identity" / "card_memo_hooks.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     imported = {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}

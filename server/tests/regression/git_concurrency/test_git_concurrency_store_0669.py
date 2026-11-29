@@ -283,7 +283,7 @@ def test_clamped_parameters(monkeypatch):
 
 
 def test_startup_registers_before_git_recovery(monkeypatch):
-    import startup
+    from flowgate.app import lifecycle as startup
 
     calls = []
     for name in ("configure_console_encoding", "record_deployment", "preload_singletons",

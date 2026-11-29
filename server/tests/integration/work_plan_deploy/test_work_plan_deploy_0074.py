@@ -886,7 +886,7 @@ def test_the_deploy_lives_in_the_v02_package_and_main_mounts_it():
     from pathlib import Path
 
     server = Path(__file__).resolve().parents[3]
-    main = (server / "routers" / "main.py").read_text(encoding="utf-8")
+    main = (server / "flowgate" / "app" / "routers.py").read_text(encoding="utf-8")
     assert "from flowgate.flow.workplan.deploy.routes import router as _work_plan_deploy_router" in main
     assert "app.include_router(_work_plan_deploy_router" in main
     # The code that came from the old tree (everything under flowgate/ but the package root and the v0.2

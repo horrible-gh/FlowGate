@@ -721,7 +721,7 @@ def test_commands_edits_and_integrations_are_refused_while_unfinished(monkeypatc
 
 def test_server_start_finishes_time_machine_operations_before_any_execution_replay():
     from pathlib import Path
-    text_of = (Path(__file__).resolve().parents[3] / "startup.py").read_text(encoding="utf-8")
+    text_of = (Path(__file__).resolve().parents[3] / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
     source = text_of[text_of.index("def run_all("):]
     assert source.index("recover_graph_time_machine()") < source.index("recover_graph_executions()")
 

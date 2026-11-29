@@ -138,7 +138,7 @@ def test_real_run_context_reads_bound_body_and_selected_provider(naming, monkeyp
 def test_chat_names_unexecuted_root_from_real_document(naming, monkeypatch, tmp_path, remote, body):
     from flowgate.flow.graph.store import assignment_store
     from flowgate.infra.storage import paths
-    from flowgate.interaction.chat.session import first_names_ports as ports
+    from flowgate.interaction.chat.session import auto_title as ports
     assert not assignment_store.root_binding(FA)
     assert ports.targets(FA, None)[1]["root"]["id"] == naming["key"]
     root = tmp_path / "unexecuted-root.md"

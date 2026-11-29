@@ -453,7 +453,7 @@ def test_the_rewind_and_the_startup_reach_the_completion_service():
     server = Path(__file__).resolve().parents[2]
     assert "card_completion.revoke_rewound(run_id, keys)" in \
         (server / "flowgate" / "flow" / "graph" / "time_machine" / "rewind.py").read_text(encoding="utf-8")
-    startup = (server / "startup.py").read_text(encoding="utf-8")
+    startup = (server / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
     assert "start_card_completion_integration()" in startup
 
 
@@ -821,7 +821,7 @@ def test_with_no_registered_handler_a_document_approval_moves_no_node(env, decid
 
 
 def test_a_failed_completion_registration_fails_the_start(monkeypatch):
-    import startup
+    from flowgate.app import lifecycle as startup
     from flowgate.flow.card.completion import integration
 
     def broken():

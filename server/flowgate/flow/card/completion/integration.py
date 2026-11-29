@@ -3,7 +3,7 @@
 ``flowgate.flow.graph.ports.card_completion_ports`` defines the Graph's port; the composition root
 (``startup.py``) calls :func:`register` once at startup, which also records when the service was installed (the boundary
 between existing runs and runs completed by records, ``repository.ensure_installed``). A failed registration fails the
-server's start (``startup.start_card_completion_integration``): with no handler nothing completes a node.
+server's start (``lifecycle.start_card_completion_integration``): with no handler nothing completes a node.
 
     completion_of   result binding / reconciliation / a code node's merge end: is the node's result in review complete
                     (a live record of its attempt — or an existing run's approved result with no record of the node)

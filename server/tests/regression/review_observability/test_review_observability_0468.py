@@ -7,7 +7,7 @@ from flowgate.infra.db import connection as db_connection
 from flowgate.ai.invoke import service as ai_invoke_service
 from flowgate.account.settings.system import service as system_settings_service
 from flowgate.flow.workflow.pipeline import event_logger
-import startup
+from flowgate.app import lifecycle as startup
 
 
 def test_annotation_metric_counts_both_operations(monkeypatch):

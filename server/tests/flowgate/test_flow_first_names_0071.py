@@ -13,7 +13,7 @@ from flowgate.flow.graph.canvas import first_names_store as ledger
 from flowgate.flow.graph.engine import root_start
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.store import title_store
-from flowgate.interaction.chat.session import auto_title as a, first_names_ports as p, first_names_triggers as t, legacy_adapter
+from flowgate.interaction.chat.session import auto_title as a, first_names_triggers as t, legacy_adapter
 
 pytestmark = pytest.mark.usefixtures("legacy_cards")
 USER = {"user_id": "u_kim"}
@@ -127,18 +127,18 @@ def test_manual_default_title_before_or_during_ai_is_protected(naming, kind):
 
 @pytest.mark.parametrize("kind", ["flow", "root", "chat"])
 def test_partial_failure_rolls_back_only_one_and_retries_without_ai(naming, monkeypatch, kind):
-    original = p.apply
+    original = a.apply
     def fail(flow, target, *args):
         original(flow, target, *args)
         if target == kind:
             raise RuntimeError("disk_failure")
-    monkeypatch.setattr(p, "apply", fail)
+    monkeypatch.setattr(a, "apply", fail)
     result = run(naming)
     assert result["status"] == "pending"
     assert result["targets"][kind] == "pending"
     assert sum(x == "done" for x in result["targets"].values()) == 2
     assert titles(naming)[["flow", "root", "chat"].index(kind)] == DEFAULTS[["flow", "root", "chat"].index(kind)]
-    monkeypatch.setattr(p, "apply", original)
+    monkeypatch.setattr(a, "apply", original)
     assert run(naming)["status"] == "done"
     assert titles(naming) == ALL and naming["calls"] == 3
 
@@ -247,7 +247,7 @@ def test_a_bound_custom_document_title_is_preserved(naming, monkeypatch):
     documents.update(doc_id, {"title": "사용자가 정한 요구사항"})
     row = {"node_key": naming["key"], "node_type": "document", "doc_type": "R", "label": "요구사항"}
     view = SimpleNamespace(nodes=[row], bound_node_key=naming["key"], bound_doc_id=doc_id, node_runs={})
-    monkeypatch.setattr(p, "title_views", lambda _: ([view], {doc_id: documents.get_by_id(doc_id)}))
+    monkeypatch.setattr(a, "title_views", lambda _: ([view], {doc_id: documents.get_by_id(doc_id)}))
     assert run(naming)["targets"]["root"] == "skipped"
     assert title_store.state(FA, naming["key"]) is None
 

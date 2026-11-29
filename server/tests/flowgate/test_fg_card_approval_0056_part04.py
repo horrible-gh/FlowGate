@@ -79,13 +79,13 @@ def test_the_card_approval_package_port_and_route_are_removed():
     assert not (_SERVER_DIR / "flowgate" / "flow" / "card" / "approval").joinpath("__init__.py").exists()
     assert not list((_SERVER_DIR / "flowgate" / "flow" / "card" / "approval").glob("*.py"))
     assert not (_SERVER_DIR / "flowgate" / "flow" / "graph" / "ports" / "card_approval_ports.py").exists()
-    main = (_SERVER_DIR / "routers" / "main.py").read_text(encoding="utf-8")
+    main = (_SERVER_DIR / "routers" / "main.py").read_text(encoding="utf-8") + (_SERVER_DIR / "flowgate" / "app" / "routers.py").read_text(encoding="utf-8")
     assert "card_approval" not in main
-    startup_src = (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
+    startup_src = (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
     assert "def start_card_approval_integration" not in startup_src
     assert "start_card_approval_integration()" not in startup_src
 def test_startup_registers_the_pending_outputs_port_and_the_port_is_stdlib_only():
-    import startup
+    from flowgate.app import lifecycle as startup
     from flowgate.flow.graph.ports import card_completion_ports as ports
 
     from flowgate.flow.card.completion import integration

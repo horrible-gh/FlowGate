@@ -154,7 +154,7 @@ def test_migration_146_has_the_same_table_in_three_dialects():
         assert "PRIMARY KEY (group_id, node_key, field)" in sql, dialect
     assert found["sqlite"] == found["postgres"] == found["mysql"] == ["graph_node_settings"]
 def test_startup_registers_the_port_and_main_mounts_the_routes():
-    import startup
+    from flowgate.app import lifecycle as startup
     from flowgate.flow.graph.ports import card_settings_ports as ports
 
     from flowgate.flow.card.settings import integration
@@ -164,10 +164,10 @@ def test_startup_registers_the_port_and_main_mounts_the_routes():
         assert not ports.registered(ports.RUN_SETTINGS)
         startup.start_card_settings_integration()
         assert ports.registered(ports.RUN_SETTINGS)
-        assert "start_card_settings_integration()" in (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
+        assert "start_card_settings_integration()" in (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
     finally:
         integration.unregister()
-    main = (_SERVER_DIR / "routers" / "main.py").read_text(encoding="utf-8")
+    main = (_SERVER_DIR / "flowgate" / "app" / "routers.py").read_text(encoding="utf-8")
     assert "from flowgate.flow.card.settings.routes import router as _card_settings_router" in main
     assert 'app.include_router(_card_settings_router, prefix=f"{CONTEXT}", tags=["CardSettings"])' in main
 def test_the_feature_is_in_the_v02_package_and_the_graph_holds_only_the_port():

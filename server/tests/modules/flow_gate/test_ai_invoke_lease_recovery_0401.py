@@ -210,9 +210,9 @@ def test_startup_recover_leases_leaves_v01_leases_alone_0139(fake_runs):
 
 
 def test_startup_hook_is_wired_into_run_all():
-    """server/startup.py must actually call the recovery, guarded so a failure there
+    """flowgate/app/lifecycle.py must actually call the recovery, guarded so a failure there
     cannot block server boot (mirrors preload_singletons / recover_git_sessions)."""
-    source = (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
+    source = (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
     assert "recover_ai_invoke_leases" in source
     assert "ai_invoke_service.startup_recover_leases()" in source
     assert "def run_all" in source
