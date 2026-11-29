@@ -216,19 +216,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IconButton from '../../../components/ui/IconButton.vue'
 import ChatBubbleIcon from '../../../components/ui/ChatBubbleIcon.vue'
 import Dropdown from '../../../components/ui/Dropdown.vue'
 import LineIcon from '../../../components/ui/LineIcon.vue'
 import { HEADER_GLYPHS } from './canvas/flowNodeKinds'
-import type { FlowTabChatEnd, FlowTabRunEnd, FlowTabRunEndTone } from './flowTabMarks'
+import type { FlowTabChatEnd, FlowTabRunEnd } from './flowTabMarks'
 import type { FlowTabConflict } from './flowTabConflicts'
 import { flowLabel } from './graph/cardIds'
 import { readCompactFlowIds, shortTabName, writeCompactFlowIds } from './flowTabCompact'
-import { gitTabActivityLabel, type GitTabActivity } from './gitTabActivity'
+import type { GitTabActivity } from './gitTabActivity'
 import { wordsFor as terminalWordsFor } from '../flowTerminal/words'
+import { useFlowTabDrag } from './useFlowTabDrag'
+import { useFlowTabMarks } from './useFlowTabMarks'
+import { useFlowTabOverflow } from './useFlowTabOverflow'
 
 export interface FlowTabStripItem {
   readonly flowId: string
@@ -277,7 +280,7 @@ const emit = defineEmits<{
   reorder: [flowId: string, toIndex: number]
 }>()
 
-const { t, te, locale } = useI18n()
+const { t, locale } = useI18n()
 const terminalMark = computed(() => terminalWordsFor(locale.value).tabMark)
 
 /** the Designer context menu's tab side, provided by the Designer Shell; null elsewhere. */
@@ -300,67 +303,19 @@ function setTabRef(flowId: string, el: unknown) {
   else tabRefs.delete(flowId)
 }
 
+// A tab dragged sideways or moved with Alt+←/→ raises `reorder` (useFlowTabDrag.ts for the drag).
+const { drag, dropMark, onPointerDown, clickSuppressed } = useFlowTabDrag({
+  tabs: () => props.tabs,
+  stripRef,
+  tabRefs,
+  reorder: (flowId, toIndex) => emit('reorder', flowId, toIndex),
+})
+
 function runStateOf(flowId: string): FlowTabRunState | null {
   return props.runStates[flowId] ?? null
 }
 
-/** flowgate.v02test.0066 #36-1: the tab's conflict mark (a plain `true` reads as 병합 충돌), or null. */
-function conflictOf(flowId: string): FlowTabConflict | null {
-  const mark = props.conflicts?.[flowId]
-  if (!mark) return null
-  return mark === true ? { state: 'conflict' } : mark
-}
-
-/** 병합 충돌, or AI 해결 중 with the counted progress when the server gave one (AI 해결 중 · 1/46). */
-function conflictLabel(flowId: string): string {
-  const mark = conflictOf(flowId)
-  if (mark?.state !== 'resolving') return t('gui.designer.center.integration.conflict')
-  return mark.done !== null && mark.total !== null && mark.total > 0
-    ? t('gui.designer.center.tab_conflict.resolving_progress', { done: mark.done, total: mark.total })
-    : t('gui.designer.center.tab_conflict.resolving')
-}
-
-/* ───────────── the earlier change: archived tabs, ended run / chat marks ───────────── */
-
-function isArchived(flowId: string): boolean {
-  return props.archived[flowId] === true
-}
-
-function runEndOf(flowId: string): FlowTabRunEnd | null {
-  return props.runEnds[flowId] ?? null
-}
-
-/** flowgate.v02test.0068: the Flow's Git run (running / done / skipped / remaining / failed), or null. */
-function gitOf(flowId: string): GitTabActivity | null {
-  return props.gitActivity?.[flowId] ?? null
-}
-
-function gitLabel(flowId: string): string {
-  const activity = gitOf(flowId)
-  return activity ? gitTabActivityLabel(activity, locale.value) : ''
-}
-
-function chatEndOf(flowId: string): FlowTabChatEnd | null {
-  return props.chatStates?.[flowId] ? null : props.chatEnds[flowId] ?? null
-}
-
-/** ✓ for a completed / neutral end, ! for one that needs a look (warning / danger). */
-function isCheckTone(tone: FlowTabRunEndTone): boolean {
-  return tone === 'success' || tone === 'neutral'
-}
-
-/** The result's name: Execution complete, else the run band's idle reason words (개입 필요, 오류로 멈춤 …), else Execution ended. */
-function runEndLabel(flowId: string): string {
-  const reason = runEndOf(flowId)?.reason ?? ''
-  if (reason === 'completed') return t('gui.designer.center.tab_run_end.completed')
-  const key = `gui.designer.top.run_idle_reasons.${reason}`
-  return reason && te(key) ? t(key) : t('gui.designer.center.tab_run_end.ended')
-}
-
-/** A tab with an ended run / chat mark to look at (the active tab never keeps one). */
-function hasEndMark(flowId: string): boolean {
-  return flowId !== props.activeFlowId && (runEndOf(flowId) !== null || chatEndOf(flowId) !== null)
-}
+const { conflictOf, conflictLabel, isArchived, runEndOf, gitOf, gitLabel, chatEndOf, isCheckTone, runEndLabel, hasEndMark } = useFlowTabMarks(props)
 
 function focusTab(flowId: string) {
   nextTick(() => buttonRefs.get(flowId)?.focus())
@@ -386,161 +341,8 @@ function onKeydown(event: KeyboardEvent, flowId: string) {
   focusTab(next.flowId)
 }
 
-/* ─────────────────────── the earlier change: drag to reorder ─────────────────────── */
-
-/** A press moving less than this stays a click. */
-const DRAG_THRESHOLD = 4
-/** Near the strip's ends (within this many px, or past them) a drag keeps scrolling the strip while the pointer rests
- *  there — one requestAnimationFrame loop, not one step per pointermove — faster the closer it is to the end. */
-const EDGE_ZONE = 32
-/** Edge scroll speed in px/s: at the zone's inner border, and at (or past) the strip's end. */
-const EDGE_SPEED_MIN = 120
-const EDGE_SPEED_MAX = 900
-/** A longer gap between frames (slow frame, hidden page) scrolls only this many ms' worth. */
-const EDGE_FRAME_MAX_MS = 50
-
-const drag = reactive({ flowId: null as string | null, pointerId: -1, startX: 0, active: false, toIndex: -1 })
-let suppressClick = false
-let suppressTimer: ReturnType<typeof setTimeout> | null = null
-/** The dragging pointer's last clientX; the edge loop reads it between pointermoves. */
-let pointerX = 0
-let edgeFrame: number | null = null
-let edgeLastTime: number | null = null
-/** Sub-pixel scroll not applied yet (scrollLeft may round small steps away on high refresh rates). */
-let edgeCarry = 0
-
-/** Where the dragged tab would land: a line before / after one of the other tabs; null while it would not move. */
-const dropMark = computed<{ flowId: string; side: 'before' | 'after' } | null>(() => {
-  if (!drag.active || drag.flowId === null) return null
-  const from = props.tabs.findIndex((tab) => tab.flowId === drag.flowId)
-  if (from === -1 || drag.toIndex === -1 || drag.toIndex === from) return null
-  const others = props.tabs.filter((tab) => tab.flowId !== drag.flowId)
-  if (others.length === 0) return null
-  return drag.toIndex < others.length
-    ? { flowId: others[drag.toIndex].flowId, side: 'before' }
-    : { flowId: others[others.length - 1].flowId, side: 'after' }
-})
-
-function onPointerDown(event: PointerEvent, flowId: string) {
-  if (event.button !== 0 || !event.isPrimary || drag.flowId !== null) return
-  // The close button closes; it never starts a drag.
-  if ((event.target as Element | null)?.closest?.('.flow-tab-close')) return
-  drag.flowId = flowId
-  drag.pointerId = event.pointerId
-  drag.startX = event.clientX
-  drag.active = false
-  drag.toIndex = -1
-  document.addEventListener('pointermove', onPointerMove)
-  document.addEventListener('pointerup', onPointerUp)
-  document.addEventListener('pointercancel', onPointerCancel)
-}
-
-/** The final index of the dragged tab for a pointer at `x`: the number of other tabs whose middle lies left of it. */
-function dropIndexAt(x: number): number {
-  let index = 0
-  for (const tab of props.tabs) {
-    if (tab.flowId === drag.flowId) continue
-    const rect = tabRefs.get(tab.flowId)?.getBoundingClientRect()
-    if (rect && x > rect.left + rect.width / 2) index += 1
-  }
-  return index
-}
-
-/** Signed edge scroll speed (px/s) for a pointer at `x`: < 0 near the left end, > 0 near the right end, 0 elsewhere or
- *  when the strip cannot scroll further that way. */
-function edgeSpeedAt(x: number): number {
-  const strip = stripRef.value
-  if (!strip) return 0
-  const rect = strip.getBoundingClientRect()
-  const zone = Math.min(EDGE_ZONE, rect.width / 3)
-  if (zone <= 0) return 0
-  const speed = (depth: number) => EDGE_SPEED_MIN + (EDGE_SPEED_MAX - EDGE_SPEED_MIN) * Math.min(1, depth / zone)
-  const maxScroll = strip.scrollWidth - strip.clientWidth
-  if (x < rect.left + zone && strip.scrollLeft > 0.5) return -speed(rect.left + zone - x)
-  if (x > rect.right - zone && strip.scrollLeft < maxScroll - 0.5) return speed(x - (rect.right - zone))
-  return 0
-}
-
-function edgeTick(time: number) {
-  edgeFrame = null
-  const strip = stripRef.value
-  const speed = drag.active ? edgeSpeedAt(pointerX) : 0
-  if (!strip || speed === 0) {
-    stopEdgeScroll()
-    return
-  }
-  if (edgeLastTime !== null) {
-    edgeCarry += (speed * Math.min(EDGE_FRAME_MAX_MS, Math.max(0, time - edgeLastTime))) / 1000
-    const step = Math.trunc(edgeCarry)
-    if (step !== 0) {
-      edgeCarry -= step
-      strip.scrollLeft += step
-      // The tabs moved under a resting pointer, so the landing place moves too.
-      drag.toIndex = dropIndexAt(pointerX)
-    }
-  }
-  edgeLastTime = time
-  edgeFrame = requestAnimationFrame(edgeTick)
-}
-
-/** Starts the edge loop when the pointer is in an edge zone; a running loop stops by itself once it leaves. */
-function updateEdgeScroll() {
-  if (edgeFrame !== null || typeof requestAnimationFrame !== 'function') return
-  if (edgeSpeedAt(pointerX) === 0) return
-  edgeLastTime = null
-  edgeCarry = 0
-  edgeFrame = requestAnimationFrame(edgeTick)
-}
-
-function stopEdgeScroll() {
-  if (edgeFrame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(edgeFrame)
-  edgeFrame = null
-  edgeLastTime = null
-  edgeCarry = 0
-}
-
-function onPointerMove(event: PointerEvent) {
-  if (drag.flowId === null || event.pointerId !== drag.pointerId) return
-  if (!drag.active) {
-    if (Math.abs(event.clientX - drag.startX) < DRAG_THRESHOLD) return
-    drag.active = true
-  }
-  event.preventDefault()
-  pointerX = event.clientX
-  drag.toIndex = dropIndexAt(pointerX)
-  updateEdgeScroll()
-}
-
-function onPointerUp(event: PointerEvent) {
-  if (drag.flowId === null || event.pointerId !== drag.pointerId) return
-  const { flowId, active, toIndex } = drag
-  endDrag()
-  if (!active) return
-  // The release ends a drag, not a click on the tab under it.
-  suppressClick = true
-  if (suppressTimer !== null) clearTimeout(suppressTimer)
-  suppressTimer = setTimeout(() => { suppressClick = false; suppressTimer = null }, 0)
-  const from = props.tabs.findIndex((tab) => tab.flowId === flowId)
-  if (flowId !== null && from !== -1 && toIndex !== -1 && toIndex !== from) emit('reorder', flowId, toIndex)
-}
-
-function onPointerCancel(event: PointerEvent) {
-  if (event.pointerId === drag.pointerId) endDrag()
-}
-
-function endDrag() {
-  stopEdgeScroll()
-  drag.flowId = null
-  drag.pointerId = -1
-  drag.active = false
-  drag.toIndex = -1
-  document.removeEventListener('pointermove', onPointerMove)
-  document.removeEventListener('pointerup', onPointerUp)
-  document.removeEventListener('pointercancel', onPointerCancel)
-}
-
 function onClick(flowId: string) {
-  if (suppressClick) return
+  if (clickSuppressed()) return
   emit('activate', flowId)
 }
 
@@ -557,28 +359,13 @@ function isCompactTab(flowId: string): boolean {
 /** The double click's first click has already activated the tab (onClick); this folds / unfolds that tab only. The close
  *  button sits beside the tab button, so a double click on × never gets here. A drag's release is not a click. */
 function onDblClick(flowId: string) {
-  if (suppressClick || drag.active) return
+  if (clickSuppressed() || drag.active) return
   compactIds.value = compactIds.value.includes(flowId)
     ? compactIds.value.filter((id) => id !== flowId)
     : [...compactIds.value, flowId]
   writeCompactFlowIds(compactIds.value)
   revealTab(flowId)
 }
-
-// A tab closed while it is being dragged ends the drag.
-watch(
-  () => props.tabs.map((tab) => tab.flowId).join('\n'),
-  () => {
-    if (drag.flowId !== null && !props.tabs.some((tab) => tab.flowId === drag.flowId)) endDrag()
-  },
-)
-
-onBeforeUnmount(() => {
-  endDrag()
-  if (suppressTimer !== null) clearTimeout(suppressTimer)
-  resizeObserver?.disconnect()
-  resizeObserver = null
-})
 
 /** Scroll the whole tab (name button + ×) into the strip's view, not only its name button, so × never stays hidden behind
  *  the list button (▾). The strip's scroll-padding-inline keeps the end tab off the ▾ edge. */
@@ -590,110 +377,18 @@ function revealTab(flowId: string | null) {
 // A newly active tab is scrolled into view inside the strip.
 watch(() => props.activeFlowId, revealTab)
 
-/* ─────────────── the earlier change: hidden scrollbar, wheel, list button ─────────────── */
-
-const barRef = ref<HTMLElement | null>(null)
-const listRef = ref<{ close: () => void; isOpen: boolean } | null>(null)
-const listItemsRef = ref<HTMLElement | null>(null)
-/** The tabs do not fit: the list button shows. Measured against the whole bar (not the strip, which the button itself
- *  narrows), so the button never keeps itself shown once the tabs would fit without it. */
-const overflowing = ref(false)
-/** a tab scrolled out of the strip's view holds something to look at: an ended run / chat mark, a merge conflict
- *  (병합 충돌) or a conflict an AI is resolving (AI 해결 중) — flowgate.v02test.0066 #36-1. */
-const hiddenMark = ref(false)
-let resizeObserver: ResizeObserver | null = null
-
-function updateOverflow() {
-  const strip = stripRef.value
-  const bar = barRef.value
-  if (!strip || !bar) return
-  overflowing.value = strip.scrollWidth - bar.clientWidth > 1
-  updateHiddenMark()
-}
-
-function updateHiddenMark() {
-  const strip = stripRef.value
-  if (!strip || !overflowing.value) {
-    hiddenMark.value = false
-    return
-  }
-  const view = strip.getBoundingClientRect()
-  hiddenMark.value = props.tabs.some((tab) => {
-    if (!conflictOf(tab.flowId) && !hasEndMark(tab.flowId) && !gitOf(tab.flowId)) return false
-    const rect = tabRefs.get(tab.flowId)?.getBoundingClientRect()
-    return !!rect && (rect.left < view.left - 1 || rect.right > view.right + 1)
-  })
-}
-
-onMounted(() => {
-  updateOverflow()
-  if (typeof ResizeObserver === 'function') {
-    resizeObserver = new ResizeObserver(() => updateOverflow())
-    if (barRef.value) resizeObserver.observe(barRef.value)
-  }
+const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, onWheel, onListKeydown, pickFromList } = useFlowTabOverflow({
+  props,
+  stripRef,
+  tabRefs,
+  compactIds,
+  conflictOf,
+  hasEndMark,
+  gitOf,
+  revealTab,
+  focusTab,
+  activate: (flowId) => emit('activate', flowId),
 })
-
-// Tabs opened / closed / renamed, or a run / chat mark that widens a tab, change the content width.
-watch(
-  () => [props.tabs.map((tab) => `${tab.flowId}\t${tab.name}`).join('\n'), JSON.stringify(props.runStates ?? {}),
-    JSON.stringify(props.chatStates ?? {}), JSON.stringify(props.archived ?? {}), JSON.stringify(props.runEnds ?? {}),
-    JSON.stringify(props.chatEnds ?? {}), JSON.stringify(props.conflicts ?? {}), JSON.stringify(props.terminalStates ?? {}), JSON.stringify(props.gitActivity ?? {}), props.activeFlowId, compactIds.value.join('\n')],
-  () => nextTick(updateOverflow),
-)
-
-// The button narrows the strip when it appears: keep the active tab in view.
-watch(overflowing, () => revealTab(props.activeFlowId))
-
-/** A vertical wheel scrolls the strip sideways while the tabs overflow (there is no scrollbar to grab). */
-function onWheel(event: WheelEvent) {
-  const strip = stripRef.value
-  if (!strip || !overflowing.value) return
-  const delta = Math.abs(event.deltaY) > Math.abs(event.deltaX) ? event.deltaY : event.deltaX
-  if (delta === 0) return
-  event.preventDefault()
-  strip.scrollLeft += event.deltaMode === 1 ? delta * 16 : event.deltaMode === 2 ? delta * strip.clientWidth : delta
-}
-
-function listItems(): HTMLElement[] {
-  return [...(listItemsRef.value?.querySelectorAll<HTMLElement>('[data-test="designer-flow-tab-list-item"]') ?? [])]
-}
-
-// The list opens on the active Flow: focus it and scroll it into the list's view (the menu focuses its first item).
-watch(
-  () => listRef.value?.isOpen === true,
-  (open) => {
-    if (!open) return
-    nextTick(() => {
-      const items = listItems()
-      const active = items.find((item) => item.dataset.flowId === props.activeFlowId) ?? items[0]
-      active?.focus()
-      active?.scrollIntoView?.({ block: 'nearest' })
-    })
-  },
-  { flush: 'post' },
-)
-
-function onListKeydown(event: KeyboardEvent) {
-  const items = listItems()
-  if (items.length === 0) return
-  const at = items.indexOf(document.activeElement as HTMLElement)
-  let next = -1
-  if (event.key === 'ArrowDown') next = at < 0 ? 0 : (at + 1) % items.length
-  else if (event.key === 'ArrowUp') next = at < 0 ? items.length - 1 : (at - 1 + items.length) % items.length
-  else if (event.key === 'Home') next = 0
-  else if (event.key === 'End') next = items.length - 1
-  if (next === -1) return
-  event.preventDefault()
-  items[next].focus()
-  items[next].scrollIntoView?.({ block: 'nearest' })
-}
-
-function pickFromList(flowId: string, close: () => void) {
-  close()
-  if (flowId !== props.activeFlowId) emit('activate', flowId)
-  else revealTab(flowId)
-  focusTab(flowId)
-}
 </script>
 
 <style scoped>
@@ -792,162 +487,11 @@ function pickFromList(flowId: string, close: () => void) {
 }
 
 .flow-tab-list-items::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
+</style>
 
-.flow-tab-list-items::-webkit-scrollbar-track,
-.flow-tab-list-items::-webkit-scrollbar-corner {
-  background: transparent;
-  border: 0;
-}
+<style scoped src="./flowTabStripTabs.css"></style>
 
-.flow-tab-list-items::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.flow-tab-list-items::-webkit-scrollbar-thumb {
-  border: 0;
-  border-radius: 999px;
-  background: rgba(154, 181, 210, 0.26);
-  box-shadow: none;
-}
-
-.flow-tab-list-items:hover::-webkit-scrollbar-thumb {
-  background: rgba(154, 181, 210, 0.42);
-}
-
-@supports (-moz-appearance: none) {
-  .flow-tab-list-items {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(154, 181, 210, 0.26) transparent;
-  }
-}
-
-.flow-tab-list-item {
-  display: flex;
-  flex: none;
-  align-items: center;
-  min-width: 0;
-  height: 28px;
-  padding: 0 10px 0 4px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--fg2-muted);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.flow-tab-list-item:hover,
-.flow-tab-list-item:focus-visible {
-  background: rgba(75, 163, 255, 0.1);
-  color: var(--fg2-text);
-}
-
-.flow-tab-list-item:focus-visible {
-  outline: 2px solid var(--fg2-focus);
-  outline-offset: -2px;
-}
-
-.flow-tab-list-item.is-active {
-  color: var(--fg2-text);
-}
-
-.flow-tab-list-item.is-archived {
-  opacity: 0.5;
-}
-
-.flow-tab-list-check {
-  display: inline-flex;
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin-right: 6px;
-  color: var(--fg2-blue);
-}
-
-.flow-tab-list-check svg {
-  display: block;
-  width: 14px;
-  height: 14px;
-}
-
-/* flowgate.v02test.0077: the Flow number before a tab name — dim, monospace, never taking the name's colour. */
-.flow-tab-no {
-  margin-right: 5px;
-  color: #7d95ab;
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 11px;
-  font-weight: 400;
-}
-
-.flow-tab-list-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.flow-tab-strip.is-reordering {
-  cursor: grabbing;
-  user-select: none;
-}
-
-.flow-tab-strip.is-reordering .flow-tab-button {
-  cursor: grabbing;
-}
-
-.flow-tab {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  max-width: 220px;
-  padding: 0 4px 0 2px;
-  border-bottom: 2px solid transparent;
-  color: var(--fg2-muted);
-}
-
-/* flowgate.v02test.0088 F88-3: a short line between tabs (half the tab's height). It is the tab's own left-edge
-   background, not a pseudo element, so the drop line (::before / ::after) never shares an element with it. */
-.flow-tab + .flow-tab {
-  background-image: linear-gradient(var(--fg2-line-strong), var(--fg2-line-strong));
-  background-repeat: no-repeat;
-  background-position: left center;
-  background-size: 1px 16px;
-}
-
-.flow-tab:hover {
-  background-color: rgba(154, 181, 210, 0.06);
-  color: var(--fg2-text);
-}
-
-/* no line on either side of the active or the hovered tab, none between number chips (the chip is the edge), and none
-   where a drop line shows (it would sit right beside it). */
-.flow-tab:hover,
-.flow-tab:hover + .flow-tab,
-.flow-tab.is-active + .flow-tab,
-.flow-tab.is-compact,
-.flow-tab.is-compact + .flow-tab,
-.flow-tab.is-drop-before,
-.flow-tab.is-drop-after + .flow-tab {
-  background-image: none;
-}
-
-.flow-tab.is-active {
-  border-bottom-color: var(--fg2-blue);
-  border-radius: 6px 6px 0 0;
-  background: rgba(75, 163, 255, 0.12);
-  color: var(--fg2-text);
-}
-
+<style scoped>
 /* an archived Flow's tab is dimmed like its Explorer row; the active one stays readable. */
 .flow-tab.is-archived {
   opacity: 0.5;
@@ -956,79 +500,11 @@ function pickFromList(flowId: string, close: () => void) {
 .flow-tab.is-archived.is-active {
   opacity: 0.75;
 }
+</style>
 
-/* the dragged tab is dimmed; a line marks where it lands. */
-.flow-tab.is-dragging {
-  opacity: 0.55;
-}
+<style scoped src="./flowTabStripMarks.css"></style>
 
-.flow-tab.is-drop-before::before,
-.flow-tab.is-drop-after::after {
-  content: '';
-  position: absolute;
-  top: 5px;
-  bottom: 3px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--fg2-blue);
-  pointer-events: none;
-}
-
-.flow-tab.is-drop-before::before {
-  left: -2px;
-}
-
-.flow-tab.is-drop-after::after {
-  right: -2px;
-}
-
-.flow-tab-button {
-  min-width: 0;
-  padding: 0 6px 0 10px;
-  overflow: hidden;
-  border: 0;
-  background: none;
-  color: inherit;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 32px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.flow-tab-button:focus-visible {
-  outline: 2px solid var(--fg2-focus);
-  outline-offset: -2px;
-}
-
-/* the run mark — running spins, stopping spins dimmed, paused shows two bars. */
-/* 0078: an open terminal — a small `>_`, the chat bubble's size and place. */
-.flow-tab-terminal { display: inline-flex; align-items: center; justify-content: center; height: 14px; padding: 0 2px; margin-right: 6px;
-  vertical-align: -2px; border-radius: 3px; background: #173a35; color: #7fe6cc; font: 700 9px/14px ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  letter-spacing: -0.5px; }
-.flow-tab-chat { position: relative; display: inline-flex; width: 14px; height: 14px; margin-right: 6px; vertical-align: -3px; }
-.flow-tab-chat :deep(svg) { display: block; }
-
-/* an answer that ended while the tab was not active — blue dot (done), orange dot (failed). */
-.flow-tab-chat.is-done::after,
-.flow-tab-chat.is-failed::after {
-  content: '';
-  position: absolute;
-  top: -2px;
-  right: -3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--fg2-blue);
-  box-shadow: 0 0 0 1.5px var(--fg2-panel);
-}
-
-.flow-tab-chat.is-failed::after {
-  background: var(--fg2-orange);
-}
-
+<style scoped>
 .flow-tab-conflict {
   position: relative;
   display: inline-flex;
@@ -1253,4 +729,3 @@ function pickFromList(flowId: string, close: () => void) {
   border: 0;
 }
 </style>
-
