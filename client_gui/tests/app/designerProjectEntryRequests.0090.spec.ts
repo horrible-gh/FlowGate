@@ -266,11 +266,10 @@ describe('/app/designer with workspace OPUS RBAC 1128 and project opa1128 open: 
     expect(screen.taskbarStyle).toBe('modern')
     expect(useCurrentUser().user.value?.username).toBe(meFor(role).username)
     expect(headerUser).toContain(meFor(role).username)
-    // Role on screen: [New project] (system administrator only), the permission note (the viewer's refused actions).
+    // Opening a project without a Flow must not show work-action refusals, regardless of role.
     if (role === 'system_admin') expect(newProject).toBe('enabled')
     else expect(newProject.startsWith('disabled')).toBe(true)
-    if (role === 'viewer') expect(screen.permissionNote).toBeGreaterThan(0)
-    else expect(screen.permissionNote).toBe(0)
+    expect(screen.permissionNote).toBe(0)
     // The system administrator's menu: the System card with its five pages; nobody else gets the card.
     expect(screen.settingsRoute).toBe('settings')
     if (role === 'system_admin') {
