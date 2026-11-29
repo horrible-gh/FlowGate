@@ -2,6 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse
 from modules.flow_gate.auth.auth_api import router as _auth_router
@@ -170,22 +171,21 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # RequestValidationError handler must be registered BEFORE SlowAPIMiddleware
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    errors = exc.errors()
     # Machine payloads can contain one-time enrollment secrets. Never log their body.
     if request.url.path.startswith(f"{CONTEXT}/api/v1/agent/") or request.url.path.startswith(f"{CONTEXT}/api/v1/system/agents"):
-        first = exc.errors()[0] if exc.errors() else {}
+        first = errors[0] if errors else {}
         loc = first.get("loc") or ("body",)
         field = str(loc[-1]) if len(loc) > 1 else "body"
         return JSONResponse(status_code=422, content={"ok": False, "error": {
             "code": "validation_failed", "message": "Invalid Agent field",
             "details": {"field": field, "reason": first.get("type", "invalid")},
         }})
-    logger.debug("💥 Validation error occurred")
-    logger.debug("⛳ Path:", request.url)
-    logger.debug("📦 Details:\n", exc.errors())
-    logger.debug("📨 Original body:\n", await request.body())
+    error_types = [error.get("type", "invalid") for error in errors]
+    logger.debug(f"Request validation failed on {request.url.path}: {error_types}")
     return JSONResponse(
         status_code=422,
-        content={"detail": exc.errors()}
+        content={"detail": jsonable_encoder(errors, custom_encoder={Exception: str})},
     )
 
 
