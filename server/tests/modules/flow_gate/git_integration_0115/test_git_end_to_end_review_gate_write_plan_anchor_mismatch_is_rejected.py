@@ -73,10 +73,10 @@ class TestGitEndToEnd(_Scenario):
         # `expected_count` times in the CURRENT file must fail apply — this is
         # the whole point of anchoring instead of trusting a line number or
         # trusting the model's own claim about the file's content.
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.ai_invoke import diagnostics as ai_diagnostics
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.ai.invoke.engine import diagnostics as ai_diagnostics
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0133"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"

@@ -13,13 +13,13 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _no_pending_failure_origin(monkeypatch):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
     monkeypatch.setattr(test_run_service.db_test_runs, "get_pending_failure_origin", lambda _id: None)
 
 
 def test_pending_review_with_passed_prior_run_creates_fresh_run(monkeypatch, tmp_path):
     """A review reopen must not turn the previous passed run into a 409 gate."""
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     src_root = tmp_path / "src"
     src_root.mkdir()
@@ -100,7 +100,7 @@ def test_pending_review_with_passed_prior_run_creates_fresh_run(monkeypatch, tmp
 def test_pending_review_rerun_still_rejects_concurrent_start(monkeypatch, tmp_path):
     """The reopen fix permits a new attempt, but never a second active attempt."""
     from fastapi import HTTPException
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     src_root = tmp_path / "src"
     src_root.mkdir()
@@ -164,7 +164,7 @@ def test_cancelling_run_still_rejects_concurrent_start(monkeypatch, tmp_path):
     what db/test_runs.get_running_by_doc's IN ('running', 'cancelling') covers; this
     test pins the admission-gate consumer of it, not just the DB helper."""
     from fastapi import HTTPException
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     src_root = tmp_path / "src"
     src_root.mkdir()
@@ -227,7 +227,7 @@ def test_cancelled_run_allows_immediate_rerun(monkeypatch, tmp_path):
     'cancelled' state, get_running_by_doc no longer sees it as active (052/0358 074
     CHECK only counts running/cancelling) and a fresh run is admitted immediately,
     same as the existing prior-passed-run reopen case above."""
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     src_root = tmp_path / "src"
     src_root.mkdir()

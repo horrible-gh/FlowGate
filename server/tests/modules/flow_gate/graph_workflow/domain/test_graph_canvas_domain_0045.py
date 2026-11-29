@@ -14,12 +14,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[5]))
 
 import pytest
 
-from modules.flow_gate.graph_workflow.domain import canvas_mapping as cm
-from modules.flow_gate.graph_workflow.domain.auto_layout import layout
-from modules.flow_gate.graph_workflow.domain.layout_request import LAYOUT_POSITIONS_MAX, NODE_KEY_MAX_LEN, parse_layout
-from modules.flow_gate.graph_workflow.domain.ownership import judge_ownership
-from modules.flow_gate.graph_workflow.domain.rematch import lcs_pairs, linear_pairs, rematch, same_type_and_label
-from modules.flow_gate.graph_workflow.domain.supersede import chain_reaches, live_end, pending_handoffs
+from flowgate.flow.graph.model import canvas_mapping as cm
+from flowgate.flow.graph.model.auto_layout import layout
+from flowgate.flow.graph.model.layout_request import LAYOUT_POSITIONS_MAX, NODE_KEY_MAX_LEN, parse_layout
+from flowgate.flow.graph.model.ownership import judge_ownership
+from flowgate.flow.graph.model.rematch import lcs_pairs, linear_pairs, rematch, same_type_and_label
+from flowgate.flow.graph.model.supersede import chain_reaches, live_end, pending_handoffs
 
 FLOW = "flowgate.v02.0051"
 

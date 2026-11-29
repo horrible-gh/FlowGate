@@ -131,11 +131,11 @@ class TestPermission:
     role_worker as role_developer), no __SYSTEM__ aggregation."""
 
     def _perms(self, db_conn, user_id, project_id):
-        from modules.flow_gate.rbac.permission_service import clear_all_cache, get_user_permissions
+        from flowgate.account.identity.rbac.permission import clear_all_cache, get_user_permissions
 
         clear_all_cache()
         store = _make_mock_store(db_conn)
-        with patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store):
+        with patch("flowgate.account.identity.rbac.permission.get_store", return_value=store):
             return get_user_permissions(user_id, project_id)
 
     def test_manager_has_document_create(self, db_conn):
@@ -166,22 +166,22 @@ class TestPermission:
         assert self._perms(db_conn, "user_worker", "proj_nonexistent") == set()
 
     def test_has_permission_true(self, db_conn):
-        from modules.flow_gate.rbac import has_permission
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
+        from flowgate.account.identity.rbac import has_permission
+        from flowgate.account.identity.rbac.permission import clear_all_cache
 
         clear_all_cache()
         store = _make_mock_store(db_conn)
-        with patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store):
+        with patch("flowgate.account.identity.rbac.permission.get_store", return_value=store):
             result = has_permission("user_manager", "proj_alpha", "project.document.approve")
         assert result is True
 
     def test_has_permission_false(self, db_conn):
-        from modules.flow_gate.rbac import has_permission
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
+        from flowgate.account.identity.rbac import has_permission
+        from flowgate.account.identity.rbac.permission import clear_all_cache
 
         clear_all_cache()
         store = _make_mock_store(db_conn)
-        with patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store):
+        with patch("flowgate.account.identity.rbac.permission.get_store", return_value=store):
             result = has_permission("user_viewer", "proj_alpha", "project.document.approve")
         assert result is False
 
@@ -199,10 +199,10 @@ class TestPolicies:
 
     def test_can_delete_all_with_perm(self):
         """With project.document.delete, documents owned by others can also be deleted."""
-        from modules.flow_gate.rbac.policies import can_delete_document
+        from flowgate.account.identity.rbac.policies import can_delete_document
         doc = {"owner_id": "other_user", "status": "approved"}
         with patch(
-            "modules.flow_gate.rbac.policies.get_user_permissions",
+            "flowgate.account.identity.rbac.policies.get_user_permissions",
             return_value=self._perms_with_delete(),
         ):
             result = can_delete_document("user_manager", "proj_alpha", doc)
@@ -211,10 +211,10 @@ class TestPolicies:
 
     def test_can_delete_own_draft(self):
         """Even without project.document.delete, your own draft can be deleted."""
-        from modules.flow_gate.rbac.policies import can_delete_document
+        from flowgate.account.identity.rbac.policies import can_delete_document
         doc = {"owner_id": "user_worker", "status": "draft"}
         with patch(
-            "modules.flow_gate.rbac.policies.get_user_permissions",
+            "flowgate.account.identity.rbac.policies.get_user_permissions",
             return_value=self._perms_without_delete(),
         ):
             result = can_delete_document("user_worker", "proj_alpha", doc)
@@ -223,10 +223,10 @@ class TestPolicies:
 
     def test_cannot_delete_own_non_draft(self):
         """Even if owned by the user, it cannot be deleted unless it is a draft."""
-        from modules.flow_gate.rbac.policies import can_delete_document
+        from flowgate.account.identity.rbac.policies import can_delete_document
         doc = {"owner_id": "user_worker", "status": "in_review"}
         with patch(
-            "modules.flow_gate.rbac.policies.get_user_permissions",
+            "flowgate.account.identity.rbac.policies.get_user_permissions",
             return_value=self._perms_without_delete(),
         ):
             result = can_delete_document("user_worker", "proj_alpha", doc)
@@ -234,10 +234,10 @@ class TestPolicies:
 
     def test_cannot_delete_other_draft(self):
         """A draft owned by someone else cannot be deleted without project.document.delete."""
-        from modules.flow_gate.rbac.policies import can_delete_document
+        from flowgate.account.identity.rbac.policies import can_delete_document
         doc = {"owner_id": "other_user", "status": "draft"}
         with patch(
-            "modules.flow_gate.rbac.policies.get_user_permissions",
+            "flowgate.account.identity.rbac.policies.get_user_permissions",
             return_value=self._perms_without_delete(),
         ):
             result = can_delete_document("user_worker", "proj_alpha", doc)
@@ -245,10 +245,10 @@ class TestPolicies:
 
     def test_can_update_editable_status(self):
         """Allowed when project.document.update is present and the status is editable."""
-        from modules.flow_gate.rbac.policies import can_update_document
+        from flowgate.account.identity.rbac.policies import can_update_document
         doc = {"status": "draft"}
         with patch(
-            "modules.flow_gate.rbac.policies.get_user_permissions",
+            "flowgate.account.identity.rbac.policies.get_user_permissions",
             return_value={"project.document.update"},
         ):
             result = can_update_document("user_worker", "proj_alpha", doc)
@@ -256,10 +256,10 @@ class TestPolicies:
 
     def test_can_update_approved_before_final_approval(self):
         """Intermediate approval does not lock the document."""
-        from modules.flow_gate.rbac.policies import can_update_document
+        from flowgate.account.identity.rbac.policies import can_update_document
         doc = {"status": "approved", "doc_review_status": "approved"}
         with patch(
-            "modules.flow_gate.rbac.policies.get_user_permissions",
+            "flowgate.account.identity.rbac.policies.get_user_permissions",
             return_value={"project.document.update"},
         ):
             result = can_update_document("user_worker", "proj_alpha", doc)
@@ -267,10 +267,10 @@ class TestPolicies:
 
     def test_cannot_update_after_final_approval(self):
         """Final workflow approval locks the document."""
-        from modules.flow_gate.rbac.policies import can_update_document
+        from flowgate.account.identity.rbac.policies import can_update_document
         doc = {"status": "closed", "doc_review_status": "wf_done"}
         with patch(
-            "modules.flow_gate.rbac.policies.get_user_permissions",
+            "flowgate.account.identity.rbac.policies.get_user_permissions",
             return_value={"project.document.update"},
         ):
             result = can_update_document("user_worker", "proj_alpha", doc)
@@ -278,9 +278,9 @@ class TestPolicies:
 
     def test_evaluate_simple_permission(self):
         """evaluate() — simple permission presence check."""
-        from modules.flow_gate.rbac.policies import evaluate
+        from flowgate.account.identity.rbac.policies import evaluate
         with patch(
-            "modules.flow_gate.rbac.policies.get_user_permissions",
+            "flowgate.account.identity.rbac.policies.get_user_permissions",
             return_value={"project.document.read"},
         ):
             assert evaluate("uid", "pid", "project.document.read").allowed is True
@@ -288,10 +288,10 @@ class TestPolicies:
 
     def test_evaluate_context_dependent(self):
         """evaluate() — context-dependent policy."""
-        from modules.flow_gate.rbac.policies import evaluate
+        from flowgate.account.identity.rbac.policies import evaluate
         doc = {"owner_id": "uid", "status": "draft"}
         with patch(
-            "modules.flow_gate.rbac.policies.get_user_permissions",
+            "flowgate.account.identity.rbac.policies.get_user_permissions",
             return_value=set(),
         ):
             result = evaluate("uid", "pid", "project.document.delete", context=doc)
@@ -308,13 +308,13 @@ class TestPermissionCache:
 
     def test_cache_hit(self, db_conn):
         """A repeated call with unchanged versions does not recompute the roles."""
-        from modules.flow_gate.rbac.permission_service import (
+        from flowgate.account.identity.rbac.permission import (
             get_user_permissions,
             clear_all_cache,
         )
         clear_all_cache()
         store = _make_mock_store(db_conn)
-        with patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store):
+        with patch("flowgate.account.identity.rbac.permission.get_store", return_value=store):
             p1 = get_user_permissions("user_manager", "proj_alpha")
             first = store._fetch_all.call_count
             p2 = get_user_permissions("user_manager", "proj_alpha")
@@ -325,14 +325,14 @@ class TestPermissionCache:
 
     def test_cache_miss_after_invalidate(self, db_conn):
         """After invalidate_cache, a repeated call recomputes."""
-        from modules.flow_gate.rbac.permission_service import (
+        from flowgate.account.identity.rbac.permission import (
             get_user_permissions,
             invalidate_cache,
             clear_all_cache,
         )
         clear_all_cache()
         store = _make_mock_store(db_conn)
-        with patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store):
+        with patch("flowgate.account.identity.rbac.permission.get_store", return_value=store):
             get_user_permissions("user_worker", "proj_alpha")
             first = store._fetch_all.call_count
             invalidate_cache("user_worker", "proj_alpha")
@@ -342,12 +342,12 @@ class TestPermissionCache:
 
     def test_no_ttl_the_version_decides(self, db_conn, monkeypatch):
         """Time alone never expires an entry; a raised version (e.g. by another process) does."""
-        from modules.flow_gate.rbac import permission_service
+        from flowgate.account.identity.rbac import permission as permission_service
 
         assert permission_service.CACHE_TTL is None
         permission_service.clear_all_cache()
         store = _make_mock_store(db_conn)
-        with patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store):
+        with patch("flowgate.account.identity.rbac.permission.get_store", return_value=store):
             permission_service.get_user_permissions("user_viewer", "proj_alpha")
             first = store._fetch_all.call_count
             later = time.monotonic() + 31 * 60
@@ -362,7 +362,7 @@ class TestPermissionCache:
 
     def test_invalidate_drops_the_users_entry(self, db_conn):
         """One entry per person covers every project; invalidate_cache drops it."""
-        from modules.flow_gate.rbac.permission_service import (
+        from flowgate.account.identity.rbac.permission import (
             get_user_permissions,
             invalidate_cache,
             clear_all_cache,
@@ -370,7 +370,7 @@ class TestPermissionCache:
         )
         clear_all_cache()
         store = _make_mock_store(db_conn)
-        with patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store):
+        with patch("flowgate.account.identity.rbac.permission.get_store", return_value=store):
             get_user_permissions("user_manager", "proj_alpha")
             get_user_permissions("user_manager", "__SYSTEM__")
 
@@ -385,7 +385,7 @@ class TestPermissionCache:
 
 def _make_jwt_token(user_id: str, is_admin: bool = False) -> str:
     """Create a JWT access token for tests."""
-    from modules.flow_gate.auth.jwt_service import create_access_token
+    from flowgate.account.identity.auth.jwt_service import create_access_token
     roles = ["role_admin"] if is_admin else ["role_worker"]
     token, _ = create_access_token(user_id, f"{user_id}_username", roles)
     return token
@@ -394,7 +394,7 @@ def _make_jwt_token(user_id: str, is_admin: bool = False) -> str:
 def _make_test_app(db_conn):
     """FastAPI app for tests — includes the RBAC router."""
     from fastapi import FastAPI
-    from modules.flow_gate.rbac.routers import router as rbac_router
+    from flowgate.account.identity.rbac.routes import router as rbac_router
 
     app = FastAPI()
     app.include_router(rbac_router, prefix="/rbac")
@@ -417,19 +417,19 @@ class TestRbacRouter:
         """Context that patches the DB store + blacklist mock at the same time."""
         import contextlib
         patches = [
-            patch("modules.flow_gate.rbac.permission_service.get_store", return_value=self._store),
-            patch("modules.flow_gate.rbac.role_service.get_store", return_value=self._store),
-            patch("modules.flow_gate.db.roles.get_store", return_value=self._store),
-            patch("modules.flow_gate.db.permissions.get_store", return_value=self._store),
-            patch("modules.flow_gate.db.users.get_store", return_value=self._store),
-            patch("modules.flow_gate.auth.token_store.is_blacklisted", return_value=False),
-            patch("modules.flow_gate.rbac.permission_service.clear_all_cache"),
+            patch("flowgate.account.identity.rbac.permission.get_store", return_value=self._store),
+            patch("flowgate.account.identity.rbac.role.get_store", return_value=self._store),
+            patch("flowgate.account.identity.repository.roles.get_store", return_value=self._store),
+            patch("flowgate.account.identity.repository.permissions.get_store", return_value=self._store),
+            patch("flowgate.account.identity.repository.users.get_store", return_value=self._store),
+            patch("flowgate.account.identity.auth.token_store.is_blacklisted", return_value=False),
+            patch("flowgate.account.identity.rbac.permission.clear_all_cache"),
         ]
         return contextlib.ExitStack(), patches
 
     def test_get_roles_requires_auth(self):
         """Returns 401 when /rbac/roles is accessed without authentication."""
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
+        from flowgate.account.identity.rbac.permission import clear_all_cache
         clear_all_cache()
         client = self._get_client()
         # no Authorization header → FastAPI OAuth2 scheme returns 401
@@ -438,7 +438,7 @@ class TestRbacRouter:
 
     def test_get_roles_with_valid_token(self, db_conn):
         """Returns 200 when /rbac/roles is accessed with a valid token."""
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
+        from flowgate.account.identity.rbac.permission import clear_all_cache
         clear_all_cache()
         token = _make_jwt_token("user_manager")
         client = self._get_client()
@@ -446,10 +446,10 @@ class TestRbacRouter:
         # middleware.py uses 'from .token_store import is_blacklisted'
         # It keeps a local reference, so the name inside the middleware module must be patched.
         with (
-            patch("modules.flow_gate.rbac.permission_service.get_store", return_value=self._store),
-            patch("modules.flow_gate.db.roles.get_store", return_value=self._store),
-            patch("modules.flow_gate.db.users.get_store", return_value=self._store),
-            patch("modules.flow_gate.auth.middleware.is_blacklisted", return_value=False),
+            patch("flowgate.account.identity.rbac.permission.get_store", return_value=self._store),
+            patch("flowgate.account.identity.repository.roles.get_store", return_value=self._store),
+            patch("flowgate.account.identity.repository.users.get_store", return_value=self._store),
+            patch("flowgate.account.identity.auth.middleware.is_blacklisted", return_value=False),
         ):
             resp = client.get("/rbac/roles", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 200
@@ -457,7 +457,7 @@ class TestRbacRouter:
 
     def test_my_permissions_admin_gets_all(self, db_conn):
         """An admin user receives all permissions at /my-permissions."""
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
+        from flowgate.account.identity.rbac.permission import clear_all_cache
         clear_all_cache()
         token = _make_jwt_token("user_admin", is_admin=True)
 
@@ -480,10 +480,10 @@ class TestRbacRouter:
 
         client = self._get_client()
         with (
-            patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store),
-            patch("modules.flow_gate.db.permissions.get_store", return_value=store),
-            patch("modules.flow_gate.db.users.get_store", return_value=store),
-            patch("modules.flow_gate.auth.middleware.is_blacklisted", return_value=False),
+            patch("flowgate.account.identity.rbac.permission.get_store", return_value=store),
+            patch("flowgate.account.identity.repository.permissions.get_store", return_value=store),
+            patch("flowgate.account.identity.repository.users.get_store", return_value=store),
+            patch("flowgate.account.identity.auth.middleware.is_blacklisted", return_value=False),
         ):
             resp = client.get(
                 "/rbac/projects/proj_alpha/my-permissions",
@@ -495,7 +495,7 @@ class TestRbacRouter:
 
     def test_assign_role_requires_permission(self, db_conn):
         """A viewer without project.member.manage gets 403 when attempting role assignment."""
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
+        from flowgate.account.identity.rbac.permission import clear_all_cache
         clear_all_cache()
         token = _make_jwt_token("user_viewer")
 
@@ -517,10 +517,10 @@ class TestRbacRouter:
 
         client = self._get_client()
         with (
-            patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store),
-            patch("modules.flow_gate.rbac.role_service.get_store", return_value=store),
-            patch("modules.flow_gate.db.users.get_store", return_value=store),
-            patch("modules.flow_gate.auth.middleware.is_blacklisted", return_value=False),
+            patch("flowgate.account.identity.rbac.permission.get_store", return_value=store),
+            patch("flowgate.account.identity.rbac.role.get_store", return_value=store),
+            patch("flowgate.account.identity.repository.users.get_store", return_value=store),
+            patch("flowgate.account.identity.auth.middleware.is_blacklisted", return_value=False),
         ):
             resp = client.post(
                 "/rbac/users/user_worker/roles",
@@ -583,7 +583,7 @@ class TestSystemMyPermissions:
 
     def test_requires_auth(self):
         """Unauthenticated request to /rbac/system/my-permissions is rejected."""
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
+        from flowgate.account.identity.rbac.permission import clear_all_cache
         clear_all_cache()
         client = self._get_client()
         resp = client.get("/rbac/system/my-permissions")
@@ -591,7 +591,7 @@ class TestSystemMyPermissions:
 
     def test_system_role_alone_gives_no_system_permissions(self, db_conn):
         """System-scope permissions belong to administrators: a role on __SYSTEM__ grants nothing."""
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
+        from flowgate.account.identity.rbac.permission import clear_all_cache
         clear_all_cache()
         token = _make_jwt_token("user_sys_worker")
 
@@ -612,10 +612,10 @@ class TestSystemMyPermissions:
 
         client = self._get_client()
         with (
-            patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store),
-            patch("modules.flow_gate.db.permissions.get_store", return_value=store),
-            patch("modules.flow_gate.db.users.get_store", return_value=store),
-            patch("modules.flow_gate.auth.middleware.is_blacklisted", return_value=False),
+            patch("flowgate.account.identity.rbac.permission.get_store", return_value=store),
+            patch("flowgate.account.identity.repository.permissions.get_store", return_value=store),
+            patch("flowgate.account.identity.repository.users.get_store", return_value=store),
+            patch("flowgate.account.identity.auth.middleware.is_blacklisted", return_value=False),
         ):
             resp = client.get(
                 "/rbac/system/my-permissions",
@@ -630,7 +630,7 @@ class TestSystemMyPermissions:
 
     def test_project_only_user_has_no_system_permissions(self, db_conn):
         """A user with only a Project-scope role gets an empty System permission set (not an error)."""
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
+        from flowgate.account.identity.rbac.permission import clear_all_cache
         clear_all_cache()
         token = _make_jwt_token("user_worker")
 
@@ -651,10 +651,10 @@ class TestSystemMyPermissions:
 
         client = self._get_client()
         with (
-            patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store),
-            patch("modules.flow_gate.db.permissions.get_store", return_value=store),
-            patch("modules.flow_gate.db.users.get_store", return_value=store),
-            patch("modules.flow_gate.auth.middleware.is_blacklisted", return_value=False),
+            patch("flowgate.account.identity.rbac.permission.get_store", return_value=store),
+            patch("flowgate.account.identity.repository.permissions.get_store", return_value=store),
+            patch("flowgate.account.identity.repository.users.get_store", return_value=store),
+            patch("flowgate.account.identity.auth.middleware.is_blacklisted", return_value=False),
         ):
             resp = client.get(
                 "/rbac/system/my-permissions",
@@ -669,7 +669,7 @@ class TestSystemMyPermissions:
     def test_system_and_project_roles_do_not_mix(self, db_conn):
         """A user with a System role AND a Project role gets nothing from this endpoint (the
         System role grants nothing), and the project endpoint shows the project role alone."""
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
+        from flowgate.account.identity.rbac.permission import clear_all_cache
         clear_all_cache()
         token = _make_jwt_token("user_mixed")
 
@@ -690,10 +690,10 @@ class TestSystemMyPermissions:
 
         client = self._get_client()
         with (
-            patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store),
-            patch("modules.flow_gate.db.permissions.get_store", return_value=store),
-            patch("modules.flow_gate.db.users.get_store", return_value=store),
-            patch("modules.flow_gate.auth.middleware.is_blacklisted", return_value=False),
+            patch("flowgate.account.identity.rbac.permission.get_store", return_value=store),
+            patch("flowgate.account.identity.repository.permissions.get_store", return_value=store),
+            patch("flowgate.account.identity.repository.users.get_store", return_value=store),
+            patch("flowgate.account.identity.auth.middleware.is_blacklisted", return_value=False),
         ):
             system_resp = client.get(
                 "/rbac/system/my-permissions",
@@ -718,7 +718,7 @@ class TestSystemMyPermissions:
     def test_admin_gets_all_permissions(self, db_conn):
         """An admin user receives every permission at /rbac/system/my-permissions,
         matching the existing project-scoped endpoint's admin policy."""
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
+        from flowgate.account.identity.rbac.permission import clear_all_cache
         clear_all_cache()
         token = _make_jwt_token("user_admin", is_admin=True)
 
@@ -739,10 +739,10 @@ class TestSystemMyPermissions:
 
         client = self._get_client()
         with (
-            patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store),
-            patch("modules.flow_gate.db.permissions.get_store", return_value=store),
-            patch("modules.flow_gate.db.users.get_store", return_value=store),
-            patch("modules.flow_gate.auth.middleware.is_blacklisted", return_value=False),
+            patch("flowgate.account.identity.rbac.permission.get_store", return_value=store),
+            patch("flowgate.account.identity.repository.permissions.get_store", return_value=store),
+            patch("flowgate.account.identity.repository.users.get_store", return_value=store),
+            patch("flowgate.account.identity.auth.middleware.is_blacklisted", return_value=False),
         ):
             resp = client.get(
                 "/rbac/system/my-permissions",
@@ -783,7 +783,7 @@ class TestTokenIssueRbac:
     def _make_token_app(self):
         """Test app that includes token_routes."""
         from fastapi import FastAPI
-        from modules.flow_gate.api.token_routes import router as token_router
+        from flowgate.account.identity.tokens.routes import router as token_router
         
         app = FastAPI()
         app.include_router(token_router)
@@ -792,7 +792,7 @@ class TestTokenIssueRbac:
     def test_token_issue_with_perm_document_read(self, db_conn):
         """user_viewer (has project.document.read) -> /token/issue returns 200 OK."""
         from fastapi.testclient import TestClient
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
+        from flowgate.account.identity.rbac.permission import clear_all_cache
         
         clear_all_cache()
         token = _make_jwt_token("user_viewer")
@@ -840,12 +840,12 @@ class TestTokenIssueRbac:
         
         # Mock the token service
         with (
-            patch("modules.flow_gate.rbac.permission_service.get_store", return_value=store),
-            patch("modules.flow_gate.db.projects.get_store", return_value=store),
-            patch("modules.flow_gate.db.groups.get_store", return_value=store),
-            patch("modules.flow_gate.db.users.get_store", return_value=store),
-            patch("modules.flow_gate.auth.middleware.is_blacklisted", return_value=False),
-            patch("modules.flow_gate.services.token_service.issue", return_value=token_result),
+            patch("flowgate.account.identity.rbac.permission.get_store", return_value=store),
+            patch("flowgate.workspace.project.repository.projects.get_store", return_value=store),
+            patch("flowgate.workspace.project.repository.groups.get_store", return_value=store),
+            patch("flowgate.account.identity.repository.users.get_store", return_value=store),
+            patch("flowgate.account.identity.auth.middleware.is_blacklisted", return_value=False),
+            patch("flowgate.account.identity.tokens.service.issue", return_value=token_result),
         ):
             resp = client.post(
                 "/api/v1/token/issue",
@@ -866,8 +866,8 @@ class TestTokenIssueRbac:
     def test_token_issue_permission_denied(self, db_conn):
         """A user without permission gets /token/issue 403 (verifies permission ID consistency)."""
         from fastapi.testclient import TestClient
-        from modules.flow_gate.rbac.permission_service import clear_all_cache
-        from modules.flow_gate.api.token_routes import issue_token, TokenIssueRequest
+        from flowgate.account.identity.rbac.permission import clear_all_cache
+        from flowgate.account.identity.tokens.routes import issue_token, TokenIssueRequest
         from fastapi import HTTPException
         
         # Directly test the permission check
@@ -880,7 +880,7 @@ class TestTokenIssueRbac:
             return False
         
         # Test: validate permission_id when has_permission is called
-        with patch("modules.flow_gate.rbac.has_permission", side_effect=mock_has_permission):
+        with patch("flowgate.account.identity.rbac.has_permission", side_effect=mock_has_permission):
             try:
                 # Mock current_user
                 current_user = {"user_id": "user_test"}
@@ -893,10 +893,10 @@ class TestTokenIssueRbac:
                 
                 # Mock dependencies
                 with (
-                    patch("modules.flow_gate.db.projects.get_by_id", return_value={"project_id": "proj_alpha"}),
-                    patch("modules.flow_gate.api.token_routes._resolve_group", return_value="group_id_123"),
-                    patch("modules.flow_gate.rbac.permission_service.get_store"),
-                    patch("modules.flow_gate.db.groups.get_store"),
+                    patch("flowgate.workspace.project.repository.projects.get_by_id", return_value={"project_id": "proj_alpha"}),
+                    patch("flowgate.account.identity.tokens.routes._resolve_group", return_value="group_id_123"),
+                    patch("flowgate.account.identity.rbac.permission.get_store"),
+                    patch("flowgate.workspace.project.repository.groups.get_store"),
                 ):
                     # Call -> has_permission is called -> permission_id is validated.
                     # issue_token signature is (body, request, current_user=Depends(...)),

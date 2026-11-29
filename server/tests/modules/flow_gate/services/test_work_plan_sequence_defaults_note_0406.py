@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from modules.flow_gate.services import work_plan_sequence_service as wpseq
+from flowgate.flow.workplan.plan import sequence as wpseq
 
 WP_DOC_ID = "flowgate.default.0406.0004-WP"
 OWNER_DOC_ID = "flowgate.default.0406.0001-B"

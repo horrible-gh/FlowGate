@@ -34,13 +34,13 @@ os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("FLOWGATE_AGENT_PEPPER", "test-only-pepper")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.db import dialect as _dialect  # noqa: E402
-from modules.flow_gate.services import agent_jobs as jobs  # noqa: E402
-from modules.flow_gate.services.agent_registry import digest  # noqa: E402
+from flowgate.infra.db import dialect as _dialect  # noqa: E402
+from flowgate.ai.agents import jobs  # noqa: E402
+from flowgate.ai.agents.registry import digest  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 PG_MIG = ROOT / "sql" / "migrations" / "postgres"
-SERVICES = ROOT / "modules" / "flow_gate" / "services"
+SERVICES = ROOT / "flowgate" / "ai" / "agents"
 T0 = datetime(2026, 11, 5, 5, 0, 0, tzinfo=timezone.utc)
 
 
@@ -83,7 +83,7 @@ def test_the_checker_catches_the_shipped_defect_shapes():
     assert boolean_violations("INSERT INTO agent_jobs(job_id,timeout_unlimited) VALUES(%s,0)")
 
 
-@pytest.mark.parametrize("module", ["agent_jobs.py", "agent_registry.py"])
+@pytest.mark.parametrize("module", ["jobs.py", "registry.py"])
 def test_service_source_has_no_integer_boolean_sql(module):
     source = (SERVICES / module).read_text(encoding="utf-8")
     assert boolean_violations(source) == []

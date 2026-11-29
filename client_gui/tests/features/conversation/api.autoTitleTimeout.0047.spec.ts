@@ -1,6 +1,6 @@
 /**
  * the AI title request of a new chat waits for one model answer,
- * which the server allows up to 90s (server/flowgate/conversation/auto_title.py
+ * which the server allows up to 90s (server/flowgate/interaction/chat/session/auto_title.py
  * TIMEOUT_SEC). Under the 30s default the browser gave up first on a CLI model, the error was
  * swallowed and the chat kept its provisional title on screen. Asserted through the real
  * axios instance (a stub adapter captures the config the interceptor produced), as

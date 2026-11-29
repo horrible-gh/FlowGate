@@ -8,7 +8,7 @@ os.environ.setdefault("TESTING", "1")
 
 
 def test_request_workflow_decision_issues_dedicated_token(monkeypatch):
-    from modules.flow_gate.services import workflow_decision_service as service
+    from flowgate.flow.workflow.decision import service
 
     doc = {
         "doc_id": "flowgate.default.0002.0001-R",
@@ -68,7 +68,7 @@ def test_request_workflow_decision_issues_dedicated_token(monkeypatch):
 
 
 def test_workflow_decide_rejects_wrong_worker_scope(monkeypatch):
-    from modules.flow_gate.api.v1 import workflow_decision_routes as routes
+    from flowgate.flow.workflow.decision import routes
 
     monkeypatch.setattr(
         routes,
@@ -99,8 +99,8 @@ def test_workflow_decide_rejects_wrong_worker_scope(monkeypatch):
 
 
 def test_workflow_decide_consumes_matching_worker_token(monkeypatch):
-    from modules.flow_gate.api.v1 import workflow_decision_routes as routes
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.workflow.decision import routes
+    from flowgate.account.identity.tokens import service as token_service
 
     doc_id = "flowgate.default.0002.0001-R"
     monkeypatch.setattr(
@@ -146,7 +146,7 @@ def test_workflow_decide_consumes_matching_worker_token(monkeypatch):
 
 
 def test_workflow_decision_request_requires_update_permission(monkeypatch):
-    from modules.flow_gate.api.v1 import workflow_decision_routes as routes
+    from flowgate.flow.workflow.decision import routes
 
     doc_id = "flowgate.default.0002.0001-R"
     monkeypatch.setattr(
@@ -177,7 +177,7 @@ def test_workflow_decision_request_requires_update_permission(monkeypatch):
 
 
 def test_next_step_token_guard_ignores_workflow_decision_tokens(monkeypatch):
-    from modules.flow_gate.db import tokens
+    from flowgate.account.identity.repository import tokens
 
     store = MagicMock()
     store._fetch_one.return_value = None
@@ -195,7 +195,7 @@ def test_next_step_token_guard_ignores_workflow_decision_tokens(monkeypatch):
 
 
 def test_workflow_decide_broadcasts_status_and_group_refresh(monkeypatch):
-    from modules.flow_gate.api.v1 import workflow_decision_routes as routes
+    from flowgate.flow.workflow.decision import routes
 
     doc_id = "flowgate.default.0002.0001-R"
     monkeypatch.setattr(
@@ -243,7 +243,7 @@ def test_workflow_decide_broadcasts_status_and_group_refresh(monkeypatch):
     monkeypatch.setattr(routes._graph_contact, "guarded_assignment", lambda doc, call, actor=None: call())
 
     broadcast = MagicMock(return_value=1)
-    from modules.flow_gate.api.v1.events import publisher
+    from flowgate.infra.events import publisher
     monkeypatch.setattr(publisher, "broadcast_event_threadsafe", broadcast)
 
     response = routes.post_workflow_decide(

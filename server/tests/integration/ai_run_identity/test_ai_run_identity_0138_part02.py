@@ -35,7 +35,7 @@ from tests.integration.ai_run_identity.test_ai_run_identity_0138 import (
 )
 
 def test_duplicate_mkdir_preserves_first_owner(scratch_case):
-    from modules.flow_gate.services.ai_invoke import runtime
+    from flowgate.ai.invoke.engine import runtime
     row, scratch = scratch_case
     before = tree_hash(scratch)
     with pytest.raises(FileExistsError):
@@ -72,8 +72,8 @@ def test_legacy_rows_readable_but_never_adopted(identity_db):
         identity.claim({**legacy, "execution_nonce": str(uuid4())})
     assert records.get(legacy["run_id"]) == before
 def test_persist_failure_never_publishes_success(scratch_case, monkeypatch):
-    from modules.flow_gate.services.ai_invoke import terminal
-    from modules.flow_gate.services import ai_invoke_service as svc
+    from flowgate.ai.invoke.engine.providers import terminal
+    from flowgate.ai.invoke import service as svc
     row, scratch = scratch_case
     events = []
     monkeypatch.setattr(svc, "_persist_run_record", lambda _: False)
@@ -82,8 +82,8 @@ def test_persist_failure_never_publishes_success(scratch_case, monkeypatch):
     assert not events and not row.get("_record_persisted")
     assert scratch.exists()
 def test_physical_path_reuse_rejects_delayed_a(scratch_case, identity_db):
-    from modules.flow_gate.services.ai_invoke import runtime, finalize
-    from modules.flow_gate.storage import filesystem
+    from flowgate.ai.invoke.engine import runtime, finalize
+    from flowgate.infra.storage import filesystem
     a, path = scratch_case
     _, store = identity_db
     assert runtime._delete_owned_scratch(a["project_id"], a["run_id"], path, a["execution_nonce"])[0]
@@ -114,8 +114,9 @@ def test_mixed_old_binary_can_bypass_application_guard(identity_db):
             proc.terminate()
             proc.join(10)
 def test_runtime_allocator_has_no_local_fallback(identity_db, monkeypatch):
-    from modules.flow_gate.services.ai_invoke import runtime, provider_cli
-    from modules.flow_gate.services import ai_evaluation_service as evaluation
+    from flowgate.ai.invoke.engine import runtime
+    from flowgate.ai.invoke.engine.providers import cli as provider_cli
+    from flowgate.ai.evaluation import service as evaluation
     ids = [runtime._next_run_id(), provider_cli._next_run_id(), evaluation.probe._next_run_id()]
     assert len(set(ids)) == 3
     def unavailable():

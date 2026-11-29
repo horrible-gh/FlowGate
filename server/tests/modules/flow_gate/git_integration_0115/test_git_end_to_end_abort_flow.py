@@ -69,9 +69,9 @@ from test_git_integration_0115 import TestGitEndToEnd as _Scenario
 
 class TestGitEndToEnd(_Scenario):
     def test_abort_flow(self, origin_repo):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0104"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"

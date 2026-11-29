@@ -54,11 +54,11 @@ from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from psycopg2.extras import RealDictCursor  # noqa: E402
 
-from modules.flow_gate.api.v1 import agent_job_routes as routes  # noqa: E402
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import dialect as _dialect  # noqa: E402
-from modules.flow_gate.services import agent_jobs as jobs  # noqa: E402
-from modules.flow_gate.services.agent_registry import AgentError, digest  # noqa: E402
+from flowgate.ai.agents import job_routes as routes  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.infra.db import dialect as _dialect  # noqa: E402
+from flowgate.ai.agents import jobs  # noqa: E402
+from flowgate.ai.agents.registry import AgentError, digest  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 PG_MIG = ROOT / "sql" / "migrations" / "postgres"

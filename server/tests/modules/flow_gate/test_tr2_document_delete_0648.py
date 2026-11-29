@@ -8,11 +8,11 @@ import pytest
 from fastapi import HTTPException
 from group_lock_stub import stub_group_lock
 
-from modules.flow_gate.documents import document_service
-from modules.flow_gate.documents import tr2_approval_service as approval
-from modules.flow_gate.documents import tr2_service as tr2
-from modules.flow_gate.services import tr2_file_policy as policy
-from modules.flow_gate.services import tr_commit_service as trc
+from flowgate.workspace.document.core import service as document_service
+from flowgate.delivery.report.tr2 import approval_service as approval
+from flowgate.delivery.report.tr2 import service as tr2
+from flowgate.delivery.report.tr2 import file_policy as policy
+from flowgate.delivery.report.commit import commit as trc
 
 
 class _Store:

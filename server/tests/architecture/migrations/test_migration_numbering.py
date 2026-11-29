@@ -38,7 +38,7 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db.migration_renames import (  # noqa: E402
+from flowgate.infra.db.migration_renames import (  # noqa: E402
     RENAMES,
     apply_migration_renames,
 )

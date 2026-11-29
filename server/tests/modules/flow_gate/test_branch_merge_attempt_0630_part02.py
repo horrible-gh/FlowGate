@@ -44,7 +44,7 @@ from tests.modules.flow_gate.test_branch_merge_attempt_0630 import (
 )
 
 def test_03_04_05_conflict_creates_persistent_attempt_and_keeps_workspace(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     p = proj
     out, before = p.conflict(push=False)
     assert out["status"] == "conflict" and out["ok"] is True
@@ -61,7 +61,7 @@ def test_03_04_05_conflict_creates_persistent_attempt_and_keeps_workspace(proj):
     # 4: the managed workspace is still there, owned by this attempt
     tree = p.workspace("develop") / "tree"
     assert tree.is_dir()
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     assert merge_target.read_owner_marker(p.workspace("develop"))["merge_id"] == merge_id
     # 5: no merge --abort — MERGE_HEAD and the markers are alive
     assert _git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], cwd=tree).strip()
@@ -71,7 +71,7 @@ def test_03_04_05_conflict_creates_persistent_attempt_and_keeps_workspace(proj):
     assert svc.list_conflicts(None, merge_id, project_id=p.pid)["files"][0]["conflict_count"] == 1
     assert _view(p, merge_id)["state"] == "conflict"
 def test_06_multi_file_partial_resolve_keeps_the_rest_open(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     p = proj
     out, _before = p.conflict(files=("same.txt", "other.txt"))
     merge_id = out["merge_id"]
@@ -88,7 +88,7 @@ def test_06_multi_file_partial_resolve_keeps_the_rest_open(proj):
 def test_07_route_conflict_does_not_auto_start_resolver(proj, monkeypatch):
     """conflict route must NOT auto-start the AI resolver. The attempt is left
     open in 'conflict' state with ai.status=not_started and auto_start=False."""
-    from modules.flow_gate.api.v1 import git_routes
+    from flowgate.delivery.gate import git_routes
     p = proj
     _prepare_route_conflict(p)
     calls = []
@@ -118,12 +118,12 @@ def test_07_route_conflict_does_not_auto_start_resolver(proj, monkeypatch):
     assert "git_branch_merge_conflict" in events
     assert "git_branch_merge_ai_started" not in events, "ai_started must not appear (T#3)"
     # the merge's domain locks (target W/B and R) are released (nothing blocking)
-    from modules.flow_gate.db import git_concurrency as gc
+    from flowgate.delivery.gate.repository import git_concurrency as gc
     assert gc.list_locks_in_scope(p.pid) == []
 def test_08_explicit_ai_resolve_route_starts_resolver_and_duplicate_is_guarded(proj, monkeypatch):
     """ai-resolve is the ONLY way to start the resolver.
     First call creates a run; duplicate call returns already_running (single live run)."""
-    from modules.flow_gate.api.v1 import git_routes
+    from flowgate.delivery.gate import git_routes
     p = proj
     _prepare_route_conflict(p)
     calls = []
@@ -146,8 +146,8 @@ def test_08_explicit_ai_resolve_route_starts_resolver_and_duplicate_is_guarded(p
     assert calls == []                              # starter not called
 
     # Step 2: user opens dialog and clicks [AI 호출] → /ai-resolve
-    from modules.flow_gate.services.git import branch_merge as bm_mod
-    from modules.flow_gate.services.git.branch_merge import AI_RUNNING
+    from flowgate.delivery.gate.merge.branches import merge as bm_mod
+    from flowgate.delivery.gate.merge.branches.merge import AI_RUNNING
     monkeypatch.setattr(bm_mod, "_ai_run_status", lambda run_id: AI_RUNNING)
     resp2 = client.post(
         f"/api/v1/projects/{p.pid}/git/merge/{merge_id}/ai-resolve",
@@ -171,7 +171,7 @@ def test_08_explicit_ai_resolve_route_starts_resolver_and_duplicate_is_guarded(p
     assert len(calls) == 1                          # still only one run
 
     # Step 4: manual resolve still works after explicit AI path
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     monkeypatch.setattr(bm_mod, "_ai_run_status", lambda run_id: "finished")
     svc.resolve_conflicts(
         None, merge_id, [{"path": "same.txt", "content": "manual\n"}], True,

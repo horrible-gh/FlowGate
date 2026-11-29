@@ -36,8 +36,16 @@ from pathlib import Path
 import pytest
 
 _SERVER_DIR = Path(__file__).resolve().parents[4]
-_SERVICES_DIR = _SERVER_DIR / "modules" / "flow_gate" / "services"
-_PKG_DIR = _SERVICES_DIR / "ai_invoke"
+# The engine package lives in flowgate/ai/invoke/engine; its provider transports in the
+# providers/ subpackage. The compatibility shim (formerly ai_invoke_service) is
+# flowgate/ai/invoke/service.py, beside the package.
+_INVOKE_DIR = _SERVER_DIR / "flowgate" / "ai" / "invoke"
+_PKG_DIR = _INVOKE_DIR / "engine"
+_PROVIDERS_DIR = _PKG_DIR / "providers"
+_PKG = "flowgate.ai.invoke.engine"
+_SHIM = "flowgate.ai.invoke.service"
+# providers/<file> -> the module name the package layout uses for it.
+_PROVIDER_ALIASES = {"api": "provider_api", "cli": "provider_cli", "remote": "provider_remote"}
 
 # 's recommended final structure, verbatim.
 _EXPECTED_MODULES = {
@@ -54,11 +62,29 @@ _RETIRED_FILES = (
     "ai_invoke_runtime.py", "ai_invoke_helpers.py",
 )
 _ENTRY_POINTS = tuple(sorted(_EXPECTED_MODULES - {"__init__"}))
+_ENTRY_MODULES = {"provider_api": "providers.api", "provider_cli": "providers.cli"}
+
+
+def _module_files() -> dict[str, Path]:
+    """Package module name -> file (engine/*.py plus the providers/ transports)."""
+    files = {p.stem: p for p in _PKG_DIR.glob("*.py")}
+    for p in _PROVIDERS_DIR.glob("*.py"):
+        if p.stem != "__init__":
+            files[_PROVIDER_ALIASES.get(p.stem, p.stem)] = p
+    return files
+
+
+def _logical_name(rest: str) -> str:
+    """Package module name for a dotted path below the engine package."""
+    parts = rest.split(".")
+    if parts[0] == "providers" and len(parts) > 1:
+        return _PROVIDER_ALIASES.get(parts[1], parts[1])
+    return parts[0]
 
 
 def _package_imports(module: str) -> set[str]:
     """Every sibling of the package `module` reaches at module level, by any spelling."""
-    path = _PKG_DIR / f"{module}.py"
+    path = _module_files()[module]
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     found: set[str] = set()
     for node in tree.body:
@@ -68,21 +94,26 @@ def _package_imports(module: str) -> set[str]:
                 found.update(a.name for a in node.names)
             elif node.level:                                 # from .x import ...
                 found.add(mod.split(".")[0])
-            elif mod.startswith("modules.flow_gate.services.ai_invoke"):
-                tail = mod.split("ai_invoke", 1)[1].lstrip(".")
-                found.add(tail.split(".")[0] if tail else "ai_invoke")
-                found.update(a.name for a in node.names if not tail)
+            elif mod == _PKG or mod.startswith(_PKG + "."):
+                tail = mod[len(_PKG):].lstrip(".")
+                if not tail:                                 # from <engine> import x, y
+                    found.add("ai_invoke")
+                    found.update(a.name for a in node.names)
+                elif tail == "providers":                    # from <engine>.providers import api
+                    found.update(_PROVIDER_ALIASES.get(a.name, a.name) for a in node.names)
+                else:
+                    found.add(_logical_name(tail))
         elif isinstance(node, ast.Import):
             for a in node.names:
-                if "ai_invoke" in a.name:
-                    found.add(a.name.rsplit(".", 1)[-1])
+                if a.name.startswith(_PKG + "."):
+                    found.add(_logical_name(a.name[len(_PKG) + 1:]))
     return found
 
 
 class TestLayoutIsNR0003Section12:
     def test_the_package_exists_with_exactly_the_recommended_modules(self):
-        assert _PKG_DIR.is_dir(), "server/modules/flow_gate/services/ai_invoke/ is missing"
-        actual = {p.stem for p in _PKG_DIR.glob("*.py")}
+        assert _PKG_DIR.is_dir(), "server/flowgate/ai/invoke/engine/ is missing"
+        actual = set(_module_files())
         assert actual == _EXPECTED_MODULES, (
             f"package layout drifted from NR0003 §12: missing="
             f"{sorted(_EXPECTED_MODULES - actual)} unexpected={sorted(actual - _EXPECTED_MODULES)}"
@@ -90,16 +121,16 @@ class TestLayoutIsNR0003Section12:
 
     def test_the_flat_and_part_file_layouts_are_gone(self):
         for name in _RETIRED_FILES:
-            assert not (_SERVICES_DIR / name).exists(), f"{name} still exists beside the package"
+            assert not (_INVOKE_DIR / name).exists(), f"{name} still exists beside the package"
 
     def test_ai_invoke_service_is_a_shim_that_defines_nothing(self):
         """the old import path survives as the compatibility surface, but it
         must not become a second home for implementation."""
-        path = _SERVICES_DIR / "ai_invoke_service.py"
+        path = _INVOKE_DIR / "service.py"
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         defined = [n.name for n in tree.body
                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
-        assert not defined, f"ai_invoke_service.py should define nothing, found {defined}"
+        assert not defined, f"flowgate/ai/invoke/service.py should define nothing, found {defined}"
 
 
 class TestNoAssemblyMagic:
@@ -107,7 +138,7 @@ class TestNoAssemblyMagic:
 
     @pytest.mark.parametrize("module", sorted(_EXPECTED_MODULES))
     def test_module_has_no_loader_exec_or_module_getattr(self, module):
-        source = (_PKG_DIR / f"{module}.py").read_text(encoding="utf-8")
+        source = _module_files()[module].read_text(encoding="utf-8")
         for banned in ("_load_parts", "_PART_FILES", "exec(code, globals())",
                        "globals().update("):
             assert banned not in source, f"{module}.py still contains {banned}"
@@ -220,15 +251,16 @@ class TestDependencyDirection:
         if module == "facade":
             pytest.skip("facade is the one module allowed to import every sibling")
         assert "facade" not in _package_imports(module)
-        path = _PKG_DIR / f"{module}.py"
+        path = _module_files()[module]
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in tree.body:          # module level only -- inside _svc() is the point
             if isinstance(node, ast.ImportFrom):
-                assert not (node.module or "").endswith("ai_invoke_service"), module
-                assert "ai_invoke_service" not in {a.name for a in node.names}, module
+                assert (node.module or "") != _SHIM, module
+                if node.module == "flowgate.ai.invoke":
+                    assert "service" not in {a.name for a in node.names}, module
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    assert not alias.name.endswith("ai_invoke_service"), module
+                    assert alias.name != _SHIM, module
 
 
 def _run_fresh_import(dotted: str) -> subprocess.CompletedProcess:
@@ -241,7 +273,7 @@ def _run_fresh_import(dotted: str) -> subprocess.CompletedProcess:
     code = (
         "import sys; sys.path.insert(0, r'%s'); "
         "import %s; "
-        "from modules.flow_gate.services import ai_invoke_service as s; "
+        "from flowgate.ai.invoke import service as s; "
         "assert callable(s.start_run) and callable(s._worker) and s._runs is not None"
         % (str(_SERVER_DIR), dotted)
     )
@@ -249,8 +281,8 @@ def _run_fresh_import(dotted: str) -> subprocess.CompletedProcess:
                           capture_output=True, text=True, timeout=120)
 
 
-@pytest.mark.parametrize("entry", ("modules.flow_gate.services.ai_invoke_service",)
-                         + tuple(f"modules.flow_gate.services.ai_invoke.{m}" for m in _ENTRY_POINTS))
+@pytest.mark.parametrize("entry", ("flowgate.ai.invoke.service",)
+                         + tuple(f"{_PKG}.{_ENTRY_MODULES.get(m, m)}" for m in _ENTRY_POINTS))
 def test_fresh_process_import_from_any_entry_point(entry):
     """widened to the package: whichever module a fresh interpreter reaches
     first, the rest of the graph must load behind it AND `ai_invoke_service` must end up

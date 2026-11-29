@@ -68,11 +68,11 @@ MEMO_ON, MEMO_OFF = "Use the v2 error table", "Private note"
 def o3(env, permissions):
     """The card's required outputs port (0119 T-3: it replaced the card approval port), the card memo port and the two
     routers, as ``startup`` / ``main`` wire them."""
-    from flowgate.card_completion import outputs
-    from flowgate.card_documents import routes as document_routes
-    from flowgate.card_memos import integration as memos
-    from flowgate.card_memos import routes as memo_routes
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
+    from flowgate.flow.card.completion import outputs
+    from flowgate.flow.card.documents import routes as document_routes
+    from flowgate.flow.card.memos import integration as memos
+    from flowgate.flow.card.memos import routes as memo_routes
+    from flowgate.flow.graph.ports import card_completion_ports as ports
 
     ports.register(ports.PENDING_OUTPUTS, outputs.pending_outputs)
     memos.register()
@@ -86,8 +86,8 @@ def o3(env, permissions):
 @pytest.fixture()
 def permissions(monkeypatch):
     """The RBAC answer of the the earlier implementation routes: every permission unless ``denied`` names it."""
-    from flowgate.card_documents import legacy_adapter as documents
-    from flowgate.card_memos import legacy_adapter as memos
+    from flowgate.flow.card.documents import document_access as documents
+    from flowgate.flow.card.memos import access as memos
 
     denied: set[str] = set()
     for module in (documents, memos):
@@ -114,14 +114,14 @@ def _line_doc(env, flow, key, slot):
 
 
 def _doc_row(doc_id):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     return db_documents.get_by_id(doc_id)
 
 
 def _body_of(env, doc_id):
     """The document's file as the v0.1 approval reads it (``_require_document_body_for_approval``)."""
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
 
     doc = _doc_row(doc_id)
     path = storage_paths.resolve_storage_path(doc["file_path"], doc["project_id"], branch=doc.get("branch") or "main")
@@ -194,19 +194,19 @@ def _dispatch_token(env, key):
 def _ai_registers(result, typ, token):
     """The AI's inbox registration of ``result`` with its token, in the inbox's order: the Graph contact, then the
     token's consume (``token_consumed``, what the run's end reads to know the result is the run's own)."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.account.identity.tokens import service as token_service
 
     v01_contact.after_inbox_registered(FA, result, typ, token)
     token_service.consume(token, "flowgate", result)
 
 
 def _recorded_approvals(monkeypatch):
-    """The card's automatic approval (``card_settings.legacy_adapter.approve``), recorded instead of made."""
-    from flowgate.card_settings import legacy_adapter as card_settings
+    """The card's automatic approval (``card_settings.runtime.auto_approval.approve``), recorded instead of made."""
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     calls = []
-    monkeypatch.setattr(card_settings, "approve", lambda *args, **kw: calls.append(args) or True)
+    monkeypatch.setattr(auto_approval, "approve", lambda *args, **kw: calls.append(args) or True)
     return calls
 
 
@@ -218,7 +218,7 @@ def _consumed(env):
 # ── §1 the card line read: has_body and the review history counts ──────────
 
 def test_a_line_tells_whether_its_document_is_written(env):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     body = put_draft(env, FB, 0, [node("tmp_t", "T"), node("tmp_r", "R")])
     key = body["key_map"]["tmp_t"]
@@ -239,28 +239,28 @@ def test_a_line_tells_whether_its_document_is_written(env):
 
 def test_the_body_judgement_is_the_one_of_the_instruction_stage():
     """No second judgement: the line read asks the same function the instruction stage and the completion's outputs ask."""
-    lines_src = (_SERVER_DIR / "flowgate" / "card_documents" / "lines.py").read_text(encoding="utf-8")
+    lines_src = (_SERVER_DIR / "flowgate" / "flow" / "card" / "documents" / "lines.py").read_text(encoding="utf-8")
     # the line reads its file once for both facts; ``written`` is the body gate's judgement
     # (``approvable_text``, the text rule ``_require_document_body_for_approval`` applies). the earlier change the earlier implementation (T-3):
     # that judgement is the v0.2 completion's body gate (``card_completion.gates``), asked by the card documents' adapter.
     assert "written, body_state = legacy.line_body_facts(shown)" in lines_src and '"has_body": written' in lines_src
-    adapter_src = (_SERVER_DIR / "flowgate" / "card_documents" / "legacy_adapter.py").read_text(encoding="utf-8")
+    adapter_src = (_SERVER_DIR / "flowgate" / "flow" / "card" / "documents" / "document_access.py").read_text(encoding="utf-8")
     assert "return gates.text_complete(doc, text), state" in adapter_src and "return gates.body_complete(doc)" in adapter_src
-    completion_src = (_SERVER_DIR / "flowgate" / "card_completion" / "legacy_adapter.py").read_text(encoding="utf-8")
+    completion_src = (_SERVER_DIR / "flowgate" / "flow" / "card" / "completion" / "run_records.py").read_text(encoding="utf-8")
     assert "return bool(pipeline_service.approvable_text(doc, text))" in completion_src
-    pipeline_src = (_SERVER_DIR / "modules" / "flow_gate" / "workflow" / "pipeline_service.py").read_text(encoding="utf-8")
+    pipeline_src = (_SERVER_DIR / "flowgate" / "flow" / "workflow" / "pipeline" / "service.py").read_text(encoding="utf-8")
     assert "if not approvable_text(doc, content):" in pipeline_src
     assert lines_src.count("def has_body(") == 1 and "approvable_body" in lines_src
-    for package in ("card_documents", "card_memos"):
-        for path in (_SERVER_DIR / "flowgate" / package).glob("*.py"):
-            if path.name != "legacy_adapter.py":
+    for package in ("documents", "memos"):
+        for path in (_SERVER_DIR / "flowgate" / "flow" / "card" / package).glob("*.py"):
+            if path.name not in ("document_access.py", "access.py"):
                 assert "_strip_frontmatter" not in path.read_text(encoding="utf-8"), path
 
 
 def test_a_line_counts_its_documents_review_history(env):
-    from modules.flow_gate.db import document_reviews
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.documents.routers import documents as documents_route
+    from flowgate.workspace.document.repository import document_reviews
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.workspace.document.core import routes as documents_route
 
     body = put_draft(env, FB, 0, [node("tmp_t", "T")])
     key = body["key_map"]["tmp_t"]
@@ -286,7 +286,7 @@ def test_a_line_counts_its_documents_review_history(env):
 # ── §2 a line with no document: the card's creation path, the result through the node token ─
 
 def test_a_person_writes_a_line_that_has_no_document(env):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     body = put_draft(env, FB, 0, [node("tmp_t", "T"), node("tmp_s", "TS")])
     key, ts = body["key_map"]["tmp_t"], body["key_map"]["tmp_s"]
@@ -375,7 +375,7 @@ def test_a_person_s_result_on_a_running_card_binds_through_its_dispatch_token_an
 
 # (T) pre-feature contract: the pre-feature dispatch error ai_invoke_failed; an assigned attempt records ai_unavailable:start_failed (P-1 C-2)
 def test_a_person_s_result_on_an_ai_card_whose_ai_failed_awaits_approval(pre_feature_attempts, env, decided, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 
     _admin_and_reviewer(env)
     key = _ai_card(env, (("instruction", "omit"),))
@@ -391,7 +391,7 @@ def test_a_person_s_result_on_an_ai_card_whose_ai_failed_awaits_approval(pre_fea
 
 
 def test_the_result_path_is_refused_while_the_card_is_not_the_person_s_to_write(env, decided, monkeypatch):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     _admin_and_reviewer(env)
     key = _ai_card(env)                                                    # instruction used
@@ -418,7 +418,7 @@ def test_two_result_writes_at_once_register_one_result_and_spend_the_token_once(
     (409) and leaves nothing — no second document, no second consume of the token, no line change."""
     import threading
 
-    from flowgate.card_documents import legacy_adapter
+    from flowgate.flow.card.documents import document_access
 
     _admin_and_reviewer(env)
     (key,) = _chain(env, [("T", LEE)])
@@ -427,7 +427,7 @@ def test_two_result_writes_at_once_register_one_result_and_spend_the_token_once(
     docs_before = len(_sql(env["db"], "SELECT 1 FROM documents WHERE group_id = ?", (FA,)))
     created_before = _doc_created(env)
     both_in = threading.Barrier(2, timeout=1.0)
-    judge = legacy_adapter.running_node
+    judge = document_access.running_node
 
     def meeting(flow_id, node_key):
         """Each write waits for the other before it judges the node (a write judging outside the guard meets the
@@ -438,7 +438,7 @@ def test_two_result_writes_at_once_register_one_result_and_spend_the_token_once(
             pass
         return judge(flow_id, node_key)
 
-    monkeypatch.setattr(legacy_adapter, "running_node", meeting)
+    monkeypatch.setattr(document_access, "running_node", meeting)
     answers: list = []
 
     def write(text):
@@ -470,8 +470,8 @@ def test_two_result_writes_at_once_register_one_result_and_spend_the_token_once(
 def test_a_lost_token_claim_rolls_the_result_back(pre_feature_attempts, env, decided, monkeypatch):
     """The token is spent by another writer after the node was judged (another process, the inbox with the raw
     token): the claim fails, the write is refused and its document, file, consume and line change are rolled back."""
-    from flowgate.card_documents import legacy_adapter
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.flow.card.documents import document_access
+    from flowgate.infra.storage import paths as storage_paths
 
     _admin_and_reviewer(env)
     (key,) = _chain(env, [("T", LEE)])
@@ -480,18 +480,18 @@ def test_a_lost_token_claim_rolls_the_result_back(pre_feature_attempts, env, dec
     placeholder = _line_doc(env, FA, key, "instruction")
     docs_before = len(_sql(env["db"], "SELECT 1 FROM documents WHERE group_id = ?", (FA,)))
     _sql(env["db"], "UPDATE tokens SET consumed_at = '2026-10-12T00:00:00+00:00' WHERE token_id = ?", (token,))
-    judge = legacy_adapter.running_node
-    monkeypatch.setattr(legacy_adapter, "running_node",
+    judge = document_access.running_node
+    monkeypatch.setattr(document_access, "running_node",
                         lambda flow_id, node_key: {**judge(flow_id, node_key), "token_id": token})   # judged unspent
     files = []
-    discard = legacy_adapter.discard_file
+    discard = document_access.discard_file
 
     def discarded(doc_id):
         row = _doc_row(doc_id)
         files.append((row["file_path"], row["project_id"]))
         discard(doc_id)
 
-    monkeypatch.setattr(legacy_adapter, "discard_file", discarded)
+    monkeypatch.setattr(document_access, "discard_file", discarded)
     refused = _write(env, FA, key, "instruction", "## Work\n\nlate\n", expect=409)
     assert refused["error"]["code"] == "node_token_unavailable"
     [(file_path, project_id)] = files
@@ -525,7 +525,7 @@ def test_a_person_s_result_takes_a_line_that_has_no_stored_row(pre_feature_attem
 # (T) pre-feature contract: the report line written at the opening of a person card is its result (assigned: the instruction stage first)
 def test_a_person_s_result_takes_a_line_whose_document_is_gone(pre_feature_attempts, env, decided):
     """The result line's row holds a cancelled document: the row is replaced by one holding the result."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     _admin_and_reviewer(env)
     (key,) = _chain(env, [("T", LEE)])
@@ -551,9 +551,10 @@ def test_a_person_s_result_written_while_the_ai_start_holds_the_lease_stops_that
     released — then reviews nothing and approves nothing: the person's result waits for the card approval."""
     import threading
 
-    from flowgate.card_documents import legacy_adapter
-    from modules.flow_gate.graph_workflow.services import ai_node_starter, node_dispatch
-    from modules.flow_gate.services import ai_invoke_service, mention_service
+    from flowgate.flow.card.documents import document_access
+    from flowgate.flow.graph.engine.nodes import ai_node_starter, dispatch as node_dispatch
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     _admin_and_reviewer(env)
     key = _ai_card(env, (("instruction", "omit"), *settings))
@@ -583,7 +584,7 @@ def test_a_person_s_result_written_while_the_ai_start_holds_the_lease_stops_that
         finally:
             ai_done.set()
 
-    tell = legacy_adapter.tell_graph
+    tell = document_access.tell_graph
 
     def contact_after_the_ai_start(*args):
         """The write has committed (result, consume, line); its Graph contact waits for the AI start's mapping."""
@@ -591,7 +592,7 @@ def test_a_person_s_result_written_while_the_ai_start_holds_the_lease_stops_that
         assert ai_done.wait(30)
         tell(*args)
 
-    monkeypatch.setattr(legacy_adapter, "tell_graph", contact_after_the_ai_start)
+    monkeypatch.setattr(document_access, "tell_graph", contact_after_the_ai_start)
     starter = threading.Thread(target=ai_start)
     starter.start()
     assert leased.wait(30)
@@ -667,7 +668,7 @@ def _row_stage(env, key):
 # (T) pre-feature contract: a person card had no instruction stage; an assigned person RUN card starts with it (L-2) — test_fg_ai_roles_l2_fixes.py::test_t2_*
 def test_a_line_of_another_type_on_a_running_card_is_a_plain_draft(pre_feature_attempts, env, decided):
     """A running person's T card: its report line (TR) is no result of the node — the plain path."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     (key,) = _chain(env, [("T", LEE)])
     _start(env)
@@ -685,8 +686,8 @@ def invoke(env, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api import token_routes
-    from modules.flow_gate.api.v1 import ai_invoke_routes
+    from flowgate.account.identity.tokens import routes as token_routes
+    from flowgate.ai.invoke import routes as ai_invoke_routes
 
     monkeypatch.setattr(ai_invoke_routes, "verify_bearer",
                         lambda request: {"_is_user_jwt": True, "issued_to": "u_kim", "is_admin": True})
@@ -743,8 +744,8 @@ def test_a_group_run_in_progress_refuses_the_edit_invoke_with_its_own_reason(env
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import ai_invoke_routes
-    from modules.flow_gate.services.ai_invoke.runtime import _http_error
+    from flowgate.ai.invoke import routes as ai_invoke_routes
+    from flowgate.ai.invoke.engine.runtime import _http_error
 
     def refused(**_kw):
         raise _http_error(409, "run_in_progress", "An AI run is already in progress for this group.",
@@ -767,7 +768,7 @@ def test_an_edit_run_on_a_card_document_starts_no_review_and_approves_nothing(en
     """Traced to the run's finalization: a single edit run carries no review loop, so the finalize review checkpoint
     does nothing, and its run-end (the card's port, the last finalize step) neither reviews nor approves — also on
     the node's result in review, the case a card review would otherwise take."""
-    from modules.flow_gate.services.ai_invoke import finalize, review
+    from flowgate.ai.invoke.engine import finalize, review
 
     _admin_and_reviewer(env)
     key = _ai_card(env, (("instruction", "omit"), ("review_count", 2), ("review_ai", "aip_review")))
@@ -841,7 +842,7 @@ def test_a_memo_is_checked_before_it_is_stored(env, payload, errors):
 def test_a_memo_body_of_four_byte_characters_at_its_maximum_round_trips(env):
     """A body of ``BODY_MAX_LEN`` four-byte characters (80,000 bytes in UTF-8, over a MySQL TEXT) is accepted on
     create and on change, and reads back exactly as written."""
-    from flowgate.card_memos import memos
+    from flowgate.flow.card.memos import memos
 
     key = put_draft(env, FB, 0, [node("tmp_t", "T")])["key_map"]["tmp_t"]
     smile, rocket = "\U0001F600" * memos.BODY_MAX_LEN, "\U0001F680" * memos.BODY_MAX_LEN
@@ -870,9 +871,59 @@ def test_memos_follow_the_document_permissions(env, permissions, denied, call, r
     assert [m["title"] for m in _memos(env, FB, key)["memos"]] == ["t"]   # nothing changed
 
 
+# The modules the old documents/ and workflow/ packages became (one name per moved file). A memo reaches neither.
+_DOCUMENT_AND_WORKFLOW_MODULES = frozenset((
+    "flowgate.delivery.report.tr2.apply_adapter",
+    "flowgate.delivery.report.tr2.approval_service",
+    "flowgate.delivery.report.tr2.command_admission",
+    "flowgate.delivery.report.tr2.errors",
+    "flowgate.delivery.report.tr2.history",
+    "flowgate.delivery.report.tr2.precheck",
+    "flowgate.delivery.report.tr2.routes",
+    "flowgate.delivery.report.tr2.service",
+    "flowgate.flow.workflow",
+    "flowgate.flow.workflow.pipeline.event_logger",
+    "flowgate.flow.workflow.pipeline.prompt_copy",
+    "flowgate.flow.workflow.pipeline.rejection_identity",
+    "flowgate.flow.workflow.pipeline.routes",
+    "flowgate.flow.workflow.pipeline.service",
+    "flowgate.flow.workflow.pipeline.transition_rules",
+    "flowgate.flow.workplan.plan.routes",
+    "flowgate.workspace.conversation.turns.document_routes",
+    "flowgate.workspace.document",
+    "flowgate.workspace.document.attachments",
+    "flowgate.workspace.document.attachments.constants",
+    "flowgate.workspace.document.attachments.conversion",
+    "flowgate.workspace.document.attachments.errors",
+    "flowgate.workspace.document.attachments.flow",
+    "flowgate.workspace.document.attachments.flow_routes",
+    "flowgate.workspace.document.attachments.legacy",
+    "flowgate.workspace.document.attachments.locator",
+    "flowgate.workspace.document.attachments.naming",
+    "flowgate.workspace.document.attachments.registry",
+    "flowgate.workspace.document.attachments.requests.service",
+    "flowgate.workspace.document.attachments.requests.settings",
+    "flowgate.workspace.document.attachments.requests.tools",
+    "flowgate.workspace.document.attachments.service",
+    "flowgate.workspace.document.core.body_recovery",
+    "flowgate.workspace.document.core.constants",
+    "flowgate.workspace.document.core.document_types",
+    "flowgate.workspace.document.core.roots.conversion",
+    "flowgate.workspace.document.core.roots.conversion_errors",
+    "flowgate.workspace.document.core.roots.front_matter_identity",
+    "flowgate.workspace.document.core.roots.live",
+    "flowgate.workspace.document.core.routes",
+    "flowgate.workspace.document.core.service",
+    "flowgate.workspace.document.core.type_code",
+    "flowgate.workspace.document.core.url_import",
+    "flowgate.workspace.project.templates.service",
+))
+_DOCUMENT_TABLE_MODULE = "flowgate.workspace.document.repository.documents"
+
+
 def test_a_memo_is_no_document_closes_no_requirement_and_calls_no_ai(env, monkeypatch):
     """The v0.1 M memo closed an open R / B (``_try_close_parent_on_child_created``); a card memo is no document."""
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     monkeypatch.setattr(ai_invoke_service, "start_run", lambda **kw: pytest.fail("a memo never calls an AI"))
     body = put_draft(env, FA, 0, [node("tmp_r", "R")])
@@ -888,23 +939,28 @@ def test_a_memo_is_no_document_closes_no_requirement_and_calls_no_ai(env, monkey
     assert _sql(env["db"], "SELECT COUNT(*) AS n FROM documents")[0]["n"] == docs
     assert _sql(env["db"], "SELECT COUNT(*) AS n FROM workflow_events")[0]["n"] == events
     assert env["jobs"] == []
-    source = "\n".join(p.read_text(encoding="utf-8") for p in (_SERVER_DIR / "flowgate" / "card_memos").glob("*.py"))
-    imported = re.findall(r"^\s*(?:from|import) (modules\.flow_gate[\w.]*)", source, re.M)
-    assert imported and not any(m.split(".")[2] in ("documents", "workflow") for m in imported), imported
-    assert not any(".db.documents" in m or "ai_invoke" in m for m in imported) and "start_run" not in source
+    source = "\n".join(p.read_text(encoding="utf-8")
+                       for p in (_SERVER_DIR / "flowgate" / "flow" / "card" / "memos").glob("*.py"))
+    imported = re.findall(r"^\s*(?:from|import) (flowgate[\w.]*)", source, re.M)
+    reached = set(imported) | {f"{module}.{name.split()[0]}"
+                               for module, names in re.findall(r"^\s*from (flowgate[\w.]*) import ([\w ,]+)", source, re.M)
+                               for name in names.split(",") if name.strip()}
+    assert imported and not reached & _DOCUMENT_AND_WORKFLOW_MODULES, imported
+    assert not any(m == _DOCUMENT_TABLE_MODULE or m.startswith("flowgate.ai.invoke") or "ai_invoke" in m
+                   for m in reached) and "start_run" not in source
 
 
 def test_a_disposed_flow_refuses_memo_writes(env, monkeypatch):
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.flow.graph.engine.errors import GraphApiError
 
-    from flowgate.card_memos import legacy_adapter
+    from flowgate.flow.card.memos import access
 
     key = put_draft(env, FB, 0, [node("tmp_t", "T")])["key_map"]["tmp_t"]
 
     def disposed(flow_id):
         raise GraphApiError(409, "flow_disposed", {"flow_id": flow_id})
 
-    monkeypatch.setattr(legacy_adapter, "require_writable", disposed)
+    monkeypatch.setattr(access, "require_writable", disposed)
     assert _memo(env, FB, key, {"title": "t"}, expect=409)["error"]["code"] == "flow_disposed"
     assert _memos(env, FB, key)["memos"] == []                             # reading still works
 
@@ -912,7 +968,7 @@ def test_a_disposed_flow_refuses_memo_writes(env, monkeypatch):
 # ── the "User memos" section ─────────────────────────────────────────────────
 
 def test_the_memo_section_carries_only_the_memos_turned_on_in_their_order():
-    from flowgate.card_memos import memos
+    from flowgate.flow.card.memos import memos
 
     rows = [{"title": "A", "body": "alpha", "ai_ref": True}, {"title": "B", "body": "beta", "ai_ref": False},
             {"title": "C", "body": "  ", "ai_ref": True}, {"title": "D", "body": "delta\nmore", "ai_ref": True}]
@@ -921,7 +977,7 @@ def test_the_memo_section_carries_only_the_memos_turned_on_in_their_order():
 
 
 def test_the_memo_section_keeps_the_titles_first_and_marks_its_cut_once():
-    from flowgate.card_memos import memos
+    from flowgate.flow.card.memos import memos
 
     rows = [{"title": "Short", "body": "s" * 10, "ai_ref": True}, {"title": "Huge", "body": "h" * 300, "ai_ref": True},
             {"title": "Small", "body": "m" * 20, "ai_ref": True}]
@@ -942,7 +998,7 @@ def test_the_memo_section_stays_under_its_cap_with_many_memos_turned_on(title):
     """1000 memos turned on, each with a body at its maximum: the section — header, titles, separators and the one
     truncation note — is never longer than the cap; it keeps titles only, then leaves out the titles that do not
     fit, and says so once."""
-    from flowgate.card_memos import memos
+    from flowgate.flow.card.memos import memos
 
     rows = [{"title": title, "body": "x" * memos.BODY_MAX_LEN, "ai_ref": True} for _ in range(1000)]
     text = memos.section(rows)
@@ -958,8 +1014,9 @@ def test_the_memo_section_stays_under_its_cap_with_many_memos_turned_on(title):
 # ── the memos reach every AI run of the card ─────────────────────────────────
 
 def test_both_stages_of_the_card_run_read_its_memos(env, decided, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
-    from modules.flow_gate.services import ai_invoke_service, mention_service
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     _admin_and_reviewer(env)
     key = _ai_card(env)
@@ -986,8 +1043,8 @@ def test_both_stages_of_the_card_run_read_its_memos(env, decided, monkeypatch):
 
 
 def test_the_card_review_and_rework_hops_read_its_memos(env, decided, monkeypatch):
-    from modules.flow_gate.services import ai_invoke_service
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     _admin_and_reviewer(env)
     key = _ai_card(env, (("instruction", "omit"), ("review_count", 2), ("review_ai", "aip_review")))
@@ -1015,7 +1072,7 @@ def test_the_card_review_and_rework_hops_read_its_memos(env, decided, monkeypatc
 
 
 def test_a_qa_answer_on_a_card_document_reads_the_card_s_memos(env, monkeypatch):
-    from modules.flow_gate.services import q_answer_invoke_service as qa
+    from flowgate.ai.invoke import q_answer_invoke as qa
 
     monkeypatch.setattr(qa, "build_answer_mention", lambda **kw: "ANSWER MENTION")
     body = put_draft(env, FA, 0, [node("tmp_t", "T")])
@@ -1036,9 +1093,9 @@ def test_a_qa_answer_on_a_card_document_reads_the_card_s_memos(env, monkeypatch)
 def test_a_document_a_card_line_holds_or_shows_finds_its_card(env, decided):
     """The cards an AI on a document reads the memos of: the line holding it, or showing it at the end of its
     supersede chain (a v0.1 revision), or a run result that took the line."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
-    from flowgate.card_documents import lines
+    from flowgate.flow.card.documents import lines
 
     body = put_draft(env, FB, 0, [node("tmp_t", "T"), node("tmp_n", "N")])
     key = body["key_map"]["tmp_t"]
@@ -1056,9 +1113,9 @@ def test_a_document_a_card_line_holds_or_shows_finds_its_card(env, decided):
 
 
 def test_without_the_memo_port_every_mention_is_as_before(env):
-    from modules.flow_gate.services import card_memo_hooks
+    from flowgate.flow.card.identity import card_memo_hooks
 
-    from flowgate.card_memos import integration
+    from flowgate.flow.card.memos import integration
 
     key = put_draft(env, FA, 0, [node("tmp_t", "T")])["key_map"]["tmp_t"]
     _two_memos(env, key)
@@ -1120,7 +1177,7 @@ def test_the_memo_body_column_holds_the_longest_body_in_every_dialect():
     """MySQL (utf8mb4, up to 4 bytes a character): a database 149 creates now and one 149 built while the body was
     TEXT (150's forward change) both keep the body in MEDIUMTEXT, which holds ``BODY_MAX_LEN`` four-byte characters;
     TEXT (65,535 bytes) does not. SQLite / PostgreSQL TEXT has no such ceiling: their 150 is an intentional no-op."""
-    from flowgate.card_memos import memos
+    from flowgate.flow.card.memos import memos
 
     root = _SERVER_DIR / "sql" / "migrations"
     longest = 4 * memos.BODY_MAX_LEN
@@ -1149,12 +1206,12 @@ def test_migration_150_leaves_the_sqlite_memo_table_as_149_made_it(env):
 def test_main_mounts_the_t3_routes_and_the_packages_reach_modules_only_through_their_adapters():
     import ast
 
-    from flowgate.card_documents.routes import router as documents_router
-    from flowgate.card_memos.routes import router as memos_router
+    from flowgate.flow.card.documents.routes import router as documents_router
+    from flowgate.flow.card.memos.routes import router as memos_router
 
-    main = (_SERVER_DIR / "routers" / "main.py").read_text(encoding="utf-8")
-    for name in ("card_documents", "card_memos"):
-        assert f"from flowgate.{name}.routes import router as _{name}_router" in main
+    main = (_SERVER_DIR / "flowgate" / "app" / "routers.py").read_text(encoding="utf-8")
+    for name, module in (("card_documents", "flow.card.documents"), ("card_memos", "flow.card.memos")):
+        assert f"from flowgate.{module}.routes import router as _{name}_router" in main
         assert f'app.include_router(_{name}_router, prefix=f"{{CONTEXT}}"' in main
     # adds the revision-bound human decision routes (GET list, POST decision) to the same router.
     assert [(r.path, sorted(r.methods)) for r in documents_router.routes] == [
@@ -1166,11 +1223,11 @@ def test_main_mounts_the_t3_routes_and_the_packages_reach_modules_only_through_t
         ("/api/v1/flows/{flow_id}/nodes/{node_key}/memos", ["POST"]),
         ("/api/v1/flows/{flow_id}/nodes/{node_key}/memos/{memo_id}", ["PATCH"]),
         ("/api/v1/flows/{flow_id}/nodes/{node_key}/memos/{memo_id}", ["DELETE"])]
-    pkg = _SERVER_DIR / "flowgate" / "card_memos"
-    assert {p.stem for p in pkg.glob("*.py")} == {"__init__", "memos", "repository", "routes", "legacy_adapter",
+    pkg = _SERVER_DIR / "flowgate" / "flow" / "card" / "memos"
+    assert {p.stem for p in pkg.glob("*.py")} == {"__init__", "memos", "repository", "routes", "access",
                                                   "integration"}
     for path in pkg.glob("*.py"):
-        if path.stem in ("legacy_adapter", "integration", "repository"):
+        if path.stem in ("access", "integration", "repository"):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         imported = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
@@ -1179,7 +1236,7 @@ def test_main_mounts_the_t3_routes_and_the_packages_reach_modules_only_through_t
 
 def test_the_t3_routes_are_no_group_document_mutations_of_the_lease_policy():
     """Like the card settings / approval routes, they are judged by their own handlers, not the v0.1 group lease."""
-    from modules.flow_gate.services import mutation_policy as policy
+    from flowgate.workspace.document.core import mutation_policy as policy
 
     for path, method in (("/flowgate/api/v1/flows/{flow_id}/nodes/{node_key}/slots/{slot}/document", "POST"),
                          ("/flowgate/api/v1/flows/{flow_id}/nodes/{node_key}/memos", "POST"),
@@ -1191,28 +1248,38 @@ def test_the_t3_routes_are_no_group_document_mutations_of_the_lease_policy():
 def test_startup_registers_the_memo_port_and_the_port_is_stdlib_only():
     import ast
 
-    import startup
-    from modules.flow_gate.services import card_memo_hooks as hooks
+    from flowgate.app import lifecycle as startup
+    from flowgate.flow.card.identity import card_memo_hooks as hooks
 
-    from flowgate.card_memos import integration
+    from flowgate.flow.card.memos import integration
 
     integration.unregister()
     assert not hooks.registered(hooks.MEMO_SECTION)
     assert hooks.memo_section(FA, node_key="gn_x") == ""
     startup.start_card_memo_integration()
     assert hooks.registered(hooks.MEMO_SECTION)
-    assert "start_card_memo_integration()" in (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
-    path = _SERVER_DIR / "modules" / "flow_gate" / "services" / "card_memo_hooks.py"
+    assert "start_card_memo_integration()" in (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
+    path = _SERVER_DIR / "flowgate" / "flow" / "card" / "identity" / "card_memo_hooks.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     imported = {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     imported |= {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     assert imported <= {"__future__", "logging", "threading", "typing"}
-    callers = sorted(p.relative_to(_SERVER_DIR).as_posix() for p in (_SERVER_DIR / "modules").rglob("*.py")
-                     if "card_memo_hooks." in p.read_text(encoding="utf-8", errors="ignore")
+    # The scan covers the code that came from the old tree: everything under flowgate/ except the v0.2 feature
+    # packages (which include the memo feature itself) and the package root.
+    v02_packages = ("ai/roles", "delivery/gate/decisions", "flow/card/completion", "flow/card/document_edit",
+                    "flow/card/documents", "flow/card/intervention", "flow/card/memos", "flow/card/merge",
+                    "flow/card/settings", "flow/graph/policies", "flow/graph/read", "flow/graph/run",
+                    "flow/graph/time_machine", "flow/graph/validation", "flow/workplan/deploy",
+                    "interaction/chat/control", "interaction/chat/session")
+    package = _SERVER_DIR / "flowgate"
+    callers = sorted(p.relative_to(_SERVER_DIR).as_posix() for p in package.rglob("*.py")
+                     if p != package / "__init__.py"
+                     and not any(p.relative_to(package).as_posix().startswith(f"{v02}/") for v02 in v02_packages)
+                     and "card_memo_hooks." in p.read_text(encoding="utf-8", errors="ignore")
                      and p.name != "card_memo_hooks.py")
-    assert callers == ["modules/flow_gate/api/v1/ai_invoke_routes.py",
-                       "modules/flow_gate/graph_workflow/services/ai_node_starter.py",
-                       "modules/flow_gate/services/q_answer_invoke_service.py"]
+    assert callers == ["flowgate/ai/invoke/q_answer_invoke.py",
+                       "flowgate/ai/invoke/routes.py",
+                       "flowgate/flow/graph/engine/nodes/ai_node_starter.py"]
 
 
 

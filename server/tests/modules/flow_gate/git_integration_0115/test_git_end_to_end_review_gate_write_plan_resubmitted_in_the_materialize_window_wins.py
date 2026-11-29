@@ -82,11 +82,11 @@ class TestGitEndToEnd(_Scenario):
         # sequential case — so the run detail is re-read under the lock too.
         import base64
 
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import ai_invoke_service
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.ai_invoke import diagnostics as ai_diagnostics
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.ai.invoke import service as ai_invoke_service
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.ai.invoke.engine import diagnostics as ai_diagnostics
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0146"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"

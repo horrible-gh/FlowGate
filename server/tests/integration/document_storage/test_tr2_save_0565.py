@@ -1,9 +1,10 @@
 import pytest
-from modules.flow_gate.documents import tr2_service as tr2
+from flowgate.delivery.report.tr2 import service as tr2
 from tests.flowgate.test_card_document_edit_0127 import env  # noqa: F401
 
 def test_pair_mismatch_is_a_workflow_conflict(monkeypatch):
-    from modules.flow_gate.db import workflow_sequences, documents
+    from flowgate.flow.workflow.repository import workflow_sequences
+    from flowgate.workspace.document.repository import documents
     monkeypatch.setattr(workflow_sequences,"get_paired_instruction_item",lambda *_:None)
     monkeypatch.setattr(workflow_sequences,"get_item_by_result_doc_id",lambda *_:None)
     monkeypatch.setattr(documents,"get_by_id",lambda doc_id:{
@@ -20,7 +21,7 @@ def test_revision_cas_and_server_baseline(env,monkeypatch):
 @pytest.fixture(autouse=True)
 def dedicated_document_write_ports_0127(monkeypatch):
     # Direct service/route fixtures reproduce the composition root's required ports.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration as document_edit
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration as document_edit
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     document_edit.register()

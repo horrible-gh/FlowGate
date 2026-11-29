@@ -52,8 +52,8 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_0098_an_occupied_target_is_refused_and_never_reclaimed(proj, check_budget):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid_a, gid_b, gid_c = proj.group(5), proj.group(6), proj.group(7)
     proj.local_branch("develop")

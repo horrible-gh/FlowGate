@@ -36,7 +36,7 @@ _SERVER_DIR = Path(__file__).resolve().parents[4]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
 
 GROUP = "test2.default.0005"
 MERGE_ID = 6

@@ -11,7 +11,7 @@
 * prints it as the very last thing of the output (``pytest_unconfigure``), so that a very
   long failure report still leaves it inside the 64 KiB stdout tail Self-check keeps.
 
-The block (markers and schema mirror ``modules/flow_gate/services/tr_self_check_result.py``,
+The block (markers and schema mirror ``flowgate/delivery/report/self_check/result.py``,
 which reads it as untrusted input)::
 
     ===FLOWGATE-RESULT-BLOCK-BEGIN v1===
@@ -82,7 +82,7 @@ PROP_ITEM = "flowgate_definition"
 PROP_RUN = "flowgate_definition_run"
 
 #: Where Self-check's HOST_KEYS are declared; read as text, never imported.
-_POLICY_FILE = Path(__file__).resolve().parents[1] / "modules" / "flow_gate" / "services" / "tr_self_check_policy.py"
+_POLICY_FILE = Path(__file__).resolve().parents[1] / "flowgate" / "delivery" / "report" / "self_check" / "policy.py"
 _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 _DYNAMIC_CALLS = {"import_module", "__import__", "spec_from_file_location", "run_path", "load_source",
                   "exec_module", "exec", "eval", "getfixturevalue"}

@@ -32,9 +32,9 @@ def test_gui_save_run_and_read_report(env, monkeypatch, tmp_path, language, answ
     from playwright.sync_api import sync_playwright, expect
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.documents.routers import documents
-    from modules.flow_gate.api.v1 import test_run_routes
-    from modules.flow_gate.services import test_spec_service as spec, test_basis_service as basis
+    from flowgate.workspace.document.core import routes as documents
+    from flowgate.delivery.verify.runs import routes as test_run_routes
+    from flowgate.delivery.verify.runs import spec, basis
 
     root = Path(__file__).resolve().parents[2]
     gui = root / 'client_gui'

@@ -69,8 +69,8 @@ from test_git_integration_0115 import TestGitActions0162 as _Scenario
 
 class TestGitActions0162(_Scenario):
     def test_status_aggregation_and_pending(self, act_origin):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         g_wait = "gitactprj.default.0201"
         g_conf = "gitactprj.default.0202"
@@ -111,7 +111,7 @@ class TestGitActions0162(_Scenario):
         # *report* behind — the clean base checkout never advanced (a user asked whether it
         # would ever fetch). It now fast-forwards a clean base to origin/{base}, so a
         # single Fetch catches the base up (behind -> 0, advanced=True).
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         # origin main advances via the seed worktree
         seedwt = act_origin["seedwt"]
@@ -129,7 +129,7 @@ class TestGitActions0162(_Scenario):
 
 
     def test_manual_push_allowed_and_rejected(self, act_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         # A registered slot branch is an allowed push target (recovery re-push).
         # (Pushing base 'main' here would be a legitimate non-fast-forward after
@@ -148,12 +148,12 @@ class TestGitActions0162(_Scenario):
 
 
     def test_approve_action_wait_then_merge(self, act_origin):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         group = "gitactprj.default.0204"
         assert svc.ensure_worktree("gitactprj", "default", group) == "ok"
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.infra.storage.paths import src_root
         wt = src_root("GitActProj", "gitactprj_default_0204")
         (wt / "work.txt").write_text("group work\n", encoding="utf-8")
         _seed_wf_done_root(group, project_id=group.split(".", 1)[0])

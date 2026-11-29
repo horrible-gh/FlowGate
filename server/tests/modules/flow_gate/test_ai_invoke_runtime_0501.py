@@ -44,7 +44,7 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 _RUNTIME_PATH = (
-    _SERVER_DIR / "modules" / "flow_gate" / "services" / "ai_invoke" / "runtime.py"
+    _SERVER_DIR / "flowgate" / "ai" / "invoke" / "engine" / "runtime.py"
 )
 
 # inside the package these are relative imports, so the
@@ -58,7 +58,7 @@ _FORBIDDEN_IMPORT_SUFFIXES = (
     "process_runner",
 )
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
 
 PY = sys.executable
 
@@ -67,7 +67,7 @@ class TestModuleOwnsNoExecutionDetail:
     def test_direct_import_succeeds_standalone(self):
         import importlib
 
-        from modules.flow_gate.services.ai_invoke import runtime as ai_invoke_runtime
+        from flowgate.ai.invoke.engine import runtime as ai_invoke_runtime
 
         importlib.reload(ai_invoke_runtime)
         assert callable(ai_invoke_runtime.get_run_record)
@@ -101,7 +101,7 @@ class TestModuleOwnsNoExecutionDetail:
         tree = ast.parse(_RUNTIME_PATH.read_text(encoding="utf-8"), filename=str(_RUNTIME_PATH))
         for node in tree.body:
             if isinstance(node, ast.ImportFrom):
-                assert node.module != "modules.flow_gate.services.ai_invoke_service"
+                assert node.module != "flowgate.ai.invoke.service"
                 assert not (node.module or "").endswith(".ai_invoke_service")
             if isinstance(node, ast.Import):
                 for alias in node.names:
@@ -115,8 +115,8 @@ class TestRegistryHasOneOwner:
     ai_invoke_runtime accessor, with no copied/aliased dict left stale."""
 
     def test_full_reassignment_of_svc_runs_is_observed_by_get_run_record(self, monkeypatch):
-        from modules.flow_gate.services.ai_invoke import runtime
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke.engine import runtime
+        from flowgate.ai.invoke import service as svc
 
         run = {"run_id": "aiv_probe", "group_id": "g1", "status": "running"}
         monkeypatch.setattr(svc, "_runs", {"aiv_probe": run})
@@ -128,8 +128,8 @@ class TestRegistryHasOneOwner:
         assert runtime.is_run_live("aiv_probe") is False
 
     def test_full_reassignment_of_svc_runs_is_observed_by_active_run_for_group(self, monkeypatch):
-        from modules.flow_gate.services.ai_invoke import runtime
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke.engine import runtime
+        from flowgate.ai.invoke import service as svc
 
         run = {"run_id": "aiv_probe2", "group_id": "g2", "status": "running"}
         monkeypatch.setattr(svc, "_runs", {"aiv_probe2": run})
@@ -137,8 +137,8 @@ class TestRegistryHasOneOwner:
         assert runtime.active_run_for_group("g_absent") is None
 
     def test_full_reassignment_of_svc_runs_is_observed_by_list_live_runs(self, monkeypatch):
-        from modules.flow_gate.services.ai_invoke import runtime
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke.engine import runtime
+        from flowgate.ai.invoke import service as svc
 
         run = {
             "run_id": "aiv_probe3", "group_id": "g3", "project_id": "p3",
@@ -149,8 +149,8 @@ class TestRegistryHasOneOwner:
         assert [item["run_id"] for item in items] == ["aiv_probe3"]
 
     def test_full_reassignment_of_svc_group_resume_locks_is_observed(self, monkeypatch):
-        from modules.flow_gate.services.ai_invoke import runtime
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke.engine import runtime
+        from flowgate.ai.invoke import service as svc
 
         sentinel_locks = {}
         monkeypatch.setattr(svc, "_group_resume_locks", sentinel_locks)
@@ -162,8 +162,8 @@ class TestFacadeMatchesRuntimeModule:
     """`svc.<name>` is a thin wrapper; both sides must return the identical result."""
 
     def test_get_run_record_and_is_run_live(self, monkeypatch):
-        from modules.flow_gate.services.ai_invoke import runtime
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke.engine import runtime
+        from flowgate.ai.invoke import service as svc
 
         run = {"run_id": "aiv_facade", "group_id": "gf", "status": "running"}
         monkeypatch.setattr(svc, "_runs", {"aiv_facade": run})
@@ -172,8 +172,8 @@ class TestFacadeMatchesRuntimeModule:
         assert svc._active_run_for_group("gf") == runtime.active_run_for_group("gf")
 
     def test_list_live_runs_and_run_list_item_live(self, monkeypatch):
-        from modules.flow_gate.services.ai_invoke import runtime
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke.engine import runtime
+        from flowgate.ai.invoke import service as svc
 
         run = {
             "run_id": "aiv_facade2", "group_id": "gf2", "project_id": "pf2",
@@ -344,7 +344,7 @@ class TestAcquireRaceBlockerIdentityUnchanged:
     ):
         from fastapi import HTTPException
 
-        from modules.flow_gate.db import group_ai_lease_events as db_lease_events
+        from flowgate.ai.invoke.repository import group_ai_lease_events as db_lease_events
 
         group_id = "flowgate.default.0501admRace"
         blocker = {
@@ -398,7 +398,7 @@ class TestCancelPrimitiveUnchanged:
     not a stale copy -- and that the finished-run idempotent branch is unaffected."""
 
     def test_cancel_marks_the_run_and_is_visible_through_the_new_module(self, monkeypatch):
-        from modules.flow_gate.services.ai_invoke import runtime
+        from flowgate.ai.invoke.engine import runtime
 
         run = {
             "run_id": "aiv_cancel_probe", "group_id": "g_cancel", "status": "running",
@@ -431,7 +431,7 @@ class TestStartRunFacadeUnchanged:
     shows the six moved functions individually agree with svc.*)."""
 
     def test_start_run_is_visible_live_then_gone_once_finished(self, admission_env):
-        from modules.flow_gate.services.ai_invoke import runtime
+        from flowgate.ai.invoke.engine import runtime
 
         group_id = "flowgate.default.0501admE"
         cmd = f'"{PY}" -c "import sys; sys.stdin.read()"'

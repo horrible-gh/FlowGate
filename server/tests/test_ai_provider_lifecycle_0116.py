@@ -13,10 +13,10 @@ import pytest
 from fastapi import HTTPException
 
 from test_ai_settings_delete_0095 import store, system, cli, db, svc
-from modules.flow_gate.db import ai_evaluations as evaluations
-from modules.flow_gate.services import ai_evaluation_service as evaluation
-from modules.flow_gate.services.ai_invoke import admission, runtime, review
-from modules.flow_gate.utils.provider_lifecycle import guard
+from flowgate.ai.evaluation.repository import ai_evaluations as evaluations
+from flowgate.ai.evaluation import service as evaluation
+from flowgate.ai.invoke.engine import admission, runtime, review
+from flowgate.ai.providers.lifecycle import guard
 
 
 @pytest.fixture
@@ -109,10 +109,10 @@ def test_tombstone_preserves_history_and_cleans_only_current_references(world, m
     assert svc._user_default_db.get('alice') is None
     monkeypatch.setattr(review, '_enabled_provider_chain', lambda _: [])
     assert review._provider_name_of(None, pid) == 'past'
-    from modules.flow_gate.settings import workspace_service
+    from flowgate.account.identity.workspaces import service as workspace_service
     monkeypatch.setattr(workspace_service, '_store', lambda: world.store)
     assert ('provider', pid) not in workspace_service._resource_names()
-    from modules.flow_gate.services import ai_group_service
+    from flowgate.ai.groups import service as ai_group_service
     assert ai_group_service._connection(pid, {}, {})['status'] == 'broken'
     # Repeated PUT neither changes the tombstone nor revives it. Same name -> fresh identity.
     system(items[1:])
@@ -307,7 +307,7 @@ def test_preserved_loop_guards_both_stage_transitions(world):
 @pytest.mark.parametrize('deleted_before_registration', [False,True])
 def test_real_start_run_checks_other_loop_role_before_launch(world,monkeypatch,tmp_path,first,deleted_before_registration):
     """Drive actual start_run from chain resolution through the worker handoff."""
-    from modules.flow_gate.services import provider_capability_service
+    from flowgate.ai.providers import provider_capability as provider_capability_service
     items=system([cli('reviewer'),cli('reworker')])['providers']
     service=runtime._svc()
     monkeypatch.setattr(admission.ai_settings_service,'resolve_effective',lambda _: {
@@ -370,7 +370,7 @@ def test_real_start_run_checks_other_loop_role_before_launch(world,monkeypatch,t
 def test_evaluation_control_without_shared_guard_reproduces_unavailable(world,monkeypatch):
     """Negative control: the same interleaving fails with the old unlocked start."""
     from contextlib import nullcontext
-    from modules.flow_gate.utils import provider_lifecycle
+    from flowgate.ai.providers import lifecycle as provider_lifecycle
     items=system([cli('target'),cli('judge')])['providers']
     original=evaluation.connection.resolve_subject
     with ThreadPoolExecutor(max_workers=1) as pool:
@@ -399,9 +399,9 @@ def test_deleted_default_cannot_be_saved_and_paused_resume_uses_remaining_chain(
     # Resume's effective/default resolution sees the remaining head after both
     # continuation pins have been cleared, rather than the removed provider.
     monkeypatch.setattr(svc._projects_db,'get_by_id',lambda _:dict(project_id='p'))
-    from modules.flow_gate.services import provider_capability_service
+    from flowgate.ai.providers import provider_capability as provider_capability_service
     monkeypatch.setattr(provider_capability_service,'provider_capabilities',lambda *a,**kw:{})
-    from modules.flow_gate.settings import workspace_service
+    from flowgate.account.identity.workspaces import service as workspace_service
     monkeypatch.setattr(workspace_service,'allowed_resource_ids',lambda *a:None)
     effective=svc.resolve_effective('p')
     assert [p['id'] for p in effective['providers']]==[items[1]['id']]
@@ -411,8 +411,8 @@ def test_deleted_default_cannot_be_saved_and_paused_resume_uses_remaining_chain(
 
 
 def test_request_cache_cannot_hide_a_concurrent_tombstone(world,monkeypatch):
-    from modules.flow_gate.db import request_cache
-    from modules.flow_gate.db.connection import FlowGateStore
+    from flowgate.infra.db import request_cache
+    from flowgate.infra.db.connection import FlowGateStore
     items=system([cli('A')])['providers']
     pid=items[0]['id']
     primary=threading.get_ident()
@@ -432,7 +432,7 @@ def test_request_cache_cannot_hide_a_concurrent_tombstone(world,monkeypatch):
 
 
 def test_no_output_retry_retains_provider_after_rejected_delete(world,monkeypatch):
-    from modules.flow_gate.services.ai_invoke import worker
+    from flowgate.ai.invoke.engine import worker
     items=system([api('head'),api('tail')])['providers']
     run=run_record()
     run.update(project_id='p',attempts_used=1,attempts_max=2,
@@ -454,7 +454,7 @@ def test_recovered_orphan_evaluation_no_longer_blocks_deletion(world):
 
 
 def test_connection_test_is_not_a_capability_evaluation_protection_marker(world):
-    from modules.flow_gate.services import ai_connection_test_service as connection
+    from flowgate.ai.providers import connection_test as connection
     items=system([cli('probe')])['providers']
     pid=items[0]['id']
     subject=connection.resolve_subject(evaluation.SCOPE,pid,fingerprint=False)
@@ -466,7 +466,7 @@ def test_connection_test_is_not_a_capability_evaluation_protection_marker(world)
 
 
 def test_snapshot_history_keeps_deleted_provider_name(world,monkeypatch):
-    from modules.flow_gate.services import snapshot_request_service as snapshots
+    from flowgate.ai.source.snapshot import request as snapshots
     item=system([cli('historic name')])['providers'][0]
     system([])
     monkeypatch.setattr(snapshots,'resolve_run_provenance',lambda *a,**kw:{})

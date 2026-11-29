@@ -19,10 +19,10 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.api.v1 import git_routes
-from modules.flow_gate.db import groups as db_groups
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.delivery.gate import git_routes
+from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.infra.git.credentials import GitServiceError
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
@@ -148,7 +148,7 @@ def test_routes_pass_the_base_query_through(two_base_group):
 @pytest.fixture
 def status_only_project(monkeypatch):
     """A Git-enabled project with no slots, no checkout and a controllable stored Base."""
-    from modules.flow_gate.services.git import status as status_mod
+    from flowgate.infra.git import status as status_mod
 
     cfg = {"enabled": 1, "base_branch": None}
     monkeypatch.setattr(status_mod.db_projects, "get_by_id", lambda _pid: {"id": _pid})

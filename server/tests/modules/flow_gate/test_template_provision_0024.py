@@ -28,7 +28,7 @@ sys.path.insert(0, str(_SERVER_DIR))
 # ─────────────────────────────────────────────────────────────────────────────
 # Pure-logic tests (no DB)
 # ─────────────────────────────────────────────────────────────────────────────
-from modules.flow_gate import template_provision as tp  # noqa: E402
+from flowgate.workspace.project.templates import provision as tp  # noqa: E402
 
 
 class TestPureLogic:
@@ -129,8 +129,8 @@ def store(migrated_sqlite_db):
     conn.close()
 
     s = _TestStore(db_path)
-    with patch("modules.flow_gate.db.templates.get_store", return_value=s), \
-         patch("modules.flow_gate.settings.project_settings_service.get_store", return_value=s):
+    with patch("flowgate.workspace.document.repository.templates.get_store", return_value=s), \
+         patch("flowgate.workspace.project.settings.service.get_store", return_value=s):
         yield s
 
 
@@ -153,14 +153,14 @@ def seeded_store(migrated_sqlite_db):
     conn.close()
 
     s = _TestStore(db_path)
-    with patch("modules.flow_gate.db.templates.get_store", return_value=s), \
-         patch("modules.flow_gate.settings.project_settings_service.get_store", return_value=s):
+    with patch("flowgate.workspace.document.repository.templates.get_store", return_value=s), \
+         patch("flowgate.workspace.project.settings.service.get_store", return_value=s):
         yield s
 
 
 # import after patch target exists
-from modules.flow_gate.db import templates as tdb            # noqa: E402
-from modules.flow_gate.settings import project_settings_service as svc  # noqa: E402
+from flowgate.workspace.document.repository import templates as tdb            # noqa: E402
+from flowgate.workspace.project.settings import service as svc  # noqa: E402
 
 
 class TestSchema:
@@ -337,8 +337,8 @@ class TestHttpRoutes:
     def _client(self):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from modules.flow_gate.settings.routers.project_settings import router
-        from modules.flow_gate.auth.middleware import get_current_user
+        from flowgate.workspace.project.settings.routes import router
+        from flowgate.account.identity.auth.middleware import get_current_user
 
         app = FastAPI()
         app.include_router(router, prefix="/api/v1")
@@ -399,8 +399,8 @@ class TestHttpRoutes:
 # The complete template body is fetched from the authenticated help item. Mentions
 # and AC/RJ self-contained sections keep only one actionable pointer line.
 # ─────────────────────────────────────────────────────────────────────────────
-from modules.flow_gate.services.mention_service import build_mention  # noqa: E402
-from modules.flow_gate import process_service as _ps                  # noqa: E402
+from flowgate.ai.prompt.mention.service import build_mention  # noqa: E402
+from flowgate.workspace.document.workflow import process as _ps                  # noqa: E402
 
 
 def _mention_new(head_type, project="flowgate"):

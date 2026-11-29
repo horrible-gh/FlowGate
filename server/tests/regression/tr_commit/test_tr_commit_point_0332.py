@@ -42,11 +42,11 @@ os.environ.setdefault(
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import tr_commit_ledger as db_ledger  # noqa: E402
-from modules.flow_gate.services import git_service as svc  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger  # noqa: E402
+from flowgate.delivery.gate.merge import review as svc  # noqa: E402
 from group_lock_stub import stub_group_lock  # noqa: E402
-from modules.flow_gate.services import tr_commit_service as trc  # noqa: E402
+from flowgate.delivery.report.commit import commit as trc  # noqa: E402
 
 _GIT = shutil.which("git") is not None
 needs_git = pytest.mark.skipif(not _GIT, reason="git binary unavailable")

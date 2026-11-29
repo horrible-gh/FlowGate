@@ -57,8 +57,8 @@ def test_before_run_draft_settings_context_becomes_stale_on_confirmation(env, de
     assert get_settings(env,FB,key)['settings_version']==before['settings_version']
 def test_nonempty_revision_review_assignment_completion_and_propagation_history_survives_settings(env, decided, starts, tmp_path):
     from test_fg_ai_roles_l2_assignment import save_instruction, write_line
-    from modules.flow_gate.db import document_reviews, documents
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.workspace.document.repository import document_reviews, documents
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     key=flow(env); roles(key,'not_used','not_used','not_used'); start(env)
     save_instruction(env,key)
     write_line(env,key,'report','Saved report body for history preservation')
@@ -81,7 +81,7 @@ def test_nonempty_revision_review_assignment_completion_and_propagation_history_
     (tmp_path/'history-preserved.json').write_text(json.dumps({'counts':{t:len(rows) for t,rows in before.items()},
         'settings':get_settings(env,FA,key),'history_unchanged':True},ensure_ascii=False,indent=2),encoding='utf-8')
 def test_an_existing_historical_revision_cannot_write_the_new_execution_revision(env, decided, starts):
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.store import definition_store
     key=flow(env)
     original=definition_store.revision(FA,1)
     root=next(n['node_key'] for n in original['nodes'] if n['doc_type']=='R')

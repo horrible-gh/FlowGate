@@ -23,7 +23,7 @@ from tests.modules.flow_gate.test_qa_container import (
 
 def test_options_stored_with_server_assigned_ids_and_returned_parsed(store):
     """Assign stored options IDs o1..oN and return them as parsed arrays."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     q_service.add_questions(
         DOC, [{"title": "배포", "body": "어느 쪽?", "options": ["무중단 배포", "점검창 배포"]}],
         asker_kind="human", created_by="u1",
@@ -43,7 +43,7 @@ def test_options_stored_with_server_assigned_ids_and_returned_parsed(store):
     ]
 def test_answer_by_selection_only_fills_body_with_label(store):
     """Selection-only answers copy the original label into body, preserving NOT NULL."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     res = q_service.add_questions(
         DOC, [{"body": "어느 쪽?", "options": ["A안", "B안"]}],
         asker_kind="human", created_by="u1",
@@ -60,7 +60,7 @@ def test_answer_by_selection_only_fills_body_with_label(store):
     assert q_service.qa_bundle_by_doc(DOC)[0]["answer_body"] == "B안"
 def test_answer_with_body_and_selection_keeps_body_as_written(store):
     """With selection and prose, prose is the body and selections remain in selected_options."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     res = q_service.add_questions(
         DOC, [{"body": "어느 쪽?", "options": ["A안", "B안"]}],
         asker_kind="human", created_by="u1",
@@ -75,7 +75,7 @@ def test_answer_with_body_and_selection_keeps_body_as_written(store):
     assert answer["selected_options"] == ["o1"]
 def test_question_without_options_is_unchanged(store):
     """Questions without options preserve all pre-extension behavior (DB0007 §5 compatibility)."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     # Include string-form legacy worker payloads
     res = q_service.add_questions(DOC, ["레거시 문자열 질의"], asker_kind="ai")
     item_id = res["added_item_ids"][0]
@@ -98,7 +98,7 @@ def test_question_without_options_is_unchanged(store):
 def test_invalid_options_rejected_400(store, options, detail_fragment):
     """Reject validation failures with 400 before saving; without DB CHECK this is the only enforcement."""
     from fastapi import HTTPException
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     with pytest.raises(HTTPException) as exc:
         q_service.add_questions(DOC, [{"body": "q?", "options": options}],
                                 asker_kind="human", created_by="u1")

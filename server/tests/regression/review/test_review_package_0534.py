@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.api.v1 import git_routes
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services import review_package_service as rps
-from modules.flow_gate.services.git_service import GitServiceError
+from flowgate.delivery.gate import git_routes
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.delivery.report.review import review_package as rps
+from flowgate.delivery.gate.merge.review import GitServiceError
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -35,7 +35,7 @@ def make_repo(tmp_path: Path) -> tuple[Path, str]:
 
 
 def patch_context(monkeypatch, root: Path, marker: str | None, *, registered=True):
-    from modules.flow_gate.services.git import scope_base
+    from flowgate.infra.git.base import scope as scope_base
     state = {
         "project_id": "flowgate", "branch": "flowgate_default_0534",
         "worktree_registered": 1 if registered else 0,

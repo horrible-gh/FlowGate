@@ -95,7 +95,7 @@ def _bare_with_branch(tmp_path: Path, branch: str) -> Path:
 class TestRemoteLacksBaseBranch:
     def test_true_when_refs_present_but_base_absent(self, monkeypatch):
         # ls-remote for refs/heads/main returns nothing because only `master` exists.
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         monkeypatch.setattr(
             svc, "_run_git",
             lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, "", ""),
@@ -105,7 +105,7 @@ class TestRemoteLacksBaseBranch:
         ) is True
 
     def test_false_when_base_present(self, monkeypatch):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         monkeypatch.setattr(
             svc, "_run_git",
             lambda *args, **kwargs: subprocess.CompletedProcess(
@@ -119,7 +119,7 @@ class TestRemoteLacksBaseBranch:
     def test_false_on_unreachable(self, monkeypatch):
         # An errored remote must NOT read as "needs bootstrap", or a real auth/network
         # failure would be silently seeded over instead of surfacing its true cause.
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         monkeypatch.setattr(
             svc, "_run_git",
             lambda *args, **kwargs: subprocess.CompletedProcess(args, 128, "", "fatal"),
@@ -130,7 +130,7 @@ class TestRemoteLacksBaseBranch:
 
     def test_real_remote_default_branch_mismatch(self, scratch_path):
         """Integration: a remote whose only branch is `master` lacks base `main`."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         bare = _bare_with_branch(scratch_path, "master")
         remote_url = bare.resolve().as_uri()
         assert svc._remote_lacks_base_branch(remote_url, None, "", "main") is True
@@ -144,7 +144,7 @@ class TestBootstrapAfterMismatch:
         """The 0318 end state: refs-present-but-base-absent must bootstrap a born
         base checkout (README seed) a group worktree can fork from — previously a
         `git clone --branch main` fatal."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         bare = _bare_with_branch(scratch_path, "master")
         remote_url = bare.resolve().as_uri()
         base_root = scratch_path / "base"

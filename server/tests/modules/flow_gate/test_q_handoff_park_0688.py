@@ -59,24 +59,24 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.db import ai_invoke_runs as db_runs  # noqa: E402
-from modules.flow_gate.db import answers as db_answers  # noqa: E402
-from modules.flow_gate.db import group_ai_leases as db_group_ai_leases  # noqa: E402
-from modules.flow_gate.db import question_items as db_question_items  # noqa: E402
-from modules.flow_gate.db import test_runs as db_test_runs  # noqa: E402
-from modules.flow_gate.db import questions as db_questions  # noqa: E402
-from modules.flow_gate.db import workflow_sequences as db_wfseq  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import help_catalog  # noqa: E402
-from modules.flow_gate.services import q_answer_invoke_service  # noqa: E402
-from modules.flow_gate.services import q_service  # noqa: E402
-from modules.flow_gate.services import test_run_service  # noqa: E402
-from modules.flow_gate.services.ai_invoke import chain as chain_module  # noqa: E402
-from modules.flow_gate.services.ai_invoke import finalize  # noqa: E402
-from modules.flow_gate.services.ai_invoke import review  # noqa: E402
-from modules.flow_gate.services.ai_invoke import terminal  # noqa: E402
-from modules.flow_gate.services.ai_invoke.runtime import (  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs  # noqa: E402
+from flowgate.workspace.question.repository import answers as db_answers  # noqa: E402
+from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases  # noqa: E402
+from flowgate.workspace.question.repository import question_items as db_question_items  # noqa: E402
+from flowgate.delivery.verify.repository import ts_runs as db_test_runs  # noqa: E402
+from flowgate.workspace.question.repository import questions as db_questions  # noqa: E402
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.interaction.help import help_catalog  # noqa: E402
+from flowgate.ai.invoke import q_answer_invoke as q_answer_invoke_service  # noqa: E402
+from flowgate.workspace.question import q as q_service  # noqa: E402
+from flowgate.delivery.verify.runs import service as test_run_service  # noqa: E402
+from flowgate.ai.invoke.engine import chain as chain_module  # noqa: E402
+from flowgate.ai.invoke.engine import finalize  # noqa: E402
+from flowgate.ai.invoke.engine import review  # noqa: E402
+from flowgate.ai.invoke.engine.providers import terminal  # noqa: E402
+from flowgate.ai.invoke.engine.runtime import (  # noqa: E402
     REVIEW_HOP_KIND,
     REWORK_HOP_KIND,
 )
@@ -799,7 +799,7 @@ _REAL_LOOKUP = finalize.open_questions_raised_by_run
 @pytest.fixture
 def gate_chain(handoff, monkeypatch, responder):
     """A chain standing on TR (item_seq 5) after its rework landed (revision 1 > review 0)."""
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     questions = FakeQuestions().install(monkeypatch)
     state = {
@@ -1213,7 +1213,7 @@ class TestQuestionParkServerTest:
 
     def test_fail_goes_to_failure_origin_review_once_and_starts_no_hop(self, ts_chain,
                                                                        responder, monkeypatch):
-        from modules.flow_gate.services import failure_origin_review_service
+        from flowgate.delivery.report.review import failure_origin_review as failure_origin_review_service
 
         self._park_and_answer(ts_chain, responder)
         dispatched: list = []
@@ -1262,7 +1262,7 @@ class TestQuestionParkServerTest:
     def test_a_run_that_already_ended_resumes_after_the_lock_is_released(self, ts_chain,
                                                                          responder,
                                                                          monkeypatch):
-        from modules.flow_gate.services.ai_invoke.runtime import group_resume_lock
+        from flowgate.ai.invoke.engine.runtime import group_resume_lock
 
         ts_chain["server_test"]["finished"] = True
         ts_chain["test_runs"]["tr_0688"]["status"] = "passed"
@@ -1315,7 +1315,7 @@ class TestGateHopRuntimePicks:
                        review_count_overrides) -> str:
         """The REAL gate spawns the rework hop through the REAL admission (0622's harness);
         its worker registers two Qs and lands a revision."""
-        from modules.flow_gate.services import invoke_mention_service
+        from flowgate.ai.prompt import invoke_mention as invoke_mention_service
 
         monkeypatch.setattr(svc.db_wfseq, "get_sequence_items", lambda seq_id: [
             {"item_seq": self.ITEM_SEQ, "type": "TR", "result_doc_id": SPINE},

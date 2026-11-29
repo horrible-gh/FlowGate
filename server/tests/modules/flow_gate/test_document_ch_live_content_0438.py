@@ -17,12 +17,13 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import document_routes, module_routes  # noqa: E402
-from modules.flow_gate.db import connection  # noqa: E402
-from modules.flow_gate.db import conversation_turns  # noqa: E402
-from modules.flow_gate.services import conversation_markdown_service  # noqa: E402
-from modules.flow_gate.services import conversation_query_service  # noqa: E402
-from modules.flow_gate.services.conversation_turn_service import ConversationTurnError  # noqa: E402
+from flowgate.workspace.document.core import v1_routes as document_routes
+from flowgate.workspace.project.modules import routes as module_routes  # noqa: E402
+from flowgate.infra.db import connection  # noqa: E402
+from flowgate.workspace.conversation.repository import conversation_turns  # noqa: E402
+from flowgate.workspace.conversation.turns import markdown as conversation_markdown_service  # noqa: E402
+from flowgate.workspace.conversation.turns import query as conversation_query_service  # noqa: E402
+from flowgate.workspace.conversation.turns.turn import ConversationTurnError  # noqa: E402
 
 DOC_ID = "flowgate.default.0438.0002-CH"
 STALE = "---\ntitle: stale\n---\n\n# Stale snapshot\n\nold file only\n"
@@ -97,7 +98,7 @@ def _seed_live(store, monkeypatch, tmp_path):
     monkeypatch.setattr(document_routes, "_load_test_runs", lambda _doc_id: (None, []))
     monkeypatch.setattr(document_routes.db_docs, "get_by_id", lambda doc_id: dict(row) if doc_id == DOC_ID else None)
     monkeypatch.setattr(document_routes, "resolve_storage_path", lambda *_args, **_kwargs: stale_file)
-    from modules.flow_gate.storage import body as body_storage
+    from flowgate.infra.storage import body as body_storage
     # The shared body reader now owns location lookup; retain this fixture's resolver double.
     def locate(stored, project_id=None, branch="main"):
         path = document_routes.resolve_storage_path(stored, project_id, branch=branch)

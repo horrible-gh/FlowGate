@@ -44,8 +44,8 @@ class TestRealSelfCheckOverlap:
         """The real (unmodified) freeze_interactive budget (2s) is shorter than the
         self-check's sleep: the approval used to give up into freeze_wait behind the run's G
         (``blocked_operation="selfcheck"``). Now it is approved in the same request."""
-        from modules.flow_gate.db import git_concurrency as gc
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_concurrency as gc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0905"
         _root_id, ac_id, tr_id = _seed_final_approval_group(group)
@@ -77,8 +77,8 @@ class TestRealBlockedTransition:
     def test_two_real_approvals_contend_for_b_and_r_and_the_loser_goes_blocked(
         self, origin_repo, monkeypatch,
     ):
-        from modules.flow_gate.db import git_concurrency as gc
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_concurrency as gc
+        from flowgate.delivery.gate.merge import review as svc
 
         g1 = f"{PROJECT}.default.0906"
         g2 = f"{PROJECT}.default.0907"

@@ -43,8 +43,8 @@ class TestRealSelfCheckOverlap:
         """the run executes in its snapshot and holds no G, so the same Group's real
         HTTP approve proceeds at once (it used to wait the run out on G), removes the Group's
         worktree, and the self-check still ends with its own result."""
-        from modules.flow_gate.db import git_concurrency as gc
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_concurrency as gc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0904"
         _root_id, ac_id, tr_id = _seed_final_approval_group(group)

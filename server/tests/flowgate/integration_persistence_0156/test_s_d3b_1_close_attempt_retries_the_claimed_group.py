@@ -85,7 +85,7 @@ from test_fg_integration_persistence_0156 import (
 )
 
 def test_s_d3b_1_close_attempt_retries_the_claimed_group(env, decided, repo, tap, record):
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     sc = scene(env, repo)
     rec = record("S-D3b-1", sc)
     merge_id = _claim(sc.flow, repo.flows[sc.flow].branch)

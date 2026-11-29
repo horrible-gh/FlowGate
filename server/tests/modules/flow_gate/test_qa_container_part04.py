@@ -23,7 +23,7 @@ from tests.modules.flow_gate.test_qa_container import (
 
 def test_strip_applied_to_labels(store):
     """Strip label whitespace before saving."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     q_service.add_questions(DOC, [{"body": "q?", "options": ["  여백 있는 보기  "]}],
                             asker_kind="human", created_by="u1")
     assert q_service.get_qa_detail(DOC)["items"][0]["options"] == [
@@ -31,7 +31,7 @@ def test_strip_applied_to_labels(store):
     ]
 def test_unknown_option_id_rejected_400(store):
     from fastapi import HTTPException
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     res = q_service.add_questions(DOC, [{"body": "q?", "options": ["A안"]}],
                                   asker_kind="human", created_by="u1")
     item_id = res["added_item_ids"][0]
@@ -44,7 +44,7 @@ def test_unknown_option_id_rejected_400(store):
 def test_selection_on_option_less_item_rejected_400(store):
     """An item without options accepts no selected ID."""
     from fastapi import HTTPException
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     res = q_service.add_questions(DOC, [{"body": "선택지 없음"}], asker_kind="human", created_by="u1")
     item_id = res["added_item_ids"][0]
     with pytest.raises(HTTPException) as exc:
@@ -54,7 +54,7 @@ def test_selection_on_option_less_item_rejected_400(store):
 def test_multi_select_rejected_400(store):
     """v1 allows one selection; the array schema supports expansion by relaxing validation (MAX_SELECTED)."""
     from fastapi import HTTPException
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     res = q_service.add_questions(DOC, [{"body": "q?", "options": ["A", "B"]}],
                                   asker_kind="human", created_by="u1")
     item_id = res["added_item_ids"][0]
@@ -66,7 +66,7 @@ def test_multi_select_rejected_400(store):
 def test_blank_body_without_selection_still_rejected_400(store):
     """Empty submissions remain rejected under the existing rule (default)."""
     from fastapi import HTTPException
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     res = q_service.add_questions(DOC, [{"body": "q?", "options": ["A"]}],
                                   asker_kind="human", created_by="u1")
     item_id = res["added_item_ids"][0]

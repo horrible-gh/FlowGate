@@ -52,7 +52,7 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_M_base_only_paths_keep_the_project_base_meaning(proj, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     # update_from_base's own `git merge` carries no FlowGate identity (unchanged
     # base-only code); give hosts without a global git identity one for this test.

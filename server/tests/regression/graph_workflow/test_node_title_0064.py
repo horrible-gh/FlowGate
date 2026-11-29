@@ -196,8 +196,8 @@ def test_two_tabs_the_later_commit_wins_and_the_version_only_grows(env):
 
 def _read_log(monkeypatch):
     """Each definition / title state read from now on, with the transaction it ran in (None: outside any)."""
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.graph_workflow.store import definition_store, title_store
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.flow.graph.store import definition_store, title_store
 
     log = []
     for module, name in ((definition_store, "draft"), (definition_store, "latest_revision_no"),
@@ -257,9 +257,9 @@ def test_every_graph_read_carries_the_state_and_free_documents_carry_null(env, d
 def test_each_read_takes_its_definition_and_title_states_in_one_transaction(env, decided, monkeypatch):
     """V-P-19 / DB0007 Q1: the Canvas, Graph and past revision reads take the draft / revision and the title states
     inside one transaction of their own — not each statement on its own connection."""
-    from modules.flow_gate.db import dialect
-    from modules.flow_gate.db.connection import get_store, in_transaction
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.infra.db import dialect
+    from flowgate.infra.db.connection import get_store, in_transaction
+    from flowgate.flow.graph.canvas import flow_guard
 
     placed(env, FB, "T")
     first = put_draft(env, FA, 0, [node("tmp_r", "R"), node("tmp_t", "T", assignee=HUMAN)],
@@ -296,7 +296,7 @@ def test_a_save_committed_during_a_read_is_not_mixed_into_it(env, monkeypatch, r
     """V-P-19 / DB0007 Q1, a concurrent change: another tab saves the draft (a new label) and then the card's title
     while a read stands between its draft and its title states. The read answers one moment — before both — never the
     old draft with the new title; the next read shows both."""
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.store import definition_store
 
     key = placed(env, FB, "T")
     put_title(env, FB, key, {"title": "처음 제목"})
@@ -344,7 +344,7 @@ def test_a_save_committed_during_a_read_is_not_mixed_into_it(env, monkeypatch, r
 
 
 def test_a_v01_flow_carries_null(env, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import engine_router, graph_service
+    from flowgate.flow.graph.engine import engine_router, graph_service
 
     key = placed(env, FB, "T")
     real = engine_router.read_ownership
@@ -384,9 +384,10 @@ def test_text_refusals_and_the_thirty_character_limit(env):
 
 
 def test_card_ownership_kind_and_flow_refusals_change_nothing(env, monkeypatch):
-    from modules.flow_gate.graph_workflow.api import envelope
-    from modules.flow_gate.graph_workflow.services import engine_router, node_title
-    from modules.flow_gate.graph_workflow.store import title_store
+    from flowgate.flow.graph.http import envelope
+    from flowgate.flow.graph.engine import engine_router
+    from flowgate.flow.graph.canvas import node_title
+    from flowgate.flow.graph.store import title_store
 
     key = placed(env, FB, "T")
     put_title(env, FB, key, {"title": "처음 제목"})
@@ -432,8 +433,8 @@ def test_a_card_only_a_run_s_pinned_revision_draws_is_not_found(env, decided, mo
     """L0006 2.7 step 2 / 5, P0006 §4.2.3: a run holds revision 1; a card it has not run yet is dropped and revision 2
     confirmed. The Canvas still draws the card (the run's pinned revision), but it is in neither the draft nor the
     latest revision: 404 ``node_not_found``, not the free document / slot refusal; the state, version and SSE stay."""
-    from modules.flow_gate.graph_workflow.services import canvas_service
-    from modules.flow_gate.graph_workflow.services import run_state_ports as rsp
+    from flowgate.flow.graph.canvas import canvas as canvas_service
+    from flowgate.flow.graph.ports import run_state_ports as rsp
 
     first = put_draft(env, FA, 0, [node("tmp_r", "R"), node("tmp_t", "T", assignee=HUMAN),
                                    node("tmp_p", "T", assignee=HUMAN)],
@@ -474,7 +475,7 @@ def test_a_card_only_a_run_s_pinned_revision_draws_is_not_found(env, decided, mo
 
 
 def test_messages_of_the_new_codes_in_three_languages():
-    from modules.flow_gate.graph_workflow.api import envelope
+    from flowgate.flow.graph.http import envelope
 
     expected = {
         "title_empty": ("제목을 입력하세요.", "Enter a title.", "タイトルを入力してください。"),
@@ -495,7 +496,7 @@ def test_messages_of_the_new_codes_in_three_languages():
 
 def test_a_disposal_after_the_pre_check_is_judged_again_in_the_guard(env, monkeypatch):
     """L0006 V-26: the pre-check passed, the DC discard committed, then the guard: 409, nothing changes."""
-    from modules.flow_gate.graph_workflow.services import node_title
+    from flowgate.flow.graph.canvas import node_title
 
     key = placed(env, FB, "T")
     put_title(env, FB, key, {"title": "처분 전"})
@@ -518,7 +519,7 @@ def test_a_disposal_after_the_pre_check_is_judged_again_in_the_guard(env, monkey
 
 def test_a_failing_disposal_read_fails_the_save_instead_of_opening_it(env, monkeypatch):
     """L0006 V-27 (person save): the guard's disposal read does not fail open."""
-    from modules.flow_gate.graph_workflow.services import node_title
+    from flowgate.flow.graph.canvas import node_title
 
     key = placed(env, FB, "T")
     before = title_rows(env, FB)
@@ -535,17 +536,17 @@ def test_a_failing_disposal_read_fails_the_save_instead_of_opening_it(env, monke
 # ── the running card lock (L0006 V-16, D0005 set 1) ─────────────────────────
 
 def test_a_running_card_refuses_its_title_and_a_done_card_takes_one(env, decided, monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.http import v01_contact
 
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = _run_one_card(env, HUMAN)
     opened = put_title(env, FA, key, {"title": "입력 연 제목"})            # the edit was opened before the start
     _start(env)
-    assert legacy_adapter.node_running(FA, key) is False                   # 0113 T#1: open alone is not running
-    monkeypatch.setattr(legacy_adapter, "node_ai_run_active", lambda flow_id, node_key: node_key == key)
-    assert legacy_adapter.node_running(FA, key) is True                    # an AI execution of it works now
+    assert run_reads.node_running(FA, key) is False                   # 0113 T#1: open alone is not running
+    monkeypatch.setattr(run_reads, "node_ai_run_active", lambda flow_id, node_key: node_key == key)
+    assert run_reads.node_running(FA, key) is True                    # an AI execution of it works now
     env["events"].clear()
     err = put_title(env, FA, key, {"title": "실행 중 저장"}, expect=409)["error"]
     assert (err["code"], err["params"]) == ("node_title_locked", {"node_key": key})
@@ -556,7 +557,7 @@ def test_a_running_card_refuses_its_title_and_a_done_card_takes_one(env, decided
     # the card settings keep their own lock (no regression: still shown locked and still refused)
     assert get_settings(env, FA, key)["locked"] is True
     setting(env, FA, key, "restart", 1, expect=409)
-    monkeypatch.setattr(legacy_adapter, "node_ai_run_active", lambda flow_id, node_key: False)
+    monkeypatch.setattr(run_reads, "node_ai_run_active", lambda flow_id, node_key: False)
 
     result = _doc(FA, 90, "T")
     v01_contact.after_inbox_registered(FA, result, "T", _token_of(env, key))
@@ -571,24 +572,24 @@ def test_a_running_card_refuses_its_title_and_a_done_card_takes_one(env, decided
 
 
 def test_a_card_whose_ai_review_works_is_locked_until_it_ends(env, decided, monkeypatch):
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = _run_one_card(env, HUMAN)
     _start(env)
     result = _doc(FA, 91, "T")
     v01_contact.after_inbox_registered(FA, result, "T", _token_of(env, key))
     assert _sql(env["db"], "SELECT status FROM graph_node_runs WHERE node_key = ?", (key,))[0]["status"] == "review"
-    monkeypatch.setattr(legacy_adapter, "review_loop_active", lambda doc_id: doc_id == result)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc_id: doc_id == result)
     assert put_title(env, FA, key, {"title": "검수 중"}, expect=409)["error"]["code"] == "node_title_locked"
     assert title_rows(env, FA) == []
-    monkeypatch.setattr(legacy_adapter, "review_loop_active", lambda doc_id: False)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc_id: False)
     assert put_title(env, FA, key, {"title": "검수 대기"})["title_state"]["title"] == "검수 대기"
 
 
 def test_without_the_card_settings_port_no_card_is_running():
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
+    from flowgate.flow.graph.ports import card_settings_ports as ports
 
     saved = ports._handler(ports.NODE_RUNNING)
     ports.unregister(ports.NODE_RUNNING)
@@ -603,17 +604,17 @@ def test_without_the_card_settings_port_no_card_is_running():
 
 
 def test_startup_wires_the_card_settings_lock_into_the_title_port(env):
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
+    from flowgate.flow.graph.ports import card_settings_ports as ports
 
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
-    assert ports._handler(ports.NODE_RUNNING) is legacy_adapter.node_running
+    assert ports._handler(ports.NODE_RUNNING) is run_reads.node_running
 
 
 # ── text rules and default names (L0006 2.1 / 2.2 / V-13 / V-17, L0005 2.17-1) ─
 
 def test_normalization_and_validation():
-    from modules.flow_gate.graph_workflow.services import node_title_names as n
+    from flowgate.flow.graph.canvas import node_title_names as n
 
     assert n.normalize_title(" a\t\tb\n​c﻿  　d  ") == "a b c d"
     assert n.normalize_title(unicodedata.normalize("NFD", "가각")) == "가각"
@@ -626,7 +627,7 @@ def test_normalization_and_validation():
 
 
 def test_default_names_of_each_card():
-    from modules.flow_gate.graph_workflow.services import node_title_names as n
+    from flowgate.flow.graph.canvas import node_title_names as n
 
     def doc(doc_type, palette=None):
         return {"node_key": "k", "node_type": "document", "doc_type": doc_type, "palette_item_id": palette, "label": ""}
@@ -652,7 +653,7 @@ def _ts_block(text, name):
 
 
 def test_the_default_name_catalog_matches_the_client_i18n():
-    from modules.flow_gate.graph_workflow.services import node_title_names as n
+    from flowgate.flow.graph.canvas import node_title_names as n
 
     i18n = _SERVER_DIR.parent / "client_gui" / "src" / "app" / "i18n"
     for locale in n.DEFAULT_NAME_LOCALES:
@@ -758,8 +759,8 @@ def test_valid_rows_the_primary_key_the_open_reason_and_the_flow_cleanup(env):
 
 def test_the_store_writes_follow_the_state_rules(env):
     """DB0007 §5 / L0006 3.2 on the store writes the AI naming set will call (conditional, version + 1)."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.store import title_store as ts
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.store import title_store as ts
 
     def write(call):
         with get_store().transaction():
@@ -804,8 +805,8 @@ def test_the_store_writes_follow_the_state_rules(env):
 
 def test_a_row_closed_without_a_title_reads_as_no_source(env):
     """``title_state.title_source`` is "human" / "ai" / null: a closed row with source none reads as null."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.store import title_store as ts
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.store import title_store as ts
 
     key = placed(env, FB, "T")
     with get_store().transaction():

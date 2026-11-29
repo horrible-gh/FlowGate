@@ -8,10 +8,11 @@ import pytest
 from manual_merge_0066_support import work, rev, _git, held_locks, needs_git
 from test_fg_gate_intake_0085 import product, env, db_path, FA
 from test_fg_gate_publish_0085 import git_env, PROJECT
-from modules.flow_gate.db import operation_job as jobs
-from modules.flow_gate.db.connection import get_store
-from modules.flow_gate.services.git import execution as ex, job_store, job_runner
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.infra.db import operation_job as jobs
+from flowgate.infra.db.connection import get_store
+from flowgate.infra.git import execution as ex
+from flowgate.delivery.gate.jobs import store as job_store, runner as job_runner
+from flowgate.infra.git.credentials import GitServiceError
 
 
 @pytest.fixture

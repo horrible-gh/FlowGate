@@ -69,8 +69,8 @@ from test_git_integration_0115 import TestTerminalReopenReprovision0532 as _Scen
 
 class TestTerminalReopenReprovision0532(_Scenario):
     def test_reopen_reprovisions_from_the_advanced_base_not_bare_c1(self, terminal_reopen_origin):
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         seedwt = terminal_reopen_origin["seedwt"]
         bare = terminal_reopen_origin["bare"]
@@ -111,8 +111,8 @@ class TestTerminalReopenReprovision0532(_Scenario):
         """Fail-closed: if the current base does not contain C1 as an
         ancestor (the base/history relationship cannot be trusted), reopen must refuse
         rather than guess which commit to fork from."""
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         project_id = "gittermprj"
 

@@ -91,7 +91,7 @@ def test_restart_after_a_landed_manual_merge_completes_it_and_keeps_the_group(pr
 @pytest.mark.parametrize("case", ["local_lost", "no_push", "pushed", "not_pushed", "remote_unreadable",
                                   "remote_deleted"])
 def test_recovery_row_restart_table(proj, monkeypatch, case):
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     svc = _svc()
     mt = _mm().merge_target
     gid = group(proj, 1)

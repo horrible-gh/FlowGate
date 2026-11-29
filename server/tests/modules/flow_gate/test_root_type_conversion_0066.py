@@ -34,8 +34,8 @@ def _migrations() -> list[Path]:
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
     """Real FlowGateStore on a fresh migrated SQLite DB + a tmp storage root."""
-    from modules.flow_gate.db import _SqliteDbAdapter, _SqliteTxnAdapter
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import _SqliteDbAdapter, _SqliteTxnAdapter
+    from flowgate.infra.db import connection as conn_mod
 
     # the converter runs inside the Flow guard, whose bump reads the affected-row count.
     monkeypatch.setattr(_SqliteTxnAdapter, "cursor", property(lambda self: self._cur), raising=False)
@@ -74,9 +74,9 @@ def env(tmp_path, monkeypatch):
 
 
 def _seed_base(project_id: str = "flowgate", group_id: str = "flowgate.default.0066") -> None:
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
-    from modules.flow_gate.db import users as db_users
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
+    from flowgate.account.identity.repository import users as db_users
 
     db_projects.create({"project_id": project_id, "project_name": project_id})
     db_groups.create({
@@ -97,7 +97,7 @@ def _seed_base(project_id: str = "flowgate", group_id: str = "flowgate.default.0
 
 def _make_root(tmp_path: Path, type_code: str = "R", seq: int = 1) -> dict:
     """Create a pristine workflow root document with a real .md file on disk."""
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     code = f"{str(seq).zfill(4)}-{type_code}"
     doc_id = f"flowgate.default.0066.{code}"
@@ -132,7 +132,7 @@ def _query(db_path: str, sql: str, params=None) -> list[dict]:
 # ── compute helper ────────────────────────────────────────────────────────────
 
 def test_compute_converted_doc_id_swaps_only_the_suffix():
-    from modules.flow_gate.documents import document_service as svc
+    from flowgate.workspace.document.core import service as svc
 
     assert svc.compute_converted_doc_id("flowgate.default.0066.0001-R", "B") \
         == "flowgate.default.0066.0001-B"
@@ -143,7 +143,7 @@ def test_compute_converted_doc_id_swaps_only_the_suffix():
 # ── happy path ────────────────────────────────────────────────────────────────
 
 def test_convert_r_to_b_rewrites_identity_and_renames_file(env):
-    from modules.flow_gate.documents import document_service as svc
+    from flowgate.workspace.document.core import service as svc
 
     _store, db_path, tmp_path = env
     root = _make_root(tmp_path, "R")
@@ -175,7 +175,7 @@ def test_convert_r_to_b_rewrites_identity_and_renames_file(env):
 
 def test_convert_rewrites_inbound_references(env):
     """A token's doc_ref and an event row pointing at the root follow the rename."""
-    from modules.flow_gate.documents import document_service as svc
+    from flowgate.workspace.document.core import service as svc
 
     _store, db_path, tmp_path = env
     root = _make_root(tmp_path, "R")
@@ -211,7 +211,7 @@ def test_convert_succeeds_with_created_event_under_immediate_fk(env):
     under IMMEDIATE foreign-key checking — exactly how PostgreSQL/MySQL behave, where
     the old in-place rewrite failed with `events_doc_id_fkey ... still referenced`.
     """
-    from modules.flow_gate.documents import document_service as svc
+    from flowgate.workspace.document.core import service as svc
 
     _store, db_path, tmp_path = env
     root = _make_root(tmp_path, "B")
@@ -237,7 +237,7 @@ def test_convert_remaps_integer_document_id_references(env):
     """workflow_events.document_id is a FK to documents.id (integer). Candidate (b)
     inserts a fresh row with a NEW SERIAL id and drops the old one, so this integer
     reference must be repointed too or the DELETE of the old row would fail."""
-    from modules.flow_gate.documents import document_service as svc
+    from flowgate.workspace.document.core import service as svc
 
     _store, db_path, tmp_path = env
     root = _make_root(tmp_path, "R")
@@ -269,7 +269,7 @@ def test_convert_remaps_integer_document_id_references(env):
 
 
 def test_convert_is_idempotent_for_same_type(env):
-    from modules.flow_gate.documents import document_service as svc
+    from flowgate.workspace.document.core import service as svc
 
     _store, _db_path, tmp_path = env
     root = _make_root(tmp_path, "R")
@@ -281,8 +281,8 @@ def test_convert_is_idempotent_for_same_type(env):
 # ── rejection gates ───────────────────────────────────────────────────────────
 
 def test_a_child_document_makes_it_a_succession(env):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents import document_service as svc
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core import service as svc
 
     _store, _db_path, tmp_path = env
     root = _make_root(tmp_path, "R")
@@ -311,8 +311,8 @@ def test_a_child_document_makes_it_a_succession(env):
 
 
 def test_reject_when_workflow_sequence_exists(env):
-    from modules.flow_gate.db import workflow_sequences as db_seq
-    from modules.flow_gate.documents import document_service as svc
+    from flowgate.flow.workflow.repository import workflow_sequences as db_seq
+    from flowgate.workspace.document.core import service as svc
 
     _store, _db_path, tmp_path = env
     root = _make_root(tmp_path, "R")
@@ -324,8 +324,8 @@ def test_reject_when_workflow_sequence_exists(env):
 
 
 def test_reject_non_root_type(env):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents import document_service as svc
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core import service as svc
 
     _store, _db_path, _tmp = env
     db_docs.create({
@@ -345,7 +345,7 @@ def test_reject_non_root_type(env):
 
 
 def test_reject_invalid_target_type(env):
-    from modules.flow_gate.documents import document_service as svc
+    from flowgate.workspace.document.core import service as svc
 
     _store, _db_path, tmp_path = env
     root = _make_root(tmp_path, "R")
@@ -355,7 +355,7 @@ def test_reject_invalid_target_type(env):
 
 
 def test_missing_document_404(env):
-    from modules.flow_gate.documents import document_service as svc
+    from flowgate.workspace.document.core import service as svc
 
     with pytest.raises(HTTPException) as exc:
         svc.convert_root_document_type("flowgate.default.0066.9999-R", "B", actor_user_id="usr_admin")

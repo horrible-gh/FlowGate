@@ -119,7 +119,7 @@ def test_a_withdrawn_permission_archives_nothing_and_the_completion_stands(git_e
 
 
 def test_a_repeat_changes_nothing(git_env):
-    from flowgate.gate_decisions import auto_archive
+    from flowgate.delivery.gate.decisions.publish import auto_archive
     r = git_env
     env, g, run_id, sha, body = _single_gate_run(r, merge_mode="hold", archive=True)
     _run_job(body["job"]["job_id"])

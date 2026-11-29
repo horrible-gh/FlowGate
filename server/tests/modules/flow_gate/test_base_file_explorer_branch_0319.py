@@ -2,10 +2,10 @@
 
 import pytest
 
-from modules.flow_gate import process_service
-from modules.flow_gate.api.v1 import tree_routes
-from modules.flow_gate.db import projects
-from modules.flow_gate.services import git_service
+from flowgate.workspace.document.workflow import process as process_service
+from flowgate.workspace.project.tree import routes as tree_routes
+from flowgate.workspace.project.repository import projects
+from flowgate.delivery.gate.merge import review as git_service
 
 
 PROJECT_ID = "project-0319"

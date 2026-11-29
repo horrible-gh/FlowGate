@@ -40,9 +40,9 @@ os.environ.setdefault(
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import git_service as svc  # noqa: E402
-from modules.flow_gate.services import path_exclusion_rules as rules  # noqa: E402
-from modules.flow_gate.services import tr_scope_service as trs  # noqa: E402
+from flowgate.delivery.gate.merge import review as svc  # noqa: E402
+from flowgate.ai.source import path_exclusion_rules as rules  # noqa: E402
+from flowgate.delivery.report.commit import scope as trs  # noqa: E402
 
 _GIT = shutil.which("git") is not None
 needs_git = pytest.mark.skipif(not _GIT, reason="git binary unavailable")
@@ -177,7 +177,7 @@ def test_shared_rule_excludes_tool_debris(path):
 
 
 @pytest.mark.parametrize("path", [
-    "server/modules/flow_gate/services/git_service.py",
+    "server/flowgate/delivery/gate/merge/review.py",
     "client/src/main/components/MainPanel.vue",
     # Preserve the 0299 rule: genuine configuration changes must not silently disappear.
     "client/src/.eslintrc.json",

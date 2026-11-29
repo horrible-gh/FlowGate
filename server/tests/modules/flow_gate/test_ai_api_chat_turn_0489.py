@@ -16,9 +16,9 @@ os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.api.v1 import conversation_routes  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services.ai_invoke import worker as ai_worker  # noqa: E402
+from flowgate.workspace.conversation.turns import routes as conversation_routes  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.invoke.engine import worker as ai_worker  # noqa: E402
 
 
 def _run(kind="openai"):
@@ -34,7 +34,7 @@ def _run(kind="openai"):
 @pytest.mark.parametrize("offered", [True, False])
 @pytest.mark.parametrize("kind", ["openai", "claude"])
 def test_api_chat_uses_reply_tool_and_conversation_registration(monkeypatch, kind, offered):
-    from modules.flow_gate.services import chat_command_service
+    from flowgate.interaction.chat.runtime import command as chat_command_service
 
     seen = {}
     # Whether the run's issued token may write source (read_write) decides run_command.
@@ -129,7 +129,7 @@ def test_conversation_turn_request_binds_token_and_provider(monkeypatch):
     assert request.get_header("Authorization") == "Bearer raw-token"
     # the reply carries its token's encoding probe as the last line
     # (ensure_ascii JSON, so the supplementary-plane glyph travels as a surrogate escape).
-    from modules.flow_gate.services import encoding_probe
+    from flowgate.ai.source import encoding_probe
     probe = encoding_probe.probe_for("tok_0489")
     expected = json.dumps({
         "body": f"reply\n{probe}", "idempotency_key": "tok_0489", "based_on_seq": 7,

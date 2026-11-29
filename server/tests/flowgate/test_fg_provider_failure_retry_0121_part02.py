@@ -59,14 +59,14 @@ pytestmark = pytest.mark.usefixtures("legacy_cards")
 def document_write_port_0138(monkeypatch):
     # This older harness seeds documents before its app lifespan. Register the
     # current real write gate explicitly; do not depend on earlier test modules.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import write_gate
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit.rules import write_gate
     monkeypatch.setitem(card_document_ports._handlers, card_document_ports.DOCUMENT_WRITE_GATE, write_gate.dispatch)
     # These old helpers load prior instruction/result fixture documents, not an
     # agent's authorized card edit. Keep the real gate on the product path.
     import test_fg_card_settings_review as review_harness
     import sys
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
     real_update = documents.update
     def seed_update(doc_id, updates):
         if (set(updates) <= {"file_path", "doc_review_status"}
@@ -180,8 +180,9 @@ def _wire(env, key):
 
 
 def _verdict(env, key):
-    from modules.flow_gate.graph_workflow.services import card_settings_ports, run_apply
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.ports import card_settings_ports
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    from flowgate.flow.graph.store import run_store
 
     graph = run_store.run_by_id(_run_id(env))
     ctx = run_apply.load_context(graph, "flowgate", "u_kim")
@@ -189,7 +190,7 @@ def _verdict(env, key):
 
 
 def _hooks(name, row):
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
 
     return graph_execution_hooks.call(name, row)
 
@@ -203,8 +204,8 @@ class _Provider:
     (``_execute_local`` -> ``execution.launch``), the output tails, the invocation journal — is the product's."""
 
     def __init__(self, monkeypatch, *, exit_code=1, stdout=STDOUT, work=None):
-        from modules.flow_gate.services import ai_invoke_service
-        from modules.flow_gate.services.ai_invoke import provider_cli
+        from flowgate.ai.invoke import service as ai_invoke_service
+        from flowgate.ai.invoke.engine.providers import cli as provider_cli
 
         self.exit_code, self.stdout, self.work, self.spawned = exit_code, stdout, work, []
         boundary = self
@@ -244,17 +245,19 @@ def _admit(monkeypatch, job, run_id):
     ``admission.start_run`` takes them for a ``graph_exec_id``: the launcher's claim (``admit``), its attempt workspace
     (``_require_group_worktree`` -> ``prepare_workspace``), its run scratch, its token (the start's issuer) and the run
     as the admission builds it (the fields the worker / finalize read). -> the run."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
-    from modules.flow_gate.services import ai_invoke_service as svc, graph_execution_hooks, mention_service
-    from modules.flow_gate.services.ai_invoke import admission
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.ai.invoke import service as svc
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.ai.invoke.engine import admission
 
     made = []
 
     def start_run(**kw):
         exec_id, group_id, project_id = kw["graph_exec_id"], kw["group_id"], kw["project_id"]
         from uuid import uuid4
-        from modules.flow_gate.db import ai_run_identity
+        from flowgate.ai.invoke.repository import ai_run_identity
         started_at = admission.now_iso()
         execution_nonce = str(uuid4())
         ai_run_identity.initialize(scratch_roots=[], all_issuers_stopped=True)
@@ -300,7 +303,7 @@ def _worker_ends(run):
     """The worker's attempt and end for ``run`` (``worker._worker`` without its thread): the provider chain through the
     CLI boundary, the end classification, the judge — the worker opens no no-output retry here — then the real
     ``finalize._finalize_run``."""
-    from modules.flow_gate.services.ai_invoke import finalize, worker
+    from flowgate.ai.invoke.engine import finalize, worker
 
     run["_provider_active"] = True
     try:
@@ -364,7 +367,7 @@ def _git_on(monkeypatch, request):
     import stat
     import tempfile
     from pathlib import Path
-    from flowgate.graph_run import workspace
+    from flowgate.flow.graph.run.execution import workspace
 
     if not workspace.git.git_available():
         pytest.skip("Git executable is required for the attempt worktree")
@@ -419,7 +422,7 @@ FILES = ("value.txt", "made.txt", "notes/untracked.txt")
 def _tree_state(repo, tree, ref):
     """The attempt tree as Git and the file system tell it: its path, HEAD (detached or a branch), the attempt ref, the
     log, the status (tracked and untracked) and each file's hash."""
-    from flowgate.graph_run import workspace
+    from flowgate.flow.graph.run.execution import workspace
 
     attached = workspace.git._run_git(["symbolic-ref", "-q", "HEAD"], cwd=tree)
     return {"path": str(tree.resolve()), "head": repo.git("rev-parse", "HEAD", cwd=tree),
@@ -434,7 +437,7 @@ def _tree_state(repo, tree, ref):
 def _token_tree(token_id):
     """The tree an AI run's remote source tools work in: its token's attempt (``graph_source_hooks.source_root``)."""
     from pathlib import Path
-    from modules.flow_gate.services import graph_source_hooks
+    from flowgate.flow.graph.ports import graph_source_hooks
 
     return Path(graph_source_hooks.source_root({"token_id": token_id, "project": "flowgate", "group_id": FA}))
 
@@ -442,7 +445,7 @@ def _token_tree(token_id):
 def test_the_retry_works_in_the_failed_writer_s_own_worktree_with_its_commits_and_changes_kept(env, decided, monkeypatch,
                                                                                                questions, request):
     from pathlib import Path
-    from flowgate.graph_run import workspace
+    from flowgate.flow.graph.run.execution import workspace
 
     first, second, job = _to_result_stage(env, monkeypatch)
     repo = _git_on(monkeypatch, request)
@@ -509,10 +512,10 @@ def test_the_retry_works_in_the_failed_writer_s_own_worktree_with_its_commits_an
 
 def test_a_late_finalize_of_the_failed_run_touches_neither_the_requested_nor_the_running_retry(env, decided,
                                                                                                monkeypatch, questions):
-    from flowgate.graph_run import execution_store as ledger
-    from modules.flow_gate.db import ai_invoke_runs
-    from modules.flow_gate.services import graph_execution_hooks
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.flow.graph.run.execution import store as ledger
+    from flowgate.ai.invoke.repository import ai_invoke_runs
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    from flowgate.ai.invoke.engine import finalize
 
     first, second, job, failed, _provider = _ai_failed(env, monkeypatch)
     stored = ai_invoke_runs.get(FAILED_AI_RUN)
@@ -564,8 +567,8 @@ def test_a_command_while_the_failed_run_hands_off_is_refused_and_the_next_one_re
     """The failure's real end paused inside its run-end hand-off (its execution ended, the hand-off open): another
     client's [다음 단계] is answered 409 and requests nothing; once the hand-off is over the card is retryable and one
     command retries it once."""
-    from flowgate.graph_run import execution_store as ledger
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.flow.graph.run.execution import store as ledger
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     first, second, job = _to_result_stage(env, monkeypatch)
     failed = _admit(monkeypatch, job, FAILED_AI_RUN)

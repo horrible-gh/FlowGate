@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestProvision0161 as _Scenario
 
 class TestProvision0161(_Scenario):
     def test_judge_occupied_before(self, adopt_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         assert svc._judge_base_slot(adopt_origin["base"], "main") == "occupied"
         view = svc.provision_view("adoptprj")
@@ -80,7 +80,7 @@ class TestProvision0161(_Scenario):
 
 
     def test_adopt_is_lossless_and_records(self, adopt_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         base = adopt_origin["base"]
         out = svc.provision_base("adoptprj", "manual")
@@ -106,7 +106,7 @@ class TestProvision0161(_Scenario):
 
 
     def test_reprovision_is_noop_without_record_update(self, adopt_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         before = svc.provision_view("adoptprj")["last_attempt"]
         out = svc.provision_base("adoptprj", "manual")
@@ -118,9 +118,9 @@ class TestProvision0161(_Scenario):
     def test_worktree_after_adopt_and_finalize_carries_snapshot(self, adopt_origin):
         """B0001 end-to-end: the hook path succeeds on an occupied slot, and the
         adopt snapshot rides along with the finalize push."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "adoptprj.default.0001"
         assert svc.ensure_worktree("adoptprj", "default", group) == "ok"
@@ -150,7 +150,7 @@ class TestProvision0161(_Scenario):
 
 
     def test_manual_provision_response_shape(self, adopt_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         out = svc.provision_manual("adoptprj")
         assert out["ok"] is True
@@ -160,7 +160,7 @@ class TestProvision0161(_Scenario):
 
 
     def test_manual_not_enabled_409(self, adopt_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         with pytest.raises(svc.GitServiceError) as exc:
             svc.provision_manual("plainprj")
@@ -174,7 +174,7 @@ class TestProvision0161(_Scenario):
 
 
     def test_provision_view_unknown_project_404(self, adopt_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         with pytest.raises(svc.GitServiceError) as exc:
             svc.provision_view("ghost")
@@ -184,9 +184,9 @@ class TestProvision0161(_Scenario):
     def test_failed_attempt_recorded_then_reentry_completes(self, adopt_origin):
         """Interrupted adopt leaves debris + marker; a re-run resumes and
         finishes (L0005 §2.3 idempotent re-entry, P0004 scenario 5)."""
-        from modules.flow_gate.db import projects
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.workspace.project.repository import projects
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         projects.create({"project_id": "retryprj", "project_name": "RetryProj"})
         base = src_root("RetryProj", "main")

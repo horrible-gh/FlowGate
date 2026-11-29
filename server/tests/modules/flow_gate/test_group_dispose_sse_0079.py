@@ -36,8 +36,8 @@ sys.path.insert(0, str(_SERVER_DIR))
 # ---------------------------------------------------------------------------
 
 def _dispose_client(monkeypatch, dispose_result, captured):
-    from modules.flow_gate.api.v1 import tree_routes
-    from modules.flow_gate.api.v1.events import publisher
+    from flowgate.workspace.project.tree import routes as tree_routes
+    from flowgate.infra.events import publisher
 
     monkeypatch.setattr(
         tree_routes.process_service, "dispose_group",
@@ -56,7 +56,7 @@ def _dispose_client(monkeypatch, dispose_result, captured):
 
 
 def test_dispose_route_broadcasts_group_view_refresh(monkeypatch):
-    from modules.flow_gate.api.v1.events.event_types import EventType
+    from flowgate.infra.events.event_types import EventType
 
     captured: list = []
     client = _dispose_client(
@@ -105,8 +105,8 @@ def _migrations() -> list[Path]:
 
 @pytest.fixture()
 def real_store():
-    from modules.flow_gate.db import _SqliteDbAdapter
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import _SqliteDbAdapter
+    from flowgate.infra.db import connection as conn_mod
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
@@ -135,9 +135,9 @@ def real_store():
 
 def _seed_group_with_root(group_id: str, root_doc_id: str,
                           project_id: str = "flowgate", module: str = "default") -> None:
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
 
     db_projects.create({"project_id": project_id, "project_name": project_id})
     db_groups.create({
@@ -154,9 +154,9 @@ def _seed_group_with_root(group_id: str, root_doc_id: str,
 
 
 def test_detail_exposes_group_disposed_flag(real_store):
-    from modules.flow_gate import process_service
-    from modules.flow_gate.documents import document_service
-    from modules.flow_gate.documents.routers.documents import _parse_doc_workflow
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.core import service as document_service
+    from flowgate.workspace.document.core.routes import _parse_doc_workflow
 
     _store, _db_path = real_store
     gid = "flowgate.default.0079"
@@ -183,7 +183,7 @@ def test_detail_exposes_group_disposed_flag(real_store):
 # ---------------------------------------------------------------------------
 
 def test_is_group_disposed_flips_after_dispose(real_store):
-    from modules.flow_gate import process_service
+    from flowgate.workspace.document.workflow import process as process_service
 
     gid = "flowgate.default.0079"
     root_id = "flowgate.default.0079.0001-R"
@@ -200,9 +200,9 @@ def test_is_group_disposed_flips_after_dispose(real_store):
 def test_workflow_review_guard_rejects_disposed_group(real_store):
     """workflow.py action endpoints raise 409 group_disposed once the group is disposed."""
     from fastapi import HTTPException
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.workflow.routers.workflow import _guard_group_not_disposed
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.pipeline.routes import _guard_group_not_disposed
 
     gid = "flowgate.default.0079"
     root_id = "flowgate.default.0079.0001-R"
@@ -224,9 +224,9 @@ def test_workflow_review_guard_rejects_disposed_group(real_store):
 
 def test_decision_route_guard_rejects_disposed_group(real_store):
     """workflow_decision_routes (decide/advance/review-request) return 409 group_disposed."""
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.api.v1.workflow_decision_routes import _disposed_group_response
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.decision.routes import _disposed_group_response
 
     gid = "flowgate.default.0079"
     root_id = "flowgate.default.0079.0001-R"
@@ -250,8 +250,8 @@ def test_inbox_edit_guard_rejects_disposed_group(real_store):
     actually edited (action: edit) — so a disposed group's documents could still be
     modified by a direct inbox submission. _disposed_group_fail closes that gap.
     """
-    from modules.flow_gate import process_service
-    from modules.flow_gate.api.inbox_routes import _disposed_group_fail
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.inbox.routes import _disposed_group_fail
 
     gid = "flowgate.default.0079"
     root_id = "flowgate.default.0079.0001-R"
@@ -281,9 +281,9 @@ def test_inbox_edit_guard_rejects_disposed_group(real_store):
 
 def test_document_router_guard_rejects_disposed_group(real_store):
     from fastapi import HTTPException
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents.routers.documents import _reject_if_group_disposed
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core.routes import _reject_if_group_disposed
 
     gid = "flowgate.default.0079"
     root_id = "flowgate.default.0079.0001-R"
@@ -315,8 +315,8 @@ def test_document_router_guard_rejects_disposed_group(real_store):
 def test_group_rename_guard_rejects_disposed_group(real_store, monkeypatch):
     """PUT /groups/{id} (group rename) is rejected once the group is disposed."""
     from fastapi import HTTPException
-    from modules.flow_gate import process_service
-    from modules.flow_gate.workflow.routers import workflow as wf
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.flow.workflow.pipeline import routes as wf
 
     gid = "flowgate.default.0079"
     root_id = "flowgate.default.0079.0001-R"
@@ -345,9 +345,9 @@ def test_sequence_edit_guard_rejects_disposed_group(real_store):
     Reuses the same _disposed_group_response the endpoint now calls before
     edit_workflow_pending — the wiring the 3rd-pass rejection exposed as missing.
     """
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.api.v1.workflow_decision_routes import _disposed_group_response
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.decision.routes import _disposed_group_response
 
     gid = "flowgate.default.0079"
     root_id = "flowgate.default.0079.0001-R"
@@ -367,8 +367,8 @@ def test_qa_register_guard_rejects_disposed_group(real_store):
     """Q&A registration/answer writing (q_tapi write path) is rejected once the group is disposed,
     while the read path stays open so the disposed group's Q&A remains viewable."""
     from fastapi.responses import JSONResponse
-    from modules.flow_gate import process_service
-    from modules.flow_gate.api.v1.q_tapi_routes import _doc_project_or_403
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.question.tapi_routes import _doc_project_or_403
 
     gid = "flowgate.default.0079"
     root_id = "flowgate.default.0079.0001-R"
@@ -408,9 +408,9 @@ def test_rejection_reason_guard_rejects_disposed_group(real_store, monkeypatch):
     import asyncio
     import json
     from fastapi import HTTPException
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.workflow.routers import workflow as wf
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.pipeline import routes as wf
 
     gid = "flowgate.default.0079"
     root_id = "flowgate.default.0079.0001-R"
@@ -461,8 +461,8 @@ def test_register_result_guard_rejects_disposed_group(real_store, monkeypatch):
     """
     import asyncio
     from fastapi import HTTPException
-    from modules.flow_gate import process_service
-    from modules.flow_gate.workflow.routers import workflow as wf
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.flow.workflow.pipeline import routes as wf
 
     gid = "flowgate.default.0079"
     root_id = "flowgate.default.0079.0001-R"

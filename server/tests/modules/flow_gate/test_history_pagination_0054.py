@@ -3,8 +3,8 @@ import sqlite3
 from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
-from modules.flow_gate.db import ai_invoke_runs as db
-from modules.flow_gate.services.ai_invoke import diagnostics as svc
+from flowgate.ai.invoke.repository import ai_invoke_runs as db
+from flowgate.ai.invoke.engine import diagnostics as svc
 
 @pytest.fixture
 def history(monkeypatch):

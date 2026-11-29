@@ -16,8 +16,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from modules.flow_gate.services import mention_service
-from modules.flow_gate.services import workflow_decision_service as svc
+from flowgate.ai.prompt.mention import service as mention_service
+from flowgate.flow.workflow.decision import service as svc
 
 
 # ── Common mention args ────────────────────────────────────────────────────────
@@ -204,7 +204,7 @@ def _wire_advance(monkeypatch, head_item_seq=4, head_type="NR"):
     monkeypatch.setattr(svc.db_wfseq, "get_predecessor_result_doc_id", lambda _s, _h=None: None)
     monkeypatch.setattr(svc.db_wfseq, "get_predecessor_result_doc_ids",
                         lambda _s, _h=None, limit=2: [])
-    from modules.flow_gate.db import tokens as db_tokens
+    from flowgate.account.identity.repository import tokens as db_tokens
     monkeypatch.setattr(db_tokens, "get_unconsumed_by_doc_ref", lambda _id: None)
     monkeypatch.setattr(svc.mention_service, "build_mention_from_token_rec", lambda **_k: "M")
 
@@ -265,7 +265,7 @@ class _FakeRequest:
 
 
 def _chain(token_rec, doc_type="NR", **patches):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     return inbox_routes._continuation_self_chain(
         _FakeRequest(), token_rec, "flowgate", "flowgate.default.0051.0003-NR", doc_type
     )
@@ -283,11 +283,11 @@ def _wire_self_chain_advance(monkeypatch, *, is_admin=1, item_seq=2):
     db.users.get_by_id + workflow._get_user_permissions (the is_admin stub the live
     approve button uses), NOT permission_service.get_user_permissions (∅ on live).
     """
-    from modules.flow_gate.db import workflow_sequences as wfseq
-    from modules.flow_gate.db import users as db_users
-    from modules.flow_gate.workflow import pipeline_service
-    from modules.flow_gate.services import workflow_decision_service as wds
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.flow.workflow.repository import workflow_sequences as wfseq
+    from flowgate.account.identity.repository import users as db_users
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
+    from flowgate.flow.workflow.decision import service as wds
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     monkeypatch.setattr(wfseq, "get_item_by_result_doc_id", lambda _d: {"item_seq": item_seq})
     monkeypatch.setattr(db_users, "get_by_id", lambda _uid: {"user_id": _uid, "is_admin": is_admin})
@@ -349,8 +349,8 @@ def test_self_chain_pauses_without_approve_permission(monkeypatch):
     # A GENUINE non-approver (is_admin=0 → the is_admin stub grants no document.approve)
     # still pauses honestly (approve is never bypassed). This is the honest
     # pause, distinct from the old bug where every approver paused on the ∅ resolver.
-    from modules.flow_gate.db import workflow_sequences as wfseq
-    from modules.flow_gate.db import users as db_users
+    from flowgate.flow.workflow.repository import workflow_sequences as wfseq
+    from flowgate.account.identity.repository import users as db_users
     monkeypatch.setattr(wfseq, "get_item_by_result_doc_id", lambda _d: {"item_seq": 2})
     monkeypatch.setattr(db_users, "get_by_id", lambda _uid: {"user_id": _uid, "is_admin": 0})
     env = _chain({"doc_ref": "x", "issued_to": "pm",

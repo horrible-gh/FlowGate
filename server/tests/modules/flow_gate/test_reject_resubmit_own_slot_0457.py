@@ -181,7 +181,7 @@ class _ConnPerCallDB:
 
 
 def _patched_store_class(backend):
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     class _PatchedStore(conn_mod.FlowGateStore):
         def __init__(self):
@@ -220,7 +220,7 @@ def slot_db():
 @pytest.fixture(scope="module", autouse=True)
 def slot_store(slot_db):
     mock_db, _ = slot_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
     conn_mod.STORE = _patched_store_class(mock_db)()
@@ -230,8 +230,9 @@ def slot_store(slot_db):
 
 @pytest.fixture(scope="module", autouse=True)
 def slot_seed(slot_db, slot_store):
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
 
     now = now_iso()
     projects.create({"project_id": PROJECT_ID, "project_name": "0457 slot ownership"})
@@ -279,7 +280,7 @@ def _group_id(code: str) -> str:
 
 
 def _make_group(code: str, title: str) -> str:
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
     gid = _group_id(code)
     db_groups.create({
@@ -290,7 +291,7 @@ def _make_group(code: str, title: str) -> str:
 
 def _make_doc(gid: str, code: str, type_code: str, seq: int, review_status: str,
               tmp_path: Path | None = None) -> str:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     doc_id = f"{gid}-{code}"
     file_path = None
@@ -314,7 +315,7 @@ def _make_doc(gid: str, code: str, type_code: str, seq: int, review_status: str,
 
 
 def _make_sequence(root_doc_id: str, slots: list[tuple[int, str]]) -> list[dict]:
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     db_wfseq.insert_sequence(root_doc_id)
     seq = db_wfseq.get_sequence_by_doc_id(root_doc_id)
@@ -324,7 +325,7 @@ def _make_sequence(root_doc_id: str, slots: list[tuple[int, str]]) -> list[dict]
 
 
 def _register(item_id: int, doc_id: str):
-    from modules.flow_gate.workflow.pipeline_service import register_workflow_result
+    from flowgate.flow.workflow.pipeline.service import register_workflow_result
 
     return register_workflow_result(
         item_id=item_id,
@@ -341,7 +342,7 @@ def _stamp(item_id: int, updated_at: str) -> None:
     `get_in_progress_head_by_group` orders by `updated_at DESC` at millisecond
     resolution, and two seeding writes can land in the same millisecond.
     """
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
 
     get_store()._execute(
         "UPDATE workflow_sequence_items SET updated_at = ? WHERE id = ?", [updated_at, item_id]
@@ -349,13 +350,13 @@ def _stamp(item_id: int, updated_at: str) -> None:
 
 
 def _item(item_id: int) -> dict:
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     return db_wfseq.get_item_by_id(item_id)
 
 
 def _ledger(item_id: int) -> list[dict]:
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
 
     return get_store()._fetch_all(
         "SELECT * FROM workflow_item_results WHERE item_id = ? ORDER BY id ASC", [item_id]
@@ -363,7 +364,7 @@ def _ledger(item_id: int) -> list[dict]:
 
 
 def _slot_conflict_events(gid: str) -> list[dict]:
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
 
     return get_store()._fetch_all(
         "SELECT * FROM workflow_events WHERE group_id = ? AND event_type = ? ORDER BY id ASC",
@@ -372,7 +373,7 @@ def _slot_conflict_events(gid: str) -> list[dict]:
 
 
 def _issue_edit_token(tmp_path: Path, gid: str, doc_id: str) -> str:
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     result = token_service.issue(
         project=PROJECT_ID, group_id=gid, action_scope="edit",
@@ -387,12 +388,12 @@ def _post_resubmit(
 ):
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     app = FastAPI()
     app.include_router(inbox_routes.router)
     with patch(
-        "modules.flow_gate.rbac.permission_service.has_permission", return_value=True
+        "flowgate.account.identity.rbac.permission.has_permission", return_value=True
     ):
         return TestClient(app).post(
             "/api/v1/inbox",
@@ -408,8 +409,8 @@ def _post_resubmit(
 @contextmanager
 def _capture_review_sse(monkeypatch):
     """Collect DOC_REVIEW_STATUS_CHANGED broadcasts fired by inbox Step 9."""
-    import modules.flow_gate.api.v1.events.publisher as pub_mod
-    from modules.flow_gate.api.v1.events.event_types import EventType
+    import flowgate.infra.events.publisher as pub_mod
+    from flowgate.infra.events.event_types import EventType
 
     captured: list = []
 
@@ -432,8 +433,8 @@ def test_A_rejected_resubmit_returns_to_own_slot_and_spares_the_later_tr(tmp_pat
     `get_in_progress_head_by_group` returned in the incident and what the pre-fix code
     therefore wrote to. The earlier TR is rejected and resubmitted.
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     gid = _make_group("0501", "0457 A — two TR slots")
     root = _make_doc(gid, "B0001", "B", 1, "wf_in_progress")
@@ -485,7 +486,7 @@ def test_A_rejected_resubmit_returns_to_own_slot_and_spares_the_later_tr(tmp_pat
     for doc in (t1, tr1, t2, tr2):
         assert db_wfseq.get_item_by_result_doc_id(doc) is not None
         assert db_wfseq.is_orphaned_workflow_member(doc) is False, f"{doc} became orphaned"
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     dupes = get_store()._fetch_all(
         "SELECT result_doc_id, COUNT(*) AS n FROM workflow_sequence_items "
         "WHERE result_doc_id IS NOT NULL GROUP BY result_doc_id HAVING COUNT(*) > 1"
@@ -501,8 +502,8 @@ def test_A_rejected_resubmit_returns_to_own_slot_and_spares_the_later_tr(tmp_pat
 
 def test_B_misaligned_head_registers_only_the_documents_own_slot(tmp_path, monkeypatch):
     """Own slot exists while the head points elsewhere → only the own slot is written."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     gid = _make_group("0502", "0457 B — misaligned head, own slot present")
     root = _make_doc(gid, "B0001", "B", 1, "wf_in_progress")
@@ -542,8 +543,8 @@ def test_B_no_own_slot_skips_registration_but_still_revises_and_broadcasts(tmp_p
     The head here holds a *different* document of the same type, which is exactly the
     configuration in which the old code registered anyway and evicted it.
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     gid = _make_group("0503", "0457 B — no own slot")
     root = _make_doc(gid, "B0001", "B", 1, "wf_in_progress")
@@ -606,8 +607,8 @@ def occupied_slot(tmp_path):
 
 
 def test_G_direct_registration_into_an_occupied_slot_raises_and_changes_nothing(occupied_slot):
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.workflow.pipeline_service import WorkflowSlotConflictError
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.pipeline.service import WorkflowSlotConflictError
 
     slot = occupied_slot["slot"]
     before, ledger_before = _item(slot), _ledger(slot)
@@ -651,8 +652,8 @@ def test_G_same_document_may_re_register_into_its_own_slot(occupied_slot):
 
 def test_G_recover_with_item_seq_on_an_occupied_slot_answers_409(occupied_slot):
     """The `item_seq` recovery route refuses the same eviction, with data unchanged."""
-    from modules.flow_gate.services.mutation_policy import MutationPolicyError
-    from modules.flow_gate.workflow.routers import workflow as wf_router
+    from flowgate.workspace.document.core.mutation_policy import MutationPolicyError
+    from flowgate.flow.workflow.pipeline import routes as wf_router
 
     slot = occupied_slot["slot"]
     before, ledger_before = _item(slot), _ledger(slot)
@@ -677,8 +678,8 @@ def test_G_recover_maps_a_late_conflict_to_409_instead_of_500(occupied_slot, mon
     """The backstop: the pre-check reads the slot, the claim writes it, and the slot can
     change hands in between. Simulate that by feeding the route a stale (empty-looking)
     slot row — the refusal must still surface as 409, not as a server fault."""
-    from modules.flow_gate.services.mutation_policy import MutationPolicyError
-    from modules.flow_gate.workflow.routers import workflow as wf_router
+    from flowgate.workspace.document.core.mutation_policy import MutationPolicyError
+    from flowgate.flow.workflow.pipeline import routes as wf_router
 
     slot = occupied_slot["slot"]
     before, ledger_before = _item(slot), _ledger(slot)
@@ -718,8 +719,8 @@ def test_H_interleaved_claims_let_exactly_one_document_win(tmp_path, monkeypatch
     """Deterministic interleaving: the competitor's whole registration is injected into
     the window between "the slot looks empty" and "write it", which is where a
     read-then-write guard loses. Only one document may end up in the slot."""
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.workflow.pipeline_service import WorkflowSlotConflictError
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.pipeline.service import WorkflowSlotConflictError
 
     race = _race_group(tmp_path, "0505", "0457 H — interleaved claims")
     slot, first, second = race["slot"], race["first"], race["second"]
@@ -759,8 +760,8 @@ def test_H_control_read_then_write_loses_the_same_race(tmp_path):
     an empty slot, the competitor takes it, and the write goes through anyway — the
     competitor is evicted and its ledger row is stranded. That is 0454's slot 6.
     """
-    from modules.flow_gate.db import workflow_item_results as db_wir
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_item_results as db_wir
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     race = _race_group(tmp_path, "0506", "0457 H — control")
     slot, first, second = race["slot"], race["first"], race["second"]
@@ -790,9 +791,9 @@ def test_H_control_read_then_write_loses_the_same_race(tmp_path):
 
 def test_H_two_threads_racing_for_one_slot_leave_exactly_one_winner(tmp_path, slot_db):
     """Real threads on real separate connections, arriving at the claim together."""
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.workflow.pipeline_service import (
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.pipeline.service import (
         WorkflowSlotConflictError,
         register_workflow_result,
     )

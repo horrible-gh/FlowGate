@@ -7,9 +7,9 @@ from pathlib import Path
 import tarfile
 import threading
 import pytest
-from modules.flow_gate.services import voice_download as dl
-from modules.flow_gate.services.voice_sanitized import prepare_model, local_model
-from modules.flow_gate.services.voice_errors import VoiceError
+from flowgate.workspace.voice import download as dl
+from flowgate.workspace.voice.sanitized import prepare_model, local_model
+from flowgate.workspace.voice.errors import VoiceError
 
 
 def descriptor(filename, data):
@@ -112,8 +112,8 @@ def test_verify_rejects_symbolic_file_and_parent(package, tmp_path):
 
 
 def test_notice_supply_from_repository_and_tampering(tmp_path):
-    from modules.flow_gate.services.voice_distribution import export_bundle
-    from modules.flow_gate.services.voice_service import specification
+    from flowgate.workspace.voice.distribution import export_bundle
+    from flowgate.workspace.voice.service import specification
     source = tmp_path / 'source'
     source.mkdir()
     engine = descriptor('engine.bin', b'engine') | {'component_type': 'engine', 'redistribution_allowed': True,

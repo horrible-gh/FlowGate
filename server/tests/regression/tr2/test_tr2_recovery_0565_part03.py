@@ -37,7 +37,7 @@ from tests.regression.tr2.test_tr2_recovery_0565 import (
 )
 
 def test_cas_matching_more_than_one_row_is_an_invariant_failure(env, monkeypatch):
-    from modules.flow_gate.documents import tr2_service as tr2
+    from flowgate.delivery.report.tr2 import service as tr2
     group = make_group("0108")
     t2 = auto_approved_t2(group)
     doc_id = submit_tr2(group, t2)
@@ -90,8 +90,8 @@ def test_readiness_names_what_approval_would_refuse(env):
 def test_readiness_after_a_reopen_requires_a_new_revision(env):
     """A Time Machine reopen puts an applied revision back in review; approval would refuse
     it (tr2_history_revision_required), so the read model must not call it ready."""
-    from modules.flow_gate.services import workflow_rework_service
-    from modules.flow_gate.services.mutation_policy import human_principal
+    from flowgate.flow.workflow.decision import rework as workflow_rework_service
+    from flowgate.workspace.document.core.mutation_policy import human_principal
     group = make_group("0110")
     client = full_api()
     (env["repo"] / "gate.ok").write_bytes(b"ok")

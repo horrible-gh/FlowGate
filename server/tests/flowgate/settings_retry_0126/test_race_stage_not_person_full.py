@@ -26,11 +26,12 @@ from settings_retry_support_0126 import (history, new_settings, _submitted_ai_in
 def test_system_error_command_and_stale_automatic_retry_open_one_seq(
         env, decided, monkeypatch, starts, mode, winner, reason):
     """Both serialized lock orders, even when the winner's new start fails (no active-work guard)."""
-    from flowgate.card_settings import assigned_review as ar, legacy_adapter as legacy
-    from flowgate.graph_run import command as commands
-    from modules.flow_gate.graph_workflow.services import run_apply
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.card.settings.review import assigned as ar
+    from flowgate.flow.card.settings.runtime import run_reads, run_steps
+    from flowgate.flow.graph.run import command as commands
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.store import run_store
     from test_fg_command_rerequest_0124 import _refuse_starts, _spent as same_submission_spent
 
     key, _, _, result, first = same_submission_spent(env, monkeypatch, starts, stop='total_timeout')
@@ -45,16 +46,16 @@ def test_system_error_command_and_stale_automatic_retry_open_one_seq(
     frozen = dict(stale)
 
     def begin_command():
-        old = legacy.active_run(FA)
+        old = run_reads.active_run(FA)
         assert run_store.set_run_status(old['run_id'], 'idle', 'running') == 1
         ctx = run_apply.load_context({**old, 'status': 'running'}, 'flowgate', 'u_kim', [])
         commands.record_command(ctx, mode)
         run_apply.emit_run_status(ctx, 'idle', 'running', 'user_command')
         assert run_store.set_run_command(old['run_id'], mode, [key] if mode == 'step' else None) == 1
-        return legacy.run_by_id(old['run_id'])
+        return run_steps.run_by_id(old['run_id'])
 
     run = with_flow_guard(FA, begin_command)
-    outside = legacy.node_run(run['run_id'], key)
+    outside = run_reads.node_run(run['run_id'], key)
     assert ar.rerequest_due(FA, run, outside, None) is not None
     refused, _ = _refuse_starts(monkeypatch)
 
@@ -76,7 +77,7 @@ def test_system_error_command_and_stale_automatic_retry_open_one_seq(
     rows = _reviews(env, key)
     assert [r['seq'] for r in rows] == [1, 2]
     assert rows[-1]['stage_state'] == 'failed'
-    from flowgate.card_settings import stage_assignment as sa
+    from flowgate.flow.card.settings.stages import assignment as sa
     assert sa.basis_of(rows[0]) == sa.basis_of(rows[1]) == sa.mark(_doc(result))
     requests = [r for r in ledger(env) if r['assignment_stage'] == 'result_review' and r['assignment_seq'] == 2]
     assert len(requests) == 1 and len(refused) == 1

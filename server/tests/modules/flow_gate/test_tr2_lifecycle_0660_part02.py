@@ -37,8 +37,8 @@ from tests.modules.flow_gate.test_tr2_lifecycle_0660 import (
 )
 
 def test_t3_git_off_missing_source_is_not_retryable_until_the_source_exists(env):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.infra.storage import paths as storage_paths
     group = make_group("0605")
     client = full_api()
     t2 = auto_approved_t2(group)
@@ -76,7 +76,7 @@ def test_t3_git_on_unready_worktree_preflight_defers_to_create(env):
                      params={"prev_doc_id": t2, "type_code": "TR2"})
     assert pre.json() == {"ok": True, "provisioning": True}
 def test_public_reason_is_a_closed_enum():
-    from modules.flow_gate.documents.tr2_errors import error_payload
+    from flowgate.delivery.report.tr2.errors import error_payload
     leaked = error_payload("tr2_git_unavailable", details={"reason": "fatal: C:/x stderr"})
     assert "reason" not in leaked["details"]
     kept = error_payload("tr2_git_unavailable", details={"reason": "git_busy"})
@@ -84,7 +84,7 @@ def test_public_reason_is_a_closed_enum():
     missing = error_payload("tr2_source_root_missing", details={"reason": "project_source_missing"})
     assert (missing["retryable"], missing["details"]["reason"]) == (False, "project_source_missing")
 def test_t4_workflow_slot_conflict_is_an_identified_409(env, monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
     group = make_group("0607")
     client = full_api()
     t2 = auto_approved_t2(group)

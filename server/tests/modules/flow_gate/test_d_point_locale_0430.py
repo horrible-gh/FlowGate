@@ -32,7 +32,7 @@ def _assert_no_korean(text: str) -> None:
 
 
 def test_tr_scope_format_errors_ko_unchanged():
-    from modules.flow_gate.services import tr_scope_service as trs
+    from flowgate.delivery.report.commit import scope as trs
 
     many_items = "".join(f"- a/b{i}.py\n" for i in range(250))
     body = '## 변경 파일\n\n- ""\n- this is prose not a path\n' + many_items
@@ -44,7 +44,7 @@ def test_tr_scope_format_errors_ko_unchanged():
 
 @pytest.mark.parametrize("locale", ["en", "ja"])
 def test_tr_scope_format_errors_have_zero_korean(locale):
-    from modules.flow_gate.services import tr_scope_service as trs
+    from flowgate.delivery.report.commit import scope as trs
 
     body = "## 변경 파일\n\n \n- \n- not/a/valid path with spaces\nnot a list line\n" + "- a/b.py\n" * 250
     parsed = trs.parse_reported_files(body, locale)
@@ -57,7 +57,7 @@ def test_tr_scope_format_errors_have_zero_korean(locale):
 
 
 def test_encoding_violation_ko_unchanged():
-    from modules.flow_gate.services import conversation_turn_service as cts
+    from flowgate.workspace.conversation.turns import turn as cts
 
     msg = cts._encoding_violation(
         body_raw="hello", body_sha256="deadbeef", body_chars=None,
@@ -68,7 +68,7 @@ def test_encoding_violation_ko_unchanged():
 
 @pytest.mark.parametrize("locale", ["en", "ja"])
 def test_encoding_violation_has_zero_korean(locale):
-    from modules.flow_gate.services import conversation_turn_service as cts
+    from flowgate.workspace.conversation.turns import turn as cts
 
     fingerprint_msg = cts._encoding_violation(
         body_raw="hello", body_sha256="deadbeef", body_chars=999,
@@ -88,7 +88,7 @@ def test_encoding_violation_has_zero_korean(locale):
 
 
 def test_corrupted_label_message_ko_unchanged():
-    from modules.flow_gate.services import workflow_decision_service as wfd
+    from flowgate.flow.workflow.decision import service as wfd
 
     msg = wfd.corrupted_label_message("??? label", "ko")
     assert msg.startswith("단계 이름이 깨진 글자(예: ??????)로 보입니다:")
@@ -96,7 +96,7 @@ def test_corrupted_label_message_ko_unchanged():
 
 @pytest.mark.parametrize("locale", ["en", "ja"])
 def test_corrupted_label_message_has_zero_korean(locale):
-    from modules.flow_gate.services import workflow_decision_service as wfd
+    from flowgate.flow.workflow.decision import service as wfd
 
     _assert_no_korean(wfd.corrupted_label_message("??? label", locale))
 
@@ -105,7 +105,7 @@ def test_corrupted_label_message_has_zero_korean(locale):
 
 
 def test_work_plan_change_summary_ko_unchanged():
-    from modules.flow_gate.services import work_plan_service as wps
+    from flowgate.flow.workplan.plan import service as wps
 
     after = {
         "counted_types": ["T"], "quantities": {"T": {"count": 3}},
@@ -122,7 +122,7 @@ def test_work_plan_change_summary_ko_unchanged():
 
 @pytest.mark.parametrize("locale", ["en", "ja"])
 def test_work_plan_change_summary_has_zero_korean(locale):
-    from modules.flow_gate.services import work_plan_service as wps
+    from flowgate.flow.workplan.plan import service as wps
 
     after = {
         "counted_types": ["T"], "quantities": {"T": {"count": 3}},
@@ -142,7 +142,7 @@ def test_work_plan_change_summary_has_zero_korean(locale):
 
 
 def test_pipeline_approval_messages_ko_unchanged():
-    from modules.flow_gate.workflow import pipeline_service as pipe
+    from flowgate.flow.workflow.pipeline import service as pipe
 
     assert pipe._empty_body_approval_message("ko") == (
         "본문이 비어 있어 승인할 수 없습니다. 문서 내용을 채운 뒤 다시 승인하십시오."
@@ -154,7 +154,7 @@ def test_pipeline_approval_messages_ko_unchanged():
 
 @pytest.mark.parametrize("locale", ["en", "ja"])
 def test_pipeline_approval_messages_have_zero_korean(locale):
-    from modules.flow_gate.workflow import pipeline_service as pipe
+    from flowgate.flow.workflow.pipeline import service as pipe
 
     _assert_no_korean(pipe._empty_body_approval_message(locale))
     _assert_no_korean(pipe._fileless_approval_structure_message(locale))
@@ -170,7 +170,7 @@ def test_reflect_prep_step_label_is_english_not_korean():
     at the fix site and TR for the full rationale)."""
     import inspect
 
-    from modules.flow_gate.services import test_command_service as tcs
+    from flowgate.delivery.verify.runs import command as tcs
 
     source = inspect.getsource(tcs.reflect_from_passed_run)
     _assert_no_korean(source)
@@ -202,7 +202,7 @@ def _tsr_fixture():
 
 
 def test_tsr_content_ko_unchanged():
-    from modules.flow_gate.services import test_run_service as trs
+    from flowgate.delivery.verify.runs import service as trs
 
     doc, run, cases = _tsr_fixture()
     content = trs._tsr_content(doc, run, cases, "제목", "ko")
@@ -215,7 +215,7 @@ def test_tsr_content_ko_unchanged():
 
 @pytest.mark.parametrize("locale", ["en", "ja"])
 def test_tsr_content_has_zero_korean(locale):
-    from modules.flow_gate.services import test_run_service as trs
+    from flowgate.delivery.verify.runs import service as trs
 
     doc, run, cases = _tsr_fixture()
     content = trs._tsr_content(doc, run, cases, f"title-{locale}", locale)
@@ -224,7 +224,7 @@ def test_tsr_content_has_zero_korean(locale):
 
 @pytest.mark.parametrize("locale", ["en", "ja"])
 def test_src_root_label_reason_branch_has_zero_korean(locale):
-    from modules.flow_gate.services import test_run_service as trs
+    from flowgate.delivery.verify.runs import service as trs
 
     run = {"source_root": "C:/base", "source_root_kind": "git_integration_off"}
     _assert_no_korean(trs._src_root_label(run, locale))
@@ -247,8 +247,8 @@ def _fileless_ac_with_a_remaining_head(monkeypatch):
     structural reason."""
     from unittest.mock import MagicMock
 
-    from modules.flow_gate.workflow import pipeline_service as ps
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline import service as ps
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     ac = {
         "id": 8,
@@ -308,7 +308,7 @@ def test_review_transition_route_passes_x_locale_into_the_rejection(
 
     from fastapi import HTTPException
 
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     ac, docs = _fileless_ac_with_a_remaining_head(monkeypatch)
 
@@ -339,7 +339,7 @@ def test_review_transition_route_still_works_without_a_request():
     mandatory — a missing one means "ko", not a TypeError."""
     import inspect
 
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     parameter = inspect.signature(
         workflow.document_review_transition_endpoint
@@ -357,7 +357,7 @@ def test_worker_auto_approve_passes_the_tokens_continuation_locale():
     import ast
     import inspect
 
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     tree = ast.parse(inspect.getsource(inbox_routes._continuation_self_chain))
     approve_calls = [

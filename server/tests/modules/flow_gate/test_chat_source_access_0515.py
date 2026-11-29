@@ -37,18 +37,18 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api import token_routes  # noqa: E402
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import tokens as db_tokens  # noqa: E402
-from modules.flow_gate.db import user_chat_settings as legacy_settings_store  # noqa: E402
-from modules.flow_gate.db import user_chat_source_access as db_source_access  # noqa: E402
-from modules.flow_gate.db.connection import now_iso  # noqa: E402
-from modules.flow_gate.services import chat_settings_service as css  # noqa: E402
-from modules.flow_gate.services import token_service  # noqa: E402
-from modules.flow_gate.services import tool_registry  # noqa: E402
-from modules.flow_gate.services.ai_invoke import admission  # noqa: E402
-from modules.flow_gate.services.ai_invoke import runtime as ai_runtime  # noqa: E402
-from modules.flow_gate.services.ai_invoke import worker as worker_module  # noqa: E402
+from flowgate.account.identity.tokens import routes as token_routes  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.account.identity.repository import tokens as db_tokens  # noqa: E402
+from flowgate.interaction.chat.repository import user_chat_settings as legacy_settings_store  # noqa: E402
+from flowgate.interaction.chat.repository import user_chat_source_access as db_source_access  # noqa: E402
+from flowgate.infra.db.connection import now_iso  # noqa: E402
+from flowgate.interaction.chat.runtime import settings as css  # noqa: E402
+from flowgate.account.identity.tokens import service as token_service  # noqa: E402
+from flowgate.ai.source.tools import registry as tool_registry  # noqa: E402
+from flowgate.ai.invoke.engine import admission  # noqa: E402
+from flowgate.ai.invoke.engine import runtime as ai_runtime  # noqa: E402
+from flowgate.ai.invoke.engine import worker as worker_module  # noqa: E402
 
 _MIGRATIONS_ROOT = _SERVER_DIR / "sql" / "migrations"
 _MIGRATIONS_DIR = _MIGRATIONS_ROOT / "sqlite"
@@ -191,7 +191,7 @@ def db_env(monkeypatch, tmp_path, migrated_sqlite_db):
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path / "storage"))
     monkeypatch.setenv("FLOWGATE_TOKEN_PEPPER_ACTIVE_ID", "v1")
     monkeypatch.setenv("FLOWGATE_TOKEN_PEPPER_v1", "test-pepper-0515")
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
     monkeypatch.setattr(documents, "get_by_id", lambda doc_id: {"type_code": "CH", "project_id": PROJECT, "group_id": GROUP} if doc_id == DOC else None)
     return db
 

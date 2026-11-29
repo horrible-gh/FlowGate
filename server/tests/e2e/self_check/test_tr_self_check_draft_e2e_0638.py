@@ -29,12 +29,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import self_check_routes as routes
-from modules.flow_gate.db import connection
-from modules.flow_gate.services import auth_outbound
-from modules.flow_gate.services import token_service
-from modules.flow_gate.services import tr_self_check_queue as queue
-from modules.flow_gate.services import tr_self_check_service as service
+from flowgate.delivery.report.self_check import routes
+from flowgate.infra.db import connection
+from flowgate.ai.source import auth_outbound
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.delivery.report.self_check import queue
+from flowgate.delivery.report.self_check import service
 
 P, G, G2 = "p_0638e", "g_0638e_1", "g_0638e_2"
 SEQ_DOC, T_DOC, TR_DOC = "d_0638e_b", "d_0638e_t", "d_0638e_tr"

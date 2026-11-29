@@ -69,8 +69,8 @@ from test_git_integration_0115 import TestBaseCommitRevert0177 as _Scenario
 
 class TestBaseCommitRevert0177(_Scenario):
     def test_lock_busy_409(self, base_origin):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         with hold_lock("B", "baseprj", holder_kind="base_mutation"):
             with pytest.raises(svc.GitServiceError) as exc:

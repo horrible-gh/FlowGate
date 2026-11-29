@@ -93,8 +93,8 @@ def origin_conn():
 def _doc_nodes(origin_conn):
     from unittest.mock import patch
 
-    from modules.flow_gate.db import connection as _conn
-    from modules.flow_gate.process_service import get_group_tree
+    from flowgate.infra.db import connection as _conn
+    from flowgate.workspace.document.workflow.process import get_group_tree
 
     with patch.object(_conn, "STORE", _Store(origin_conn)):
         result = get_group_tree("t410proj")

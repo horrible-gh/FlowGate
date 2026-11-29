@@ -5,11 +5,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import help_routes
-from modules.flow_gate.db import documents as db_documents
-from modules.flow_gate.db import events as db_events
-from modules.flow_gate.services import auth_outbound, remote_tool_service, token_service, tool_registry
-from modules.flow_gate.settings import source_mode_service
+from flowgate.interaction.help import routes as help_routes
+from flowgate.workspace.document.repository import documents as db_documents
+from flowgate.flow.workflow.repository import events as db_events
+from flowgate.ai.source import auth_outbound
+from flowgate.ai.source.tools import remote_tool as remote_tool_service, registry as tool_registry
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.account.settings.system import source_mode as source_mode_service
 
 
 def _client(monkeypatch, token_rec):

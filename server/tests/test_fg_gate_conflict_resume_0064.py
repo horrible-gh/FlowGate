@@ -16,9 +16,11 @@ pytestmark = pytest.mark.area("gate")
 @pytest.mark.parametrize("remote_sync", [False, True])
 @pytest.mark.parametrize("paused", [False, True])
 def test_review_completion_resumes_same_job_without_retry_or_sweeper(git_env, monkeypatch, remote_sync, paused):
-    from flowgate.gate_decisions import recovery, legacy_adapter, publish
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import job_store, merge_target
+    from flowgate.delivery.gate.decisions import recovery, engine_access
+    from flowgate.delivery.gate.decisions.publish import job as publish
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.jobs import store as job_store
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     r = git_env
     if remote_sync:
         e, g, run_id, branch, frozen, did, jid = _accepted(r, "base", name="shared.txt", text="group side\n")
@@ -51,15 +53,15 @@ def test_review_completion_resumes_same_job_without_retry_or_sweeper(git_env, mo
     context["review_state"] = svc.REVIEW_STATE_PENDING
     svc.db_git.set_session_context(mid, context)
     wakes = []
-    real_notify = legacy_adapter.notify_job
+    real_notify = engine_access.notify_job
     def notify(job):
         # Acquiring the review's locks here proves the Flow callback runs after release.
-        from modules.flow_gate.services.git import branch_merge_publish as bmp
+        from flowgate.delivery.gate.publish import branch_merge as bmp
         lock, held = bmp.session_lock(svc.db_git.get_session(mid), PROJECT, holder_kind="review_action", publish=True)
         bmp.session_unlock(lock, held)
         wakes.append(job["job_id"])
         real_notify(job)
-    monkeypatch.setattr(legacy_adapter, "notify_job", notify)
+    monkeypatch.setattr(engine_access, "notify_job", notify)
     result = svc.approve_merge_review(FA, mid, attempt_id=str(uuid.uuid4()),
                                      review_fingerprint=snapshot["review_fingerprint"], authority="human")
     assert result["result"]["status"] == "merged", result

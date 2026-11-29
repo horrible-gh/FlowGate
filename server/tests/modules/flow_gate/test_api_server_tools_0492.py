@@ -10,10 +10,10 @@ os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.api.v1 import document_routes
-from modules.flow_gate.services import ai_invoke_service as invoke
-from modules.flow_gate.services import api_server_tools as tools
-from modules.flow_gate.services import provider_capability_service as caps
+from flowgate.workspace.document.core import v1_routes as document_routes
+from flowgate.ai.invoke import service as invoke
+from flowgate.ai.source.tools import api_server as tools
+from flowgate.ai.providers import provider_capability as caps
 
 
 def _run(tmp_path):

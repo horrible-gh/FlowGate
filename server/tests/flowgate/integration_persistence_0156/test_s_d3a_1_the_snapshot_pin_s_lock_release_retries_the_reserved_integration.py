@@ -85,8 +85,8 @@ from test_fg_integration_persistence_0156 import (
 )
 
 def test_s_d3a_1_the_snapshot_pin_s_lock_release_retries_the_reserved_integration(env, decided, repo, tap, record):
-    from flowgate.gate_decisions import repository as gate_repo
-    from modules.flow_gate.services.git import lock_manager
+    from flowgate.delivery.gate.decisions import repository as gate_repo
+    from flowgate.infra.git.locks import manager as lock_manager
     sc = scene(env, repo)
     rec = record("S-D3a-1", sc)
     decision = reserve(sc.flow)

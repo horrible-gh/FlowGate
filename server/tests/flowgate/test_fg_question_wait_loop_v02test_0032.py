@@ -16,8 +16,8 @@ os.environ.setdefault("ALLOWED_ORIGIN", "http://localhost")
 os.environ.setdefault("CONTEXT", "/flowgate")
 os.environ.setdefault("DB_TYPE", "sqlite")
 
-from flowgate.card_settings import question_wait as wait
-from flowgate.card_settings import stage_assignment as sa
+from flowgate.flow.card.settings.wait import question as wait
+from flowgate.flow.card.settings.stages import assignment as sa
 
 FLOW = "flow"
 NODE = {"node_key": "card", "node_type": "document", "doc_type": "T"}
@@ -47,7 +47,7 @@ def held(monkeypatch):
     monkeypatch.setattr(sa.store, "read", lambda *a: state["assignment"])
     monkeypatch.setattr(sa, "current_review_assignment", lambda attempt_id, stage: state["latest"])
     # no parked mid-loop wait unless a test stores one
-    from flowgate.card_settings import question_loop_wait
+    from flowgate.flow.card.settings.wait import question_loop as question_loop_wait
     state["wait"] = None
     monkeypatch.setattr(question_loop_wait, "wait_of_run", lambda run_id: state["wait"])
     monkeypatch.setattr(question_loop_wait, "resume_due", lambda wait: wait["status"] == "waiting")
@@ -120,7 +120,7 @@ def test_dispatch_waiting_puts_the_rework_question_to_a_responder(held, monkeypa
 
 
 def test_answers_let_the_held_verdict_be_consumed(held, monkeypatch):
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
     calls = []
     monkeypatch.setattr(wait.legacy, "ai_run_record", lambda run_id: _loop_run())
     monkeypatch.setattr(wait, "open_questions", lambda fid, run_id: [])
@@ -147,7 +147,7 @@ def test_loop_question_role_falls_back_when_the_asker_is_ambiguous_or_unknown():
 
 
 def test_dispatch_hands_the_rework_role_to_the_candidates(monkeypatch):
-    from flowgate.ai_roles import qa_adapter
+    from flowgate.ai.roles import qa_adapter
     seen = []
     monkeypatch.setattr(wait.legacy, "flow_ai_busy", lambda fid: False)
     monkeypatch.setattr(qa_adapter, "candidates", lambda fid, node, asker, role: seen.append((asker, role)) or (

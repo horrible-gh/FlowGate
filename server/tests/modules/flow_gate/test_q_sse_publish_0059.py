@@ -18,8 +18,8 @@ import asyncio
 
 import pytest
 
-from modules.flow_gate.api.v1.events import publisher
-from modules.flow_gate.services import q_service
+from flowgate.infra.events import publisher
+from flowgate.workspace.question import q as q_service
 
 
 @pytest.mark.asyncio

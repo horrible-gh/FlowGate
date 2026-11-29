@@ -11,9 +11,9 @@ from test_fg_revision_adoption_precheck_0010 import (
     FA, _h, _sql, db_path, env, decided, candidate, document_write_ports, confirm_candidate, assess,
 )
 from test_fg_card_settings import node, put_draft, _run_one_card
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.graph_workflow.services import run_service, result_binder
-from modules.flow_gate.graph_workflow.domain.run_request import parse_start, parse_mode
+from flowgate.flow.graph.store import run_store
+from flowgate.flow.graph.engine.run import service as run_service, result_binder
+from flowgate.flow.graph.model.run_request import parse_start, parse_mode
 
 RUN = "run_precheck"
 BASE = f"/api/v1/flows/{FA}/runs"
@@ -230,7 +230,7 @@ def test_b18_legacy_body_and_old_parser(candidate):
 
 
 def test_b12_read_write_permissions_and_missing_flow(candidate, monkeypatch):
-    from modules.flow_gate.graph_workflow.api import envelope
+    from flowgate.flow.graph.http import envelope
     env, *_ = candidate
     calls = []
     def permitted(user, project, permission):
@@ -302,7 +302,7 @@ def test_b17_no_ttl_or_registry_purge_in_product():
         assert "expires" not in ddl.lower() and "ttl" not in ddl.lower()
         assert "REFERENCES graph_runs" not in ddl
     import re
-    files = list((root / "flowgate").rglob("*.py")) + list((root / "modules/flow_gate").rglob("*.py"))
+    files = list((root / "flowgate").rglob("*.py"))
     for file in files:
         text = file.read_text(encoding="utf-8")
         assert not re.search(r"DELETE\s+FROM\s+graph_run_command_requests", text, re.I), file
@@ -404,7 +404,7 @@ def test_b19_undelivered_after_age_retries_same_id_once(candidate, monkeypatch, 
 
 
 def test_b12_held_branch_records_its_actual_command_sequence(candidate, monkeypatch):
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
     env, *_ = candidate
     _sql(env["db"], "UPDATE graph_runs SET idle_reason='step_done' WHERE run_id=?", (RUN,))
     real = graph_execution_hooks.call

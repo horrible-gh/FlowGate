@@ -19,13 +19,13 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate import process_service  # noqa: E402
-from modules.flow_gate.api.v1 import qa_routes  # noqa: E402
-from modules.flow_gate.api.v1.events import publisher  # noqa: E402
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service  # noqa: E402
-from modules.flow_gate.services import mutation_policy as policy  # noqa: E402
-from modules.flow_gate.services import qa_service  # noqa: E402
+from flowgate.workspace.document.workflow import process as process_service  # noqa: E402
+from flowgate.workspace.question import qa_routes  # noqa: E402
+from flowgate.infra.events import publisher  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.ai.invoke import service as ai_invoke_service  # noqa: E402
+from flowgate.workspace.document.core import mutation_policy as policy  # noqa: E402
+from flowgate.workspace.question import qa as qa_service  # noqa: E402
 
 RUN_ID = "aiv_test_0396_000001"
 GROUP_ID = "flowgate.default.0396"

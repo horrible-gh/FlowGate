@@ -56,7 +56,7 @@ def _read(env, flow):
     ("open", "rejected"), ("open", "approved"), ("open", "wf_in_progress"), ("open", "wf_done"),
 ])
 def test_0056_T1_개정_root_input_is_done_before_first_work(env, decided, typ, mode, status, review):
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
 
     flow, (root, wp, following) = _chain(env, typ)
     doc = f"{flow}.0001-{typ}"
@@ -91,7 +91,7 @@ def test_0056_T1_개정_unbound_requirement_still_opens_as_work(env, decided, ty
 
 @pytest.mark.parametrize("mode", ["step", "full"])
 def test_0056_T1_개정_held_rejected_root_binds_once_on_next_command(env, decided, mode):
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
 
     flow, (root, wp, following) = _chain(env)
     documents.update(f"{flow}.0001-R", {"doc_review_status": "rejected"})
@@ -109,11 +109,11 @@ def test_0056_T1_개정_held_rejected_root_binds_once_on_next_command(env, decid
 
 def _complete_at_resolver_boundary(env, flow, rid, key):
     """Mock work completion only; exercise real decisions/settlement, not a result-submission path."""
-    from modules.flow_gate.graph_workflow.domain.frontier import RunEvent, resolve
-    from modules.flow_gate.graph_workflow.domain.run_policies import policies_of
-    from modules.flow_gate.graph_workflow.services import run_apply, run_service
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.model.frontier import RunEvent, resolve
+    from flowgate.flow.graph.model.run_policies import policies_of
+    from flowgate.flow.graph.engine.run import apply as run_apply, service as run_service
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.store import run_store
 
     jobs = []
     def complete():

@@ -16,7 +16,7 @@ vi.mock('@shared/api', () => ({
 import { toCardDocuments, toFlowCanvas } from '@/features/project/flowCanvasApi'
 import { saveFlowGraphDraft } from '@/features/project/flowGraphApi'
 
-/** Lines as the server writes them (flowgate/card_documents/lines.py lines_by_node). */
+/** Lines as the server writes them (flowgate/flow/card/documents/lines.py lines_by_node). */
 const RAW_LINES = [
   { slot: 'instruction', doc_type: 'TS', author: 'human', doc_id: 'f.0002-TS', title: '테스트 · 지시서', status: 'draft', doc_review_status: null },
   { slot: 'scenario', doc_type: 'TS', author: 'run', doc_id: 'f.0002-TS', title: '테스트 · 지시서', status: 'draft', doc_review_status: null },

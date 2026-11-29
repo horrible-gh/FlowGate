@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { createRunCommandStore, runCommandKey, runCommandOrphanKey, COMMAND_UUID, RUN_COMMAND_ORPHAN_LIMIT } from '../../../src/features/designer/center/run/runCommandStore.ts'
 import { createRunCommandLock, storageLeaseBackend, defaultLeaseBackend, RUN_COMMAND_LOCK_PREFIX } from '../../../src/features/designer/center/run/runCommandLock.ts'
 
-/** The exact format check the server applies (server/modules/flow_gate/graph_workflow/domain/run_request.py). */
+/** The exact format check the server applies (server/flowgate/flow/graph/model/run_request.py). */
 const SERVER_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const owner = { username: 'kim', projectId: 'p', flowId: 'f' }
 const X = '12345678-1234-4567-89ab-123456789abc'

@@ -66,7 +66,7 @@ def free_port(host: str) -> int:
 
 def flow(env, group_id: str, idle_run: bool = False) -> str:
     """An R (approved) -> T (person) Flow confirmed as revision 1; with ``idle_run`` its run exists and is idle (step_done)."""
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
     db_groups.create({"group_id": group_id, "project_id": "flowgate", "module": "v02", "title": group_id, "status": "OPEN"})
     _doc(group_id, 1, "R", "approved")

@@ -35,7 +35,7 @@ def _read(env, rel: str) -> bytes:
 # ── op registry ───────────────────────────────────────────────────────────────
 
 def test_ops_and_scopes_registered():
-    from modules.flow_gate.services import remote_tool_service as svc
+    from flowgate.ai.source.tools import remote_tool as svc
 
     # added the group-less base-dirty decision op; it is a real entry in the
     # op registry (scope "write"), advertised only to its own action_scope.
@@ -117,7 +117,7 @@ def test_patch_replace_all_replaces_every_match(env):
 
 
 def test_patch_emits_explorer_refresh(env, monkeypatch):
-    from modules.flow_gate.services import remote_tool_service as svc
+    from flowgate.ai.source.tools import remote_tool as svc
 
     env.make_grant(["write"])
     seen: list[str] = []
@@ -161,7 +161,7 @@ def test_patch_failure_carries_no_continuation_ment(env):
 def test_patch_uses_the_mutation_root_gate_not_the_read_fallback(env, monkeypatch):
     """patch must go through _resolve_root_for_mutation, or a missing
     group worktree would silently drop the edit into the base checkout (0205)."""
-    from modules.flow_gate.services import remote_tool_service as svc
+    from flowgate.ai.source.tools import remote_tool as svc
 
     env.make_grant(["write"])
     calls: list[str] = []
@@ -337,7 +337,7 @@ def test_patch_preserves_leading_bom(env):
 
 
 def test_patch_result_over_size_limit_is_413_and_file_untouched(env, monkeypatch):
-    from modules.flow_gate.services import remote_tool_service as svc
+    from flowgate.ai.source.tools import remote_tool as svc
 
     env.make_grant(["write"])
     monkeypatch.setattr(svc, "_MAX_WRITE_BYTES", 20)
@@ -472,7 +472,7 @@ def test_read_invalid_window_arguments_are_422(env, body):
 
 
 def test_read_window_over_limit_is_413(env, monkeypatch):
-    from modules.flow_gate.services import remote_tool_service as svc
+    from flowgate.ai.source.tools import remote_tool as svc
 
     env.make_grant(["read"])
     monkeypatch.setattr(svc, "_MAX_READ_BYTES", 8)
@@ -692,7 +692,7 @@ def test_stat_requires_read_scope(env):
 
 def test_stat_is_not_a_mutating_op(env, monkeypatch):
     """No worktree gate, no explorer SSE, no continuation ment."""
-    from modules.flow_gate.services import remote_tool_service as svc
+    from flowgate.ai.source.tools import remote_tool as svc
 
     env.make_grant(["read"])
     calls: list[str] = []
@@ -716,7 +716,7 @@ def test_new_operations_are_reachable_through_the_router(env):
     names actually resolve to the pipeline rather than falling through to 422."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1.remote_routes import router
+    from flowgate.ai.source.tools.routes import router
 
     env.make_grant(["read", "write"])
     app = FastAPI()

@@ -73,9 +73,9 @@ class TestGitEndToEnd(_Scenario):
         # entry point (svc.submit_review_write_plan) must refuse a plan when no
         # write turn is waiting for one — a propose-only conversation run (or no
         # run at all) has no write intent recorded on the session.
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0134"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"

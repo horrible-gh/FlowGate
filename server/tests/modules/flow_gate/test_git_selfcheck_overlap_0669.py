@@ -28,19 +28,19 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection  # noqa: E402
-from modules.flow_gate.db import git_concurrency as gc  # noqa: E402
-from modules.flow_gate.services import tr_self_check_queue as queue  # noqa: E402
-from modules.flow_gate.services import tr_self_check_service as sc  # noqa: E402
-from modules.flow_gate.services.git import approval_freeze as af  # noqa: E402
-from modules.flow_gate.services.git import approval_publish as ap  # noqa: E402
-from modules.flow_gate.services.git import finalize_publish as fp  # noqa: E402
-from modules.flow_gate.services.git import instance_registry as reg  # noqa: E402
-from modules.flow_gate.services.git import job_runner as runner  # noqa: E402
-from modules.flow_gate.services.git import job_store as jobs  # noqa: E402
-from modules.flow_gate.services.git import lock_manager as lm  # noqa: E402
-from modules.flow_gate.services.git import merge_target  # noqa: E402
-from modules.flow_gate.services.git.credentials import GitServiceError  # noqa: E402
+from flowgate.infra.db import connection  # noqa: E402
+from flowgate.delivery.gate.repository import git_concurrency as gc  # noqa: E402
+from flowgate.delivery.report.self_check import queue  # noqa: E402
+from flowgate.delivery.report.self_check import service as sc  # noqa: E402
+from flowgate.delivery.gate.publish import approval_freeze as af  # noqa: E402
+from flowgate.delivery.gate.publish import approval as ap  # noqa: E402
+from flowgate.delivery.gate.publish import finalize as fp  # noqa: E402
+from flowgate.infra.git.locks import instance_registry as reg  # noqa: E402
+from flowgate.delivery.gate.jobs import runner  # noqa: E402
+from flowgate.delivery.gate.jobs import store as jobs  # noqa: E402
+from flowgate.infra.git.locks import manager as lm  # noqa: E402
+from flowgate.delivery.gate.merge.finalize import target as merge_target  # noqa: E402
+from flowgate.infra.git.credentials import GitServiceError  # noqa: E402
 
 NOW = "2026-10-05T12:00:00+09:00"
 P = "p_0669sc"
@@ -69,9 +69,10 @@ def env(db_path, tmp_path, monkeypatch):
     s = object.__new__(connection.FlowGateStore)
     s._db = SQLiteWrapper(db_path)
     s._sq = None
-    from modules.flow_gate.db import operation_job, tr_history_recovery  # noqa: F401
+    from flowgate.infra.db import operation_job
+    from flowgate.delivery.report.repository import tr_history_recovery  # noqa: F401
     for name, module in list(sys.modules.items()):
-        if name.startswith("modules.flow_gate.") and hasattr(module, "get_store"):
+        if name.startswith("flowgate.") and hasattr(module, "get_store"):
             monkeypatch.setattr(module, "get_store", lambda s=s: s)
     with s.transaction():
         for table in ("resource_lock", "tr_self_check_runs", "operation_job", "server_instance"):
@@ -120,7 +121,7 @@ def env(db_path, tmp_path, monkeypatch):
     queue.start(3)
 
     # job-layer stubs (Git bodies and unrelated services only)
-    from modules.flow_gate.services import git_service as gs
+    from flowgate.delivery.gate.merge import review as gs
     held_log = []
 
     def snapshot(tag):
@@ -162,7 +163,7 @@ def env(db_path, tmp_path, monkeypatch):
         return af.FROZEN
 
     monkeypatch.setattr(af, "run_freeze", fake_freeze)
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     def fake_commit(doc_id, actor_user_id, user_permissions, locale, consume_hook):
         with s.transaction():

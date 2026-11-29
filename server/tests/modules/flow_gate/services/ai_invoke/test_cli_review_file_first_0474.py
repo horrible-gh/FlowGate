@@ -6,7 +6,7 @@ import re
 import pytest
 from terminal_prompt_assertions import assert_terminal
 
-from modules.flow_gate.services.ai_invoke import worker
+from flowgate.ai.invoke.engine import worker
 
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
@@ -110,7 +110,7 @@ def test_provider_dispatch_uses_current_hop_on_fallback_and_retry(monkeypatch, s
         _broadcast=lambda *args: switches.append(args),
     )
     monkeypatch.setattr(worker, "_svc", lambda: service)
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
     monkeypatch.setattr(graph_execution_hooks, "call", lambda *args: None)
     run = {
         "run_id": "0108-prompt", "group_id": "flowgate.v02.0108",

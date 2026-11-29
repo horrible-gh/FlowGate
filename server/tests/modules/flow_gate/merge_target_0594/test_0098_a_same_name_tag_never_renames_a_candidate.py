@@ -52,8 +52,8 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_0098_a_same_name_tag_never_renames_a_candidate(proj, check_budget):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services.git import group_work_base as gwb
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.infra.git.base import group_work as gwb
 
     gid, other = proj.group(62), proj.group(63)
     proj.local_branch("develop")

@@ -52,8 +52,8 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_F_workspace_has_a_single_owner(proj, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid_a = proj.group(1)
     gid_b = proj.group(2)
@@ -88,6 +88,6 @@ def test_F_workspace_has_a_single_owner(proj, monkeypatch):
     assert (ws / "owner.json").read_text(encoding="utf-8") == marker_before
     assert (ws / "tree" / "shared.txt").read_text(encoding="utf-8") == conflict_before
     assert _session(merge_a)["status"] == "open"
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     assert db_git.get_open_session_by_group(gid_b) is None     # no attempt was written
 

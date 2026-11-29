@@ -28,7 +28,7 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 _ORACLE_PATH = (
-    _SERVER_DIR / "modules" / "flow_gate" / "services" / "ai_invoke" / "oracle.py"
+    _SERVER_DIR / "flowgate" / "ai" / "invoke" / "engine" / "oracle.py"
 )
 
 # The pure helpers this module owns, and the name each one still answers to on the
@@ -49,7 +49,7 @@ class TestModuleIsImportOnly:
         """Importing the module alone must not raise or require any fixture/app state."""
         import importlib
 
-        from modules.flow_gate.services.ai_invoke import oracle
+        from flowgate.ai.invoke.engine import oracle
 
         importlib.reload(oracle)  # re-executes the module body in isolation
         assert callable(oracle.map_lookup)
@@ -87,8 +87,8 @@ class TestModuleIsImportOnly:
                     raise AssertionError("globals().update(...) found in ai_invoke/oracle.py")
 
     def test_every_pure_helper_is_still_reachable_under_both_names(self):
-        from modules.flow_gate.services import ai_invoke_service as svc
-        from modules.flow_gate.services.ai_invoke import oracle
+        from flowgate.ai.invoke import service as svc
+        from flowgate.ai.invoke.engine import oracle
 
         for own, exported in _PURE_HELPERS.items():
             assert callable(getattr(oracle, own)), own
@@ -110,22 +110,22 @@ class TestPureHelpersMatchAssembledSurface:
     """Same inputs, same outputs -- through `svc.<name>` and through the new module."""
 
     def test_map_lookup(self):
-        from modules.flow_gate.services import ai_invoke_service as svc
-        from modules.flow_gate.services.ai_invoke import oracle
+        from flowgate.ai.invoke import service as svc
+        from flowgate.ai.invoke.engine import oracle
 
         for overrides, item_seq in [({"5": "x"}, 5), ({5: "y"}, 5), (None, 5), ({"5": "x"}, None)]:
             assert oracle.map_lookup(overrides, item_seq) == svc._map_lookup(overrides, item_seq)
 
     def test_review_key(self):
-        from modules.flow_gate.services import ai_invoke_service as svc
-        from modules.flow_gate.services.ai_invoke import oracle
+        from flowgate.ai.invoke import service as svc
+        from flowgate.ai.invoke.engine import oracle
 
         for value in [244, "244", " 244 ", 0, -1, True, None, "abc", ""]:
             assert oracle.review_key(value) == svc._review_key(value)
 
     def test_review_findings_and_digest(self):
-        from modules.flow_gate.services import ai_invoke_service as svc
-        from modules.flow_gate.services.ai_invoke import oracle
+        from flowgate.ai.invoke import service as svc
+        from flowgate.ai.invoke.engine import oracle
 
         review = {"findings": [{"locus": "a", "note": "b"}, "plain text"]}
         assert oracle.review_findings(review) == svc._review_findings(review)
@@ -136,8 +136,8 @@ class TestPureHelpersMatchAssembledSurface:
         assert oracle.review_finding_digest(review_str) == svc.review_finding_digest(review_str)
 
     def test_normalize_ws(self):
-        from modules.flow_gate.services import ai_invoke_service as svc
-        from modules.flow_gate.services.ai_invoke import oracle
+        from flowgate.ai.invoke import service as svc
+        from flowgate.ai.invoke.engine import oracle
 
         for value in ["  a   b\n c ", None, "", "already-normal"]:
             assert oracle.normalize_ws(value) == svc._normalize_ws(value)
@@ -146,8 +146,8 @@ class TestPureHelpersMatchAssembledSurface:
         """The two-argument pure form (oracle) and the one-argument policy form
         (review.py, which binds REVIEW_ROUNDS_NO_LIMIT) must still agree. Both names
         exist on purpose -- T6 kept the pair rather than collapsing it."""
-        from modules.flow_gate.services import ai_invoke_service as svc
-        from modules.flow_gate.services.ai_invoke import oracle
+        from flowgate.ai.invoke import service as svc
+        from flowgate.ai.invoke.engine import oracle
 
         no_limit = svc.REVIEW_ROUNDS_NO_LIMIT
         for count in [-1, 0, 1, 3]:
@@ -159,8 +159,8 @@ class TestPureHelpersMatchAssembledSurface:
             )
 
     def test_prioritize_chain(self):
-        from modules.flow_gate.services import ai_invoke_service as svc
-        from modules.flow_gate.services.ai_invoke import oracle
+        from flowgate.ai.invoke import service as svc
+        from flowgate.ai.invoke.engine import oracle
 
         chain = [{"id": "a"}, {"id": "b"}, {"id": "c"}]
         assert oracle.prioritize_chain(chain, "c") == svc._prioritize_chain(chain, "c")
@@ -173,7 +173,7 @@ class TestScopeOraclesLiveHereToo:
     oracle.py, so their inventory is pinned here rather than left implicit."""
 
     def test_every_writable_scope_has_a_probe(self):
-        from modules.flow_gate.services.ai_invoke import oracle
+        from flowgate.ai.invoke.engine import oracle
 
         assert set(oracle._SCOPE_PROBES) == {
             "chat", "edit", "review", "test_run", "workflow_sequence_edit",

@@ -35,10 +35,10 @@ os.environ.setdefault("FLOWGATE_STORAGE_DIR", tempfile.mkdtemp(prefix="fg-scratc
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api import token_routes  # noqa: E402
-from modules.flow_gate.services import mention_service  # noqa: E402
-from modules.flow_gate.services import q_answer_invoke_service  # noqa: E402
-from modules.flow_gate.services import qa_service  # noqa: E402
+from flowgate.account.identity.tokens import routes as token_routes  # noqa: E402
+from flowgate.ai.prompt.mention import service as mention_service  # noqa: E402
+from flowgate.ai.invoke import q_answer_invoke as q_answer_invoke_service  # noqa: E402
+from flowgate.workspace.question import qa as qa_service  # noqa: E402
 
 SENTINEL = r"C:\FLOWGATE_SECRET_SCRATCH\TOKEN_123"
 

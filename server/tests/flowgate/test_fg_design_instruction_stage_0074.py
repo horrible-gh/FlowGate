@@ -26,8 +26,8 @@ DESIGN_TYPES = ("D", "P", "L", "DB")
 
 
 def _bytes(doc_id):
-    from modules.flow_gate.db import documents as db_documents
-    from flowgate.work_plan_deploy import legacy_adapter as legacy
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.workplan.deploy import deploy_store as legacy
 
     return legacy.file_of(db_documents.get_by_id(doc_id)).read_bytes()
 
@@ -47,7 +47,7 @@ def test_a_written_design_instruction_skips_the_instruction_ai_and_is_approved(e
 @pytest.mark.parametrize("written", [False, True])
 @pytest.mark.parametrize("doc_type", DESIGN_TYPES)
 def test_an_omitted_design_instruction_keeps_its_ds_and_runs_the_design_result(env, decided, doc_type, written):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     _admin_and_reviewer(env)
     key = _card(env, doc_type, (("instruction", "omit"),))
@@ -67,7 +67,7 @@ def test_an_omitted_design_instruction_keeps_its_ds_and_runs_the_design_result(e
 @pytest.mark.parametrize("doc_type", DESIGN_TYPES)
 def test_a_design_instruction_the_issuer_cannot_approve_is_approved_under_the_system_authority(
         env, decided, monkeypatch, doc_type):
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     _admin_and_reviewer(env)
     monkeypatch.setattr(workflow, "_get_user_permissions", lambda u: set())

@@ -18,7 +18,7 @@ import re
 
 import pytest
 
-from modules.flow_gate.services import remote_tool_service as svc
+from flowgate.ai.source.tools import remote_tool as svc
 from tests.integration.remote_tools.test_remote_history_show_0524 import _git, diverged_repo  # noqa: F401  (fixture)
 
 
@@ -180,7 +180,7 @@ def test_merge_preview_is_a_read_scope_non_mutating_op():
 def test_http_merge_preview_200_is_logged_and_never_gets_a_continuation(diverged_repo, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1.remote_routes import router
+    from flowgate.ai.source.tools.routes import router
 
     root, _base, target, _head_commit = diverged_repo
     grant = {"grant_id": "g-read", "project": "p", "module": "default"}
@@ -206,7 +206,7 @@ def test_http_merge_preview_200_is_logged_and_never_gets_a_continuation(diverged
 # ── Help/registry SSOT parity (mirrors tests.integration.remote_tools.test_remote_history_show_0524.py) ─────────
 
 def test_help_merge_preview_request_fields_match_the_allowed_field_set():
-    from modules.flow_gate.services import tool_registry
+    from flowgate.ai.source.tools import registry as tool_registry
 
     for locale in ("ko", "ja", "en"):
         fields = tool_registry._request_fields("merge_preview", locale)

@@ -4,10 +4,10 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
-from modules.flow_gate.api.v1 import ui_settings_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.services import ui_settings_service as uss
-from modules.flow_gate.db import user_designer_theme as theme
+from flowgate.account.settings.ui import routes as ui_settings_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.account.settings.ui import service as uss
+from flowgate.account.settings.repository import user_designer_theme as theme
 
 FIELD = uss.TASKBAR_STYLE_FIELD
 

@@ -37,22 +37,22 @@ GRAPH_TABLES = ("graph_drafts", "graph_draft_nodes", "graph_draft_edges", "graph
 @pytest.fixture(autouse=True)
 def registered_card_ports(monkeypatch):
     """Exercise production card lines without depending on an earlier startup lifespan."""
-    from flowgate.card_documents import integration
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.card.documents import integration
+    from flowgate.flow.graph.ports import card_document_ports
 
     # Restore any handlers an earlier suite installed when this test finishes.
     monkeypatch.setattr(card_document_ports, "_handlers", {})
     # Wire startup's required run ports while preserving the caller's registries.
-    from flowgate.graph_run import integration as graph_run
-    from modules.flow_gate.graph_workflow.services import run_state_ports
-    from modules.flow_gate.services import graph_execution_hooks, graph_source_hooks
+    from flowgate.flow.graph.run import integration as graph_run
+    from flowgate.flow.graph.ports import run_state_ports
+    from flowgate.flow.graph.ports import graph_execution_hooks, graph_source_hooks
     monkeypatch.setattr(run_state_ports, "_handlers", dict(run_state_ports._handlers))
     monkeypatch.setattr(graph_execution_hooks, "_handler", graph_execution_hooks._handler)
     for attr in ("_handler", "_mutation_handler", "_fence_handler"):
         monkeypatch.setattr(graph_source_hooks, attr, getattr(graph_source_hooks, attr))
     graph_run.register()
-    from flowgate.graph_validation.run_scope import run_scope
-    from modules.flow_gate.graph_workflow.domain import run_scope_ports
+    from flowgate.flow.graph.validation.run_scope import run_scope
+    from flowgate.flow.graph.model import run_scope_ports
     monkeypatch.setattr(run_scope_ports, "_handler", run_scope)
     integration.register()
     try:
@@ -63,8 +63,8 @@ def registered_card_ports(monkeypatch):
 
 @pytest.fixture()
 def db_path():
-    from modules.flow_gate.db import _SqliteDbAdapter
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import _SqliteDbAdapter
+    from flowgate.infra.db import connection as conn_mod
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         path = f.name
@@ -91,9 +91,9 @@ def db_path():
 
 @pytest.fixture()
 def env(db_path, monkeypatch, tmp_path):
-    from modules.flow_gate.db import _SqliteTxnAdapter
-    from modules.flow_gate.graph_workflow.api import canvas_routes, envelope, graph_routes
-    from modules.flow_gate.graph_workflow.services import canvas_events
+    from flowgate.infra.db import _SqliteTxnAdapter
+    from flowgate.flow.graph.http import canvas_routes, envelope, graph_routes
+    from flowgate.flow.graph.canvas import canvas_events
 
     # with the card document ports registered (startup / an earlier lifespan in
     # this process) a draft save files the cards' documents; keep them in a temp storage root.
@@ -133,7 +133,7 @@ def _sql(db, sql, params=()):
 
 
 def _doc(flow, seq, typ, title, review=None, status="open", **extra):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     doc_id = f"{flow}.{seq:04d}-{typ}"
     db_documents.create({"doc_id": doc_id, "project_id": "flowgate", "module": "v02", "group_id": flow,
@@ -144,9 +144,9 @@ def _doc(flow, seq, typ, title, review=None, status="open", **extra):
 
 
 def _seed(db):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     db_projects.create({"project_id": "flowgate", "project_name": "flowgate"})
     for uid in ("u_kim", "u_park"):

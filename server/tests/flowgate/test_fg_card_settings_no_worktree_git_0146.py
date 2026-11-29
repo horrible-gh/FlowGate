@@ -23,10 +23,10 @@ def test_a_group_without_its_worktree_yet_lists_and_saves_real_branch_names(env,
     """a check card is set up before its group's work starts (no worktree yet). Its candidates
     are the real local branch names judged from where its branch will fork, each saved by the same judgement; an
     internal Graph attempt branch is never one. The confirm and the run still need the group's worktree."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.services.git import merge_target as mt
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.delivery.gate.merge.finalize import target as mt
+    from flowgate.infra.git.credentials import GitServiceError
 
     fc = "flowgate.v02.0093"
     db_groups.create({"group_id": fc, "project_id": "flowgate", "module": "v02", "title": fc, "status": "OPEN"})

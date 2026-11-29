@@ -38,7 +38,7 @@ from tests.regression.group_git.test_group_work_base_scope_0665 import (
 )
 
 def test_C_prime_origin_ahead_forks_from_origin_and_initial_sync_keeps_it(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     origin_tip = proj.origin_commit("v0.2", "origin_ahead.txt", "o\n")
     gid = proj.group(4, work_base="v0.2")
     local_tip = proj.base_git("rev-parse", "refs/heads/v0.2")
@@ -51,7 +51,7 @@ def test_C_prime_origin_ahead_forks_from_origin_and_initial_sync_keeps_it(proj):
     assert (proj.wt(gid) / "origin_ahead.txt").exists()   # not rewound to the local tip
     assert _scope(proj.pid, gid) == set()
 def test_E_origin_only_advance_absorbed_by_update_is_not_group_work(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     gid = proj.group(5, work_base="v0.2")
     proj.commit(gid, "mine.txt", "m\n")
     x1 = proj.origin_commit("v0.2", "x1.txt", "1\n")
@@ -70,12 +70,12 @@ def test_E_origin_only_advance_absorbed_by_update_is_not_group_work(proj):
     # Contrast: a NAME-based floor (local v0.2 tip) counts X1..Xn as group work.
     named = proj.wt_git(gid, "merge-base", "HEAD", "refs/heads/v0.2")
     assert {"x1.txt", "x2.txt"} <= set(proj.wt_git(gid, "diff", "--name-only", named).split())
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     log = db_git.list_work_base_log(gid)
     assert [row["kind"] for row in log] == ["fork", "update"]
     assert log[-1]["source_sha"] == x2 and x1 != x2
 def test_E_repeat_floor_only_moves_forward(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     gid = proj.group(6, work_base="v0.2")
     first = proj.origin_commit("v0.2", "r1.txt", "1\n")
     assert svc.update_from_base(gid)["result"]["source_sha"] == first
@@ -93,7 +93,7 @@ def test_E_repeat_floor_only_moves_forward(proj):
     assert proj.base_git("merge-base", "--is-ancestor", first, second) == ""
     assert _scope(proj.pid, gid) == set()
 def test_E_conflict_abort_keeps_floor_and_resolution_records_source(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     gid = proj.group(7, work_base="v0.2")
     proj.commit(gid, "shared.txt", "group version\n")
     floor = _state(gid)["work_base_sha"]

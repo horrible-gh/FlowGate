@@ -73,7 +73,7 @@ class TestGitEndToEnd(_Scenario):
         # field and forbids extras outright — a token cannot self-approve.
         from pydantic import ValidationError
 
-        from modules.flow_gate.api.v1.git_routes import ResolveBody
+        from flowgate.delivery.gate.git_routes import ResolveBody
 
         with pytest.raises(ValidationError):
             ResolveBody(files=[], complete=True, auto=True)

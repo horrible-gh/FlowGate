@@ -108,7 +108,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -127,10 +127,11 @@ def patch_store(tmp_db):
 
 @pytest.fixture(scope="module")
 def seed_data(tmp_db):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
 
     projects.create({"project_id": "testprj", "project_name": "Test Project"})
     for uid, uname in [("usr_test_001", "owner"), ("usr_ai_bot", "aibot")]:
@@ -188,7 +189,7 @@ def seed_data(tmp_db):
 
 
 def _build_client():
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     app = FastAPI()
     app.include_router(inbox_routes.router)
@@ -196,7 +197,7 @@ def _build_client():
 
 
 def _issue_token(tmp_path, action_scope, doc_ref, issued_to="usr_test_001"):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     issued = token_service.issue(
         project="testprj",
@@ -216,7 +217,7 @@ def _wait_for_asyncmock(mock, minimum):
 
 
 def _make_ch_doc(doc_id, tmp_path, content, owner="usr_test_001", seq=2):
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     target = tmp_path / "docs" / f"{doc_id}.md"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
@@ -231,16 +232,16 @@ def _make_ch_doc(doc_id, tmp_path, content, owner="usr_test_001", seq=2):
 
 # ── §3.3 L-AUTO ────────────────────────────────────────────────────────────────
 def test_ch_new_standalone_is_auto_approved(seed_data, tmp_path):
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     client = _build_client()
     raw = _issue_token(tmp_path, "new", "testprj-__ALL__-0001-R0001")
 
     with patch(
-        "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+        "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
         return_value="0002-CH",
     ), patch(
-        "modules.flow_gate.api.inbox_routes.document_path",
+        "flowgate.workspace.document.inbox.routes.document_path",
         return_value=tmp_path / "docs" / "0002-CH_document.md",
     ):
         resp = client.post(
@@ -263,8 +264,8 @@ def test_ch_new_standalone_is_auto_approved(seed_data, tmp_path):
 
 def test_ch_new_with_questions_is_rejected_atomically(seed_data, tmp_path):
     """Inbox preserves the CH service 400 and removes both the document and its file."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.db.connection import get_store
 
     client = _build_client()
     raw = _issue_token(tmp_path, "new", "testprj-__ALL__-0001-R0001")
@@ -272,10 +273,10 @@ def test_ch_new_with_questions_is_rejected_atomically(seed_data, tmp_path):
     doc_id = "testprj-__ALL__-0001.0006-CH"
 
     with patch(
-        "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+        "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
         return_value="0006-CH",
     ), patch(
-        "modules.flow_gate.api.inbox_routes.document_path",
+        "flowgate.workspace.document.inbox.routes.document_path",
         return_value=stored_path,
     ):
         resp = client.post(
@@ -308,7 +309,7 @@ def test_ch_edit_by_non_owner_broadcasts_to_owner(seed_data, tmp_path):
     raw = _issue_token(tmp_path, "edit", doc_id, issued_to="usr_ai_bot")
     publish_event = AsyncMock()
 
-    with patch("modules.flow_gate.api.v1.events.publisher.publish_event", publish_event):
+    with patch("flowgate.infra.events.publisher.publish_event", publish_event):
         resp = client.post(
             "/api/v1/inbox",
             json={
@@ -351,10 +352,10 @@ def test_ch_edit_past_old_carryover_threshold_never_rolls_over(seed_data, tmp_pa
     raw = _issue_token(tmp_path, "edit", doc_id, issued_to="usr_test_001")
 
     with patch(
-        "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+        "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
         return_value="0005-CH",
     ) as reserve_patch, patch(
-        "modules.flow_gate.api.inbox_routes.document_path",
+        "flowgate.workspace.document.inbox.routes.document_path",
         return_value=tmp_path / "docs" / "0005-CH_document.md",
     ):
         resp = client.post(

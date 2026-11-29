@@ -31,14 +31,14 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import qa_routes  # noqa: E402
-from modules.flow_gate.services import process_runner  # noqa: E402
-from modules.flow_gate.services import ai_provider_probe_service as probe_service  # noqa: E402
-from modules.flow_gate.services import spec_execution_service as execution  # noqa: E402
-from modules.flow_gate.services import test_run_service  # noqa: E402
-from modules.flow_gate.services import tr_self_check_executor as executor  # noqa: E402
-from modules.flow_gate.services.ai_invoke import provider_cli  # noqa: E402
-from modules.flow_gate.settings.routers import env_vars_commands  # noqa: E402
+from flowgate.workspace.question import qa_routes  # noqa: E402
+from flowgate.infra.process import process_runner  # noqa: E402
+from flowgate.ai.providers import provider_probe as probe_service  # noqa: E402
+from flowgate.ai.invoke import spec_execution as execution  # noqa: E402
+from flowgate.delivery.verify.runs import service as test_run_service  # noqa: E402
+from flowgate.delivery.report.self_check import executor  # noqa: E402
+from flowgate.ai.invoke.engine.providers import cli as provider_cli  # noqa: E402
+from flowgate.workspace.project.settings import env_vars_routes as env_vars_commands  # noqa: E402
 
 FAKE_SECRETS = {
     "SECRET_KEY": "FAKE_SECRET_KEY_DO_NOT_USE",
@@ -266,8 +266,8 @@ def test_cli_execute_spawns_with_cli_allowlist(fake_server_env, monkeypatch, tmp
 
 def test_evaluation_probe_spawns_with_cli_allowlist(fake_server_env, monkeypatch, tmp_path):
     # This test isolates spawn environment; model a server-owned evaluation scratch.
-    from modules.flow_gate.db import ai_run_identity
-    from modules.flow_gate.services.ai_invoke import runtime
+    from flowgate.ai.invoke.repository import ai_run_identity
+    from flowgate.ai.invoke.engine import runtime
     monkeypatch.setattr(ai_run_identity, "scratch_owner", lambda *a: True)
     monkeypatch.setattr(runtime, "_validate_scratch_manifest", lambda *a: ({}, None))
     _patch_cli_launch(monkeypatch, tmp_path)

@@ -1,5 +1,5 @@
 """AI Overview composes Provider, Evaluation, and Group authoritative reads."""
-from modules.flow_gate.api.v1 import ai_overview_routes as route
+from flowgate.workspace.project.dashboard import ai_overview_routes as route
 
 
 def _status(lifecycle=None, *, stale=False):

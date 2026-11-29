@@ -22,8 +22,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import dashboard_routes
-from modules.flow_gate.services import ai_invoke_service, dashboard_service
+from flowgate.workspace.project.dashboard import routes as dashboard_routes
+from flowgate.ai.invoke import service as ai_invoke_service
+from flowgate.workspace.project.dashboard import service as dashboard_service
 
 
 # ── 2. AI section final-state derivation ──────────────────────────────────────

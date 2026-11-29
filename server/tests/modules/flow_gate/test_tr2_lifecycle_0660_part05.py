@@ -38,7 +38,7 @@ from tests.modules.flow_gate.test_tr2_lifecycle_0660 import (
 
 def test_rc3_service_level_reopen_is_refused_too(env, monkeypatch):
     """Automatic callers (failed-TS auto reopen) go through the same service boundary."""
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.infra.git.credentials import GitServiceError
     group = make_group("0615")
     client = full_api()
     t2, tr2_id = _approved_tr2(env, group, client)
@@ -48,7 +48,7 @@ def test_rc3_service_level_reopen_is_refused_too(env, monkeypatch):
     assert (caught.value.status, caught.value.code) == (409, "workflow_revert_pending")
     assert doc_row(t2)["doc_review_status"] == "approved"
 def test_s3_head_lookup_failure_refuses_the_approval(env, monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
     group = make_group("0616")
     client = full_api()
     later = _later_step(env, group, client)
@@ -63,7 +63,7 @@ def test_s3_head_lookup_failure_refuses_the_approval(env, monkeypatch):
     assert "database is locked" not in refused.text
     assert doc_row(later)["doc_review_status"] == "pending_review"
 def test_s3_missing_head_refuses_the_approval(env, monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
     group = make_group("0617")
     client = full_api()
     later = _later_step(env, group, client)

@@ -20,9 +20,9 @@ from fastapi.testclient import TestClient
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.auth.middleware import get_current_user  # noqa: E402
-from modules.flow_gate.api.v1 import git_routes  # noqa: E402
-from modules.flow_gate.services.git_service import GitServiceError  # noqa: E402
+from flowgate.account.identity.auth.middleware import get_current_user  # noqa: E402
+from flowgate.delivery.gate import git_routes  # noqa: E402
+from flowgate.delivery.gate.merge.review import GitServiceError  # noqa: E402
 
 GROUP_ID = "flowgate.default.0481"
 MERGE_ID = 42

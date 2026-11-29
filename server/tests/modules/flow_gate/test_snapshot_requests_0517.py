@@ -1,9 +1,9 @@
 import sqlite3
 from pathlib import Path
 import pytest
-from modules.flow_gate.services import snapshot_request_service as service
-from modules.flow_gate.services import api_server_tools
-from modules.flow_gate.api.v1 import snapshot_routes
+from flowgate.ai.source.snapshot import request as service
+from flowgate.ai.source.tools import api_server as api_server_tools
+from flowgate.ai.source.snapshot import routes as snapshot_routes
 
 BASE={"project_id":"p","group_id":"p.m.0001","run_id":"run","token_id":"tok","provider_id":"provider","reason":"build requires a tree","scope":"single_file","requested_paths":["server/app.py"],"purpose":"run tests","source_kind":"current_worktree"}
 
@@ -107,7 +107,7 @@ def test_worker_token_http_route_uses_live_token_metadata(monkeypatch):
 def test_human_approval_http_endpoint_materializes_to_created(monkeypatch):
  from fastapi import FastAPI
  from fastapi.testclient import TestClient
- from modules.flow_gate.auth.middleware import get_current_user
+ from flowgate.account.identity.auth.middleware import get_current_user
  captured=[]
  approved=BASE|{"snapshot_id":"snap_route","status":"approved"}
  monkeypatch.setattr(snapshot_routes.service,"decide",lambda *args:approved)

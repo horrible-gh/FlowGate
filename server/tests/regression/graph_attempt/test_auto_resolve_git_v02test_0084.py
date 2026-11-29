@@ -10,11 +10,12 @@ from tests.regression.tr_commit.test_tr_conflict_session_0332 import (
     _GROUP, _commit, _git, git_active, real_store, repo)
 from tests.regression.graph_attempt.test_card_merge_realgit_v02test_0042 import (
     merge_on_repo, _card_and_latest, _row)
-from flowgate.card_merge import auto_resolve as auto
-from flowgate.graph_run import result_merge as rm
-from modules.flow_gate.db import group_ai_leases, ai_invoke_runs, git_integration as sessions
-from modules.flow_gate.services import ai_invoke_service as ai
-from modules.flow_gate.services.git import conflict
+from flowgate.flow.card.merge import auto_resolve as auto
+from flowgate.flow.graph.run.result import merge as rm
+from flowgate.ai.invoke.repository import group_ai_leases, ai_invoke_runs
+from flowgate.delivery.gate.repository import git_integration as sessions
+from flowgate.ai.invoke import service as ai
+from flowgate.delivery.gate.merge import conflict
 
 
 @pytest.fixture

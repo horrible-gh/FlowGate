@@ -64,8 +64,9 @@ def test_one_name_is_read_by_every_holder_of_the_policy():
     their own unrelated type list. Identity (``is``), not equality: a copy that happens to
     hold the same value today is exactly what drifted last time.
     """
-    from modules.flow_gate.documents import constants
-    from modules.flow_gate.services import work_plan_sequence_service, workflow_decision_service
+    from flowgate.workspace.document.core import constants
+    from flowgate.flow.workplan.plan import sequence as work_plan_sequence_service
+    from flowgate.flow.workflow.decision import service as workflow_decision_service
 
     assert constants.SERVER_ASSEMBLED_DOC_TYPES == frozenset({"TSR"})
     assert workflow_decision_service.SERVER_ASSEMBLED_REPORT_TYPES is constants.SERVER_ASSEMBLED_DOC_TYPES
@@ -90,10 +91,10 @@ class _Store:
 
 def _next_empty_spies(monkeypatch):
     """Spy on every side effect the route can have, without letting any of them run."""
-    from modules.flow_gate.documents.routers import documents as routes
-    from modules.flow_gate.db import connection as db_connection
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.workspace.document.core import routes
+    from flowgate.infra.db import connection as db_connection
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     spies = {
         "get_document": MagicMock(return_value={
@@ -172,7 +173,7 @@ def test_next_empty_control_an_ordinary_type_still_reaches_numbering(monkeypatch
     from fastapi import HTTPException
 
     routes, spies = _next_empty_spies(monkeypatch)
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
     monkeypatch.setattr(
         db_wfseq, "get_effective_head",
         lambda _sid: {"id": 70, "type": "DS", "result_doc_id": None,
@@ -215,7 +216,7 @@ def _inbox_body(doc_type: str, *, dry_run: bool = False) -> dict:
 
 
 def _patch_inbox(monkeypatch, head_type: str):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     token = {
         "token_id": "tok-0441",
@@ -309,7 +310,7 @@ def test_inbox_control_a_matching_non_assembled_head_still_passes_dry_run(monkey
 
 
 def _patch_advance(monkeypatch, *, head_type="TSR", predecessor=None):
-    from modules.flow_gate.services import workflow_decision_service as wds
+    from flowgate.flow.workflow.decision import service as wds
 
     root = {
         "doc_id": f"{GROUP}.0001-R", "project_id": "flowgate",
@@ -331,7 +332,7 @@ def _patch_advance(monkeypatch, *, head_type="TSR", predecessor=None):
         wds.db_wfseq, "get_predecessor_result_doc_id",
         lambda _sid, _hid: (predecessor or {}).get("doc_id"),
     )
-    from modules.flow_gate.db import tokens as db_tokens
+    from flowgate.account.identity.repository import tokens as db_tokens
     monkeypatch.setattr(db_tokens, "get_unconsumed_by_doc_ref", lambda _ref: None)
 
     issue = MagicMock()
@@ -366,7 +367,7 @@ def test_advance_control_a_continuous_chain_with_an_approved_ts_still_gets_a_tes
     monkeypatch,
 ):
     """Positive control — the earlier change's hand-off must survive the new guard untouched."""
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     ts_doc = {
         "doc_id": PREV_DOC, "project_id": "flowgate", "group_id": GROUP,
@@ -411,7 +412,7 @@ def test_advance_control_an_ordinary_head_still_mints_a_new_token(monkeypatch):
 
 def test_advance_route_maps_the_refusal_to_409_with_a_stable_code(monkeypatch):
     """The screen has to be able to say WHY, so the code and message survive the boundary."""
-    from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
+    from flowgate.flow.workflow.decision import routes as wdr
 
     class _FakeRequest:
         def __init__(self):
@@ -449,7 +450,7 @@ def test_advance_route_maps_the_refusal_to_409_with_a_stable_code(monkeypatch):
 
 
 def _issue_body(**over):
-    from modules.flow_gate.api.token_routes import TokenIssueRequest
+    from flowgate.account.identity.tokens.routes import TokenIssueRequest
 
     kwargs = dict(project="flowgate", module="default", group="0441",
                   doc_ref=None, action_scope="new")
@@ -458,7 +459,7 @@ def _issue_body(**over):
 
 
 def _patch_token_routes(monkeypatch, head_type):
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
 
     monkeypatch.setattr(token_routes.db_projects, "get_by_id", lambda _p: {"project_id": "flowgate"})
     monkeypatch.setattr(token_routes, "_resolve_group", lambda *_a, **_k: GROUP)

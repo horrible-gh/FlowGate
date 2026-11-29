@@ -102,7 +102,7 @@ def test_I1_I4_chat_effective_key_exact_match_past_120_candidates(l3,via):
     unchanged(before,l3.observe())
 @pytest.mark.parametrize('via',['C-API','C-CLI'])
 def test_X_recovery_finishes_before_waiting_chat_CAS(l3,monkeypatch,via):
-    from modules.flow_gate.documents import body_recovery as recovery
+    from flowgate.workspace.document.core import body_recovery as recovery
     assert l3.request(via,editing=False)[1]['revision_no']==7
     l3.path.unlink()
     entered,release=threading.Event(),threading.Event()

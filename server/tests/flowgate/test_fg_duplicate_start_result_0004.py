@@ -22,8 +22,8 @@ from test_fg_ai_roles_l2_assignment import (  # noqa: F401 — fixtures used by 
 from test_fg_command_result_0113 import exec_of, invocations, record, result
 from test_fg_document_progress_0113 import graph
 
-from flowgate.ai_roles import invocations as inv
-from flowgate.graph_run import command_result
+from flowgate.ai.roles import invocations as inv
+from flowgate.flow.graph.run import command_result
 
 T_START, T_REFUSED, T_END, T_LATE = ("2026-11-03T02:31:06.167+00:00", "2026-11-03T02:31:06.300+00:00",
                                      "2026-11-03T02:45:29.000+00:00", "2026-11-03T02:46:00.000+00:00")

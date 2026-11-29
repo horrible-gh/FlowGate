@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from flowgate.gate_decisions import git_adapter as git, redact  # noqa: E402
+from flowgate.delivery.gate.decisions.publish import git_adapter as git, redact  # noqa: E402
 
 NON_FF = "! [rejected] abc -> main (non-fast-forward)\nhint: a pushed branch tip is behind its remote"
 
@@ -129,7 +129,7 @@ def test_origin_sync_failure_has_no_invented_command_evidence(push_case, monkeyp
 
 
 def test_fixed_locale_reaches_git_child_without_changing_parent(push_case, monkeypatch):
-    from modules.flow_gate.services.git import command
+    from flowgate.infra.git import command
     slot, state = push_case
     monkeypatch.setenv("LC_ALL", "ko_KR.UTF-8")
     monkeypatch.setenv("LANGUAGE", "ja:ko")

@@ -10,9 +10,9 @@ import pytest
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import git_integration as db_git
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services import remote_tool_service as remote
+from flowgate.delivery.gate.repository import git_integration as db_git
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.ai.source.tools import remote_tool as remote
 
 
 GROUP_ID = "flowgate.default.0478"

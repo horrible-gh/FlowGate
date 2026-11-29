@@ -83,15 +83,16 @@ def test_effects_confirmed_closes_with_one_confirm_and_keeps_a_paused_run_paused
     retry = _act(env, run_id, g, did, "retry", {"request_id": "e3", "expected_decision_version": _version(env, did)},
                  409)
     assert retry["error"]["code"] == "gate_decision_not_retryable"
-    from modules.flow_gate.services.git import job_store
+    from flowgate.delivery.gate.jobs import store as job_store
     with pytest.raises(job_store.LeaseLost):
         job_store.job_write(claim.ctx, status="failed")                     # the discarded lease writes nothing
     resume = env["client"].post(f"/api/v1/runs/{run_id}/resume", json={}, headers=_h())
     assert resume.status_code == 200, resume.text
     assert _states(env)[t] == "open"
 def test_abandon_closes_without_the_remote_and_blocks_the_gate_until_a_round_split(git_env, monkeypatch):
-    from flowgate.gate_decisions import cleanup, repository as repo
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.delivery.gate.decisions.publish import cleanup
+    from flowgate.delivery.gate.decisions import repository as repo
+    from flowgate.infra.db.connection import get_store
     r = git_env
     env, g, t, run_id = _start_linear(r)
     sha = _work(r, "feature.txt")
@@ -155,7 +156,7 @@ def test_abandon_closes_without_the_remote_and_blocks_the_gate_until_a_round_spl
                               "revision_no": 1, "actor_user_id": "u_kim", "request_id": "a5",
                               "request_fingerprint": "f" * 64, "decision": "confirm", "status": "succeeded"})
     assert cleanup.blocker(FA, run_id) in ("run_not_completed", "recovery_reset_required")
-    from modules.flow_gate.services.git import job_store
+    from flowgate.delivery.gate.jobs import store as job_store
     with pytest.raises(job_store.LeaseLost):
         job_store.job_write(claim.ctx, status="succeeded")                  # the discarded lease's late result
     assert _job_row(env, job_id)["status"] == "cancelled"

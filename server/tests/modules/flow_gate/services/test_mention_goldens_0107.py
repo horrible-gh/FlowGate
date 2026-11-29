@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.services import terminal_prompt as terminal
-from modules.flow_gate.services.help import loader
-from modules.flow_gate.services.prompt_blocks import mention
-from modules.flow_gate.services.prompt_blocks.matrix import MentionFacts, select_mention, transition_leaves
+from flowgate.ai.prompt import terminal_prompt as terminal
+from flowgate.interaction.help import loader
+from flowgate.ai.prompt.blocks import mention
+from flowgate.ai.prompt.blocks.matrix import MentionFacts, select_mention, transition_leaves
 
 ROOT = Path(__file__).parent / "golden" / "mention_0107"
 CASES = json.loads((ROOT / "cases.json").read_text(encoding="utf-8"))["cases"]
@@ -75,7 +75,9 @@ def test_exact_mode_locale_coverage_and_rollout_evidence():
 @pytest.mark.parametrize("locale", ("ko", "en", "ja"))
 @pytest.mark.parametrize("exec_type", ("api", "remote_cli"))
 def test_rework_preinstruction_and_title_survive_provider(locale, exec_type, monkeypatch):
-    from modules.flow_gate.services import invoke_mention_service as invoke, mention_service, node_title_hooks
+    from flowgate.ai.prompt import invoke_mention as invoke
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.flow.card.identity import node_title_hooks
     case = next(c for c in CASES if c["mode"] == "card.edit" and c["locale"] == locale)
     prompt = prepared(case, monkeypatch)
     _, task = terminal.split(prompt)
@@ -115,7 +117,7 @@ def test_card_kinds_keep_zero_and_omit_absent_optional_lines(kind, mode):
 
 
 def test_graph_start_passes_job_node_without_unbound_local(monkeypatch):
-    from modules.flow_gate.graph_workflow.services import ai_node_starter as starter
+    from flowgate.flow.graph.engine.nodes import ai_node_starter as starter
     node = {"node_key": "n1", "title": "Original card"}
     job = {"doc_ref": "root", "flow_id": "demo.test.0001", "project_id": "demo",
            "issued_to": "user", "node_key": "n1", "doc_type": "D", "node": node}
@@ -131,7 +133,7 @@ def test_graph_start_passes_job_node_without_unbound_local(monkeypatch):
     monkeypatch.setattr(starter.mention_service, "build_mention_from_token_rec", build)
     monkeypatch.setattr(starter.ai_start_precheck, "node_mention", lambda text, *args: text)
     monkeypatch.setattr(starter.card_memo_hooks, "prepend_memo_section", lambda text, *args, **kw: text)
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
+    from flowgate.flow.graph.ports import card_settings_ports
     monkeypatch.setattr(card_settings_ports, "upstream_notice", lambda job: "")
     monkeypatch.setattr(starter.ai_invoke_service, "start_run", lambda **kw: kw["issue_builder"]("run"))
     result = starter.start_ai_invoke(job)
