@@ -485,8 +485,6 @@ const { barRef, listRef, listItemsRef, overflowing, hiddenMark, updateOverflow, 
   scrollbar-width: auto;
   scrollbar-color: auto;
 }
-
-.flow-tab-list-items::-webkit-scrollbar {
 </style>
 
 <style scoped src="./flowTabStripTabs.css"></style>
