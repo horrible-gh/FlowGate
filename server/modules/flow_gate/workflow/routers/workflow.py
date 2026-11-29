@@ -87,9 +87,10 @@ _ADMIN_WORKFLOW_PERMISSIONS = frozenset({
     "own.draft",
 })
 
-# Non-administrators never receive more than this. Approve/reject/group management
-# stay with system administrators until the role model is settled.
+# Project group management follows the target project RBAC grant.
+# Document approve/reject retain their existing workflow ceiling.
 _MEMBER_WORKFLOW_CEILING = frozenset({
+    "project.group.manage",
     "document.create",
     "document.read",
     "document.update",
@@ -99,6 +100,7 @@ _MEMBER_WORKFLOW_CEILING = frozenset({
 
 # Which RBAC permission on the project unlocks which workflow names.
 _RBAC_TO_WORKFLOW = {
+    "project.group.manage": ("project.group.manage",),
     "project.document.create": ("document.create",),
     "project.document.read": ("document.read",),
     "project.document.update": ("document.update", "own.draft", "document.delete.own.draft"),
