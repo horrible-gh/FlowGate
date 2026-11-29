@@ -59,7 +59,7 @@ def test_bundle_modules_are_deleted(name):
 
 
 @pytest.mark.parametrize("relative", [
-    "startup.py", "routers/main.py",
+    "startup.py", "routers/main.py", "flowgate/app/lifecycle.py", "flowgate/app/routers.py",
     "flowgate/account/identity/tokens/service.py",
     "flowgate/flow/workflow/pipeline/service.py",
     "flowgate/ai/invoke/engine/providers/terminal.py",
@@ -78,7 +78,7 @@ def test_no_caller_reaches_into_a_bundle_module(relative):
 
 
 def test_startup_runs_the_disk_retirement_instead_of_the_bundle_sweeper():
-    import startup
+    from flowgate.app import lifecycle as startup
     assert not hasattr(startup, "start_source_bundle_cleanup")
     assert "remove_retired_source_bundle_storage()" in inspect.getsource(startup.run_all)
 
@@ -297,7 +297,7 @@ def test_the_full_migration_chain_ends_without_bundle_tables(migrated_sqlite_db)
 # ── one-time disk cleanup ────────────────────────────────────────────────────
 
 def test_retired_storage_is_removed_once_and_nothing_else(tmp_path):
-    import startup
+    from flowgate.app import lifecycle as startup
     root_a, root_b, root_c = tmp_path / "a", tmp_path / "b", tmp_path / "c"
     scratch = root_a / "source-bundles" / "k" / "scratch" / ("f" * 64)
     scratch.mkdir(parents=True)
@@ -315,7 +315,7 @@ def test_retired_storage_is_removed_once_and_nothing_else(tmp_path):
 
 
 def test_a_linked_store_is_not_followed(tmp_path):
-    import startup
+    from flowgate.app import lifecycle as startup
     outside = tmp_path / "outside"
     (outside / "important").mkdir(parents=True)
     root = tmp_path / "root"
@@ -345,7 +345,7 @@ def _configure_roots(monkeypatch, tmp_path, *, env):
 
 
 def test_storage_roots_cover_default_system_and_every_project(monkeypatch, tmp_path):
-    import startup
+    from flowgate.app import lifecycle as startup
     _configure_roots(monkeypatch, tmp_path, env=False)
     assert startup._storage_roots() == {
         tmp_path / "default", tmp_path / "system", tmp_path / "p1", tmp_path / "p2"}
@@ -354,7 +354,7 @@ def test_storage_roots_cover_default_system_and_every_project(monkeypatch, tmp_p
 def test_env_root_does_not_hide_the_other_configured_roots(monkeypatch, tmp_path):
     """FLOWGATE_STORAGE_DIR wins every get_storage_root() call, so the effective root alone
     would never reach a store left under the system/default root or a project override."""
-    import startup
+    from flowgate.app import lifecycle as startup
     from flowgate.infra.storage import paths as storage_paths
     _configure_roots(monkeypatch, tmp_path, env=True)
     assert storage_paths.get_storage_root(None) == storage_paths.get_storage_root("p1") == tmp_path / "env"
@@ -374,7 +374,7 @@ def test_env_root_does_not_hide_the_other_configured_roots(monkeypatch, tmp_path
 
 
 def test_storage_roots_survive_an_unreadable_project_list(monkeypatch, tmp_path):
-    import startup
+    from flowgate.app import lifecycle as startup
     from flowgate.workspace.project.repository import projects as db_projects
     _configure_roots(monkeypatch, tmp_path, env=True)
 

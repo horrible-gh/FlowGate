@@ -696,7 +696,7 @@ def test_the_history_route_is_mounted_and_the_gate_rule_reaches_the_intake():
     from flowgate.delivery.gate.decisions import routes
     from flowgate.flow.graph.policies import gate
 
-    main = (_SERVER_DIR / "routers" / "main.py").read_text(encoding="utf-8")
+    main = (_SERVER_DIR / "flowgate" / "app" / "routers.py").read_text(encoding="utf-8")
     assert "from flowgate.delivery.gate.decisions.routes import router as _gate_decisions_router" in main
     assert 'app.include_router(_gate_decisions_router, prefix=f"{CONTEXT}"' in main
     assert any(getattr(r, "path", "") == "/api/v1/runs/{run_id}/nodes/{node_key}/gate-decisions"

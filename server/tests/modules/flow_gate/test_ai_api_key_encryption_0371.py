@@ -474,8 +474,8 @@ class TestKeyProvisioning:
         assert "FLOWGATE_AI_ENCRYPT_KEY_PREV" in Settings.model_fields
 
     def test_startup_runs_the_backfill(self):
-        import startup
+        from flowgate.app import lifecycle as startup
 
         assert hasattr(startup, "encrypt_ai_provider_keys")
-        source = (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
+        source = (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
         assert "encrypt_ai_provider_keys()" in source.split("def run_all")[1]

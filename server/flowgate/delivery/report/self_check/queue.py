@@ -464,7 +464,7 @@ def autostart_enabled() -> bool:
 
 def wake() -> None:
     """A request was queued or a slot freed: wake a sleeping worker. Workers are started by the
-    server's startup (``startup.recover_git_sessions``) or explicitly by ``start``; a request
+    server's startup (``lifecycle.recover_git_sessions``) or explicitly by ``start``; a request
     queued while none runs waits in the store (the wait limit still applies)."""
     _wake.set()
 

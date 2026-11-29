@@ -13,7 +13,7 @@ from tests.integration.ai_run_identity.scratch_contract_fixture import (
     identity_db, scratch_identity, nonce as _nonce, owned_nonce as _owned_nonce,
 )
 
-import startup
+from flowgate.app import lifecycle as startup
 from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 from flowgate.ai.invoke.repository import group_ai_leases as db_leases
 from flowgate.account.settings.repository import system_settings as db_settings

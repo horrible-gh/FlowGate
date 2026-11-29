@@ -157,9 +157,9 @@ def test_engine_call_sites_are_in_place():
     turns = _source("flowgate/workspace/conversation/turns/turn.py")
     assert turns.index("chat_run_hooks.conversation_reply_appended(doc_id, row)") < turns.index(
         "conversation_events.broadcast_turn_appended(doc, result)")
-    startup = _source("startup.py")
+    startup = _source("flowgate/app/lifecycle.py")
     assert "integration.register()" in startup and "start_conversation_integration()" in startup
-    main = _source("routers/main.py")
+    main = _source("flowgate/app/routers.py")
     assert "from flowgate.interaction.chat.session.routes import router as _conversation_router" in main
 
 
@@ -247,7 +247,7 @@ def test_reply_port_moves_the_anchor(env):
 
 
 def test_startup_registers_and_recovers(env):
-    import startup
+    from flowgate.app import lifecycle as startup
 
     run = make_run(source_root=env["root"])
     row = commands.create_request(run, {"program": "git"})

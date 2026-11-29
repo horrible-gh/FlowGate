@@ -747,7 +747,7 @@ class TestMigration:
         assert result["categories"]["L3"] == len(matrix.L3_PATHS)
 
     def test_runs_once_and_never_recreates_a_removed_grant(self, old_install):
-        import startup
+        from flowgate.app import lifecycle as startup
         from flowgate.account.identity.rbac import migration_0090, role as role_service
         from flowgate.account.identity.rbac import permission as ps
 

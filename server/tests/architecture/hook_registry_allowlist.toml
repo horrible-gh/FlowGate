@@ -1,0 +1,99 @@
+# Registration hooks and ports left after 1c-a (A5). Most are called from a lower domain and implemented in a
+# higher one (rank: server/flowgate layout, shared 0 ... app 70), so a direct import would point upward;
+# caller_domains lists the callers ranked below the implementation (the reason the port stays).
+# The same-domain ports still registered are listed with the reason they stay: graph_validation_ports,
+# run_state_ports and run_scope_ports are registered or called through legacy_adapter.py, which 1c-b absorbs;
+# card_starts was outside the 1c-a review.
+# test_hook_registry_allowlist.py checks that every entry names its direction and reason and that every module under
+# server/flowgate with a module-level register* function and a module-level _*handler / _*handlers store (or named
+# *_hooks.py / *_ports.py) is listed here.
+
+[[port]]
+module = "flowgate.ai.invoke.run_end_hooks"
+caller_domains = ["ai", "workspace/question"]
+implementation_domains = ["flow/card"]
+reason = "The AI engine's run finalization and the Q&A answer registration tell the card review / question wait stages (flow/card/settings) that a run ended or a question was answered."
+
+[[port]]
+module = "flowgate.ai.invoke.chat_run_hooks"
+caller_domains = ["ai", "workspace/conversation"]
+implementation_domains = ["interaction/chat"]
+reason = "The AI engine (admission, worker, finalize, cancel, mention) and the conversation turn append reach the chat session contract (interaction/chat/session) for chat runs."
+
+[[port]]
+module = "flowgate.ai.invoke.worker_step_type_hooks"
+caller_domains = ["ai", "workspace/document"]
+implementation_domains = ["flow/card"]
+reason = "The remote source tools and the inbox route judge a worker token by the document type its card records (flow/card/settings.token_step_type)."
+
+[[port]]
+module = "flowgate.flow.card.identity.card_memo_hooks"
+caller_domains = ["ai", "flow/graph"]
+implementation_domains = ["flow/card"]
+reason = "The AI invoke route, the Q&A answer invoke and the Graph AI node start put the card memo section (flow/card/memos) into their mentions."
+
+[[port]]
+module = "flowgate.flow.card.identity.node_title_hooks"
+caller_domains = ["workspace/document"]
+implementation_domains = ["flow/graph"]
+reason = "The inbox registration (workspace/document) hands the card title candidate to the Graph AI naming (flow/graph/canvas/node_title_ai)."
+
+[[port]]
+module = "flowgate.flow.graph.ports.first_names_hooks"
+caller_domains = ["ai", "workspace/document", "workspace/conversation", "flow/graph"]
+implementation_domains = ["interaction/chat"]
+reason = "Run end, mention building, inbox and conversation turn submissions and the Graph run start reach the first-run naming of the chat session (interaction/chat/session)."
+
+[[port]]
+module = "flowgate.flow.graph.ports.graph_execution_hooks"
+caller_domains = ["account/identity", "workspace/document", "delivery/gate", "ai"]
+implementation_domains = ["flow/graph"]
+reason = "Token issue, document mutation policy, manual merge and the AI engine ask the Graph execution lifecycle (flow/graph/run/execution)."
+
+[[port]]
+module = "flowgate.flow.graph.ports.graph_source_hooks"
+caller_domains = ["workspace/project", "workspace/document", "workspace/question", "delivery/verify", "delivery/report", "ai"]
+implementation_domains = ["flow/graph"]
+reason = "Source reads and writes of attempt tokens (file transfer, attachments, Q API, test runs, self-check, remote tools) are routed to the attempt worktree of flow/graph/run/execution."
+
+[[port]]
+module = "flowgate.flow.graph.ports.card_completion_ports"
+caller_domains = ["flow/graph"]
+implementation_domains = ["flow/card"]
+reason = "The Graph run engine asks whether a node's result is complete and marks it applied through the card completion records (flow/card/completion)."
+
+[[port]]
+module = "flowgate.flow.graph.ports.card_document_ports"
+caller_domains = ["infra", "workspace/project", "workspace/document", "workspace/question", "workspace/conversation", "delivery/gate", "delivery/verify", "delivery/report", "ai", "flow/graph", "flow/workflow", "flow/workplan"]
+implementation_domains = ["flow/card"]
+reason = "Draft saves, Canvas reads, result binding, the document write gate and card document edits of the lower domains reach the card documents (flow/card/documents, flow/card/document_edit)."
+
+[[port]]
+module = "flowgate.flow.graph.ports.card_settings_ports"
+caller_domains = ["workspace/document", "flow/graph"]
+implementation_domains = ["flow/card", "ai"]
+reason = "Node dispatch, result binding, approval and run reads of the Graph engine take the card's run settings and stages (flow/card/settings); cards_created is answered by ai/roles."
+
+[[port]]
+module = "flowgate.flow.graph.ports.graph_validation_ports"
+caller_domains = ["flow/graph", "interaction/chat"]
+implementation_domains = ["flow/graph"]
+reason = "Same domain, removal deferred to 1c-b: the handler is registered through flow/graph/validation/legacy_adapter.py (register_validator), and with no handler validate falls back to graph_validator.validate_graph."
+
+[[port]]
+module = "flowgate.flow.graph.ports.run_state_ports"
+caller_domains = ["flow/graph", "flow/workplan"]
+implementation_domains = ["flow/graph"]
+reason = "Same domain, removal deferred to 1c-b: flow/workplan/deploy/legacy_adapter.py calls require_editable through it, and with no handler the ports fail closed."
+
+[[port]]
+module = "flowgate.flow.graph.model.run_scope_ports"
+caller_domains = ["flow/graph"]
+implementation_domains = ["flow/graph"]
+reason = "Same domain, removal deferred to 1c-b: the handler is registered through flow/graph/validation/legacy_adapter.py (register_scope), and with no handler run_scope fails closed."
+
+[[port]]
+module = "flowgate.flow.workplan.plan.card_starts"
+caller_domains = ["flow/workplan"]
+implementation_domains = ["flow/workplan"]
+reason = "Outside the 1c-a review (not one of the 15 hooks and ports): the WP read and saves (flow/workplan/plan) ask the deploy (flow/workplan/deploy) which deployed cards already ran; with no handler no card is known."

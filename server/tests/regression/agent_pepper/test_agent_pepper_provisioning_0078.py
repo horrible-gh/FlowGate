@@ -705,7 +705,7 @@ def test_registered_agent_survives_a_restart_with_the_same_pepper_only(registry,
 
 class TestBootWarning:
     def _capture(self, monkeypatch):
-        import startup
+        from flowgate.app import lifecycle as startup
         seen = []
         monkeypatch.setattr(startup.logger, "warning", lambda m, *a, **k: seen.append(str(m)))
         return startup, seen
@@ -731,5 +731,5 @@ class TestBootWarning:
         assert "1 registered Agent credential" in seen[0] and "ORIGINAL" in seen[0]
 
     def test_boot_sequence_runs_the_check(self):
-        source = (SERVER / "startup.py").read_text(encoding="utf-8")
+        source = (SERVER / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
         assert "check_agent_pepper()" in source.split("def run_all")[1]

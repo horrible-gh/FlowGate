@@ -318,7 +318,7 @@ def test_issue_collision_exhaustion_is_safe_503(owned, monkeypatch):
 
 
 def test_startup_sweeps_after_lease_recovery(monkeypatch):
-    import startup
+    from flowgate.app import lifecycle as startup
     calls = []
     for name in ("configure_console_encoding", "record_deployment", "preload_singletons",
                  "recover_ai_invoke_leases", "sweep_ai_run_scratches", "sweep_token_scratches",
