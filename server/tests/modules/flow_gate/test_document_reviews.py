@@ -87,7 +87,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original = conn_mod.STORE
 
@@ -106,8 +106,9 @@ def patch_store(tmp_db):
 
 @pytest.fixture(scope="module")
 def seed_doc(tmp_db):
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.documents import document_service
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.workspace.document.core import service as document_service
 
     projects.create({"project_id": "REVTEST", "project_name": "Review Test"})
     users.create({
@@ -130,7 +131,7 @@ def seed_doc(tmp_db):
 
 
 def test_insert_and_list_reviews_newest_first(seed_doc):
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     doc_id = seed_doc
     # Revision 0 passes with no findings; revision 1 has two findings.
@@ -158,8 +159,8 @@ def test_insert_and_list_reviews_newest_first(seed_doc):
 
 
 def test_provider_provenance_is_snapshotted_and_exposed(seed_doc):
-    from modules.flow_gate.db import document_reviews as db_reviews
-    from modules.flow_gate.api.v1.document_routes import _shape_review
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
+    from flowgate.workspace.document.core.v1_routes import _shape_review
 
     row = db_reviews.insert_review(
         doc_id=seed_doc, revision_no=2, reviewer_id="usr_rev_001",
@@ -188,7 +189,7 @@ def test_provider_provenance_is_snapshotted_and_exposed(seed_doc):
 
 
 def test_legacy_review_provider_fields_are_nullable():
-    from modules.flow_gate.api.v1.document_routes import _shape_review
+    from flowgate.workspace.document.core.v1_routes import _shape_review
 
     shaped = _shape_review({"findings": "[]"})
     assert shaped["review_provider"] == {
@@ -204,7 +205,7 @@ def test_legacy_review_provider_fields_are_nullable():
 
 def test_shape_review_derives_finding_count(seed_doc):
     """The server derives the finding count from findings; the AI does not provide it."""
-    from modules.flow_gate.documents.routers.documents import _shape_review
+    from flowgate.workspace.document.core.routes import _shape_review
 
     row = {
         "id": 9, "revision_no": 1, "reviewer_id": "ai",
@@ -224,7 +225,7 @@ def test_shape_review_derives_finding_count(seed_doc):
 
 def test_load_ai_reviews_latest_and_history(seed_doc):
     """The detail-handler helper returns the latest review and full history."""
-    from modules.flow_gate.documents.routers.documents import _load_ai_reviews
+    from flowgate.workspace.document.core.routes import _load_ai_reviews
 
     latest, history = _load_ai_reviews(seed_doc)
     assert latest is not None

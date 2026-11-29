@@ -1,10 +1,12 @@
 """F98-6: questions outrank stale loop failures only in their current scope."""
 from types import SimpleNamespace
 import pytest
-from flowgate.card_intervention import judge
-from flowgate.card_settings import legacy_adapter as legacy, question_wait, action_guard
-from flowgate.graph_run import settle
-from modules.flow_gate.graph_workflow.services import node_approval, card_settings_ports
+from flowgate.flow.card.intervention import judge
+from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.wait import question as question_wait, action_guard
+from flowgate.flow.graph.run.execution import settle
+from flowgate.flow.graph.engine.nodes import approval as node_approval
+from flowgate.flow.graph.ports import card_settings_ports
 
 ROW = {"run_id": "graph", "node_key": "card", "status": "review", "result_doc_id": "result"}
 

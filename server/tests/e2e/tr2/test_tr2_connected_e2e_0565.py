@@ -139,11 +139,11 @@ class _Db:
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     # Always our own storage root: a developer shell often exports the live one, and
     # document bodies, approval backups and token scratch must never land there.
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path / "storage"))
-    from modules.flow_gate.db import meta_cache
+    from flowgate.infra.db import meta_cache
 
     path = str(tmp_path / "tr2_e2e.db")
     conn = sqlite3.connect(path)
@@ -198,11 +198,13 @@ def repo():
 
 @pytest.fixture
 def env(store, repo, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.db import project_test_commands as db_commands
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import now_iso
-    from modules.flow_gate.services import git_service, test_command_service
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.verify.repository import project_test_commands as db_commands
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import now_iso
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.delivery.verify.runs import command as test_command_service
 
     now = now_iso()
     projects.create({"project_id": PROJECT, "project_name": "TR2 E2E"})
@@ -225,7 +227,7 @@ def env(store, repo, monkeypatch):
                                    "secret_enc": None})
     db_commands.insert(PROJECT, test_command_service.normalize_command(GATE_OK),
                        "TR2 gate", "manual", None, verified_os=os.name)
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.account.identity.rbac import permission as permission_service
     permission_service.invalidate_all()
     monkeypatch.setattr(git_service, "src_root", lambda _name, _branch: repo)
     return {"repo": repo, "store": store}
@@ -234,10 +236,10 @@ def env(store, repo, monkeypatch):
 # ── Workflow seed: R root → [T2, TR2, T] ──────────────────────────────────────────
 
 def make_group(code: str) -> dict:
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     gid = f"{PROJECT}.{MODULE}.{code}"
     db_groups.create({"group_id": gid, "project_id": PROJECT, "module": MODULE,
@@ -257,7 +259,7 @@ def make_group(code: str) -> dict:
 
 
 def issue_token(group: dict, scope: str, doc_ref: str) -> str:
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     return token_service.issue(project=PROJECT, group_id=group["group_id"],
                                action_scope=scope, doc_ref=doc_ref,
                                issued_to=USER)["raw_token"]
@@ -266,7 +268,7 @@ def issue_token(group: dict, scope: str, doc_ref: str) -> str:
 def post_inbox(group: dict, body: dict, doc_ref: str):
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     app = FastAPI()
     app.include_router(inbox_routes.router)
@@ -280,9 +282,9 @@ def api():
     """The human surface: TR2 routes and the generic review transition routes."""
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers import tr2 as tr2_routes
-    from modules.flow_gate.workflow.routers import workflow as workflow_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.delivery.report.tr2 import routes as tr2_routes
+    from flowgate.flow.workflow.pipeline import routes as workflow_routes
 
     app = FastAPI()
     app.include_router(tr2_routes.router, prefix="/api/v1")
@@ -311,7 +313,7 @@ def tr2_body(t2_doc_id: str, spec: dict | None = None) -> dict:
 
 
 def auto_approved_t2(group: dict) -> str:
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
     created = routes.create_next_approved_core(
         project_id=PROJECT, group_id=group["group_id"], module=MODULE,
         prev_doc_id=group["root"], type_code="T2", actor_user_id=USER,
@@ -334,7 +336,7 @@ def view(client, doc_id: str) -> dict:
 
 
 def effective_head(doc_id: str) -> dict:
-    from modules.flow_gate.documents import tr2_service
+    from flowgate.delivery.report.tr2 import service as tr2_service
     return tr2_service.effective_head_for(doc_id)
 
 
@@ -354,10 +356,10 @@ CREATED = {"id": "c1", "kind": "create_file", "file": "src/new_module.txt",
 
 def test_auto_approved_t2_human_crud_and_strong_approval(env):
     """T2 auto_approved -> AI TR2 -> human CRUD -> human approve -> commit/ledger/advance."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import tr_commit_ledger as db_ledger
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     repo = env["repo"]
     group = make_group("0001")
@@ -496,7 +498,7 @@ T2_BODY = "# T2 proposal\n\n## Proposal\n\nShorten the greeting in src/app.txt.\
 
 def ai_direct_t2(group: dict, client) -> str:
     """AI writes the T2 through the inbox; a human approves it on the generic path."""
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     resp = post_inbox(group, {"action": "new", "doc_type": "T2", "prev_doc_id": group["root"],
                               "title": "T2 proposal", "content": T2_BODY}, group["root"])
     assert resp.status_code == 201, resp.text
@@ -510,7 +512,7 @@ def ai_direct_t2(group: dict, client) -> str:
 
 
 def settle(group: dict, tr2: str) -> dict:
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     return inbox_routes.settle_completed_step(
         project=PROJECT, group_id=group["group_id"], doc_id=tr2, doc_type="TR2",
         actor_user_id=USER, completed_seq=2, target_seq=None,
@@ -520,9 +522,9 @@ def settle(group: dict, tr2: str) -> dict:
 def test_ai_direct_t2_unmanned_settle_validation_rollback_and_retry(env):
     """ai_direct T2 -> AI TR2 -> unmanned settle (same dispatcher) -> validation failure
     -> rollback -> server-offered retry -> success; duplicate retries replay."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import tr_commit_ledger as db_ledger
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
 
     repo = env["repo"]
     group = make_group("0002")
@@ -573,8 +575,8 @@ GATE_DIRTY = ("python -c \"import pathlib,sys; pathlib.Path('stray.txt').write_t
 
 
 def register_command(command: str) -> None:
-    from modules.flow_gate.db import project_test_commands as db_commands
-    from modules.flow_gate.services import test_command_service
+    from flowgate.delivery.verify.repository import project_test_commands as db_commands
+    from flowgate.delivery.verify.runs import command as test_command_service
     db_commands.insert(PROJECT, test_command_service.normalize_command(command),
                        "TR2 gate", "manual", None, verified_os=os.name)
 
@@ -586,7 +588,7 @@ def ready_tr2(code: str, spec: dict | None = None) -> tuple[dict, str, str]:
 
 
 def test_drift_is_not_retryable_and_a_new_revision_regrounds(env):
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
     repo = env["repo"]
     client = api()
     group, t2, tr2 = ready_tr2("0003")
@@ -616,7 +618,7 @@ def test_drift_is_not_retryable_and_a_new_revision_regrounds(env):
 
 
 def test_source_lock_is_retryable_and_creates_no_attempt(env):
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
     client = api()
     group, t2, tr2 = ready_tr2("0004")
     with hold_group_lock(PROJECT, group["group_id"]):
@@ -627,8 +629,8 @@ def test_source_lock_is_retryable_and_creates_no_attempt(env):
 
 
 def test_proposal_is_read_only_while_applying(env, monkeypatch):
-    from modules.flow_gate.documents import tr2_approval_service as approval
-    from modules.flow_gate.documents import tr2_service
+    from flowgate.delivery.report.tr2 import approval_service as approval
+    from flowgate.delivery.report.tr2 import service as tr2_service
     repo = env["repo"]
     client = api()
     group, t2, tr2 = ready_tr2("0005")
@@ -658,8 +660,8 @@ def test_proposal_is_read_only_while_applying(env, monkeypatch):
 
 
 def test_recovery_required_is_distinct_from_rollback_and_blocks_everything(env):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
     repo = env["repo"]
     register_command(GATE_DIRTY)
     client = api()
@@ -686,8 +688,8 @@ def test_recovery_required_is_distinct_from_rollback_and_blocks_everything(env):
 
 
 def test_restart_recovers_a_stale_attempt_before_the_retry_runs(env, monkeypatch):
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
-    from modules.flow_gate.documents import tr2_approval_service as approval
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
+    from flowgate.delivery.report.tr2 import approval_service as approval
     repo = env["repo"]
     client = api()
     group, t2, tr2 = ready_tr2("0007")
@@ -720,8 +722,9 @@ def test_restart_recovers_a_stale_attempt_before_the_retry_runs(env, monkeypatch
 
 
 def test_time_machine_revert_and_reapply_move_source_history(env):
-    from modules.flow_gate.db import tr_commit_ledger as db_ledger
-    from modules.flow_gate.services import tr2_file_policy, tr_commit_service
+    from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
+    from flowgate.delivery.report.commit import commit as tr_commit_service
     repo = env["repo"]
     client = api()
     group, t2, tr2 = ready_tr2("0008")
@@ -748,8 +751,8 @@ def test_time_machine_revert_and_reapply_move_source_history(env):
 def test_sse_sources_for_save_attempt_phases_and_review_status(env, monkeypatch):
     """What the client refresh hangs off: every event is emitted by the
     real save/approval path, project-wide, naming the TR2 document."""
-    import modules.flow_gate.api.v1.events.publisher as publisher
-    from modules.flow_gate.api.v1.events.event_types import EventType
+    import flowgate.infra.events.publisher as publisher
+    from flowgate.infra.events.event_types import EventType
     repo = env["repo"]
     client = api()
     group, t2, tr2 = ready_tr2("0009")

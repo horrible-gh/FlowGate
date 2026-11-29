@@ -58,7 +58,7 @@ def test_0020_a_lookup_that_outlives_the_view_budget_ends_in_the_background(proj
     computing again, and a save never waited for any of it."""
     import time as _time
 
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid = proj.group(65)
     proj.local_branch("develop")

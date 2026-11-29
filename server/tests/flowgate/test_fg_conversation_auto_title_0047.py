@@ -18,12 +18,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from flowgate.conversation import auto_title
-from flowgate.conversation import chats
-from flowgate.conversation import contracts as c
-from flowgate.conversation import legacy_adapter
-from flowgate.conversation import routes
-from modules.flow_gate.documents import document_service
+from flowgate.interaction.chat.session import auto_title
+from flowgate.interaction.chat.session import chats
+from flowgate.interaction.chat.session import contracts as c
+from flowgate.interaction.chat.session import legacy_adapter
+from flowgate.interaction.chat.session import routes
+from flowgate.workspace.document.core import service as document_service
 
 DOC = "fgp.v02.0001.0012-CH"
 USER = {"user_id": "usr_fg", "is_admin": False}

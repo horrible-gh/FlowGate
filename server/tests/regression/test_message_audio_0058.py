@@ -9,11 +9,13 @@ from fastapi import FastAPI
 from starlette.testclient import TestClient
 
 from _fg_conversation_support import fg_store, seed, GROUP, PROJECT, CHAT_DOC, USER, OTHER_USER
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.api.v1 import message_audio_routes
-from modules.flow_gate.services import message_audio_service as audio, conversation_turn_service as turns
-from modules.flow_gate.services import voice_preferences, ui_settings_service
-from modules.flow_gate.services.voice_errors import VoiceError
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.workspace.conversation.media import audio_routes as message_audio_routes
+from flowgate.workspace.conversation.media import audio
+from flowgate.workspace.conversation.turns import turn as turns
+from flowgate.workspace.voice import preferences as voice_preferences
+from flowgate.account.settings.ui import service as ui_settings_service
+from flowgate.workspace.voice.errors import VoiceError
 
 
 @pytest.fixture(autouse=True)
@@ -34,7 +36,8 @@ def env(fg_store, tmp_path, monkeypatch):
     monkeypatch.setattr(audio.paths, "get_storage_root", lambda project_id=None: tmp_path)
     doc = {"doc_id": CHAT_DOC, "group_id": GROUP, "project_id": PROJECT, "type_code": "CH"}
     monkeypatch.setattr(turns, "_validate_document_for_append", lambda doc_id: doc)
-    from modules.flow_gate.services import conversation_events, chat_activity_anchor_service
+    from flowgate.workspace.conversation.turns import events as conversation_events
+    from flowgate.interaction.chat.runtime import activity_anchor as chat_activity_anchor_service
     monkeypatch.setattr(conversation_events, "broadcast_turn_appended", lambda *a: None)
     monkeypatch.setattr(chat_activity_anchor_service, "on_turn_appended", lambda *a: None)
     monkeypatch.setattr(audio.manager, "transcribe", lambda *a: {"text": "시험 음성입니다.", "service": "whisper.cpp", "model": "base", "elapsed_ms": 123})

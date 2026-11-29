@@ -3,10 +3,11 @@ import re
 import pytest
 from test_prompt_size_baseline_0061 import (HELP_PERSONAS, TOKEN, BASE, _help_client,
                                            CASES, env, hooks, mention_context)
-from modules.flow_gate.services.prompt_blocks.compose import guidance, compose
-from modules.flow_gate.services.prompt_blocks.matrix import Facts, select
-from modules.flow_gate.services import terminal_prompt, encoding_probe
-from modules.flow_gate.services.prompt_blocks.blocks.conversation import conversation_turn_brief
+from flowgate.ai.prompt.blocks.compose import guidance, compose
+from flowgate.ai.prompt.blocks.matrix import Facts, select
+from flowgate.ai.prompt import terminal_prompt
+from flowgate.ai.source import encoding_probe
+from flowgate.ai.prompt.blocks.blocks.conversation import conversation_turn_brief
 
 
 @pytest.mark.parametrize("persona,kind", [("chat_read", "chat"), ("chat_edit", "chat"),

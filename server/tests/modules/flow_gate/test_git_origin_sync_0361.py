@@ -46,10 +46,10 @@ sys.path.insert(0, str(_SERVER_DIR))
 
 import pytest  # noqa: E402
 
-from modules.flow_gate.services import git_service as svc  # noqa: E402
-from modules.flow_gate.services.git import branches as branch_service  # noqa: E402
-from modules.flow_gate.services.git import merge_target  # noqa: E402
-from modules.flow_gate.services.git.credentials import GitServiceError  # noqa: E402
+from flowgate.delivery.gate.merge import review as svc  # noqa: E402
+from flowgate.delivery.gate.merge.branches import catalog as branch_service  # noqa: E402
+from flowgate.delivery.gate.merge.finalize import target as merge_target  # noqa: E402
+from flowgate.infra.git.credentials import GitServiceError  # noqa: E402
 
 # Reused verbatim (not re-implemented) so the E2E fixtures below drive the SAME
 # real-git harness as the rest of the Git integration suite: `_git` is a raising
@@ -293,7 +293,7 @@ def test_manual_fetch_syncs_origin_before_fetching(monkeypatch):
 def test_ensure_worktree_locked_syncs_origin_before_fetching(monkeypatch, tmp_path):
     """'a new group worktree can be created from a stale base' — this
     is the worktree.py fetch the review names explicitly."""
-    from modules.flow_gate.services.git.worktree import _ensure_worktree_locked
+    from flowgate.infra.git.worktree.service import _ensure_worktree_locked
 
     calls: list[list[str]] = []
     base_root = tmp_path / "base"
@@ -370,7 +370,7 @@ def test_ensure_worktree_locked_syncs_origin_before_fetching(monkeypatch, tmp_pa
 # ── D: update_from_base ───────────────────────────────
 
 def test_update_from_base_syncs_origin_before_fetching(monkeypatch, tmp_path):
-    from modules.flow_gate.services.git import finalize
+    from flowgate.delivery.gate.merge.finalize import service as finalize
     monkeypatch.setattr(finalize, "_guard_group_update_ai_idle", lambda _gid: None)
     calls: list[list[str]] = []
     base_root = tmp_path / "base"
@@ -414,7 +414,7 @@ def test_update_from_base_syncs_origin_before_fetching(monkeypatch, tmp_path):
 
 
 def test_update_from_base_sync_failure_stops_before_fetch(monkeypatch, tmp_path):
-    from modules.flow_gate.services.git import finalize
+    from flowgate.delivery.gate.merge.finalize import service as finalize
     monkeypatch.setattr(finalize, "_guard_group_update_ai_idle", lambda _gid: None)
     base_root = tmp_path / "base"
     wt_path = tmp_path / "wt"
@@ -615,7 +615,7 @@ def test_manual_push_sync_failure_stops_before_push(monkeypatch, tmp_path):
 # ── H: push-only paths — _cleanup_group_slot retro-delete ──
 
 def test_cleanup_group_slot_syncs_origin_before_retro_delete_push(monkeypatch, tmp_path):
-    from modules.flow_gate.services.git.worktree import _cleanup_group_slot
+    from flowgate.infra.git.worktree.service import _cleanup_group_slot
 
     calls: list[list[str]] = []
     branch = "flowgate_default_9301"
@@ -668,7 +668,7 @@ def test_cleanup_group_slot_syncs_origin_before_retro_delete_push(monkeypatch, t
 def test_cleanup_group_slot_retro_delete_sync_failure_skips_push_but_still_cleans_up(
     monkeypatch, tmp_path,
 ):
-    from modules.flow_gate.services.git.worktree import _cleanup_group_slot
+    from flowgate.infra.git.worktree.service import _cleanup_group_slot
 
     branch = "flowgate_default_9302"
     base_root = tmp_path / "base"
@@ -729,7 +729,7 @@ def dual_remote_branch_repo(tmp_path, monkeypatch):
     `_branch_context` reports `remote_b` as the current config's `repo_url`."""
     # Real Git setup/publish can outlive the instance self-validity window.
     # Keep the same real heartbeat as server startup; group_store owns shutdown.
-    from modules.flow_gate.services.git import instance_registry
+    from flowgate.infra.git.locks import instance_registry
     instance_registry.startup()
     root = tmp_path / "repo"
     root.mkdir()
@@ -762,7 +762,7 @@ def dual_remote_branch_repo(tmp_path, monkeypatch):
     monkeypatch.setattr(svc, "_load_secret_for", lambda cfg: "")
     monkeypatch.setattr(svc.db_git, "list_states_of_project", lambda project_id: [])
     monkeypatch.setattr(svc.db_git, "list_open_sessions", lambda: [])
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
     monkeypatch.setattr(db_groups, "list_open_groups_by_work_base", lambda project_id, ref: [])
 
     subprocess.run(["git", "branch", "develop"], cwd=root, check=True)
@@ -825,7 +825,7 @@ def test_merge_branches_sync_failure_stops_before_fetch_or_push(
 
 @pytest.fixture(scope="module")
 def sync_project(patch_store, tmp_db):
-    from modules.flow_gate.db import projects
+    from flowgate.workspace.project.repository import projects
 
     if projects.get_by_id("originsyncprj") is None:
         projects.create({"project_id": "originsyncprj", "project_name": "OriginSyncProj"})
@@ -834,7 +834,7 @@ def sync_project(patch_store, tmp_db):
 
 @pytest.fixture(scope="module")
 def dual_origin(sync_project):
-    from modules.flow_gate.services import git_service as gsvc
+    from flowgate.delivery.gate.merge import review as gsvc
 
     tmp = Path(tempfile.mkdtemp(prefix="fg-origin-sync-e2e-"))
     remote_a = tmp / "remote_a.git"
@@ -865,9 +865,9 @@ def dual_origin(sync_project):
 
 @needs_git
 def test_finalize_merge_uses_reconfigured_origin_not_stale_remote(dual_origin):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as gsvc
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as gsvc
+    from flowgate.infra.storage.paths import src_root
 
     remote_a, remote_b = dual_origin["remote_a"], dual_origin["remote_b"]
     group = "originsyncprj.default.9101"
@@ -905,9 +905,9 @@ def test_finalize_merge_uses_reconfigured_origin_not_stale_remote(dual_origin):
 
 @needs_git
 def test_finalize_merge_sync_failure_stops_before_fetch_or_push(dual_origin, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as gsvc
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as gsvc
+    from flowgate.infra.storage.paths import src_root
 
     remote_a, remote_b = dual_origin["remote_a"], dual_origin["remote_b"]
     group = "originsyncprj.default.9102"

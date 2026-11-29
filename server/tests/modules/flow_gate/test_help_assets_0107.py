@@ -2,8 +2,8 @@
 import json
 import shutil
 import pytest
-from modules.flow_gate.services.help import loader, render, visibility
-from modules.flow_gate.services.help.fill import fill
+from flowgate.interaction.help import loader, render, visibility
+from flowgate.interaction.help.fill import fill
 
 def ctx(locale="ko", scope="chat"):
     return {"principal_kind":"worker", "project":"flowgate", "group_id":"flowgate.v02test.0107",
@@ -14,7 +14,7 @@ def ctx(locale="ko", scope="chat"):
 
 @pytest.fixture(autouse=True)
 def policy(monkeypatch):
-    from modules.flow_gate.services import question_policy
+    from flowgate.workspace.question import policy as question_policy
     monkeypatch.setattr(question_policy, "text", lambda *a, **k: "")
 
 def test_manifest_and_all_assets():
@@ -103,7 +103,7 @@ def test_retained_items_are_hidden_but_still_readable():
     assert visibility.decide_visibility("documents/group_list", ctx()).visible
 
 def test_console_is_independent_of_area_packages(monkeypatch):
-    from modules.flow_gate.services.help.legacy.compat import render as old
+    from flowgate.interaction.help.legacy.compat import render as old
     user = dict(ctx(), principal_kind="user_session")
     assert render.build_index(user) == old.build_index(user)
     monkeypatch.setattr(render.context, "supplier", lambda owner: pytest.fail("area supplier imported"))

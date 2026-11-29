@@ -20,14 +20,17 @@ from test_fg_command_rerequest_0124 import _first_hops
 from test_fg_execution_persistence_0156 import scene
 from test_fg_card_settings import legacy_cards
 from test_fg_restart_orphan_sweep_0159 import active_loop, end_record, OLD, BEFORE, FUTURE, RID
-from flowgate.card_settings import legacy_adapter, review_stage
-from flowgate.graph_run import execution, execution_store as ledger
-from modules.flow_gate.db import ai_invoke_document_review_loops as loops
-from modules.flow_gate.db import ai_invoke_runs as runs, ai_run_identity, group_ai_leases, connection
-from modules.flow_gate.graph_workflow.services import node_dispatch
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services import ai_invoke_service as service
-from modules.flow_gate.services.ai_invoke import admission, remote_supervisor as remote, review, chain
+from flowgate.flow.card.settings import legacy_adapter
+from flowgate.flow.card.settings.review import stage as review_stage
+from flowgate.flow.graph.run.execution import service as execution, store as ledger
+from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as loops
+from flowgate.ai.invoke.repository import ai_invoke_runs as runs, ai_run_identity, group_ai_leases
+from flowgate.infra.db import connection
+from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
+from flowgate.flow.graph.store import run_store
+from flowgate.ai.invoke import service
+from flowgate.ai.invoke.engine import admission, review, chain
+from flowgate.ai.invoke.engine.providers import remote_supervisor as remote
 
 NOW = admission._utc_instant(BEFORE)
 
@@ -64,7 +67,7 @@ def test_no_restart_unlocks_card_and_explicit_step_resumes_rework(
     env = sweep
     key, doc, assignment = _reviewed_ai_result(env, monkeypatch, starts)
     _review_row(doc, 0, "issues", RID)
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
     documents.update(doc, {"doc_review_status": "rejected", "rejection_reason": "fix the findings"})
     active_loop(env, stage=stage, doc=doc)
     _sql(env["db"], "UPDATE ai_invoke_document_review_loops SET deadline_at=?,updated_at=? WHERE run_id=?",

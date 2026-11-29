@@ -89,7 +89,7 @@ def test_a_needs_intervention_reason_recorded_after_the_re_request_still_stops_t
         env, decided, monkeypatch, starts, fork_join):
     """The cycle only drops the records before the re-request: a needs_intervention reason recorded in it (here an
     abnormal end) stops the retry of the refused start as before — nothing is requested again but by a command."""
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     a, _a2, _a3, result, first = _spent(env, monkeypatch, starts)
     _tried, recorder = _refuse_starts(monkeypatch)
@@ -104,7 +104,7 @@ def test_a_re_requested_pass_whose_approval_failed_once_completes_on_the_next_re
         env, decided, monkeypatch, starts, fork_join):
     """seq 2 passes the same submission, its automatic approval is refused once (``approval_refused``, a system error
     of the cycle): the next run read approves it — the seq 1 review_not_passed record of that mark no longer stops it."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     a, a2, _a3, result, first = _spent(env, monkeypatch, starts)
     command(env, "step")
@@ -121,7 +121,7 @@ def test_a_re_requested_pass_whose_approval_failed_once_completes_on_the_next_re
     assert _b1_after(env, floor) == [("approval_refused", _mark(first))]       # nothing recorded by the retry
 def test_the_approval_retries_of_a_re_requested_pass_end_at_the_limit_of_its_own_cycle(
         env, decided, monkeypatch, starts, fork_join):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     a, _a2, _a3, result, first = _spent(env, monkeypatch, starts)
     command(env, "step")

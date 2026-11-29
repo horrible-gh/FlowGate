@@ -76,9 +76,9 @@ class TestApiConflictToolLoop0608(_Scenario):
         monkeypatch.setenv("ALLOWED_ORIGIN", "http://localhost")
         monkeypatch.setenv("CONTEXT", "/flowgate")
         monkeypatch.setenv("DB_TYPE", "sqlite")
-        from modules.flow_gate.api import token_routes
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import ai_invoke_service as ai_svc
+        from flowgate.account.identity.tokens import routes as token_routes
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.ai.invoke import service as ai_svc
 
         base = b"head = 0\nfirst = 'base'\nmid_a = 1\nmid_b = 2\nmid_c = 3\nmid_d = 4\nsecond = 'base'\ntail = 9\n"
         ours = base.replace(b"first = 'base'", b"first = 'main'").replace(b"second = 'base'", b"second = 'main'")
@@ -88,6 +88,6 @@ class TestApiConflictToolLoop0608(_Scenario):
         try:
             self._resolve_small(monkeypatch, group, merge_id, root)
         finally:
-            from modules.flow_gate.services import git_service as svc
+            from flowgate.delivery.gate.merge import review as svc
             svc.abort_merge(group, merge_id)
 

@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestGroupExplorerUntracked as _Scenario
 
 class TestGroupExplorerUntracked(_Scenario):
     def test_tree_and_changes_surface_untracked(self, grpexp_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         wt = self._provision(svc)
         # A brand-new file (never git add-ed) plus a tracked edit — the exact asymmetry
@@ -96,7 +96,7 @@ class TestGroupExplorerUntracked(_Scenario):
 
 
     def test_blob_falls_back_to_worktree_for_untracked(self, grpexp_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         wt = self._provision(svc)
         # write_bytes (not write_text) so the disk content is exactly what the blob
@@ -130,7 +130,7 @@ class TestGroupExplorerUntracked(_Scenario):
         so /changes now carries +/- per file. --name-status alone could not answer it.
         Tracked edits get their counts from `git diff --numstat`; an untracked file has no
         diff entry at all, so its added-lines count is read off disk."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         wt = self._provision(svc)
         # README.md starts as a single line; rewrite it as three so the edit is +3/-1.
@@ -165,7 +165,7 @@ class TestGroupExplorerUntracked(_Scenario):
         new side, and the client derives its own line diff from the two bodies. Binary
         is flagged on the side that actually is binary, never guessed from the pair.
         """
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         wt = self._provision(svc)
         # write_bytes so no platform newline translation muddies the content compare.
@@ -194,7 +194,7 @@ class TestGroupExplorerUntracked(_Scenario):
         and a 404 only when NEITHER side has the file. An unchanged tracked file is not
         a 404 under the 0326 contract — its old/new content simply reads identical, which
         is the client's cue to show "no changes", not the server's to hide the path."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         wt = self._provision(svc)
         (wt / ".hidden_new").write_bytes(b"x\n")

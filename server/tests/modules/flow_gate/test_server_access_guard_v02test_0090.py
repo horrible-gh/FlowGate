@@ -103,7 +103,7 @@ def db():
 
 @pytest.fixture(scope="module", autouse=True)
 def store(db):
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original = conn_mod.STORE
 
@@ -120,8 +120,8 @@ def store(db):
 
 @pytest.fixture(autouse=True)
 def fresh_caches():
-    from modules.flow_gate.auth import auth_cache
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.account.identity.auth import cache as auth_cache
+    from flowgate.account.identity.rbac import permission as permission_service
 
     permission_service.clear_all_cache()
     auth_cache.invalidate_user()
@@ -192,31 +192,31 @@ def _status(call) -> Optional[int]:
 
 class TestCan:
     def test_admin_may_do_everything(self):
-        from modules.flow_gate.rbac import access
+        from flowgate.account.identity.rbac import access
 
         assert access.can(ADMIN, "pb", "project.document.delete")
 
     def test_member_only_on_own_project(self):
-        from modules.flow_gate.rbac import access
+        from flowgate.account.identity.rbac import access
 
         assert access.can(MEMBER, "pa", "project.document.read")
         assert access.can(MEMBER, "pa", "project.document.update")
         assert not access.can(MEMBER, "pb", "project.document.read")
 
     def test_role_limits_the_member(self):
-        from modules.flow_gate.rbac import access
+        from flowgate.account.identity.rbac import access
 
         assert access.can(VIEWER, "pa", "project.document.read")
         assert not access.can(VIEWER, "pa", "project.document.update")
 
     def test_system_role_alone_is_not_membership(self):
-        from modules.flow_gate.rbac import access
+        from flowgate.account.identity.rbac import access
 
         assert not access.can(SYSTEM_ONLY, "pa", "project.document.read")
         assert not access.can(OUTSIDER, "pa", "project.document.read")
 
     def test_visible_projects_come_from_sql(self, store):
-        from modules.flow_gate.rbac import access
+        from flowgate.account.identity.rbac import access
 
         sql, params = access.visible_project_clause(MEMBER)
         rows = store._fetch_all("SELECT project_id FROM projects WHERE 1 = 1" + sql, params)
@@ -228,21 +228,21 @@ class TestCan:
 
 class TestDirectIdRequests:
     def test_document_detail(self):
-        from modules.flow_gate.documents.routers import documents as routes
+        from flowgate.workspace.document.core import routes
 
         assert _status(lambda: routes.get_document(doc_id=DOC_B, include=None, current_user=OUTSIDER)) == 403
         assert _status(lambda: routes.get_document(doc_id=DOC_B, include=None, current_user=SYSTEM_ONLY)) == 403
         assert _status(lambda: routes.get_document_rpc(doc_id=DOC_B, current_user=MEMBER)) == 403
 
     def test_document_list_of_another_project(self):
-        from modules.flow_gate.documents.routers import documents as routes
+        from flowgate.workspace.document.core import routes
 
         assert _status(lambda: routes.list_documents(
             project_id="pb", module=None, group_id=None, type_code=None, status=None,
             limit=10, offset=0, current_user=MEMBER)) == 403
 
     def test_conversation(self):
-        from modules.flow_gate.documents.routers import conversation_turns as routes
+        from flowgate.workspace.conversation.turns import document_routes as routes
 
         request = Request({"type": "http", "headers": []})
         assert _status(lambda: routes.list_conversation_turns(
@@ -251,18 +251,18 @@ class TestDirectIdRequests:
         assert _status(lambda: routes.get_conversation_settings(doc_id=DOC_B, current_user=MEMBER)) == 403
 
     def test_work_plan(self):
-        from modules.flow_gate.documents.routers import work_plan as routes
+        from flowgate.flow.workplan.plan import routes
 
         request = Request({"type": "http", "headers": []})
         assert _status(lambda: routes.get_work_plan(request=request, doc_id=DOC_B, current_user=OUTSIDER)) == 403
 
     def test_tr2(self):
-        from modules.flow_gate.documents.routers import tr2 as routes
+        from flowgate.delivery.report.tr2 import routes
 
         assert _status(lambda: routes.get_tr2(doc_id=DOC_B, current_user=OUTSIDER)) == 403
 
     def test_workflow(self):
-        from modules.flow_gate.workflow.routers import workflow as wf
+        from flowgate.flow.workflow.pipeline import routes as wf
 
         assert _status(lambda: wf.document_prompt_endpoint(DOC_B, OUTSIDER)) == 403
         assert _status(lambda: wf.group_timeline_endpoint(GROUP_B, limit=10, current_user=MEMBER)) == 403
@@ -272,7 +272,7 @@ class TestDirectIdRequests:
             DOC_B, "submit", wf.DocumentTransitionRequest(), OUTSIDER)) == 403
 
     def test_workflow_permissions_follow_the_project(self):
-        from modules.flow_gate.workflow.routers import workflow as wf
+        from flowgate.flow.workflow.pipeline import routes as wf
 
         assert "document.read" in wf._project_permissions(MEMBER, "pa")
         assert "document.approve" not in wf._project_permissions(MEMBER, "pa")
@@ -283,7 +283,7 @@ class TestDirectIdRequests:
         assert "document.approve" in wf._project_permissions(ADMIN, None)
 
     def test_member_passes_the_check(self):
-        from modules.flow_gate.workflow.routers import workflow as wf
+        from flowgate.flow.workflow.pipeline import routes as wf
 
         result = wf.group_timeline_endpoint(GROUP_A, limit=10, current_user=MEMBER)
         assert result["group_id"] == GROUP_A
@@ -297,8 +297,8 @@ class _Body(BaseModel):
 
 
 def _guarded_app(user: dict) -> TestClient:
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.rbac.access import require_target_permission
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.rbac.access import require_target_permission
 
     router = APIRouter()
 
@@ -340,13 +340,13 @@ class TestTargetDecorator:
 
 class TestLegacyRoutes:
     def test_unused_routes_are_removed(self):
-        from modules.flow_gate.api.v1 import legacy_misc_routes
+        from flowgate.app.http import legacy_misc_routes
 
         paths = {route.path for route in legacy_misc_routes.router.routes}
         assert paths == {"/api/v1/storage/folder", "/api/v1/storage/file"}
 
     def test_storage_needs_a_login(self):
-        from modules.flow_gate.api.v1 import legacy_misc_routes
+        from flowgate.app.http import legacy_misc_routes
 
         app = FastAPI()
         app.include_router(legacy_misc_routes.router)
@@ -354,8 +354,8 @@ class TestLegacyRoutes:
         assert response.status_code == 401
 
     def test_storage_checks_the_project(self, monkeypatch):
-        from modules.flow_gate.api.v1 import legacy_misc_routes
-        from modules.flow_gate.auth.middleware import get_current_user
+        from flowgate.app.http import legacy_misc_routes
+        from flowgate.account.identity.auth.middleware import get_current_user
 
         created = []
         monkeypatch.setattr(legacy_misc_routes.process_service, "create_storage_folder",
@@ -377,7 +377,7 @@ class TestLegacyRoutes:
 
 class TestLists:
     def _projects(self, user):
-        from modules.flow_gate.settings.routers import project_settings
+        from flowgate.workspace.project.settings import routes as project_settings
 
         rows = project_settings.list_projects_endpoint(status="all", user=user)["projects"]
         return {row["project_id"] for row in rows} - {"__SYSTEM__"}
@@ -391,7 +391,7 @@ class TestLists:
     def test_module_and_group_lists(self, monkeypatch):
         import json
 
-        from modules.flow_gate.api.v1 import module_routes
+        from flowgate.workspace.project.modules import routes as module_routes
 
         request = Request({"type": "http", "headers": []})
         auth = {"issued_to": MEMBER["user_id"], "_is_user_jwt": True}
@@ -411,23 +411,23 @@ class TestLists:
 
 class TestOutboundJwt:
     def _token(self, user: dict, sid: Optional[str]) -> str:
-        from modules.flow_gate.auth.jwt_service import create_access_token
+        from flowgate.account.identity.auth.jwt_service import create_access_token
 
         token, _ = create_access_token(user["user_id"], user["username"], [], False, sid=sid)
         return token
 
     def test_active_session_passes(self):
-        from modules.flow_gate.auth.session_store import create_session
-        from modules.flow_gate.services import auth_outbound
+        from flowgate.account.identity.auth.session_store import create_session
+        from flowgate.ai.source import auth_outbound
 
         sid = create_session(MEMBER["user_id"])
         result = auth_outbound._verify_user_jwt(self._token(MEMBER, sid))
         assert isinstance(result, dict) and result["issued_to"] == MEMBER["user_id"]
 
     def test_revoked_session_is_refused(self):
-        from modules.flow_gate.auth import auth_cache
-        from modules.flow_gate.auth.session_store import create_session, revoke_session
-        from modules.flow_gate.services import auth_outbound
+        from flowgate.account.identity.auth import cache as auth_cache
+        from flowgate.account.identity.auth.session_store import create_session, revoke_session
+        from flowgate.ai.source import auth_outbound
 
         sid = create_session(MEMBER["user_id"])
         token = self._token(MEMBER, sid)
@@ -437,13 +437,13 @@ class TestOutboundJwt:
         assert getattr(result, "status_code", None) == 401
 
     def test_disabled_account_is_refused(self):
-        from modules.flow_gate.services import auth_outbound
+        from flowgate.ai.source import auth_outbound
 
         result = auth_outbound._verify_user_jwt(self._token(DISABLED, None))
         assert getattr(result, "status_code", None) == 401
 
     def test_disabled_account_is_refused_on_the_session_path(self):
-        from modules.flow_gate.auth import middleware
+        from flowgate.account.identity.auth import middleware
 
         assert _status(lambda: middleware.get_current_user({"sub": DISABLED["user_id"]})) == 401
         assert middleware.get_current_user({"sub": MEMBER["user_id"]})["user_id"] == MEMBER["user_id"]
@@ -457,14 +457,14 @@ def _jwt(user: dict) -> dict:
 
 class TestMemberPermissionClause:
     def _ids(self, store, user, permission="project.document.read"):
-        from modules.flow_gate.rbac import access
+        from flowgate.account.identity.rbac import access
 
         sql, params = access.member_permission_clause(user, permission, "p.project_id")
         rows = store._fetch_all("SELECT p.project_id FROM projects p WHERE 1 = 1" + sql, params)
         return {r["project_id"] for r in rows}
 
     def test_membership_and_permission_in_sql(self, store):
-        from modules.flow_gate.rbac import access
+        from flowgate.account.identity.rbac import access
 
         assert self._ids(store, MEMBER) == {"pa"}
         assert self._ids(store, VIEWER) == {"pa"}
@@ -477,7 +477,7 @@ class TestMemberPermissionClause:
 
 class TestBodyDiagnosisScope:
     def _calls(self, monkeypatch):
-        from modules.flow_gate.documents import body_recovery
+        from flowgate.workspace.document.core import body_recovery
 
         calls = []
         monkeypatch.setattr(body_recovery, "diagnose_scope",
@@ -485,7 +485,7 @@ class TestBodyDiagnosisScope:
         return calls
 
     def test_padded_group_id_is_judged_as_the_stored_group(self, monkeypatch):
-        from modules.flow_gate.documents.routers import documents as routes
+        from flowgate.workspace.document.core import routes
 
         calls = self._calls(monkeypatch)
         padded = f"  {GROUP_B} "
@@ -499,7 +499,7 @@ class TestBodyDiagnosisScope:
         assert calls == []
 
     def test_system_role_alone_and_unknown_scope_are_refused(self, monkeypatch):
-        from modules.flow_gate.documents.routers import documents as routes
+        from flowgate.workspace.document.core import routes
 
         calls = self._calls(monkeypatch)
         assert _status(lambda: routes.diagnose_document_bodies.__wrapped__(
@@ -509,7 +509,7 @@ class TestBodyDiagnosisScope:
         assert calls == []
 
     def test_member_runs_the_diagnosis_on_the_checked_ids(self, monkeypatch):
-        from modules.flow_gate.documents.routers import documents as routes
+        from flowgate.workspace.document.core import routes
 
         calls = self._calls(monkeypatch)
         routes.diagnose_document_bodies(group_id=f" {GROUP_A} ", project_id=None, current_user=MEMBER)
@@ -521,7 +521,7 @@ class TestAttachmentGuard:
     def _refusal(self, user, doc_id=DOC_A, permission="project.document.read"):
         import anyio
 
-        from modules.flow_gate.documents.routers import documents as routes
+        from flowgate.workspace.document.core import routes
 
         return anyio.run(routes._attachment_permission_refusal, doc_id, user, permission)
 
@@ -533,7 +533,7 @@ class TestAttachmentGuard:
         assert self._refusal(VIEWER, permission="project.document.update").status_code == 403
 
     def test_attachment_request_judgment_uses_membership(self):
-        from modules.flow_gate.documents.attachments import requests as att_requests
+        from flowgate.workspace.document.attachments.requests import service as att_requests
 
         assert att_requests.has_permission(MEMBER, "project.document.read", "pa")
         assert not att_requests.has_permission(SYSTEM_ONLY, "project.document.read", "pa")
@@ -542,7 +542,7 @@ class TestAttachmentGuard:
 
 class TestOutboundMembership:
     def test_can_read_project_needs_membership_for_a_user_jwt(self):
-        from modules.flow_gate.services import auth_outbound
+        from flowgate.ai.source import auth_outbound
 
         assert auth_outbound.can_read_project(_jwt(MEMBER), "pa")
         assert not auth_outbound.can_read_project(_jwt(MEMBER), "pb")
@@ -550,7 +550,7 @@ class TestOutboundMembership:
         assert auth_outbound.can_read_project(_jwt(ADMIN), "pb")
 
     def test_readable_projects_come_from_sql(self, monkeypatch):
-        from modules.flow_gate.services import auth_outbound
+        from flowgate.ai.source import auth_outbound
 
         # The visibility set is selected by the database: judging rows in Python
         # (can_read_project) is never consulted.
@@ -562,7 +562,7 @@ class TestOutboundMembership:
         assert {"pa", "pb"} <= set(auth_outbound.readable_projects(_jwt(ADMIN)))
 
     def test_worker_token_is_bound_to_its_project(self):
-        from modules.flow_gate.services import auth_outbound
+        from flowgate.ai.source import auth_outbound
 
         worker = _worker(MEMBER)
         assert auth_outbound.readable_projects(worker) == ["pa"]
@@ -572,7 +572,7 @@ class TestOutboundMembership:
     def test_module_group_and_document_lists_for_a_system_only_user(self, monkeypatch):
         import json
 
-        from modules.flow_gate.api.v1 import module_routes
+        from flowgate.workspace.project.modules import routes as module_routes
 
         request = Request({"type": "http", "headers": []})
         monkeypatch.setattr(module_routes, "verify_bearer", lambda _request: _jwt(SYSTEM_ONLY))
@@ -590,7 +590,7 @@ class TestOutboundMembership:
     def test_outbound_project_list(self, monkeypatch):
         import json
 
-        from modules.flow_gate.api.v1 import list_routes
+        from flowgate.workspace.project.listing import routes as list_routes
 
         request = Request({"type": "http", "headers": []})
 
@@ -682,7 +682,7 @@ class TestPerProjectListJudgment:
     """Every listed row is judged against its own project, like ``can_read_project``."""
 
     def test_permission_really_differs_per_project(self):
-        from modules.flow_gate.services import auth_outbound
+        from flowgate.ai.source import auth_outbound
 
         assert auth_outbound.can_read_project(_jwt(MULTI), "pa")
         assert not auth_outbound.can_read_project(_jwt(MULTI), "pc")
@@ -695,8 +695,8 @@ class TestPerProjectListJudgment:
     def test_group_list_matches_the_individual_judgment(self, monkeypatch, store, label, auth):
         import json
 
-        from modules.flow_gate.api.v1 import module_routes
-        from modules.flow_gate.services import auth_outbound
+        from flowgate.workspace.project.modules import routes as module_routes
+        from flowgate.ai.source import auth_outbound
 
         groups = store._fetch_all("SELECT group_id, project_id FROM groups WHERE module = 'm'")
         expected = {g["group_id"] for g in groups
@@ -714,8 +714,8 @@ class TestPerProjectListJudgment:
     def test_module_list_matches_the_individual_judgment(self, monkeypatch, store, label, auth):
         import json
 
-        from modules.flow_gate.api.v1 import module_routes
-        from modules.flow_gate.services import auth_outbound
+        from flowgate.workspace.project.modules import routes as module_routes
+        from flowgate.ai.source import auth_outbound
 
         modules = store._fetch_all("SELECT project_id, name, title FROM project_modules")
         readable = [m for m in modules if auth_outbound.can_read_project(auth, m["project_id"])]
@@ -731,7 +731,7 @@ class TestPerProjectListJudgment:
 
     @pytest.mark.parametrize("label,auth", _CALLERS, ids=[c[0] for c in _CALLERS])
     def test_readable_projects_match_the_individual_judgment(self, store, label, auth):
-        from modules.flow_gate.services import auth_outbound
+        from flowgate.ai.source import auth_outbound
 
         projects = [r["project_id"] for r in store._fetch_all("SELECT project_id FROM projects")]
         expected = sorted(p for p in projects if auth_outbound.can_read_project(auth, p))
@@ -740,7 +740,7 @@ class TestPerProjectListJudgment:
     def test_multi_project_member_sees_only_the_readable_project(self, monkeypatch):
         import json
 
-        from modules.flow_gate.api.v1 import module_routes
+        from flowgate.workspace.project.modules import routes as module_routes
 
         request = Request({"type": "http", "headers": []})
         for auth in (_jwt(MULTI), _worker(MULTI)):
@@ -750,8 +750,8 @@ class TestPerProjectListJudgment:
             assert body["total"] == 1
 
     def test_unqualified_project_column_is_refused(self):
-        from modules.flow_gate.rbac import access
-        from modules.flow_gate.services import auth_outbound
+        from flowgate.account.identity.rbac import access
+        from flowgate.ai.source import auth_outbound
 
         for column in ("project_id", "acl_role.project_id", "g.project_id OR 1=1"):
             with pytest.raises(ValueError):
@@ -770,8 +770,8 @@ class TestProjectListQuery:
     """
 
     def _ids(self, user, is_active=None):
-        from modules.flow_gate.db import projects as db_projects
-        from modules.flow_gate.rbac.access import visible_project_clause
+        from flowgate.workspace.project.repository import projects as db_projects
+        from flowgate.account.identity.rbac.access import visible_project_clause
 
         rows = db_projects.list_projects(is_active=is_active, visible_clause=visible_project_clause(user))
         return {row["project_id"] for row in rows} - {"__SYSTEM__"}

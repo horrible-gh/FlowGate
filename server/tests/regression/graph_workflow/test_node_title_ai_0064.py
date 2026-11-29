@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 from terminal_prompt_assertions import assert_terminal
-from modules.flow_gate.services import terminal_prompt
+from flowgate.ai.prompt import terminal_prompt
 
 os.environ.setdefault("ALLOWED_ORIGIN", "http://localhost")
 os.environ.setdefault("CONTEXT", "/flowgate")
@@ -106,8 +106,9 @@ def _ai_card(env, label="작업", typ="T", assignee=AI, node_type="document", pa
 def _issue(monkeypatch, job, run_ids=("air_1",), mention=NODE_MENTION):
     """Start the card's AI through ``ai_node_starter`` with the engine admission replaced: its issue builder runs once
     per run id given (one start, then its retries / reissues). -> the issues (mention, token_id, ...)."""
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
-    from modules.flow_gate.services import ai_invoke_service, mention_service
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     monkeypatch.setattr(mention_service, "build_mention_from_token_rec", lambda **kw: mention)
     issued, calls = [], []
@@ -126,7 +127,8 @@ def _issue(monkeypatch, job, run_ids=("air_1",), mention=NODE_MENTION):
 
 def _base_mention(job, run_id, key):
     """What ``_issue`` built before this set: the precheck section and the memos in front of the mention."""
-    from modules.flow_gate.services import ai_start_precheck, card_memo_hooks
+    from flowgate.ai.invoke import start_precheck as ai_start_precheck
+    from flowgate.flow.card.identity import card_memo_hooks
 
     text = ai_start_precheck.node_mention(NODE_MENTION, job, run_id)
     return card_memo_hooks.prepend_memo_section(text, FA, node_key=key)
@@ -134,7 +136,7 @@ def _base_mention(job, run_id, key):
 
 def _prompt(issued, exec_type="cli"):
     """What the worker hands a provider of ``exec_type`` with this issue's token (its ``_provider_prompt``)."""
-    from modules.flow_gate.services.ai_invoke import worker
+    from flowgate.ai.invoke.engine import worker
 
     return _delivered_body(worker._provider_prompt(
         {"action_scope": "new", "raw_token": issued["raw_token"]},
@@ -149,8 +151,9 @@ def _asks_nothing(issued):
 def _register(doc_id, token_id, candidate=ABSENT, action="edit", typ="T"):
     """The inbox registration in the inbox's own order: the Graph contact, the consume, then the card title hook with
     the request's ``node_title`` as sent."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import node_title_hooks, token_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.flow.card.identity import node_title_hooks
+    from flowgate.account.identity.tokens import service as token_service
 
     v01_contact.after_inbox_registered(FA, doc_id, typ, token_id)
     token_service.consume(token_id, "flowgate", doc_id)
@@ -226,7 +229,7 @@ def test_every_later_start_asks_nothing_and_keeps_its_mention(env, decided, monk
 def test_a_failed_claim_starts_the_ai_without_a_request_and_the_mapping_is_the_evidence(env, decided, monkeypatch):
     """V-04 / the earlier implementation 5: the claim savepoint fails, the token is mapped (ai_start) and the AI starts with its mention;
     every later start finds that mapping (E1) and closes the opportunity as prior_evidence."""
-    from modules.flow_gate.graph_workflow.store import title_store
+    from flowgate.flow.graph.store import title_store
 
     key, job = _ai_card(env)
     real_claim = title_store.claim
@@ -255,8 +258,8 @@ def test_a_lost_state_row_never_reopens_the_opportunity(env, decided, monkeypatc
 def test_a_refused_mapping_rolls_the_claim_back(env, decided, monkeypatch, refusal):
     """V-11: a result already registered refuses the start before the claim; a mapping that fails after the claim
     rolls the guard back with the claim in it. No AI start, the token revoked, the opportunity untouched."""
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.flow.graph.store import run_store
 
     key, job = _ai_card(env)
     if refusal == "result_registered":
@@ -275,7 +278,8 @@ def test_a_refused_mapping_rolls_the_claim_back(env, decided, monkeypatch, refus
 def _walk(monkeypatch, issued, chain):
     """The worker's provider chain walk (``_execute_provider_chain``) with this issue's token over ``chain`` (kinds;
     ``!`` = fails to start, the walk falls through) -> (kind, prompt) each provider was handed."""
-    from modules.flow_gate.services import ai_invoke_service as svc, graph_execution_hooks
+    from flowgate.ai.invoke import service as svc
+    from flowgate.flow.graph.ports import graph_execution_hooks
 
     handed = []
 
@@ -324,7 +328,7 @@ def test_the_request_is_worded_for_the_provider_the_prompt_is_handed_to(env, dec
 
 
 def test_a_failing_title_request_wording_starts_the_ai_with_the_mention(env, decided, monkeypatch):
-    from modules.flow_gate.services import node_title_hooks
+    from flowgate.flow.card.identity import node_title_hooks
 
     key, job = _ai_card(env)
     monkeypatch.setattr(node_title_hooks, "title_request", lambda *a, **k: 1 / 0)
@@ -373,7 +377,7 @@ def test_a_person_s_title_before_the_first_start_wins(env, decided, monkeypatch)
 
 def test_naming_targets_and_default_displays():
     """2.4 step 6 with the earlier implementation 2.17-1 (V-B4d-1/2): palette / R / B document cards; never Custom or a gate."""
-    from modules.flow_gate.graph_workflow.services.node_title_ai import naming_target
+    from flowgate.flow.graph.canvas.node_title_ai import naming_target
 
     def row(**kw):
         return {"node_key": "n", "node_type": "document", "doc_type": "T", "label": "작업", "palette_item_id": None, **kw}
@@ -386,7 +390,7 @@ def test_naming_targets_and_default_displays():
 
 
 def _views(monkeypatch, views, by_id):
-    from modules.flow_gate.graph_workflow.services import node_title_ai
+    from flowgate.flow.graph.canvas import node_title_ai
 
     monkeypatch.setattr(node_title_ai, "title_views", lambda flow_id: (views, by_id))
 
@@ -394,8 +398,8 @@ def _views(monkeypatch, views, by_id):
 def test_the_shown_title_is_read_as_the_card_draws_it(monkeypatch):
     """2.5 (V-08 / V-10, V-B4d-1/3): every view must show a default name from the label; a document title never
     is one (``로그인 개선 · 요구사항``, or even ``요구사항``) unless it is the claiming AI's own document."""
-    from modules.flow_gate.graph_workflow.projection.graph_projector import GraphView
-    from modules.flow_gate.graph_workflow.services.node_title_ai import display_is_default
+    from flowgate.flow.graph.projection.graph_projector import GraphView
+    from flowgate.flow.graph.canvas.node_title_ai import display_is_default
 
     r_card = {"node_key": "n", "node_type": "document", "doc_type": "R", "label": "요구사항", "palette_item_id": None}
     lines = {"n": [{"doc_id": "d_line", "author": "human"}]}
@@ -425,7 +429,7 @@ def test_the_shown_title_is_read_as_the_card_draws_it(monkeypatch):
 def test_the_decision_order_of_a_claim(monkeypatch):
     """2.4 / 4.1: closed -> nothing; claimed -> superseded (same token: nothing); evidence; person; title; kind;
     display; else claim."""
-    from modules.flow_gate.graph_workflow.services import node_title_ai as ai
+    from flowgate.flow.graph.canvas import node_title_ai as ai
 
     job = {"flow_id": FA, "node_key": "n", "node": {"node_type": "document", "doc_type": "T", "label": "작업"}}
     monkeypatch.setattr(ai, "prior_ai_start", lambda *a: None)
@@ -480,7 +484,7 @@ def _mapping(token, kind=None, at="2026-10-17T00:00:00.000Z", run="run_1", revis
     ("the start itself", [_mapping("me", "ai_start")], {}, set(), "ai", None),
 ])
 def test_legacy_mappings_are_judged_by_l1_to_l6(monkeypatch, case, rows, tokens, runs, assignee, rule):
-    from modules.flow_gate.graph_workflow.services import node_title_ai as ai
+    from flowgate.flow.graph.canvas import node_title_ai as ai
 
     monkeypatch.setattr(ai, "_mappings", lambda flow_id, node_key: [dict(r) for r in rows])
     monkeypatch.setattr(ai, "get_store", lambda: _Tokens(tokens, runs))
@@ -524,8 +528,8 @@ def test_another_token_s_registration_closes_and_the_late_candidate_is_ignored(e
 
 
 def test_a_registration_of_no_graph_token_or_in_a_transaction_does_nothing(env, decided, monkeypatch):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.services import node_title_ai
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.canvas import node_title_ai
 
     key, job = _ai_card(env)
     [issued] = _issue(monkeypatch, job)
@@ -539,7 +543,7 @@ def test_a_registration_of_no_graph_token_or_in_a_transaction_does_nothing(env, 
                                            ("shown", "source_changed"), ("person", "human_edited")])
 def test_the_apply_rechecks_the_card_in_the_guard(env, decided, monkeypatch, change, reason):
     """2.6 steps 4~7 (V-09, V-28): what changed between the claim and the candidate closes it, title unchanged."""
-    from modules.flow_gate.graph_workflow.services import node_title_ai
+    from flowgate.flow.graph.canvas import node_title_ai
 
     key, job = _ai_card(env)
     [issued] = _issue(monkeypatch, job)
@@ -561,8 +565,8 @@ def test_the_apply_rechecks_the_card_in_the_guard(env, decided, monkeypatch, cha
 @pytest.mark.parametrize("where", ["disposal_read", "apply_write", "guard"])
 def test_a_failing_apply_keeps_the_claim_and_the_registration(env, decided, monkeypatch, where):
     """V-15 / V-27: an exception anywhere in the apply is logged only; the opportunity stays claimed (used)."""
-    from modules.flow_gate.graph_workflow.services import node_title_ai
-    from modules.flow_gate.graph_workflow.store import title_store
+    from flowgate.flow.graph.canvas import node_title_ai
+    from flowgate.flow.graph.store import title_store
 
     key, job = _ai_card(env)
     [issued] = _issue(monkeypatch, job)
@@ -576,7 +580,7 @@ def test_a_failing_apply_keeps_the_claim_and_the_registration(env, decided, monk
 def test_a_person_and_the_ai_racing_end_on_the_person_s_title(env, decided, monkeypatch):
     """V-12 (b) / V-18: the lock released (a person may save) while the AI's candidate lands: whichever commits
     first, the person's title stays and the version only grows."""
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
+    from flowgate.flow.graph.ports import card_settings_ports
 
     key, job = _ai_card(env)
     [issued] = _issue(monkeypatch, job)
@@ -609,8 +613,8 @@ def test_a_person_and_the_ai_racing_end_on_the_person_s_title(env, decided, monk
 # ── the token map kind (DB0007 §2.2, M-3 ~ M-6, M-8) ────────────────────────
 
 def test_map_token_needs_its_kind(env):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.store import run_store
 
     with pytest.raises(TypeError):
         run_store.map_token("tok_x", "run_x", "n")                                     # M-5: no default
@@ -624,7 +628,7 @@ def test_map_token_needs_its_kind(env):
 def test_one_insert_and_three_callers_write_the_token_map():
     """M-6: a new mapping path fails here until it names its kind (DB0007 §2.2.1)."""
     inserts, callers = [], {}
-    for root in (_SERVER_DIR / "modules", _SERVER_DIR / "flowgate"):
+    for root in (_SERVER_DIR / "flowgate",):
         for path in root.rglob("*.py"):
             text = path.read_text(encoding="utf-8")
             rel = path.relative_to(_SERVER_DIR).as_posix()
@@ -633,15 +637,15 @@ def test_one_insert_and_three_callers_write_the_token_map():
             for line in text.splitlines():
                 if "run_store.map_token(" in line:
                     callers.setdefault(rel, []).append(line.strip())
-    assert inserts == ["modules/flow_gate/graph_workflow/store/run_store.py"]
+    assert inserts == ["flowgate/flow/graph/store/run_store.py"]
     assert {rel: [re.search(r"map_kind=run_store\.(\w+)", c).group(1) for c in calls]
             for rel, calls in callers.items()} == {
-        "modules/flow_gate/graph_workflow/services/node_dispatch.py": ["MAP_DISPATCH"],
-        "modules/flow_gate/graph_workflow/services/ai_node_starter.py": ["MAP_AI_START"],
-        "flowgate/graph_run/execution.py": ["MAP_ATTEMPT"],
-        "flowgate/card_settings/legacy_adapter.py": ["MAP_DISPATCH"],
+        "flowgate/flow/graph/engine/nodes/dispatch.py": ["MAP_DISPATCH"],
+        "flowgate/flow/graph/engine/nodes/ai_node_starter.py": ["MAP_AI_START"],
+        "flowgate/flow/graph/run/execution/service.py": ["MAP_ATTEMPT"],
+        "flowgate/flow/card/settings/legacy_adapter.py": ["MAP_DISPATCH"],
     }
-    src = (_SERVER_DIR / "modules" / "flow_gate" / "graph_workflow" / "store" / "run_store.py").read_text(
+    src = (_SERVER_DIR / "flowgate" / "flow" / "graph" / "store" / "run_store.py").read_text(
         encoding="utf-8")
     mark = src[src.index("def mark_token_stage("):src.index("def authoring_token_map(")]
     assert "UPDATE graph_run_token_map SET stage = ?" in mark and "map_kind" not in mark          # never rewritten
@@ -671,7 +675,7 @@ def test_migration_154_keeps_legacy_rows_and_closes_the_values():
 @pytest.fixture
 def kept_source_hooks(monkeypatch):
     """The attempt fixture registers the execution hooks; restore them after the test."""
-    from modules.flow_gate.services import graph_source_hooks
+    from flowgate.flow.graph.ports import graph_source_hooks
 
     for attr in ("_handler", "_mutation_handler", "_fence_handler"):
         monkeypatch.setattr(graph_source_hooks, attr, getattr(graph_source_hooks, attr))
@@ -680,8 +684,8 @@ def kept_source_hooks(monkeypatch):
 def test_an_attempt_token_is_mapped_as_attempt(kept_source_hooks, result_db):
     """M-3 / M-4: the review / rework / reissue tokens of an execution attempt reach the map through the unchanged
     hook ``graph_execution_hooks.call("map_token", exec_id, token_id)``; their stage is computed as before."""
-    from flowgate.graph_run import execution_store as ledger
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.run.execution import store as ledger
+    from flowgate.flow.graph.ports import graph_execution_hooks
 
     eid = ledger.request(result_db.attempt, "run", "review", {"type": "review", "job": {}})
     graph_execution_hooks.call("map_token", eid, "tok_review")
@@ -693,7 +697,7 @@ def test_an_attempt_token_is_mapped_as_attempt(kept_source_hooks, result_db):
 # ── the register tool, the worker, the inbox (V-P-26, V-19) ─────────────────
 
 def test_the_register_tool_offers_a_lenient_node_title_to_new_and_edit_only():
-    from modules.flow_gate.services import api_server_tools as tools
+    from flowgate.ai.source.tools import api_server as tools
 
     for scope, required in (("new", ["content", "doc_type"]), ("edit", ["content", "expected_revision", "edit_reason"])):
         schema = tools.REGISTER_SCHEMAS[scope]
@@ -713,7 +717,7 @@ def test_the_register_tool_offers_a_lenient_node_title_to_new_and_edit_only():
 
 
 def test_the_worker_copies_node_title_as_it_came_for_new_and_edit_only():
-    from modules.flow_gate.services.ai_invoke import worker
+    from flowgate.ai.invoke.engine import worker
 
     context = {"project": "flowgate", "group": FA, "doc": f"{FA}.0001-R"}
     run = {"module": "v02"}
@@ -731,10 +735,10 @@ def test_the_worker_copies_node_title_as_it_came_for_new_and_edit_only():
 
 
 def _handler_calls(name):
-    path = _SERVER_DIR / "modules" / "flow_gate" / "api" / "inbox_routes.py"
+    path = _SERVER_DIR / "flowgate" / "workspace" / "document" / "inbox" / "routes.py"
     if name == "_handle_edit":
         assert 'card_edit("edit"' in path.read_text(encoding="utf-8")
-        path = _SERVER_DIR / "flowgate" / "card_document_edit" / "agent_adapter.py"
+        path = _SERVER_DIR / "flowgate" / "flow" / "card" / "document_edit" / "agent" / "adapter.py"
         name = "finish"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
@@ -759,9 +763,9 @@ def test_the_inbox_hands_the_candidate_over_after_the_consume_outside_any_transa
 
 
 def test_the_hook_port_never_raises_and_startup_wires_it(env):
-    from modules.flow_gate.services import node_title_hooks
+    from flowgate.flow.card.identity import node_title_hooks
 
-    from flowgate.card_settings import integration
+    from flowgate.flow.card.settings import integration
 
     assert node_title_hooks.registered(node_title_hooks.AFTER_REGISTRATION)           # the fixture's startup wiring
     calls = []
@@ -779,7 +783,7 @@ def test_the_hook_port_never_raises_and_startup_wires_it(env):
 # ── the title request wording ────────────────────────
 
 def test_the_six_title_requests_and_their_choice(env):
-    from modules.flow_gate.services import node_title_hooks as hooks
+    from flowgate.flow.card.identity import node_title_hooks as hooks
 
     assert hooks.TITLE_REQUEST_CLI == CLI_REQUEST and hooks.TITLE_REQUEST_API == API_REQUEST
     for loc in ("ko", "en", "ja"):
@@ -806,7 +810,7 @@ def test_the_six_title_requests_and_their_choice(env):
 
 @pytest.fixture(autouse=True)
 def agent_document_ports(monkeypatch):
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
-    from flowgate.card_document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports as ports
+    from flowgate.flow.card.document_edit import integration
     monkeypatch.setattr(ports, "_handlers", dict(ports._handlers))
     integration.register()

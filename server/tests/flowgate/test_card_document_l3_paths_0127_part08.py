@@ -50,7 +50,7 @@ from test_card_document_l3_paths_0127 import (
 @pytest.mark.parametrize('failure',['history','event','replace','commit','restore'])
 def test_F1_F5_chat_atomicity_all_body_types(l3,monkeypatch,via,kind,failure):
     from contextlib import contextmanager
-    from modules.flow_gate.storage import files
+    from flowgate.infra.storage import files
     before=l3.observe()
     def boom(*a,**kw):raise RuntimeError('l3verify '+failure)
     if failure=='history':monkeypatch.setattr(document_revisions,'create_once',boom)
@@ -79,7 +79,7 @@ def test_F1_F5_chat_atomicity_all_body_types(l3,monkeypatch,via,kind,failure):
         assert l3.request(via)[0]==500
 @pytest.mark.parametrize('case',['missing','deleted','fingerprint','full','empty_provider_id','old_handler'])
 def test_CI04_to_CI08_ledger_refusal_observations(l3,case):
-    from flowgate.card_document_edit import chat_tools
+    from flowgate.flow.card.document_edit.chat import tools as chat_tools
     inp={**l3.coords,**l3.body()}
     inp.pop('idempotency_key')
     ctx=call_ledger.accept_call(l3.run,{'id':'' if case=='empty_provider_id' else 'call_0',

@@ -17,11 +17,16 @@ from test_card_document_edit_0127 import (env, F, D, HEADER, business_state, ens
                                           payload, service, reads as document_read)
 from test_card_document_chat_0127 import make_run, make_token, TOKEN_ID, RUN_ID
 from test_card_document_edit_composition_0127 import composition  # noqa: F401
-from flowgate.card_document_edit import chat_adapter as adapter
-from flowgate.card_document_edit import chat_authz, chat_gate, call_ledger, chat_tools, guards, target, contacts
-from flowgate.card_document_edit.errors import GraphApiError
-from modules.flow_gate.db import tokens, user_chat_source_access, documents, document_revisions
-from modules.flow_gate.services.ai_invoke import worker
+from flowgate.flow.card.document_edit.chat import adapter
+from flowgate.flow.card.document_edit.chat import authz as chat_authz, gate as chat_gate, tools as chat_tools
+from flowgate.flow.card.document_edit.write import call_ledger, contacts
+from flowgate.flow.card.document_edit.rules import guards
+from flowgate.flow.card.document_edit import target
+from flowgate.flow.card.document_edit.errors import GraphApiError
+from flowgate.account.identity.repository import tokens
+from flowgate.interaction.chat.repository import user_chat_source_access
+from flowgate.workspace.document.repository import documents, document_revisions
+from flowgate.ai.invoke.engine import worker
 
 COORDS = {"flow_id": F, "node_key": "research", "slot": "instruction"}
 CLI_URL = f"/flowgate/api/v2/chat/flows/{F}/nodes/research/slots/instruction/document"
@@ -376,7 +381,7 @@ def test_projection_failure_still_notifies_after_commit_and_reports_500(chat, mo
 
 
 def test_cli_mention_and_descriptors_cover_contract_without_command_capability():
-    from flowgate.conversation import integration
+    from flowgate.interaction.chat.session import integration
     offered = integration.provide_chat_tools({"action_scope": "chat"})
     # the Graph reads , the control tower tools and the attachment request
     # (chat.0017) come first; the card document contract is the last five.
@@ -477,7 +482,7 @@ def test_api_client_cannot_supply_idempotency_key(chat):
 
 
 def test_failed_revision_storage_rolls_back_document_and_preserves_token_claim(chat, monkeypatch):
-    from flowgate.card_document_edit import store
+    from flowgate.flow.card.document_edit.write import store
     ensure_guard(chat.env)
     before = business_state(chat.env), token_state(chat)
     monkeypatch.setattr(store, "snapshot_policy_apply", lambda *a: (_ for _ in ()).throw(RuntimeError("history storage failed")))
@@ -504,8 +509,8 @@ def test_request_reads_fresh_size_after_another_transport_enlarges_document(chat
 
 
 def test_api_worker_dispatches_registered_read_and_revision_then_delivers_whole_json(chat, monkeypatch):
-    from modules.flow_gate.services import ai_invoke_service as svc, chat_run_hooks
-    from flowgate.conversation import integration
+    from flowgate.ai.invoke import service as svc, chat_run_hooks
+    from flowgate.interaction.chat.session import integration
     monkeypatch.setattr(chat_run_hooks, "_handlers", {})
     integration.register()
     chat.run.update(raw_token="chat", docs_target=0, timed_out=False, mode="single",

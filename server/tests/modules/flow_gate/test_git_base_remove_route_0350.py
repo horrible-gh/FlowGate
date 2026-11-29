@@ -39,9 +39,9 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import git_routes  # noqa: E402
-from modules.flow_gate.auth.middleware import get_current_user  # noqa: E402
-from modules.flow_gate.services.git_service import GitServiceError  # noqa: E402
+from flowgate.delivery.gate import git_routes  # noqa: E402
+from flowgate.account.identity.auth.middleware import get_current_user  # noqa: E402
+from flowgate.delivery.gate.merge.review import GitServiceError  # noqa: E402
 
 # The exact URL the two client components build. Kept as a literal, not an
 # f-string over the route object, so a route rename cannot silently follow it.
@@ -136,7 +136,7 @@ class TestBaseRemoveRoute0350:
             git_routes, "_has_permission", lambda *a, **k: False, raising=False
         )
         monkeypatch.setattr(
-            "modules.flow_gate.rbac.decorators._permission_service.has_permission",
+            "flowgate.account.identity.rbac.decorators._permission_service.has_permission",
             lambda *a, **k: False,
         )
 

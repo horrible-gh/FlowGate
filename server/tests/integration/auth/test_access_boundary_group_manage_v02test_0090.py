@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "modules" / "flow_gate"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "modules" / "flow_gate"))
 from test_rbac_roles_migration_v02test_0090 import (
     fresh, P_ADMIN, VIEWER, DEVELOPER,
 )
@@ -26,11 +26,11 @@ from test_rbac_roles_migration_v02test_0090 import (
     ],
 )
 def test_create_boundary_matches_capabilities(fresh, monkeypatch, person, project_id, expected_status):
-    from modules.flow_gate.services import access_boundary as boundary
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.rbac import capabilities
-    from modules.flow_gate.workflow.routers import workflow
-    from modules.flow_gate.db import groups
+    from flowgate.account.identity.auth import access_boundary as boundary
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.rbac import capabilities
+    from flowgate.flow.workflow.pipeline import routes as workflow
+    from flowgate.workspace.project.repository import groups
 
     app = FastAPI()
     app.include_router(workflow.router)

@@ -23,11 +23,11 @@ from _fg_conversation_support import (  # noqa: E402
     CHAT_DOC, GROUP, OTHER_USER, PROJECT, USER, fg_store, seed,  # noqa: F401
 )
 
-from flowgate.conversation import chat_errors  # noqa: E402
-from flowgate.conversation import legacy_adapter  # noqa: E402
-from flowgate.conversation import routes  # noqa: E402
-from modules.flow_gate.services import mutation_policy as policy  # noqa: E402
-from modules.flow_gate.services.ai_invoke import diagnostics  # noqa: E402
+from flowgate.interaction.chat.session import chat_errors  # noqa: E402
+from flowgate.interaction.chat.session import legacy_adapter  # noqa: E402
+from flowgate.interaction.chat.session import routes  # noqa: E402
+from flowgate.workspace.document.core import mutation_policy as policy  # noqa: E402
+from flowgate.ai.invoke.engine import diagnostics  # noqa: E402
 
 
 def _client(user):
@@ -39,8 +39,8 @@ def _client(user):
 
 @pytest.fixture()
 def env(fg_store, monkeypatch):
-    from flowgate.card_document_edit import integration as edit_integration
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.card.document_edit import integration as edit_integration
+    from flowgate.flow.graph.ports import card_document_ports
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     edit_integration.register()  # The same required document write port as startup.
     seed(fg_store)
@@ -165,7 +165,7 @@ def test_the_application_mounts_the_record_route_with_its_reason():
 # ── D: the applied read/edit access of a chat run ────────────────────────────
 
 def _token(token_id, *, action_scope="chat", source_access="read_write", command_access=None):
-    from modules.flow_gate.db import tokens
+    from flowgate.account.identity.repository import tokens
 
     tokens.create({"token_id": token_id, "hash": f"hash-{token_id}", "pepper_id": "test", "project": PROJECT,
                    "group_id": GROUP, "doc_ref": CHAT_DOC, "action_scope": action_scope, "issued_to": USER,
@@ -224,7 +224,7 @@ def test_the_live_detail_answers_the_applied_access_and_the_pinned_provider(env,
 def test_the_persisted_detail_answers_the_applied_access(env, monkeypatch):
     _token("tok_done", source_access="read_write")
     monkeypatch.setattr(diagnostics, "_svc", lambda: _FakeSvc(None))
-    from modules.flow_gate.db import ai_invoke_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs
 
     monkeypatch.setattr(ai_invoke_runs, "get", lambda run_id: {"run_id": run_id, "token_id": "tok_done"})
     monkeypatch.setattr(diagnostics, "_run_detail_from_row", lambda row: {

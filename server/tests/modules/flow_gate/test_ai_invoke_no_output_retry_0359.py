@@ -32,13 +32,13 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.db import ai_invoke_runs as db_runs  # noqa: E402
-from modules.flow_gate.db import question_items as db_question_items  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services.ai_invoke import oracle as oracle_module  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as wds  # noqa: E402
-from modules.flow_gate.workflow import event_logger  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs  # noqa: E402
+from flowgate.workspace.question.repository import question_items as db_question_items  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.invoke.engine import oracle as oracle_module  # noqa: E402
+from flowgate.flow.workflow.decision import service as wds  # noqa: E402
+from flowgate.flow.workflow.pipeline import event_logger  # noqa: E402
 
 GROUP = "flowgate.default.0359"
 DOC_REF = "flowgate.default.0359.0001-B"
@@ -273,7 +273,7 @@ def env(monkeypatch, tmp_path):
     # Same reason for the 0669 final-approval freeze probe (`_refuse_frozen_group` reads the
     # durable freeze claim and refuses with 503 when the store cannot be read): no group is
     # frozen in this harness.
-    from modules.flow_gate.services.ai_invoke import admission as _admission
+    from flowgate.ai.invoke.engine import admission as _admission
     monkeypatch.setattr(_admission, "_refuse_frozen_group", lambda _gid: None)
     monkeypatch.setattr(svc.db_docs, "get_documents_by_group_id", docs.get_documents_by_group_id)
     monkeypatch.setattr(svc.db_docs, "get_group_max_seq", docs.get_group_max_seq)
@@ -1509,7 +1509,7 @@ class TestReworkHopNoOutputRecoveryIntegratedGate0622:
         env["reviews"].add_verdict(
             DOC_REF, verdict="issues", revision_no=env["docs"].revision_no,
         )
-        from modules.flow_gate.services import invoke_mention_service
+        from flowgate.ai.prompt import invoke_mention as invoke_mention_service
 
         monkeypatch.setattr(invoke_mention_service, "issue_rework_request",
                             lambda **kw: {

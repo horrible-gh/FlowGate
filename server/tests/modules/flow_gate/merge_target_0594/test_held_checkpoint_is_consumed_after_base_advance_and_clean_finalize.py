@@ -52,8 +52,8 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_held_checkpoint_is_consumed_after_base_advance_and_clean_finalize(proj):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(1)
     (proj.wt(gid) / "shared.txt").write_text("group answer\n", encoding="utf-8")

@@ -50,7 +50,7 @@ def test_a1_inactive_current_execution_revision_saves_roles_counts_and_allowed_s
     _sql(env['db'], 'UPDATE graph_node_runs SET status = ? WHERE node_key = ?', (status, key))
     report = line_doc(env, key, 'report')
     _sql(env['db'], 'UPDATE documents SET doc_review_status = ? WHERE doc_id = ?', (doc_status, report))
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
     if label in ('needs_intervention', 'verdict_hold', 'review_count_exhausted'):
         reason = {'needs_intervention': 'completion_missing', 'verdict_hold': 'review_not_passed:hold',
                   'review_count_exhausted': 'review_count_exhausted'}[label]
@@ -107,7 +107,8 @@ def test_a2_real_execution_locks_exact_card_even_if_display_status_is_stale(env,
 
 @pytest.mark.parametrize('source', ['handoff', 'instruction_review', 'result_review', 'lease'])
 def test_a2_valid_handoff_loop_and_card_mapped_lease_lock_only_while_live(env, decided, starts, monkeypatch, source):
-    from flowgate.card_settings import legacy_adapter as legacy, review_stage
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.review import stage as review_stage
     key = flow(env)
     roles(key, 'not_used', 'not_used', 'not_used')
     start(env)

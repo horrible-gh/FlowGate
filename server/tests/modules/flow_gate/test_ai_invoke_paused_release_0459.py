@@ -51,13 +51,13 @@ sys.path.insert(0, str(_SERVER_DIR))
 from fastapi import FastAPI, HTTPException  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from modules.flow_gate.api.v1 import ai_invoke_routes as routes  # noqa: E402
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.db import dialect as _dialect  # noqa: E402
-from modules.flow_gate.db import group_ai_leases as db_leases  # noqa: E402
-from modules.flow_gate.db.connection import FlowGateStore  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import mutation_policy  # noqa: E402
+from flowgate.ai.invoke import routes  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.infra.db import dialect as _dialect  # noqa: E402
+from flowgate.ai.invoke.repository import group_ai_leases as db_leases  # noqa: E402
+from flowgate.infra.db.connection import FlowGateStore  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.workspace.document.core import mutation_policy  # noqa: E402
 
 GROUP = "flowgate.default.0459"
 DOC_REF = "flowgate.default.0459.0001-B"

@@ -6,10 +6,10 @@ import threading
 
 import pytest
 
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused
-from modules.flow_gate.db import ai_invoke_runs as db_runs
-from modules.flow_gate.services import ai_invoke_service as svc
-from modules.flow_gate.services import workflow_decision_service as wds
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
+from flowgate.ai.invoke import service as svc
+from flowgate.flow.workflow.decision import service as wds
 
 
 @pytest.fixture(autouse=True)
@@ -39,9 +39,9 @@ def test_auto_approved_issues_no_nt_worker_but_ai_direct_does(monkeypatch):
         "is_auto_handled_step",
         lambda **kw: kw["instruction_mode"] == "auto_approved",
     )
-    from modules.flow_gate.documents.routers import documents as docs_mod
+    from flowgate.workspace.document.core import routes as docs_mod
     monkeypatch.setattr(docs_mod, "create_next_approved_core", lambda **_kw: head.update(type="TR"))
-    from modules.flow_gate.db import users as db_users
+    from flowgate.account.identity.repository import users as db_users
     monkeypatch.setattr(db_users, "get_by_id", lambda _uid: {"user_id": _uid, "is_admin": 1})
 
     auto = wds._auto_complete_instruction_heads(
@@ -275,7 +275,7 @@ def _wire_advance(monkeypatch, head_item_seq=4, head_type="NR"):
     monkeypatch.setattr(wds.db_wfseq, "get_predecessor_result_doc_id", lambda _s, _h=None: None)
     monkeypatch.setattr(wds.db_wfseq, "get_predecessor_result_doc_ids",
                         lambda _s, _h=None, limit=2: [])
-    from modules.flow_gate.db import tokens as db_tokens
+    from flowgate.account.identity.repository import tokens as db_tokens
     monkeypatch.setattr(db_tokens, "get_unconsumed_by_doc_ref", lambda _id: None)
     monkeypatch.setattr(wds.mention_service, "build_mention_from_token_rec", lambda **_k: "M")
     monkeypatch.setattr(
@@ -331,7 +331,7 @@ def test_missing_mode_still_folds_to_auto_approved_but_says_so(monkeypatch):
 
 def test_normalization_fallback_reaches_the_event_log(monkeypatch):
     events = []
-    from modules.flow_gate.workflow import event_logger
+    from flowgate.flow.workflow.pipeline import event_logger
 
     monkeypatch.setattr(event_logger, "log_event", lambda **kw: events.append(kw) or {})
 
@@ -355,7 +355,7 @@ def test_normalization_fallback_reaches_the_event_log(monkeypatch):
 def test_nothing_to_report_writes_no_event(monkeypatch):
     """Recording every normal ai_direct hop would drown out useful events."""
     events = []
-    from modules.flow_gate.workflow import event_logger
+    from flowgate.flow.workflow.pipeline import event_logger
 
     monkeypatch.setattr(event_logger, "log_event", lambda **kw: events.append(kw) or {})
 
@@ -405,7 +405,7 @@ def test_audit_columns_exist_in_the_real_schema_and_round_trip(migrated_sqlite_d
     Exercise the real schema too; missing columns raise OperationalError here.
     """
     import sqlite3
-    from modules.flow_gate.db import connection as db_connection
+    from flowgate.infra.db import connection as db_connection
 
     path = migrated_sqlite_db("ai_invoke_prompt_audit_0406.db")
     conn = sqlite3.connect(path, check_same_thread=False)
@@ -476,7 +476,7 @@ def test_worker_crash_parks_the_intent_instead_of_dropping_it(monkeypatch):
     and _finalize_run skips release while pending exists. Clearing only the queue
     would block the group's next run until lease expiry.
     """
-    from modules.flow_gate.services import ai_invoke_service as service
+    from flowgate.ai.invoke import service
 
     run = _run()
     parked = []
@@ -500,7 +500,7 @@ def test_worker_crash_parks_the_intent_instead_of_dropping_it(monkeypatch):
 def test_worker_crash_branch_is_wired_to_park(monkeypatch):
     """Drive the worker through a primary crash and both secondary failures."""
     import time
-    from modules.flow_gate.db import group_ai_leases as leases
+    from flowgate.ai.invoke.repository import group_ai_leases as leases
 
     run = _run()
     run.update(status="running", project_id="flowgate", started_mono=time.monotonic(),

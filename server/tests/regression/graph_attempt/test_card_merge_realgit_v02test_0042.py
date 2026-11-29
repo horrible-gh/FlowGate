@@ -17,11 +17,11 @@ import pytest
 
 from tests.regression.tr_commit.test_tr_conflict_session_0332 import (  # noqa: F401 — real sqlite + git fixtures
     _GROUP, _commit, _git, git_active, needs_git, real_store, repo)
-from flowgate.card_merge import service
-from flowgate.graph_run import result_merge
-from modules.flow_gate.db import git_integration as db_git
-from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-from modules.flow_gate.services import tr_commit_service as trc
+from flowgate.flow.card.merge import service
+from flowgate.flow.graph.run.result import merge as result_merge
+from flowgate.delivery.gate.repository import git_integration as db_git
+from flowgate.flow.graph.engine.errors import GraphApiError
+from flowgate.delivery.report.commit import commit as trc
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def merge_on_repo(monkeypatch, git_active):
     The document write gate (registered at server startup; it guards card documents, not the source files a merge
     session writes) lets the session's own path writes through, so the git side runs for real."""
     from contextlib import nullcontext
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
+    from flowgate.flow.graph.ports import card_document_ports as ports
 
     def source_paths_only(operation, *args, **kwargs):
         if operation == "paths":
@@ -42,7 +42,7 @@ def merge_on_repo(monkeypatch, git_active):
     monkeypatch.setitem(ports._handlers, ports.DOCUMENT_WRITE_GATE, source_paths_only)
     # 0332's group-lock stand-in makes ``release`` a no-op while the session lock acquires for real, so a second
     # write on the same session would find its own first lock still held: the session lock is a no-op here too.
-    from modules.flow_gate.services.git import branch_merge_publish as bmp
+    from flowgate.delivery.gate.publish import branch_merge as bmp
     monkeypatch.setattr(bmp, "session_lock", lambda *a, **k: (None, []))
     monkeypatch.setattr(bmp, "session_unlock", lambda ctx, held: None)
     root = Path(git_active)

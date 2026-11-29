@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from test_system_agents_0076 import env, API, REMOTE_BODY  # noqa: F401
-from modules.flow_gate.settings.routers import ai_settings as routes
+from flowgate.account.settings.ai import routes
 
 SQL = Path(__file__).resolve().parents[3] / 'sql' / 'migrations'
 MIGRATION = '171_ai_provider_target_agent.sql'

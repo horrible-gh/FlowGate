@@ -1,9 +1,9 @@
 """0094: conversation context and bounded naming attempts."""
 import pytest
 from test_flow_first_names_0071 import naming, env, db_path, legacy_cards, FA, USER, TEXT
-from modules.flow_gate.db import documents
-from modules.flow_gate.graph_workflow.services import first_names_store as ledger
-from flowgate.conversation import auto_title as a, legacy_adapter
+from flowgate.workspace.document.repository import documents
+from flowgate.flow.graph.canvas import first_names_store as ledger
+from flowgate.interaction.chat.session import auto_title as a, legacy_adapter
 
 pytestmark = pytest.mark.usefixtures("legacy_cards")
 
@@ -107,7 +107,7 @@ def test_changed_input_renews_only_its_attempt_budget(naming, monkeypatch, kind,
 
 
 def test_legacy_exhausted_flow_gets_one_budget(naming, monkeypatch):
-    from flowgate.conversation import first_names_ports as p
+    from flowgate.interaction.chat.session import first_names_ports as p
     _, targets = p.targets(FA, None, chat_only=False, root=False)
     p.guard(FA, lambda: ledger.save(FA, {"names": {"flow": {
         "id": targets["flow"]["id"], "state": "exhausted", "attempts": 3}}}))
@@ -122,7 +122,7 @@ def test_legacy_exhausted_flow_gets_one_budget(naming, monkeypatch):
 
 @pytest.mark.parametrize("manual", [False, True])
 def test_input_change_keeps_done_or_manual_flow(naming, monkeypatch, manual):
-    from modules.flow_gate.db import groups
+    from flowgate.workspace.project.repository import groups
     calls = []
     monkeypatch.setattr(legacy_adapter, "complete_naming", lambda *args, **kwargs:
                         (calls.append(1) or "Login investigation", None))

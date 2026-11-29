@@ -55,9 +55,9 @@ def test_J_non_base_unmerge_fails_closed_service_and_route(proj):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate import git_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(1)
     proj.local_branch("develop")

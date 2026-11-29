@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import pytest
 
-from modules.flow_gate.db import documents as db_docs
-from modules.flow_gate.db import workflow_sequences as db_wfseq
-from modules.flow_gate.documents.routers import documents as document_routes
+from flowgate.workspace.document.repository import documents as db_docs
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.workspace.document.core import routes as document_routes
 
 
 # ── shared helpers ────────────────────────────────────────────────────────────

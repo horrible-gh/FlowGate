@@ -53,8 +53,8 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import ai_invoke_routes  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+from flowgate.ai.invoke import routes as ai_invoke_routes  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
 
 PY = sys.executable
 ROOT_DOC = "flowgate.default.0400.0001-R"
@@ -141,7 +141,7 @@ _ITEMS = [
 
 @pytest.fixture
 def client(monkeypatch) -> TestClient:
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     app = FastAPI()
     app.include_router(ai_invoke_routes.router)
@@ -444,7 +444,7 @@ class TestStartRunEndToEnd:
         # #4, second half: "saved" is the claim, so assert the SAVE. `timeout_sec`
         # is one of db/ai_invoke_runs.py's bound columns and _persist_run_record binds
         # run["timeout_sec"] into it at finalize. The start response alone would not prove it.
-        from modules.flow_gate.db import ai_invoke_runs as db_runs
+        from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 
         rows: list[dict] = []
         monkeypatch.setattr(db_runs, "upsert", lambda row: rows.append(dict(row)))
@@ -460,7 +460,7 @@ class TestStartRunEndToEnd:
         # #5 — the positive control. Proving the picker works means nothing unless
         # the un-picked path is pinned too: min(3600 × max(1, docs_target=1), 14400) = 3600,
         # which is the number the review measured on 264 of 264 rework runs.
-        from modules.flow_gate.db import ai_invoke_runs as db_runs
+        from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 
         rows: list[dict] = []
         monkeypatch.setattr(db_runs, "upsert", lambda row: rows.append(dict(row)))
@@ -485,7 +485,7 @@ class TestStartRunEndToEnd:
         # continuous-chain path. _apply_stop_row returns on `mode != "continuous"` at its first
         # line, so nothing reaches ai_invoke_paused_chains — re-pinned here because §3-3 is
         # exactly the kind of change that could have leaked one.
-        from modules.flow_gate.db import ai_invoke_paused_chains as db_paused
+        from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
 
         touched: list[str] = []
         monkeypatch.setattr(db_paused, "upsert", lambda **kw: touched.append("upsert"))
@@ -654,8 +654,9 @@ from test_fg_card_settings import db_path  # isolated migrated store for the adm
 class TestTsExecutionBudgetF81:
     @pytest.mark.parametrize("scope, expected", [("test_run", 750), ("edit", 14400)])
     def test_execution_budget_reaches_worker_deadline_only_for_execution(self, db_path, run_env, monkeypatch, scope, expected):
-        from modules.flow_gate.services import test_run_service
-        from modules.flow_gate.db import _SqliteTxnAdapter, ai_providers
+        from flowgate.delivery.verify.runs import service as test_run_service
+        from flowgate.infra.db import _SqliteTxnAdapter
+        from flowgate.ai.providers.repository import ai_providers
         monkeypatch.setattr(ai_providers, "get_runnable_row", lambda *_: {"enabled": True})
         monkeypatch.setattr(_SqliteTxnAdapter, "cursor", property(lambda self: self._cur), raising=False)
         budget = {"auto_case_timeout_sec": 90, "ai_judge_mode": "fixed",

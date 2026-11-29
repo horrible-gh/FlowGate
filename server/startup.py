@@ -17,7 +17,7 @@ def preload_singletons():
     """Pre-build heavy singletons — prevent delays during gameplay.
     """
     try:
-        from modules.flow_gate.services import test_run_service
+        from flowgate.delivery.verify.runs import service as test_run_service
 
         test_run_service.startup()
     except Exception as exc:
@@ -34,7 +34,7 @@ def migrate_rbac_0090():
     an error and the server still starts for administrators.
     """
     try:
-        from modules.flow_gate.rbac import migration_0090
+        from flowgate.account.identity.rbac import migration_0090
 
         result = migration_0090.run()
         if result.get("status") == "completed" and not result.get("skipped"):
@@ -64,7 +64,7 @@ def recover_ai_invoke_leases():
     reclaim below until the remote supervisor sees the Job settled.
     """
     try:
-        from modules.flow_gate.services.ai_invoke import remote_supervisor
+        from flowgate.ai.invoke.engine.providers import remote_supervisor
 
         held = remote_supervisor.startup_hold_remote_runs()
         if held:
@@ -72,7 +72,7 @@ def recover_ai_invoke_leases():
     except Exception as exc:
         logger.warning(f"[startup] remote AI Job recovery failed: {exc}")
     try:
-        from modules.flow_gate.services import ai_invoke_service
+        from flowgate.ai.invoke import service as ai_invoke_service
 
         reclaimed = ai_invoke_service.startup_recover_leases()
         if reclaimed:
@@ -86,7 +86,7 @@ def start_remote_ai_supervisor():
     stage limits without an Agent request, owner-loss / retrieval-deadline hand-over and
     scrub, token revocation retry, and resumption of restart-held recoveries."""
     try:
-        from modules.flow_gate.services.ai_invoke import remote_supervisor
+        from flowgate.ai.invoke.engine.providers import remote_supervisor
 
         remote_supervisor.start()
     except Exception as exc:
@@ -96,7 +96,7 @@ def start_remote_ai_supervisor():
 def sweep_ai_run_scratches():
     """sweep run scratch after orphan leases have durable end records."""
     try:
-        from modules.flow_gate.services import ai_invoke_service
+        from flowgate.ai.invoke import service as ai_invoke_service
 
         projects = ai_invoke_service.startup_sweep_run_scratches()
         logger.info(f"[startup] swept AI-run scratch for {projects} project(s)")
@@ -107,7 +107,7 @@ def sweep_ai_run_scratches():
 def sweep_token_scratches():
     """Sweep manifest-owned token directories after orphan lease recovery."""
     try:
-        from modules.flow_gate.services import token_scratch
+        from flowgate.account.identity.tokens import scratch as token_scratch
 
         projects = token_scratch.startup_sweep()
         purged = token_scratch.purge_expired_rows()
@@ -155,7 +155,7 @@ def register_server_instance():
     stamped NULL = owner unknown) and is only logged.
     """
     try:
-        from modules.flow_gate.services.git import instance_registry
+        from flowgate.infra.git.locks import instance_registry
 
         instance_id = instance_registry.startup()
         logger.info(f"[startup] server instance registered: {instance_id}")
@@ -175,14 +175,15 @@ def recover_git_sessions():
     stayed queued across the restart.
     """
     try:
-        from modules.flow_gate.services import git_service, tr_self_check_service
+        from flowgate.delivery.gate.merge import review as git_service
+        from flowgate.delivery.report.self_check import service as tr_self_check_service
 
         tr_self_check_service.recover()
         git_service.startup_recovery()
     except Exception as exc:
         logger.warning(f"[startup] git session recovery failed: {exc}")
     try:
-        from modules.flow_gate.services import tr_self_check_queue
+        from flowgate.delivery.report.self_check import queue as tr_self_check_queue
 
         if tr_self_check_queue.autostart_enabled():
             tr_self_check_queue.start()
@@ -197,7 +198,7 @@ def start_attachment_requests():
     thread, never blocking startup. Requests are NOT closed because their run ended: they wait
     for a person's decision until their own retention period ends."""
     try:
-        from modules.flow_gate.documents.attachments import requests as attachment_requests
+        from flowgate.workspace.document.attachments.requests import service as attachment_requests
 
         attachment_requests.start_background()
     except Exception as exc:
@@ -207,7 +208,7 @@ def start_attachment_requests():
 def recover_chat_commands():
     """chat command rows a dead server left open are closed, never resumed."""
     try:
-        from modules.flow_gate.services import chat_command_service
+        from flowgate.interaction.chat.runtime import command as chat_command_service
 
         closed = chat_command_service.recover()
         if closed:
@@ -218,7 +219,7 @@ def recover_chat_commands():
         # decide the conversation anchor of rows written before it
         # existed, and repair rows a failed reply-time re-anchor left at run_start; the
         # counts per state before/after are the backfill's audit trail.
-        from modules.flow_gate.services import chat_activity_anchor_service
+        from flowgate.interaction.chat.runtime import activity_anchor as chat_activity_anchor_service
 
         report = chat_activity_anchor_service.backfill()
         if report["resolved"] or report["after"]["commands"]["pending"] or report["after"]["changes"]["pending"]:
@@ -235,7 +236,7 @@ def encrypt_ai_provider_keys():
     with nothing left to do costs one SELECT.
     """
     try:
-        from modules.flow_gate.db import ai_providers as ai_providers_db
+        from flowgate.ai.providers.repository import ai_providers as ai_providers_db
 
         migrated = ai_providers_db.encrypt_plaintext_api_keys()
         if migrated:
@@ -258,7 +259,7 @@ def check_agent_pepper():
                "heartbeat answer 503 until it is configured (server/.env or the container secrets) "
                "and the server restarts.")
     try:
-        from modules.flow_gate.db.connection import get_store
+        from flowgate.infra.db.connection import get_store
         row = get_store()._fetch_one("SELECT COUNT(*) AS n FROM agent_credentials WHERE revoked_at IS NULL", [])
         live = int((row or {}).get("n") or 0)
         if live:
@@ -272,7 +273,7 @@ def check_agent_pepper():
 def record_deployment():
     """durable SHA/version/JST process-start marker."""
     try:
-        from modules.flow_gate.settings.system_settings_service import record_deployment_started
+        from flowgate.account.settings.system.service import record_deployment_started
         record_deployment_started()
     except Exception as exc:
         logger.warning(f"[startup] deployment marker failed: {exc}")
@@ -281,7 +282,7 @@ def record_deployment():
 def start_snapshot_cleanup():
     """Recover interrupted snapshots, sweep expired ones, and start the TTL worker."""
     try:
-        from modules.flow_gate.services import snapshot_materialization_service
+        from flowgate.ai.source.snapshot import materialization as snapshot_materialization_service
         snapshot_materialization_service.startup()
     except Exception as exc:
         logger.warning(f"[startup] snapshot cleanup bootstrap failed: {exc}")
@@ -301,7 +302,7 @@ def _storage_roots() -> set:
     """
     import os
     from pathlib import Path
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
 
     roots = {storage_paths.default_storage_root()}
     env = os.environ.get("FLOWGATE_STORAGE_DIR", "").strip()
@@ -311,7 +312,7 @@ def _storage_roots() -> set:
     if system_root:
         roots.add(Path(system_root))
     try:
-        from modules.flow_gate.db import projects as db_projects
+        from flowgate.workspace.project.repository import projects as db_projects
         for row in db_projects.list_projects():
             override = storage_paths._project_override_value(row.get("project_id"))
             if override:
@@ -347,7 +348,7 @@ def remove_retired_source_bundle_storage(roots=None) -> list:
 def recover_ai_evaluations():
     # ai_evaluation_runs = AI connection tests, ai_evaluations = judge-scored AI Evaluations
     #. No worker of the previous process can still own either.
-    from modules.flow_gate.db import ai_evaluation_runs, ai_evaluations
+    from flowgate.ai.evaluation.repository import ai_evaluation_runs, ai_evaluations
     for label, repo in (("AI connection tests", ai_evaluation_runs), ("AI evaluations", ai_evaluations)):
         try:
             reclaimed = repo.recover_orphans()
@@ -362,7 +363,7 @@ def start_conversation_integration():
     ports, then closes command requests a previous process left open (cancelled with
     chat_command_server_restarted, never resumed) and repairs activity anchors."""
     try:
-        from flowgate.conversation import integration
+        from flowgate.interaction.chat.session import integration
 
         integration.register()
     except Exception as exc:
@@ -378,10 +379,10 @@ def start_conversation_integration():
 
 def start_card_document_integration():
     """composition root of the card documents. Connects
-    ``flowgate.card_documents`` to the Graph workflow's card document ports (draft save, Canvas
+    ``flowgate.flow.card.documents`` to the Graph workflow's card document ports (draft save, Canvas
     read, run step, R↔B root conversion). Unregistered, a card simply has no document lines."""
     try:
-        from flowgate.card_documents import integration
+        from flowgate.flow.card.documents import integration
 
         integration.register()
     except Exception as exc:
@@ -390,10 +391,10 @@ def start_card_document_integration():
 
 def start_card_settings_integration():
     """composition root of the card run settings. Connects
-    ``flowgate.card_settings`` to the Graph workflow's card settings port (node dispatch).
+    ``flowgate.flow.card.settings`` to the Graph workflow's card settings port (node dispatch).
     Unregistered, a node starts with its assignee AI and the engine defaults, as before."""
     try:
-        from flowgate.card_settings import integration
+        from flowgate.flow.card.settings import integration
 
         integration.register()
     except Exception as exc:
@@ -402,7 +403,7 @@ def start_card_settings_integration():
 
 def start_card_completion_integration():
     """composition root of the v0.2 card completion. Connects
-    ``flowgate.card_completion`` to the Graph workflow's card completion ports: a node's ``review -> done`` follows its
+    ``flowgate.flow.card.completion`` to the Graph workflow's card completion ports: a node's ``review -> done`` follows its
     completion record only (a person's v0.1 approval of the document completes no node), and the done turns the record
     applied. Also marks when the service was installed (an existing run's approved result reads as complete).
     (T-3): it also answers the card's required outputs (``pending_outputs``), the port that replaced
@@ -410,7 +411,7 @@ def start_card_completion_integration():
     Unregistered, nothing completes a node (the port answers no completion), so a failed registration fails the start
     instead of running the Graph with no completion source: the error is logged and raised."""
     try:
-        from flowgate.card_completion import integration
+        from flowgate.flow.card.completion import integration
 
         integration.register()
     except Exception as exc:
@@ -420,10 +421,10 @@ def start_card_completion_integration():
 
 def start_card_memo_integration():
     """composition root of the card memos. Connects
-    ``flowgate.card_memos`` to the AI mention builders' card memo port (a card's AI runs, the per-document AI
+    ``flowgate.flow.card.memos`` to the AI mention builders' card memo port (a card's AI runs, the per-document AI
     invoke, the Q&A answer). Unregistered, every mention is what it was before the memos."""
     try:
-        from flowgate.card_memos import integration
+        from flowgate.flow.card.memos import integration
 
         integration.register()
     except Exception as exc:
@@ -432,7 +433,7 @@ def start_card_memo_integration():
 
 def start_graph_policy_integration():
     """(R start, fork, join; the design): composition root of the Graph
-    execution policies. Registers ``flowgate.graph_policies`` as the decided rules of the Graph workflow's slots:
+    execution policies. Registers ``flowgate.flow.graph.policies`` as the decided rules of the Graph workflow's slots:
     ``start_node`` = ``root_start`` (a run opens the requirement / bug nodes with no incoming and an outgoing edge;
     an isolated node and a path they do not reach are left out), ``edge_condition`` / ``parallelism`` =
     ``fork_all`` / ``unbounded`` (every outgoing edge is followed, every reached node admitted) and ``join`` =
@@ -440,7 +441,7 @@ def start_graph_policy_integration():
     Unregistered, the four slots stay ``undecided``: a branch or a join is refused at confirmation and every run
     at start, as before. The other slots a run needs (``completion``, ...) are not decided here."""
     try:
-        from flowgate.graph_policies import integration
+        from flowgate.flow.graph.policies import integration
 
         integration.register()
     except Exception as exc:
@@ -449,13 +450,13 @@ def start_graph_policy_integration():
 
 def start_graph_validation_integration():
     """(CH; the design): composition root of the Graph pre-run validation.
-    Registers ``flowgate.graph_validation`` at the Graph workflow's validation port (``graph_service.check_draft``:
+    Registers ``flowgate.flow.graph.validation`` at the Graph workflow's validation port (``graph_service.check_draft``:
     draft validation and confirmation): an isolated node and a path not starting from a requirement / bug node
     are left out of a run (no issue), a left-out path joining the run path and a cycle are refused, a branch and
     an AND join are allowed with the policies above. Unregistered, the Graph workflow's own validator runs as
     before."""
     try:
-        from flowgate.graph_validation import integration
+        from flowgate.flow.graph.validation import integration
 
         integration.register()
     except Exception as exc:
@@ -464,12 +465,12 @@ def start_graph_validation_integration():
 
 def start_graph_run_integration():
     """(CH / 31 / 33; the design): composition root of the Graph run state.
-    Registers ``flowgate.graph_run`` at the Graph workflow's run state ports (``run_state_ports``): after a step a
+    Registers ``flowgate.flow.graph.run`` at the Graph workflow's run state ports (``run_state_ports``): after a step a
     running run with no work going on opens what its step / full command may still open, else goes idle with its
     reason, and an idle run whose existing work goes on again is running again; the command a paused / idle run goes
     on with and a step's targets. Unregistered, the ports fail closed: a run step rolls back."""
     try:
-        from flowgate.graph_run import integration
+        from flowgate.flow.graph.run import integration
 
         integration.register()
     except Exception as exc:
@@ -478,12 +479,12 @@ def start_graph_run_integration():
 
 def start_work_plan_deploy_integration():
     """composition root of the work plan deploy's card start port. Registers
-    ``flowgate.work_plan_deploy`` at ``work_plan_card_starts``: the WP read marks a plan card started when its
+    ``flowgate.flow.workplan.deploy`` at ``work_plan_card_starts``: the WP read marks a plan card started when its
     deployed Graph card ran, and the WP saves refuse to change that card's instruction choice, as the deploy does.
     Unregistered, only the v0.1 sequence's started cards are known to the WP read and saves (the deploy keeps its
     own check)."""
     try:
-        from flowgate.work_plan_deploy import integration
+        from flowgate.flow.workplan.deploy import integration
 
         integration.register()
     except Exception as exc:
@@ -497,7 +498,7 @@ def recover_graph_time_machine():
     refuses its run commands, edits and Time Machine requests, and no execution of it is requested, admitted or
     replayed, nor any integration woken or started."""
     try:
-        from flowgate.graph_time_machine.operation import recover
+        from flowgate.flow.graph.time_machine.operation import recover
 
         recover()
     except Exception as exc:
@@ -513,14 +514,14 @@ def _repair_graph_drafts_in_background():
        flowgate.tr-update.0001, the earlier change); the cards already placed stay, no edge is made.
     Both are idempotent: a later boot finds nothing to do."""
     try:
-        from flowgate.graph_run import draft_restore
+        from flowgate.flow.graph.run.recovery import draft_restore
         fixed = draft_restore.restore_all()
         if fixed:
             logger.info(f"[startup] graph drafts given back their open cards: {fixed}")
     except Exception as exc:
         logger.warning(f"[startup] graph draft repair failed: {exc}")
     try:
-        from modules.flow_gate.graph_workflow.services import root_start
+        from flowgate.flow.graph.engine import root_start
         placed = root_start.ensure_all()
         if placed:
             logger.info(f"[startup] start cards placed: {placed}")
@@ -571,7 +572,7 @@ def run_all():
     recover_git_sessions()
     start_conversation_integration()
     start_card_document_integration()
-    from flowgate.card_document_edit import integration as card_document_edit_integration
+    from flowgate.flow.card.document_edit import integration as card_document_edit_integration
     card_document_edit_integration.register()
     start_card_settings_integration()
     start_card_completion_integration()
@@ -585,7 +586,7 @@ def run_all():
     # a replayed AI start only requests its project's sweep on its own thread - the earlier implementation).
     recover_graph_time_machine()     # before any replay of the Flow's executions
     try:
-        from flowgate.graph_run.execution import recover as recover_graph_executions
+        from flowgate.flow.graph.run.execution.service import recover as recover_graph_executions
 
         recover_graph_executions()
     except Exception as exc:
@@ -599,5 +600,5 @@ def run_all():
     remove_retired_source_bundle_storage()
     recover_chat_commands()
     start_attachment_requests()
-    from modules.flow_gate.services.voice_service import manager as voice_manager
+    from flowgate.workspace.voice.service import manager as voice_manager
     threading.Thread(target=voice_manager.startup, name="voice-startup", daemon=True).start()

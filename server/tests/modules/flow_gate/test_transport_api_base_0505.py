@@ -52,18 +52,18 @@ from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from config import settings  # noqa: E402
-from modules.flow_gate import process_service as process_service_module  # noqa: E402
-from modules.flow_gate.api import inbox_routes  # noqa: E402
-from modules.flow_gate.api.v1 import conversation_routes  # noqa: E402
-from modules.flow_gate.api.v1 import document_routes  # noqa: E402
-from modules.flow_gate.api.v1 import git_routes  # noqa: E402
-from modules.flow_gate.api.v1 import workflow_decision_routes as workflow_routes  # noqa: E402
-from modules.flow_gate.db import tokens as db_tokens_module  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services.ai_invoke import worker as ai_worker  # noqa: E402
-from modules.flow_gate.services import api_server_tools as tools  # noqa: E402
-from modules.flow_gate.services import auth_outbound  # noqa: E402
-from modules.flow_gate.services import register_binding as binding  # noqa: E402
+from flowgate.workspace.document.workflow import process as process_service_module  # noqa: E402
+from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: E402
+from flowgate.workspace.conversation.turns import routes as conversation_routes  # noqa: E402
+from flowgate.workspace.document.core import v1_routes as document_routes  # noqa: E402
+from flowgate.delivery.gate import git_routes  # noqa: E402
+from flowgate.flow.workflow.decision import routes as workflow_routes  # noqa: E402
+from flowgate.account.identity.repository import tokens as db_tokens_module  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.invoke.engine import worker as ai_worker  # noqa: E402
+from flowgate.ai.source.tools import api_server as tools  # noqa: E402
+from flowgate.ai.source import auth_outbound  # noqa: E402
+from flowgate.ai.source import register_binding as binding  # noqa: E402
 
 PROJECT = "flowgate"
 GROUP = "flowgate.default.0505"

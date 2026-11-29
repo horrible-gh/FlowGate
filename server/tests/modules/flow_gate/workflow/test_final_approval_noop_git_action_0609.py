@@ -24,8 +24,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from group_lock_stub import group_store  # noqa: F401
-from modules.flow_gate.workflow import pipeline_service as ps
-from modules.flow_gate.workflow.routers import workflow
+from flowgate.flow.workflow.pipeline import service as ps
+from flowgate.flow.workflow.pipeline import routes as workflow
 
 
 def _ac_and_root():

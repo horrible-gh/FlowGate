@@ -7,11 +7,11 @@ from starlette.datastructures import UploadFile
 from test_attachment_upload_requests_0017 import (
     env, fg_store, clean_runs, ADMIN_USER, VIEWER_USER, WORKER_USER, DOC, DOC2, GROUP,
 )
-from modules.flow_gate.db import documents
-from modules.flow_gate.services import test_evidence_service as svc, test_run_service as runner
-from modules.flow_gate.documents.attachments import flow
-from modules.flow_gate.documents.attachments.errors import AttachmentError
-from modules.flow_gate.documents.attachments.requests import RequestError
+from flowgate.workspace.document.repository import documents
+from flowgate.delivery.verify.runs import evidence as svc, service as runner
+from flowgate.workspace.document.attachments import flow
+from flowgate.workspace.document.attachments.errors import AttachmentError
+from flowgate.workspace.document.attachments.requests.service import RequestError
 
 
 @pytest.fixture
@@ -126,7 +126,7 @@ def test_exit_summary_and_error_tail_are_registered_files(scenario, monkeypatch)
     assert observed[0]["exit_code"] == 1 and observed[0]["duration_ms"] == 123
     items = svc.listing(doc, "TC-002", "log")["attachments"]
     assert len(items) == 2
-    from modules.flow_gate.documents.attachments import service
+    from flowgate.workspace.document.attachments import service
     contents = {}
     for item in items:
         row = svc.file_row(doc, item["key"])
@@ -151,8 +151,8 @@ def test_previews_are_bounded_and_unknown_files_are_download_only(scenario):
 
 
 def test_worker_evidence_scope_is_exact(scenario, monkeypatch):
-    from modules.flow_gate.api.v1 import test_run_routes as routes
-    from modules.flow_gate.api.v1 import document_routes
+    from flowgate.delivery.verify.runs import routes
+    from flowgate.workspace.document.core import v1_routes as document_routes
     doc, _, _ = scenario
     auth = {"issued_to": WORKER_USER["user_id"], "doc_ref": DOC2, "group_id": GROUP, "action_scope": "test_run"}
     monkeypatch.setattr(routes, "verify_bearer", lambda request: auth)
@@ -166,7 +166,7 @@ def test_worker_evidence_scope_is_exact(scenario, monkeypatch):
 def test_http_upload_filter_preview_download_and_invalid_kind(scenario, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import test_run_routes as routes
+    from flowgate.delivery.verify.runs import routes
     auth = {"_is_user_jwt": True, "issued_to": WORKER_USER["user_id"]}
     monkeypatch.setattr(routes, "verify_bearer", lambda request: auth)
     app = FastAPI()
@@ -190,8 +190,9 @@ def test_http_upload_filter_preview_download_and_invalid_kind(scenario, monkeypa
 @pytest.mark.parametrize("human", [True, False])
 def test_missing_worktree_run_endpoint_returns_409_before_insert(scenario, monkeypatch, human):
     from starlette.requests import Request
-    from modules.flow_gate.api.v1 import test_run_routes as routes
-    from modules.flow_gate.services import spec_execution_service as execution, tr_self_check_service
+    from flowgate.delivery.verify.runs import routes
+    from flowgate.ai.invoke import spec_execution as execution
+    from flowgate.delivery.report.self_check import service as tr_self_check_service
     doc, cases, _ = scenario
     cases[1]["run_command"] = "python -V"
     auth = {"issued_to": WORKER_USER["user_id"], "doc_ref": DOC2, "group_id": GROUP,

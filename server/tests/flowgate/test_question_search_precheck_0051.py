@@ -2,8 +2,9 @@
 import json
 import pytest
 from fastapi import HTTPException
-from modules.flow_gate.services import q_service as qs, question_search as search, question_precheck as precheck
-from modules.flow_gate.db import question_search_audits as audits, connection
+from flowgate.workspace.question import q as qs, search, precheck
+from flowgate.workspace.question.repository import question_search_audits as audits
+from flowgate.infra.db import connection
 from tests.flowgate.test_question_policy_0021 import store  # noqa: F401
 from tests.modules.flow_gate.test_qa_container import DOC
 
@@ -135,7 +136,7 @@ OTHER = "p.none.0001.0002-D"
 
 
 def other_doc():
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
     documents.create({"doc_id": OTHER, "project_id": "p", "type_code": "D", "seq": 2, "title": "Doc Two",
                       "group_id": "p.none.0001", "module": "none", "owner_id": "u1", "file_path": OTHER + ".md", "status": "open"})
 
@@ -218,7 +219,7 @@ def test_list_has_no_bodies_and_detail_opens_one(store):
 
 
 def test_precheck_candidates_and_answer_prompt_are_lists(store, monkeypatch):
-    from modules.flow_gate.services import q_answer_invoke_service as responder
+    from flowgate.ai.invoke import q_answer_invoke as responder
     answered("테스트 서버 커밋 확인 " + "본문" * 300, answer="답변" * 300)
     result = add("서버 커밋 절차 문의")
     assert result["status"] == "registered" and result["candidates"]
@@ -233,7 +234,7 @@ def test_precheck_candidates_and_answer_prompt_are_lists(store, monkeypatch):
 
 
 def test_detail_route_is_bound_to_the_token_project(store, monkeypatch):
-    from modules.flow_gate.api.v1 import q_tapi_routes as routes
+    from flowgate.workspace.question import tapi_routes as routes
     aid = answered("테스트 서버 커밋 확인")
     monkeypatch.setattr(routes, "_resolve_writer", lambda request, doc_id: ("u1", None, None))
     monkeypatch.setattr(routes, "_doc_project_or_403", lambda *a, **kw: "p")
@@ -248,7 +249,7 @@ def test_detail_route_is_bound_to_the_token_project(store, monkeypatch):
 
 def test_document_accompanied_keeps_document_and_returns_rejection(store):
     aid = answered("테스트 서버 커밋 확인")
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
     with connection.get_store().transaction():
         result = qs.add_questions(DOC, [{"body": "테스트 서버 커밋 확인", "rejected_answer_id": aid}],
                                   created_by="u1", document_accompanied=True)
@@ -258,7 +259,7 @@ def test_document_accompanied_keeps_document_and_returns_rejection(store):
 
 
 def test_route_preserves_structured_409_and_new_fields(store, monkeypatch):
-    from modules.flow_gate.api.v1 import q_tapi_routes as routes
+    from flowgate.workspace.question import tapi_routes as routes
     monkeypatch.setattr(routes, "_doc_project_or_403", lambda *a, **kw: "p")
     aid = answered("테스트 서버 커밋 확인")
     request = routes.AddQuestionsRequest(questions=[{"body": "테스트 서버 커밋 확인", "rejected_answer_id": aid}])
@@ -272,7 +273,7 @@ def test_route_preserves_structured_409_and_new_fields(store, monkeypatch):
 
 
 def test_answer_prompt_has_server_candidates_and_source(store, monkeypatch):
-    from modules.flow_gate.services import q_answer_invoke_service as responder
+    from flowgate.ai.invoke import q_answer_invoke as responder
     aid = answered("테스트 서버 커밋 확인")
     monkeypatch.setattr(responder, "_source_tool_block", lambda *a: [])
     monkeypatch.setattr(responder, "_document_lookup_block", lambda *a: [])

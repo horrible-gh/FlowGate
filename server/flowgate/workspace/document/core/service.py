@@ -209,7 +209,7 @@ def _update_document_fields(doc_id, updates, actor_user_id):
     return doc
 
 
-# a CH created owing its one AI title (flowgate/conversation/auto_title.py)
+# a CH created owing its one AI title (flowgate/interaction/chat/session/auto_title.py)
 # stops owing it once its title is written here -- by hand, or as the AI title itself, which
 # marks the debt paid before writing -- so the AI never replaces a title the user set.
 _CHAT_AUTO_TITLE_KEY = "chat_auto_title"

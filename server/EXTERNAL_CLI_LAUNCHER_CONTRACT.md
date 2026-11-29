@@ -1,7 +1,7 @@
 # External CLI launcher handoff contract
 
 FlowGate's in-repository Codex and Claude process-creation boundary is
-`modules.flow_gate.services.ai_invoke_service._cli_execute`. It resolves and validates a
+`flowgate.ai.invoke.service._cli_execute`. It resolves and validates a
 single launch decision immediately before `subprocess.Popen`.
 
 An out-of-repository session host must supply exactly one agent cwd input:

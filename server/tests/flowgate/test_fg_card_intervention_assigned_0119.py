@@ -35,7 +35,7 @@ from test_fg_card_settings import _h, edge, node, put_draft
 from test_fg_card_settings_review import REVIEW_RUN, _run_ended
 from test_fg_ai_roles_l2_review import _review_end
 
-LIMIT = 3                       # ``flowgate.card_intervention.reasons.SYSTEM_ERROR_RETRY_LIMIT`` (asserted below)
+LIMIT = 3                       # ``flowgate.flow.card.intervention.reasons.SYSTEM_ERROR_RETRY_LIMIT`` (asserted below)
 NOT_PASSED = "review_not_passed:review_count_exhausted"
 REWORK_RUN, REREVIEW_RUN = "air_person_rework", "air_person_rereview"
 MEMO = "Name every error code from table v2."
@@ -77,7 +77,7 @@ def _reviewed_ai_result(env, monkeypatch, starts, key=None):
 
 
 def test_the_retry_limit_is_the_packages():
-    from flowgate.card_intervention import reasons
+    from flowgate.flow.card.intervention import reasons
 
     assert reasons.SYSTEM_ERROR_RETRY_LIMIT == LIMIT
 
@@ -86,9 +86,9 @@ def test_the_retry_limit_is_the_packages():
 
 def test_a_reworked_result_whose_completion_keeps_failing_is_tried_only_up_to_the_limit_of_its_own_submission(
         env, decided, monkeypatch, starts):
-    from flowgate.card_settings import legacy_adapter
-    from flowgate.card_settings import stage_assignment as sa
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.workspace.document.repository import documents as db_documents
 
     key, result, rr = _reviewed_ai_result(env, monkeypatch, starts)
     basis = {"doc_id": result, "revision_no": int(rr["basis_revision_no"]),
@@ -113,8 +113,8 @@ def test_a_reworked_result_whose_completion_keeps_failing_is_tried_only_up_to_th
 
 
 def test_a_reworked_result_whose_completion_failed_once_completes_on_the_next_read(env, decided, monkeypatch, starts):
-    from flowgate.card_settings import legacy_adapter
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.workspace.document.repository import documents as db_documents
 
     key, result, rr = _reviewed_ai_result(env, monkeypatch, starts)
     db_documents.update(result, {"revision_no": int(rr["basis_revision_no"]) + 1})
@@ -158,7 +158,7 @@ def test_an_unreadable_instruction_review_setting_fixed_since_is_read_again_and_
 # ── review P2: the instruction stage's system error, shown and retried ───────
 
 def _instruction_reviewed(env, monkeypatch, starts):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = flow(env, extra_settings=(("instruction_review_count", 1), ("instruction_review_ai", B)))
     roles(key, "not_used", "not_used", "not_used")
@@ -172,7 +172,7 @@ def _instruction_reviewed(env, monkeypatch, starts):
 
 def test_an_instruction_whose_automatic_approval_keeps_failing_is_a_system_error_retried_up_to_the_limit(
         env, decided, monkeypatch, starts):
-    from flowgate.card_completion import instruction as card_instruction   # T-3: the completion's own approval
+    from flowgate.flow.card.completion import instruction as card_instruction   # T-3: the completion's own approval
 
     key, instruction, ir = _instruction_reviewed(env, monkeypatch, starts)
     monkeypatch.setattr(card_instruction, "approve", lambda *a, **k: _refused(None))
@@ -190,7 +190,7 @@ def test_an_instruction_whose_automatic_approval_keeps_failing_is_a_system_error
 
 
 def test_an_instruction_whose_automatic_approval_failed_once_goes_on_to_its_result_stage(env, decided, monkeypatch, starts):
-    from flowgate.card_completion import instruction as card_instruction   # T-3: the completion's own approval
+    from flowgate.flow.card.completion import instruction as card_instruction   # T-3: the completion's own approval
 
     key, instruction, ir = _instruction_reviewed(env, monkeypatch, starts)
     real = card_instruction.approve
@@ -206,8 +206,9 @@ def test_an_instruction_whose_automatic_approval_failed_once_goes_on_to_its_resu
 @pytest.mark.parametrize("reason", ["issuer_missing", "approval_refused", "review_not_started", "review_result_unknown"])
 def test_each_system_error_of_an_open_instruction_stage_is_shown_unless_an_ai_works_on_it_or_it_is_a_gate(
         monkeypatch, reason):
-    from flowgate.card_intervention import reasons
-    from modules.flow_gate.graph_workflow.services import card_settings_ports, node_approval
+    from flowgate.flow.card.intervention import reasons
+    from flowgate.flow.graph.ports import card_settings_ports
+    from flowgate.flow.graph.engine.nodes import approval as node_approval
 
     row = {"node_key": "gn_c", "run_id": "run_x", "status": "open", "stage": "instruction", "instruction_doc_id": "doc_i"}
     working = {"now": False}
@@ -229,8 +230,8 @@ def test_each_system_error_of_an_open_instruction_stage_is_shown_unless_an_ai_wo
 
 @pytest.mark.parametrize("status", ["review", "open"])
 def test_a_stage_wait_with_a_system_error_is_the_error_family_and_one_without_is_a_person_s_wait(monkeypatch, status):
-    from flowgate.graph_run import settle
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
+    from flowgate.flow.graph.run.execution import settle
+    from flowgate.flow.graph.ports import card_settings_ports
 
     ctx = SimpleNamespace(flow_id=FA, run_id="run_x", node_rows={"gn_c": {"node_type": "T"}})
     row = {"node_key": "gn_c", "run_id": "run_x", "status": status, "stage": "instruction", "result_doc_id": "doc_r",
@@ -251,9 +252,9 @@ def test_a_stage_wait_with_a_system_error_is_the_error_family_and_one_without_is
 
 @pytest.fixture()
 def fork_join(decided):
-    """The production branch and join rules (``flowgate.graph_policies``), as ``test_fg_card_intervention_0119``."""
-    from flowgate.graph_policies import fork, join
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    """The production branch and join rules (``flowgate.flow.graph.policies``), as ``test_fg_card_intervention_0119``."""
+    from flowgate.flow.graph.policies import fork, join
+    from flowgate.flow.graph.model import policies, run_policies
 
     slots = fork.SLOTS + join.SLOTS
     validators = dict(policies._registered)
@@ -272,9 +273,9 @@ def fork_join(decided):
 @pytest.fixture()
 def memo_routes(env, monkeypatch):
     """The card memo port and route, as ``startup`` / ``main`` wire them (their RBAC answer: every permission)."""
-    from flowgate.card_memos import integration as memos
-    from flowgate.card_memos import legacy_adapter as memo_adapter
-    from flowgate.card_memos import routes as memo_route
+    from flowgate.flow.card.memos import integration as memos
+    from flowgate.flow.card.memos import legacy_adapter as memo_adapter
+    from flowgate.flow.card.memos import routes as memo_route
 
     monkeypatch.setattr(memo_adapter, "has_permission", lambda u, p, perm: True)
     memos.register()
@@ -303,7 +304,7 @@ def _branches(env):
 
 
 def _loop_row(doc_id, run_id, stage):
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
 
     db_loops.insert({"run_id": run_id, "group_id": FA, "doc_ref": doc_id, "review_count": 1,
                      "reviewer_provider_id": B, "review_criteria": "document_type_default", "rework_provider_id": X,
@@ -332,9 +333,9 @@ def invoke(env, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from flowgate.graph_run import execution
-    from modules.flow_gate.api import token_routes
-    from modules.flow_gate.api.v1 import ai_invoke_routes
+    from flowgate.flow.graph.run.execution import service as execution
+    from flowgate.account.identity.tokens import routes as token_routes
+    from flowgate.ai.invoke import routes as ai_invoke_routes
 
     monkeypatch.setattr(ai_invoke_routes, "verify_bearer",
                         lambda request: {"_is_user_jwt": True, "issued_to": "u_kim", "is_admin": True})
@@ -372,7 +373,7 @@ def _app(FastAPI, routes):
 
 def test_an_ai_card_whose_rework_is_spent_needs_intervention_and_a_memo_rework_and_re_review_complete_it(
         env, decided, monkeypatch, starts, fork_join, memo_routes, invoke):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     post, requested = invoke
     a, a2, b = _branches(env)

@@ -2,8 +2,8 @@
 import pytest
 from fastapi import Depends, FastAPI, Request, UploadFile, File
 from fastapi.testclient import TestClient
-from modules.flow_gate.api.input_validation import reject_nul_input
-from modules.flow_gate.api.request_observability import RequestIdMiddleware, unhandled_error_response
+from flowgate.app.http.input_validation import reject_nul_input
+from flowgate.infra.observability import RequestIdMiddleware, unhandled_error_response
 
 
 @pytest.fixture

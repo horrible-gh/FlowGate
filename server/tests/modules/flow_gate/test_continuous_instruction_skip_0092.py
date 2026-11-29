@@ -16,13 +16,13 @@ from __future__ import annotations
 
 import pytest
 
-from modules.flow_gate.services import workflow_decision_service as svc
-from modules.flow_gate.documents.routers import documents as docs_mod
+from flowgate.flow.workflow.decision import service as svc
+from flowgate.workspace.document.core import routes as docs_mod
 
 
 def _patch_perms(monkeypatch, *, is_admin=1):
     """Wire the lazy approver-permission resolver the auto-complete helper uses."""
-    from modules.flow_gate.db import users as db_users
+    from flowgate.account.identity.repository import users as db_users
     monkeypatch.setattr(db_users, "get_by_id", lambda _uid: {"user_id": _uid, "is_admin": is_admin})
 
 
@@ -154,7 +154,7 @@ def _wire_advance_min(monkeypatch, doc):
     monkeypatch.setattr(svc.db_wfseq, "get_predecessor_result_doc_id", lambda _s, _h=None: None)
     monkeypatch.setattr(svc.db_wfseq, "get_predecessor_result_doc_ids",
                         lambda _s, _h=None, limit=2: [])
-    from modules.flow_gate.db import tokens as db_tokens
+    from flowgate.account.identity.repository import tokens as db_tokens
     monkeypatch.setattr(db_tokens, "get_unconsumed_by_doc_ref", lambda _id: None)
     monkeypatch.setattr(
         svc.token_service, "issue",

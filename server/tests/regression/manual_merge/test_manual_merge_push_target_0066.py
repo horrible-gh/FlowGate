@@ -18,7 +18,7 @@ from test_git_merge_target_0594 import patch_store, proj, storage_dir  # noqa: F
 
 
 def _mm():
-    from modules.flow_gate.services.git import manual_merge
+    from flowgate.delivery.gate.merge.branches import manual as manual_merge
     return manual_merge
 
 
@@ -49,9 +49,9 @@ class _Crash(BaseException):
 
 def _recover(gid: str) -> dict:
     """The running push job's lease lapses; the Sweeper reconciles it; the next claim runs."""
-    from modules.flow_gate.db import operation_job as db_jobs
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_runner, job_sweeper
+    from flowgate.infra.db import operation_job as db_jobs
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import runner as job_runner, sweeper as job_sweeper
     job = [j for j in db_jobs.jobs_of_group(gid, "base_publish", ("running",))][-1]
     with get_store().transaction():
         get_store()._execute("UPDATE operation_job SET lease_until = ? WHERE job_id = ?",

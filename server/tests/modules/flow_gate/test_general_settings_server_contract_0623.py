@@ -101,8 +101,8 @@ class _Store:
 
 @pytest.fixture(autouse=True)
 def store(test_db_path, monkeypatch):
-    import modules.flow_gate.db.connection as _conn
-    from modules.flow_gate.rbac import permission_service
+    import flowgate.infra.db.connection as _conn
+    from flowgate.account.identity.rbac import permission as permission_service
 
     s = _Store(test_db_path)
     monkeypatch.setattr(_conn, "STORE", s)
@@ -123,11 +123,11 @@ def store(test_db_path, monkeypatch):
 def _client(user):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.rbac.routers import router as rbac_router
-    from modules.flow_gate.settings.routers.env_vars_commands import router as ev_router
-    from modules.flow_gate.settings.routers.project_settings import router as project_router
-    from modules.flow_gate.settings.routers.system import router as system_router
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.rbac.routes import router as rbac_router
+    from flowgate.workspace.project.settings.env_vars_routes import router as ev_router
+    from flowgate.workspace.project.settings.routes import router as project_router
+    from flowgate.account.settings.system.routes import router as system_router
 
     app = FastAPI()
     app.include_router(rbac_router, prefix="/rbac")
@@ -178,7 +178,7 @@ class TestSystemMyPermissions:
             assert "__SYSTEM__" not in resp.text
 
     def test_matches_permission_service_ssot(self):
-        from modules.flow_gate.rbac import permission_service
+        from flowgate.account.identity.rbac import permission as permission_service
 
         body = _client(SYS_READER).get("/rbac/system/my-permissions").json()
         assert body["permissions"] == sorted(
@@ -189,13 +189,13 @@ class TestSystemMyPermissions:
 # ── 2. Env Variables / Commands permissions ──────────────────────────────────
 
 def _seed_env(store, kind="user", name="FOO", value="bar"):
-    from modules.flow_gate.db import env_vars
+    from flowgate.workspace.project.repository import env_vars
 
     return env_vars.create({"kind": kind, "name": name, "value": value})
 
 
 def _seed_cmd(store, kind="user", name="hello", template="echo hello"):
-    from modules.flow_gate.db import commands
+    from flowgate.flow.workflow.repository import commands
 
     return commands.create({"kind": kind, "name": name, "template": template})
 
@@ -360,7 +360,7 @@ def _set_project_override(store, project_id, value):
 
 class TestStorageRootContract:
     def test_stored_value_is_effective(self, store, tmp_path):
-        from modules.flow_gate.storage.paths import get_storage_root
+        from flowgate.infra.storage.paths import get_storage_root
 
         root = str(tmp_path / "sysroot")
         _set_system_root(store, root)
@@ -376,7 +376,7 @@ class TestStorageRootContract:
         assert body["effective_value"] == str(Path(root))
 
     def test_missing_row_reports_null_and_default(self):
-        from modules.flow_gate.storage.paths import default_storage_root
+        from flowgate.infra.storage.paths import default_storage_root
 
         body = _client(ADMIN).get("/api/v1/system/storage-root").json()
         assert body["configured_value"] is None
@@ -384,7 +384,7 @@ class TestStorageRootContract:
         assert body["effective_value"] == str(default_storage_root())
 
     def test_blank_value_reports_null_not_empty_string(self, store):
-        from modules.flow_gate.storage.paths import default_storage_root
+        from flowgate.infra.storage.paths import default_storage_root
 
         _set_system_root(store, "   ")
         body = _client(ADMIN).get("/api/v1/system/storage-root").json()
@@ -406,7 +406,7 @@ class TestStorageRootContract:
         assert _client(PROJ_ONLY).get("/api/v1/system/storage-root").status_code == 403
 
     def test_project_override_beats_system_value(self, store, tmp_path):
-        from modules.flow_gate.storage.paths import get_storage_root
+        from flowgate.infra.storage.paths import get_storage_root
 
         _set_system_root(store, str(tmp_path / "sysroot"))
         _set_project_override(store, "proj_a", str(tmp_path / "projroot"))
@@ -444,7 +444,7 @@ class TestStorageRootContract:
 
     def test_existing_system_settings_response_unchanged(self, store):
         # Legacy consumers still get the effective path in setting_value for a blank row.
-        from modules.flow_gate.storage.paths import default_storage_root
+        from flowgate.infra.storage.paths import default_storage_root
 
         _set_system_root(store, "")
         body = _client(ADMIN).get("/api/v1/system/settings").json()

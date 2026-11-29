@@ -39,8 +39,8 @@ import pytest
 os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("FLOWGATE_AGENT_PEPPER", "test-only-pepper")
 
-from modules.flow_gate.services import agent_registry as ar  # noqa: E402
-from modules.flow_gate.api.v1 import agent_routes as routes  # noqa: E402
+from flowgate.ai.agents import registry as ar  # noqa: E402
+from flowgate.ai.agents import routes  # noqa: E402
 
 SERVER = Path(__file__).resolve().parents[3]
 REPO = SERVER.parent
@@ -722,7 +722,7 @@ class TestBootWarning:
                    "VALUES('c1','agt_x',?,'primary','2026-01-01T00:00:00Z')", ("0" * 64,))
         db.commit()
         startup, seen = self._capture(monkeypatch)
-        import modules.flow_gate.db.connection as connection
+        import flowgate.infra.db.connection as connection
         monkeypatch.setattr(connection, "get_store", lambda: _store(db))
         monkeypatch.delenv("FLOWGATE_AGENT_PEPPER", raising=False)
         startup.check_agent_pepper()

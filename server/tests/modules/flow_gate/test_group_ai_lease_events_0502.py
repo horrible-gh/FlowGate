@@ -32,12 +32,12 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import ai_invoke_routes  # noqa: E402
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import dialect as _dialect  # noqa: E402
-from modules.flow_gate.db import group_ai_lease_events as db_lease_events  # noqa: E402
-from modules.flow_gate.db import group_ai_leases as db_leases  # noqa: E402
-from modules.flow_gate.services.ai_invoke import admission  # noqa: E402
+from flowgate.ai.invoke import routes as ai_invoke_routes  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.infra.db import dialect as _dialect  # noqa: E402
+from flowgate.ai.invoke.repository import group_ai_lease_events as db_lease_events  # noqa: E402
+from flowgate.ai.invoke.repository import group_ai_leases as db_leases  # noqa: E402
+from flowgate.ai.invoke.engine import admission  # noqa: E402
 
 GROUP = "flowgate.default.0502"
 PROJECT = "flowgate"

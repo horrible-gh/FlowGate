@@ -136,7 +136,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     original = conn_mod.STORE
 
     class _PatchedStore(conn_mod.FlowGateStore):
@@ -151,7 +151,7 @@ def patch_store(tmp_db):
     # (harness repair, as in test_qa_route_auth): token_scratch.create refuses a scratch
     # root outside the storage root, which a test host's temp dir is; the on-disk scratch
     # directory is irrelevant to these dispatch tests.
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     with patch.object(token_service.token_scratch, "create", lambda *a, **kw: None):
         yield
     conn_mod.STORE = original
@@ -165,8 +165,10 @@ USER = "usr_test_001"
 
 @pytest.fixture(scope="module")
 def seed_data(tmp_db):
-    from modules.flow_gate.db import projects, users, groups, documents as db_docs
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.project.repository import projects, groups
+    from flowgate.account.identity.repository import users
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.db.connection import get_store, now_iso
 
     projects.create({"project_id": PROJECT, "project_name": "Test Project"})
     users.create({"user_id": USER, "username": "t", "email": "t@e", "password": "x"})
@@ -190,8 +192,8 @@ def seed_data(tmp_db):
 def _client():
     from starlette.testclient import TestClient
     from fastapi import FastAPI
-    from modules.flow_gate.api.v1 import q_tapi_routes
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.workspace.question import tapi_routes as q_tapi_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
 
     app = FastAPI()
     app.include_router(q_tapi_routes.router)
@@ -200,7 +202,7 @@ def _client():
 
 
 def _make_item(body: str = "이 스코프 맞나요?", options=None) -> int:
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     res = q_service.add_questions(
         DOC, [{"title": "범위 확인", "body": body, "options": options or []}],
         asker_kind="human", created_by=USER, project_id=PROJECT,
@@ -211,7 +213,7 @@ def _make_item(body: str = "이 스코프 맞나요?", options=None) -> int:
 @contextmanager
 def _captured_start_run(result=None, raises=None):
     """Patch the engine so admission/dispatch is observable without launching a provider."""
-    from modules.flow_gate.services import q_answer_invoke_service
+    from flowgate.ai.invoke import q_answer_invoke as q_answer_invoke_service
 
     calls: list = []
 
@@ -231,7 +233,7 @@ def _captured_start_run(result=None, raises=None):
 def test_ai_request_starts_a_run_and_returns_no_secret(seed_data):
     """The exact defect: the endpoint must LAUNCH something, not just mint a token."""
     item_id = _make_item()
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
          _captured_start_run() as calls:
         resp = _client().post(f"/api/v1/q/{DOC}/items/{item_id}/answers/ai-request", json={})
 
@@ -252,8 +254,8 @@ def test_ai_request_starts_a_run_and_returns_no_secret(seed_data):
 def test_run_token_stays_edit_scoped_and_bound_to_the_document(seed_data, tmp_path):
     """The receiving route only admits an edit token whose doc_ref == the path doc_id."""
     item_id = _make_item()
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
-         patch("modules.flow_gate.services.token_service._scratch_dir",
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
+         patch("flowgate.account.identity.tokens.service._scratch_dir",
                return_value=tmp_path / "scratch"), \
          _captured_start_run() as calls:
         _client().post(f"/api/v1/q/{DOC}/items/{item_id}/answers/ai-request", json={})
@@ -268,7 +270,7 @@ def test_run_token_stays_edit_scoped_and_bound_to_the_document(seed_data, tmp_pa
 
     # The issue_builder is what actually mints the token — run it and check the grant.
     issued = kwargs["issue_builder"]()
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     rec = token_service.verify(issued["raw_token"])
     assert rec["action_scope"] == "edit"
     assert rec["doc_ref"] == DOC
@@ -279,8 +281,8 @@ def test_run_token_stays_edit_scoped_and_bound_to_the_document(seed_data, tmp_pa
 def test_mention_names_the_target_item_and_the_post_contract(seed_data, tmp_path):
     """A generic Q&A dump would not tell the worker WHICH item to answer."""
     item_id = _make_item(body="A안과 B안 중 무엇인가요?", options=["A안", "B안"])
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
-         patch("modules.flow_gate.services.token_service._scratch_dir",
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
+         patch("flowgate.account.identity.tokens.service._scratch_dir",
                return_value=tmp_path / "scratch"), \
          _captured_start_run() as calls:
         _client().post(f"/api/v1/q/{DOC}/items/{item_id}/answers/ai-request", json={})
@@ -291,7 +293,7 @@ def test_mention_names_the_target_item_and_the_post_contract(seed_data, tmp_path
     assert f"/q/{DOC}/items/{item_id}/answers" in mention  # the exact POST target
     assert issued["raw_token"] in mention                  # usable credential
     # Server-assigned option ids must be echoable back in selected_option_ids.
-    from modules.flow_gate.services import q_answer_invoke_service
+    from flowgate.ai.invoke import q_answer_invoke as q_answer_invoke_service
     item = q_answer_invoke_service.resolve_item(DOC, item_id)
     for opt in item["options"]:
         assert opt["id"] in mention
@@ -305,7 +307,7 @@ def test_no_enabled_provider_surfaces_as_409(seed_data):
     item_id = _make_item()
     exc = HTTPException(status_code=409, detail={
         "code": "no_enabled_provider", "message": "No enabled AI provider for this project."})
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
          _captured_start_run(raises=exc):
         resp = _client().post(f"/api/v1/q/{DOC}/items/{item_id}/answers/ai-request", json={})
 
@@ -321,7 +323,7 @@ def test_run_in_progress_surfaces_as_409(seed_data):
     item_id = _make_item()
     exc = HTTPException(status_code=409, detail={
         "code": "run_in_progress", "message": "An AI run is already in progress for this group."})
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
          _captured_start_run(raises=exc):
         resp = _client().post(f"/api/v1/q/{DOC}/items/{item_id}/answers/ai-request", json={})
     assert resp.status_code == 409
@@ -330,7 +332,7 @@ def test_run_in_progress_surfaces_as_409(seed_data):
 
 def test_item_of_another_document_is_rejected(seed_data):
     """Item/doc binding must hold before any token is minted."""
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
          _captured_start_run() as calls:
         resp = _client().post(f"/api/v1/q/{DOC}/items/999999/answers/ai-request", json={})
     assert resp.status_code == 404
@@ -340,8 +342,8 @@ def test_item_of_another_document_is_rejected(seed_data):
 def test_disposed_group_does_not_dispatch(seed_data):
     """a discarded group must not get an AI worker writing into it."""
     item_id = _make_item()
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
-         patch("modules.flow_gate.process_service.is_group_disposed", return_value=True), \
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
+         patch("flowgate.workspace.document.workflow.process.is_group_disposed", return_value=True), \
          _captured_start_run() as calls:
         resp = _client().post(f"/api/v1/q/{DOC}/items/{item_id}/answers/ai-request", json={})
     assert resp.status_code == 409
@@ -356,8 +358,8 @@ def test_disposed_group_does_not_dispatch(seed_data):
 def test_ai_mention_returns_a_usable_token_and_mention(seed_data, tmp_path):
     """The raw token IS the deliverable here — it has to reach the browser to be pasted."""
     item_id = _make_item(body="A안과 B안 중 무엇인가요?", options=["A안", "B안"])
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
-         patch("modules.flow_gate.services.token_service._scratch_dir",
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
+         patch("flowgate.account.identity.tokens.service._scratch_dir",
                return_value=tmp_path / "scratch"):
         resp = _client().post(f"/api/v1/q/{DOC}/items/{item_id}/answers/ai-mention", json={})
 
@@ -372,7 +374,7 @@ def test_ai_mention_returns_a_usable_token_and_mention(seed_data, tmp_path):
     assert body["raw_token"] and body["raw_token"] in mention
 
     # And the grant is the one the receiving route admits.
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     rec = token_service.verify(body["raw_token"])
     assert rec["action_scope"] == "edit"
     assert rec["doc_ref"] == DOC
@@ -382,8 +384,8 @@ def test_ai_mention_needs_no_provider(seed_data, tmp_path):
     """The whole point of the copy path: no provider chain is consulted, so a project with
     none configured can still get an AI answer. [AI에게 답변 요청] 409s in that same state."""
     item_id = _make_item()
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
-         patch("modules.flow_gate.services.token_service._scratch_dir",
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
+         patch("flowgate.account.identity.tokens.service._scratch_dir",
                return_value=tmp_path / "scratch"), \
          _captured_start_run() as calls:
         resp = _client().post(f"/api/v1/q/{DOC}/items/{item_id}/answers/ai-mention", json={})
@@ -395,8 +397,8 @@ def test_ai_mention_and_ai_request_render_the_same_prompt(seed_data, tmp_path):
     """One builder feeds both paths. If they drift, a user debugging a copied mention is
     reading a different prompt than the one the in-app run actually sent."""
     item_id = _make_item(body="스코프 확인 부탁드립니다", options=["넓힘", "유지"])
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
-         patch("modules.flow_gate.services.token_service._scratch_dir",
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
+         patch("flowgate.account.identity.tokens.service._scratch_dir",
                return_value=tmp_path / "scratch"), \
          _captured_start_run() as calls:
         resp = _client().post(f"/api/v1/q/{DOC}/items/{item_id}/answers/ai-mention", json={})
@@ -415,16 +417,16 @@ def test_ai_mention_enforces_the_same_guards_as_the_run(seed_data):
     run's: wrong document, disposed group, and missing permission all block BEFORE issue."""
     item_id = _make_item()
     # (a) item that is not on this document
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         assert _client().post(
             f"/api/v1/q/{DOC}/items/999999/answers/ai-mention", json={}).status_code == 404
     # (b) disposed group
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
-         patch("modules.flow_gate.process_service.is_group_disposed", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
+         patch("flowgate.workspace.document.workflow.process.is_group_disposed", return_value=True):
         assert _client().post(
             f"/api/v1/q/{DOC}/items/{item_id}/answers/ai-mention", json={}).status_code == 409
     # (c) no permission
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=False):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=False):
         assert _client().post(
             f"/api/v1/q/{DOC}/items/{item_id}/answers/ai-mention", json={}).status_code == 403
 
@@ -433,7 +435,8 @@ def test_ai_mention_enforces_the_same_guards_as_the_run(seed_data):
 
 def test_oracle_is_satisfied_only_by_a_new_ai_answer_on_this_item(seed_data):
     """docs-reached would be 0 for a perfect run; this is what judges it instead."""
-    from modules.flow_gate.services import q_answer_invoke_service, q_service
+    from flowgate.ai.invoke import q_answer_invoke as q_answer_invoke_service
+    from flowgate.workspace.question import q as q_service
 
     item_id = _make_item()
     oracle = q_answer_invoke_service._make_oracle(item_id, q_answer_invoke_service._ai_answer_count(item_id))
@@ -460,7 +463,7 @@ def test_end_to_end_dispatch_lands_an_ai_answer_on_the_item(seed_data, tmp_path)
     """
     import re
     import time as _time
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     item_id = _make_item(body="이 방식으로 갈까요?")
     client = _client()
@@ -474,8 +477,8 @@ def test_end_to_end_dispatch_lands_an_ai_answer_on_the_item(seed_data, tmp_path)
                                      headers={"Authorization": f"Bearer {token}"})
         return "started_ok", None
 
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
-         patch("modules.flow_gate.services.token_service._scratch_dir",
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
+         patch("flowgate.account.identity.tokens.service._scratch_dir",
                return_value=tmp_path / "tok"), \
          patch.object(ai_invoke_service, "ORACLE_SETTLE_SEC", 0), \
          patch.object(ai_invoke_service, "_create_scratch", return_value=tmp_path / "run"), \
@@ -506,7 +509,7 @@ def test_end_to_end_dispatch_lands_an_ai_answer_on_the_item(seed_data, tmp_path)
     assert record["oracle_mismatch"] is False
 
     # The answer landed on the right item, attributed to the AI.
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     item = next(i for i in q_service.get_qa_detail(DOC)["items"] if i["id"] == item_id)
     assert item["answer_count"] == 1
     ai_answers = [a for a in item["answers"] if a["author_kind"] == "ai"]
@@ -518,13 +521,13 @@ def test_end_to_end_dispatch_lands_an_ai_answer_on_the_item(seed_data, tmp_path)
 def test_end_to_end_worker_that_never_answers_settles_as_none(seed_data, tmp_path):
     """A run that produces nothing must not be reported as success."""
     import time as _time
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     item_id = _make_item()
     client = _client()
 
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True), \
-         patch("modules.flow_gate.services.token_service._scratch_dir",
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True), \
+         patch("flowgate.account.identity.tokens.service._scratch_dir",
                return_value=tmp_path / "tok2"), \
          patch.object(ai_invoke_service, "ORACLE_SETTLE_SEC", 0), \
          patch.object(ai_invoke_service, "_create_scratch", return_value=tmp_path / "run2"), \
@@ -552,7 +555,8 @@ def test_end_to_end_worker_that_never_answers_settles_as_none(seed_data, tmp_pat
 
 def test_oracle_requires_a_fresh_answer_when_the_item_already_has_one(seed_data):
     """Re-requesting on an already-AI-answered item must not auto-complete."""
-    from modules.flow_gate.services import q_answer_invoke_service, q_service
+    from flowgate.ai.invoke import q_answer_invoke as q_answer_invoke_service
+    from flowgate.workspace.question import q as q_service
 
     item_id = _make_item()
     q_service.register_answer(DOC, item_id, body="이전 AI 답변", author_kind="ai")

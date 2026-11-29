@@ -46,9 +46,9 @@ def document_write_port_0138(monkeypatch):
     the current real gate is registered explicitly, as test_fg_provider_failure_retry_0121 does, and the review harness's
     fixture writes of earlier documents bypass it (not an agent's card edit)."""
     import test_fg_card_settings_review as review_harness
-    from flowgate.card_document_edit import write_gate
-    from modules.flow_gate.db import documents
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.card.document_edit.rules import write_gate
+    from flowgate.workspace.document.repository import documents
+    from flowgate.flow.graph.ports import card_document_ports
 
     monkeypatch.setitem(card_document_ports._handlers, card_document_ports.DOCUMENT_WRITE_GATE, write_gate.dispatch)
     real_update = documents.update
@@ -94,7 +94,7 @@ def _target(env, key):
 def _record(env, key, ai_run_id, launch_no, result_value, *, exec_id=None, qa=False, detail=None, target=None):
     """One role invocation record as the launch journal writes it (DB-1 §2.6): the card's own launch
     (``card_assigned``) or an automatic responder's (``card_qa`` / ``qa_response``, no Graph execution, the asker's target)."""
-    from flowgate.ai_roles import record_store
+    from flowgate.ai.roles import record_store
 
     attempt, stage, seq = target or _target(env, key)
     now = record_store._now()
@@ -124,7 +124,7 @@ def _record(env, key, ai_run_id, launch_no, result_value, *, exec_id=None, qa=Fa
 def items(monkeypatch):
     """The Q&A items' responder state as stored (``legacy_adapter.question_responder_state``): ``{item id: state}``; an
     item set to an exception cannot be read."""
-    from flowgate.graph_run import legacy_adapter as engine
+    from flowgate.flow.graph.run import legacy_adapter as engine
 
     states: dict = {}
 
@@ -216,7 +216,7 @@ def test_r13_a_real_review_failure_after_the_q_and_a_next_to_a_handed_over_respo
     review stage's own end (``review_stage.on_run_ended`` -> ``_after_review`` -> ``record_approval_wait``, the B-1
     ``auto_approval_skipped`` run event) records it; only the loop's AI is a stand-in. The command is failed by that
     review failure — its cause, card and message kept — and never by the handed-over responder."""
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     key, line_doc, exec_id = _asked_instruction(env, monkeypatch, questions, stop_code=None,
                                                 body="## 작업\n\n지시 AI가 쓴 지시서\n")

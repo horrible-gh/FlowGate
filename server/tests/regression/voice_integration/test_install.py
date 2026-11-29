@@ -3,8 +3,8 @@ import copy
 import time
 import wave
 import pytest
-from modules.flow_gate.services import voice_service as vs
-from modules.flow_gate.services.voice_sherpa_runtime import SherpaRuntime
+from flowgate.workspace.voice import service as vs
+from flowgate.workspace.voice.sherpa_runtime import SherpaRuntime
 
 
 STREAMING = {"zipformer-en-20m": "country", "zipformer-ko": "주민등록증", "small-en-us": "country", "small-ko": "주민등록증"}
@@ -64,7 +64,7 @@ def test_real_install_and_inference(request, tmp_path, monkeypatch, service, mod
                 runtime.stop()
         if service == "whisper.cpp":
             # A matching offline bundle must install with all network calls forbidden.
-            from modules.flow_gate.services import voice_download
+            from flowgate.workspace.voice import download as voice_download
             source = vs.root() / "downloads" / service
             manager.shutdown()
             monkeypatch.setenv("FLOWGATE_VOICE_DIR", str(tmp_path / "offline"))
@@ -74,7 +74,7 @@ def test_real_install_and_inference(request, tmp_path, monkeypatch, service, mod
             monkeypatch.setattr(voice_download.urllib.request, "urlopen", no_network)
             offline = vs.Manager()
             try:
-                from modules.flow_gate.services.voice_errors import VoiceError
+                from flowgate.workspace.voice.errors import VoiceError
                 with pytest.raises(VoiceError) as error:
                     offline.install(service, model, source)
                 assert error.value.code == "voice_redistribution_pending"

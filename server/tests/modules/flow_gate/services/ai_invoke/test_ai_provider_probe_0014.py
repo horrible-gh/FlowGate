@@ -26,8 +26,8 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 SERVER = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(SERVER))
 
-from modules.flow_gate.services.ai_invoke import provider_api, provider_cli  # noqa: E402
-from modules.flow_gate.services.ai_invoke import runtime as probe  # noqa: E402
+from flowgate.ai.invoke.engine.providers import api as provider_api, cli as provider_cli  # noqa: E402
+from flowgate.ai.invoke.engine import runtime as probe  # noqa: E402
 
 
 class _Api:

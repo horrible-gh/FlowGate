@@ -71,7 +71,7 @@ def _run_row(env):
 
 def _submitted(doc_id):
     """The instruction submitted as the AI's inbox submission leaves it (``pending_review``)."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     db_documents.update(doc_id, {"doc_review_status": "pending_review"})
 
@@ -100,7 +100,7 @@ def _ai_instruction(env, monkeypatch, *, settings=(), end=True):
 @pytest.mark.parametrize("pre_feature", [True, False])
 def test_a_card_whose_ai_question_waits_after_its_responder_failed_is_a_person_s_wait_never_no_targets(
         legacy_cards, pre_feature_attempts, env, decided, monkeypatch, questions, pre_feature):
-    from modules.flow_gate.db import questions as db_questions
+    from flowgate.workspace.question.repository import questions as db_questions
 
     if not pre_feature:
         pre_feature_attempts()                                   # the feature on: the assigned path of the same card
@@ -138,8 +138,9 @@ def test_a_card_whose_ai_question_waits_after_its_responder_failed_is_a_person_s
 
 def test_a_pre_feature_instruction_nobody_judges_is_a_person_s_wait_and_the_reads_change_nothing(
         legacy_cards, pre_feature_attempts, env, decided, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
-    from modules.flow_gate.graph_workflow.services import card_settings_ports, result_binder, run_service
+    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.graph.ports import card_settings_ports
+    from flowgate.flow.graph.engine.run import result_binder, service as run_service
 
     monkeypatch.setattr(legacy_adapter, "default_reviewer", lambda project_id: None)
     key, instruction, _exec = _ai_instruction(env, monkeypatch, settings=(("instruction_review_count", 1),))
@@ -211,10 +212,11 @@ def launches(env, monkeypatch, tmp_path):
     model, ``invocations.cli_prepared``). Only the process spawn (``provider_cli._execute_local``) is a spy: it records
     the command and answers a finished process. The review AI (B) is a CLI provider whose command names its model.
     Not run here: the admission's lease, token, scratch and worktree preparation."""
-    from modules.flow_gate.services import ai_invoke_service
-    from modules.flow_gate.services.ai_invoke import admission, provider_cli, worker
-    from modules.flow_gate.services.ai_invoke import review as loop_review
-    from modules.flow_gate.settings import ai_settings_service
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.ai.invoke.engine import admission, worker
+    from flowgate.ai.invoke.engine.providers import cli as provider_cli
+    from flowgate.ai.invoke.engine import review as loop_review
+    from flowgate.account.settings.ai import service as ai_settings_service
 
     _sql(env["db"], "UPDATE ai_providers SET kind = 'copilot', cli_command = ? WHERE provider_id = ?",
          (f"copilot --model {REVIEW_MODEL} --no-ask-user", B))
@@ -278,7 +280,7 @@ def _lost_result(env, monkeypatch, review):
     (``manual_stage.person_result`` answered no job): no review assignment. ``review``: ``B`` (its review role),
     ``not_used`` or ``unreadable`` (no review slot on a card made before the role feature whose review count cannot be
     told: the legacy review fields' R-2, ``store_error``)."""
-    from flowgate.card_settings import manual_stage
+    from flowgate.flow.card.settings.stages import manual as manual_stage
 
     key = flow(env)
     if review == "unreadable":
@@ -301,8 +303,8 @@ def _lost_result(env, monkeypatch, review):
 
 def _again(env, key, stage, doc_id):
     """The same contact again, the reconciliation of three run reads, the contact once more; the last run read."""
-    from flowgate.card_settings import manual_stage
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
+    from flowgate.flow.card.settings.stages import manual as manual_stage
+    from flowgate.flow.graph.ports import card_settings_ports
 
     def contact():
         if stage == "instruction":

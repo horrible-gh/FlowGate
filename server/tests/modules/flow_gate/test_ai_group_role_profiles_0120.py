@@ -17,11 +17,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 @pytest.fixture
 def world(migrated_sqlite_db, monkeypatch):
-    from modules.flow_gate.db import _SqliteDbAdapter, connection, ai_groups, ai_group_role_profiles
-    from modules.flow_gate.services import ai_group_service as groups, ai_group_role_profile_service as profiles
-    from modules.flow_gate.api.v1 import ai_group_routes
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.rbac import decorators
+    from flowgate.infra.db import _SqliteDbAdapter, connection
+    from flowgate.ai.groups.repository import ai_groups, ai_group_role_profiles
+    from flowgate.ai.groups import service as groups, role_profile as profiles
+    from flowgate.ai.groups import routes as ai_group_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.rbac import decorators
     path = migrated_sqlite_db("role-profiles.db")
     store = connection.FlowGateStore()
     store._db = _SqliteDbAdapter(path)

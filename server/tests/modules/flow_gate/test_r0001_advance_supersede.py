@@ -8,8 +8,8 @@ a fresh one, preserving the "at most one active token per doc_ref" invariant.
 """
 from unittest.mock import MagicMock
 
-from modules.flow_gate.db import tokens as db_tokens
-from modules.flow_gate.services import workflow_decision_service as svc
+from flowgate.account.identity.repository import tokens as db_tokens
+from flowgate.flow.workflow.decision import service as svc
 
 
 def _wire_happy_path(monkeypatch):

@@ -86,7 +86,7 @@ from test_fg_integration_persistence_0156 import (
 
 def test_s_d3d_2_a_hold_left_with_no_waiting_integration_is_taken_by_the_next_lock_release(env, decided, repo, tap,
                                                                                          record, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import run_service
+    from flowgate.flow.graph.engine.run import service as run_service
     sc = scene(env, repo)
     rec = record("S-D3d-2", sc)
     prefail(sc)

@@ -69,14 +69,14 @@ from test_git_integration_0115 import TestDefaultBaseCommitMessage0177 as _Scena
 
 class TestDefaultBaseCommitMessage0177(_Scenario):
     def test_plain_join(self):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         assert svc.default_base_commit_message(["a.py"]) == "fix: a.py"
         assert svc.default_base_commit_message(["a.py", "b/c.txt"]) == "fix: a.py, b/c.txt"
 
 
     def test_overflow_abbreviates(self):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         files = [f"dir/deep/path/file_{i:03}.py" for i in range(30)]
         msg = svc.default_base_commit_message(files)
@@ -85,7 +85,7 @@ class TestDefaultBaseCommitMessage0177(_Scenario):
 
 
     def test_extreme_path_hard_cut(self):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         files = ["x" * 400, "y.py"]
         msg = svc.default_base_commit_message(files)

@@ -32,14 +32,14 @@ sys.path.insert(0, str(_SERVER_DIR))
 
 import pytest  # noqa: E402
 
-from modules.flow_gate.api.v1 import ai_invoke_routes  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service  # noqa: E402
+from flowgate.ai.invoke import routes as ai_invoke_routes  # noqa: E402
+from flowgate.ai.invoke import service as ai_invoke_service  # noqa: E402
 
 # token_routes reaches config → sqloader, which is absent from a bare dev checkout
 # (the same reason test_t244_normalizations skips there). The mapping assertions below
 # are worth keeping wherever the import DOES work, so skip rather than drop them.
 try:
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
 except ModuleNotFoundError:  # pragma: no cover — environment-dependent
     token_routes = None
 

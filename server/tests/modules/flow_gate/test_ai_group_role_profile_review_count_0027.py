@@ -58,7 +58,7 @@ def test_common_and_type_save_reread_inherit_and_clear(world):
                                   {'review_count': '2'}, {'review_count': True}, {'review_count': 1.5},
                                   {}, {'review_count': 1, 'kind': 'assigned'}])
 def test_invalid_values_rejected_and_nothing_stored(world, monkeypatch, body):
-    from modules.flow_gate.settings import ai_execution_policy_service as policy
+    from flowgate.ai.providers import execution_policy as policy
     monkeypatch.setattr(policy, 'get_repeat_count_max', lambda: 3)
     gid = create(world)
     r = put_count(world, gid, 'common', body)
@@ -86,7 +86,7 @@ def test_permissions_unknown_row_general_group_and_ai_cell_payload_unchanged(wor
 
 
 def test_choices_follow_server_policy_without_until_pass(world, monkeypatch):
-    from modules.flow_gate.settings import ai_execution_policy_service as policy
+    from flowgate.ai.providers import execution_policy as policy
     gid = create(world)
     options = world['client'].get(f'/api/v1/ai-groups/{gid}/role-profile-options', headers={'X-User': 'user'}).json()
     assert options['review_count_choices'] == list(policy.repeat_count_choices(allow_zero=True, allow_unlimited=False))
@@ -99,7 +99,7 @@ def test_choices_follow_server_policy_without_until_pass(world, monkeypatch):
 
 
 def test_stored_value_outside_choices_is_kept_on_read_and_resave(world, monkeypatch):
-    from modules.flow_gate.settings import ai_execution_policy_service as policy
+    from flowgate.ai.providers import execution_policy as policy
     gid = create(world)
     monkeypatch.setattr(policy, 'get_repeat_count_max', lambda: 5)
     assert put_count(world, gid, 'common', {'review_count': 5}).status_code == 200

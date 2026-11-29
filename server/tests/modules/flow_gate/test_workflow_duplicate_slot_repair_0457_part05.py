@@ -59,7 +59,7 @@ from tests.modules.flow_gate.test_workflow_duplicate_slot_repair_0457 import (
 )
 
 def test_the_orphan_verdict_flips_only_for_0007_tr(incident_db):
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     with _store_over(incident_db):
         assert db_wfseq.is_orphaned_workflow_member(TR_SIX) is True
@@ -74,7 +74,7 @@ def test_the_orphan_verdict_flips_only_for_0007_tr(incident_db):
         assert db_wfseq.is_orphaned_workflow_member(TR_FOUR) is False
         assert db_wfseq.get_sequence_for_member_doc(TR_SIX)["id"] == SEQUENCE_ID
 def test_the_duplicate_audit_reads_the_same_through_the_db_layer(incident_db):
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     with _store_over(incident_db):
         rows = db_wfseq.find_duplicate_result_doc_slots()
@@ -86,7 +86,7 @@ def test_the_duplicate_audit_reads_the_same_through_the_db_layer(incident_db):
         assert db_wfseq.find_duplicate_result_doc_slots() == []
 def test_linking_a_document_to_a_second_empty_slot_is_refused(repaired_db):
     """The uniqueness rule reaches the caller as a named workflow conflict, not a DB error."""
-    from modules.flow_gate.workflow.pipeline_service import (
+    from flowgate.flow.workflow.pipeline.service import (
         WorkflowDocumentAlreadyLinkedError,
     )
 
@@ -132,7 +132,7 @@ def test_the_occupancy_conflict_keeps_its_own_meaning(repaired_db):
     about uniqueness is involved — this is the eviction guard, and it must still answer
     `workflow_slot_occupied`.
     """
-    from modules.flow_gate.workflow.pipeline_service import (
+    from flowgate.flow.workflow.pipeline.service import (
         WorkflowDocumentAlreadyLinkedError,
         WorkflowSlotConflictError,
     )

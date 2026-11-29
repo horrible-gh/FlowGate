@@ -27,7 +27,7 @@ sys.path.insert(0, str(_SERVER_DIR))
 import pytest  # noqa: E402
 
 from group_lock_stub import group_store  # noqa: E402,F401
-from modules.flow_gate.db import project_ai_leases  # noqa: E402
+from flowgate.ai.invoke.repository import project_ai_leases  # noqa: E402
 
 # Review/reconcile/resolve take the session's domain lock (0669) on the real SQLite store.
 pytestmark = pytest.mark.usefixtures("group_store")
@@ -39,7 +39,7 @@ class _Request:
 
 
 def _start(monkeypatch, base_dirty: dict):
-    from modules.flow_gate.api.v1 import ai_invoke_routes
+    from flowgate.ai.invoke import routes as ai_invoke_routes
 
     monkeypatch.setattr(ai_invoke_routes, "_require_user", lambda _r: {"issued_to": "u", "is_admin": True})
     monkeypatch.setattr(ai_invoke_routes.db_projects, "get_by_id", lambda _p: {"id": "flowgate"})
@@ -97,7 +97,7 @@ def test_empty_still_wins_over_an_open_merge(monkeypatch):
 # ── the earlier implementation #5: what the conflict worker is actually told to do ────────────────
 
 def _merge_task() -> str:
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
 
     return token_routes._conflict_task_section("merge", {})
 
@@ -123,7 +123,7 @@ def test_general_merge_task_defines_a_correct_resolution_not_just_a_marker_free_
 
 
 def test_tr_conflict_task_is_untouched():
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
 
     tr_task = token_routes._conflict_task_section("tr_revert", {"doc_code": "0001-TR", "subject": "s"})
     assert "This is NOT a branch merge." in tr_task
@@ -138,7 +138,7 @@ def test_run_event_payloads_carry_the_project_scoped_identity():
     on the wire or the card never appears and the button never re-enables."""
     from collections import defaultdict
 
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.ai.invoke.engine import finalize
 
     # finished_payload reads a long tail of run keys that have nothing to do with this
     # assertion; a None-defaulting mapping keeps the test about the two fields it is for.
@@ -159,7 +159,7 @@ def test_run_event_payloads_carry_the_project_scoped_identity():
 def test_started_event_payload_carries_the_project_scoped_identity():
     # The started event is built inline in worker._run_worker; assert on the source so the
     # two payloads cannot drift apart again.
-    from modules.flow_gate.services.ai_invoke import worker
+    from flowgate.ai.invoke.engine import worker
 
     source = Path(worker.__file__).read_text(encoding="utf-8")
     started = source.split('_broadcast(run, "ai_invoke_started"', 1)[1].split("})", 1)[0]
@@ -177,7 +177,7 @@ def _review_session(monkeypatch, context: dict):
     """Drive get_merge_review against an in-memory session context."""
     from pathlib import Path as _Path
 
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     session = {"merge_id": 9, "project_id": "flowgate",
                "group_id": "flowgate.default.0481", "kind": "merge"}
@@ -212,7 +212,7 @@ def _pending_context(**overrides) -> dict:
 
 
 def _patch_run_detail(monkeypatch, result):
-    from modules.flow_gate.services.ai_invoke import diagnostics as ai_diagnostics
+    from flowgate.ai.invoke.engine import diagnostics as ai_diagnostics
 
     def _detail(_run_id):
         if isinstance(result, Exception):

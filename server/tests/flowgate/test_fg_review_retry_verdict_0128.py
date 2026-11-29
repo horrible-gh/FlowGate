@@ -15,9 +15,11 @@ from test_fg_review_duplicate_start_0128 import (  # noqa: F401 -- shared fixtur
 )
 from test_fg_ai_roles_l2_review import _loop_ended
 from test_fg_ai_roles_l2_fixes import _read
-from flowgate.card_settings import assigned_review as ar, legacy_adapter as legacy, stage_assignment as sa
-from flowgate.graph_run import execution_store as ledger
-from modules.flow_gate.db import document_reviews
+from flowgate.flow.card.settings.review import assigned as ar
+from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.stages import assignment as sa
+from flowgate.flow.graph.run.execution import store as ledger
+from flowgate.workspace.document.repository import document_reviews
 
 RUN = "aiv_20261104_920001"
 

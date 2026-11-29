@@ -93,7 +93,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -112,10 +112,11 @@ def patch_store(tmp_db):
 
 @pytest.fixture(scope="module")
 def seed_data(tmp_db):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
 
     projects.create({"project_id": "testprj", "project_name": "Test Project"})
     users.create({
@@ -172,7 +173,7 @@ def seed_data(tmp_db):
 
 
 def _build_client():
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     app = FastAPI()
     app.include_router(inbox_routes.router)
@@ -180,7 +181,7 @@ def _build_client():
 
 
 def _issue_token(tmp_path, action_scope: str, doc_ref: str | None) -> str:
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     issued = token_service.issue(
         project="testprj",
@@ -205,17 +206,17 @@ def test_inbox_new_pushes_events(seed_data, tmp_path):
     raw = _issue_token(tmp_path, "new", "testprj-__ALL__-0001-R0001")
     publish_event = AsyncMock()
 
-    with patch("modules.flow_gate.api.v1.events.publisher.publish_event", publish_event), patch(
-        "modules.flow_gate.api.v1.group_routes.get_next_action_candidates",
+    with patch("flowgate.infra.events.publisher.publish_event", publish_event), patch(
+        "flowgate.workspace.project.flows.routes.get_next_action_candidates",
         return_value=[{"action_code": "create_ds", "prev_doc_id": "R0001"}],
     ), patch(
-        "modules.flow_gate.api.inbox_routes.get_storage_root",
+        "flowgate.workspace.document.inbox.routes.get_storage_root",
         return_value=tmp_path,
     ), patch(
-        "modules.flow_gate.api.inbox_routes.document_path",
+        "flowgate.workspace.document.inbox.routes.document_path",
         return_value=tmp_path / "docs" / "NR0001_document.md",
     ), patch(
-        "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+        "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
         return_value="NR0001",
     ):
         resp = client.post(
@@ -242,7 +243,7 @@ def test_inbox_new_pushes_events(seed_data, tmp_path):
 
 
 def test_inbox_edit_pushes_events(seed_data, tmp_path):
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     db_docs.delete("testprj-__ALL__-0001-NR0001")
     target = tmp_path / "docs" / "testprj-__ALL__-0001-NR0001.md"
@@ -266,8 +267,8 @@ def test_inbox_edit_pushes_events(seed_data, tmp_path):
     publish_event = AsyncMock()
     broadcast_event = AsyncMock()
 
-    with patch("modules.flow_gate.api.v1.events.publisher.publish_event", publish_event), patch(
-        "modules.flow_gate.api.v1.events.publisher.broadcast_event", broadcast_event,
+    with patch("flowgate.infra.events.publisher.publish_event", publish_event), patch(
+        "flowgate.infra.events.publisher.broadcast_event", broadcast_event,
     ):
         resp = client.post(
             "/api/v1/inbox",

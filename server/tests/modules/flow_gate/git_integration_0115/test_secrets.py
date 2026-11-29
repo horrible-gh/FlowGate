@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestSecrets as _Scenario
 
 class TestSecrets(_Scenario):
     def test_mask(self):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         assert svc.mask_secret("short") == "********"
         masked = svc.mask_secret("ghp_AbCdEfGh1234567890IjKlMnOpQrStWXYZ")
@@ -77,7 +77,7 @@ class TestSecrets(_Scenario):
 
 
     def test_roundtrip(self):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         enc = svc.encrypt_secret("token-123")
         assert enc != "token-123"
@@ -85,7 +85,7 @@ class TestSecrets(_Scenario):
 
 
     def test_wrong_key_unreadable(self):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         enc = svc.encrypt_secret("token-456")
         old = os.environ["FLOWGATE_GIT_ENCRYPT_KEY"]

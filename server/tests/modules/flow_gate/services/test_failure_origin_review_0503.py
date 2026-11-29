@@ -1,6 +1,6 @@
-from modules.flow_gate.services import failure_origin_review_service as review
-from modules.flow_gate.services import test_run_service as svc
-from modules.flow_gate.services.ai_invoke import oracle
+from flowgate.delivery.report.review import failure_origin_review as review
+from flowgate.delivery.verify.runs import service as svc
+from flowgate.ai.invoke.engine import oracle
 
 
 def _doc():

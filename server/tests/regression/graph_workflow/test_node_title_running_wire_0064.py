@@ -51,7 +51,7 @@ def shown(env, key):
 
 
 def in_review(env, key, number):
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     token = _sql(env["db"], "SELECT token_id FROM graph_run_token_map WHERE node_key = ?", (key,))[0]["token_id"]
     result = _doc(FA, number, "T")
@@ -61,7 +61,7 @@ def in_review(env, key, number):
 
 def test_an_open_card_no_ai_works_on_is_not_running_and_its_title_saves(env, decided):
     """open alone is not running — a person's card waits, its title saves."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = _run_one_card(env, HUMAN)
     _start(env)
@@ -71,7 +71,7 @@ def test_an_open_card_no_ai_works_on_is_not_running_and_its_title_saves(env, dec
 
 
 def test_an_open_card_whose_ai_execution_works_is_running_and_its_title_is_refused(env, decided, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = _run_one_card(env, HUMAN)
     _start(env)
@@ -82,7 +82,7 @@ def test_an_open_card_whose_ai_execution_works_is_running_and_its_title_is_refus
 
 
 def test_a_review_card_is_running_only_while_its_ai_review_works(env, decided, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = _run_one_card(env, HUMAN)
     _start(env)
@@ -96,9 +96,9 @@ def test_a_review_card_is_running_only_while_its_ai_review_works(env, decided, m
 
 
 def test_a_review_card_waiting_only_for_its_result_integration_is_not_running(env, decided, monkeypatch):
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
 
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = _run_one_card(env, HUMAN)
     _start(env)
@@ -114,8 +114,8 @@ def test_a_review_card_waiting_only_for_its_result_integration_is_not_running(en
 
 
 def test_a_done_card_and_a_pending_card_are_not_running(env, decided):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.http import v01_contact
 
     key = _run_one_card(env, HUMAN)
     _start(env)
@@ -129,7 +129,7 @@ def test_a_done_card_and_a_pending_card_are_not_running(env, decided):
 
 
 def test_without_the_card_settings_port_no_node_run_is_running(env, decided):
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
+    from flowgate.flow.graph.ports import card_settings_ports as ports
 
     key = _run_one_card(env, HUMAN)
     _start(env)

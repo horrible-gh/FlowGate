@@ -1,29 +1,29 @@
 {
-  "server/modules/flow_gate/api/inbox_routes.py": {
+  "server/flowgate/workspace/document/inbox/routes.py": {
     "_write_submission_body": "PORT",
     "update_editable_source_content": "PORT",
     "_handle_new": "PORT"
   },
-  "server/modules/flow_gate/documents/routers/documents.py": {
+  "server/flowgate/workspace/document/core/routes.py": {
     "create_related_document": "PORT",
     "create_next_approved_core": "PORT",
     "_create_next_empty_document_for_auto_draft": "PORT",
     "create_document": "PORT",
     "create_next_empty_document": "PORT"
   },
-  "server/modules/flow_gate/documents/document_service.py": {},
-  "server/modules/flow_gate/db/documents.py": {},
-  "server/modules/flow_gate/documents/routers/work_plan.py": {},
-  "server/modules/flow_gate/documents/body_recovery.py": {},
-  "server/modules/flow_gate/documents/tr2_service.py": {
+  "server/flowgate/workspace/document/core/service.py": {},
+  "server/flowgate/workspace/document/repository/documents.py": {},
+  "server/flowgate/flow/workplan/plan/routes.py": {},
+  "server/flowgate/workspace/document/core/body_recovery.py": {},
+  "server/flowgate/delivery/report/tr2/service.py": {
     "_write_bytes_atomically": "PORT"
   },
-  "server/modules/flow_gate/documents/root_conversion.py": {},
-  "server/modules/flow_gate/documents/attachments/conversion.py": {},
-  "server/modules/flow_gate/services/test_run_service.py": {
+  "server/flowgate/workspace/document/core/roots/conversion.py": {},
+  "server/flowgate/workspace/document/attachments/conversion.py": {},
+  "server/flowgate/delivery/verify/runs/service.py": {
     "_start_service_step": "PORT"
   },
-  "server/modules/flow_gate/process_service.py": {
+  "server/flowgate/workspace/document/workflow/process.py": {
     "create_workflow_root": "PORT",
     "create_answer": "PORT",
     "create_review_request": "PORT",
@@ -44,54 +44,54 @@
     "create_tv": "PORT",
     "create_tvr": "PORT"
   },
-  "server/modules/flow_gate/service.py": {
+  "server/flowgate/workspace/document/inbox/legacy_service.py": {
     "save_memo_template_to_inbox": "PORT",
     "_move_to_error": "PORT",
     "_move_to_conflict": "PORT",
     "_move_file": "PORT",
     "apply_file": "PORT"
   },
-  "server/modules/flow_gate/numbering/migration_service.py": {
+  "server/flowgate/workspace/project/numbering/migration_service.py": {
     "_backup_db_snapshot": "PORT"
   },
-  "server/modules/flow_gate/storage/migration.py": {
+  "server/flowgate/infra/storage/migration.py": {
     "_copy_storage": "PORT",
     "_cleanup_dst": "PORT",
     "delete_legacy": "PORT"
   },
-  "server/modules/flow_gate/services/conversation_markdown_service.py": {
+  "server/flowgate/workspace/conversation/turns/markdown.py": {
     "snapshot_group_conversations": "PORT"
   },
-  "server/modules/flow_gate/services/qa_service.py": {
+  "server/flowgate/workspace/question/qa.py": {
     "create_answer_doc": "PORT"
   },
-  "server/modules/flow_gate/api/v1/tree_routes.py": {
+  "server/flowgate/workspace/project/tree/routes.py": {
     "update_src_file_content": "PORT",
     "delete_src_path": "PORT"
   },
-  "server/modules/flow_gate/api/v1/file_transfer_routes.py": {
+  "server/flowgate/workspace/project/tree/file_transfer_routes.py": {
     "_save_file": "PORT"
   },
-  "server/modules/flow_gate/services/remote_tool_service.py": {
+  "server/flowgate/ai/source/tools/remote_tool.py": {
     "_atomic_write_bytes": "PORT",
     "_delete_file": "PORT",
     "_delete_tree": "PORT"
   },
-  "server/modules/flow_gate/documents/tr2_apply_adapter.py": {
+  "server/flowgate/delivery/report/tr2/apply_adapter.py": {
     "_atomic_bytes": "PORT",
     "apply_all": "PORT",
     "restore": "PORT"
   },
-  "server/modules/flow_gate/services/git/conflict.py": {
+  "server/flowgate/delivery/gate/merge/conflict.py": {
     "_write_resolved_file": "PORT",
     "_eol_normalized_merge": "PORT",
     "separate_eol_conflicts": "PORT"
   },
-  "server/modules/flow_gate/services/git/rerere_checkpoint.py": {
+  "server/flowgate/infra/git/rerere_checkpoint.py": {
     "_record_replaced_cache_resolution": "PORT",
     "_restore": "PORT"
   },
-  "server/modules/flow_gate/storage/files.py": {
+  "server/flowgate/infra/storage/files.py": {
     "restore": "IDENTITY",
     "write_new_file": "PORT",
     "overwrite_file": "PORT",
@@ -99,7 +99,7 @@
     "remove_owned_file": "IDENTITY",
     "release": "IDENTITY"
   },
-  "server/modules/flow_gate/storage/filesystem.py": {
+  "server/flowgate/infra/storage/filesystem.py": {
     "safe_rename": "PORT",
     "_cross_device_move": "PORT",
     "write_journal": "PORT",
@@ -108,44 +108,44 @@
     "remove_journal": "PORT",
     "_unlock_file": "PORT"
   },
-  "server/modules/flow_gate/storage/safe_file_move.py": {},
-  "server/modules/flow_gate/services/work_plan_apply_service.py": {
+  "server/flowgate/infra/storage/safe_file_move.py": {},
+  "server/flowgate/flow/workplan/plan/apply.py": {
     "append_application": "PORT"
   },
-  "server/modules/flow_gate/services/ai_evaluation_fingerprint.py": {
+  "server/flowgate/ai/evaluation/fingerprint.py": {
     "_key": "PORT"
   },
-  "server/modules/flow_gate/services/ai_evaluation_service.py": {
+  "server/flowgate/ai/evaluation/service.py": {
     "write": "PORT",
     "_worker": "PORT"
   },
-  "server/modules/flow_gate/services/source_fingerprint.py": {
+  "server/flowgate/ai/source/source_fingerprint.py": {
     "_hash_file": "PORT"
   },
-  "server/modules/flow_gate/services/test_asset_service.py": {
+  "server/flowgate/delivery/verify/runs/asset.py": {
     "_replace_bytes": "PORT"
   },
-  "server/flowgate/card_documents/legacy_adapter.py": {},
-  "server/flowgate/work_plan_deploy/service.py": {},
-  "server/flowgate/work_plan_deploy/legacy_adapter.py": {},
-  "server/flowgate/conversation/chats.py": {
+  "server/flowgate/flow/card/documents/legacy_adapter.py": {},
+  "server/flowgate/flow/workplan/deploy/service.py": {},
+  "server/flowgate/flow/workplan/deploy/legacy_adapter.py": {},
+  "server/flowgate/interaction/chat/session/chats.py": {
     "create_chat": "PORT"
   },
-  "server/flowgate/graph_run/workspace.py": {
+  "server/flowgate/flow/graph/run/execution/workspace.py": {
     "_write_marker": "PORT",
     "_materialize": "PORT"
   },
-  "server/flowgate/graph_time_machine/git_revert.py": {
+  "server/flowgate/flow/graph/time_machine/git_revert.py": {
     "_mark": "PORT",
     "_unmark": "PORT"
   },
-  "server/flowgate/card_document_edit/store.py": {
+  "server/flowgate/flow/card/document_edit/write/store.py": {
     "exclusive_snapshot": "EXCLUSIVE"
   },
-  "server/flowgate/card_document_edit/inventory_gate.py": {
+  "server/flowgate/flow/card/document_edit/rules/inventory_gate.py": {
     "restore_moves": "IDENTITY",
     "batch_migrate": "PORT",
     "dc_approve": "PORT"
   },
-  "server/flowgate/card_document_edit/legacy_snapshots.py": {}
+  "server/flowgate/flow/card/document_edit/legacy/snapshots.py": {}
 }

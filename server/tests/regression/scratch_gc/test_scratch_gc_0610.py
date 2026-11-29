@@ -19,10 +19,10 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
 import startup  # noqa: E402
-from modules.flow_gate.db import ai_invoke_runs as db_runs  # noqa: E402
-from modules.flow_gate.db import group_ai_leases as db_leases  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.settings import scratch_retention
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs  # noqa: E402
+from flowgate.ai.invoke.repository import group_ai_leases as db_leases  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.account.settings.system import scratch_retention
 
 PROJECT = "project-0610"
 GROUP = "flowgate.default.0610"

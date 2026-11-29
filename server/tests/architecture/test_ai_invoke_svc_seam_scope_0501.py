@@ -34,17 +34,23 @@ import re
 from pathlib import Path
 
 _SERVER_DIR = Path(__file__).resolve().parents[2]
-_SERVICES_DIR = _SERVER_DIR / "modules" / "flow_gate" / "services"
+_INVOKE_DIR = _SERVER_DIR / "flowgate" / "ai" / "invoke"
 _TESTS_DIR = _SERVER_DIR / "tests"
 
 # Every module of the package, globbed rather than listed: a hardcoded file list is
 # exactly the "physical filenames became a test contract" problem the review named, and
 # it silently stops covering whatever the next split adds. facade.py is excluded because
 # re-exporting the surface IS its job.
-_PKG_DIR = _SERVICES_DIR / "ai_invoke"
+# The package is flowgate/ai/invoke/engine; its transports sit in engine/providers/ and
+# keep their package module names (providers/api.py is provider_api, and so on).
+_PKG_DIR = _INVOKE_DIR / "engine"
+_PROVIDER_ALIASES = {"api": "provider_api", "cli": "provider_cli", "remote": "provider_remote"}
+_MODULE_FILES = {p.stem: p for p in _PKG_DIR.glob("*.py")}
+_MODULE_FILES.update({_PROVIDER_ALIASES.get(p.stem, p.stem): p
+                      for p in (_PKG_DIR / "providers").glob("*.py") if p.stem != "__init__"})
 _SPLIT_MODULES = tuple(
-    sorted(p.stem for p in _PKG_DIR.glob("*.py")
-           if p.stem not in ("__init__", "facade"))
+    sorted(name for name in _MODULE_FILES
+           if name not in ("__init__", "facade"))
 )
 
 # chain.py <-> review.py may not import each other
@@ -75,19 +81,20 @@ _CYCLE_BREAK_EXCEPTIONS = {
 
 _SVC_USE_RE = re.compile(r"_svc\(\)\.([A-Za-z_][A-Za-z0-9_]*)")
 
+# The shim (formerly ai_invoke_service) is flowgate.ai.invoke.service.
 _ALIAS_IMPORT_RE = re.compile(
-    r"from modules\.flow_gate\.services import ai_invoke_service as (\w+)"
+    r"from flowgate\.ai\.invoke import service as (\w+)"
 )
 _ALIAS_IMPORT_RE2 = re.compile(
-    r"import modules\.flow_gate\.services\.ai_invoke_service as (\w+)"
+    r"import flowgate\.ai\.invoke\.service as (\w+)"
 )
 _BARE_IMPORT_RE = re.compile(
-    r"from modules\.flow_gate\.services import ai_invoke_service\b(?! as)"
+    r"from flowgate\.ai\.invoke import service\b(?! as)"
 )
 
 
 def _svc_usages_in(module_name: str) -> set[str]:
-    source = (_PKG_DIR / f"{module_name}.py").read_text(encoding="utf-8")
+    source = _MODULE_FILES[module_name].read_text(encoding="utf-8")
     # The `_svc()` helper's own definition and docstring contain no `_svc().<name>`
     # call, so no exclusion is needed for them.
     return set(_SVC_USE_RE.findall(source))
@@ -107,7 +114,7 @@ def _monkeypatched_seam_names() -> set[str]:
         aliases = set(_ALIAS_IMPORT_RE.findall(text))
         aliases |= set(_ALIAS_IMPORT_RE2.findall(text))
         if _BARE_IMPORT_RE.search(text):
-            aliases.add("ai_invoke_service")
+            aliases.add("service")
         if not aliases:
             continue
         for alias in aliases:

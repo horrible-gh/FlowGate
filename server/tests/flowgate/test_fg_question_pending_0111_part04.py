@@ -60,7 +60,7 @@ def test_a_clean_instruction_stage_that_wrote_nothing_and_asked_nothing_still_fa
 def test_a_result_writer_with_no_result_and_no_question_is_still_an_error_a_resume_retries(pre_feature_attempts, env, decided, monkeypatch,
                                                                                            questions):
     """The 0063 ``no_result``: idle ``error`` with the wire's ``error_code``, and an explicit command dispatches again."""
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
 
     key, _exec = _asked_result(env, monkeypatch, questions, stop_code=None, ask=False)
     row = _sql(env["db"], "SELECT * FROM graph_node_runs WHERE node_key = ?", (key,))[0]

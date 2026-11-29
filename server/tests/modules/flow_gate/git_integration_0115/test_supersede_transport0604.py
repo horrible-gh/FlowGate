@@ -103,7 +103,7 @@ class TestSupersedeTransport0604(_Scenario):
         import io
         import json as _json
 
-        from modules.flow_gate.services.ai_invoke import worker
+        from flowgate.ai.invoke.engine import worker
 
         sent: list = []
 
@@ -132,7 +132,7 @@ class TestSupersedeTransport0604(_Scenario):
 
 
     def test_resolve_tool_schema_declares_optional_supersede(self):
-        from modules.flow_gate.services.ai_invoke.runtime import _RESOLVE_TOOL_SCHEMA
+        from flowgate.ai.invoke.engine.runtime import _RESOLVE_TOOL_SCHEMA
 
         item = _RESOLVE_TOOL_SCHEMA["properties"]["files"]["items"]
         # content OR chunks (resolve_conflicts 422s unless exactly one is sent)
@@ -150,7 +150,7 @@ class TestSupersedeTransport0604(_Scenario):
         monkeypatch.setenv("ALLOWED_ORIGIN", "http://localhost")
         monkeypatch.setenv("CONTEXT", "/flowgate")
         monkeypatch.setenv("DB_TYPE", "sqlite")
-        from modules.flow_gate.api import token_routes
+        from flowgate.account.identity.tokens import routes as token_routes
 
         monkeypatch.setattr(token_routes.git_service, "list_conflicts", lambda g, m: {
             "ok": True, "merge_id": m, "branch": "b", "base_branch": "main", "kind": "merge",

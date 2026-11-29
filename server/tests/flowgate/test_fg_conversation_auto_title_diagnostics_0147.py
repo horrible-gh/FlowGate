@@ -3,7 +3,7 @@ import json
 import logging
 import pytest
 from test_fg_conversation_auto_title_0047 import env, _post, _state_of, BODY, DOC
-from flowgate.conversation import legacy_adapter
+from flowgate.interaction.chat.session import legacy_adapter
 
 @pytest.mark.parametrize('reason', ['timeout', 'transport_failed', 'provider_launch_failed', 'execution_failed', 'remote_cli_unsupported', 'future_reason'])
 def test_failed_reasons_are_terminal_and_safe(env, caplog, reason):

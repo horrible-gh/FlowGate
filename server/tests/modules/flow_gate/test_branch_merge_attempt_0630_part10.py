@@ -45,7 +45,7 @@ from tests.modules.flow_gate.test_branch_merge_attempt_0630 import (
 
 def test_0683_live_in_progress_attempt_is_left_alone_at_plan_time(proj, monkeypatch):
     """(8) a running attempt (its job is not terminal) still serializes the target."""
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     p = proj
     session = _crashed_branch_merge(p, monkeypatch)
     assert merge_target.attempt_phase(session) == merge_target.PHASE_IN_PROGRESS
@@ -55,7 +55,7 @@ def test_0683_live_in_progress_attempt_is_left_alone_at_plan_time(proj, monkeypa
     assert _session(session["merge_id"])["status"] == "open"
 def test_0683_interrupted_attempt_is_reclaimed_at_plan_time(proj, monkeypatch):
     """(11) runner gone, no conflict: the next plan settles it at once (no sweep wait)."""
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     p = proj
     session = _crashed_branch_merge(p, monkeypatch)
     _end_attempt_job(session)
@@ -69,7 +69,7 @@ def test_0683_interrupted_attempt_is_reclaimed_at_plan_time(proj, monkeypatch):
 def test_0683_interrupted_attempt_with_a_foreign_marker_fails_closed(proj, monkeypatch):
     """(13) ownership mismatch is never taken over, even for an interrupted attempt."""
     import json as _json
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.infra.git.credentials import GitServiceError
     p = proj
     session = _crashed_branch_merge(p, monkeypatch)
     _end_attempt_job(session)
@@ -86,8 +86,8 @@ def test_0683_interrupted_attempt_with_a_foreign_marker_fails_closed(proj, monke
     assert marker_path.exists()
 def test_0683_busy_lock_on_the_claim_skips_plan_time_recovery(proj, monkeypatch):
     """(13) recovery never waits for or steals a lock: a held domain keeps the refusal."""
-    from modules.flow_gate.services.git import cleanup
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.delivery.gate.merge import cleanup
+    from flowgate.infra.git.credentials import GitServiceError
     p = proj
     session = _crashed_branch_merge(p, monkeypatch)
     _end_attempt_job(session)

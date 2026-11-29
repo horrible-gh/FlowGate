@@ -5,8 +5,9 @@ stage document stopped with the very stop reason recorded (``review_not_passed:<
 """
 import pytest
 
-from flowgate.card_intervention import judge, reasons
-from flowgate.card_settings import action_guard, legacy_adapter
+from flowgate.flow.card.intervention import judge, reasons
+from flowgate.flow.card.settings.wait import action_guard
+from flowgate.flow.card.settings import legacy_adapter
 
 ROW = {"node_key": "gn_a", "run_id": "gr_1", "status": "review", "result_doc_id": "doc-TR"}
 
@@ -89,7 +90,7 @@ def test_the_reason_helpers():
 
 
 def test_the_ai_graph_read_keeps_the_cause():
-    from flowgate.graph_read import service
+    from flowgate.flow.graph.read import service
 
     row = {"node_key": "gn_a", "status": "review",
            "intervention": {"kind": "needs_intervention", "reason": "review_not_passed:retry_exhausted",
@@ -100,7 +101,8 @@ def test_the_ai_graph_read_keeps_the_cause():
 
 
 def test_the_node_judgement_passes_the_cause_through(monkeypatch):
-    from modules.flow_gate.graph_workflow.services import card_settings_ports, node_approval
+    from flowgate.flow.graph.ports import card_settings_ports
+    from flowgate.flow.graph.engine.nodes import approval as node_approval
 
     found = {"kind": "needs_intervention", "reason": "review_not_passed:retry_exhausted", "stop_detail": "model_not_found"}
     monkeypatch.setattr(card_settings_ports, "intervention", lambda _flow, _row: dict(found))

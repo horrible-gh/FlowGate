@@ -11,8 +11,8 @@ from tests.regression.group_git.test_group_work_base_scope_0665 import (
 
 
 def test_first_scope_recovers_and_preserves_dirty_worktree(proj):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(61, work_base="v0.2")
     fork = _state(gid)["work_base_sha"]
@@ -50,8 +50,8 @@ def test_first_scope_recovers_and_preserves_dirty_worktree(proj):
 
 
 def test_existing_verified_and_confirmed_records_are_unchanged(proj):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
 
     for seq, status in ((62, "verified"), (63, "confirmed")):
         gid = proj.group(seq, work_base="v0.2")

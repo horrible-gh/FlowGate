@@ -33,8 +33,8 @@ os.environ.setdefault(
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import git_service as svc  # noqa: E402
-from modules.flow_gate.services.git_service import GitServiceError  # noqa: E402
+from flowgate.delivery.gate.merge import review as svc  # noqa: E402
+from flowgate.delivery.gate.merge.review import GitServiceError  # noqa: E402
 
 
 class _Proc:

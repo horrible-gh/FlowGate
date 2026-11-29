@@ -52,7 +52,7 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_D_reject_and_re_review_keep_the_target_root(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(1)
     proj.local_branch("develop")

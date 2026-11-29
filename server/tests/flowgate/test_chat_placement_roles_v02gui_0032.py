@@ -27,14 +27,14 @@ CHOSEN = {"instruction": {"kind": "not_used"},
 
 
 def _place(cards, doc=CH1):
-    from flowgate.chat_control import authz, service
+    from flowgate.interaction.chat.control import authz, service
     return service.place(_group(), "u_kim", {"cards": cards}, "ko", owner=authz.owner(_scope(), doc))
 
 
 def _general_group(gid="grp_team", typed=None, common=None):
     """An AI group with role profiles (not the role group, so card creation never copies from it)."""
-    from modules.flow_gate.db import ai_group_role_profiles as profiles
-    from modules.flow_gate.db import ai_groups
+    from flowgate.ai.groups.repository import ai_group_role_profiles as profiles
+    from flowgate.ai.groups.repository import ai_groups
 
     ai_groups.create({"ai_group_id": gid, "name": gid, "name_key": gid, "name_key_hash": gid.ljust(64, "0"),
                       "description": ""})
@@ -50,7 +50,7 @@ def _general_group(gid="grp_team", typed=None, common=None):
 # ── placement with chosen roles ──────────────────────────────────────────────
 
 def test_a_placement_writes_the_chosen_roles_as_the_cards_own_and_audits_them(env, decided):
-    from flowgate.ai_roles import role_store as rs
+    from flowgate.ai.roles import role_store as rs
 
     rs.save_account_roles("u_kim", {r: rs.RoleValue("assigned", "aip_assignee", "snap") for r in rs.ROLES})
     placed = _place([{"label": "a", "roles": CHOSEN}, {"label": "b", "roles": {"execution": CHOSEN["execution"]}}])
@@ -95,7 +95,7 @@ def test_a_placement_without_roles_keeps_the_defaults_and_lists_them(env, decide
     ("all", "cards[0].roles", "not_an_object"),
 ])
 def test_the_roles_of_a_placed_card_follow_the_card_role_grammar(roles, field, reason):
-    from flowgate.chat_control import service
+    from flowgate.interaction.chat.control import service
 
     err = _refused(lambda: service.parse_place({"cards": [{"label": "a", "roles": roles}]}, "ko"), 422,
                    "invalid_request")
@@ -103,8 +103,8 @@ def test_the_roles_of_a_placed_card_follow_the_card_role_grammar(roles, field, r
 
 
 def test_another_users_ai_is_refused_before_anything_is_placed(env, decided):
-    from flowgate.chat_control import card_role_store
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.interaction.chat.control import card_role_store
+    from flowgate.flow.graph.store import definition_store
 
     _sql(env["db"], "INSERT INTO ai_providers(provider_id,name,exec_type,kind,enabled,owner_scope,owner_user_id,"
                     "created_at,updated_at) VALUES ('aip_lee','aip_lee','api','openai',1,'user','u_lee','t','t')")
@@ -118,8 +118,8 @@ def test_another_users_ai_is_refused_before_anything_is_placed(env, decided):
 
 
 def test_a_refusal_inside_the_guard_rolls_the_whole_placement_back(env, decided, monkeypatch):
-    from flowgate.chat_control import card_role_store, placement_roles
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.interaction.chat.control import card_role_store, placement_roles
+    from flowgate.flow.graph.store import definition_store
 
     _place([{"label": "first"}])                       # the start card and a first card exist already
     before = definition_store.draft(FA)
@@ -154,8 +154,8 @@ def test_ai_options_list_the_selectable_ais_and_groups_in_any_mode(env, decided,
 # ── a named AI group's preset (from_group) ───────────────────────────────────
 
 def test_from_group_applies_the_groups_profile_and_explicit_roles_win(env, decided, guard):
-    from flowgate.ai_roles import role_store as rs
-    from flowgate.chat_control import card_roles
+    from flowgate.ai.roles import role_store as rs
+    from flowgate.interaction.chat.control import card_roles
 
     gid = _general_group(common={"execution": {"kind": "assigned", "provider_id": "aip_card"},
                                  "instruction": {"kind": "assigned", "provider_id": "aip_card"}},
@@ -172,7 +172,7 @@ def test_from_group_applies_the_groups_profile_and_explicit_roles_win(env, decid
 
 
 def test_from_group_refusals(env, decided, guard):
-    from flowgate.chat_control import card_roles
+    from flowgate.interaction.chat.control import card_roles
 
     key = _place([{"label": "a"}])["cards"][0]["node_key"]
     version = _snapshot(key)[2]
@@ -193,7 +193,7 @@ def test_from_group_refusals(env, decided, guard):
 # ── tools and mention ────────────────────────────────────────────────────────
 
 def test_tools_and_cli_mention_offer_role_choice(monkeypatch):
-    from flowgate.chat_control import authz, placement_roles, tools
+    from flowgate.interaction.chat.control import authz, placement_roles, tools
 
     by_name = {t["name"]: t for t in tools.descriptors()}
     item = by_name["place_flow_cards"]["schema"]["properties"]["cards"]["items"]["properties"]

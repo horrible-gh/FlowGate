@@ -3,10 +3,11 @@ import json
 import pytest
 from test_card_document_edit_0127 import env, D, F
 from test_test_card_rework_0081 import setup, body
-from modules.flow_gate.db import documents, test_runs
-from modules.flow_gate.services import test_run_service as runs
-from flowgate.card_documents import repository
-from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+from flowgate.workspace.document.repository import documents
+from flowgate.delivery.verify.repository import ts_runs as test_runs
+from flowgate.delivery.verify.runs import service as runs
+from flowgate.flow.card.documents import repository
+from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
 
 def test_next_assembly_converges_orphan_run_to_revision_zero_slot(env, monkeypatch):
@@ -36,7 +37,7 @@ def test_next_assembly_converges_orphan_run_to_revision_zero_slot(env, monkeypat
     {},
 ])
 def test_handoff_without_valid_unconsumed_baseline_is_not_output(monkeypatch, initial):
-    from modules.flow_gate.services.ai_invoke import oracle
+    from flowgate.ai.invoke.engine import oracle
     token = ({"action_scope": "test_run", "doc_ref": "ts", **initial} if initial else {})
     monkeypatch.setattr(oracle.db_tokens, "get_by_id", lambda token_id: token)
     monkeypatch.setattr(oracle.db_test_runs, "list_by_doc", lambda doc_id: [{"run_id": "old"}])
@@ -47,7 +48,7 @@ def test_handoff_without_valid_unconsumed_baseline_is_not_output(monkeypatch, in
 
 
 def test_existing_server_run_handoff_counts_as_output_only_after_its_token_is_consumed(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import oracle
+    from flowgate.ai.invoke.engine import oracle
     token = {"action_scope": "test_run", "doc_ref": "ts", "consumed_at": None, "revoked_at": None}
     monkeypatch.setattr(oracle.db_tokens, "get_by_id", lambda token_id: token)
     monkeypatch.setattr(oracle.db_test_runs, "list_by_doc", lambda doc_id: [{"run_id": "already_queued"}])

@@ -9,10 +9,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.services import tr_self_check_service as service
-from modules.flow_gate.services import tr_self_check_proof as proof
-from modules.flow_gate.services import tr_self_check_queue as queue
-from modules.flow_gate.db import tr_self_check_runs as runs
+from flowgate.delivery.report.self_check import service
+from flowgate.delivery.report.self_check import proof
+from flowgate.delivery.report.self_check import queue
+from flowgate.delivery.report.repository import tr_self_check_runs as runs
 
 
 def run(**extra):
@@ -182,7 +182,7 @@ def test_real_detached_process_is_killed_without_touching_neighbor(monkeypatch):
 def audit_store(monkeypatch):
     import sqlite3
     from contextlib import contextmanager
-    from modules.flow_gate.db import workflow_events
+    from flowgate.flow.workflow.repository import workflow_events
     db=sqlite3.connect(':memory:')
     db.row_factory=sqlite3.Row
     db.executescript("""
@@ -230,7 +230,7 @@ def test_operator_override_is_atomic_audited_and_cas_fenced(audit_store):
 
 
 def test_failed_audit_rolls_back_terminal_write(audit_store, monkeypatch):
-    from modules.flow_gate.db import workflow_events
+    from flowgate.flow.workflow.repository import workflow_events
     def fail(data):
         raise RuntimeError('audit store failed')
     monkeypatch.setattr(workflow_events, 'create', fail)
@@ -319,8 +319,8 @@ def test_force_stop_unconfirmed_deleted_row_is_not_found(retry, monkeypatch):
 
 @pytest.mark.parametrize('admitted,age,overdue', [(600, 200, False), (60, 200, True)])
 def test_card_and_reaper_share_admitted_deadline(monkeypatch, admitted, age, overdue):
-    from modules.flow_gate.services import tr_self_check_card as card
-    from flowgate.card_settings import verify_limits
+    from flowgate.delivery.report.self_check import card
+    from flowgate.flow.card.settings import verify_limits
     monkeypatch.setattr(verify_limits, 'resolve_verify_limits',
                         lambda *args: pytest.fail('current settings must not be consulted'))
     row = run(verify_timeout_sec=admitted,

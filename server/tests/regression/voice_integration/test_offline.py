@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import time
 import pytest
-from modules.flow_gate.services import voice_service as vs, voice_download as dl
+from flowgate.workspace.voice import service as vs, download as dl
 
 
 def test_stg_offline_bundle_integrity(request, tmp_path, monkeypatch):
@@ -26,7 +26,7 @@ def test_stg_offline_bundle_integrity(request, tmp_path, monkeypatch):
     monkeypatch.setattr(dl.urllib.request, "urlopen", no_network)
     manager = vs.Manager()
     try:
-        from modules.flow_gate.services.voice_errors import VoiceError
+        from flowgate.workspace.voice.errors import VoiceError
         with pytest.raises(VoiceError) as error:
             manager.install("whisper.cpp", selected["id"], source)
         assert error.value.code == "voice_redistribution_pending"

@@ -16,11 +16,11 @@ from _fg_conversation_support import (  # noqa: E402
     clean_commands_state, clean_runs, fg_store, init_worktree, make_run, seed, set_policy, use_executor,  # noqa: F401
 )
 
-from flowgate.conversation import activity  # noqa: E402
-from flowgate.conversation import commands  # noqa: E402
-from flowgate.conversation import contracts as c  # noqa: E402
-from flowgate.conversation import legacy_adapter  # noqa: E402
-from flowgate.conversation import repository as repo  # noqa: E402
+from flowgate.interaction.chat.session import activity  # noqa: E402
+from flowgate.interaction.chat.session import commands  # noqa: E402
+from flowgate.interaction.chat.session import contracts as c  # noqa: E402
+from flowgate.interaction.chat.session import legacy_adapter  # noqa: E402
+from flowgate.interaction.chat.session import repository as repo  # noqa: E402
 
 
 @pytest.fixture()
@@ -184,7 +184,7 @@ def test_listing_window_by_turn_range(env):
 
 
 def test_activity_document_errors(env, fg_store, monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     db_documents.create({"doc_id": f"{GROUP}.0002-M", "project_id": PROJECT, "module": "v02",
                          "group_id": GROUP, "type_code": "M", "seq": 2, "title": "memo"})

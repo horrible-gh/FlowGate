@@ -27,7 +27,7 @@ REASON = "action_required:new_attempt"
 @pytest.fixture()
 def requires(monkeypatch):
     """``{asker AI run id: {requires, ...}}`` — what the latest answers to that run's questions selected."""
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings import legacy_adapter as legacy
 
     state: dict[str, set] = {}
     monkeypatch.setattr(legacy, "answered_requirements", lambda asker: frozenset(state.get(asker, ())), raising=False)
@@ -49,7 +49,7 @@ def _active(env, key):
 def _written_result_asked(env, monkeypatch, questions, settings=()):
     """A result writer (``WORK_RUN``) that registered its result and asked question 905 before its clean end: the
     result's step (its review start or automatic approval) waits for the answer. -> (node key, result)."""
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings import legacy_adapter as legacy
 
     key, result, _token = _in_review(env, monkeypatch, settings)
     env["jobs"].clear()
@@ -64,7 +64,7 @@ def _written_result_asked(env, monkeypatch, questions, settings=()):
 
 
 def test_answer_replaces_attempt_under_callers_shared_gate(env, decided, monkeypatch, questions, requires):
-    from flowgate.graph_run import fencing
+    from flowgate.flow.graph.run.execution import fencing
 
     key, _doc, _exec = _asked_instruction(env, monkeypatch, questions, settings=(("restart", 1),))
     [old] = _active(env, key)
@@ -133,7 +133,7 @@ def test_spent_budget_continues_on_same_attempt(env, decided, monkeypatch, quest
 
 @pytest.mark.parametrize("review_count,budget", [(0, 0), (2, 0), (0, 1)])
 def test_answer_with_result_continues_to_approval_or_review(env, decided, monkeypatch, questions, requires, review_count, budget):
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings import legacy_adapter as legacy
     starts = []
     monkeypatch.setattr(legacy, "start_review_loop", lambda *a, **kw: starts.append(a) or {"run_id": "air_review"})
     key, result = _written_result_asked(env, monkeypatch, questions,
@@ -165,7 +165,7 @@ def test_answer_never_wakes_person_stopped_run(env, decided, monkeypatch, questi
 
 
 def test_chat_outlook_predicts_automatic_continuation(env, decided, monkeypatch, questions, requires):
-    from flowgate.card_settings import question_wait
+    from flowgate.flow.card.settings.wait import question as question_wait
     _asked_instruction(env, monkeypatch, questions)
     requires[INSTRUCTION_RUN] = {"new_attempt"}
     questions["asked"][INSTRUCTION_RUN] = []
@@ -185,7 +185,7 @@ def test_answers_that_require_nothing_still_retry_the_writer_once(env, decided, 
 
 
 def test_an_unreadable_answer_holds_nothing(env, decided, monkeypatch, questions):
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings import legacy_adapter as legacy
 
     def unreadable(asker):
         raise RuntimeError("answers unreadable")
@@ -200,7 +200,7 @@ def test_an_unreadable_answer_holds_nothing(env, decided, monkeypatch, questions
 # ── the requirement as stored: options and answers ───────────────────────────
 
 def _ask_stored(asker, options):
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     added = q_service.add_questions(ROOT, [{"body": "기준이 뒤처졌습니다. 어떻게 할까요?", "options": options}],
                                     asker_kind="ai", created_by="u_kim", project_id="flowgate",
@@ -209,8 +209,8 @@ def _ask_stored(asker, options):
 
 
 def test_an_option_requiring_a_new_attempt_is_stored_and_read_from_the_latest_answer(env):
-    from flowgate.card_settings import legacy_adapter as legacy
-    from modules.flow_gate.services import q_service
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.workspace.question import q as q_service
 
     item_id = _ask_stored("air_asker_stored", [{"label": "새 기준으로 새 attempt를 만든 뒤 재호출", "requires": "new_attempt"},
                                               "지금 기준으로 계속"])
@@ -228,7 +228,7 @@ def test_an_option_requiring_a_new_attempt_is_stored_and_read_from_the_latest_an
 def test_plain_options_stay_byte_identical_and_bad_requirements_are_refused(env):
     from fastapi import HTTPException
 
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     item_id = _ask_stored("air_plain", ["A안", {"label": "B안"}])
     [item] = [i for i in q_service.get_qa_detail(ROOT)["items"] if i["id"] == item_id]

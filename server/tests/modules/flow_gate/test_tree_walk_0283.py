@@ -32,7 +32,7 @@ import unittest
 from pathlib import Path
 
 SERVER_ROOT = Path(__file__).resolve().parents[3]
-SOURCE = SERVER_ROOT / "modules" / "flow_gate" / "process_service.py"
+SOURCE = SERVER_ROOT / "flowgate" / "workspace" / "document" / "workflow" / "process.py"
 if str(SERVER_ROOT) not in sys.path:
     sys.path.insert(0, str(SERVER_ROOT))
 
@@ -229,11 +229,11 @@ class WalkDirectoryStructureTest(unittest.TestCase):
 
 class ModuleWiringTest(unittest.TestCase):
     def test_module_imports_cleanly_and_exposes_a_logger(self):
-        import modules.flow_gate.process_service as process_service
+        import flowgate.workspace.document.workflow.process as process_service
 
         self.assertIsInstance(process_service.logger, logging.Logger)
         self.assertEqual(
-            "modules.flow_gate.process_service", process_service.logger.name
+            "flowgate.workspace.document.workflow.process", process_service.logger.name
         )
         self.assertTrue(callable(process_service.get_file_tree))
 

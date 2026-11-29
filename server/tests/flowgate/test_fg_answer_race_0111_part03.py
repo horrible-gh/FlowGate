@@ -54,8 +54,8 @@ from test_fg_answer_race_0111 import (
 def test_retry_result_stage_takes_an_idle_run_only_when_asked_to(env, decided, monkeypatch, questions):
     """``node_dispatch.retry_result_stage`` keeps refusing an idle run by default (recorded); ``idle_ok`` — under
     ``person_hold`` — requests the retry once, and a second call requests nothing."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 
     key, _exec = _asked_result(env, monkeypatch, questions)
     questions["asked"][WORK_RUN] = []
@@ -82,8 +82,8 @@ def test_a4_the_run_read_right_after_a_refused_result_stage_starts_it_once(env, 
     ``written_instruction``), then the read (or a Resume) takes the approved instruction's result stage once; a second
     read takes nothing more. Before the earlier implementation it returned at ``stage_ai_run`` None: the run's durable row has no
     ``action_scope``."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     key, line_doc = _refused_result_stage(env, monkeypatch, questions)
     run_id = _run_id(env)
@@ -119,7 +119,7 @@ def test_a4_the_run_read_right_after_a_refused_result_stage_starts_it_once(env, 
 def test_a4_a_result_writer_s_durable_row_is_found_by_its_minted_token_s_action_scope(env, decided, monkeypatch):
     """The same cause on the result's reconciliation (``result_ai_run``): the writer's durable row has no
     ``action_scope``; the token its AI start minted (``edit``) tells it."""
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings import legacy_adapter as legacy
 
     key, result, _token = _in_review(env, monkeypatch)
     _ai_run_finished(env, WORK_RUN, _executions(env)[-1]["exec_id"])
@@ -134,8 +134,8 @@ def test_a_passed_result_review_whose_questions_wait_is_not_reconciled_before_it
     of the attempt, a ``pass`` record) asking a question still unanswered. The run read / Resume reconciliation
     (``_reconcile_result``, found since the A-4 fix) approves nothing, starts nothing and records no approval wait; the
     answer approves once, and a read after it adds nothing."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     starts = _ledgered_review_start(monkeypatch)
     key, result, _token = _in_review(env, monkeypatch, (("review_count", 2), ("review_ai", "aip_review")))
@@ -182,8 +182,8 @@ def test_a_passed_instruction_review_whose_questions_wait_is_not_reconciled_befo
     question still unanswered. The run read / Resume reconciliation (``_reconcile_instruction``, found since the A-4 fix)
     neither approves the instruction nor starts the result stage, and records no approval wait; the answer does both
     once (one execution request), and a read after it adds nothing."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     starts = _ledgered_review_start(monkeypatch)
     key, line_doc, _exec = _asked_instruction(env, monkeypatch, questions, stop_code=None, body="## 작업\n\n지시서\n",

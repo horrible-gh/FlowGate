@@ -76,9 +76,10 @@ def test_an_unwritable_recovery_ref_stays_an_obligation_through_the_round_split(
     kept by another ref (not the pin): it stays an obligation, the end cleanup keeps the slot for it after the round
     split, and writes the ref itself once it can."""
     from types import SimpleNamespace
-    from flowgate.gate_decisions import cleanup, git_adapter, repository as repo
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.decisions.publish import cleanup, git_adapter
+    from flowgate.delivery.gate.decisions import repository as repo
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     env, g, t, run_id, did, job_id, sha, _ = _parked_after_merge(r, monkeypatch)
     merged = _rev(r["base"], "refs/heads/main")

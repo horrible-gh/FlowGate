@@ -54,7 +54,7 @@ def conflict_kept_as_session_0042(monkeypatch):
     """these scenarios cover a conflict kept as the group's session. Since 0042 a merge keeps it
     only for a person's resolution request (``resolve_requested``; otherwise it is deferred with no session), so the
     scenarios' merges run as that request's merge. A clean merge is the same either way."""
-    from flowgate.graph_run import result_merge
+    from flowgate.flow.graph.run.result import merge as result_merge
     real = result_merge._merge
     monkeypatch.setattr(result_merge, "_merge", lambda row, keep_session=False: real(row, True))
 
@@ -165,10 +165,11 @@ class Repo:
 def repo(tmp_path, monkeypatch):
     if not shutil.which("git"):
         pytest.skip("Git is not installed")
-    from flowgate.graph_run import result_merge, workspace
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.run.execution import workspace
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.infra.git.credentials import GitServiceError
 
     r = Repo(tmp_path / "git")
 
@@ -196,7 +197,7 @@ def repo(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def no_document_gates(monkeypatch):
     """The automatic completion's read-only document gates pass: the person's results here have no file gate."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     monkeypatch.setattr(legacy_adapter, "completion_gates", lambda doc: None)
 
@@ -204,7 +205,7 @@ def no_document_gates(monkeypatch):
 @pytest.fixture(autouse=True)
 def fresh_drain_state():
     """The drain's process-wide registries start empty (a case that failed mid-drain must not leak into the next)."""
-    from flowgate.graph_run import result_merge
+    from flowgate.flow.graph.run.result import merge as result_merge
     yield
     with result_merge._drain_lock:
         result_merge._draining.clear()
@@ -235,7 +236,7 @@ class LogTap(logging.Handler):
 @pytest.fixture
 def tap():
     handler = LogTap()
-    logger = logging.getLogger("flowgate.graph_run")
+    logger = logging.getLogger("flowgate.flow.graph.run")
     logger.addHandler(handler)
     old = logger.level
     logger.setLevel(logging.INFO)
@@ -247,7 +248,7 @@ def tap():
 # ── the Flow, its run and its card ───────────────────────────────────────────
 
 def _group(flow: str) -> None:
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
     if db_groups.get_by_id(flow) is None:
         db_groups.create({"group_id": flow, "project_id": PROJECT, "module": "v02", "title": flow, "status": "OPEN"})
         _doc(flow, 1, "R", "approved")
@@ -280,8 +281,8 @@ def attempt_of(env, attempt_id) -> dict:
 
 
 def result_doc(flow, seq, typ="T"):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.infra.storage.paths import get_storage_root
 
     doc_id = _doc(flow, seq, typ)
     path = get_storage_root(PROJECT, create=True) / "docs" / f"{doc_id}.md"
@@ -294,8 +295,8 @@ def result_doc(flow, seq, typ="T"):
 def registers(env, flow, key, seq=81, typ="T"):
     """A person's card registers its result with the node's token (the inbox's order: the Graph contact, then the
     token's consume — the result's authorship by the attempt, which the earlier implementation's ``commit_result`` checks)."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.account.identity.tokens import service as token_service
 
     token = _sql(env["db"], "SELECT token_id FROM graph_run_token_map WHERE node_key = ? ORDER BY rowid",
                  (key,))[0]["token_id"]
@@ -312,10 +313,11 @@ def scene(env, repo, flow=FA, *, conflict=False, seq=81, uncommitted=False) -> S
     commit on its own branch; ``conflict``: that result and a later group branch commit change the same line. t1's
     result is registered: t1 in review, waiting for its approval. ``uncommitted``: t1's result is still an
     uncommitted change of its tree (no ``result_commit``: the integration's the earlier implementation step commits it, W5 L2)."""
-    from flowgate.graph_run import result_merge, workspace
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.run.execution import workspace
+    from flowgate.flow.graph.store import run_store
 
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
 
     _admin_and_reviewer(env)
     if flow != FA:
@@ -349,7 +351,7 @@ def scene(env, repo, flow=FA, *, conflict=False, seq=81, uncommitted=False) -> S
 
 def approve(sc, *, check=True):
     """t1's automatic completion (0119 T-1) — the approval the run holds for the merge (``defer_done``)."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
     done = legacy_adapter.approve(sc.flow, sc.doc, "u_kim", legacy_adapter.AUTOMATION, node_key=sc.key)
     if check:
         assert done is True
@@ -360,7 +362,8 @@ def approve_unwoken(sc, monkeypatch) -> None:
     """(h1) The approval no command / approval wakes (a step's, a paused-then-idle run's, the server start's drain):
     ``approval_wakes`` answers False for this one decision, so the held approval's drain takes the idle run's
     integration hold (``result_merge._wake``)."""
-    from flowgate.graph_run import command, execution
+    from flowgate.flow.graph.run import command
+    from flowgate.flow.graph.run.execution import service as execution
     real_action, real_command = execution._ACTIONS["approval_wakes"], command.approval_wakes
     monkeypatch.setitem(execution._ACTIONS, "approval_wakes", lambda ctx: False)
     monkeypatch.setattr(command, "approval_wakes", lambda ctx: False)
@@ -419,7 +422,8 @@ class HoldG:
     (the release listeners run on that thread, as a real job's would)."""
 
     def __init__(self, flow, kind="review_action", *, domain="G"):
-        from modules.flow_gate.services.git import commit as git_commit, lock_manager
+        from flowgate.delivery.gate.merge import commit as git_commit
+        from flowgate.infra.git.locks import manager as lock_manager
         self.go, self.held, self.done = threading.Event(), threading.Event(), threading.Event()
         self.error = None
 
@@ -465,8 +469,8 @@ class Inject:
     of ``(qualname, when(locals of the caller) or None)``; once (transient) or until ``release`` (persistent)."""
 
     def __init__(self, monkeypatch, targets, *, persistent=False, on_fire=None, flow=None):
-        from flowgate.graph_run import result_merge
-        from modules.flow_gate.graph_workflow.services.errors import FlowLockTimeout
+        from flowgate.flow.graph.run.result import merge as result_merge
+        from flowgate.flow.graph.engine.errors import FlowLockTimeout
         self.armed = [True] * len(targets)
         self.fired = [0] * len(targets)
         real = result_merge.with_flow_guard
@@ -505,7 +509,7 @@ class CleanupFails:
     """D2-e: ``workspace.cleanup_ended`` raises (it never does by contract) after the integration committed."""
 
     def __init__(self, monkeypatch, repo, *, persistent=False, on_fire=None):
-        from flowgate.graph_run import workspace
+        from flowgate.flow.graph.run.execution import workspace
         self.armed, self.fired = True, 0
 
         def cleanup(attempt_id):
@@ -528,8 +532,8 @@ class CleanupFails:
 def abort_before_conflict(monkeypatch, sc) -> dict:
     """D2-d: a person aborts the conflict session the integration just opened, before its ``conflict`` is recorded
     (the real abort under G, ``conflict.abort_tr_conflict``)."""
-    from flowgate.graph_run import result_merge
-    from modules.flow_gate.services.git import conflict
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.delivery.gate.merge import conflict
     real = result_merge._set
     seen = {"merge_id": None}
 
@@ -544,8 +548,8 @@ def abort_before_conflict(monkeypatch, sc) -> dict:
 
 
 def person_aborts(sc) -> int:
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services.git import conflict
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import conflict
     session = db_git.get_open_session_by_group(sc.flow)
     assert session is not None
     conflict.abort_tr_conflict(sc.flow, int(session["merge_id"]))
@@ -555,8 +559,9 @@ def person_aborts(sc) -> int:
 # ── the record ───────────────────────────────────────────────────────────────
 
 def state(sc, tap=None) -> dict:
-    from flowgate.graph_run import result_merge, settle
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.run.execution import settle
+    from flowgate.delivery.gate.repository import git_integration as db_git
     db = sc.env["db"]
     run = run_of(sc.env, sc.flow)
     att = attempt_of(sc.env, sc.attempt)
@@ -619,7 +624,7 @@ def record(tmp_path_factory, tap):
 
 
 def open_session(sc):
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     session = db_git.get_open_session_by_group(sc.flow)
     return int(session["merge_id"]) if session else None
 
@@ -665,7 +670,7 @@ def expect_recovered(point, row, sc):
 # ── S-D2-7: a merge in progress is never reclaimed ──────────────────────────
 
 def _held_merge(monkeypatch, after_merge=None):
-    from modules.flow_gate.services.git import branches
+    from flowgate.delivery.gate.merge.branches import catalog as branches
     real = branches.merge_no_ff
     gate, entered = threading.Event(), threading.Event()
 
@@ -682,7 +687,7 @@ def _held_merge(monkeypatch, after_merge=None):
 
 
 def _recover_spy(monkeypatch):
-    from flowgate.graph_run import result_merge
+    from flowgate.flow.graph.run.result import merge as result_merge
     calls = []
     real = result_merge._recover_one
     monkeypatch.setattr(result_merge, "_recover_one", lambda row: calls.append(row["attempt_id"]) or real(row))
@@ -700,7 +705,7 @@ def _recover_spy(monkeypatch):
 # ── W4 ⓐ: the gate snapshot reservation ─────────────────────────────────────
 
 def reserve(flow, *, run_id="run_gate_other"):
-    from flowgate.gate_decisions import repository as repo
+    from flowgate.delivery.gate.decisions import repository as repo
     return repo.insert_decision({
         "group_id": flow, "run_id": run_id, "node_key": "gn_gate_other", "attempt_id": f"ga_gate_{flow}",
         "revision_no": 1, "actor_user_id": "u_kim", "request_id": "req_gate_0156", "request_fingerprint": "0" * 64,
@@ -712,9 +717,10 @@ def reserve(flow, *, run_id="run_gate_other"):
 def _gate_end(sc, decision, path):
     """How a reservation ends without a pin (W4 ⓐ-2), each as its path writes it: the decision moves in the run's
     Flow guard (``legacy.guarded_run``), then the post-commit job ``publish.after_terminal``."""
-    from flowgate.gate_decisions import publish, repository as gate_repo
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.services.git import lock_manager
+    from flowgate.delivery.gate.decisions.publish import job as publish
+    from flowgate.delivery.gate.decisions import repository as gate_repo
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.infra.git.locks import manager as lock_manager
     did = decision["decision_id"]
 
     def move(*args, **changes):
@@ -746,7 +752,7 @@ def _gate_end(sc, decision, path):
 # ── W4 ⓑ: the branch merge claim ────────────────────────────────────────────
 
 def _claim(flow, branch):
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     return db_git.create_branch_merge_session(PROJECT, context={
         "merge_target": {"target_group_id": flow, "branch": branch}, "attempt_state": "in_progress"})
 

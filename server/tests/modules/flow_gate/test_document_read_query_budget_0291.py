@@ -90,7 +90,7 @@ def app_client(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     be = _Backend()
 
@@ -116,8 +116,8 @@ def app_client(monkeypatch):
     )
     be.conn.commit()
 
-    from modules.flow_gate.auth import get_current_user
-    from modules.flow_gate.documents.routers.documents import router
+    from flowgate.account.identity.auth import get_current_user
+    from flowgate.workspace.document.core.routes import router
 
     app = FastAPI()
     app.include_router(router)
@@ -270,7 +270,7 @@ class TestHeadResolutionUnchanged:
         be.doc(1, "R", "Root", "wf_in_progress")
         target = be.doc(5, "TR", "Report", "pending_review")
 
-        from modules.flow_gate.db import documents as _db_docs
+        from flowgate.workspace.document.repository import documents as _db_docs
 
         original = _db_docs.list_documents
 

@@ -28,7 +28,7 @@ def _wire(env, key):
 
 
 def _settle():
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     legacy_adapter.settle_graph_run(FA)
 
@@ -42,7 +42,7 @@ def _attempts(env, key):
 
 def test_k4_rc4_a_lost_end_of_a_passed_instruction_review_approves_and_starts_the_result_stage_once(
         env, decided, monkeypatch, starts):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = flow(env, extra_settings=(("instruction_review_count", 1), ("instruction_review_ai", B)))
     roles(key, "not_used", "not_used", "not_used")
@@ -86,7 +86,7 @@ def test_k10_rc1_a_review_assignment_left_without_its_intent_gets_one_request(en
 
 
 def test_k10_a_lost_automatic_approval_of_no_review_is_made_once_by_the_next_read(env, decided, monkeypatch):
-    from flowgate.card_settings import assigned_review
+    from flowgate.flow.card.settings.review import assigned as assigned_review
 
     key = flow(env, extra_settings=(("instruction", "omit"),))
     roles(key, execution="not_used", review="not_used")
@@ -175,7 +175,7 @@ def test_k15_a_reused_instruction_s_unavailable_review_keeps_waiting_after_its_c
 # ── RETRY_SAME_ATTEMPT: a result writer that ended with no result ────────────
 
 def test_an_explicit_command_retries_a_no_result_writer_on_the_same_attempt_with_the_same_ai(env, decided, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = flow(env, extra_settings=(("instruction", "omit"),))
     roles(key, execution=X, review="not_used")
@@ -199,8 +199,8 @@ def test_an_explicit_command_retries_a_no_result_writer_on_the_same_attempt_with
 # ── RC-8: a person's saved report with no registration ───────────────────────
 
 def test_rc8_a_saved_plan_with_no_registration_is_registered_once_by_the_next_read(env, decided, monkeypatch):
-    from flowgate.card_documents import legacy_adapter as documents
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.documents import legacy_adapter as documents
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = flow(env, "WP")
     roles(key, execution="not_used", review="not_used")
@@ -221,7 +221,7 @@ def test_rc8_a_saved_plan_with_no_registration_is_registered_once_by_the_next_re
 
 def test_a_start_failure_fails_the_assignment_and_an_explicit_command_reopens_it_with_the_same_ai(env, decided,
                                                                                                    monkeypatch):
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 
     called, seen = [], set()
 

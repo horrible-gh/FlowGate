@@ -134,7 +134,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     original = conn_mod.STORE
 
     class _PatchedStore(conn_mod.FlowGateStore):
@@ -160,7 +160,7 @@ TRDOC = "chprj-__ALL__-0261-TR0005"  # an ordinary artifact — the non-CH regre
 
 
 def _doc_type(type_code: str):
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.infra.db.connection import get_store, now_iso
     store = get_store()
     now = now_iso()
     store._execute(
@@ -172,8 +172,8 @@ def _doc_type(type_code: str):
 
 
 def _mk_doc(doc_id: str, type_code: str, seq: int, review_status: str = "wf_in_progress"):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.db.connection import get_store
     db_docs.create({
         "doc_id": doc_id, "project_id": PROJECT, "type_code": type_code, "seq": seq,
         "title": doc_id, "group_id": GROUP, "module": "__ALL__",
@@ -187,7 +187,8 @@ def _mk_doc(doc_id: str, type_code: str, seq: int, review_status: str = "wf_in_p
 
 @pytest.fixture(scope="module")
 def seed_data(tmp_db):
-    from modules.flow_gate.db import projects, users, groups
+    from flowgate.workspace.project.repository import projects, groups
+    from flowgate.account.identity.repository import users
 
     projects.create({"project_id": PROJECT, "project_name": "CH Project"})
     users.create({"user_id": USER, "username": "c", "email": "c@e", "password": "x"})
@@ -202,8 +203,8 @@ def seed_data(tmp_db):
 
 
 def _seed_sequence(spine: str, items: list[tuple[str, int, str | None]]):
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db.connection import get_store
 
     store = get_store()
     store._execute("INSERT INTO workflow_sequences (doc_id) VALUES (?)", [spine])
@@ -220,7 +221,7 @@ def _seed_sequence(spine: str, items: list[tuple[str, int, str | None]]):
 
 def _worker_token(doc_ref: str, tmp_path, action_scope: str = "edit") -> str:
     """Issue the same document-bound token used by chat/edit and new-document workers."""
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "scratch"):
         result = token_service.issue(
             project=PROJECT, group_id=GROUP, action_scope=action_scope,
@@ -232,14 +233,14 @@ def _worker_token(doc_ref: str, tmp_path, action_scope: str = "edit") -> str:
 def _client():
     from starlette.testclient import TestClient
     from fastapi import FastAPI
-    from modules.flow_gate.api.v1 import q_tapi_routes
+    from flowgate.workspace.question import tapi_routes as q_tapi_routes
     app = FastAPI()
     app.include_router(q_tapi_routes.router)
     return TestClient(app, raise_server_exceptions=True)
 
 
 def _container_exists(doc_id: str) -> bool:
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     return get_store()._db.fetch_one("SELECT 1 FROM questions WHERE doc_id = ?", [doc_id]) is not None
 
 
@@ -248,7 +249,7 @@ def _container_exists(doc_id: str) -> bool:
 def test_worker_token_question_on_ch_is_rejected(seed_data, tmp_path):
     """a chat worker's Q POST against its own CH document → 400, nothing stored."""
     raw = _worker_token(CHDOC, tmp_path)
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{CHDOC}/questions",
             json={"asker_kind": "ai", "questions": [{"title": "어느 안?", "body": "1번인가 2번인가?"}]},
@@ -262,12 +263,12 @@ def test_worker_token_question_on_ch_is_rejected(seed_data, tmp_path):
 
 def test_human_session_question_on_ch_is_rejected(seed_data):
     """The blind spot is the document, not the asker: a human [+query] on CH is refused too."""
-    from modules.flow_gate.auth.jwt_service import create_access_token
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.account.identity.auth.jwt_service import create_access_token
+    from flowgate.infra.db.connection import get_store
 
     get_store()._db.execute("UPDATE users SET is_active = 1 WHERE user_id = ?", [USER])
     jwt, _ = create_access_token(USER, "c", [])
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{CHDOC}/questions",
             json={"asker_kind": "human", "questions": [{"body": "사람 질의?"}]},
@@ -291,7 +292,7 @@ def test_ch_gate_runs_before_auth_is_bypassed(seed_data):
 def test_non_ch_document_still_accepts_worker_question(seed_data, tmp_path):
     """The gate is CH-only — an ordinary artifact still takes a worker query."""
     raw = _worker_token(TRDOC, tmp_path)
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{TRDOC}/questions",
             json={"asker_kind": "ai", "questions": [{"title": "확인", "body": "이대로 진행?"}]},
@@ -304,7 +305,7 @@ def test_non_ch_document_still_accepts_worker_question(seed_data, tmp_path):
 
 def test_worker_question_skips_ch_predecessor_and_falls_back_to_spine(seed_data, tmp_path):
     """Production shape: B + [CH(result, approved), WP(NULL)] stores on B, never CH."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     spine = "chprj-__ALL__-0261-B0010"
     ch_doc = "chprj-__ALL__-0261-CH0011"
@@ -313,7 +314,7 @@ def test_worker_question_skips_ch_predecessor_and_falls_back_to_spine(seed_data,
     _seed_sequence(spine, [("CH", 0, ch_doc), ("WP", 1, None)])
 
     raw = _worker_token(spine, tmp_path, action_scope="new")
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{spine}/questions",
             json={"asker_kind": "ai", "questions": [{"body": "WP 범위는 어디까지인가?"}]},
@@ -329,7 +330,7 @@ def test_worker_question_skips_ch_predecessor_and_falls_back_to_spine(seed_data,
 
 def test_anchor_skips_latest_ch_and_uses_earlier_t(seed_data):
     """[T(result), CH(result, approved), TR(NULL)] anchors on T, not the latest CH."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     spine = "chprj-__ALL__-0261-B0012"
     t_doc = "chprj-__ALL__-0261-T0013"
@@ -345,7 +346,7 @@ def test_anchor_skips_latest_ch_and_uses_earlier_t(seed_data):
 def test_service_rejects_direct_ch_question(seed_data):
     """The service boundary refuses CH even when a caller bypasses the Q route."""
     from fastapi import HTTPException
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     with pytest.raises(HTTPException) as exc_info:
         q_service.add_questions(CHDOC, [{"body": "hidden?"}], asker_kind="ai")
@@ -358,10 +359,10 @@ def test_service_rejects_direct_ch_question(seed_data):
 def test_next_empty_ch_with_questions_rolls_back_document_and_q(seed_data, tmp_path, monkeypatch):
     """The next-empty route propagates the service 400 and rolls back its CH transaction."""
     from fastapi import HTTPException
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.documents.routers import documents as routes
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.core import routes
+    from flowgate.workspace.question import q as q_service
 
     spine = "chprj-__ALL__-0261-B0015"
     _mk_doc(spine, "B", 15, review_status="wf_in_progress")

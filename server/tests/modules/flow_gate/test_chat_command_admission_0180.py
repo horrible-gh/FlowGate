@@ -27,19 +27,19 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 os.environ.setdefault("DB_TYPE", "sqlite")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.db import connection  # noqa: E402
-from modules.flow_gate.db import tokens as db_tokens  # noqa: E402
-from modules.flow_gate.db import user_chat_source_access as db_source_access  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service  # noqa: E402
-from modules.flow_gate.services import chat_command_service as commands  # noqa: E402
-from modules.flow_gate.services import chat_settings_service as css  # noqa: E402
-from modules.flow_gate.services import git_service  # noqa: E402
-from modules.flow_gate.services import provider_capability_service  # noqa: E402
-from modules.flow_gate.services import token_service  # noqa: E402
-from modules.flow_gate.services.ai_invoke import admission  # noqa: E402
-from modules.flow_gate.services.ai_invoke import runtime  # noqa: E402
-from modules.flow_gate.settings import ai_settings_service  # noqa: E402
-from modules.flow_gate.storage import paths as storage_paths  # noqa: E402
+from flowgate.infra.db import connection  # noqa: E402
+from flowgate.account.identity.repository import tokens as db_tokens  # noqa: E402
+from flowgate.interaction.chat.repository import user_chat_source_access as db_source_access  # noqa: E402
+from flowgate.ai.invoke import service as ai_invoke_service  # noqa: E402
+from flowgate.interaction.chat.runtime import command as commands  # noqa: E402
+from flowgate.interaction.chat.runtime import settings as css  # noqa: E402
+from flowgate.delivery.gate.merge import review as git_service  # noqa: E402
+from flowgate.ai.providers import provider_capability as provider_capability_service  # noqa: E402
+from flowgate.account.identity.tokens import service as token_service  # noqa: E402
+from flowgate.ai.invoke.engine import admission  # noqa: E402
+from flowgate.ai.invoke.engine import runtime  # noqa: E402
+from flowgate.account.settings.ai import service as ai_settings_service  # noqa: E402
+from flowgate.infra.storage import paths as storage_paths  # noqa: E402
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git binary not on PATH")
 
@@ -54,14 +54,14 @@ COMMANDS = (
     {"program": "git", "args": ["log", "-1", "--format=%s"]},
 )
 _STORE_MODULES = (
-    "modules.flow_gate.db.connection",
-    "modules.flow_gate.db.chat_command_requests",
-    "modules.flow_gate.db.user_chat_command_policy",
-    "modules.flow_gate.db.user_chat_settings",
-    "modules.flow_gate.db.user_chat_source_access",
-    "modules.flow_gate.db.tokens",
-    "modules.flow_gate.services.chat_settings_service",
-    "modules.flow_gate.services.token_service",
+    "flowgate.infra.db.connection",
+    "flowgate.interaction.chat.repository.chat_command_requests",
+    "flowgate.interaction.chat.repository.user_chat_command_policy",
+    "flowgate.interaction.chat.repository.user_chat_settings",
+    "flowgate.interaction.chat.repository.user_chat_source_access",
+    "flowgate.account.identity.repository.tokens",
+    "flowgate.interaction.chat.runtime.settings",
+    "flowgate.account.identity.tokens.service",
 )
 
 

@@ -55,8 +55,8 @@ from test_git_merge_target_0594 import (
 def test_E4_crash_after_the_merge_landed_is_reconciled_to_completed(
     proj, monkeypatch, action, where, recover,
 ):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(1)
     proj.local_branch("develop")

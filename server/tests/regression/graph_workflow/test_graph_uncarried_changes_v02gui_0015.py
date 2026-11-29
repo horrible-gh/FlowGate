@@ -13,11 +13,11 @@ import json
 
 import pytest
 
-from flowgate.graph_read import service as graph_read
-from flowgate.graph_run import execution_store as ledger, workspace
-from modules.flow_gate.graph_workflow.services import run_service
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services.git import merge_target
+from flowgate.flow.graph.read import service as graph_read
+from flowgate.flow.graph.run.execution import store as ledger, workspace
+from flowgate.flow.graph.engine.run import service as run_service
+from flowgate.flow.graph.store import run_store
+from flowgate.delivery.gate.merge.finalize import target as merge_target
 from test_graph_attempt_workspaces_0061 import PROJECT, harness, repo, prepare  # noqa: F401
 
 

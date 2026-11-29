@@ -1,8 +1,8 @@
 """L-3 Q/N truth tables and immutable asker targets."""
 from types import SimpleNamespace as NS
 import pytest
-from flowgate.ai_roles import qa_adapter as qa, resolve, role_store
-from modules.flow_gate.services.ai_invoke import review, finalize
+from flowgate.ai.roles import qa_adapter as qa, resolve, role_store
+from flowgate.ai.invoke.engine import review, finalize
 
 NODE = {"node_key": "n", "node_type": "document", "doc_type": "T"}
 
@@ -103,7 +103,7 @@ def test_q15_graph_finalize_and_handoff_cannot_take_card_question(monkeypatch):
 
 @pytest.mark.parametrize("kind", ["card_assigned", "card_legacy_attempt"])
 def test_k11_review_hop_hands_its_ledger_origin_to_admission(monkeypatch, kind):
-    from flowgate.graph_run import execution
+    from flowgate.flow.graph.run.execution import service as execution
     frozen = {"origin_kind": kind, "requested_ai_id": "old-provider", "purpose": "result_review_round",
               "target": {"attempt_id": "frozen-attempt"}}
     monkeypatch.setattr(execution, "request_origin", lambda e: {"invocation_origin": frozen})

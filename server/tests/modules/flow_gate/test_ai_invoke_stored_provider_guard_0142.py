@@ -14,10 +14,10 @@ os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("DB_TYPE", "sqlite")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 
-from modules.flow_gate.services.ai_invoke import admission as adm
-from modules.flow_gate.services import provider_capability_service
-from modules.flow_gate.services.ai_invoke import runtime
-from flowgate.ai_roles import invocations as journal
+from flowgate.ai.invoke.engine import admission as adm
+from flowgate.ai.providers import provider_capability as provider_capability_service
+from flowgate.ai.invoke.engine import runtime
+from flowgate.ai.roles import invocations as journal
 
 SOL, LUNA = "synthetic_sol_0142", "synthetic_luna_0142"
 DOC = "flowgate.v02.0142.0007-T"

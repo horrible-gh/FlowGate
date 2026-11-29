@@ -14,10 +14,13 @@ import pytest
 
 from l3verify_support_0127 import (l3, kind, FLOW, PROJECT, USER, PATHS, documents, contacts,
     flow_guard, emit, unchanged)
-from flowgate.card_document_edit import boundary
-from flowgate.card_settings import manual_stage as manual, assigned_review as ar, stage_assignment as sa
-from flowgate.card_settings import review_stage as review, legacy_adapter as legacy
-from modules.flow_gate.graph_workflow.services import result_binder as binder, card_settings_ports
+from flowgate.flow.card.document_edit.rules import boundary
+from flowgate.flow.card.settings.stages import manual, assignment as sa
+from flowgate.flow.card.settings.review import assigned as ar
+from flowgate.flow.card.settings.review import stage as review
+from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.graph.engine.run import result_binder as binder
+from flowgate.flow.graph.ports import card_settings_ports
 
 
 # ID, configuration, new review assignments, review starts, approvals, result starts, B-1
@@ -184,7 +187,7 @@ class Probe:
         p.setattr(ar,'ensure_intent_locked',self.intent)
         p.setattr(binder.run_store,'active_run',lambda *a:self.run if c.get('active',True) else None)
         p.setattr(binder,'read_ownership',lambda *a:SimpleNamespace(state='graph' if c.get('graph_owned',True) else 'legacy'))
-        from modules.flow_gate.services import graph_execution_hooks
+        from flowgate.flow.graph.ports import graph_execution_hooks
         p.setattr(graph_execution_hooks,'call',lambda *a:c.get('refused',False))
         p.setattr(binder,'load_context',lambda run,project,actor,jobs:SimpleNamespace(
             flow_id=FLOW,run_id=self.run['run_id'],run=self.run,node_rows={self.node['node_key']:self.node},jobs=jobs))

@@ -13,8 +13,8 @@ os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services.ai_invoke import worker  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.invoke.engine import worker  # noqa: E402
 
 
 def _run():
@@ -149,8 +149,8 @@ os.environ.setdefault("ALLOWED_ORIGIN", "")
 from fastapi.responses import JSONResponse  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from modules.flow_gate.api.v1 import workflow_decision_routes  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as wf_svc  # noqa: E402
+from flowgate.flow.workflow.decision import routes as workflow_decision_routes  # noqa: E402
+from flowgate.flow.workflow.decision import service as wf_svc  # noqa: E402
 from routers.main import app  # noqa: E402
 
 ORACLE_GROUP = "flowgate.default.0470"

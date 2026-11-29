@@ -9,11 +9,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import snapshot_routes
-from modules.flow_gate.services import api_server_tools
-from modules.flow_gate.services import help_catalog
-from modules.flow_gate.services import snapshot_access_service as access
-from modules.flow_gate.services.ai_invoke import provider_api
+from flowgate.ai.source.snapshot import routes as snapshot_routes
+from flowgate.ai.source.tools import api_server as api_server_tools
+from flowgate.interaction.help import help_catalog
+from flowgate.ai.source.snapshot import access
+from flowgate.ai.invoke.engine.providers import api as provider_api
 
 from tests.integration.startup_sweep.test_snapshot_materialization_0517 import _Store, snapshot_env  # noqa: F401,E402
 from tests.integration.startup_sweep.test_snapshot_materialization_0517 import _disguise_same_size_same_mtime  # noqa: E402
@@ -331,12 +331,22 @@ def test_c3_c4_request_path_has_no_implicit_materialize_call(monkeypatch):
     )
     assert status == 201 and result["status"] == "requested"
 
-    module_root = Path(__file__).parents[3] / "modules" / "flow_gate"
+    # The code that came from the old tree: everything under flowgate/ but the package root and the v0.2
+    # feature packages.
+    module_root = Path(__file__).parents[3] / "flowgate"
+    v02_packages = ("ai/roles", "delivery/gate/decisions", "flow/card/completion", "flow/card/document_edit",
+                    "flow/card/documents", "flow/card/intervention", "flow/card/memos", "flow/card/merge",
+                    "flow/card/settings", "flow/graph/policies", "flow/graph/read", "flow/graph/run",
+                    "flow/graph/time_machine", "flow/graph/validation", "flow/workplan/deploy",
+                    "interaction/chat/control", "interaction/chat/session")
     callers = []
     for path in module_root.rglob("*.py"):
+        rel = path.relative_to(module_root).as_posix()
+        if rel == "__init__.py" or any(rel.startswith(f"{v02}/") for v02 in v02_packages):
+            continue
         if "materialization.materialize(" in path.read_text(encoding="utf-8"):
-            callers.append(path.relative_to(module_root).as_posix())
-    assert callers == ["api/v1/snapshot_routes.py"]
+            callers.append(rel)
+    assert callers == ["ai/source/snapshot/routes.py"]
 
 
 def test_c2_approval_rejection_and_materialization_are_human_session_only():
@@ -475,8 +485,8 @@ def test_cli_request_approve_materialize_access_run_share_one_snapshot(
     fixture rows. Also pins that no CLI response along the way ever carries the raw
     filesystem locator or scratch path.
     """
-    from modules.flow_gate.services import ai_invoke_service
-    from modules.flow_gate.services import snapshot_request_service
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.ai.source.snapshot import request as snapshot_request_service
 
     snapshot_env.row.update(
         status="requested", stale=False, stale_detected_at=None,
@@ -532,7 +542,7 @@ def test_cli_request_approve_materialize_access_run_share_one_snapshot(
 
     app = FastAPI()
     app.include_router(snapshot_routes.router)
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.account.identity.auth.middleware import get_current_user
     app.dependency_overrides[get_current_user] = lambda: {"user_id": "human"}
     client = TestClient(app)
     headers = {"Authorization": "Bearer raw-cli-token"}
@@ -796,7 +806,7 @@ def _assert_no_raw_path(blob, *paths) -> None:
 
 
 def _cli_client(snapshot_env, monkeypatch):
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     run = {
         "project_id": "project", "group_id": "project.default.0517",
@@ -817,7 +827,7 @@ def _cli_client(snapshot_env, monkeypatch):
     # workflow_events.create stays the fixture's recorder so audit rows can be inspected.
     app = FastAPI()
     app.include_router(snapshot_routes.router)
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.account.identity.auth.middleware import get_current_user
     app.dependency_overrides[get_current_user] = lambda: {"user_id": "human"}
     return TestClient(app), {"Authorization": "Bearer raw-cli-token"}, run
 

@@ -48,9 +48,9 @@ def _patch_ps(monkeypatch, doc: dict):
 
     T625: db_wfseq mocks are harmless no-ops (hook removed, these are never called).
     """
-    import modules.flow_gate.workflow.pipeline_service as ps
-    import modules.flow_gate.workflow.event_logger as el
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    import flowgate.flow.workflow.pipeline.service as ps
+    import flowgate.flow.workflow.pipeline.event_logger as el
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     updated_doc = {**doc}
 
@@ -90,9 +90,9 @@ def _parse_r_workflow(monkeypatch, seq_items, workflow_steps_str, *, r_doc_id="R
     list_documents) are populated, and the R doc carries project_id/group_id so the lookup
     runs. An explicit result_doc_id / result_doc_review_status on a slot overrides the token.
     """
-    from modules.flow_gate.db import documents as db_docs_mod
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.repository import documents as db_docs_mod
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.core import routes as doc_routes
 
     enriched = []
     candidates = [{
@@ -143,7 +143,7 @@ def _parse_r_workflow(monkeypatch, seq_items, workflow_steps_str, *, r_doc_id="R
 @pytest.mark.parametrize("type_code", _EIGHT_DOCTYPES)
 def test_doctype_pending_review_to_approved(monkeypatch, type_code):
     """[S-{type_code}-1] pending_review → approve → approved."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     doc = {
         "id": 1, "doc_id": f"P001-G001-{type_code}0001",
@@ -167,7 +167,7 @@ def test_doctype_pending_review_to_approved(monkeypatch, type_code):
 @pytest.mark.parametrize("type_code", _EIGHT_DOCTYPES)
 def test_doctype_pending_review_to_rejected(monkeypatch, type_code):
     """[S-{type_code}-2] pending_review → reject → rejected."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     doc = {
         "id": 1, "doc_id": f"P001-G001-{type_code}0001",
@@ -192,7 +192,7 @@ def test_doctype_pending_review_to_rejected(monkeypatch, type_code):
 @pytest.mark.parametrize("type_code", _EIGHT_DOCTYPES)
 def test_doctype_revised_to_approved(monkeypatch, type_code):
     """[S-{type_code}-3] revised → approve → approved (re-review approval)."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     doc = {
         "id": 1, "doc_id": f"P001-G001-{type_code}0001",
@@ -218,9 +218,9 @@ def test_doctype_approved_parse_workflow_head_is_not_null(monkeypatch, type_code
 
     feedback_actionbar_always_shows guard: if workflow information is missing, the actionbar risks becoming null.
     """
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db import documents as db_docs_mod
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs_mod
+    from flowgate.workspace.document.core import routes as doc_routes
 
     # Workflow sequence of the parent R doc
     monkeypatch.setattr(
@@ -297,8 +297,8 @@ def test_r_workflow_undecided_no_head(monkeypatch):
 
     D030 §4.1 #1: R, workflow undecided -> [Decide workflow] (mode='workflow').
     """
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.core import routes as doc_routes
 
     monkeypatch.setattr(
         db_wfseq, "get_sequence_by_doc_id",
@@ -486,7 +486,7 @@ def test_review_transition_matrix_official_types(
 
     M026 §8-1 DOC_REVIEW_TRANSITIONS rules × the 5 official doctypes.
     """
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     doc = {
         "id": 1, "doc_id": f"P001-G001-{type_code}0001",

@@ -1,7 +1,7 @@
 """Real isolated ownership DB for existing scratch/CLI regression fixtures."""
 from uuid import uuid5, NAMESPACE_URL
 import pytest
-from modules.flow_gate.db import ai_run_identity as identity
+from flowgate.ai.invoke.repository import ai_run_identity as identity
 from tests.integration.ai_run_identity.test_ai_run_identity_0138 import identity_db
 
 @pytest.fixture(autouse=True)
@@ -22,13 +22,13 @@ def scratch_identity(identity_db, monkeypatch, tmp_path):
                  "check_agent_pepper", "recover_ai_evaluations", "start_snapshot_cleanup",
                  "remove_retired_source_bundle_storage", "recover_chat_commands"):
         monkeypatch.setattr(startup, name, lambda: None)
-    from flowgate.card_document_edit import integration as document_integration
-    from flowgate.graph_run import execution
+    from flowgate.flow.card.document_edit import integration as document_integration
+    from flowgate.flow.graph.run.execution import service as execution
     monkeypatch.setattr(document_integration, "register", lambda: None)
     monkeypatch.setattr(execution, "recover", lambda: None)
     from contextlib import nullcontext
     from pathlib import Path
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.graph.ports import card_document_ports
     def scratch_write_gate(operation, candidates, action=None, *, trees=()):
         assert operation in ("paths", "paths_scope")
         assert all(Path(candidate).resolve().is_relative_to(tmp_path.resolve())

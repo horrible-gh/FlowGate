@@ -94,7 +94,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -111,7 +111,7 @@ def patch_store(tmp_db):
 @pytest.fixture(autouse=True)
 def clean_meta_cache():
     """Every test starts and ends with an empty metadata cache."""
-    from modules.flow_gate.db import meta_cache
+    from flowgate.infra.db import meta_cache
 
     meta_cache.clear_all()
     yield
@@ -120,7 +120,8 @@ def clean_meta_cache():
 
 @pytest.fixture(scope="module")
 def seed(tmp_db):
-    from modules.flow_gate.db import documents, groups, projects
+    from flowgate.workspace.document.repository import documents
+    from flowgate.workspace.project.repository import groups, projects
 
     projects.create({"project_id": "qredprj", "project_name": "QRedProj"})
 
@@ -164,7 +165,7 @@ G_MISSING = "qredprj.default.9999"
 
 class TestBatchWfDone:
     def test_matches_single_probe_per_group(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         ids = [G1, G2, G3, G_MISSING]
         batch = svc._groups_root_wf_done(ids)
@@ -172,14 +173,14 @@ class TestBatchWfDone:
         assert batch == single == {G1, G2}
 
     def test_empty_input_short_circuits(self):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         assert svc._groups_root_wf_done([]) == set()
 
 
 class TestBatchAcDocIds:
     def test_matches_single_probe_and_picks_newest(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         ids = [G1, G2, G3, G_MISSING]
         batch = svc._group_ac_doc_ids(ids)
@@ -190,7 +191,7 @@ class TestBatchAcDocIds:
         assert G2 not in batch and G_MISSING not in batch
 
     def test_empty_input_short_circuits(self):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         assert svc._group_ac_doc_ids([]) == {}
 
@@ -199,14 +200,14 @@ class TestBatchAcDocIds:
 
 class TestMetaCachePolicy:
     def test_disabled_by_default_under_testing(self):
-        from modules.flow_gate.db import meta_cache
+        from flowgate.infra.db import meta_cache
 
         assert os.environ.get("TESTING") == "1"
         assert os.environ.get("FLOWGATE_META_CACHE_TTL") is None
         assert meta_cache._configured_ttl() == 0.0
 
     def test_env_override_enables(self, monkeypatch):
-        from modules.flow_gate.db import meta_cache
+        from flowgate.infra.db import meta_cache
 
         monkeypatch.setenv("FLOWGATE_META_CACHE_TTL", "300")
         assert meta_cache._configured_ttl() == 300.0
@@ -216,7 +217,7 @@ class TestMetaCachePolicy:
 
 class TestProjectCache:
     def test_cached_read_and_write_invalidation(self, seed, monkeypatch, tmp_db):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         monkeypatch.setenv("FLOWGATE_META_CACHE_TTL", "300")
         mock_db, _ = tmp_db
@@ -232,7 +233,7 @@ class TestProjectCache:
         assert projects.get_by_id("qredprj")["project_name"] == "ApiRename"
 
     def test_copy_out_prevents_cache_poisoning(self, seed, monkeypatch):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         monkeypatch.setenv("FLOWGATE_META_CACHE_TTL", "300")
         row = projects.get_by_id("qredprj")
@@ -240,7 +241,7 @@ class TestProjectCache:
         assert projects.get_by_id("qredprj")["project_name"] != "mutated-by-caller"
 
     def test_disabled_ttl_reads_through(self, seed, tmp_db):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         mock_db, _ = tmp_db
         before = projects.get_by_id("qredprj")["project_name"]
@@ -256,7 +257,7 @@ class TestProjectCache:
 
 class TestGitConfigCache:
     def test_upsert_and_delete_invalidate(self, seed, monkeypatch):
-        from modules.flow_gate.db import git_integration as db_git
+        from flowgate.delivery.gate.repository import git_integration as db_git
 
         monkeypatch.setenv("FLOWGATE_META_CACHE_TTL", "300")
         assert db_git.get_config("qredprj") is None

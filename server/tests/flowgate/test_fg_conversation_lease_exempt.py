@@ -21,11 +21,11 @@ from _fg_conversation_support import (  # noqa: E402
     clean_runs, fg_store, init_worktree, make_run, seed, set_policy, use_executor,  # noqa: F401
 )
 
-from flowgate.conversation import commands  # noqa: E402
-from flowgate.conversation import contracts as c  # noqa: E402
-from flowgate.conversation import legacy_adapter  # noqa: E402
-from flowgate.conversation import routes  # noqa: E402
-from modules.flow_gate.services import mutation_policy as policy  # noqa: E402
+from flowgate.interaction.chat.session import commands  # noqa: E402
+from flowgate.interaction.chat.session import contracts as c  # noqa: E402
+from flowgate.interaction.chat.session import legacy_adapter  # noqa: E402
+from flowgate.interaction.chat.session import routes  # noqa: E402
+from flowgate.workspace.document.core import mutation_policy as policy  # noqa: E402
 
 LEASE = {"group_id": GROUP, "run_id": RUN_ID, "token_id": f"tok_{RUN_ID}", "action_scope": "chat"}
 
@@ -138,7 +138,7 @@ def test_command_decision_is_not_locked_by_the_lease(env):
 
 
 def test_cli_create_is_not_exempt_and_needs_the_lease_owner(env, monkeypatch):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     foreign = {"token_id": "tok_other", "group_id": GROUP, "ai_run_id": "aiv_other", "action_scope": "chat",
                "project": PROJECT}

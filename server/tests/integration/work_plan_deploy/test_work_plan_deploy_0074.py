@@ -1,7 +1,7 @@
 """the work plan deploy: a WP card's plan becomes Designer cards.
 
 On the real SQLite DB, routes and fixtures of ``test_fg_card_settings`` (card documents and card settings registered
-as ``startup`` registers them) with the deploy routes (``flowgate.work_plan_deploy.routes``) mounted beside them:
+as ``startup`` registers them) with the deploy routes (``flowgate.flow.workplan.deploy.routes``) mounted beside them:
 
 - first deploy: one card per WP card id (N + NR -> N, T + TR -> T, TS + TSR -> TS, D / P / L / DB), chained after the
   WP card in plan order; DS / T2 make none; the plan is never written; ``wp_source`` names the card id and its type;
@@ -38,7 +38,7 @@ from test_fg_card_settings import (  # noqa: F401 — fixtures used by name
 
 @pytest.fixture()
 def dep(env):
-    from flowgate.work_plan_deploy import routes
+    from flowgate.flow.workplan.deploy import routes
 
     app = FastAPI()
     app.include_router(routes.router)
@@ -56,7 +56,7 @@ def _flow(env, extra_nodes=(), extra_edges=()):
 
 
 def _doc_row(doc_id):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     return db_documents.get_by_id(doc_id)
 
@@ -64,8 +64,8 @@ def _doc_row(doc_id):
 def _write_plan(wp_doc, quantities, texts=None, step_values=None, bump=False):
     """The plan of ``wp_doc``: ``quantities`` (type -> count), pre-instruction ``texts`` and other values by step key.
     ``bump``: a save happened (the revision goes up)."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.workplan.plan import service as wp
 
     doc = _doc_row(wp_doc)
     body = wp.initial_body(list(quantities), [], "flowgate", quantities=quantities)   # card id = the card's key
@@ -77,14 +77,14 @@ def _write_plan(wp_doc, quantities, texts=None, step_values=None, bump=False):
     # Seed the pre-deployment fixture directly; the production primitive now rejects card rewrites.
     wp.plan_path_for_doc(doc).write_text(wp.dumps(plan), encoding="utf-8")
     if bump:
-        from modules.flow_gate.db.connection import get_store
+        from flowgate.infra.db.connection import get_store
         get_store()._execute("UPDATE documents SET revision_no = ? WHERE doc_id = ?",
                              [int(doc.get("revision_no") or 0) + 1, wp_doc])
     return plan
 
 
 def _plan_bytes(wp_doc):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     return wp.plan_path_for_doc(_doc_row(wp_doc)).read_bytes()
 
@@ -148,7 +148,7 @@ def _line_doc(env, key, slot="instruction"):
 
 
 def _file(doc_id):
-    from flowgate.work_plan_deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
 
     return legacy.file_of(_doc_row(doc_id))
 
@@ -158,7 +158,7 @@ def _text(doc_id):
 
 
 def _identity(doc_id):
-    from modules.flow_gate.storage.files import file_identity
+    from flowgate.infra.storage.files import file_identity
 
     return file_identity(_file(doc_id))
 
@@ -179,7 +179,7 @@ def _key_of(answer, card_id):
 
 
 def _has_body(doc_id):
-    from flowgate.card_documents import lines
+    from flowgate.flow.card.documents import lines
 
     return lines.has_body(_doc_row(doc_id))
 
@@ -217,7 +217,7 @@ def test_the_first_deploy_makes_one_card_per_card_id_in_plan_order_after_the_wp_
 
 
 def test_an_unassigned_flow_stays_unassigned_and_gets_no_v01_sequence(dep):
-    from modules.flow_gate.graph_workflow.services.engine_router import read_ownership
+    from flowgate.flow.graph.engine.engine_router import read_ownership
 
     _wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 2})
@@ -227,7 +227,7 @@ def test_an_unassigned_flow_stays_unassigned_and_gets_no_v01_sequence(dep):
 
 
 def test_a_graph_flow_without_a_draft_deploys_into_a_new_draft_of_its_latest_revision(dep):
-    from modules.flow_gate.graph_workflow.services.engine_router import read_ownership
+    from flowgate.flow.graph.engine.engine_router import read_ownership
 
     wp_key, wp_doc, _km = _flow(dep)
     assert dep["client"].post(f"/api/v1/flows/{FA}/graph/revisions", json={"draft_version": 1},
@@ -294,8 +294,8 @@ def test_an_instruction_keeps_the_doc_id_and_front_matter_of_the_cards_empty_dra
 
 
 def test_the_instruction_composition_is_the_v01_rule_file_first_then_the_text():
-    from modules.flow_gate.documents.routers import documents as v01
-    from modules.flow_gate.services import work_plan_instruction_text as text
+    from flowgate.workspace.document.core import routes as v01
+    from flowgate.flow.workplan.plan import instruction_text as text
 
     document = text.instruction_document("추가로 할 일", {"doc_id": "x"}, "---\ntitle: f\n---\n# 파일 지시\n\n본문\n")
     assert text.instruction_body("제목", document, "ko") == "# 파일 지시\n\n본문\n\n## 추가 지시\n\n추가로 할 일\n"
@@ -327,8 +327,8 @@ def _attach(env, doc_id):
     ("unreadable", "protection_unknown"),
 ])
 def test_a_touched_instruction_line_is_never_overwritten(dep, monkeypatch, touch, reason):
-    from flowgate.work_plan_deploy import legacy_adapter as legacy
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.workspace.document.repository import documents as db_documents
 
     wp_doc, [key] = _deployed_t(dep)
     doc_id = _line_doc(dep, key)
@@ -374,7 +374,7 @@ def test_a_resent_first_deploy_is_200_with_nothing_written(dep):
 
 
 def test_two_concurrent_deploys_make_the_cards_once(dep):
-    from flowgate.work_plan_deploy import service
+    from flowgate.flow.workplan.deploy import service
 
     wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 2})
@@ -435,7 +435,7 @@ def test_a_graph_saved_after_the_preview_refuses_the_execution_and_writes_nothin
 
 
 def test_a_plan_changed_after_the_preview_is_refused(dep):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     _wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 1})
@@ -444,7 +444,7 @@ def test_a_plan_changed_after_the_preview_is_refused(dep):
     changed = _execute(dep, wp_doc, "first", expect=409, baseline=preview["baseline"])
     assert (changed["code"], changed.get("reason")) == ("wp_changed", "plan_digest")
     # Seed the concurrent preview invalidation; generic UPDATE cannot rewrite a card revision.
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     get_store()._execute("UPDATE documents SET revision_no = 3 WHERE doc_id = ?", [wp_doc])
     assert _execute(dep, wp_doc, "first", expect=409, baseline=preview["baseline"])["code"] == "wp_changed"
     assert _preview(dep, wp_doc, "first", expect=409, revision=0)["code"] == "wp_changed"
@@ -455,8 +455,8 @@ def test_a_plan_changed_after_the_preview_is_refused(dep):
 
 @pytest.mark.parametrize("state, code", [("v01", "flow_owned_by_v01"), ("conflict", "flow_ownership_conflict")])
 def test_a_flow_the_graph_may_not_edit_refuses_the_deploy(dep, monkeypatch, state, code):
-    from flowgate.work_plan_deploy import legacy_adapter as legacy
-    from modules.flow_gate.graph_workflow.services.engine_router import Ownership
+    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.flow.graph.engine.engine_router import Ownership
 
     _wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 1})
@@ -469,9 +469,9 @@ def test_a_flow_the_graph_may_not_edit_refuses_the_deploy(dep, monkeypatch, stat
 
 
 def test_locks_and_states_refuse_the_deploy(dep, monkeypatch):
-    from modules.flow_gate import process_service
-    from modules.flow_gate.documents import document_service
-    from modules.flow_gate.services import mutation_policy
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.core import service as document_service
+    from flowgate.workspace.document.core import mutation_policy
 
     _wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 1})
@@ -646,7 +646,7 @@ def test_a_retyped_or_duplicated_card_is_kept_and_never_written(dep):
     by_key = {c["node_key"]: c for c in again["cards"]}
     assert by_key[d]["result"] == "kept_type_mismatch" and again["no_change"] is True
     assert not _has_body(_line_doc(dep, d)) and again["created_node_keys"] == []
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
 
     value = get_store()._fetch_one("SELECT value_json FROM graph_node_settings WHERE node_key = ? AND field = "
                                    "'wp_source'", [t])["value_json"]
@@ -678,7 +678,7 @@ def _snapshot(env, keys):
 
 
 def test_a_failed_file_replacement_leaves_everything_as_it_was_and_a_retry_writes_all(dep, monkeypatch):
-    from modules.flow_gate.storage import files
+    from flowgate.infra.storage import files
 
     wp_doc, keys = _deployed_t(dep, 3)
     before, events = _snapshot(dep, keys), len(dep["events"])
@@ -702,7 +702,7 @@ def test_a_failed_file_replacement_leaves_everything_as_it_was_and_a_retry_write
 
 
 def test_a_failure_after_the_last_write_is_rolled_back_with_the_files(dep, monkeypatch):
-    from flowgate.work_plan_deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
 
     wp_doc, keys = _deployed_t(dep, 3)
     before, events = _snapshot(dep, keys), len(dep["events"])
@@ -718,7 +718,7 @@ def test_a_failure_after_the_last_write_is_rolled_back_with_the_files(dep, monke
 
 
 def test_a_failure_while_making_new_cards_leaves_no_document_file_or_node(dep, monkeypatch):
-    from flowgate.work_plan_deploy import service
+    from flowgate.flow.workplan.deploy import service
 
     wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 2, "D": 1}, texts={"T#1": "지시"})
@@ -739,13 +739,13 @@ def test_a_failure_while_making_new_cards_leaves_no_document_file_or_node(dep, m
 
 
 def dep_storage(env):
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.infra.storage.paths import get_storage_root
 
     return get_storage_root("flowgate", create=True)
 
 
 def test_a_line_changed_between_the_judgement_and_its_replacement_is_409(dep, monkeypatch):
-    from modules.flow_gate.storage import files
+    from flowgate.infra.storage import files
 
     wp_doc, keys = _deployed_t(dep, 2)
     real = files.replace_restorably
@@ -768,7 +768,7 @@ def test_a_line_changed_between_the_judgement_and_its_replacement_is_409(dep, mo
 
 
 def test_an_original_that_cannot_be_put_back_is_kept_and_reported(dep, monkeypatch):
-    from modules.flow_gate.storage import files
+    from flowgate.infra.storage import files
 
     wp_doc, keys = _deployed_t(dep, 2)
     real, calls = files.replace_restorably, []
@@ -796,10 +796,10 @@ def test_an_original_that_cannot_be_put_back_is_kept_and_reported(dep, monkeypat
 # ── the WP save and the v0.1 paths ───────────────────────────────────────────
 
 def test_a_wp_save_waits_for_a_deploy_holding_the_plan(dep, monkeypatch):
-    from flowgate.work_plan_deploy import legacy_adapter as legacy
-    from flowgate.work_plan_deploy import service
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers import work_plan as wp_routes
+    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import service
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workplan.plan import routes as wp_routes
 
     wp_key, wp_doc, _km = _flow(dep)
     plan = _write_plan(wp_doc, {"T": 1}, texts={"T#1": "리비전 0의 지시"})
@@ -843,9 +843,9 @@ def test_a_wp_save_waits_for_a_deploy_holding_the_plan(dep, monkeypatch):
 
 
 def test_approving_a_card_plan_never_expands_it_into_a_v01_sequence(dep):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.services.engine_router import read_ownership
-    from modules.flow_gate.services import work_plan_sequence_service as wpseq
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.engine.engine_router import read_ownership
+    from flowgate.flow.workplan.plan import sequence as wpseq
 
     _wp_key, wp_doc, _km = _flow(dep)
     plan = _write_plan(wp_doc, {"T": 1})
@@ -865,9 +865,9 @@ def test_approving_a_card_plan_never_expands_it_into_a_v01_sequence(dep):
 
 
 def test_the_v01_apply_is_refused_on_a_graph_flow(dep):
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.graph_workflow.services.engine_router import read_ownership
-    from modules.flow_gate.documents.routers import work_plan as wp_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.graph.engine.engine_router import read_ownership
+    from flowgate.flow.workplan.plan import routes as wp_routes
 
     _wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 1})
@@ -887,14 +887,24 @@ def test_the_deploy_lives_in_the_v02_package_and_main_mounts_it():
 
     server = Path(__file__).resolve().parents[3]
     main = (server / "routers" / "main.py").read_text(encoding="utf-8")
-    assert "from flowgate.work_plan_deploy.routes import router as _work_plan_deploy_router" in main
+    assert "from flowgate.flow.workplan.deploy.routes import router as _work_plan_deploy_router" in main
     assert "app.include_router(_work_plan_deploy_router" in main
-    for path in (server / "modules").rglob("*.py"):                     # modules.flow_gate never imports it
+    # The code that came from the old tree (everything under flowgate/ but the package root and the v0.2
+    # feature packages) never imports it.
+    package = server / "flowgate"
+    v02_packages = ("ai/roles", "delivery/gate/decisions", "flow/card/completion", "flow/card/document_edit",
+                    "flow/card/documents", "flow/card/intervention", "flow/card/memos", "flow/card/merge",
+                    "flow/card/settings", "flow/graph/policies", "flow/graph/read", "flow/graph/run",
+                    "flow/graph/time_machine", "flow/graph/validation", "flow/workplan/deploy",
+                    "interaction/chat/control", "interaction/chat/session")
+    legacy_files = [p for p in package.rglob("*.py") if p != package / "__init__.py"
+                    and not any(p.relative_to(package).as_posix().startswith(f"{v02}/") for v02 in v02_packages)]
+    for path in legacy_files:
         text = path.read_text(encoding="utf-8")
-        assert "from flowgate.work_plan_deploy" not in text and "import flowgate.work_plan_deploy" not in text, path
-    wp_router = (server / "modules" / "flow_gate" / "documents" / "routers" / "work_plan.py").read_text(
+        assert "from flowgate.flow.workplan.deploy" not in text and "import flowgate.flow.workplan.deploy" not in text, path
+    wp_router = (server / "flowgate" / "flow" / "workplan" / "plan" / "routes.py").read_text(
         encoding="utf-8")
-    assert "from modules.flow_gate.services.work_plan_locks import plan_save_lock as _plan_save_lock" in wp_router
+    assert "from flowgate.flow.workplan.plan.locks import plan_save_lock as _plan_save_lock" in wp_router
     assert "_save_locks: dict" not in wp_router
 
 
@@ -905,7 +915,7 @@ _REF = {"doc_id": None, "filename": "__wp_pre_instruction__a.md", "original_file
 
 
 def test_a_pre_instruction_file_comes_first_and_its_text_follows_in_the_instruction(dep, monkeypatch):
-    from flowgate.work_plan_deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
 
     _wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 1}, texts={"T#1": "덧붙인 지시"},
@@ -934,8 +944,8 @@ def test_an_unreadable_pre_instruction_file_refuses_the_deploy_and_writes_nothin
     ("unreadable", "protection_unknown"),
 ])
 def test_cleanup_keeps_a_card_whose_documents_or_run_say_it_was_touched(dep, monkeypatch, touch, reason):
-    from flowgate.work_plan_deploy import legacy_adapter as legacy
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.workspace.document.repository import documents as db_documents
 
     wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 2})
@@ -963,7 +973,7 @@ def test_cleanup_keeps_a_card_whose_documents_or_run_say_it_was_touched(dep, mon
 
 
 def test_new_cards_are_blocked_when_the_outside_next_card_is_protected_by_the_run(dep, monkeypatch):
-    from flowgate.work_plan_deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
 
     wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 1})
@@ -1097,8 +1107,8 @@ def test_filling_a_card_whose_instruction_line_has_no_row_writes_the_empty_draft
 
 def _no_instruction_drafts(monkeypatch):
     """The draft save leaves every instruction line without a document (the deploy's own creation then runs)."""
-    from flowgate.card_documents import lines
-    from flowgate.card_documents import slots as cs
+    from flowgate.flow.card.documents import lines
+    from flowgate.flow.card.documents import slots as cs
 
     real = lines._line_document
 
@@ -1111,7 +1121,7 @@ def _no_instruction_drafts(monkeypatch):
 
 
 def _count_creations(monkeypatch, made):
-    from flowgate.work_plan_deploy import service
+    from flowgate.flow.workplan.deploy import service
 
     real = service._create_line
 
@@ -1149,7 +1159,7 @@ def test_a_document_the_deploy_makes_carries_its_save_evidence_and_cleanup_takes
 
 
 def test_a_failed_deploy_leaves_no_row_file_or_evidence_of_a_document_it_made(dep, monkeypatch):
-    from flowgate.work_plan_deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
 
     _wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 1}, texts={"T#1": "롤백될 지시"})
@@ -1207,7 +1217,7 @@ def _gates(count):
 
 
 def test_the_final_graph_must_fit_the_draft_saves_node_limit_in_first_add_and_cleanup(dep):
-    from modules.flow_gate.graph_workflow.domain.graph_model import DRAFT_NODES_MAX
+    from flowgate.flow.graph.model.graph_model import DRAFT_NODES_MAX
 
     too_many = {"code": "deploy_draft_invalid", "errors": [{"field": "nodes", "reason": "too_many_items"}]}
     wp_key, wp_doc, _km = _flow(dep, _gates(DRAFT_NODES_MAX - 3))          # R + WP + gates: one below the limit
@@ -1237,7 +1247,7 @@ def test_the_final_graph_must_fit_the_draft_saves_node_limit_in_first_add_and_cl
 
 
 def test_a_final_graph_with_an_edge_to_a_missing_node_is_refused_before_any_write(dep, monkeypatch):
-    from flowgate.work_plan_deploy import service
+    from flowgate.flow.workplan.deploy import service
 
     wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 1}, texts={"T#1": "쓰이면 안 되는 지시"})
@@ -1355,7 +1365,7 @@ def test_a_work_plan_card_made_in_japanese_has_a_japanese_title_and_the_same_pla
 @pytest.fixture(autouse=True)
 def dedicated_document_write_ports_0127(monkeypatch):
     # Direct service/route fixtures reproduce the composition root's required ports.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration as document_edit
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration as document_edit
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     document_edit.register()

@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestBaseCommitRevert0177 as _Scenario
 
 class TestBaseCommitRevert0177(_Scenario):
     def test_merge_session_guard(self, base_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         marker = base_origin["base"] / ".git" / "MERGE_HEAD"
         marker.write_text("0" * 40 + "\n", encoding="utf-8")

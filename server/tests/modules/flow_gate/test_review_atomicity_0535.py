@@ -34,11 +34,11 @@ sys.path.insert(0, str(_SERVER_DIR))
 
 from inbox_client import post_inbox as _raw_post_inbox  # noqa: E402
 
-from modules.flow_gate.api import inbox_routes  # noqa: E402
-from modules.flow_gate.api.v1.events import publisher as sse_publisher  # noqa: E402
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import tokens as db_tokens  # noqa: E402
-from modules.flow_gate.services.ai_invoke import runtime as ai_runtime  # noqa: E402
+from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: E402
+from flowgate.infra.events import publisher as sse_publisher  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.account.identity.repository import tokens as db_tokens  # noqa: E402
+from flowgate.ai.invoke.engine import runtime as ai_runtime  # noqa: E402
 
 _MIGRATIONS_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
 
@@ -317,7 +317,7 @@ def test_the_route_passes_the_snapshot_to_insert_review_and_stores_exactly_that(
     """the insert arguments and the persisted row are checked together, so a
     correct call that stores something else (or a wrong call that happens to read back
     plausibly) cannot pass."""
-    import modules.flow_gate.db.document_reviews as reviews_module
+    import flowgate.workspace.document.repository.document_reviews as reviews_module
 
     captured: list[dict] = []
     real_insert = reviews_module.insert_review
@@ -349,8 +349,8 @@ def test_the_route_passes_the_snapshot_to_insert_review_and_stores_exactly_that(
 def test_the_three_states_round_trip_through_a_real_sqlite_store(env, value, stored):
     """SQLite keeps the Optional[bool] in an INTEGER CHECK column; the
     write must survive the CHECK and the read must shape back to true/false/null."""
-    from modules.flow_gate.api.v1.document_routes import _shape_review
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.workspace.document.core.v1_routes import _shape_review
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     row = db_reviews.insert_review(
         doc_id=DOC_ID, revision_no=0, reviewer_id="ai", verdict="pass",

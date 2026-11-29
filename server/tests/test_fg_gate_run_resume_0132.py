@@ -31,9 +31,9 @@ def mixed(r,wait):
 
 
 def assert_locked(e,rid,g,s):
-    from flowgate.gate_decisions import legacy_adapter as legacy
-    from flowgate.graph_run import editing,hold
-    from flowgate.graph_time_machine import service
+    from flowgate.delivery.gate.decisions import legacy_adapter as legacy
+    from flowgate.flow.graph.run import editing,hold
+    from flowgate.flow.graph.time_machine import service
     wire=_current(e)
     assert _nodes(wire)[g]['gate']['git_active'] is True
     def check(run,jobs):
@@ -48,7 +48,7 @@ def assert_locked(e,rid,g,s):
 
 def finish_sync_review(r, e, jid, did):
     """Complete the real remote-sync review without waking through intake or explicit retry."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     sync = _effects(e, did)['remote_sync']
     mid = json.loads(sync['evidence_json'])['merge_id']
     (r['base'] / 'shared.txt').write_text('resolved\n', encoding='utf-8')

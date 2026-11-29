@@ -36,7 +36,7 @@ pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git binary 
 
 @pytest.mark.parametrize("case", ["gate2_hold", "tail_card"])
 def test_an_old_archive_never_lets_a_newer_head_go(git_env, case):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     env = r["env"]
     keys = _flow(env, ("G", "T", "G") if case == "gate2_hold" else ("G", "T"))
@@ -67,8 +67,8 @@ def test_an_old_archive_never_lets_a_newer_head_go(git_env, case):
 
 @pytest.mark.parametrize("keep", [False, True], ids=["no_keep", "keep_branch"])
 def test_a_head_held_by_its_merge_target_may_go_and_comes_back_at_the_recorded_head(git_env, keep):
-    from flowgate.gate_decisions import cleanup
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.decisions.publish import cleanup
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     env = r["env"]
     (g,) = _flow(env, ("G",))
@@ -99,8 +99,8 @@ def test_a_head_held_by_its_merge_target_may_go_and_comes_back_at_the_recorded_h
 
 @pytest.mark.parametrize("case", ["uncommitted", "moved", "basis_lost", "remove_fails"])
 def test_the_end_cleanup_keeps_the_slot_on_doubt(git_env, monkeypatch, case):
-    from flowgate.gate_decisions import cleanup, git_adapter
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.decisions.publish import cleanup, git_adapter
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     env = r["env"]
     (g,) = _flow(env, ("G",))
@@ -149,7 +149,8 @@ def test_the_end_cleanup_keeps_the_slot_on_doubt(git_env, monkeypatch, case):
 
 
 def test_the_keep_requests_are_ored_over_every_round_and_skip_what_does_not_count(product):
-    from flowgate.gate_decisions import cleanup, repository as repo
+    from flowgate.delivery.gate.decisions.publish import cleanup
+    from flowgate.delivery.gate.decisions import repository as repo
 
     def decision(status, mode, keep, n, decision="confirm"):
         row = repo.insert_decision({

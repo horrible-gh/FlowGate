@@ -14,10 +14,13 @@ import pytest
 
 from l3verify_support_0127 import (l3, kind, FLOW, PROJECT, USER, PATHS, documents, contacts,
     flow_guard, emit, unchanged)
-from flowgate.card_document_edit import boundary
-from flowgate.card_settings import manual_stage as manual, assigned_review as ar, stage_assignment as sa
-from flowgate.card_settings import review_stage as review, legacy_adapter as legacy
-from modules.flow_gate.graph_workflow.services import result_binder as binder, card_settings_ports
+from flowgate.flow.card.document_edit.rules import boundary
+from flowgate.flow.card.settings.stages import manual, assignment as sa
+from flowgate.flow.card.settings.review import assigned as ar
+from flowgate.flow.card.settings.review import stage as review
+from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.graph.engine.run import result_binder as binder
+from flowgate.flow.graph.ports import card_settings_ports
 
 
 from l3_states_support_0127 import Probe
@@ -25,7 +28,7 @@ from l3_states_support_0127 import Probe
 
 @pytest.mark.parametrize('instruction',[False,True],ids=['SP-2f','SP-13f'])
 def test_reconcile_only_bounded_retry(l3,monkeypatch,instruction):
-    from flowgate.card_intervention import reasons
+    from flowgate.flow.card.intervention import reasons
     config={'instruction':instruction,'actor':'wait_setup','reason':'setting_unreadable'}
     p=Probe(l3,monkeypatch,config)
     a=p.new_assignment(FLOW,p.run,p.node,p.attempt,p.review_stage,1,author='person',basis=sa.mark(documents.get_by_id(l3.doc_id)))

@@ -12,12 +12,12 @@ import sqlite3
 import pytest
 from starlette.requests import Request
 
-from flowgate.graph_time_machine import impact, repository, service
-from modules.flow_gate.graph_workflow.api import graph_messages, v01_contact
-from modules.flow_gate.graph_workflow.domain.graph_model import Graph, GraphEdge, GraphNode
-from modules.flow_gate.graph_workflow.services import engine_router
-from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-from modules.flow_gate.graph_workflow.store import run_store
+from flowgate.flow.graph.time_machine import impact, repository, service
+from flowgate.flow.graph.http import graph_messages, v01_contact
+from flowgate.flow.graph.model.graph_model import Graph, GraphEdge, GraphNode
+from flowgate.flow.graph.engine import engine_router
+from flowgate.flow.graph.engine.errors import GraphApiError
+from flowgate.flow.graph.store import run_store
 
 
 def graph(edges=None):
@@ -206,7 +206,7 @@ def history_db(monkeypatch, snapshot):
         return [dict(r) for r in connection.execute(sql, params).fetchall()]
     # adds the gate-job read. This pre-gate fixture has no operation_job
     # table; use its own SQLite catalog rather than the uninitialized global DB.
-    from flowgate.gate_decisions import rounds
+    from flowgate.delivery.gate.decisions import rounds
     monkeypatch.setattr(rounds, "get_store", lambda: SimpleNamespace(
         table_exists=lambda name: connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [name]).fetchone() is not None))
@@ -292,7 +292,7 @@ def test_require_safe_returns_same_contract_or_409_with_all_reasons(snapshot, mo
     monkeypatch.setattr(service, "read_snapshot", lambda _flow: snapshot)
     monkeypatch.setattr(service, "in_transaction", lambda: True)
     # the deciding entry reads the current run and gate activity before its impact.
-    from flowgate.gate_decisions import run_hold
+    from flowgate.delivery.gate.decisions.intake import run_hold
     monkeypatch.setattr(run_store, "current_run", lambda flow: dict(snapshot.run))
     monkeypatch.setattr(run_hold, "gate_live", lambda rid: False)
     allowed = service.require_safe("flow", "A", "en")
@@ -336,9 +336,9 @@ def test_v01_ownership_refusal_preserves_v01(owner, locale, monkeypatch):
 
 @pytest.mark.parametrize("name", ["reopen", "restore"])
 def test_v01_routes_refuse_before_legacy_mutation(name, monkeypatch):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents.routers import documents as routes
-    from modules.flow_gate.services import workflow_rework_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core import routes
+    from flowgate.flow.workflow.decision import rework as workflow_rework_service
     doc = {"doc_id": "doc", "group_id": "flow", "project_id": "project"}
     monkeypatch.setattr(db_docs, "get_by_id", lambda _id: doc)
     monkeypatch.setattr(v01_contact._contact, "read_ownership",
@@ -357,9 +357,9 @@ def test_v01_routes_refuse_before_legacy_mutation(name, monkeypatch):
 
 
 def test_v01_reopen_route_calls_existing_service_unchanged(monkeypatch):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents.routers import documents as routes
-    from modules.flow_gate.services import workflow_rework_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core import routes
+    from flowgate.flow.workflow.decision import rework as workflow_rework_service
     monkeypatch.setattr(db_docs, "get_by_id", lambda _id:
                         {"doc_id": "doc", "group_id": "flow", "project_id": "project"})
     monkeypatch.setattr(v01_contact._contact, "read_ownership",
@@ -377,8 +377,10 @@ def test_v01_reopen_route_calls_existing_service_unchanged(monkeypatch):
 
 def test_v01_restore_route_preserves_existing_empty_return_point(monkeypatch):
     from contextlib import nullcontext
-    from modules.flow_gate.db import connection, documents as db_docs, workflow_return_points
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.infra.db import connection
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_return_points
+    from flowgate.workspace.document.core import routes
     doc = {"doc_id": "doc", "group_id": "flow", "project_id": "project", "doc_review_status": "wf_in_progress"}
     monkeypatch.setattr(db_docs, "get_by_id", lambda _id: doc)
     monkeypatch.setattr(v01_contact._contact, "read_ownership",

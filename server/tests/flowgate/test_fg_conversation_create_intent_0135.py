@@ -22,10 +22,10 @@ from _fg_conversation_support import (  # noqa: E402
     ADMIN, CHAT_DOC, GROUP, PROJECT, fg_store, seed,  # noqa: F401
 )
 
-from flowgate.conversation import auto_title  # noqa: E402
-from flowgate.conversation import chats  # noqa: E402
-from flowgate.conversation import legacy_adapter  # noqa: E402
-from flowgate.conversation import routes  # noqa: E402
+from flowgate.interaction.chat.session import auto_title  # noqa: E402
+from flowgate.interaction.chat.session import chats  # noqa: E402
+from flowgate.interaction.chat.session import legacy_adapter  # noqa: E402
+from flowgate.interaction.chat.session import routes  # noqa: E402
 
 ADMIN_USER = {"user_id": ADMIN, "is_admin": True}
 URL = "/flowgate/api/v1/conversations"
@@ -36,7 +36,7 @@ KEY = "draft-7f3a9c2e-0001"
 def env(fg_store, tmp_path, monkeypatch):
     # The document write gate is installed at startup (startup.py); this file does it itself so it
     # does not depend on another test module having registered it first.
-    from flowgate.card_document_edit import integration
+    from flowgate.flow.card.document_edit import integration
 
     integration.register()
     seed(fg_store)

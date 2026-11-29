@@ -60,7 +60,7 @@ from test_fg_ai_roles_l2_fixes import (
 )
 
 def test_k6_a_pass_of_revision_0_never_approves_revision_1_edited_after_the_check(env, decided, monkeypatch, starts):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = flow(env, extra_settings=(("instruction", "omit"), ("review_count", 1)))
     roles(key, execution="not_used", review=B)
@@ -81,7 +81,7 @@ def test_k6_a_pass_of_revision_0_never_approves_revision_1_edited_after_the_chec
     assert b1(env) == []                                                  # no refusal recorded for it
 def test_k6_a_pass_of_an_instruction_never_approves_its_revision_edited_after_the_check(env, decided, monkeypatch,
                                                                                        starts):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = flow(env, extra_settings=(("instruction_review_count", 1), ("instruction_review_ai", B)))
     roles(key, "not_used", "not_used", "not_used")
@@ -98,9 +98,10 @@ def test_k6_a_pass_of_an_instruction_never_approves_its_revision_edited_after_th
 def test_k6_the_approval_checks_its_expected_revision_in_its_own_transaction(env, decided, monkeypatch, path):
     """An edit landing while the approval writes rolls the approval back (``REVISION_MOVED``); one committed before it
     approves nothing either. No B-1: a moved submission is no refusal."""
-    from flowgate.card_completion import completion
-    from flowgate.card_settings import legacy_adapter, review_stage
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.card.completion import completion
+    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.review import stage as review_stage
+    from flowgate.flow.graph.store import run_store
 
     key = flow(env, "T")
     roles(key, "not_used", "not_used", "not_used")
@@ -126,7 +127,7 @@ def test_k6_the_approval_checks_its_expected_revision_in_its_own_transaction(env
     else:
         # T-3 owns the instruction write. Inject inside its transaction; the removed v0.1
         # transition is never called, and wrapping the whole write would race after its commit.
-        from flowgate.card_completion import legacy_adapter as completion_records
+        from flowgate.flow.card.completion import legacy_adapter as completion_records
 
         real = completion_records.db_documents.update
         target, name = completion_records.db_documents, "update"
@@ -154,7 +155,8 @@ def test_k6_the_approval_checks_its_expected_revision_in_its_own_transaction(env
     assert approve() == legacy_adapter.REVISION_MOVED
     assert _review_status(doc_id) != "approved" and b1(env) == []
 def test_k8_a_current_revision_with_no_edit_record_is_unknown_never_an_earlier_revision_s_ai(env, decided):
-    from flowgate.card_settings import assigned_review, legacy_adapter
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings import legacy_adapter
 
     doc_id = _doc(FA, 80, "T")
     _sql(env["db"], "UPDATE documents SET revision_no = 2 WHERE doc_id = ?", (doc_id,))
@@ -175,7 +177,8 @@ def test_k8_a_current_revision_with_no_edit_record_is_unknown_never_an_earlier_r
     ("2026-10-30T02:00:00+00:00", "unknown"),               # the same instant: no order
 ])
 def test_k8_a_later_person_save_or_an_order_that_cannot_be_told(env, decided, saved_at, expected):
-    from flowgate.card_settings import assigned_review, legacy_adapter
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings import legacy_adapter
 
     doc_id = _doc(FA, 81, "T")
     _sql(env["db"], "UPDATE documents SET revision_no = 1 WHERE doc_id = ?", (doc_id,))
@@ -186,7 +189,8 @@ def test_k8_a_later_person_save_or_an_order_that_cannot_be_told(env, decided, sa
     assert legacy_adapter.written_by(doc_id)["author"] == expected
     assert assigned_review._ai_author({"run_id": "air_writer", "provider_id": A}, doc_id)["author"] == expected
 def test_k8_an_evidence_read_failure_is_unknown(env, decided, monkeypatch):
-    from flowgate.card_settings import assigned_review, legacy_adapter
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings import legacy_adapter
 
     doc_id = _doc(FA, 82, "T")
     token = _ai_token()
@@ -196,7 +200,7 @@ def test_k8_an_evidence_read_failure_is_unknown(env, decided, monkeypatch):
     assert legacy_adapter.written_by(doc_id) == {"author": "unknown", "provider_id": None}
     assert assigned_review._ai_author({"run_id": "air_writer", "provider_id": A}, doc_id)["author"] == "unknown"
 def test_c2_an_invalidated_documents_read_failure_judges_nothing_until_it_reads(env, decided, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = _person_card(env)
     instruction = line_doc(env, key, "instruction")
@@ -211,8 +215,9 @@ def test_c2_an_invalidated_documents_read_failure_judges_nothing_until_it_reads(
     assert _review_status(instruction) == "approved"
 def test_c2_an_old_attempt_s_instruction_left_on_the_line_is_never_taken_while_the_history_fails(env, decided,
                                                                                                monkeypatch):
-    from flowgate.card_settings import legacy_adapter, manual_stage
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.stages import manual as manual_stage
+    from flowgate.flow.graph.store import run_store
 
     key = _person_card(env)
     old_doc = _doc(FA, 83, "T")

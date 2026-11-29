@@ -53,8 +53,8 @@ from test_git_merge_target_0594 import (
 @needs_git
 def test_0683_interrupted_group_attempt_is_reclaimed_by_the_next_finalize(proj):
     """(11) B's finalize settles A's dead attempt at plan time — no sweep in between."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
 
     gid_a = proj.group(1)
     gid_b = proj.group(2)

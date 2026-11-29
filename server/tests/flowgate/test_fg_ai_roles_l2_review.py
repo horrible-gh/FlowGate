@@ -35,7 +35,7 @@ def _diag(env, key, doc_id):
 
 def _loop_ended(env, a, stop_reason, run_id=REVIEW_RUN, doc_id=None):
     """The assignment's review loop ran as ``run_id`` and stopped with ``stop_reason`` (its ledger request ended)."""
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
 
     exec_id = a["intent_exec_id"]
     _sql(env["db"], "UPDATE graph_attempt_runs SET ai_run_id = ?, status = 'ended', ended_at = 't' WHERE exec_id = ?",
@@ -63,7 +63,7 @@ def _review_end(env, a, stop_reason, run_id=REVIEW_RUN):
 def _ai_writes_instruction(env, monkeypatch, provider=A, body="## 작업\n\nAI가 쓴 지시서\n"):
     """The instruction AI's run as the engine runs it: its edit token writes the line's document (the inbox edit's
     records: a new revision and the token's consume), then its run ends on its own."""
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     [job] = env["jobs"]
     assert (job["stage"], job["action_scope"], job["provider_id"]) == ("instruction", "edit", provider)
@@ -94,8 +94,8 @@ def _end_written_instruction(env):
 
 def _resubmit(env, doc_id):
     """The author's resubmission of a rejected document in place (``mark_revised``): back in review, one rejection."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.http import v01_contact
 
     db_documents.update(doc_id, {"doc_review_status": "pending_review",
                                  "rejection_history": json.dumps([{"reason": "issues", "review_id": 1}])})
@@ -106,8 +106,8 @@ def _resubmit(env, doc_id):
 
 def test_g5_k14_a_person_result_is_reviewed_once_with_no_rework_and_a_resubmission_is_seq_2(env, decided, monkeypatch,
                                                                                             starts):
-    from flowgate.card_settings import legacy_adapter
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.workspace.document.repository import documents as db_documents
 
     key = flow(env, extra_settings=(("review_count", 1),))
     roles(key, A, "not_used", B)
@@ -169,7 +169,7 @@ def test_g8_a_former_person_card_is_a_person_s_twice_and_its_result_has_no_revie
 
 def test_g9_a_former_run_ai_card_reviewing_twice_with_no_reviewer_waits_and_never_asks_the_project_default(
         env, decided, monkeypatch, starts):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     monkeypatch.setattr(legacy_adapter, "default_reviewer",
                         lambda p: (_ for _ in ()).throw(AssertionError("project default reviewer asked")))
@@ -194,7 +194,7 @@ def test_g9_a_former_run_ai_card_reviewing_twice_with_no_reviewer_waits_and_neve
 
 @pytest.mark.parametrize("case", ["person_wrote_it", "unknown"])
 def test_k8_a_reused_instruction_s_author_decides_one_round_and_no_rework(env, decided, monkeypatch, starts, case):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = flow(env, extra_settings=(("instruction_review_count", 3), ("instruction_review_ai", B)))
     roles(key, A, "not_used", "not_used")
@@ -215,7 +215,7 @@ def test_k8_a_reused_instruction_s_author_decides_one_round_and_no_rework(env, d
 def test_k8_an_ai_written_instruction_with_a_person_instruction_role_has_no_rework(env, decided, monkeypatch, starts):
     """An earlier AI's instruction (its evidence: an AI token wrote it) reused while this attempt's instruction role is
     a person's: one round, no rework (the rework AI is only this attempt's instruction AI)."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = flow(env, extra_settings=(("instruction_review_count", 2), ("instruction_review_ai", B)))
     roles(key, "not_used", "not_used", "not_used")
@@ -257,9 +257,9 @@ def test_k6_an_instruction_revised_while_its_review_works_is_taken_over_after_it
 
 def test_k11_an_ai_rework_keeps_the_same_assignment_and_a_later_role_change_is_not_applied(env, decided, monkeypatch,
                                                                                           starts):
-    from flowgate.ai_roles import role_store
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import role_store
+    from flowgate.flow.graph.ports import card_settings_ports
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
     key = flow(env, extra_settings=(("review_count", 1), ("instruction", "omit"),))
     roles(key, execution=X, review=B)
@@ -280,7 +280,7 @@ def test_k11_an_ai_rework_keeps_the_same_assignment_and_a_later_role_change_is_n
 
 
 def test_k14_the_rework_target_of_each_purpose_is_never_the_reviewer():
-    from flowgate.card_settings import stage_assignment as sa
+    from flowgate.flow.card.settings.stages import assignment as sa
 
     ai_result_review = {"actor": "ai", "provider_id": B, "rework_provider_id": A}
     person_result_review = {"actor": "ai", "provider_id": B, "rework_provider_id": None}
@@ -294,7 +294,7 @@ def test_k14_the_rework_target_of_each_purpose_is_never_the_reviewer():
 # ── G-11 / K-1: a TEST card of AIs — A writes the TS, X the TSR, B reviews, X reworks ──
 
 def test_g11_k1_an_ai_test_card_writes_ts_then_tsr_reviewed_by_b_and_reworked_by_x(env, decided, monkeypatch, starts):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = flow(env, "TS", extra_settings=(("review_count", 1),))
     roles(key, A, X, B)
@@ -321,8 +321,8 @@ def test_g11_k1_an_ai_test_card_writes_ts_then_tsr_reviewed_by_b_and_reworked_by
 # ── K-5: a person's instruction rejected by its review, revised, reviewed as a new submission ──
 
 def test_k5_a_person_instruction_s_issues_reject_it_without_b1_and_its_revision_is_seq_2(env, decided, starts):
-    from flowgate.card_settings import stage_view
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.card.settings.stages import view as stage_view
+    from flowgate.workspace.document.repository import documents as db_documents
 
     key = flow(env, extra_settings=(("instruction_review_count", 1), ("instruction_review_ai", B)))
     roles(key, "not_used", "not_used", "not_used")

@@ -4,8 +4,8 @@ import pytest
 from tests.modules.flow_gate.test_git_merge_target_0594 import (
     storage_dir, patch_store, proj, _conflict_on, _git, _ctx, _session,
 )
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import recovery, merge_target
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.gate.merge.finalize import recovery, target as merge_target
 
 
 @pytest.mark.parametrize('failure', [None, 'release'])

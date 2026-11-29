@@ -29,7 +29,7 @@ class _FakeGitDb:
 
 
 def _install(monkeypatch, *, cfg, state, project_name=NAME):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     monkeypatch.setattr(git_service, "db_git", _FakeGitDb(cfg, state))
     monkeypatch.setattr(git_service, "_project_name", lambda _pid: project_name)
@@ -46,8 +46,8 @@ def _make_worktree(tmp_path):
 
 def test_recovers_on_disk_worktree_when_registration_cleared(monkeypatch, tmp_path):
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path))
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.infra.storage import paths as storage_paths
 
     wt = _make_worktree(tmp_path)
     _install(
@@ -73,7 +73,7 @@ def test_recovers_on_disk_worktree_when_registration_cleared(monkeypatch, tmp_pa
 
 def test_fallback_is_bounded_to_a_pruned_directory(monkeypatch, tmp_path):
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path))
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
 
     # No worktree directory on disk (the slot was pruned) → nothing to recover.
     _install(
@@ -91,7 +91,7 @@ def test_fallback_is_bounded_to_a_pruned_directory(monkeypatch, tmp_path):
 
 def test_recovery_requires_git_integration_enabled(monkeypatch, tmp_path):
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path))
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
 
     _make_worktree(tmp_path)  # the directory exists...
     _install(
@@ -106,7 +106,7 @@ def test_recovery_requires_git_integration_enabled(monkeypatch, tmp_path):
 
 def test_registered_worktree_is_unaffected(monkeypatch, tmp_path):
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path))
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
 
     wt = _make_worktree(tmp_path)
     _install(

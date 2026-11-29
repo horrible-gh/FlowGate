@@ -1,5 +1,7 @@
 """one encoding verdict for worker-written JSON text, and what reuse does with damaged rows."""
-from modules.flow_gate.services import ai_text_guard as guard, encoding_probe, question_precheck as precheck
+from flowgate.ai.invoke import text_guard as guard
+from flowgate.ai.source import encoding_probe
+from flowgate.workspace.question import precheck
 
 TOKEN = {"token_id": "tok_guard_0051"}
 PROBE = encoding_probe.probe_for(TOKEN["token_id"])
@@ -101,7 +103,7 @@ def _request():
 @pytest.fixture
 def routes(store, monkeypatch):
     """The real handlers and the real token resolution; only the stores behind them are recorded."""
-    from modules.flow_gate.api.v1 import q_tapi_routes as module
+    from flowgate.workspace.question import tapi_routes as module
     calls = []
     token = dict(TOKEN, issued_to="u1", doc_ref=DOC, project="p", ai_run_id="run_guard_0051")
     monkeypatch.setattr(module.token_service, "verify", lambda raw: dict(token))
@@ -171,7 +173,8 @@ def test_login_session_on_the_route_is_not_checked(routes, monkeypatch):
 
 
 def test_question_guides_carry_the_transport_rule(store):
-    from modules.flow_gate.services import help_catalog, mention_service
+    from flowgate.interaction.help import help_catalog
+    from flowgate.ai.prompt.mention import service as mention_service
     for locale in ("ko", "ja", "en"):
         rule = guard.transport_rule(locale)
         # the guides whose task is to register a Q (review phase, continuous work) say it inline

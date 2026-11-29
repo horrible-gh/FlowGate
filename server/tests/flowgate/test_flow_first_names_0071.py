@@ -7,11 +7,13 @@ from __future__ import annotations
 import threading
 import pytest
 from test_fg_card_settings import legacy_cards, db_path, env, FA, FB, _doc
-from modules.flow_gate.db import groups, documents
-from modules.flow_gate.graph_workflow.services import first_names_store as ledger, root_start
-from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-from modules.flow_gate.graph_workflow.store import title_store
-from flowgate.conversation import auto_title as a, first_names_ports as p, first_names_triggers as t, legacy_adapter
+from flowgate.workspace.project.repository import groups
+from flowgate.workspace.document.repository import documents
+from flowgate.flow.graph.canvas import first_names_store as ledger
+from flowgate.flow.graph.engine import root_start
+from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+from flowgate.flow.graph.store import title_store
+from flowgate.interaction.chat.session import auto_title as a, first_names_ports as p, first_names_triggers as t, legacy_adapter
 
 pytestmark = pytest.mark.usefixtures("legacy_cards")
 USER = {"user_id": "u_kim"}
@@ -103,8 +105,8 @@ def test_second_chat_gets_its_own_name_and_keeps_the_others(naming):
 
 @pytest.mark.parametrize("kind", ["flow", "root", "chat"])
 def test_manual_default_title_before_or_during_ai_is_protected(naming, kind):
-    from modules.flow_gate import process_service
-    from modules.flow_gate.documents import document_service
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.core import service as document_service
     def human():
         if kind == "flow":
             process_service.update_group(FA, title="새 플로우")
@@ -229,8 +231,8 @@ def test_bug_root_uses_card_one_default(naming):
 
 
 def test_manual_before_first_trigger_and_after_done(naming):
-    from modules.flow_gate import process_service
-    from modules.flow_gate.documents import document_service
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.core import service as document_service
     process_service.update_group(FA, title="새 플로우")
     document_service.update_document(naming["chat"], {"title": "새 대화"}, "u_kim")
     assert run(naming)["targets"] == {"chat": "skipped", "flow": "skipped", "root": "done"}

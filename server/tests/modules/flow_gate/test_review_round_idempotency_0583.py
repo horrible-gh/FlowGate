@@ -57,14 +57,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from inbox_client import post_inbox as _raw_post_inbox  # noqa: E402
 
-from modules.flow_gate.api import inbox_routes  # noqa: E402
-from modules.flow_gate.api.v1.events import publisher as sse_publisher  # noqa: E402
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import document_review_rounds as db_rounds  # noqa: E402
-from modules.flow_gate.db import document_reviews as db_reviews  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as service  # noqa: E402
-from modules.flow_gate.services.ai_invoke import review as review_module  # noqa: E402
-from modules.flow_gate.services.ai_invoke import runtime as ai_runtime  # noqa: E402
+from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: E402
+from flowgate.infra.events import publisher as sse_publisher  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.workspace.document.repository import document_review_rounds as db_rounds  # noqa: E402
+from flowgate.workspace.document.repository import document_reviews as db_reviews  # noqa: E402
+from flowgate.ai.invoke import service  # noqa: E402
+from flowgate.ai.invoke.engine import review as review_module  # noqa: E402
+from flowgate.ai.invoke.engine import runtime as ai_runtime  # noqa: E402
 
 from test_ai_invoke_review_loop_durable_0486 import (  # noqa: E402
     DOC as LOOP_DOC,

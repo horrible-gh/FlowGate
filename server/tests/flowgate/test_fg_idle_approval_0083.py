@@ -84,7 +84,7 @@ def _begin(env, cards, mode=None):
 def no_document_gates(monkeypatch):
     """The automatic completion's read-only document gates (body / test gate) pass: the person's results here have no
     file."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     monkeypatch.setattr(legacy_adapter, "completion_gates", lambda doc: None)
 
@@ -93,7 +93,7 @@ def _approve(env, key, body=None):
     """(T-2): the card's automatic completion of its result on the idle run (a re-review requested
     after a memo that passed), as the card stage makes it (T-1) — no person's card approval. -> ``{"run": …}`` read
     after it."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     result = (body or {}).get("result_doc_id") or _node(env, key)[1]
     assert legacy_adapter.approve(FA, result, "u_kim", legacy_adapter.AUTOMATION, node_key=key) is True
@@ -116,7 +116,7 @@ def _propagations(env, key):
 
 def _no_command(monkeypatch):
     """Record every explicit command (resume / step / full) the test makes: none is expected."""
-    from modules.flow_gate.graph_workflow.services import run_service
+    from flowgate.flow.graph.engine.run import service as run_service
 
     commands = []
     real = run_service.go_on_command
@@ -247,7 +247,8 @@ def group_tree(tmp_path, monkeypatch):
     ``merges`` records, at each real merge, the merged node's, the next node's and the run's status."""
     if not shutil.which("git"):
         pytest.skip("Git is not installed")
-    from flowgate.graph_run import result_merge, workspace
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.run.execution import workspace
 
     root = tmp_path / "group_tree"
     root.mkdir()
@@ -279,8 +280,8 @@ def _prepared_worktree(env, tree, key):
     its mode record: the attempt's first workspace event). Its result is a real commit on the attempt's own branch in a
     linked worktree of the group repository, recorded as the earlier implementation records it (``result_commit``, reused by
     ``result_commit.commit_result``)."""
-    from flowgate.graph_run import workspace
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.run.execution import workspace
+    from flowgate.flow.graph.store import run_store
 
     attempt_id = run_store.active_attempt_id(_run_id(env), key)
     _directory, _root, branch = workspace.location(workspace.attempt(attempt_id), "flowgate")
@@ -301,8 +302,8 @@ def _prepared_worktree(env, tree, key):
 def _person_registers(env, key, seq=81, typ="T"):
     """As ``_human_result``, in the inbox's order: the Graph contact, then the node token's consume
     (``token_consumed``: the result's authorship by the attempt, which the earlier implementation's ``commit_result`` checks)."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.account.identity.tokens import service as token_service
 
     token = _sql(env["db"], "SELECT token_id FROM graph_run_token_map WHERE node_key = ? ORDER BY rowid",
                  (key,))[0]["token_id"]
@@ -315,7 +316,8 @@ def _person_registers(env, key, seq=81, typ="T"):
 
 def _person_waits_on_code(env, tree, cards, mode=None, wait="command_chain"):
     """As ``_person_waits``, t1's attempt a prepared worktree attempt with its result commit."""
-    from flowgate.graph_run import result_merge, workspace
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.run.execution import workspace
 
     _admin_and_reviewer(env)
     keys = _begin(env, cards, mode)
@@ -331,7 +333,7 @@ def _person_waits_on_code(env, tree, cards, mode=None, wait="command_chain"):
 
 
 def _integration(attempt_id):
-    from flowgate.graph_run import workspace
+    from flowgate.flow.graph.run.execution import workspace
 
     row = workspace.attempt(attempt_id)
     return row["status"], row["integration_status"], row.get("integrated_commit")

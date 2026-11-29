@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestAutoCommitMessage as _Scenario
 
 class TestAutoCommitMessage(_Scenario):
     def test_requirement_with_design_doc_is_feat(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group_id = "gitprj.default.0168"
         self._create_group(group_id, "깃 커밋 메세지", ["R", "D"])
@@ -80,7 +80,7 @@ class TestAutoCommitMessage(_Scenario):
 
 
     def test_bug_root_is_fix_even_with_design_doc(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group_id = "gitprj.default.0169"
         self._create_group(group_id, "로그인 오류 수정", ["B", "D"])
@@ -91,7 +91,7 @@ class TestAutoCommitMessage(_Scenario):
 
 
     def test_requirement_without_design_doc_is_chore(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group_id = "gitprj.default.0170"
         self._create_group(group_id, "문서 정리", ["R", "TR"])
@@ -102,7 +102,7 @@ class TestAutoCommitMessage(_Scenario):
 
 
     def test_missing_metadata_uses_conventional_fallback(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         assert svc.build_auto_commit_message("gitprj.default.9999") == (
             "chore: finalize workflow changes"
@@ -110,7 +110,7 @@ class TestAutoCommitMessage(_Scenario):
 
 
     def test_resolver_ascii_title_omits_group_scope(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group_id = "gitprj.default.0171"
         self._create_group(group_id, "Polish git finalize subject", ["B", "TR"])
@@ -122,7 +122,7 @@ class TestAutoCommitMessage(_Scenario):
 
 
     def test_resolver_fallback_omits_group_scope(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         assert svc.resolve_commit_message("gitprj.default.9998") == (
             "chore: finalize workflow changes",

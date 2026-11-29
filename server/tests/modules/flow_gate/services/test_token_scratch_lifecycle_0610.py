@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.services import token_scratch, token_service
-from modules.flow_gate.settings import scratch_retention
-from modules.flow_gate.services import ai_invoke_service as ai
+from flowgate.account.identity.tokens import scratch as token_scratch, service as token_service
+from flowgate.account.settings.system import scratch_retention
+from flowgate.ai.invoke import service as ai
 
 PROJECT = "project-0610"
 OLD = "2000-01-01T00:00:00+00:00"
@@ -28,7 +28,7 @@ def owned(monkeypatch, tmp_path):
     # Exercise real journal/filesystem ownership inside the isolated tmp tree.
     # The document gate otherwise consults a live store unrelated to this fixture.
     from contextlib import nullcontext
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
+    from flowgate.flow.graph.ports import card_document_ports as ports
     def gate(operation, *args, **kwargs):
         if operation == "paths":
             return args[1]()
@@ -275,7 +275,7 @@ def test_issue_failure_removes_its_new_scratch(owned, monkeypatch, scope, fail_a
     monkeypatch.setattr(token_service.db_tokens, "create", lambda _: (_ for _ in ()).throw(RuntimeError("insert")) if fail_at == "insert" else {})
     monkeypatch.setattr(token_service.db_events, "create", lambda _: (_ for _ in ()).throw(RuntimeError("event")) if fail_at == "event" else None)
     if fail_at == "claim":
-        from modules.flow_gate.db import user_chat_source_access
+        from flowgate.interaction.chat.repository import user_chat_source_access
         monkeypatch.setattr(user_chat_source_access, "claim", lambda *_: (_ for _ in ()).throw(RuntimeError("claim")))
 
     with pytest.raises(RuntimeError, match=fail_at):

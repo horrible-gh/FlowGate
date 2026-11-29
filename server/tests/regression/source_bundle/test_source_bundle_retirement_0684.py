@@ -30,19 +30,21 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER))
 
-from modules.flow_gate.services import mention_service, source_fingerprint, tool_registry  # noqa: E402
-from modules.flow_gate.services import api_server_tools as tools  # noqa: E402
-from modules.flow_gate.services.ai_invoke import provider_cli  # noqa: E402
-from modules.flow_gate.services.git import lock_manager as lm  # noqa: E402
+from flowgate.ai.prompt.mention import service as mention_service
+from flowgate.ai.source import source_fingerprint
+from flowgate.ai.source.tools import registry as tool_registry  # noqa: E402
+from flowgate.ai.source.tools import api_server as tools  # noqa: E402
+from flowgate.ai.invoke.engine.providers import cli as provider_cli  # noqa: E402
+from flowgate.infra.git.locks import manager as lm  # noqa: E402
 
 RETIRED_MODULES = (
-    "modules.flow_gate.services.source_bundle_service",
-    "modules.flow_gate.services.source_bundle_access_service",
-    "modules.flow_gate.services.source_bundle_cleanup_service",
-    "modules.flow_gate.services.source_bundle_exposure",
-    "modules.flow_gate.services.source_bundle_materializer",
-    "modules.flow_gate.api.v1.source_bundle_routes",
-    "modules.flow_gate.db.source_bundles",
+    "flowgate.ai.source.source_bundle_service",
+    "flowgate.ai.source.source_bundle_access_service",
+    "flowgate.ai.source.source_bundle_cleanup_service",
+    "flowgate.ai.source.source_bundle_exposure",
+    "flowgate.ai.source.source_bundle_materializer",
+    "flowgate.ai.source.source_bundle_routes",
+    "flowgate.infra.db.source_bundles",
 )
 BUNDLE_TABLES = ("source_bundles", "source_bundle_builds", "source_bundle_usages",
                  "source_bundle_scratches", "source_bundle_pins")
@@ -58,14 +60,14 @@ def test_bundle_modules_are_deleted(name):
 
 @pytest.mark.parametrize("relative", [
     "startup.py", "routers/main.py",
-    "modules/flow_gate/services/token_service.py",
-    "modules/flow_gate/workflow/pipeline_service.py",
-    "modules/flow_gate/services/ai_invoke/terminal.py",
-    "modules/flow_gate/services/ai_invoke/worker.py",
-    "modules/flow_gate/services/ai_invoke/provider_cli.py",
-    "modules/flow_gate/services/api_server_tools.py",
-    "modules/flow_gate/services/help_catalog.py",
-    "modules/flow_gate/services/mention_service.py",
+    "flowgate/account/identity/tokens/service.py",
+    "flowgate/flow/workflow/pipeline/service.py",
+    "flowgate/ai/invoke/engine/providers/terminal.py",
+    "flowgate/ai/invoke/engine/worker.py",
+    "flowgate/ai/invoke/engine/providers/cli.py",
+    "flowgate/ai/source/tools/api_server.py",
+    "flowgate/interaction/help/help_catalog.py",
+    "flowgate/ai/prompt/mention/service.py",
 ])
 def test_no_caller_reaches_into_a_bundle_module(relative):
     text = (_SERVER / relative).read_text(encoding="utf-8")
@@ -327,8 +329,8 @@ def test_a_linked_store_is_not_followed(tmp_path):
 
 
 def _configure_roots(monkeypatch, tmp_path, *, env):
-    from modules.flow_gate.db import projects as db_projects
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.project.repository import projects as db_projects
+    from flowgate.infra.storage import paths as storage_paths
     overrides = {"p1": str(tmp_path / "p1"), "p2": str(tmp_path / "p2"), "p3": "  "}
     monkeypatch.setattr(db_projects, "list_projects",
                         lambda: [{"project_id": p} for p in ("p1", "p2", "p3", "p4")])
@@ -353,7 +355,7 @@ def test_env_root_does_not_hide_the_other_configured_roots(monkeypatch, tmp_path
     """FLOWGATE_STORAGE_DIR wins every get_storage_root() call, so the effective root alone
     would never reach a store left under the system/default root or a project override."""
     import startup
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
     _configure_roots(monkeypatch, tmp_path, env=True)
     assert storage_paths.get_storage_root(None) == storage_paths.get_storage_root("p1") == tmp_path / "env"
     assert startup._storage_roots() == {
@@ -373,7 +375,7 @@ def test_env_root_does_not_hide_the_other_configured_roots(monkeypatch, tmp_path
 
 def test_storage_roots_survive_an_unreadable_project_list(monkeypatch, tmp_path):
     import startup
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.workspace.project.repository import projects as db_projects
     _configure_roots(monkeypatch, tmp_path, env=True)
 
     def boom():

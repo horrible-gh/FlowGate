@@ -38,8 +38,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 def _patch_pipeline_service(monkeypatch, doc: dict):
     """Patch DB/event dependencies of pipeline_service."""
-    import modules.flow_gate.workflow.pipeline_service as ps
-    import modules.flow_gate.workflow.event_logger as el
+    import flowgate.flow.workflow.pipeline.service as ps
+    import flowgate.flow.workflow.pipeline.event_logger as el
 
     updated_doc = {**doc}
 
@@ -77,9 +77,9 @@ def _parse_r_workflow(monkeypatch, seq_items, workflow_steps_str, *, r_doc_id="R
     and the R doc carries project_id/group_id so the lookup runs. Explicit result_doc_id /
     result_doc_review_status on a slot override the token.
     """
-    from modules.flow_gate.db import documents as db_docs_mod
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.repository import documents as db_docs_mod
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.core import routes as doc_routes
 
     enriched = []
     candidates = [{
@@ -131,7 +131,7 @@ def _parse_r_workflow(monkeypatch, seq_items, workflow_steps_str, *, r_doc_id="R
 @pytest.mark.parametrize("type_code", ["DS", "NR", "TR", "AR", "VR", "DC"])
 def test_non_auto_draft_approval_transitions_status(monkeypatch, type_code):
     """[§1] On non-AUTO_RESULT_DRAFT type approval, doc_review_status transitions to 'approved'."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     doc = {
         "id": 1, "doc_id": f"P001-G001-{type_code}0001",
@@ -153,7 +153,7 @@ def test_non_auto_draft_approval_transitions_status(monkeypatch, type_code):
 
 def test_ds_approval_no_auto_draft_creation(monkeypatch):
     """[§1-DS] No AUTO_RESULT_DRAFT automatic draft is created on DS approval."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     doc = {
         "id": 1, "doc_id": "P001-G001-DS0001",
@@ -167,7 +167,7 @@ def test_ds_approval_no_auto_draft_creation(monkeypatch):
     auto_draft_called = MagicMock(return_value=None)
 
     with patch(
-        "modules.flow_gate.documents.routers.documents._create_next_empty_document_for_auto_draft",
+        "flowgate.workspace.document.core.routes._create_next_empty_document_for_auto_draft",
         auto_draft_called,
     ):
         transition_document_review(
@@ -192,7 +192,7 @@ def test_auto_result_draft_approval_transitions_status(
     monkeypatch, type_code, next_type
 ):
     """[§2-AUTO] On N/T approval, doc_review_status transitions to 'approved'."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     doc_id = f"P001-G001-{type_code}0001"
     doc = {
@@ -218,7 +218,7 @@ def test_auto_result_draft_auto_draft_not_triggered_from_pipeline(
     monkeypatch, type_code, next_type
 ):
     """[§2-NOTRIG] _create_next_empty_document_for_auto_draft is not called from pipeline_service on approval."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     doc = {
         "id": 1, "doc_id": f"P001-G001-{type_code}0001",
@@ -231,7 +231,7 @@ def test_auto_result_draft_auto_draft_not_triggered_from_pipeline(
     auto_draft_called = MagicMock(return_value=None)
 
     with patch(
-        "modules.flow_gate.documents.routers.documents._create_next_empty_document_for_auto_draft",
+        "flowgate.workspace.document.core.routes._create_next_empty_document_for_auto_draft",
         auto_draft_called,
     ):
         result = transition_document_review(
@@ -252,8 +252,8 @@ def test_auto_result_draft_auto_draft_not_triggered_from_pipeline(
 
 def test_m_type_approval_no_sequence_advance(monkeypatch):
     """[§3-M] On M approval, no sequence slot writes occur (hook removed — T625)."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     doc = {
         "id": 1, "doc_id": "P001-G001-M0001",
@@ -284,7 +284,7 @@ def test_m_type_approval_no_sequence_advance(monkeypatch):
 
 def test_no_sequence_item_no_error(monkeypatch):
     """[§4-NO-SEQ] Approving a document -> no-op, no error (slot writes removed T625)."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     doc = {
         "id": 1, "doc_id": "P001-G001-DS9999",
@@ -306,7 +306,7 @@ def test_no_sequence_item_no_error(monkeypatch):
 
 def test_already_done_slot_no_double_transition(monkeypatch):
     """[§4-DONE] Approval when doc has 'revised' status -> transitions to 'approved'."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     doc = {
         "id": 1, "doc_id": "P001-G001-DS0001",
@@ -328,7 +328,7 @@ def test_already_done_slot_no_double_transition(monkeypatch):
 
 def test_reject_action_transitions_status(monkeypatch):
     """[§4-REJECT] Reject action transitions doc_review_status to 'rejected'."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     doc = {
         "id": 1, "doc_id": "P001-G001-DS0001",
@@ -416,10 +416,10 @@ def test_d1_fix_ds_approval_head_becomes_next_pending(monkeypatch):
 
 def test_auto_draft_wrapper_head_mismatch_returns_none(monkeypatch):
     """[§6-MISMATCH] Return None when the head type differs from the requested type."""
-    from modules.flow_gate.documents.routers.documents import (
+    from flowgate.workspace.document.core.routes import (
         _create_next_empty_document_for_auto_draft,
     )
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     monkeypatch.setattr(db_wfseq, "get_sequence_by_doc_id",
                         MagicMock(return_value={"id": 1}))
@@ -441,10 +441,10 @@ def test_auto_draft_wrapper_head_mismatch_returns_none(monkeypatch):
 
 def test_auto_draft_wrapper_no_sequence_returns_none(monkeypatch):
     """[§6-NO-SEQ] Return None when there is no sequence."""
-    from modules.flow_gate.documents.routers.documents import (
+    from flowgate.workspace.document.core.routes import (
         _create_next_empty_document_for_auto_draft,
     )
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     monkeypatch.setattr(db_wfseq, "get_sequence_by_doc_id", MagicMock(return_value=None))
 
@@ -463,10 +463,10 @@ def test_auto_draft_wrapper_no_sequence_returns_none(monkeypatch):
 
 def test_auto_draft_wrapper_no_head_returns_none(monkeypatch):
     """[§6-NO-HEAD] Return None when there is no sequence item."""
-    from modules.flow_gate.documents.routers.documents import (
+    from flowgate.workspace.document.core.routes import (
         _create_next_empty_document_for_auto_draft,
     )
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     monkeypatch.setattr(db_wfseq, "get_sequence_by_doc_id",
                         MagicMock(return_value={"id": 1}))
@@ -487,10 +487,10 @@ def test_auto_draft_wrapper_no_head_returns_none(monkeypatch):
 
 def test_auto_draft_wrapper_head_with_result_doc_returns_none(monkeypatch):
     """[§6-IN-PROG] Return None when the head already has a result doc."""
-    from modules.flow_gate.documents.routers.documents import (
+    from flowgate.workspace.document.core.routes import (
         _create_next_empty_document_for_auto_draft,
     )
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     monkeypatch.setattr(db_wfseq, "get_sequence_by_doc_id",
                         MagicMock(return_value={"id": 1}))
@@ -513,10 +513,10 @@ def test_auto_draft_wrapper_head_with_result_doc_returns_none(monkeypatch):
 def test_auto_draft_wrapper_creates_doc_and_registers_result(monkeypatch, tmp_path):
     """[§6-CREATE] Happy path: create an NR draft + register result + pending_review."""
     from contextlib import contextmanager
-    from modules.flow_gate.documents.routers import documents as doc_routes
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db import connection as db_connection
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.workspace.document.core import routes as doc_routes
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db import connection as db_connection
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     r_doc_id = "P001-G001-R0001"
     nr_doc = {
@@ -554,7 +554,7 @@ def test_auto_draft_wrapper_creates_doc_and_registers_result(monkeypatch, tmp_pa
     monkeypatch.setattr(pipeline_service, "register_workflow_result", register_wf_result)
     monkeypatch.setattr(pipeline_service, "transition_document_review", transition_dr)
 
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     monkeypatch.setattr(db_docs, "get_by_id", MagicMock(return_value=nr_doc))
 
     result = doc_routes._create_next_empty_document_for_auto_draft(

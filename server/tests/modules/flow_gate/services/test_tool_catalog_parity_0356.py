@@ -2,7 +2,7 @@
 
 import pytest
 
-from modules.flow_gate.services import remote_tool_service, tool_registry
+from flowgate.ai.source.tools import remote_tool as remote_tool_service, registry as tool_registry
 
 
 LOCALES = ("ko", "ja", "en")

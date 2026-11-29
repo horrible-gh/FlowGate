@@ -6,11 +6,12 @@ from unittest.mock import patch
 
 import pytest
 
-from modules.flow_gate.services import mention_service, terminal_prompt as terminal
-from modules.flow_gate.services.help import loader
-from modules.flow_gate.services.prompt_blocks import mention, mention_transition
-from modules.flow_gate.services.prompt_blocks.compose import compose
-from modules.flow_gate.services.prompt_blocks.matrix import MentionFacts, select_mention, transition_leaves
+from flowgate.ai.prompt.mention import service as mention_service
+from flowgate.ai.prompt import terminal_prompt as terminal
+from flowgate.interaction.help import loader
+from flowgate.ai.prompt.blocks import mention, mention_transition
+from flowgate.ai.prompt.blocks.compose import compose
+from flowgate.ai.prompt.blocks.matrix import MentionFacts, select_mention, transition_leaves
 
 
 @pytest.mark.parametrize("mode", mention.MODES)
@@ -55,9 +56,10 @@ def test_asset_contract(mode, locale):
 
 @pytest.mark.parametrize("mode,tool_kind", (("card.read", "read"), ("card.edit", "read_write")))
 def test_card_builder_provider_materials_and_locale_fallback(monkeypatch, mode, tool_kind):
-    from modules.flow_gate.db import groups
-    from modules.flow_gate.services import encoding_probe, tr_self_check_quota
-    from modules.flow_gate.services.help import visibility
+    from flowgate.workspace.project.repository import groups
+    from flowgate.ai.source import encoding_probe
+    from flowgate.delivery.report.self_check import quota as tr_self_check_quota
+    from flowgate.interaction.help import visibility
 
     context = {"tool_kind": tool_kind, "group_id": "flowgate.v02test.0107"}
     monkeypatch.setattr(visibility, "resolve_context", lambda token, locale, base: context)
@@ -211,7 +213,7 @@ def test_transition_rejects_context_and_missing_mode_coverage(monkeypatch):
 
 @pytest.mark.parametrize("optional", ["source_tools", "cards/ai_options"])
 def test_unavailable_optional_name_is_omitted(monkeypatch, optional):
-    from modules.flow_gate.services.help import render
+    from flowgate.interaction.help import render
     monkeypatch.setattr(render, "build_bulk", lambda names, ctx: ([], [{"name": optional}]))
     first, more, locale = mention.help_selection(MentionFacts("chat.read"), {}, "ko")
     assert optional not in first + more
@@ -221,14 +223,14 @@ def test_unavailable_optional_name_is_omitted(monkeypatch, optional):
 
 @pytest.mark.parametrize("required", ["notices", "attachments/link", "conversation/read"])
 def test_unavailable_migrated_name_falls_back(monkeypatch, required):
-    from modules.flow_gate.services.help import render
+    from flowgate.interaction.help import render
     monkeypatch.setattr(render, "build_bulk", lambda names, ctx: ([], [{"name": required}]))
     with pytest.raises(loader.HelpContentError, match="unavailable_help:" + required):
         mention.help_selection(MentionFacts("chat.read"), {}, "ko")
 
 
 def test_render_checks_leaf_contract_and_omits_optional_bad_context(monkeypatch):
-    from modules.flow_gate.services.help import render
+    from flowgate.interaction.help import render
     payload = {"name": "question", "child": "register", "content": {"url": "{node_key}"}}
     monkeypatch.setattr(render, "build_bulk", lambda names, ctx: ([payload], []))
     with pytest.raises(loader.HelpContentError, match="unresolved_help_context:question/register"):
@@ -240,7 +242,7 @@ def test_render_checks_leaf_contract_and_omits_optional_bad_context(monkeypatch)
 
 def test_chat_keeps_node_key_path_slot(monkeypatch):
     # A chat is not bound to a card: `{node_key}` in a route is a slot, not missing context.
-    from modules.flow_gate.services.help import render
+    from flowgate.interaction.help import render
     payload = {"name": "cards", "child": "recovery", "content": {"url": "/flows/f/nodes/{node_key}/basis"}}
     monkeypatch.setattr(render, "build_bulk", lambda names, ctx: ([payload], []))
     first, more, _ = mention.help_selection(MentionFacts("chat.edit_once"), {}, "ko")

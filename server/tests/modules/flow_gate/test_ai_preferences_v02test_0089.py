@@ -7,11 +7,11 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.db import user_ai_preferences as repo
-from modules.flow_gate.settings import ai_execution_policy_service as policy
-from modules.flow_gate.settings import ai_settings_service, ai_title_provider
-from modules.flow_gate.settings.routers import ai_settings as routes
-from modules.flow_gate.auth.middleware import get_current_user
+from flowgate.ai.providers.repository import user_ai_preferences as repo
+from flowgate.ai.providers import execution_policy as policy
+from flowgate.account.settings.ai import service as ai_settings_service, title_provider as ai_title_provider
+from flowgate.account.settings.ai import routes
+from flowgate.account.identity.auth.middleware import get_current_user
 
 REAL_SELECTOR = ai_settings_service.selectable_provider
 
@@ -125,8 +125,8 @@ def test_personal_value_uses_full_range_regardless_of_stored_default_and_null_re
 
 
 def test_personal_choices_do_not_demote_stored_gate_values(prefs):
-    from modules.flow_gate.services.ai_invoke import review, admission, runtime
-    from modules.flow_gate.services import workflow_decision_service
+    from flowgate.ai.invoke.engine import review, admission, runtime
+    from flowgate.flow.workflow.decision import service as workflow_decision_service
     repo.patch("alice", {"repeat_count_max": 1})
     assert policy.execution_policy_payload("alice")["repeat_count_max"] == 1
     assert runtime.restart_max_attempts_choices("alice") == (-1, 0, 1)
@@ -140,8 +140,8 @@ def test_personal_choices_do_not_demote_stored_gate_values(prefs):
 
 def test_personal_pick_above_the_stored_default_is_kept_on_read(prefs):
     """A pick written under my ceiling of 10 (default 3) is not demoted when the engine reads it back."""
-    from modules.flow_gate.services.ai_invoke import review, admission
-    from modules.flow_gate.services import workflow_decision_service
+    from flowgate.ai.invoke.engine import review, admission
+    from flowgate.flow.workflow.decision import service as workflow_decision_service
     repo.patch("alice", {"repeat_count_max": 10})
     assert workflow_decision_service.normalize_continuation_review_count_overrides({"1": 8}, user_id="alice") == {"1": 8}
     assert review.resolve_review_count({"1": 8}, 1) == 8
@@ -154,10 +154,10 @@ def test_personal_pick_above_the_stored_default_is_kept_on_read(prefs):
 @pytest.mark.parametrize("choice,expected", [("off", None), ("executor", "alice-ai"),
                                              ("alice-ai", "alice-ai"), ("auto", "system-mini")])
 def test_real_naming_uses_personal_selection(prefs, monkeypatch, choice, expected):
-    from flowgate.conversation import legacy_adapter as naming
+    from flowgate.interaction.chat.session import legacy_adapter as naming
     repo.patch("alice", {"title_provider": choice})
     calls = []
-    from flowgate.conversation import title_remote
+    from flowgate.interaction.chat.session import title_remote
     monkeypatch.setattr(title_remote, "complete", lambda project, provider, prompt, user, timeout:
                         (calls.append(provider["id"]) or "a title", None))
     monkeypatch.setattr(naming, "complete_prompt", lambda project, provider, prompt, **kw:
@@ -185,7 +185,7 @@ def test_api_uses_real_provider_ownership_and_enabled_checks(prefs, monkeypatch)
 
 
 def test_actual_start_route_validates_requester_ceiling(prefs, monkeypatch):
-    from modules.flow_gate.api.v1 import ai_invoke_routes
+    from flowgate.ai.invoke import routes as ai_invoke_routes
     repo.patch("alice", {"repeat_count_max": 1})
     monkeypatch.setattr(ai_invoke_routes, "_require_user", lambda request: {"issued_to": "alice", "_is_user_jwt": True})
     for value, rejected in [(1, False), (2, True)]:
@@ -200,7 +200,7 @@ def test_actual_start_route_validates_requester_ceiling(prefs, monkeypatch):
 
 def test_missing_migration_is_defaults_and_unavailable_saved_title_never_dispatches(prefs, monkeypatch):
     _, _, _, connection = prefs
-    from flowgate.conversation import legacy_adapter as naming
+    from flowgate.interaction.chat.session import legacy_adapter as naming
     repo.patch("alice", {"title_provider": "deleted-ai"})
     monkeypatch.setattr(naming, "complete_prompt", lambda *a, **kw: pytest.fail("unavailable provider dispatched"))
     assert naming.complete_naming("p", "alice-ai", "prompt", "alice", timeout=1, max_tokens=1) == (None, "provider_unavailable")

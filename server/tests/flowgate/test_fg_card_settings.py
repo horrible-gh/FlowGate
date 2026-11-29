@@ -1,6 +1,6 @@
 """card (Node) run settings: stored on the card, read and changed one value at a time.
 
-The feature lives in the v0.2 package ``flowgate.card_settings``; the Graph workflow reaches it
+The feature lives in the v0.2 package ``flowgate.flow.card.settings``; the Graph workflow reaches it
 only through ``card_settings_ports`` (node dispatch), registered here as ``startup`` does. ``tests/flowgate/``
 placement.
 
@@ -55,8 +55,8 @@ RUN_FIELDS = ["instruction", "instruction_ai", "run_ai", "restart", "review_ai",
 
 @pytest.fixture()
 def db_path(tmp_path, migrated_sqlite_db):
-    from modules.flow_gate.db import _SqliteDbAdapter
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import _SqliteDbAdapter
+    from flowgate.infra.db import connection as conn_mod
 
     path = migrated_sqlite_db("cards.db")
     original = conn_mod.STORE
@@ -79,7 +79,7 @@ def legacy_cards(monkeypatch):
     feature — no role slots, no init row: their stored legacy fields (assignee, ``instruction_ai``, ``run_ai``,
     ``review_count`` / ``review_ai``) are what L-1 resolves each new attempt's stage assignments from. The suites written
     before the earlier implementation/the earlier implementation describe such cards; their attempts run the assigned path (the feature on) all the same."""
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
+    from flowgate.flow.graph.ports import card_settings_ports
 
     monkeypatch.setattr(card_settings_ports, "cards_created", lambda group, user_id, nodes: None)
 
@@ -89,7 +89,7 @@ def pre_feature_attempts(monkeypatch):
     """(L-2, T): the attempts opened while it is used are pre-feature attempts (opened
     as before the stage assignments: no assignment rows). Call the returned function to switch the feature back on —
     the attempts opened so far stay pre-feature to their end (K-12, G-14)."""
-    from flowgate.card_settings import stage_assignment
+    from flowgate.flow.card.settings.stages import assignment as stage_assignment
 
     real = stage_assignment.enabled
     monkeypatch.setattr(stage_assignment, "enabled", lambda: False)
@@ -107,9 +107,11 @@ def passive_person_results(env):
     pre-feature run / test person card. An assigned attempt and a work plan (0083 WP-4) are followed as ever. The
     contract itself is tested without it (set up after env, which registers the real handler; ``test_fg_person_wp_review_0083`` test_6_a_person_s_run_card_*,
     ``test_fg_card_approval_0056``)."""
-    from flowgate.card_settings import fields, manual_stage, review_stage
-    from flowgate.card_settings import stage_assignment as sa
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
+    from flowgate.flow.card.settings import fields
+    from flowgate.flow.card.settings.stages import manual as manual_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
+    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.flow.graph.ports import card_settings_ports as ports
 
     real_result, real_reconcile = review_stage.person_result, review_stage._reconcile_person_result
 
@@ -143,14 +145,16 @@ def passive_person_results(env):
 
 @pytest.fixture()
 def env(db_path, monkeypatch, tmp_path, request):
-    from modules.flow_gate.db import _SqliteTxnAdapter
-    from modules.flow_gate.graph_workflow.api import canvas_routes, envelope, graph_routes, run_routes
-    from modules.flow_gate.graph_workflow.services import canvas_events, node_dispatch, run_events
+    from flowgate.infra.db import _SqliteTxnAdapter
+    from flowgate.flow.graph.http import canvas_routes, envelope, graph_routes, run_routes
+    from flowgate.flow.graph.canvas import canvas_events
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
+    from flowgate.flow.graph.engine.run import events as run_events
 
-    from flowgate.card_documents import integration as card_documents
-    from flowgate.card_settings import integration, routes
-    from flowgate.card_document_edit import write_gate
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.card.documents import integration as card_documents
+    from flowgate.flow.card.settings import integration, routes
+    from flowgate.flow.card.document_edit.rules import write_gate
+    from flowgate.flow.graph.ports import card_document_ports
 
     # this isolated app has no startup lifespan. Register the current real document write gate
     # before seeding, as the 0121/0143 harnesses do; keep production write protection enabled.
@@ -181,16 +185,16 @@ def env(db_path, monkeypatch, tmp_path, request):
     monkeypatch.setenv("FLOWGATE_TOKEN_PEPPER_ACTIVE_ID", "settingstest")
     monkeypatch.setenv("FLOWGATE_TOKEN_PEPPER_settingstest", "card-settings-test-pepper")
     # Wire the current startup ports and restore their registries after this fixture.
-    from flowgate.graph_run import integration as graph_run
-    from modules.flow_gate.graph_workflow.services import run_state_ports
-    from modules.flow_gate.services import graph_execution_hooks, graph_source_hooks
+    from flowgate.flow.graph.run import integration as graph_run
+    from flowgate.flow.graph.ports import run_state_ports
+    from flowgate.flow.graph.ports import graph_execution_hooks, graph_source_hooks
     monkeypatch.setattr(run_state_ports, "_handlers", dict(run_state_ports._handlers))
     monkeypatch.setattr(graph_execution_hooks, "_handler", graph_execution_hooks._handler)
     for attr in ("_handler", "_mutation_handler", "_fence_handler"):
         monkeypatch.setattr(graph_source_hooks, attr, getattr(graph_source_hooks, attr))
     graph_run.register()
-    from flowgate.graph_validation.run_scope import run_scope
-    from modules.flow_gate.graph_workflow.domain import run_scope_ports
+    from flowgate.flow.graph.validation.run_scope import run_scope
+    from flowgate.flow.graph.model import run_scope_ports
     monkeypatch.setattr(run_scope_ports, "_handler", run_scope)
     # every migration is applied here, so the stage assignment store exists and every suite runs
     # its new attempts on the assigned path (L-2), as a deployment with migration 164 does. A pre-feature attempt is made
@@ -240,7 +244,7 @@ _POLICY = _TestPolicy()
 
 @pytest.fixture()
 def decided():
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    from flowgate.flow.graph.model import policies, run_policies
 
     old = {}
     for key in policies.POLICY_KEYS:
@@ -263,7 +267,7 @@ def _sql(db, sql, params=()):
 
 
 def _doc(flow, seq, typ, review=None, status="open"):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     doc_id = f"{flow}.{seq:04d}-{typ}"
     db_documents.create({"doc_id": doc_id, "project_id": "flowgate", "module": "v02", "group_id": flow,
@@ -274,8 +278,8 @@ def _doc(flow, seq, typ, review=None, status="open"):
 
 
 def _seed(db):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
 
     db_projects.create({"project_id": "flowgate", "project_name": "flowgate"})
     for uid in ("u_kim", "u_lee"):
@@ -334,8 +338,8 @@ def legacy_setting(env, flow, key, field, value):
     """
     if field not in ("instruction_ai", "run_ai", "review_ai", "delegation"):
         return setting(env, flow, key, field, value)
-    from flowgate.card_settings import repository
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     with_flow_guard(flow, lambda: repository.put(flow, key, field, value, "u_kim"))
     return get_settings(env, flow, key)
 
@@ -403,7 +407,7 @@ def test_invalid_settings_origin_is_refused_before_mutation(env, client_id):
 # ── the settings of each card kind (pure) ────────────────────────────────────
 
 def test_card_kinds_and_their_settings_follow_the_v7_blocks():
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     assert [f.card_kind("document", t) for t in ("N", "T", "T2", "D", "P", "L", "DB")] == [f.RUN] * 7
     assert (f.card_kind("custom", None), f.card_kind("document", "TS"), f.card_kind("document", "r"),
@@ -424,7 +428,7 @@ def test_card_kinds_and_their_settings_follow_the_v7_blocks():
 
 
 def test_the_run_plan_hands_on_stored_values_and_execution_defaults():
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     assert f.run_plan(f.RUN, {}) == {"settings": {}, "step_timeout_sec": 14400, "restart_max": 3}
     # a stored after review value is no setting any more, so it is not handed on
@@ -437,9 +441,9 @@ def test_the_run_plan_hands_on_stored_values_and_execution_defaults():
 
 
 def test_the_time_limit_choices_and_default_are_the_engine_budget():
-    from modules.flow_gate.services.ai_invoke import admission, runtime
+    from flowgate.ai.invoke.engine import admission, runtime
 
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     assert all(runtime.STEP_TIMEOUT_MIN_SEC <= m * 60 <= runtime.STEP_TIMEOUT_MAX_SEC for m in f.TIME_LIMIT_MINUTES)
     # The card explicitly supplies its shared default instead of using the generic single-run budget.
@@ -491,12 +495,13 @@ def test_the_items_the_sequence_row_never_stored_are_saved(env):
 
 
 def test_case_review_count_is_saved_separately_and_used_for_preparation(env):
-    from flowgate.card_settings import fields, stage_assignment as stages
+    from flowgate.flow.card.settings import fields
+    from flowgate.flow.card.settings.stages import assignment as stages
 
     draft = put_draft(env, FB, 0, [node("tmp_ts", "TS")])
     key = draft["key_map"]["tmp_ts"]
     # A legacy card only has the execution count.
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
     repository.put(FB, key, "review_count", 2, None)
     original = get_settings(env, FB, key)["fields"]
     assert original["case_review_count"]["value"] == 2
@@ -517,7 +522,7 @@ def test_case_review_count_is_saved_separately_and_used_for_preparation(env):
 
 
 def test_each_card_kind_keeps_its_own_settings(env):
-    from modules.flow_gate.db import ai_groups as db_ai_groups
+    from flowgate.ai.groups.repository import ai_groups as db_ai_groups
 
     db_ai_groups.create({"ai_group_id": "team_auth", "name": "auth", "name_key": "auth",
                          "name_key_hash": "a" * 64, "description": ""})
@@ -616,11 +621,11 @@ def _start(env):
 
 
 def test_a_running_card_is_locked_and_a_completed_card_reads_and_writes(env, decided, monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
     from test_fg_ai_roles_l2_assignment import roles, save_instruction, write_line
-    from flowgate.card_documents import routes as document_routes, legacy_adapter as documents
+    from flowgate.flow.card.documents import routes as document_routes, legacy_adapter as documents
 
     monkeypatch.setattr(documents, "has_permission", lambda u, p, perm: True)
     env["client"].app.include_router(document_routes.router)
@@ -656,7 +661,7 @@ AI = {"kind": "ai", "user_id": None, "provider_id": "aip_assignee"}
 
 def _fake_ai_invoke(monkeypatch):
     """The v0.1 AI invoke admission as the Graph sees it: what start_run is called with."""
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     calls = []
 
@@ -669,7 +674,7 @@ def _fake_ai_invoke(monkeypatch):
 
 
 def _start_job(env, monkeypatch, job):
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
 
     calls = _fake_ai_invoke(monkeypatch)
     ai_node_starter.start_ai_invoke(job)
@@ -811,10 +816,10 @@ def git_flow(env, tmp_path, monkeypatch, git_repositories):
     pushed); FB and FA have their worktrees."""
     if not _GIT:
         pytest.skip("git binary unavailable")
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target as mt
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as mt
+    from flowgate.infra.storage.paths import src_root
 
     monkeypatch.setenv("FLOWGATE_GIT_ENCRYPT_KEY", base64.b64encode(b"K" * 32).decode())
     monkeypatch.setattr(svc, "_sweep_daemon_started", True)

@@ -43,7 +43,7 @@ class TestFinalApprovalConflictIntent0555:
     @pytest.fixture(scope="class")
     def flow(self, origin_repo):
         """C1 once, then C2→C5 continue the same conflict the way a person would."""
-        from modules.flow_gate.db import git_integration as db_git
+        from flowgate.delivery.gate.repository import git_integration as db_git
 
         root_id, ac_id = _seed_final_approval_group(self.GROUP)
         _make_conflict_material(self.GROUP, origin_repo, self.PATH, self.OURS, self.THEIRS)
@@ -100,8 +100,8 @@ class TestFinalApprovalConflictIntent0555:
         `commit_deferred_approval()`, leaving the AC parked pending_review forever
         with no open session left for a retry to find."""
         self.GROUP = f"{PROJECT}.default.0149"
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         root_id, ac_id = _seed_final_approval_group(self.GROUP)
         _make_conflict_material(
@@ -182,8 +182,8 @@ class TestFinalApprovalConflictIntent0555:
 
     def test_intent_consume_is_conditional(self, origin_repo):
         """§15 — a consume only lands for the exact intent that is still there."""
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.git import approval_intent
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.delivery.gate.publish import approval_intent
 
         _seed_final_approval_group(f"{PROJECT}.default.0145")
         _make_conflict_material(
@@ -207,9 +207,9 @@ class TestFinalApprovalConflictIntent0555:
     def test_manual_conflict_session_carries_no_intent(self, origin_repo):
         """A finalize nobody's approval is riding on keeps its old behaviour."""
         self.GROUP = f"{PROJECT}.default.0146"
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         root_id, _ac_id = _seed_final_approval_group(self.GROUP)
         db_docs.update(root_id, {"doc_review_status": "wf_done"})
@@ -246,9 +246,9 @@ class TestFinalApprovalConflictIntent0555:
     def test_session_and_intent_are_written_by_one_transaction(self, origin_repo, monkeypatch):
         """"Session exists, intent does not" must be unconstructible."""
         self.GROUP = f"{PROJECT}.default.0147"
-        from modules.flow_gate.db import connection as conn_mod
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services.git import approval_intent
+        from flowgate.infra.db import connection as conn_mod
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.publish import approval_intent
 
         _root_id, ac_id = _seed_final_approval_group(self.GROUP)
         _make_conflict_material(
@@ -291,13 +291,13 @@ class TestFinalApprovalCleanA11Retry0555:
     ):
         from fastapi import HTTPException
 
-        from modules.flow_gate.db import connection as conn_mod
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.git import approval_intent
-        from modules.flow_gate.storage.paths import src_root
-        from modules.flow_gate.workflow import pipeline_service
+        from flowgate.infra.db import connection as conn_mod
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.delivery.gate.publish import approval_intent
+        from flowgate.infra.storage.paths import src_root
+        from flowgate.flow.workflow.pipeline import service as pipeline_service
 
         # The preceding atomic-session failure test intentionally interrupts a
         # conflict after Git has entered MERGE_HEAD. Restore this module fixture's
@@ -465,12 +465,12 @@ class TestFinalApprovalCleanA11Retry0555:
     def test_stash_terminal_failure_refresh_and_approval_only_retry(
         self, origin_repo, monkeypatch,
     ):
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.db import connection as conn_mod
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.git import approval_intent
-        from modules.flow_gate.storage.paths import src_root
-        from modules.flow_gate.workflow import pipeline_service
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.infra.db import connection as conn_mod
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.delivery.gate.publish import approval_intent
+        from flowgate.infra.storage.paths import src_root
+        from flowgate.flow.workflow.pipeline import service as pipeline_service
 
         group_id = f"{PROJECT}.default.0151"
         root_id, ac_id = _seed_final_approval_group(group_id)

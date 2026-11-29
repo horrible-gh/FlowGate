@@ -46,7 +46,7 @@ CODEX_TAIL = (
 
 class TestJobOutcome:
     def _ap(self):
-        from modules.flow_gate.services.git import approval_publish as ap
+        from flowgate.delivery.gate.publish import approval as ap
         return ap
 
     def test_handed_off_job_is_succeeded_with_a_handed_off_outcome(self):
@@ -89,7 +89,7 @@ class TestJobOutcome:
 class TestNotifyProgress:
     @pytest.fixture
     def emitted(self, monkeypatch):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         events = []
         monkeypatch.setattr(svc, "_emit", lambda kind, project, group, payload:
                             events.append((kind, project, group, payload)))
@@ -97,7 +97,7 @@ class TestNotifyProgress:
 
     @pytest.mark.parametrize("status", ["freeze_wait", "blocked", "retry_wait", "recovery_required"])
     def test_every_waiting_transition_is_announced(self, emitted, status):
-        from modules.flow_gate.services.git import approval_publish as ap
+        from flowgate.delivery.gate.publish import approval as ap
         job = {"job_id": "opj_3", "kind": ap.KIND, "status": status, "project_id": "p",
                "group_id": "p.default.0001", "blocked_domain": "R", "blocked_lock_key": "R:p",
                "blocked_operation": "publish",
@@ -113,14 +113,14 @@ class TestNotifyProgress:
 
     @pytest.mark.parametrize("status", ["freezing", "pending", "running", "succeeded", "failed"])
     def test_other_statuses_say_nothing_here(self, emitted, status):
-        from modules.flow_gate.services.git import approval_publish as ap
+        from flowgate.delivery.gate.publish import approval as ap
         ap.notify_progress({"job_id": "opj_4", "status": status, "project_id": "p",
                             "group_id": "p.default.0001"})
         assert emitted == []
 
     def test_the_runner_observer_is_installed_and_only_speaks_on_a_change(self, monkeypatch):
-        from modules.flow_gate.services.git import approval_publish as ap
-        from modules.flow_gate.services.git import job_runner as runner
+        from flowgate.delivery.gate.publish import approval as ap
+        from flowgate.delivery.gate.jobs import runner
 
         ap.install()
         with runner._reg_guard:
@@ -135,7 +135,7 @@ class TestNotifyProgress:
         assert seen == [job]
 
     def test_an_observer_failure_never_escapes(self, monkeypatch):
-        from modules.flow_gate.services.git import job_runner as runner
+        from flowgate.delivery.gate.jobs import runner
 
         def boom(_job):
             raise RuntimeError("observer down")
@@ -160,7 +160,7 @@ def _run(**overrides) -> dict:
 
 class TestProviderFailedStop:
     def _fin(self):
-        from modules.flow_gate.services.ai_invoke import finalize as fin
+        from flowgate.ai.invoke.engine import finalize as fin
         return fin
 
     def test_the_0668_run_gets_a_canonical_code_and_the_providers_own_reason(self):
@@ -237,7 +237,7 @@ def db_path(migrated_sqlite_db):
 
 @pytest.fixture(scope="module")
 def patch_store(db_path):
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     from sqloader.sqlite3 import SQLiteWrapper
 
     original_store = conn_mod.STORE
@@ -254,7 +254,7 @@ def patch_store(db_path):
 
 @pytest.fixture(scope="module")
 def project(patch_store):
-    from modules.flow_gate.db import projects
+    from flowgate.workspace.project.repository import projects
 
     projects.create({"project_id": PROJECT, "project_name": PROJECT_NAME})
     yield
@@ -264,7 +264,7 @@ def project(patch_store):
 def origin_repo(project):
     import shutil
     import tempfile
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     tmp = Path(tempfile.mkdtemp(prefix="fg-apjob-origin-"))
     bare = tmp / "origin.git"
@@ -289,8 +289,8 @@ def origin_repo(project):
 def lock_env(monkeypatch):
     """Host identity probe and poll interval only (the 0671 harness's own overrides);
     the short interactive budgets keep the queued paths fast."""
-    from modules.flow_gate.services.git import instance_registry as reg
-    from modules.flow_gate.services.git import lock_manager as lm
+    from flowgate.infra.git.locks import instance_registry as reg
+    from flowgate.infra.git.locks import manager as lm
 
     monkeypatch.setattr(reg, "_start_identity", lambda pid: "self-marker")
     monkeypatch.setattr(reg, "node_key", lambda: "node-apjob")
@@ -309,7 +309,7 @@ def lock_env(monkeypatch):
 
 @pytest.fixture
 def emitted(monkeypatch):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     events = []
     original = svc._emit
 
@@ -322,10 +322,10 @@ def emitted(monkeypatch):
 
 
 def _seed_final_approval_group(group_id: str) -> tuple:
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db.connection import get_store, now_iso
 
     store = get_store()
     if store._fetch_one("SELECT 1 AS ok FROM users WHERE user_id = ?", [USER["user_id"]]) is None:
@@ -361,12 +361,12 @@ def _seed_final_approval_group(group_id: str) -> tuple:
 
 
 def _worktree(group_id: str) -> Path:
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.infra.storage.paths import src_root
     return src_root(PROJECT_NAME, group_id.replace(".", "_"))
 
 
 def _commit_work(group_id: str, name: str) -> None:
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     assert svc.ensure_worktree(PROJECT, "default", group_id) == "ok"
     wt = _worktree(group_id)
     (wt / name).write_text(f"{name} = 1\n", encoding="utf-8")
@@ -376,9 +376,9 @@ def _commit_work(group_id: str, name: str) -> None:
 
 def _claim_all(group_id: str) -> int:
     """One Runner claim + execute for every claimable job of the Group (0671 _drive_jobs)."""
-    from modules.flow_gate.db import operation_job as db_jobs
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_runner
+    from flowgate.infra.db import operation_job as db_jobs
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import runner as job_runner
 
     ran = 0
     for kind in ("final_approval_publish", "worktree_cleanup"):
@@ -394,7 +394,7 @@ def _claim_all(group_id: str) -> int:
 
 
 def _drive_jobs(group_id: str, limit: int = 6) -> None:
-    from modules.flow_gate.services.git import worktree_cleanup
+    from flowgate.infra.git.worktree import cleanup as worktree_cleanup
     worktree_cleanup.install()
     for _ in range(limit):
         if not _claim_all(group_id):
@@ -407,15 +407,15 @@ def _approval_job(group_id: str) -> dict:
 
 
 def _review_status(doc_id: str) -> str:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     return (db_docs.get_by_id(doc_id) or {}).get("doc_review_status")
 
 
 def api():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.workflow.routers import workflow as workflow_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workflow.pipeline import routes as workflow_routes
 
     app = FastAPI()
     app.include_router(workflow_routes.router)
@@ -438,10 +438,10 @@ class TestQueuedApprovalIsVisible:
     def test_queued_then_blocked_then_done_is_followed_by_state_and_events(
         self, origin_repo, lock_env, emitted,
     ):
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.git import approval_publish as ap
-        from modules.flow_gate.services.git import job_store as store
-        from modules.flow_gate.services.git import lock_manager as locks
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.delivery.gate.publish import approval as ap
+        from flowgate.delivery.gate.jobs import store
+        from flowgate.infra.git.locks import manager as locks
 
         group = f"{PROJECT}.default.0911"
         _root_id, ac_id = _seed_final_approval_group(group)
@@ -514,13 +514,13 @@ class TestConflictHandOffWithFailedResolveRun:
     def test_failed_resolve_run_is_recorded_and_the_conflict_and_approval_stay_open(
         self, origin_repo, lock_env, monkeypatch,
     ):
-        from modules.flow_gate.db import ai_invoke_runs as db_runs
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.ai_invoke import finalize as fin
-        from modules.flow_gate.services.ai_invoke.runtime import _svc
-        from modules.flow_gate.services.git import approval_publish as ap
-        from modules.flow_gate.services.git import job_store as store
+        from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.ai.invoke.engine import finalize as fin
+        from flowgate.ai.invoke.engine.runtime import _svc
+        from flowgate.delivery.gate.publish import approval as ap
+        from flowgate.delivery.gate.jobs import store
 
         group = f"{PROJECT}.default.0912"
         _root_id, ac_id = _seed_final_approval_group(group)
@@ -547,7 +547,7 @@ class TestConflictHandOffWithFailedResolveRun:
 
         # The persisted run's provider FK must name a real fixture row. Keep FK
         # enforcement and the production upsert; a name-only unit stub is insufficient.
-        from modules.flow_gate.db.connection import get_store, now_iso
+        from flowgate.infra.db.connection import get_store, now_iso
         get_store()._execute(
             "INSERT INTO ai_providers (provider_id, name, exec_type, kind, created_at, updated_at) "
             "VALUES (?, ?, ?, ?, ?, ?)",

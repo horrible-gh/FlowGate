@@ -55,10 +55,12 @@ from test_fg_gate_push_sync_0132 import (
 
 @pytest.mark.parametrize('review', ['completed'])
 def test_a_sync_conflict_goes_to_the_review_and_goes_on_or_parks_after_it(git_env, pushes, review):
-    from flowgate.gate_decisions import publish, recovery
-    from flowgate.gate_decisions import repository as repo
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import conflict, job_store, job_sweeper
+    from flowgate.delivery.gate.decisions.publish import job as publish
+    from flowgate.delivery.gate.decisions import recovery
+    from flowgate.delivery.gate.decisions import repository as repo
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge import conflict
+    from flowgate.delivery.gate.jobs import store as job_store, sweeper as job_sweeper
     r = git_env
     base = r["base"]
     env, g, run_id, branch, frozen, did, jid = _accepted(r, "base", name="shared.txt", text="group side\n")

@@ -69,23 +69,23 @@ def mock_db(test_db_path):
     store = TestStore(test_db_path)
     import importlib
 
-    import modules.flow_gate.db.connection as _conn
+    import flowgate.infra.db.connection as _conn
     _real_get_store = _conn.get_store
     _modules = [
         importlib.import_module(_name)
         for _name in (
-            "modules.flow_gate.db.connection",
-            "modules.flow_gate.db.system_settings",
-            "modules.flow_gate.db.projects",
-            "modules.flow_gate.db.ai_providers",
-            "modules.flow_gate.rbac.decorators",
+            "flowgate.infra.db.connection",
+            "flowgate.account.settings.repository.system_settings",
+            "flowgate.workspace.project.repository.projects",
+            "flowgate.ai.providers.repository.ai_providers",
+            "flowgate.account.identity.rbac.decorators",
             # Unlike test_ai_settings_api.py, this file also exercises the 403 path
             # (non-admin user), which makes require_permission() actually reach
             # permission_service.has_permission() -> get_store() instead of
             # short-circuiting on is_admin. That module imports get_store directly,
             # so it needs patching here too or a non-admin request would hit the
             # real production store.
-            "modules.flow_gate.rbac.permission_service",
+            "flowgate.account.identity.rbac.permission",
         )
     ]
     for _m in _modules:
@@ -112,9 +112,9 @@ _NOBODY_USER = {"user_id": "usr_nobody", "is_admin": 0}
 def _make_client(user=None):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.rbac import permission_service
-    from modules.flow_gate.settings.routers.ai_settings import router
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.rbac import permission as permission_service
+    from flowgate.account.settings.ai.routes import router
 
     # A stale cache entry from an earlier test in this process would let a
     # since-revoked/never-granted permission keep passing.
@@ -135,7 +135,7 @@ class TestPresetCommandMatchesService:
     @pytest.mark.parametrize("kind", _PRESET_KINDS)
     @pytest.mark.parametrize("skip_permissions", [False, True])
     def test_system_default_model(self, kind, skip_permissions):
-        from modules.flow_gate.settings.ai_settings_service import build_preset_command
+        from flowgate.account.settings.ai.service import build_preset_command
 
         client = _make_client()
         resp = client.post("/api/v1/system/ai-settings/cli-preset-command", json={
@@ -148,7 +148,7 @@ class TestPresetCommandMatchesService:
     @pytest.mark.parametrize("kind", _PRESET_KINDS)
     @pytest.mark.parametrize("skip_permissions", [False, True])
     def test_project_default_model(self, kind, skip_permissions):
-        from modules.flow_gate.settings.ai_settings_service import build_preset_command
+        from flowgate.account.settings.ai.service import build_preset_command
 
         client = _make_client()
         resp = client.post(
@@ -160,7 +160,7 @@ class TestPresetCommandMatchesService:
         assert resp.json() == {"ok": True, "cli_command": expected}
 
     def test_explicit_model_name_is_passed_through(self):
-        from modules.flow_gate.settings.ai_settings_service import build_preset_command
+        from flowgate.account.settings.ai.service import build_preset_command
 
         client = _make_client()
         resp = client.post("/api/v1/system/ai-settings/cli-preset-command", json={
@@ -174,7 +174,7 @@ class TestPresetCommandMatchesService:
         assert "gpt-5.6-sol@2026-01" in expected
 
     def test_default_skip_permissions_is_false(self):
-        from modules.flow_gate.settings.ai_settings_service import build_preset_command
+        from flowgate.account.settings.ai.service import build_preset_command
 
         client = _make_client()
         resp = client.post("/api/v1/system/ai-settings/cli-preset-command", json={
@@ -345,7 +345,7 @@ class TestServiceHelperDirectly:
     """build_preset_command_for_project() is what the router calls; pin its own contract."""
 
     def test_raises_lookup_error_for_unknown_project(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             build_preset_command_for_project,
         )
 
@@ -353,7 +353,7 @@ class TestServiceHelperDirectly:
             build_preset_command_for_project("nope", "claude", None)
 
     def test_matches_build_preset_command_for_known_project(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             build_preset_command,
             build_preset_command_for_project,
         )
@@ -363,7 +363,7 @@ class TestServiceHelperDirectly:
         ) == build_preset_command("codex", "custom-model", skip_permissions=True)
 
     def test_returns_none_for_kind_without_preset(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             build_preset_command_for_project,
         )
 

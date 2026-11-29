@@ -10,7 +10,7 @@ stage assignment feature on). The AI start raises the admission's real 409 for a
 ``legacy_adapter.start_review_loop`` -> ``assigned_review._start_loop`` the same way. No AI, server or shared DB is used.
 
 The suite's shared ``env`` fixture writes documents through the card document write gate; this module wires that
-gate (``flowgate.card_document_edit.write_gate``, as the server startup does) before ``env`` and takes it back after
+gate (``flowgate.flow.card.document_edit.rules.write_gate``, as the server startup does) before ``env`` and takes it back after
 each test.
 """
 from __future__ import annotations
@@ -38,8 +38,8 @@ def card_document_write_gate(monkeypatch):
     """The write gate the server startup registers (``card_document_edit.write_gate``), wired before ``env`` seeds its
     documents (autouse fixtures of this module are set up in name order: before ``wired``) and taken back after the
     test, as ``test_fg_provider_failure_retry_0121`` does."""
-    from flowgate.card_document_edit import write_gate
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
+    from flowgate.flow.card.document_edit.rules import write_gate
+    from flowgate.flow.graph.ports import card_document_ports as ports
 
     monkeypatch.setitem(ports._handlers, ports.DOCUMENT_WRITE_GATE, write_gate.dispatch)
     yield
@@ -68,7 +68,7 @@ def _node_events(env, key):
 def _seeded(monkeypatch, function, *args):
     """``test_fg_provider_failure_retry_0121``'s seed bypass: the old harness helpers write a fixture document's
     ``file_path`` directly (not an agent's card edit); every other document write keeps the real gate."""
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
 
     real_update = documents.update
 
@@ -91,7 +91,7 @@ def _no_secret(value) -> None:
 # ── the unit of the kept detail ───────────────────────────────────────────────
 
 def test_the_kept_detail_is_the_safe_fields_of_the_refusal_only():
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 
     assert node_dispatch._start_failure_info(_conflict()) == CONFLICT
     assert node_dispatch._start_failure(_conflict()) == "start_refused:scratch_path_conflict"     # the code kept as is
@@ -113,7 +113,7 @@ def test_the_kept_detail_is_the_safe_fields_of_the_refusal_only():
 # ── the result stage's refused start: failure state, durable records and the run read ───────────────
 
 def test_a_scratch_conflict_refusal_keeps_its_detail_in_the_graph_failure_state_and_read(env, decided, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 
     started, accept = [], {"now": False}
 
@@ -176,7 +176,7 @@ def test_a_scratch_conflict_refusal_keeps_its_detail_in_the_graph_failure_state_
 
 def test_a_start_failure_without_a_refusal_detail_keeps_the_old_record(env, decided, monkeypatch):
     """Any other start failure records exactly what it did before 0140: ``start_failed``, no detail."""
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 
     def failing(job):
         raise RuntimeError("spawn failed C:\\storage\\flowgate\\scratch\\x")
@@ -200,7 +200,7 @@ def test_a_start_failure_without_a_refusal_detail_keeps_the_old_record(env, deci
 # ── the review loop's refused start (legacy_adapter.start_review_loop -> assigned_review._start_loop) ───────────
 
 def test_a_refused_review_loop_start_keeps_the_conflict_detail_on_its_failed_assignment(env, decided, monkeypatch):
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     calls = []
 

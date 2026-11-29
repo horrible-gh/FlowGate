@@ -44,8 +44,9 @@ from test_fg_gate_run_resume_0132 import (
 @pytest.mark.parametrize('resume', ['retry'])
 def test_user_intent_survives_publish_and_defers_successor(git_env, pushes, monkeypatch, intent, resume):
     """NR 9(f-h): neither retry nor an automatic claim may bypass the person's later intent."""
-    from flowgate.gate_decisions import git_adapter as git, legacy_adapter as legacy
-    from modules.flow_gate.services.git import job_sweeper, job_store
+    from flowgate.delivery.gate.decisions.publish import git_adapter as git
+    from flowgate.delivery.gate.decisions import legacy_adapter as legacy
+    from flowgate.delivery.gate.jobs import sweeper as job_sweeper, store as job_store
     r = git_env
     e, g, s, other, rid = mixed(r, 'waiting_confirm')
     _work(r, 'shared.txt', 'group side\n')
@@ -73,7 +74,7 @@ def test_user_intent_survives_publish_and_defers_successor(git_env, pushes, monk
                 ctx.run['run_mode'], ctx.run['step_node_keys'] = 'step', [other]
                 legacy.emit_run_status(ctx, 'idle', 'idle', 'user_command')
             else:
-                from flowgate.graph_time_machine import journal
+                from flowgate.flow.graph.time_machine import journal
                 journal.emit(ctx, 'gtm_test_completed', journal.COMPLETED)
         legacy.guarded_run(rid, event)
     if resume == 'retry':

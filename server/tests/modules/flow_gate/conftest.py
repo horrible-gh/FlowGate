@@ -4,8 +4,8 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def card_document_edit_ports(monkeypatch):
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
-    from flowgate.card_document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports as ports
+    from flowgate.flow.card.document_edit import integration
     # Keep each test's registry isolated, as a separate app startup would be.
     monkeypatch.setattr(ports, "_handlers", dict(ports._handlers))
     integration.register()

@@ -13,11 +13,11 @@ import jwt
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.documents.routers import conversation_turns as routes
-from modules.flow_gate.services import conversation_query_service as query
-from modules.flow_gate.services import conversation_turn_service as append_service
-from modules.flow_gate.services import token_service
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.workspace.conversation.turns import document_routes as routes
+from flowgate.workspace.conversation.turns import query
+from flowgate.workspace.conversation.turns import turn as append_service
+from flowgate.account.identity.tokens import service as token_service
 
 DOC_ID = "flowgate.v02.0157.0002-CH"
 WORKER_TOKEN = "fake-worker-token-0157-not-a-real-secret"
@@ -85,7 +85,7 @@ def test_worker_token_on_session_turn_append_names_the_worker_append_route():
 def test_unknown_non_jwt_bearer_keeps_the_generic_401():
     with (
         patch.object(token_service, "_find_token_by_raw", return_value=None),
-        patch("modules.flow_gate.auth.middleware.decode_token", side_effect=jwt.InvalidTokenError()),
+        patch("flowgate.account.identity.auth.middleware.decode_token", side_effect=jwt.InvalidTokenError()),
     ):
         response = _client().get(
             f"/documents/{DOC_ID}/conversation/turns", headers=_auth("not-a-token")
@@ -97,7 +97,7 @@ def test_unknown_non_jwt_bearer_keeps_the_generic_401():
 def test_a_failing_token_lookup_falls_back_to_the_session_answer():
     with (
         patch.object(token_service, "_find_token_by_raw", side_effect=RuntimeError("db down")),
-        patch("modules.flow_gate.auth.middleware.decode_token", side_effect=jwt.InvalidTokenError()),
+        patch("flowgate.account.identity.auth.middleware.decode_token", side_effect=jwt.InvalidTokenError()),
     ):
         response = _client().get(
             f"/documents/{DOC_ID}/conversation/turns", headers=_auth(WORKER_TOKEN)

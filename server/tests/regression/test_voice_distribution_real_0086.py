@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import threading
 import pytest
-from modules.flow_gate.services import voice_download as dl, voice_service as vs
+from flowgate.workspace.voice import download as dl, service as vs
 
 
 @pytest.fixture(autouse=True)
@@ -48,7 +48,7 @@ def test_acquire_engines_and_ffmpeg():
 
 def test_prepare_actual_korean_package():
     root = evidence()
-    from modules.flow_gate.services.voice_sanitized import prepare_model
+    from flowgate.workspace.voice.sanitized import prepare_model
     spec = vs.specification('sherpa-onnx', 'zipformer-ko')
     output = root / 'clean' / spec['sanitized']['filename']
     if not output.exists():
@@ -71,8 +71,8 @@ def test_prepare_actual_korean_package():
 
 def test_actual_korean_offline_install_and_transcription(monkeypatch):
     root = evidence()
-    from modules.flow_gate.services.voice_runtime import convert
-    from modules.flow_gate.services.voice_sanitized import local_model
+    from flowgate.workspace.voice.runtime import convert
+    from flowgate.workspace.voice.sanitized import local_model
     import copy
     import hashlib
     import shutil
@@ -125,7 +125,7 @@ def test_actual_whisper_cli_export_and_offline_install(monkeypatch):
     import subprocess
     import sys
     import uuid
-    from modules.flow_gate.services.voice_distribution import redistribution_components
+    from flowgate.workspace.voice.distribution import redistribution_components
     entry, model = vs.specification('whisper.cpp'), vs.specification('whisper.cpp', 'base')
     inputs = root / ('whisper-input-' + uuid.uuid4().hex)
     inputs.mkdir()

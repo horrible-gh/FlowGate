@@ -2,7 +2,7 @@
 product gate rule ``human_confirm_v1`` and the gate decision intake.
 
 On the real SQLite DB and routes of ``test_fg_card_settings`` with the product policies registered as ``startup``
-does (``flowgate.graph_policies.integration``, isolated per test): a confirm card is confirmed and run with the real
+does (``flowgate.flow.graph.policies.integration``, isolated per test): a confirm card is confirmed and run with the real
 rule, waits idle for its person, is confirmed or rejected through ``POST .../gate-decision`` (request key, expected
 round / settings version, 200 / 202 / 403 / 409 / 422), its history is read through ``GET .../gate-decisions`` and the
 run read tells each gate's decision summary. The Git work of an accepted confirm is a later card's: a confirm that
@@ -38,14 +38,14 @@ def product(env, monkeypatch):
     """The product policies, registered as startup does, in registries restored after the test; the history route
     mounted as ``routers/main.py`` does."""
     # This suite exercises gates created before automatic approval was introduced.
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
+    from flowgate.flow.graph.ports import card_settings_ports
     original_created = card_settings_ports.cards_created
     monkeypatch.setattr(card_settings_ports, "cards_created",
                         lambda group, user, nodes: original_created(
                             group, user, [n for n in nodes if n.get("node_type") != "gate"]))
-    from flowgate.gate_decisions import routes
-    from flowgate.graph_policies import integration
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies, run_scope_ports
+    from flowgate.delivery.gate.decisions import routes
+    from flowgate.flow.graph.policies import integration
+    from flowgate.flow.graph.model import policies, run_policies, run_scope_ports
 
     monkeypatch.setattr(policies, "_registered", dict(policies._registered))
     monkeypatch.setattr(policies, "_system_default", dict(policies._system_default))
@@ -59,11 +59,11 @@ def product(env, monkeypatch):
 @pytest.fixture()
 def slot(monkeypatch):
     """The group's Git slot as the confirm's checks read it (a test double: no repository here)."""
-    from flowgate.gate_decisions import legacy_adapter
+    from flowgate.delivery.gate.decisions import legacy_adapter
 
     state = dict(SLOT)
-    from modules.flow_gate.services.git import merge_target as mt
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.delivery.gate.merge.finalize import target as mt
+    from flowgate.infra.git.credentials import GitServiceError
     def judge(project_id, group_id, branch, **kw):
         if branch == state["group_branch"]:
             raise GitServiceError(409, "merge_target_same_branch", "same branch")
@@ -79,7 +79,7 @@ def slot(monkeypatch):
 @pytest.fixture()
 def allowed(env, monkeypatch):
     """Group permission the test can withdraw (the harness grants every permission)."""
-    from modules.flow_gate.graph_workflow.api import envelope
+    from flowgate.flow.graph.http import envelope
 
     state = {"allow": True}
     monkeypatch.setattr(envelope, "has_permission", lambda u, p, perm: state["allow"])
@@ -167,8 +167,8 @@ def _token(env, key):
 @pytest.fixture()
 def completion_service(product, monkeypatch):
     """Use startup's real completion ports, replacing the engine suite's approval stand-in for this test."""
-    from flowgate.card_completion import integration
-    from modules.flow_gate.graph_workflow.services import card_completion_ports
+    from flowgate.flow.card.completion import integration
+    from flowgate.flow.graph.ports import card_completion_ports
 
     monkeypatch.setattr(card_completion_ports, "_handlers", dict(card_completion_ports._handlers))
     integration.register()
@@ -178,10 +178,10 @@ def completion_service(product, monkeypatch):
 
 def _finish(env, key, seq, typ="T"):
     """A pre-feature person card submits its result; review 'none' completes it through the real v0.2 service."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.infra.storage.paths import get_storage_root
 
     result = _doc(FA, seq, typ, "pending_review")
     path = get_storage_root("flowgate", create=True) / "docs" / f"{result}.md"
@@ -194,9 +194,9 @@ def _finish(env, key, seq, typ="T"):
 
 def _confirm_next(after: str, new_key: str) -> None:
     """Revision 2 = revision 1 plus a card after ``after`` (confirmed as the plan S4 does)."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.services import confirm_service
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.engine.nodes import confirm as confirm_service
+    from flowgate.flow.graph.store import definition_store
 
     record = definition_store.revision(FA, 1)
     fields = ("node_key", "node_type", "doc_type", "label", "assignee_kind", "assignee_user_id", "assignee_provider_id")
@@ -224,8 +224,8 @@ def _marks(env):
 # ── §8-1: the real rule, Start -> gate -> what follows / completed ───────────
 
 def test_the_product_rule_is_registered_for_the_validator_and_the_run(product):
-    from flowgate.graph_policies import gate
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    from flowgate.flow.graph.policies import gate
+    from flowgate.flow.graph.model import policies, run_policies
 
     entries = policies.system_default_set()["entries"]
     assert entries["gate_node"] == {"value": "human_confirm_v1", "impl_version": "1"}
@@ -317,7 +317,7 @@ def test_a_snapshot_whose_gate_rule_is_undecided_is_still_refused(product):
     assert refused["error"]["params"]["undecided_policies"] == [{"policy": "gate_node", "rule_ref": "Q-11"}]
     _nothing_written(product, before)
     # Registering the rules again never rewrites a stored snapshot.
-    from flowgate.graph_policies import integration
+    from flowgate.flow.graph.policies import integration
     integration.register()
     assert _sql(product["db"], "SELECT policy_value FROM graph_run_policy_entries WHERE policy_key = 'gate_node'") == [
         {"policy_value": "undecided"}]
@@ -423,8 +423,8 @@ def test_an_accepted_confirm_keeps_the_run_working_then_pause_and_stop_follow_d7
 
 
 def test_an_idle_run_whose_command_did_not_wait_keeps_idle_with_the_publish_reason(product, slot):
-    from flowgate.graph_run import settle
-    from modules.flow_gate.graph_workflow.services import run_apply
+    from flowgate.flow.graph.run.execution import settle
+    from flowgate.flow.graph.engine.run import apply as run_apply
 
     g, _t = _linear(product)
     run_id = _start(product)["run_id"]
@@ -433,7 +433,7 @@ def test_an_idle_run_whose_command_did_not_wait_keeps_idle_with_the_publish_reas
     _decide(product, run_id, g, {"decision": "confirm", "request_id": "i-1"}, 202)
     row = _run_row(product)
     assert (row["status"], row["idle_reason"]) == ("idle", "gate_publish")
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.store import run_store
     ctx = run_apply.load_context(run_store.run_by_id(run_id), "flowgate", None)
     assert settle.idle_reason(ctx, run_store.node_runs(run_id), run_apply.read_run_state(ctx)) == "gate_publish"
 
@@ -567,7 +567,7 @@ def test_a_new_round_is_not_touched_by_an_old_requests_resend(product, slot):
 # ── the design: the confirm's checks before anything is accepted ─────────────
 
 def test_the_confirm_checks_refuse_before_anything_is_accepted(product, monkeypatch, slot):
-    from flowgate.gate_decisions import legacy_adapter
+    from flowgate.delivery.gate.decisions import legacy_adapter
 
     monkeypatch.setattr(legacy_adapter, "git_slot", lambda p, f: {"ok": False, "reason": "git_disabled"})
 
@@ -692,11 +692,12 @@ def test_an_old_clients_plain_confirm_is_200_and_its_repeat_is_409(product):
 
 
 def test_the_history_route_is_mounted_and_the_gate_rule_reaches_the_intake():
-    from flowgate.gate_decisions import intake, routes
-    from flowgate.graph_policies import gate
+    from flowgate.delivery.gate.decisions.intake import service as intake
+    from flowgate.delivery.gate.decisions import routes
+    from flowgate.flow.graph.policies import gate
 
     main = (_SERVER_DIR / "routers" / "main.py").read_text(encoding="utf-8")
-    assert "from flowgate.gate_decisions.routes import router as _gate_decisions_router" in main
+    assert "from flowgate.delivery.gate.decisions.routes import router as _gate_decisions_router" in main
     assert 'app.include_router(_gate_decisions_router, prefix=f"{CONTEXT}"' in main
     assert any(getattr(r, "path", "") == "/api/v1/runs/{run_id}/nodes/{node_key}/gate-decisions"
                for r in routes.router.routes)
@@ -704,8 +705,8 @@ def test_the_history_route_is_mounted_and_the_gate_rule_reaches_the_intake():
 
 
 def test_a_time_machine_or_a_conflict_session_holds_the_decision_back(product, monkeypatch):
-    from flowgate.gate_decisions import intake
-    from flowgate.graph_time_machine import operation
+    from flowgate.delivery.gate.decisions.intake import service as intake
+    from flowgate.flow.graph.time_machine import operation
 
     g, _t = _linear(product)
     run_id = _start(product)["run_id"]
@@ -779,7 +780,7 @@ def test_an_undecided_snapshot_shows_its_gate_and_its_legacy_history_but_takes_n
 
 def test_a_decided_snapshot_still_reads_the_gate_when_the_registered_rule_has_no_reader(product, monkeypatch):
     """The run read never depends on what is registered now for a run that took the product rule."""
-    from modules.flow_gate.graph_workflow.domain import policies
+    from flowgate.flow.graph.model import policies
 
     g, _t = _linear(product)
     _start(product)
@@ -826,8 +827,9 @@ def _race(env, monkeypatch, calls, first):
 
     from fastapi.testclient import TestClient
 
-    from flowgate.gate_decisions import intake, legacy_adapter
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.delivery.gate.decisions.intake import service as intake
+    from flowgate.delivery.gate.decisions import legacy_adapter
+    from flowgate.flow.graph.canvas import flow_guard
 
     real_guard, real_decide = legacy_adapter.guarded_run, intake.decide
     barrier = threading.Barrier(len(calls))
@@ -973,7 +975,7 @@ def test_two_gates_confirmed_at_once_store_one_decision_and_one_job_each(product
 # the shown intent and the interpreted target are independent.
 @pytest.mark.parametrize("mode", ["merge", "commit", "hold", None])
 def test_0098_effective_preserves_branch_intent_only_for_merge(mode):
-    from flowgate.gate_decisions import preflight
+    from flowgate.delivery.gate.decisions.intake import preflight
     assert preflight.effective({"merge_mode": mode, "merge_target_branch": "review/x"})["merge_target_branch"] == (
         "review/x" if mode == "merge" else None)
 
@@ -993,9 +995,9 @@ def test_0098_immediate_decisions_store_the_new_shown_and_effective_key(product,
     "merge_target_same_branch", "merge_target_invalid", "merge_target_busy", "merge_target_owner_mismatch",
     "merge_target_incoming_work_base", "merge_target_preview_unavailable", "base_checkout_branch_mismatch", "base_dirty"])
 def test_0098_preflight_preserves_the_common_target_rejection(product, slot, monkeypatch, reason):
-    from flowgate.gate_decisions import preflight
-    from modules.flow_gate.services.git import merge_target as mt
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.delivery.gate.decisions.intake import preflight
+    from flowgate.delivery.gate.merge.finalize import target as mt
+    from flowgate.infra.git.credentials import GitServiceError
     g, _ = _linear(product)
     run_id = _start(product)["run_id"]
     setting(product, FA, g, "merge_mode", "merge")
@@ -1015,7 +1017,7 @@ def test_0098_preflight_preserves_the_common_target_rejection(product, slot, mon
     ("gate_recovery", "push_result_unknown"),
 ])
 def test_0119_waiting_confirm_acceptance_and_parked_job_wire(product, slot, monkeypatch, note, code):
-    from flowgate.gate_decisions import recovery, repository as repo
+    from flowgate.delivery.gate.decisions import recovery, repository as repo
 
     g, t = _linear(product)
     run = _start(product)

@@ -89,7 +89,7 @@ def test_s5_a_manual_write_wait_beside_an_intervention_card_blocks_nothing_and_k
     """S5 on the real run path (the Flow R -> a, R -> m): the result of the first full command, read after
     ``a`` was excluded. ``review_verdict_hold`` records a B-1 mark after the command (the existing rule counts it as the
     command's failure, D7); ``completion_missing`` leaves no such mark, so ``a`` is a waiting card of the command."""
-    from flowgate.graph_run import legacy_adapter as engine
+    from flowgate.flow.graph.run import legacy_adapter as engine
 
     a, m, _result = _mixed_spent(env, monkeypatch, starts, excluded)
     intervention = _wire(env, a)["intervention"]

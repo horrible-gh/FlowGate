@@ -19,8 +19,8 @@ os.environ["FLOWGATE_TOKEN_PEPPER_test1"] = "test-pepper-value-123"
 _SERVER_DIR = Path(__file__).resolve().parents[6]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1.events import sse_routes  # noqa: E402
-from modules.flow_gate.api.v1.events.publisher import FlowEvent  # noqa: E402
+from flowgate.infra.events import sse_routes  # noqa: E402
+from flowgate.infra.events.publisher import FlowEvent  # noqa: E402
 
 
 @pytest.fixture
@@ -42,7 +42,7 @@ async def test_sse_no_auth_401(app):
 @pytest.mark.asyncio
 async def test_sse_invalid_token_401(app):
     transport = httpx.ASGITransport(app=app)
-    with patch("modules.flow_gate.api.v1.events.sse_routes.decode_token", side_effect=Exception("bad")):
+    with patch("flowgate.infra.events.sse_routes.decode_token", side_effect=Exception("bad")):
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             resp = await client.get("/api/v1/events/stream?token=bad-jwt")
     assert resp.status_code == 401
@@ -55,20 +55,20 @@ async def test_sse_auth_flow(app):
     flow_queue = asyncio.Queue()
     flow_queue.put_nowait(FlowEvent(event_type="demo", payload={"ok": True}, audience="usr_test_001"))
 
-    with patch("modules.flow_gate.api.v1.events.sse_routes.decode_token", return_value={
+    with patch("flowgate.infra.events.sse_routes.decode_token", return_value={
         "sub": "usr_test_001",
         "type": "access",
         "jti": "jti-1",
         "totp_pending": False,
-    }), patch("modules.flow_gate.api.v1.events.sse_routes.is_blacklisted", return_value=False), patch(
+    }), patch("flowgate.infra.events.sse_routes.is_blacklisted", return_value=False), patch(
         # Connect now also reads the users row: this light test app
         # has no DB behind it, so the lookup is mocked exactly like the blacklist
         # check above.
-        "modules.flow_gate.api.v1.events.sse_routes._load_user",
+        "flowgate.infra.events.sse_routes._load_user",
         return_value={"user_id": "usr_test_001", "is_active": True},
     ), patch(
-        "modules.flow_gate.api.v1.events.sse_routes.subscribe", new=AsyncMock(return_value=flow_queue)
-    ), patch("modules.flow_gate.api.v1.events.sse_routes.unsubscribe", new=AsyncMock()):
+        "flowgate.infra.events.sse_routes.subscribe", new=AsyncMock(return_value=flow_queue)
+    ), patch("flowgate.infra.events.sse_routes.unsubscribe", new=AsyncMock()):
         transport = httpx.ASGITransport(app=app)
         
         try:
@@ -101,12 +101,12 @@ async def test_sse_reconnect_no_replay(app):
         "totp_pending": False,
     }
 
-    with patch("modules.flow_gate.api.v1.events.sse_routes.decode_token", return_value=decoded), \
-         patch("modules.flow_gate.api.v1.events.sse_routes.is_blacklisted", return_value=False), \
-         patch("modules.flow_gate.api.v1.events.sse_routes._load_user",
+    with patch("flowgate.infra.events.sse_routes.decode_token", return_value=decoded), \
+         patch("flowgate.infra.events.sse_routes.is_blacklisted", return_value=False), \
+         patch("flowgate.infra.events.sse_routes._load_user",
                return_value={"user_id": "usr_test_002", "is_active": True}), \
-         patch("modules.flow_gate.api.v1.events.sse_routes.subscribe", new=AsyncMock(return_value=flow_queue)), \
-         patch("modules.flow_gate.api.v1.events.sse_routes.unsubscribe", new=AsyncMock()):
+         patch("flowgate.infra.events.sse_routes.subscribe", new=AsyncMock(return_value=flow_queue)), \
+         patch("flowgate.infra.events.sse_routes.unsubscribe", new=AsyncMock()):
 
         transport = httpx.ASGITransport(app=app)
         try:

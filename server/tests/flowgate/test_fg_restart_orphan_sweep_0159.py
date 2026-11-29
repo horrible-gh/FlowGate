@@ -15,14 +15,16 @@ from test_fg_command_review_0125 import completions, _review_row
 from test_fg_command_rerequest_0124 import _first_hops
 from test_fg_execution_persistence_0156 import scene
 from test_fg_card_settings import legacy_cards
-from flowgate.card_settings import legacy_adapter
-from flowgate.graph_run import execution, execution_store as ledger, scheduling
-from modules.flow_gate.db import ai_invoke_document_review_loops as loops
-from modules.flow_gate.db import ai_invoke_runs as runs, ai_run_identity, group_ai_leases, connection
-from modules.flow_gate.graph_workflow.services import node_dispatch
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services import ai_invoke_service as service
-from modules.flow_gate.services.ai_invoke import admission, remote_supervisor as remote, review
+from flowgate.flow.card.settings import legacy_adapter
+from flowgate.flow.graph.run.execution import service as execution, store as ledger, scheduling
+from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as loops
+from flowgate.ai.invoke.repository import ai_invoke_runs as runs, ai_run_identity, group_ai_leases
+from flowgate.infra.db import connection
+from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
+from flowgate.flow.graph.store import run_store
+from flowgate.ai.invoke import service
+from flowgate.ai.invoke.engine import admission, review
+from flowgate.ai.invoke.engine.providers import remote_supervisor as remote
 
 OLD = "2000-01-01T00:00:00+00:00"
 BEFORE = "2026-11-10T09:00:00+09:00"
@@ -36,7 +38,7 @@ def restart(env, monkeypatch):
     monkeypatch.setattr(admission, "now_iso", lambda: BEFORE)
     monkeypatch.setattr(admission, "_startup_recovery_before", None)
     monkeypatch.setattr(service, "startup_recover_handoffs", lambda: 0)
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     monkeypatch.setattr(q_service, "startup_recover_question_responders", lambda: 0)
     monkeypatch.setattr(remote, "held_run_ids", lambda: set())
     monkeypatch.setattr(remote, "remote_alive", lambda _id: False)
@@ -63,7 +65,7 @@ def test_issues_hop_restart_unlocks_card_and_step_starts_rework(
     env = restart
     key, doc, assignment = _reviewed_ai_result(env, monkeypatch, starts)
     _review_row(doc, 0, "issues", RID)
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
     documents.update(doc, {"doc_review_status":"rejected", "rejection_reason":"fix the findings"})
     active_loop(env, stage=stage, doc=doc)
     _sql(env["db"], "UPDATE graph_attempt_runs SET status='ended',ai_run_id=?,ended_at=? WHERE exec_id=?",
@@ -93,7 +95,7 @@ def test_issues_hop_restart_unlocks_card_and_step_starts_rework(
 
 
 def test_restart_orphan_reentry_is_explicit_only():
-    from flowgate.card_intervention import reasons
+    from flowgate.flow.card.intervention import reasons
     reason = "review_not_passed:restart_orphaned"
     assert reasons.command_reentry_due(reason) is True
     assert reasons.retry_due([reason]) is False
@@ -194,7 +196,7 @@ def request_scene(scene,monkeypatch):
     monkeypatch.setattr(execution.stop,"recover",lambda:None)
     monkeypatch.setattr(service,"_runs",{})
     monkeypatch.setattr(service,"startup_recover_handoffs",lambda:0)
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     monkeypatch.setattr(q_service,"startup_recover_question_responders",lambda:0)
     # Real failure recorder needs the open row's actual dispatch token and attempt.
     token = run_store.token_ids(s.rid,s.key)[-1]
@@ -292,8 +294,8 @@ def test_restart_scan_does_not_bind_loop_reads_to_a_temporary_connection_store()
 
     script = dedent('''
         import sqlite3
-        from modules.flow_gate.services.ai_invoke import admission
-        from modules.flow_gate.db import connection
+        from flowgate.ai.invoke.engine import admission
+        from flowgate.infra.db import connection
 
         class Store:
             def __init__(self):
@@ -321,7 +323,7 @@ def test_restart_scan_does_not_bind_loop_reads_to_a_temporary_connection_store()
         active.db.execute("INSERT INTO ai_invoke_document_review_loops VALUES ('active-store')")
         connection.STORE = active
         try:
-            from modules.flow_gate.db import ai_invoke_document_review_loops as loops
+            from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as loops
             assert loops.get("active-store") == {"run_id": "active-store"}
         finally:
             active.db.close()

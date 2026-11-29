@@ -125,7 +125,7 @@ def test_full_on_a_written_manual_flow_completes_with_no_ai_call(env, decided, s
     assert (run_row(env)["status"], run_row(env)["idle_reason"]) == ("idle", "completed")
     assert write_jobs(env) == [] and starts == [] and _sql(env["db"], "SELECT * FROM graph_attempt_runs") == []
 def test_full_on_a_written_flow_with_a_review_ai_reviews_each_card_then_completes(env, decided, starts, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     keys = graph(env, {"c1": "T", "c2": "T", "c3": "T"}, [("r", "c1"), ("c1", "c2"), ("c2", "c3")])
     all_roles(keys, review=B)

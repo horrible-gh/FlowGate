@@ -49,7 +49,7 @@ def ai_key(monkeypatch, tmp_path):
 
 @pytest.fixture
 def crypto():
-    from modules.flow_gate.utils import api_key_crypto
+    from flowgate.infra.crypto import api_key as api_key_crypto
     return api_key_crypto
 
 
@@ -171,15 +171,15 @@ def mock_db(test_db_path):
     store = TestStore(test_db_path)
     import importlib
 
-    import modules.flow_gate.db.connection as _conn
+    import flowgate.infra.db.connection as _conn
     _real_get_store = _conn.get_store
     _modules = [
         importlib.import_module(name)
         for name in (
-            "modules.flow_gate.db.connection",
-            "modules.flow_gate.db.system_settings",
-            "modules.flow_gate.db.projects",
-            "modules.flow_gate.db.ai_providers",
+            "flowgate.infra.db.connection",
+            "flowgate.account.settings.repository.system_settings",
+            "flowgate.workspace.project.repository.projects",
+            "flowgate.ai.providers.repository.ai_providers",
         )
     ]
     for _m in _modules:
@@ -200,13 +200,13 @@ def clean_tables(mock_db):
 
 @pytest.fixture
 def svc():
-    from modules.flow_gate.settings import ai_settings_service
+    from flowgate.account.settings.ai import service as ai_settings_service
     return ai_settings_service
 
 
 @pytest.fixture
 def ai_db():
-    from modules.flow_gate.db import ai_providers
+    from flowgate.ai.providers.repository import ai_providers
     return ai_providers
 
 
@@ -434,8 +434,8 @@ class TestRotationAndFailClosed:
 class TestInvokePath:
     def test_an_unreadable_key_fails_the_spawn_with_its_own_reason(self, monkeypatch):
         """`api_key_not_set` would send the operator looking for a key nobody removed."""
-        from modules.flow_gate.services import ai_invoke_service as svc_invoke
-        from modules.flow_gate.utils.api_key_crypto import ApiKeyCryptoError
+        from flowgate.ai.invoke import service as svc_invoke
+        from flowgate.infra.crypto.api_key import ApiKeyCryptoError
 
         def _boom(scope, provider_id):
             raise ApiKeyCryptoError("master key changed")

@@ -23,7 +23,7 @@ from test_fg_gate_publish_0085 import (
 
 @pytest.fixture(autouse=True)
 def time_machine_routes(product):
-    from flowgate.graph_time_machine import routes
+    from flowgate.flow.graph.time_machine import routes
     product['client'].app.include_router(routes.router)
 
 
@@ -34,7 +34,7 @@ def _rewind(env, run_id, key, expect=200):
 
 
 def _inspect(key):
-    from flowgate.graph_time_machine.service import inspect
+    from flowgate.flow.graph.time_machine.service import inspect
     return inspect(FA, key, 'en')
 
 
@@ -120,9 +120,9 @@ def _facts(env):
 
 
 def test_completed_commands_preserve_results_and_revision_adoption_only_opens_added_pending(product):
-    from flowgate.graph_run.editing import protect_definition
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-    from modules.flow_gate.graph_workflow.store import definition_store, run_store
+    from flowgate.flow.graph.run.editing import protect_definition
+    from flowgate.flow.graph.engine.errors import GraphApiError
+    from flowgate.flow.graph.store import definition_store, run_store
     env = product
     g, t = _linear(env)
     run_id = _start(env)['run_id']

@@ -17,9 +17,9 @@ import pytest
 os.environ["TESTING"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parents[5]))
 
-from modules.flow_gate.graph_workflow.domain import policies as pol  # noqa: E402
-from modules.flow_gate.graph_workflow.domain import run_policies as rp  # noqa: E402
-from modules.flow_gate.graph_workflow.domain.frontier import (  # noqa: E402
+from flowgate.flow.graph.model import policies as pol  # noqa: E402
+from flowgate.flow.graph.model import run_policies as rp  # noqa: E402
+from flowgate.flow.graph.model.frontier import (  # noqa: E402
     NodeRun,
     PendingPropagation,
     RunEvent,
@@ -27,7 +27,7 @@ from modules.flow_gate.graph_workflow.domain.frontier import (  # noqa: E402
     local_transition,
     resolve,
 )
-from modules.flow_gate.graph_workflow.domain.graph_model import Graph, GraphEdge, GraphNode  # noqa: E402
+from flowgate.flow.graph.model.graph_model import Graph, GraphEdge, GraphNode  # noqa: E402
 
 
 def doc_node(key, typ, node_type="document"):

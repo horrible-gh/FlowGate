@@ -2,8 +2,8 @@ from unittest.mock import Mock
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from modules.flow_gate.auth import auth_api
-from modules.flow_gate.db import connection
+from flowgate.account.identity.auth import routes as auth_api
+from flowgate.infra.db import connection
 
 @pytest.fixture
 def client(monkeypatch):

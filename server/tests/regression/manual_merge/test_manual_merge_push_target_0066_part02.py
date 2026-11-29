@@ -38,7 +38,7 @@ from tests.regression.manual_merge.test_manual_merge_push_target_0066 import (
 
 @needs_git
 def test_evidence_must_be_a_completed_manual_merge_of_this_group(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     gid = group(proj, 1)
     other = group(proj, 2)
     proj.local_branch("develop")
@@ -76,8 +76,8 @@ def test_failed_manual_attempt_is_not_evidence(proj, monkeypatch):
     assert refused(push_result, gid, failed["merge_id"], "a" * 40).code == "merge_result_missing"
 @needs_git
 def test_moved_target_open_session_and_busy_workspace_refuse_the_push(proj, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     gid = group(proj, 1)
     proj.local_branch("develop")
     work(proj, gid, "a.txt", "a\n")
@@ -100,7 +100,7 @@ def test_moved_target_open_session_and_busy_workspace_refuse_the_push(proj, monk
     assert "a.txt" not in proj.origin_files("develop")
 @needs_git
 def test_already_published_and_rewound_remote(proj):
-    from modules.flow_gate.services.git import remote_refresh
+    from flowgate.infra.git import remote_refresh
     gid = group(proj, 1)
     proj.local_branch("develop")
     work(proj, gid, "a.txt", "a\n")

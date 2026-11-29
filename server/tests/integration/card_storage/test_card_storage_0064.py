@@ -16,14 +16,15 @@ import pytest
 
 import _flowgate_test_imports  # noqa: F401
 from test_fg_card_documents import (FA, FB, _doc, _h, _sql, db_path, env, node, put_draft)
-from modules.flow_gate.db import connection, documents
-from modules.flow_gate.storage import files, paths
-from flowgate.card_documents import legacy_adapter as legacy, repository, slots
+from flowgate.infra.db import connection
+from flowgate.workspace.document.repository import documents
+from flowgate.infra.storage import files, paths
+from flowgate.flow.card.documents import legacy_adapter as legacy, repository, slots
 
 
 @pytest.fixture(autouse=True)
 def line_route(env, monkeypatch):
-    from flowgate.card_documents import routes
+    from flowgate.flow.card.documents import routes
     env["client"].app.include_router(routes.router)
     monkeypatch.setattr(legacy, "has_permission", lambda *args: True)
 
@@ -213,8 +214,8 @@ def test_commit_failure_runs_cleanup_after_frame_closes(env, tmp_path):
 
 
 def test_outside_transaction_row_failure_removes_file(env, monkeypatch):
-    from modules.flow_gate.db import groups
-    from modules.flow_gate.documents import document_service
+    from flowgate.workspace.project.repository import groups
+    from flowgate.workspace.document.core import service as document_service
     monkeypatch.setattr(document_service, "create_document", lambda *a, **k: (_ for _ in ()).throw(ValueError("row")))
     with pytest.raises(ValueError, match="row"):
         legacy.create_document(groups.get_by_id(FB), {"node_key": "gn_test", "label": "R"}, slots.card_slots("document", "R")[0], "u_kim")
@@ -223,7 +224,7 @@ def test_outside_transaction_row_failure_removes_file(env, monkeypatch):
 
 def test_dispatch_savepoint_only_wraps_token_issue(env):
     """V-B1a-6: assert the actual savepoint body calls only token issuance."""
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
     tree = ast.parse(inspect.getsource(node_dispatch))
     points = [n for n in ast.walk(tree) if isinstance(n, ast.With) and any(
         isinstance(i.context_expr, ast.Call) and isinstance(i.context_expr.func, ast.Name)
@@ -336,7 +337,7 @@ def test_other_lines_take_their_own_name_and_keep_their_own_default_names(locale
 @pytest.mark.parametrize("locale, prefix", [("ko", "작업계획 — "), ("ja", "作業計画 — "), ("en", "Work plan — "),
                                             (None, "작업계획 — "), ("ja-JP", "작업계획 — ")])
 def test_a_new_work_plan_derives_its_title_in_the_request_locale_with_the_same_plan(locale, prefix):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body, title = legacy._work_plan_body("flowgate", locale)
     plan = json.loads(body)
@@ -346,7 +347,7 @@ def test_a_new_work_plan_derives_its_title_in_the_request_locale_with_the_same_p
 
 def test_a_resolved_title_is_used_as_is_for_the_row_and_front_matter(env, monkeypatch):
     """The deploy decides a new instruction's title once and hands it over (``resolved_title``); no second decision."""
-    from modules.flow_gate.db import groups
+    from flowgate.workspace.project.repository import groups
 
     monkeypatch.setattr(legacy, "_title", lambda *a, **k: pytest.fail("the title was decided again"))
     slot = slots.card_slots("document", "T")[0]
@@ -358,7 +359,7 @@ def test_a_resolved_title_is_used_as_is_for_the_row_and_front_matter(env, monkey
 
 
 def test_without_a_resolved_title_the_generator_decides_it_once_in_the_locale(env):
-    from modules.flow_gate.db import groups
+    from flowgate.workspace.project.repository import groups
 
     doc_id = legacy.create_document(groups.get_by_id(FB), {"node_key": "gn_test", "label": "バグ"},
                                     _requirement("B"), "u_kim", locale="ja")

@@ -49,8 +49,8 @@ def test_conflict_answer_and_stored_result_never_name_a_hidden_path(proj, monkey
     """Rework P1 (the earlier implementation): a committed hidden file in conflict is counted, never named,
     in the E9 answer and the job result; the conflict session keeps finalize's own line.
     Rework 2: a non-ASCII hidden name arrives Git-quoted and is judged by its real path."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import tr2_file_policy
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
     if managed:
         monkeypatch.setattr(tr2_file_policy, "managed_paths", lambda _: {secret})
     gid = group(proj, 1)
@@ -72,8 +72,8 @@ def test_resumed_conflict_answer_never_names_a_hidden_path(proj, monkeypatch, ma
     """The resume path (_resume_merge) answers through the same filter, from the session's
     (Git-quoted for a non-ASCII name) lines."""
     from test_git_merge_target_0594 import _recover_job_after_crash
-    from modules.flow_gate.services import tr2_file_policy
-    from modules.flow_gate.services.git import finalize_publish
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
+    from flowgate.delivery.gate.publish import finalize as finalize_publish
     if managed:
         monkeypatch.setattr(tr2_file_policy, "managed_paths", lambda _: {secret})
     gid = group(proj, 1)

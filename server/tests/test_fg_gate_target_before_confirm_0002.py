@@ -32,7 +32,7 @@ pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git binary 
 def _lookup_times_out(monkeypatch):
     """The settings view's candidate lookup spends its budget (as ``test_git_merge_target_trace_0119``): the server
     answers ``timeout`` with no candidates. A single-name judgement (PATCH / preflight / publish) has no such budget."""
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
     real = mt.inspect_workspace
 
     def slow(project_id, name):
@@ -48,7 +48,7 @@ def _lookup_times_out(monkeypatch):
 
 def test_0002_tb_a_target_changed_before_the_confirmation_during_a_lookup_timeout_is_merged_and_pushed(
         git_env, monkeypatch):
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
     r = git_env
     env, g, _, run_id = _start_linear(r)
     first, chosen = "review/first-0002", "review/kept-0002"

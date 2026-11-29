@@ -8,7 +8,7 @@ Tasks:
 
 import sys
 from datetime import datetime
-from modules.flow_gate import db
+from flowgate.infra import db
 
 def main():
     # Initialize the DB (create tables)

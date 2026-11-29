@@ -53,8 +53,8 @@ from test_git_merge_target_0594 import (
 @needs_git
 def test_0086_off_branch_base_refuses_a_non_base_target_before_any_attempt(proj, monkeypatch):
     """§5.3-1: base checkout on develop, target develop — named and omitted (work base)."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(1)
     proj.local_branch("develop")

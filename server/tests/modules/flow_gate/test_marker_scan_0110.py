@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.services import tr_self_check_proof as proof
-from modules.flow_gate.services import tr_self_check_supervisor as supervisor
+from flowgate.delivery.report.self_check import proof
+from flowgate.delivery.report.self_check import supervisor
 
 
 @pytest.fixture

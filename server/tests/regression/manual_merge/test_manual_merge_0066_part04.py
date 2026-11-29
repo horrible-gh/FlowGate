@@ -51,7 +51,7 @@ from tests.regression.manual_merge.test_manual_merge_0066 import (
     ("managed", {"managed": 1}),
 ])
 def test_uncommitted_changes_block_the_merge_and_are_not_absorbed(proj, monkeypatch, case, counts):
-    from modules.flow_gate.services import tr2_file_policy
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
     gid = group(proj, 1)
     tip = work(proj, gid, "a.txt", "a\n")
     owned = {"managed_hidden": {SECRET}, "managed": {"managed.txt"}}.get(case, set())
@@ -81,7 +81,7 @@ def test_new_excluded_artifact_outside_the_index_does_not_block_and_stays_untrac
     assert "debug.log" in _git(["status", "--porcelain"], cwd=proj.wt(gid))
 @needs_git
 def test_unreadable_ownership_removes_the_excluded_exemption_only_when_it_matters(proj, monkeypatch):
-    from modules.flow_gate.services import tr2_file_policy
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
     gid = group(proj, 1)
     work(proj, gid, "a.txt", "a\n")
 
