@@ -7,9 +7,10 @@
         <template #summary>
           <InspectorStatusChip :label="decisionLabel(line)" :tone="decisionTone(line)" :data-test="line.key === 'report' ? 'test-spec-state' : `test-card-${line.key}-state`" :data-state="line.key === 'report' ? runState.key : undefined" />
           <!-- F81: a line is its name and its state chip, as on every other card: no text button, no pass tally.
-               The pass / fail numbers are in the scenario window only. -->
+               The pass / fail numbers are in the scenario window only. The report line draws no [업로드] (the server
+               makes the report again from the case results); its download stays. -->
         </template>
-        <template v-if="line.id" #io><DocumentIoGroup :doc-id="line.id" :project-id="target.projectId" :group-id="target.flowId" :card="cardDocumentContext(target, line.id)" :upload-off="line.key === 'report' ? t(k('card.report_upload_off')) : null" /></template>
+        <template v-if="line.id" #io><DocumentIoGroup :doc-id="line.id" :project-id="target.projectId" :group-id="target.flowId" :card="cardDocumentContext(target, line.id)" :upload-hidden="line.key === 'report'" /></template>
         <template v-if="line.key === 'scenario'">
           <!-- flowgate.v02.0094: the scenario's AI writing is the line's [AI 호출], as on the other cards' lines: it opens
                the document's AI call window (nothing is written until it runs); the 지시서 window only saves. -->
@@ -20,10 +21,12 @@
           <IconButton v-if="form !== 'legacy' && !card?.test.availability.value.cancel.visible" :label="t(k('card.run'))" :title="shownReason ? t(k(shownReason)) : t(k('card.run'))" variant="secondary" size="sm" :disabled="!runAvailability.enabled" data-test="test-spec-run" :data-busy="card?.test.busy.value === 'run' ? 'true' : undefined" @click="card?.run()">▶</IconButton>
           <IconButton v-if="form !== 'legacy' && card?.test.availability.value.cancel.visible" :label="t(k('card.cancel'))" :title="shownReason ? t(k(shownReason)) : t(k('card.cancel'))" variant="secondary" size="sm" :disabled="!card.test.availability.value.cancel.enabled" data-test="test-spec-cancel" :data-busy="card.test.busy.value === 'cancel' ? 'true' : undefined" @click="card?.cancel()">■</IconButton>
           <Dropdown v-if="card?.test.history.value.length">
-            <template #trigger="{ toggle, triggerAttrs }"><IconButton v-bind="triggerAttrs" :label="t(k('card.run_number'), { n: card.test.history.value[0].no })" :title="t(k('card.run_number'), { n: card.test.history.value[0].no })" variant="secondary" size="sm" data-test="test-card-run-history" @click="toggle">↺</IconButton></template>
+            <template #trigger="{ toggle, triggerAttrs }"><IconButton v-bind="triggerAttrs" :label="t(k('card.run_number'), { n: card.test.history.value[0].number ?? '–' })" :title="t(k('card.run_number'), { n: card.test.history.value[0].number ?? '–' })" variant="secondary" size="sm" data-test="test-card-run-history" @click="toggle">↺</IconButton></template>
             <ul class="test-card-history">
-              <li v-for="row in card.test.history.value" :key="row.runId" data-test="test-spec-history-row" :data-run="row.runId">
-                #{{ row.no }} · {{ t(k(row.statusKey)) }} · {{ row.at }}
+              <!-- F81: #n is the run's fixed number (creation order over every run of the TS, the oldest #1), not its place in
+                   this list; it is left out while it cannot be known. -->
+              <li v-for="row in card.test.history.value" :key="row.runId" data-test="test-spec-history-row" :data-run="row.runId" :data-number="row.number ?? undefined">
+                <template v-if="row.number !== null">#{{ row.number }} · </template>{{ t(k(row.statusKey)) }} · {{ row.at }}
                 <span v-if="row.counts">{{ t(k('counts'), { ...row.counts }) }}</span>
                 <span v-if="row.verdictKey">{{ t(k(row.verdictKey)) }}</span>
               </li>
