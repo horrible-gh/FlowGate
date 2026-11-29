@@ -1,4 +1,5 @@
 import { serverLogout } from '@shared/api'
+import { forgetSignInMethod } from '@shared/auth'
 import { announceAuthSessionEnded } from '@shared/authSessionSignal'
 import { setCurrentUser, useCurrentUser } from './currentUser'
 
@@ -26,6 +27,7 @@ export function clearStoredAuth(username: string | null): void {
   localStorage.removeItem('fg_refresh_result')
   sessionStorage.removeItem('fg_access_token')
   sessionStorage.removeItem('fg_refresh_token')
+  forgetSignInMethod()
   delete window.__accessToken__
 }
 

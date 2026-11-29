@@ -529,6 +529,10 @@ class TestDismissCardRoute:
             routes, "verify_bearer",
             lambda request: {"_is_user_jwt": True, "issued_to": OWNER, "is_admin": False},
         )
+        # Route-unit tests supply an existing target and execution permission.
+        monkeypatch.setattr(svc, "get_run_detail",
+                            lambda run_id: {"run_id": run_id, "project_id": "flowgate"})
+        monkeypatch.setattr(routes, "has_permission", lambda *a, **kw: True)
         return TestClient(app, raise_server_exceptions=False)
 
     def test_the_route_calls_the_service_and_returns_200(self, app_client, monkeypatch):
@@ -647,6 +651,17 @@ class TestGhostCardRoundTripOverRealRoutes:
                       "2026-08-01", "2026-08-01"])
         conn.execute("INSERT INTO projects(project_id, project_name, created_at, "
                      "updated_at) VALUES ('flowgate','FlowGate','2026-08-01','2026-08-01')")
+        # Both users may execute; ownership still decides who can dismiss the card.
+        conn.execute("INSERT INTO users(user_id, username, email, password, created_at, "
+                     "updated_at) VALUES (?,?,?,?,?,?)",
+                     [OTHER, "other", "other@example.test", "x",
+                      "2026-08-01", "2026-08-01"])
+        conn.executemany(
+            "INSERT INTO user_project_roles(user_id, project_id, role_id, granted_at) "
+            "VALUES (?,?,?,?)",
+            [(user_id, "flowgate", "role_developer", "2026-08-01")
+             for user_id in (OWNER, OTHER)],
+        )
         conn.execute("INSERT INTO groups(group_id, project_id, module, title, "
                      "created_at, updated_at) VALUES (?,?,?,?,?,?)",
                      [GHOST_GROUP, "flowgate", "default", "0481 ghost card",

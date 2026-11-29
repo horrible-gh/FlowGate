@@ -77,7 +77,7 @@ def list_users_for_admin(
     sql = "SELECT u.* FROM users u WHERE 1=1"
     params: list = []
     if search:
-        sql += " AND (u.username LIKE ? OR u.email LIKE ?)"
+        sql += " AND (u.username LIKE ? OR (u.email NOT LIKE 'os-no-email:%' AND u.email LIKE ?))"
         params += [f"%{search}%", f"%{search}%"]
     if is_active is not None:
         sql += " AND u.is_active = ?"
@@ -166,6 +166,13 @@ def create_user(data: dict, created_by: str | None = None) -> dict:
 
 
 def update_user(user_id: str, data: dict) -> dict | None:
+    row = _db_users.get_by_id(user_id)
+    if row and row.get("auth_source") == "os":
+        from modules.flow_gate.settings.system_user_service import SystemUserError
+        if "password" in data or data.get("first_login_required"):
+            raise SystemUserError(409, "os_user_no_password")
+        if "username" in data and data["username"] != row["username"]:
+            raise SystemUserError(409, "os_username_immutable")
     allowed = {"username", "email", "is_active", "is_admin", "first_login_required", "totp_secret", "totp_locked_until", "totp_failed_count", "password"}
     updates = {k: v for k, v in data.items() if k in allowed}
     role_id = data.get("role_id")
@@ -205,6 +212,9 @@ def reset_password(user_id: str, new_password: str) -> bool:
     row = _db_users.get_by_id(user_id)
     if not row:
         return False
+    if row.get("auth_source") == "os":
+        from modules.flow_gate.settings.system_user_service import SystemUserError
+        raise SystemUserError(409, "os_user_no_password")
     _db_users.update(
         user_id,
         {
@@ -296,7 +306,10 @@ def _actor(user_id: str | None) -> dict | None:
 def _sanitize(user: dict | None) -> dict | None:
     if user is None:
         return None
-    return {k: v for k, v in user.items() if k not in ("password", "totp_secret")}
+    result = {k: v for k, v in user.items() if k not in ("password", "totp_secret")}
+    result.setdefault("auth_source", "local")
+    result["email"] = _db_users.public_email(result.get("email"))
+    return result
 
 
 

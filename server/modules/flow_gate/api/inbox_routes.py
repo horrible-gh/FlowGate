@@ -378,6 +378,7 @@ def get_editable_source_content(
     project_id: str,
     path: str = Query(..., description="relative path from source root"),
     group_id: Optional[str] = Query(None, description="target group worktree"),
+    user=Depends(require_permission("project.git.read", "project_id")),
 ):
     """Read current source content from the base checkout or an exact group worktree."""
     full_path, _root, resolved_group_id = _editable_source_path(project_id, path, group_id)
@@ -402,6 +403,7 @@ def update_editable_source_content(
     body: EditableSourceUpdate,
     path: str = Query(..., description="relative path from source root"),
     group_id: Optional[str] = Query(None, description="target group worktree"),
+    user=Depends(require_permission("project.git.write", "project_id")),
 ):
     """Update an existing source file, fail-closed when a group worktree is requested."""
     full_path, _root, resolved_group_id = _editable_source_path(project_id, path, group_id)

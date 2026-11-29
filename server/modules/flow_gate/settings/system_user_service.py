@@ -68,7 +68,9 @@ def _view(row: dict, workspaces: list[dict]) -> dict:
     return {
         "user_id": row["user_id"],
         "username": row["username"],
-        "email": row.get("email"),
+        "name": row.get("display_name") or row["username"],
+        "auth_source": row.get("auth_source", "local"),
+        "email": _users_db.public_email(row.get("email")),
         "is_admin": bool(row.get("is_admin")),
         "state": user_state(row),
         "tfa_enabled": bool(row.get("totp_secret")),
@@ -81,7 +83,7 @@ def _view(row: dict, workspaces: list[dict]) -> dict:
 def list_users() -> dict:
     workspace_service.ensure_default_workspace()
     rows = _store()._fetch_all(
-        "SELECT user_id, username, email, is_admin, is_active, totp_secret, invited_at, last_login_at, created_at "
+        "SELECT user_id, username, display_name, auth_source, email, is_admin, is_active, totp_secret, invited_at, last_login_at, created_at "
         "FROM users WHERE user_id NOT IN (" + ", ".join("?" for _ in RESERVED_USER_IDS) + ") "
         "ORDER BY created_at, username",
         list(RESERVED_USER_IDS),
@@ -149,7 +151,8 @@ def _is_last_admin(row: dict) -> bool:
 
 
 def create_user(actor: dict, name: str, email: str, start: str, is_admin: bool,
-                workspace_id: Optional[str] = None) -> dict:
+                workspace_id: Optional[str] = None, *, auth_source: str = "local",
+                username: Optional[str] = None) -> dict:
     """start 'invite' → an invitation link; 'password' → a temporary password that must be
     changed at first sign-in. Returns {"user", "invite_path"?, "temp_password"?}."""
     display = re.sub(r"\s+", " ", (name or "").strip())
@@ -158,13 +161,26 @@ def create_user(actor: dict, name: str, email: str, start: str, is_admin: bool,
         raise SystemUserError(422, "name_required")
     if len(display) > NAME_MAX:
         raise SystemUserError(422, "name_too_long")
-    if not _EMAIL_RE.match(mail):
+    if auth_source not in ("local", "os"):
+        raise SystemUserError(422, "auth_source_invalid")
+    is_os = auth_source == "os"
+    if is_os:
+        from modules.flow_gate.auth.os_auth import normalize_username
+        if start is not None:
+            raise SystemUserError(422, "os_user_no_password")
+        try:
+            account = normalize_username(username)
+        except ValueError:
+            raise SystemUserError(422, "invalid_os_username") from None
+    else:
+        account = display
+    if (mail or not is_os) and not _EMAIL_RE.match(mail):
         raise SystemUserError(422, "email_invalid")
-    if start not in ("invite", "password"):
+    if not is_os and start not in ("invite", "password"):
         raise SystemUserError(422, "start_invalid")
-    if _users_db.get_by_username(display):
+    if _users_db.get_by_username(account):
         raise SystemUserError(409, "username_already_exists")
-    if _users_db.get_by_email(mail):
+    if mail and _users_db.get_by_email(mail):
         raise SystemUserError(409, "email_already_exists")
     if workspace_id:
         ws = _ws_db.get(workspace_id)
@@ -172,17 +188,21 @@ def create_user(actor: dict, name: str, email: str, start: str, is_admin: bool,
             raise SystemUserError(422, "workspace_invalid")
 
     uid = f"usr_{uuid.uuid4().hex[:16]}"
-    temp_password = secrets.token_urlsafe(12)
+    temp_password = None if is_os else secrets.token_urlsafe(12)
     token, invite = _new_invite() if start == "invite" else (None, {})
     system_role = "role_admin" if is_admin else "role_viewer"
     with _store().transaction():
         _lock_access()
         _users_db.create({
             "user_id": uid,
-            "username": display,
-            "email": mail,
+            "username": account,
+            "display_name": display,
+            "auth_source": auth_source,
+            # Keep the old NOT NULL UNIQUE email schema without inventing a mail address.
+            # The non-email sentinel is hidden in user responses.
+            "email": mail or ("os-no-email:" + uid),
             # An invited user has no usable password until the invitation is accepted.
-            "password": hash_password(temp_password if start == "password" else secrets.token_urlsafe(32)),
+            "password": "!os" if is_os else hash_password(temp_password if start == "password" else secrets.token_urlsafe(32)),
             "is_active": 1,
             "is_admin": int(bool(is_admin)),
             "first_login_required": 1 if start == "password" else 0,
@@ -200,7 +220,7 @@ def create_user(actor: dict, name: str, email: str, start: str, is_admin: bool,
     if token:
         result["invite_path"] = invite_path(token)
         result["invite_expires_at"] = invite["invite_expires_at"]
-    else:
+    elif not is_os:
         result["temp_password"] = temp_password
     return result
 
@@ -265,6 +285,8 @@ def resend_invite(actor: dict, user_id: str) -> dict:
     row = _users_db.get_by_id(user_id)
     if not row:
         raise SystemUserError(404, "user_not_found")
+    if row.get("auth_source") == "os":
+        raise SystemUserError(409, "os_user_no_password")
     if user_state(row) != "invited":
         raise SystemUserError(409, "not_invited")
     token, invite = _new_invite()
@@ -279,6 +301,8 @@ def reset_password(actor: dict, user_id: str) -> dict:
     row = _users_db.get_by_id(user_id)
     if not row:
         raise SystemUserError(404, "user_not_found")
+    if row.get("auth_source") == "os":
+        raise SystemUserError(409, "os_user_no_password")
     temp_password = secrets.token_urlsafe(12)
     _users_db.update(user_id, {"password": hash_password(temp_password), "first_login_required": 1})
     revoke_all_sessions(user_id, "admin")
@@ -318,6 +342,8 @@ def accept_invite(token: str, password: str) -> dict:
     row = find_invited(token)
     if not row:
         raise SystemUserError(404, "invite_invalid")
+    if row.get("auth_source") == "os":
+        raise SystemUserError(409, "os_user_no_password")
     violations = validate_password(password)
     if violations:
         raise SystemUserError(400, "invalid_password_policy")
@@ -327,7 +353,7 @@ def accept_invite(token: str, password: str) -> dict:
         "invite_token_hash": None,
         "invite_expires_at": None,
     })
-    return {"username": row["username"], "email": row.get("email")}
+    return {"username": row["username"], "email": _users_db.public_email(row.get("email"))}
 
 
 def _parse(value: Optional[str]) -> Optional[datetime]:

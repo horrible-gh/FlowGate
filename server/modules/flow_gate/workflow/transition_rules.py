@@ -117,11 +117,11 @@ GROUP_TRANSITIONS: dict[tuple[str, str], TransitionRule] = {
         required_permissions=("document.approve",),
         notes="Includes a warning if unresolved Qs exist",
     ),
-    # approved → admin close
+    # approved → project group manager close
     ("approved", "close"): TransitionRule(
         next_state="closed",
-        required_permissions=("document.approve",),
-        notes="Requires explicit admin action",
+        required_permissions=("project.group.manage",),
+        notes="Requires group management on the stored project",
     ),
 }
 

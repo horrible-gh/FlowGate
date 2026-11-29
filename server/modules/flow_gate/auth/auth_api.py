@@ -9,6 +9,7 @@ from modules.flow_gate.db import users as db_users
 from .backup_codes import generate_codes,hash_codes,store_codes,store_hashes,verify_backup_code
 from .jwt_service import create_access_token,create_refresh_token,create_temp_token,decode_token,decode_token_no_verify_exp
 from .middleware import get_current_user,verify_token
+from . import os_auth
 from .password import hash_password,validate_password,verify_password
 from .token_store import blacklist_token,get_refresh_token,revoke_refresh_token,rotate_refresh_token,store_refresh_token
 from .session_store import create_request_session,create_session,get_session,list_active_sessions,revoke_all_sessions,revoke_other_sessions,revoke_session,touch_session
@@ -26,12 +27,14 @@ def _roles(uid):
         return [r["role_name"] for r in get_store()._fetch_all("SELECT DISTINCT r.role_name FROM roles r JOIN user_project_roles upr ON r.role_id=upr.role_id WHERE upr.user_id=?",[uid])]
     except Exception:return []
 def _tokens(user,request):
+    if not user.get("is_active"):raise HTTPException(403,"account_inactive")
+    if user.get("auth_source") == "os":_os_audit(user,"success")
     uid=user["user_id"]; sid=create_request_session(uid,request); roles=_roles(uid)
     # flowgate.v02.0020 (시스템 › 사용자): the last successful sign-in, shown per user.
     db_users.update(uid,{"last_login_at":_now_utc().isoformat(timespec="seconds")})
     access,_=create_access_token(uid,user["username"],roles,bool(user.get("is_admin")),sid=sid)
     refresh,jti,expires=create_refresh_token(uid,sid=sid); store_refresh_token(jti,uid,expires,sid)
-    return {"access_token":access,"refresh_token":refresh,"token_type":"bearer","first_login_required":bool(user.get("first_login_required")),"user":{"user_id":uid,"username":user["username"],"email":user["email"]}}
+    return {"access_token":access,"refresh_token":refresh,"token_type":"bearer","first_login_required":bool(user.get("first_login_required")),"user":{"user_id":uid,"username":user["username"],"email":_public_email(user),"auth_source":user.get("auth_source","local")}}
 def _lock(user,prefix):
     value=user.get(prefix+"_locked_until")
     if value:
@@ -59,7 +62,10 @@ def login(request:Request,body:LoginRequest):
     user=db_users.get_by_username(body.username) or (db_users.get_by_email(body.username) if "@" in body.username else None)
     if not user:raise HTTPException(400,"invalid_credentials")
     _lock(user,"login")
-    if not verify_password(body.password,user.get("password","")):_failed(user,"login"); raise HTTPException(400,"invalid_credentials")
+    if user.get("auth_source", "local") != "local" or not verify_password(body.password,user.get("password","")):_failed(user,"login"); raise HTTPException(400,"invalid_credentials")
+    return _finish_login(user,request)
+
+def _finish_login(user,request):
     _reset(user["user_id"],"login")
     if not user.get("is_active"):raise HTTPException(403,"account_inactive")
     if user.get("totp_secret"):
@@ -69,6 +75,54 @@ def login(request:Request,body:LoginRequest):
     if _security.tfa_enrollment_due(user):
         token,_=create_temp_token(user["user_id"]); return {"totp_setup_required":True,"temp_token":token}
     return _tokens(user,request)
+def _public_email(user):
+    return db_users.public_email(user.get("email"))
+
+def _os_audit(user,outcome):
+    # Anonymous failures must not create unbounded rows with target='unknown'.
+    if not user or user.get("auth_source") != "os" or not user.get("user_id"):
+        return
+    try:
+        from modules.flow_gate.db.connection import get_store
+        from modules.flow_gate.rbac.mutation import audit
+        # Only internal IDs and fixed codes; never log credentials or exception text.
+        audit(get_store(),{"user_id":user["user_id"]},"auth.os_login."+outcome,user["user_id"])
+    except Exception:
+        # Audit storage failure must not replace the authentication response.
+        logging.getLogger("flowgate.auth.os").warning("OS login audit write failed")
+
+@router.get("/login-options")
+def login_options():
+    return {"os_login":os_auth.available()}
+
+@router.post("/os-login")
+def os_login(request:Request,body:LoginRequest):
+    user=None
+    try:
+        if not os_auth.available():raise HTTPException(503,"os_login_unavailable")
+        try:name=os_auth.normalize_username(body.username)
+        except ValueError:raise HTTPException(400,"invalid_credentials") from None
+        user=db_users.get_by_username(name)
+        if not user or user.get("auth_source") != "os":
+            user=None
+        if user is not None:_lock(user,"login")
+        # Use the same host authentication work for every valid account name, even
+        # without a FlowGate OS registration. A successful host login alone never
+        # creates a user or grants a session. This removes the registration-based
+        # fast rejection (including PAM's failed-authentication delay).
+        try:accepted=os_auth.authenticate(name,body.password)
+        except os_auth.Unavailable:raise HTTPException(503,"os_login_unavailable") from None
+        if user is None:raise HTTPException(400,"invalid_credentials")
+        if not accepted:
+            _failed(user,"login")
+            raise HTTPException(400,"invalid_credentials")
+        result=_finish_login(user,request)
+        if result.get("temp_token"):_os_audit(user,"primary_accepted")
+        return result
+    except HTTPException as exc:
+        _os_audit(user,"unavailable" if exc.status_code == 503 else "failed")
+        raise
+
 def _temp_user(token):return _temp_payload(token)[0]
 def _temp_payload(token):
     try:payload=decode_token(token)
@@ -77,6 +131,7 @@ def _temp_payload(token):
     if payload.get("type")!="temp" or not payload.get("totp_pending"):raise HTTPException(401,"token_expired")
     user=db_users.get_by_id(payload.get("sub"))
     if not user:raise HTTPException(401,"token_expired")
+    if not user.get("is_active"):raise HTTPException(403,"account_inactive")
     return user,payload
 @router.post("/totp/verify")
 # The login page posts the code to /auth/totp; both paths are the same verification.
@@ -130,7 +185,7 @@ def invite_info(token:str):
     from modules.flow_gate.settings.system_user_service import find_invited
     row=find_invited(token)
     if not row:raise HTTPException(404,"invite_invalid")
-    return {"username":row["username"],"email":row.get("email")}
+    return {"username":row["username"],"email":_public_email(row)}
 @router.post("/invite/accept")
 def invite_accept(body:InviteAcceptRequest):
     from modules.flow_gate.settings.system_user_service import SystemUserError,accept_invite
@@ -199,6 +254,7 @@ def logout(request:Request,body:LogoutRequest,payload:dict=Depends(verify_token)
 @router.post("/password/change")
 def password_change(request:Request,body:PasswordChangeRequest,current_user:dict=Depends(get_current_user),payload:dict=Depends(verify_token)):
     uid=current_user["user_id"]
+    if current_user.get("auth_source") == "os":raise HTTPException(409,"os_user_no_password")
     if not current_user.get("first_login_required"):
         if not body.current_password:raise HTTPException(400,"current_password_required")
         if not verify_password(body.current_password,current_user.get("password","")):raise HTTPException(401,"current_password_incorrect")
@@ -254,7 +310,7 @@ def me(current_user:dict=Depends(get_current_user)):
                 [SYSTEM_PROJECT],
             )
         ]
-    return {**access, "capabilities": capabilities.system(current_user), "user_id":current_user["user_id"],"username":current_user.get("username"),"email":current_user.get("email"),"is_admin":bool(current_user.get("is_admin")),"first_login_required":bool(current_user.get("first_login_required")),"roles":_roles(current_user["user_id"])}
+    return {**access, "capabilities": capabilities.system(current_user), "user_id":current_user["user_id"],"username":current_user.get("username"),"email":_public_email(current_user),"auth_source":current_user.get("auth_source","local"),"is_admin":bool(current_user.get("is_admin")),"first_login_required":bool(current_user.get("first_login_required")),"roles":_roles(current_user["user_id"])}
 
 # Backward-compatible helper names used by the established authentication tests.
 def _check_totp_lock(user): return _lock(user,"totp")

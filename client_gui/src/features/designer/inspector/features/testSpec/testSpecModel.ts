@@ -286,6 +286,29 @@ export function testSpecHistory(view: TestSpecViewFacts | null, limit = 5): Test
   }))
 }
 
+/** Run error codes with their own sentence under `run_error.`; any other code is shown inside the generic sentence. */
+const RUN_ERRORS = new Set(['group_worktree_unavailable'])
+
+export interface TestSpecRunError {
+  /** Message key (under `gui.inspector.testSpec.`). */
+  readonly key: string
+  /** The server's raw code, kept for the generic sentence (cause tracing). */
+  readonly code: string
+}
+
+/**
+ * The reason line of a run that failed to prepare or execute: the server's `prepare_refused` / `error` code, bare
+ * (`group_worktree_unavailable`) or prefixed (`basis_capture_failed:group_worktree_unavailable`). Null otherwise.
+ */
+export function testSpecRunError(state: TestSpecRunState | null): TestSpecRunError | null {
+  if (!state || (state.key !== 'prepare_failed' && state.key !== 'execution_failed')) return null
+  const code = state.error?.trim() ?? ''
+  if (!code) return null
+  const tail = code.split(':').map((part) => part.trim()).filter(Boolean).pop() ?? ''
+  if (RUN_ERRORS.has(tail)) return { key: `run_error.${tail}`, code }
+  return { key: state.key === 'prepare_failed' ? 'run_error.other' : 'run_error.execution_other', code }
+}
+
 export type TestSpecOperation = 'read' | 'open' | 'run' | 'cancel'
 
 /** Reading and opening are queries; starting and cancelling a run change the server state (D#1 §8.3 rule 0). */

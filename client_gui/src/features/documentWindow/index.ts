@@ -6,7 +6,7 @@
 export { default as DocumentWindows } from './DocumentWindows.vue'
 export * from './documentWindows'
 export * from './documentWindowModel'
-export { documentHistoryVerdictKey, documentHistoryWhen } from './documentHistoryModel'
+export { documentHistoryReasonKey, documentHistoryReasonText, documentHistoryVerdictKey, documentHistoryWhen } from './documentHistoryModel'
 // the scenario table shares the document window's result glyph.
 export { default as TestMarkBadge } from './TestMarkBadge.vue'
 export { default as TestScenarioList } from './TestScenarioList.vue'

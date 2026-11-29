@@ -67,7 +67,8 @@ CONTEXT_TURNS_PRESETS = (5, 10, 15)
 SEND_ACTION_DOMAIN = ("copy_mention", "invoke_ai", "none")
 SEND_ACTION_DEFAULT = "none"
 # "checkpoint" = the chat's context checkpoint decides the window (message menu: from this
-# message / from the next one). Without a checkpoint in that chat the last CONTEXT_CHECKPOINT_FALLBACK_TURNS go.
+# message / from the next one). Without a checkpoint, checkpoint-only mode sends
+# CONTEXT_CHECKPOINT_FALLBACK_TURNS; checkpoint_recent sends the configured last X turns.
 CONTEXT_MODE_DOMAIN = ("recent", "all", "checkpoint", "checkpoint_recent")
 CONTEXT_MODE_DEFAULT = "checkpoint_recent"
 CONTEXT_CHECKPOINT_FALLBACK_TURNS = 5
@@ -507,8 +508,6 @@ def context_turn_limit(mode: str, turns: int, checkpoint_seq: Optional[int] = No
         return None
     if mode == "checkpoint":
         return None if _valid_checkpoint(checkpoint_seq) else CONTEXT_CHECKPOINT_FALLBACK_TURNS
-    if mode == "checkpoint_recent" and not _valid_checkpoint(checkpoint_seq):
-        return CONTEXT_CHECKPOINT_FALLBACK_TURNS
     return turns
 
 
@@ -526,11 +525,12 @@ def resolve_context_window(
     model invocation, so it does not participate in this calculation.
 
     the chat's context checkpoint (``chat_doc_settings_service``) applies in the
-    [checkpoint] mode only:
+    [checkpoint] and [checkpoint_recent] modes:
 
     * checkpoint set, ``checkpoint_include`` (from this message): ``after_seq = seq - 1``
     * checkpoint set, not ``checkpoint_include`` (from the next message): ``after_seq = seq``
-    * no checkpoint: the last :data:`CONTEXT_CHECKPOINT_FALLBACK_TURNS` turns
+    * [checkpoint] without a checkpoint: the last :data:`CONTEXT_CHECKPOINT_FALLBACK_TURNS` turns
+    * [checkpoint_recent]: at most the last X (``turns``) turns, also when no checkpoint is set
 
     [recent] and [all] ignore ``checkpoint_seq`` entirely, so their window is exactly what it was before.
     Turns before the window are folded like any other older turn.
@@ -543,7 +543,8 @@ def resolve_context_window(
             if mode == "checkpoint_recent":
                 start = max(start, head_seq - turns, 0)
         else:
-            start = max(0, head_seq - CONTEXT_CHECKPOINT_FALLBACK_TURNS)
+            fallback_turns = turns if mode == "checkpoint_recent" else CONTEXT_CHECKPOINT_FALLBACK_TURNS
+            start = max(0, head_seq - fallback_turns)
     else:
         start = max(0, head_seq - turns)
     return start, start
