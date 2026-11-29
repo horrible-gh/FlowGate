@@ -60,8 +60,8 @@
     </aside>
     <!-- The Body stays mounted but unseen until the saved Dock sizes
          are read (or the read failed / took too long), so it is never drawn at the default sizes first. -->
-    <!-- 0090: why the card edit / run / approve / Git buttons are off for this person (the server's capabilities). -->
-    <PermissionNote :project-id="projectId" :actions="PERMISSION_NOTE_ACTIONS" />
+    <!-- Explain work-action restrictions only with an open Flow; opening a project is a read operation. -->
+    <PermissionNote v-if="hasWorkTarget" :project-id="projectId" :actions="PERMISSION_NOTE_ACTIONS" />
     <DesignerBody
       :class="{ 'is-awaiting-sizes': !sizesReady }"
       :left-width="leftColumnWidth(layout)"

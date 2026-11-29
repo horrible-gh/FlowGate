@@ -67,11 +67,15 @@ export function normalizeActiveRuns(payload: unknown): InvokeRun[] {
   }
   return rows
 }
-export async function fetchActiveRuns(): Promise<InvokeRun[]> {
-  return normalizeActiveRuns((await getRequest<unknown>('/api/v1/ai-invoke/active-all')).data)
+/** `background`: the bell's own poll, a read the person did not start (shared/api BackgroundReadOption). */
+export interface NotificationReadOptions { background?: boolean }
+export async function fetchActiveRuns(options: NotificationReadOptions = {}): Promise<InvokeRun[]> {
+  const path = '/api/v1/ai-invoke/active-all'
+  return normalizeActiveRuns((await (options.background ? getRequest<unknown>(path, {}, { background: true }) : getRequest<unknown>(path))).data)
 }
-export async function fetchNotificationFeed(projectId: string): Promise<NotificationFeed> {
-  return (await getRequest<NotificationFeed>(`/api/v1/projects/${encodeURIComponent(projectId)}/notifications`, { limit: 50 })).data
+export async function fetchNotificationFeed(projectId: string, options: NotificationReadOptions = {}): Promise<NotificationFeed> {
+  const path = `/api/v1/projects/${encodeURIComponent(projectId)}/notifications`
+  return (await (options.background ? getRequest<NotificationFeed>(path, { limit: 50 }, { background: true }) : getRequest<NotificationFeed>(path, { limit: 50 }))).data
 }
 export async function cancelInvokeRun(runId: string): Promise<void> {
   await postRequest(`/api/v1/ai-invoke/${encodeURIComponent(runId)}/cancel`, {})

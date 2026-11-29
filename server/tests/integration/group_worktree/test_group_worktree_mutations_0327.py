@@ -22,11 +22,25 @@ as create/upload. The permission gate is unchanged and still runs first.
 """
 from __future__ import annotations
 
+import pytest
+from authenticated_source_support import source_session
+
+_AUTH_HEADERS = {}
+
+
+@pytest.fixture(autouse=True)
+def authenticated_source_session(monkeypatch, migrated_sqlite_db):
+    global _AUTH_HEADERS
+    _AUTH_HEADERS = source_session(monkeypatch, migrated_sqlite_db)
+    yield
+    from modules.flow_gate.auth import auth_cache
+    auth_cache.invalidate_everything()
+    _AUTH_HEADERS = {}
+
+
 import shutil
 import subprocess
 from pathlib import Path
-
-import pytest
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -78,9 +92,13 @@ def _worktree(monkeypatch, tmp_path: Path, *, registered: bool = True) -> Path:
         "db_git",
         _FakeGitDb(
             {"enabled": 1},
-            {"worktree_registered": 1 if registered else 0, "branch": "fg-0327"},
+            {"worktree_registered": 1 if registered else 0, "branch": "fg-0327", "project_id": "flowgate"},
         ),
     )
+    from modules.flow_gate.services import tr2_file_policy
+    from modules.flow_gate.documents import tr2_service
+    monkeypatch.setattr(tr2_file_policy, "db_git", git_service.db_git)
+    monkeypatch.setattr(tr2_service, "resolve_source_root", lambda _pid, _gid: wt)
     monkeypatch.setattr(git_service, "_project_name", lambda _pid: "FlowGate Live")
     return wt.resolve()
 
@@ -300,7 +318,7 @@ def _delete_client(monkeypatch, tmp_path, *, registered=True, can_delete=True,
     monkeypatch.setattr(git_service, "base_checkout_dirty_status", lambda _pid: {"dirty": False, "files": []})
     monkeypatch.setattr(tree_routes, "verify_bearer", lambda _r: {"issued_to": "u1", "_is_user_jwt": True})
     monkeypatch.setattr(tree_routes, "has_permission", lambda _u, _p, perm: can_delete or perm != "project.document.delete")
-    return TestClient(app), wt, base
+    return TestClient(app, headers=_AUTH_HEADERS), wt, base
 
 
 def test_group_delete_removes_the_group_copy_and_leaves_base_alone(monkeypatch, tmp_path):
@@ -344,7 +362,7 @@ def test_group_delete_without_a_worktree_is_409_not_a_base_delete(monkeypatch, t
     )
 
     assert res.status_code == 409
-    assert res.json()["error"]["code"] == "WORKTREE_UNAVAILABLE"
+    assert res.json()["error"]["code"] == "SOURCE_WORKTREE_UNAVAILABLE"
     assert (base / "keep.md").exists()
 
 
@@ -356,8 +374,8 @@ def test_group_delete_for_another_projects_group_is_404(monkeypatch, tmp_path):
         "DELETE", DEL_URL, json={"path": "keep.md", "type": "file", "group_id": GID},
     )
 
-    assert res.status_code == 404
-    assert res.json()["error"]["code"] == "GROUP_NOT_FOUND"
+    assert res.status_code == 403
+    assert res.json()["detail"] == "Project/resource mismatch"
     assert (wt / "keep.md").exists()
 
 
@@ -408,7 +426,7 @@ def test_group_delete_rejects_a_symlink_component(monkeypatch, tmp_path):
     )
 
     assert res.status_code == 400
-    assert res.json()["error"]["code"] == "INVALID_PATH"
+    assert res.json()["error"]["code"] == "SOURCE_PATH_ALIAS_NOT_ALLOWED"
     assert (victim / "secret.md").exists()
 
 
@@ -475,6 +493,6 @@ def test_group_src_content_patch_rejects_another_projects_group(monkeypatch, tmp
         json={"content": "must not land"},
     )
 
-    assert res.status_code == 404
+    assert res.status_code == 403
     assert (wt / "keep.md").read_text(encoding="utf-8") == "group stays"
     assert (base / "keep.md").read_text(encoding="utf-8") == "base stays"
