@@ -1,0 +1,167 @@
+/* F81: a test card's zone title (case writing / test run) over its rows. */
+.inspector-ai-zone { margin: 6px 2px 0; color: var(--fg2-muted); font-size: 11.5px; font-weight: 600; }
+.inspector-settings {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+}
+
+/* v7 instRow / policyRow: one-line blocks (`.blk` with 6px 12px) above the settings block; the blocks keep
+   their own 8px apart (InspectorBlock). */
+.inspector-settings-line {
+  padding: 6px 12px;
+}
+
+/* the WP card's switch line — the switch first, its name right of it. */
+.inspector-settings-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: #94a8bd;
+}
+
+.inspector-settings-switch-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: help;
+}
+
+/* flowgate.v02test.0053 0003-T: the 사용자 정의 number box of a 검증 option, as tall as the selects. */
+.inspector-ai-custom {
+  flex: none;
+  width: 72px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--fg2-line);
+  border-radius: 6px;
+  background: #0c1c2e;
+  color: inherit;
+  font-size: 12px;
+}
+
+.inspector-ai-custom[aria-invalid='true'] {
+  border-color: #e5484d;
+}
+
+/* flowgate.v02.0056 F2-1: the 지시 AI select, as tall as the run settings' selects. */
+.inspector-settings-select {
+  height: 32px;
+  font-size: 12px;
+}
+
+/* (TR mockup): the AI tab — selects as tall as the run settings'. */
+.inspector-settings :deep(.ui-select) {
+  height: 32px;
+  font-size: 12px;
+}
+
+/* (CH Coff): each AI row's ⚙ on its right, and that AI's advanced settings in a small window
+   under the row. The block of an open ⚙ is lifted over the blocks below it (each block is its own stacking context);
+   the ⚙ and its window still take a click on a locked card (its values are seen, its selects stay off). */
+.inspector-ai-role.is-gear-open {
+  position: relative;
+  z-index: 5;
+}
+
+.inspector-ai-role-line {
+  position: relative;
+}
+
+.inspector-ai-role-line > :deep(.inspector-control-row) {
+  margin: 0;
+}
+
+.inspector-ai-gear {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #2c4b64;
+  border-radius: 6px;
+  background: #0d1924;
+  color: #94a8bd;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.inspector-ai-gear :deep(svg) {
+  width: 15px;
+  height: 15px;
+}
+
+.inspector-ai-gear:hover,
+.inspector-ai-gear:focus-visible {
+  border-color: #4aa3ff;
+  color: #dce7f2;
+  outline: none;
+}
+
+.inspector-ai-gear.is-open {
+  border-color: #4aa3ff;
+  background: #1c3247;
+  color: #fff;
+}
+
+.inspector-ai-gear.is-modified::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c9a14a;
+}
+
+/* 0031-T: drawn under body (Teleport) at a fixed place by its ⚙ (left / top or bottom / width set by placeGear), above
+   the Designer's panels. Away from the Inspector it carries its own text size (the tab's 12px) and is its own width
+   container for the rows inside. It scrolls inside only when the browser window is too low for it on both sides. */
+.inspector-ai-pop {
+  position: fixed;
+  z-index: var(--fg2-overlay-z, 9999);
+  box-sizing: border-box;
+  container-type: inline-size;
+  padding: 10px 12px;
+  border: 1px solid #4aa3ff;
+  border-radius: 8px;
+  background: #16293c;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 56%);
+  color: var(--fg2-text, #dce7f2);
+  font-size: 12px;
+  pointer-events: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The tab's selects (32px, 12px) — the window is no longer inside .inspector-settings, so it says it again. */
+.inspector-ai-pop :deep(.ui-select) {
+  height: 32px;
+  font-size: 12px;
+}
+
+/* A long label (English 'Instruction review AI') goes on to a second line instead of being cut; the window is 360px
+   wide (GEAR_WIDTH) so a long English value ('Card review role value') fits its select. */
+.inspector-ai-pop :deep(.inspector-control-label) {
+  overflow: visible;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.inspector-ai-pop-title {
+  margin: 0 0 8px;
+  color: #dce7f2;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.inspector-ai-pop :deep(.ui-select.is-modified) {
+  border-color: #c9a14a;
+}
