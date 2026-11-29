@@ -289,6 +289,23 @@ def _require_user(request: Request):
     return auth
 
 
+def _require_project_run(auth: dict, project_id: str):
+    if not (bool(auth.get("is_admin")) or has_permission(auth["issued_to"], project_id, "project.run")):
+        return JSONResponse(status_code=403, content={"code": "permission_denied",
+                                                      "message": "project.run required"})
+    return None
+
+
+def _require_run_control(auth: dict, run_id: str):
+    # Resolve the target on the server; never authorize against a caller-supplied project.
+    try:
+        payload = ai_invoke_service.get_run_detail(run_id)
+    except HTTPException as exc:
+        return _err(exc)
+    project_id = str(payload.get("project_id") or payload.get("group_id") or "").split(".", 1)[0]
+    return _require_project_run(auth, project_id)
+
+
 def build_rework_mention(*, base: str, doc_ref: Optional[str], group_id: str,
                          reject_reason: Optional[str], locale: Optional[str]) -> str:
     """The whole prompt a rework (`action_scope="rework"`) worker reads.
@@ -553,6 +570,11 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
         return JSONResponse(status_code=404, content={"code": "project_not_found",
                                                       "message": f"Project not found: {body.project}"})
 
+    user_id = auth["issued_to"]
+    if not (bool(auth.get("is_admin")) or has_permission(user_id, body.project, "project.run")):
+        return JSONResponse(status_code=403, content={"code": "permission_denied",
+                                                      "message": "project.run required"})
+
     # Empty work wins over admission state: there is nothing to delegate even if an
     # older run still exists. This ordering is part of the public error contract.
     if body.action_scope == "resolve_base_dirty":
@@ -572,11 +594,6 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
                 "message": "The base checkout is mid-merge; resolve the conflict instead.",
                 **{k: v for k, v in merge_in_progress.items() if v is not None},
             })
-
-    user_id = auth["issued_to"]
-    if not (bool(auth.get("is_admin")) or has_permission(user_id, body.project, "project.document.read")):
-        return JSONResponse(status_code=403, content={"code": "permission_denied",
-                                                      "message": "project.document.read required"})
 
     if body.continuation_reworker_provider_id is not None:
         if body.mode != "continuous":
@@ -1229,6 +1246,9 @@ def cancel_chat_start(body: ChatStartCancelRequest, request: Request):
                        "msg": "must be 8..200 letters, digits, '.', '_', ':' or '-'"})
     if errors:
         return _validation_failed(errors)
+    denied = _require_project_run(auth, body.doc_ref.split(".", 1)[0])
+    if denied is not None:
+        return denied
     outcome = chat_start_requests.cancel(auth["issued_to"], body.doc_ref, body.client_request_id)
     if outcome.state == chat_start_requests.STARTED and outcome.run_id:
         try:
@@ -1334,9 +1354,9 @@ def resume_ai_invoke(body: dict, request: Request):
         return JSONResponse(status_code=404, content={"code": "project_not_found",
                                                       "message": f"Project not found: {project}"})
     user_id = auth["issued_to"]
-    if not (bool(auth.get("is_admin")) or has_permission(user_id, project, "project.document.read")):
+    if not (bool(auth.get("is_admin")) or has_permission(user_id, project, "project.run")):
         return JSONResponse(status_code=403, content={"code": "permission_denied",
-                                                      "message": "project.document.read required"})
+                                                      "message": "project.run required"})
 
     locale = request.headers.get("x-locale") or "ko"
     try:
@@ -1374,9 +1394,9 @@ def release_paused_ai_invoke(group_id: str, request: Request):
         return JSONResponse(status_code=404, content={"code": "project_not_found",
                                                       "message": f"Project not found: {project}"})
     user_id = auth["issued_to"]
-    if not (bool(auth.get("is_admin")) or has_permission(user_id, project, "project.document.read")):
+    if not (bool(auth.get("is_admin")) or has_permission(user_id, project, "project.run")):
         return JSONResponse(status_code=403, content={"code": "permission_denied",
-                                                      "message": "project.document.read required"})
+                                                      "message": "project.run required"})
     try:
         result = ai_invoke_service.release_paused_chain(
             group_id=group_id,
@@ -1403,6 +1423,9 @@ def dismiss_ai_invoke_run_card(run_id: str, request: Request):
     auth = _require_user(request)
     if isinstance(auth, JSONResponse):
         return auth
+    denied = _require_run_control(auth, run_id)
+    if denied is not None:
+        return denied
     try:
         return JSONResponse(status_code=200, content=ai_invoke_service.dismiss_review_loop_card(
             run_id=run_id,
@@ -1541,9 +1564,9 @@ def release_ai_invoke_lease(group_id: str, request: Request):
         return JSONResponse(status_code=404, content={"code": "project_not_found",
                                                       "message": f"Project not found: {project}"})
     user_id = auth["issued_to"]
-    if not (bool(auth.get("is_admin")) or has_permission(user_id, project, "project.document.read")):
+    if not (bool(auth.get("is_admin")) or has_permission(user_id, project, "project.run")):
         return JSONResponse(status_code=403, content={"code": "permission_denied",
-                                                      "message": "project.document.read required"})
+                                                      "message": "project.run required"})
     try:
         result = ai_invoke_service.force_release_group_lease(group_id)
     except HTTPException as exc:
@@ -1616,6 +1639,9 @@ def pause_ai_invoke(run_id: str, request: Request):
     auth = _require_user(request)
     if isinstance(auth, JSONResponse):
         return auth
+    denied = _require_run_control(auth, run_id)
+    if denied is not None:
+        return denied
     try:
         return JSONResponse(status_code=200,
                             content=ai_invoke_service.pause_run(run_id, auth["issued_to"]))
@@ -1628,6 +1654,9 @@ def cancel_ai_invoke(run_id: str, request: Request):
     auth = _require_user(request)
     if isinstance(auth, JSONResponse):
         return auth
+    denied = _require_run_control(auth, run_id)
+    if denied is not None:
+        return denied
     try:
         return JSONResponse(status_code=200, content=ai_invoke_service.cancel_run(run_id))
     except HTTPException as exc:
