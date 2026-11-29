@@ -27,7 +27,7 @@ from _fg_conversation_support import (  # noqa: E402
 from flowgate.interaction.chat.session import commands  # noqa: E402
 from flowgate.interaction.chat.session import contracts as c  # noqa: E402
 from flowgate.interaction.chat.session import integration  # noqa: E402
-from flowgate.interaction.chat.session import legacy_adapter  # noqa: E402
+from flowgate.interaction.chat.session import backends  # noqa: E402
 from flowgate.interaction.chat.session import repository as repo  # noqa: E402
 from flowgate.interaction.chat.session import routes  # noqa: E402
 from flowgate.ai.invoke import service as svc  # noqa: E402
@@ -57,7 +57,7 @@ def env(fg_store, tmp_path, monkeypatch, clean_commands_state, clean_runs, clean
     use_executor(monkeypatch, executor)
     set_policy(monkeypatch, c.POLICY_USER_APPROVAL)
     events = []
-    monkeypatch.setattr(legacy_adapter, "emit_event",
+    monkeypatch.setattr(backends, "emit_event",
                         lambda event, project, group, payload: events.append((event, payload)))
     return {"root": root, "executor": executor, "events": events, "store": fg_store}
 
@@ -157,9 +157,9 @@ def test_engine_call_sites_are_in_place():
     turns = _source("flowgate/workspace/conversation/turns/turn.py")
     assert turns.index("chat_run_hooks.conversation_reply_appended(doc_id, row)") < turns.index(
         "conversation_events.broadcast_turn_appended(doc, result)")
-    startup = _source("startup.py")
+    startup = _source("flowgate/app/lifecycle.py")
     assert "integration.register()" in startup and "start_conversation_integration()" in startup
-    main = _source("routers/main.py")
+    main = _source("flowgate/app/routers.py")
     assert "from flowgate.interaction.chat.session.routes import router as _conversation_router" in main
 
 
@@ -175,8 +175,8 @@ def test_start_hook_grants_the_capability_and_prepare_snapshots(env):
     chat_run_hooks.chat_run_prepare(run)
     # No worktree-wide snapshot: prepare only starts recording the run's own writes.
     assert run["source_change_capture"] == c.CAPTURE_READY and run["source_start_tree"] is None
-    assert legacy_adapter.source_ledger().is_open(RUN_ID)
-    legacy_adapter.source_ledger().discard_run(RUN_ID)
+    assert backends.source_ledger().is_open(RUN_ID)
+    backends.source_ledger().discard_run(RUN_ID)
 
 
 def test_start_hook_without_worktree_keeps_the_run(env, monkeypatch):
@@ -214,7 +214,7 @@ def test_finalize_hook_closes_commands_then_records_the_change(env):
     pending = commands.create_request(run, {"program": "git", "args": ["status"]})
     # One file written with the run's own token, one written by somebody else (a card run)
     # in the same worktree meanwhile: only the first is the run's change.
-    with legacy_adapter.source_ledger().recording({"ai_run_id": RUN_ID}, env["root"], ["made_by_run.txt"]):
+    with backends.source_ledger().recording({"ai_run_id": RUN_ID}, env["root"], ["made_by_run.txt"]):
         (env["root"] / "made_by_run.txt").write_text("x\n", encoding="utf-8")
     (env["root"] / "made_by_card.txt").write_text("y\n", encoding="utf-8")
     run["status"] = "finished"
@@ -247,7 +247,7 @@ def test_reply_port_moves_the_anchor(env):
 
 
 def test_startup_registers_and_recovers(env):
-    import startup
+    from flowgate.app import lifecycle as startup
 
     run = make_run(source_root=env["root"])
     row = commands.create_request(run, {"program": "git"})
@@ -542,7 +542,7 @@ def _client(user):
 def test_cli_routes_with_the_run_token(env, monkeypatch):
     run = make_run(source_root=env["root"])
     token = {"token_id": run["current_token_id"], "ai_run_id": RUN_ID, "project": PROJECT, "group_id": GROUP}
-    monkeypatch.setattr(legacy_adapter, "verify_token", lambda raw: dict(token) if raw == "good" else (_ for _ in ()).throw(Exception("bad")))
+    monkeypatch.setattr(backends, "verify_token", lambda raw: dict(token) if raw == "good" else (_ for _ in ()).throw(Exception("bad")))
     client = _client({"user_id": USER})
     res = client.post("/flowgate/api/v1/chat-commands", json={"program": "git", "args": ["status"], "wait_seconds": 0},
                       headers={"Authorization": "Bearer good"})
@@ -584,12 +584,12 @@ def test_decision_route_contract(env):
 
 def test_activity_and_diff_routes(env, monkeypatch):
     integration.register()
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda user, perm, project: True)
+    monkeypatch.setattr(backends, "has_permission", lambda user, perm, project: True)
     run = make_run(source_root=env["root"])
     chat_run_hooks.chat_run_start(run)
     chat_run_hooks.chat_run_prepare(run)
     commands.create_request(run, {"program": "git"})
-    with legacy_adapter.source_ledger().recording({"ai_run_id": RUN_ID}, env["root"], ["keep.txt"]):
+    with backends.source_ledger().recording({"ai_run_id": RUN_ID}, env["root"], ["keep.txt"]):
         (env["root"] / "keep.txt").write_text("one\ntwo\nthree\n", encoding="utf-8")
     chat_run_hooks.chat_run_finalize(run)
     client = _client({"user_id": USER})
@@ -602,7 +602,7 @@ def test_activity_and_diff_routes(env, monkeypatch):
     assert missing.status_code == 404 and missing.json()["error"]["code"] == "chat_run_change_not_found"
     nodoc = client.get("/flowgate/api/v1/chat-activity/fgp.v02.0001.0042-CH")
     assert nodoc.status_code == 404 and nodoc.json()["error"]["code"] == "chat_document_not_found"
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda user, perm, project: False)
+    monkeypatch.setattr(backends, "has_permission", lambda user, perm, project: False)
     denied = client.get(f"/flowgate/api/v1/chat-activity/{CHAT_DOC}")
     assert denied.status_code == 403 and denied.json()["error"]["code"] == "forbidden"
 

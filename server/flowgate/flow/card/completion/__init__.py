@@ -2,7 +2,7 @@
 
 ``completion`` records (idempotently) and applies a node's completion — cause ``ai_review_passed`` / ``no_review_submitted``
 / ``human_submitted``, actor ``system`` / ``ai`` (the real provider) / ``user``, the run's issuer as ``requested_by`` only —
-and answers the Graph's ``card_completion_ports``. ``repository`` is the store (migration 169), ``legacy_adapter`` the one
+and answers the Graph's ``card_completion_ports``. ``repository`` is the store (migration 169), ``run_records`` the one
 place this package takes the v0.1 code from, ``integration`` the startup registration.
 
 (T-3): the removed card approval (``card_approval``) handed over what is not a person's

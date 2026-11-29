@@ -8,7 +8,7 @@ from test_work_plan_deploy_0074 import (  # noqa: F401
 @pytest.mark.parametrize("mode", ["omit", "use"])
 def test_new_omitted_card_has_no_instruction_document(env, doc_type, mode):
     from flowgate.flow.card.documents.lines import CardView
-    from flowgate.flow.card.documents import legacy_adapter
+    from flowgate.flow.card.documents import document_access
     # 0065 #33: WP creation/deploy is retired. Exercise the actual Graph save
     # factory inside its real Flow guard, without disabling the retirement rule.
     from test_fg_card_settings import node
@@ -25,7 +25,7 @@ def test_new_omitted_card_has_no_instruction_document(env, doc_type, mode):
     instruction_id = _line_doc(env, key)
     assert bool(instruction_id) == (mode == "use")
     assert _line_doc(env, key, "report")
-    docs = {d["doc_id"]: d for d in legacy_adapter.flow_documents(FA)}
+    docs = {d["doc_id"]: d for d in document_access.flow_documents(FA)}
     lines = CardView(FA, docs).lines_for({"node_key": key, "node_type": "document", "doc_type": doc_type})
     instruction = next(line for line in lines if line["slot"] == "instruction")
     assert instruction["doc_id"] == instruction_id

@@ -11,7 +11,7 @@ those ports to this package. The engine itself is not moved here. Nothing is reg
                     idle run's reason follows its nodes
     command         the command a paused / idle run goes on with, recorded before its run status event, and a
                     step's targets (the nodes its command opens)
-    legacy_adapter  the run store, the run step writes, the resolver's candidates and the node approval state of
+    run_state       the run store, the run step writes, the resolver's candidates and the node approval state of
                     the Graph workflow, called only
     integration     port handler registration
     fencing the earlier implementation: an attempt token's late write / result / report is refused (409 graph_attempt_inactive)

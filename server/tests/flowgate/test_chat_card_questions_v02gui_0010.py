@@ -170,8 +170,8 @@ def test_api_answer_is_stored_as_the_chat_runs_ai_answer_once(q, monkeypatch, ki
     again = api(q, chat_questions.ANSWER_TOOL, {"doc_id": D, "item_id": item["id"], "body": "SQLite"})
     assert again[0] == 200 and again[1]["replayed"] is True and len(stored(item["id"])) == 1
     # the run-end follow-up finds the chat's answer by its run
-    from flowgate.flow.card.settings import legacy_adapter
-    assert legacy_adapter.askers_answered_as_author(RUN_ID) == {ASKER}
+    from flowgate.flow.card.settings.runtime import question_reads
+    assert question_reads.askers_answered_as_author(RUN_ID) == {ASKER}
     assert [i["id"] for i in db_question_items.list_by_answer_run(RUN_ID)] == [item["id"]]
 
 
@@ -244,11 +244,11 @@ def test_a_finished_or_cancelling_run_answers_nothing(q):
 # ── the card's resume (question_wait) ────────────────────────────────────────
 
 def test_follow_takes_a_chat_runs_answers_and_only_a_chat_runs(monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import question_reads
     from flowgate.flow.card.settings.wait import question as question_wait
     answered = []
-    monkeypatch.setattr(legacy, "askers_answered_by", lambda run_id: set())
-    monkeypatch.setattr(legacy, "askers_answered_as_author", lambda run_id: {ASKER} if run_id == "chat_run" else set())
+    monkeypatch.setattr(question_reads, "askers_answered_by", lambda run_id: set())
+    monkeypatch.setattr(question_reads, "askers_answered_as_author", lambda run_id: {ASKER} if run_id == "chat_run" else set())
     monkeypatch.setattr(question_wait, "_answered", lambda flow_id, asker: answered.append((flow_id, asker)))
     monkeypatch.setattr(question_wait, "_dispatch_waiting", lambda flow_id: None)
     question_wait.follow({"run_id": "chat_run", "group_id": F, "action_scope": "edit"})
@@ -272,28 +272,28 @@ def test_the_person_answer_hook_still_skips_ai_answers(monkeypatch):
     (("running", None), [{"id": 2}], "waiting_other_questions"),
 ])
 def test_chat_answer_outlook(monkeypatch, run_state, open_items, state):
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads, question_reads
     from flowgate.flow.card.settings.wait import question as question_wait
     from flowgate.flow.card.settings import repository
     monkeypatch.setattr(repository, "available", lambda: True)
-    monkeypatch.setattr(legacy, "graph_owned", lambda flow_id: True)
-    monkeypatch.setattr(legacy, "ai_run_record", lambda run_id: {"run_id": run_id, "group_id": F})
+    monkeypatch.setattr(run_reads, "graph_owned", lambda flow_id: True)
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda run_id: {"run_id": run_id, "group_id": F})
     monkeypatch.setattr(question_wait, "_waiting", lambda flow_id, run: ("work", {"node_key": "n"}, None))
     monkeypatch.setattr(question_wait, "open_questions", lambda flow_id, run_id: list(open_items))
-    monkeypatch.setattr(legacy, "graph_run_state", lambda flow_id: run_state)
+    monkeypatch.setattr(question_reads, "graph_run_state", lambda flow_id: run_state)
     assert question_wait.chat_answer_outlook(F, ASKER)["state"] == state
 
 
 def test_chat_answer_outlook_without_a_waiting_card(monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads
     from flowgate.flow.card.settings.wait import question as question_wait
     from flowgate.flow.card.settings import repository
     assert question_wait.chat_answer_outlook(F, None) == {"state": "not_waiting"}
     monkeypatch.setattr(repository, "available", lambda: True)
-    monkeypatch.setattr(legacy, "graph_owned", lambda flow_id: False)
+    monkeypatch.setattr(run_reads, "graph_owned", lambda flow_id: False)
     assert question_wait.chat_answer_outlook(F, ASKER) == {"state": "not_graph"}
-    monkeypatch.setattr(legacy, "graph_owned", lambda flow_id: True)
-    monkeypatch.setattr(legacy, "ai_run_record", lambda run_id: None)
+    monkeypatch.setattr(run_reads, "graph_owned", lambda flow_id: True)
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda run_id: None)
     assert question_wait.chat_answer_outlook(F, ASKER) == {"state": "not_waiting"}
-    monkeypatch.setattr(legacy, "ai_run_record", lambda run_id: 1 / 0)
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda run_id: 1 / 0)
     assert question_wait.chat_answer_outlook(F, ASKER) == {"state": "unknown"}

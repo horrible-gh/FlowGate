@@ -78,7 +78,7 @@ class GroupSourceAccessT2(unittest.TestCase):
         empty = SimpleNamespace(get=lambda user: None)
         replace(settings, "chat_settings_store", empty)
         replace(settings, "command_policy_store", empty)
-        adapter = routes.legacy_adapter
+        adapter = routes.backends
         replace(adapter, "has_permission", lambda user, perm, project: project == PROJECT)
         replace(adapter, "get_project", lambda project: {"project_id": PROJECT} if project == PROJECT else None)
         replace(adapter, "get_group", lambda group: {"project_id": PROJECT, "group_id": group} if group in (A, B) else None)

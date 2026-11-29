@@ -216,7 +216,7 @@ def test_unexpected_errors_never_log_or_return_credentials(world, caplog, monkey
 @pytest.mark.parametrize("case", ["own", "foreign_run", "foreign_group", "instruction", "review", "missing", "loop"])
 def test_result_edit_writer_requires_its_own_result_execution(monkeypatch, case):
     from types import SimpleNamespace
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads, run_steps, auto_approval, question_reads
     run=dict(action_scope="edit", mode="single", graph_exec_id="exec",run_id="ai",group_id=FLOW)
     row=dict(ai_run_id="ai",kind="write",assignment_stage="result",group_id=FLOW)
     if case=="foreign_run": row["ai_run_id"]="foreign"
@@ -225,5 +225,6 @@ def test_result_edit_writer_requires_its_own_result_execution(monkeypatch, case)
     elif case=="review": row["kind"]="review"
     elif case=="missing": row=None
     elif case=="loop": run["document_review_loop"]={"stage":"rework"}
-    monkeypatch.setattr(legacy,"get_store",lambda:SimpleNamespace(_fetch_one=lambda *a:row))
-    assert legacy.is_result_writer(run) is (case=="own")
+    for _module in (run_reads, run_steps, auto_approval, question_reads):
+        monkeypatch.setattr(_module,"get_store",lambda:SimpleNamespace(_fetch_one=lambda *a:row))
+    assert run_reads.is_result_writer(run) is (case=="own")

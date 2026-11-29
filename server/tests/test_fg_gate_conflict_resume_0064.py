@@ -16,7 +16,7 @@ pytestmark = pytest.mark.area("gate")
 @pytest.mark.parametrize("remote_sync", [False, True])
 @pytest.mark.parametrize("paused", [False, True])
 def test_review_completion_resumes_same_job_without_retry_or_sweeper(git_env, monkeypatch, remote_sync, paused):
-    from flowgate.delivery.gate.decisions import recovery, legacy_adapter
+    from flowgate.delivery.gate.decisions import recovery, engine_access
     from flowgate.delivery.gate.decisions.publish import job as publish
     from flowgate.delivery.gate.merge import review as svc
     from flowgate.delivery.gate.jobs import store as job_store
@@ -53,7 +53,7 @@ def test_review_completion_resumes_same_job_without_retry_or_sweeper(git_env, mo
     context["review_state"] = svc.REVIEW_STATE_PENDING
     svc.db_git.set_session_context(mid, context)
     wakes = []
-    real_notify = legacy_adapter.notify_job
+    real_notify = engine_access.notify_job
     def notify(job):
         # Acquiring the review's locks here proves the Flow callback runs after release.
         from flowgate.delivery.gate.publish import branch_merge as bmp
@@ -61,7 +61,7 @@ def test_review_completion_resumes_same_job_without_retry_or_sweeper(git_env, mo
         bmp.session_unlock(lock, held)
         wakes.append(job["job_id"])
         real_notify(job)
-    monkeypatch.setattr(legacy_adapter, "notify_job", notify)
+    monkeypatch.setattr(engine_access, "notify_job", notify)
     result = svc.approve_merge_review(FA, mid, attempt_id=str(uuid.uuid4()),
                                      review_fingerprint=snapshot["review_fingerprint"], authority="human")
     assert result["result"]["status"] == "merged", result

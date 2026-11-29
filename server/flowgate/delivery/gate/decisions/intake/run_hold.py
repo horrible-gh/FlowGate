@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 
-from flowgate.delivery.gate.decisions import legacy_adapter as legacy, repository as repo
+from flowgate.delivery.gate.decisions import engine_access as legacy, repository as repo
 
 LIVE, PARKED = "LIVE", "PARKED"
 QUEUED = frozenset({"pending", "blocked", "retry_wait", "claimed"})

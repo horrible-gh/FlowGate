@@ -63,7 +63,7 @@ import logging
 from typing import Optional
 
 from flowgate.delivery.gate.decisions.publish import git_adapter as git
-from flowgate.delivery.gate.decisions import history, legacy_adapter as legacy
+from flowgate.delivery.gate.decisions import history, engine_access as legacy
 from flowgate.delivery.gate.decisions.publish import redact
 from flowgate.delivery.gate.decisions import repository as repo
 

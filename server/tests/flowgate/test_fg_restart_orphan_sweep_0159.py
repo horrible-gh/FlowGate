@@ -15,7 +15,7 @@ from test_fg_command_review_0125 import completions, _review_row
 from test_fg_command_rerequest_0124 import _first_hops
 from test_fg_execution_persistence_0156 import scene
 from test_fg_card_settings import legacy_cards
-from flowgate.flow.card.settings import legacy_adapter
+from flowgate.flow.card.settings.runtime import run_reads
 from flowgate.flow.graph.run.execution import service as execution, store as ledger, scheduling
 from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as loops
 from flowgate.ai.invoke.repository import ai_invoke_runs as runs, ai_run_identity, group_ai_leases
@@ -73,7 +73,7 @@ def test_issues_hop_restart_unlocks_card_and_step_starts_rework(
     end_record(RID, doc)
     original_end = runs.get(RID)
     assert group_ai_leases.get_by_run_id(RID) is None
-    assert legacy_adapter.node_running(FA, key) is True
+    assert run_reads.node_running(FA, key) is True
     history = _sql(env["db"], "SELECT * FROM document_reviews")
     document_before = documents.get_by_id(doc)
 
@@ -83,7 +83,7 @@ def test_issues_hop_restart_unlocks_card_and_step_starts_rework(
     assert (row["current_stage"], row["stop_reason"]) == ("stopped", "restart_orphaned")
     assert row["stop_detail"] == "review loop orphaned by server restart (no live run, hold or lease)"
     assert runs.get(RID) == original_end
-    assert legacy_adapter.node_running(FA, key) is False
+    assert run_reads.node_running(FA, key) is False
     _read(env)
     assert _wire(env, key)["intervention"]["kind"] == "needs_intervention"
     assert _sql(env["db"], "SELECT * FROM document_reviews") == history

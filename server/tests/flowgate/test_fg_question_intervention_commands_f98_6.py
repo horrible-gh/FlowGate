@@ -21,7 +21,7 @@ from test_fg_command_rerequest_0124 import (  # noqa: F401
 @pytest.mark.parametrize("mode", ["step", "full"])
 def test_second_loop_question_blocks_rerequest_then_exhaustion_completes(
         env, decided, monkeypatch, starts, fork_join, mode):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import question_reads
     from flowgate.flow.card.settings.review import assigned as assigned_review
     from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
     a, _, _, result, first = _spent(env, monkeypatch, starts)
@@ -31,8 +31,8 @@ def test_second_loop_question_blocks_rerequest_then_exhaustion_completes(
     _loop_row(result, SECOND_LOOP, "rework")
     _sql(env["db"], "UPDATE ai_invoke_document_review_loops SET started_at = 'z' WHERE run_id = ?", (SECOND_LOOP,))
     questions = [{"id": 1, "anchor_doc_id": result, "asker_ai_run_id": SECOND_LOOP}]
-    original = legacy_adapter.open_questions_of_ai_run
-    monkeypatch.setattr(legacy_adapter, "open_questions_of_ai_run",
+    original = question_reads.open_questions_of_ai_run
+    monkeypatch.setattr(question_reads, "open_questions_of_ai_run",
                         lambda f, r: list(questions) if r == SECOND_LOOP else original(f, r))
     _loop_end(env, second["intent_exec_id"], result, SECOND_LOOP, "review_count_exhausted")
     assert one(env, a, "result_review", 2)["verdict"] is None

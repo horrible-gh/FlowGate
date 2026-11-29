@@ -11,7 +11,7 @@ from pathlib import Path
 from flowgate.flow.graph.store import definition_store, run_store
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.canvas.flow_guard import with_read_snapshot
-from flowgate.delivery.gate.decisions import legacy_adapter
+from flowgate.delivery.gate.decisions import engine_access
 from flowgate.flow.graph.run.execution import workspace
 
 
@@ -25,7 +25,7 @@ def unknown(reason):
 
 def git_facts(group):
     try:
-        slot = legacy_adapter.git_slot(group.get("project_id"), group["group_id"])
+        slot = engine_access.git_slot(group.get("project_id"), group["group_id"])
         if not slot.get("ok"):
             return unknown(slot.get("reason") or "git_unavailable")
         return {"available": True, "ref": "refs/heads/" + slot["group_branch"],

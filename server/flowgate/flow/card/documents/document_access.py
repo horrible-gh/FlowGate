@@ -106,9 +106,9 @@ def invalidated_documents(flow_id: str, node_key: str) -> set[str]:
     """the documents the node's invalidated attempts registered and none of its live attempts
     did (a Time Machine rewind / Stop / lost lease) — the card settings' own judgement, called, never
     changed, so the line binding and the next attempt read one rule."""
-    from flowgate.flow.card.settings import legacy_adapter as card_settings_legacy   # noqa: PLC0415 — no import cycle
+    from flowgate.flow.card.settings.runtime import run_reads   # noqa: PLC0415 — no import cycle
 
-    return card_settings_legacy.invalidated_documents(flow_id, node_key)
+    return run_reads.invalidated_documents(flow_id, node_key)
 
 
 def delete_document(doc_id: str, user_id: Optional[str]) -> None:

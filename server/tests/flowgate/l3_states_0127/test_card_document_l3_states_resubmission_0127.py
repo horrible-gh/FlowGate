@@ -18,7 +18,6 @@ from flowgate.flow.card.document_edit.rules import boundary
 from flowgate.flow.card.settings.stages import manual, assignment as sa
 from flowgate.flow.card.settings.review import assigned as ar
 from flowgate.flow.card.settings.review import stage as review
-from flowgate.flow.card.settings import legacy_adapter as legacy
 from flowgate.flow.graph.engine.run import result_binder as binder
 from flowgate.flow.graph.ports import card_settings_ports
 

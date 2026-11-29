@@ -91,9 +91,9 @@ def _binder_type(key):
 def _before_this_fix(token_rec):
     """``settings.token_step_type`` as it was (its last return ``result_type`` alone)."""
     from flowgate.flow.card.settings import fields, repository, settings
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads
 
-    flow_id, card = legacy.open_node_of_token(token_rec)
+    flow_id, card = run_reads.open_node_of_token(token_rec)
     if card.get("run_stage") == fields.INSTRUCTION_STAGE and settings.uses_ai(flow_id, card):
         written = fields.instruction_stage(card.get("node_type"), card.get("doc_type"),
                                            repository.values(flow_id, card["node_key"]))
@@ -170,7 +170,7 @@ def test_a_node_token_writes_what_the_result_binder_binds(request, env, decided,
 def test_an_omitted_t2_card_answers_t2_as_its_binder_binds(env, monkeypatch):
     """T2 is no Palette type yet (a Graph with it is not confirmed: ``rule_undecided/non_palette_doc_type``), so no
     run opens one today. Its card is judged on the open node row the source tools would read."""
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads
     from flowgate.flow.card.settings import settings
     from flowgate.flow.graph.engine.run import result_binder
 
@@ -179,7 +179,7 @@ def test_an_omitted_t2_card_answers_t2_as_its_binder_binds(env, monkeypatch):
     key = body["key_map"]["tmp_c"]
     setting(env, FA, key, "instruction", "omit")
     card = {"node_key": key, "node_type": "document", "doc_type": "T2", "assignee_kind": "ai"}
-    monkeypatch.setattr(legacy, "open_node_of_token", lambda _rec: (FA, {**card, "run_stage": "result"}))
+    monkeypatch.setattr(run_reads, "open_node_of_token", lambda _rec: (FA, {**card, "run_stage": "result"}))
     assert settings.result_type(FA, {**card, "run_stage": "result"}) is None          # the None path, before
     assert settings.token_step_type({"token_id": "tok_t2", "group_id": FA}) == "T2"
     assert result_binder.result_type(SimpleNamespace(flow_id=FA), card, {"stage": "result"}) == "T2"
@@ -187,10 +187,10 @@ def test_an_omitted_t2_card_answers_t2_as_its_binder_binds(env, monkeypatch):
 
 def test_a_gate_token_and_a_token_of_no_open_node_have_no_type(env, decided):
     """A gate hands nothing out (``run_doc_type`` None); a token no open node of the active run holds is unrecorded."""
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads
     from flowgate.flow.card.settings import settings
 
-    assert legacy.run_doc_type("gate", None) is None
+    assert run_reads.run_doc_type("gate", None) is None
     key = _flow(env, "T", LEE)
     _start(env)
     rec = _token_rec(env, key)

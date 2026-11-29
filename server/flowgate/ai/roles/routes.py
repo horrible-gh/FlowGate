@@ -6,9 +6,9 @@ Graph envelope with the Flow's user JWT and RBAC write, like the card settings r
 """
 from typing import Any
 from fastapi import APIRouter, Body, Depends, Request
-from flowgate.ai.roles.legacy_adapter import get_current_user
+from flowgate.ai.roles.role_reads import get_current_user
 from flowgate.ai.roles import account, first_setup
-from flowgate.flow.card.settings import legacy_adapter as card_legacy
+from flowgate.flow.card.settings.runtime import flow_access
 
 router = APIRouter(prefix="/api/v1", tags=["AiSettings"])
 
@@ -26,9 +26,9 @@ def put_my_ai_roles(body: Any = Body(default=None), user=Depends(get_current_use
 @router.post("/flows/{flow_id}/ai-roles/first-setup")
 def post_first_ai_setup(flow_id: str, request: Request, body: Any = Body(default=None)):
     def handle() -> dict:
-        user_id = card_legacy.authenticate(request)
-        group = card_legacy.load_flow(flow_id)
-        card_legacy.authorize(user_id, group, "write")
+        user_id = flow_access.authenticate(request)
+        group = flow_access.load_flow(flow_id)
+        flow_access.authorize(user_id, group, "write")
         return first_setup.apply(group, user_id, body)
 
-    return card_legacy.run(request, handle)
+    return flow_access.run(request, handle)

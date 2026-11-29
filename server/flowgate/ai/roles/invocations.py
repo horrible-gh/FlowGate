@@ -140,10 +140,10 @@ def writer_unit_hash(record, origin=None):
         a = assignment_store.read(record["target_attempt_id"], record["target_stage"], record["target_seq"])
         author = (a or {}).get("author")
     elif author is None and record["origin_kind"] == "card_legacy_attempt" and record.get("target_doc_id"):
-        from flowgate.flow.card.settings import legacy_adapter
-        doc = legacy_adapter.document_row(record["target_doc_id"]) or {}
+        from flowgate.flow.card.settings.runtime import run_steps
+        doc = run_steps.document_row(record["target_doc_id"]) or {}
         if doc.get("revision_no", 0) == record.get("target_doc_revision_no"):
-            author = legacy_adapter.written_by(record["target_doc_id"]).get("author")
+            author = run_steps.written_by(record["target_doc_id"]).get("author")
     if author != "ai":
         return None
     writer = dict(record, target_stage="instruction" if purpose.startswith("instruction") else "result", target_seq=0)

@@ -58,7 +58,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from flowgate.ai.roles import record_store
-from flowgate.flow.graph.run import legacy_adapter as engine
+from flowgate.flow.graph.run import run_state as engine
 
 log = logging.getLogger(__name__)
 
@@ -438,7 +438,7 @@ def _release_of(run_id: str, key: str, found: dict) -> Optional[str]:
     person, an assigned attempt): ``new_submission``. A spent budget of an AI's document with its reviewer and rework AI:
     None (the next command requests it again, the earlier implementation). Any other: ``memo_rereview``. A failed read: None. A read only."""
     from flowgate.flow.card.intervention import reasons  # noqa: PLC0415
-    from flowgate.flow.card.settings import legacy_adapter as settings  # noqa: PLC0415
+    from flowgate.flow.card.settings.runtime import run_reads  # noqa: PLC0415
     from flowgate.flow.card.settings.stages import assignment as sa  # noqa: PLC0415
 
     try:
@@ -447,7 +447,7 @@ def _release_of(run_id: str, key: str, found: dict) -> Optional[str]:
             return None
         if reason == ISSUER_LACKS_APPROVE:
             return RELEASE_ISSUER
-        attempt_id = settings.active_attempt_id(run_id, key)
+        attempt_id = run_reads.active_attempt_id(run_id, key)
         cur = None if sa.is_legacy_attempt(attempt_id) else sa.current_review_assignment(attempt_id, sa.RESULT_REVIEW)
         if cur is not None and cur.get("author") == sa.PERSON:
             return RELEASE_NEW_SUBMISSION

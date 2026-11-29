@@ -110,7 +110,7 @@ def test_5_a_person_s_newer_revision_is_reviewed_only_once_a_command_asks_it(env
 def test_6_two_commands_judged_together_open_one_seq(env, decided, monkeypatch, starts):
     """Two commands whose judgement outside the guard both found the card due: the guard judges again, one wins."""
     from flowgate.flow.card.settings.review import assigned as assigned_review
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     a, _a2, result, _latest = _spent(env, monkeypatch, starts, "step", follow=False)
     from flowgate.flow.graph.run import command as commands
@@ -120,7 +120,7 @@ def test_6_two_commands_judged_together_open_one_seq(env, decided, monkeypatch, 
 
     # The continuation must belong to a fresh explicit command, not the spent writer's command.
     def begin_command():
-        old = legacy_adapter.active_run(FA)
+        old = run_reads.active_run(FA)
         assert run_store.set_run_status(old["run_id"], "idle", "running") == 1
         ctx = run_apply.load_context({**old, "status": "running"}, "flowgate", "u_kim", [])
         commands.record_command(ctx, "step")
@@ -129,7 +129,7 @@ def test_6_two_commands_judged_together_open_one_seq(env, decided, monkeypatch, 
         return run_store.run_by_id(old["run_id"])
 
     run_row = with_flow_guard(FA, begin_command)
-    outside = legacy_adapter.node_run(run_row["run_id"], a)
+    outside = run_reads.node_run(run_row["run_id"], a)
     stale = assigned_review.rerequest_due(FA, run_row, outside, None, idle_ok=True)
     assert stale is not None
     real = assigned_review.rerequest_due

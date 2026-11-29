@@ -13,7 +13,7 @@ from flowgate.flow.graph.canvas import first_names_store as ledger
 from flowgate.flow.graph.engine import root_start
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.store import title_store
-from flowgate.interaction.chat.session import auto_title as a, first_names_ports as p, first_names_triggers as t, legacy_adapter
+from flowgate.interaction.chat.session import auto_title as a, first_names_triggers as t, backends
 
 pytestmark = pytest.mark.usefixtures("legacy_cards")
 USER = {"user_id": "u_kim"}
@@ -40,9 +40,9 @@ def naming(env, monkeypatch):
     documents.update(chat, {"title": "새 대화", "meta": a.owed_meta("새 대화")})
     state = {"key": key, "chat": chat, "calls": 0, "kinds": [], "prompts": [], "hook": None,
              "answers": {"flow": FLOW_T, "root": CARD_T, "chat": CHAT_T}, "root_text": ROOT_TEXT}
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda *args: True)
-    monkeypatch.setattr(legacy_adapter, "title_max_len", lambda: 100)
-    monkeypatch.setattr(legacy_adapter, "naming_remote_provider", lambda *args: False)
+    monkeypatch.setattr(backends, "has_permission", lambda *args: True)
+    monkeypatch.setattr(backends, "title_max_len", lambda: 100)
+    monkeypatch.setattr(backends, "naming_remote_provider", lambda *args: False)
     monkeypatch.setattr(t, "run_context", lambda *args: ("provider", state["root_text"], None))
     def prompt(*args, **kwargs):
         kind = kind_of(args[2])
@@ -53,8 +53,8 @@ def naming(env, monkeypatch):
             state["hook"]()
         answer = state["answers"][kind]
         return answer, None if answer else "timeout"
-    monkeypatch.setattr(legacy_adapter, "complete_prompt", prompt)
-    monkeypatch.setattr(legacy_adapter, "first_turns", lambda doc_id, *args: [
+    monkeypatch.setattr(backends, "complete_prompt", prompt)
+    monkeypatch.setattr(backends, "first_turns", lambda doc_id, *args: [
         {"speaker": "user", "body": state.get("messages", {}).get(doc_id, state.get("message", TEXT))},
         {"speaker": "ai", "body": "done"}])
     return state
@@ -127,18 +127,18 @@ def test_manual_default_title_before_or_during_ai_is_protected(naming, kind):
 
 @pytest.mark.parametrize("kind", ["flow", "root", "chat"])
 def test_partial_failure_rolls_back_only_one_and_retries_without_ai(naming, monkeypatch, kind):
-    original = p.apply
+    original = a.apply
     def fail(flow, target, *args):
         original(flow, target, *args)
         if target == kind:
             raise RuntimeError("disk_failure")
-    monkeypatch.setattr(p, "apply", fail)
+    monkeypatch.setattr(a, "apply", fail)
     result = run(naming)
     assert result["status"] == "pending"
     assert result["targets"][kind] == "pending"
     assert sum(x == "done" for x in result["targets"].values()) == 2
     assert titles(naming)[["flow", "root", "chat"].index(kind)] == DEFAULTS[["flow", "root", "chat"].index(kind)]
-    monkeypatch.setattr(p, "apply", original)
+    monkeypatch.setattr(a, "apply", original)
     assert run(naming)["status"] == "done"
     assert titles(naming) == ALL and naming["calls"] == 3
 
@@ -186,7 +186,7 @@ def test_custom_titles_stay_and_no_model_when_all_custom(naming):
 
 def test_wrong_chat_scope_and_permission_refuse_without_ai(naming, monkeypatch):
     assert a.generate_flow_names(FB, USER, "provider", TEXT, naming["chat"])["targets"]["chat"] == "failed"
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda *args: False)
+    monkeypatch.setattr(backends, "has_permission", lambda *args: False)
     assert run(naming)["status"] == "failed"
     assert titles(naming) == DEFAULTS
     assert "chat" not in naming["kinds"]
@@ -195,7 +195,7 @@ def test_wrong_chat_scope_and_permission_refuse_without_ai(naming, monkeypatch):
 def test_provider_failure_is_contained(naming, monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError("provider_failed")
-    monkeypatch.setattr(legacy_adapter, "complete_prompt", fail)
+    monkeypatch.setattr(backends, "complete_prompt", fail)
     naming["root_text"] = "..."
     assert run(naming)["status"] == "failed"
     assert titles(naming) == DEFAULTS
@@ -247,7 +247,7 @@ def test_a_bound_custom_document_title_is_preserved(naming, monkeypatch):
     documents.update(doc_id, {"title": "사용자가 정한 요구사항"})
     row = {"node_key": naming["key"], "node_type": "document", "doc_type": "R", "label": "요구사항"}
     view = SimpleNamespace(nodes=[row], bound_node_key=naming["key"], bound_doc_id=doc_id, node_runs={})
-    monkeypatch.setattr(p, "title_views", lambda _: ([view], {doc_id: documents.get_by_id(doc_id)}))
+    monkeypatch.setattr(a, "title_views", lambda _: ([view], {doc_id: documents.get_by_id(doc_id)}))
     assert run(naming)["targets"]["root"] == "skipped"
     assert title_store.state(FA, naming["key"]) is None
 
@@ -276,7 +276,7 @@ def test_missing_chat_after_claim_does_not_block_other_names(naming):
 def test_expired_generation_lease_can_recover_with_seed(naming, monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError("worker_lost")
-    monkeypatch.setattr(legacy_adapter, "complete_prompt", fail)
+    monkeypatch.setattr(backends, "complete_prompt", fail)
     naming["root_text"] = "..."
     assert run(naming)["status"] == "failed"
     assert a.generate_flow_names(FA, USER, "provider", TEXT, naming["chat"], title=CHAT_T,

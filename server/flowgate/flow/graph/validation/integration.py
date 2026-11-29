@@ -7,14 +7,14 @@ own ``graph_validator.validate_graph`` runs, as before 0061.
 """
 from __future__ import annotations
 
-from flowgate.flow.graph.validation import legacy_adapter, validator
+from flowgate.flow.graph.validation import registration, validator
 from flowgate.flow.graph.validation.run_scope import run_scope
 
 
 def register() -> None:
-    legacy_adapter.register_scope(run_scope)
-    legacy_adapter.register_validator(validator.validate_graph)
+    registration.register_scope(run_scope)
+    registration.register_validator(validator.validate_graph)
 
 
 def unregister() -> None:
-    legacy_adapter.unregister_validator()
+    registration.unregister_validator()

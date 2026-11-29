@@ -179,7 +179,7 @@ def run_jobs(jobs: list) -> None:
 # ── the earlier change the earlier implementation (T-3): moved from the removed card approval, and the completion's own gates ──────────────
 
 def stale_documents(flow_id: str, node_key: Optional[str]) -> set[str]:
-    """(TR question 440, moved from ``card_approval.legacy_adapter`` by T-3): the card's documents
+    """(TR question 440, moved from ``card_approval`` by T-3): the card's documents
     an ended attempt of the node left behind — registered (new or edit) with the tokens of the node's invalidated attempts
     in the Flow's active run (a Stop, a lost lease, a failed worktree) and with none of its live tokens. They stay as the
     card's history and are no output the node's completion waits for."""

@@ -2,7 +2,7 @@
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.card.documents import repository, lines, slots
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.document_edit import target
 from flowgate.flow.card.document_edit.errors import invalid
 

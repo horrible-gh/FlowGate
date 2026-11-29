@@ -15,7 +15,7 @@ from fastapi import APIRouter, Body, Request
 
 from flowgate.flow.card.documents import compose
 from flowgate.flow.card.documents.decision_routes import router as decision_router
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 
 router = APIRouter(prefix="/api/v1", tags=["CardDocuments"])
 router.include_router(decision_router)

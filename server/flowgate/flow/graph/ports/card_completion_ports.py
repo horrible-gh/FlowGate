@@ -24,7 +24,7 @@ this module offers named ports the Graph calls and the composition root (``start
 * With no handler registered nothing completes a node: ``completion_of`` answers None whatever the document's review
   status is (no v0.1 compatibility branch — an existing run's approved result is judged by the registered service only),
   ``applied`` answers None, ``unsettled`` False, ``settle`` 0 and ``pending_outputs`` []. The server's start registers the handlers and fails
-  when it cannot (``startup.start_card_completion_integration``).
+  when it cannot (``lifecycle.start_card_completion_integration``).
 * A handler exception propagates: the callers run inside a run step's Flow guard or a run read.
 * One handler per port. Registering again replaces it (startup may run more than once in a process).
 """

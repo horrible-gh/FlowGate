@@ -1,7 +1,7 @@
 """settings-only current Graph context, independent of structure editability."""
 from flowgate.flow.graph.store import definition_store, run_store
 from flowgate.flow.graph.engine import engine_router
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import flow_access
 
 KEYS = {"run_id", "graph_revision_no", "draft_version"}
 
@@ -28,7 +28,7 @@ def current(flow_id, node_key):
 
 
 def require_owner(flow_id):
-    legacy.require_writable(flow_id)
+    flow_access.require_writable(flow_id)
     engine_router.require_graph_editable(flow_id, engine_router.read_ownership(flow_id))
 
 
@@ -38,6 +38,6 @@ def require_current(flow_id, node_key, expected):
     still a card of the Flow (``settings._card``), its settings writable like any other waiting card."""
     context, node = current(flow_id, node_key)
     if expected is not None and context != expected:
-        raise legacy.GraphApiError(409, "gate_context_changed", {
+        raise flow_access.GraphApiError(409, "gate_context_changed", {
             "flow_id": flow_id, "node_key": node_key, "reason": "settings_context", "context": context})
     return context, node

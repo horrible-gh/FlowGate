@@ -2,9 +2,10 @@
 from flowgate.ai.roles import availability, role_store
 from flowgate.ai.roles.account import value_detail, value_json, same_value, valid_value
 from flowgate.ai.roles.resolve import applicable_roles, read_card_role_inputs, resolve_role
-from flowgate.flow.card.settings import legacy_adapter as legacy, repository
+from flowgate.flow.card.settings import repository
+from flowgate.flow.card.settings.runtime import flow_access
 from flowgate.ai.roles.card_init import _require_guard
-from flowgate.ai.roles.legacy_adapter import isolated_read
+from flowgate.ai.roles.role_reads import isolated_read
 
 ROLE_FIELDS = {"instruction_role": "instruction", "execution_role": "execution", "review_role": "review",
                "instruction_ai": "instruction", "run_ai": "execution", "review_ai": "review"}
@@ -14,7 +15,7 @@ PRESERVED_FIELDS = ("instruction_ai", "run_ai", "review_ai", "review_count", "re
 
 
 def _invalid(reason, **details):
-    return legacy.GraphApiError(422, "invalid_request", {"errors": [
+    return flow_access.GraphApiError(422, "invalid_request", {"errors": [
         {"field": "value", "reason": reason, **details}]}, message="The value does not fit this setting.")
 
 

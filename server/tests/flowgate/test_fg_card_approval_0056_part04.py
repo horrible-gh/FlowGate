@@ -79,13 +79,13 @@ def test_the_card_approval_package_port_and_route_are_removed():
     assert not (_SERVER_DIR / "flowgate" / "flow" / "card" / "approval").joinpath("__init__.py").exists()
     assert not list((_SERVER_DIR / "flowgate" / "flow" / "card" / "approval").glob("*.py"))
     assert not (_SERVER_DIR / "flowgate" / "flow" / "graph" / "ports" / "card_approval_ports.py").exists()
-    main = (_SERVER_DIR / "routers" / "main.py").read_text(encoding="utf-8")
+    main = (_SERVER_DIR / "routers" / "main.py").read_text(encoding="utf-8") + (_SERVER_DIR / "flowgate" / "app" / "routers.py").read_text(encoding="utf-8")
     assert "card_approval" not in main
-    startup_src = (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
+    startup_src = (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
     assert "def start_card_approval_integration" not in startup_src
     assert "start_card_approval_integration()" not in startup_src
 def test_startup_registers_the_pending_outputs_port_and_the_port_is_stdlib_only():
-    import startup
+    from flowgate.app import lifecycle as startup
     from flowgate.flow.graph.ports import card_completion_ports as ports
 
     from flowgate.flow.card.completion import integration
@@ -132,7 +132,7 @@ def test_a_ts_instruction_that_does_not_pass_its_gate_is_not_approved_and_starts
     from contextlib import contextmanager
 
     from flowgate.flow.card.completion import instruction as card_instruction
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads, auto_approval
     from flowgate.flow.card.settings.review import stage as review_stage
     from flowgate.ai.invoke import spec_execution as spec_execution_service
 
@@ -147,7 +147,7 @@ def test_a_ts_instruction_that_does_not_pass_its_gate_is_not_approved_and_starts
     assert refused.value.code == {"invalid_specification": "test_gate_refused", "missing_test_asset": "ts_automation_assets",
                                   "run_in_progress": "ts_run_blocked"}[case]
     started = []
-    monkeypatch.setattr(legacy_adapter, "start_result_stage", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(run_reads, "start_result_stage", lambda *a, **k: started.append(a))
 
     @contextmanager
     def owned():
@@ -159,18 +159,18 @@ def test_a_ts_instruction_that_does_not_pass_its_gate_is_not_approved_and_starts
     assert started == []                                                 # no result stage
     assert _review_status(ts) == "pending_review" and _ts_runs(env, ts) == []
     assert _doc_events(env, ts, "test_spec_execution_admitted") == [] == _doc_events(env, ts, "card_instruction_approved")
-    assert ts_admission["opened"] == [] and "approval_refused" in legacy_adapter.approval_waits(run_id, key, ts)
+    assert ts_admission["opened"] == [] and "approval_refused" in auto_approval.approval_waits(run_id, key, ts)
 def test_a_valid_ts_instruction_s_approval_starts_its_result_stage_once(env, decided, monkeypatch, no_v01_path,
                                                                        ts_admission):
     from contextlib import contextmanager
 
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
     from flowgate.flow.card.settings.review import stage as review_stage
 
     key, _result_doc, _token = _in_review(env, monkeypatch, (("instruction", "omit"),), "TR")
     ts = _ts_instruction(97, TS_AUTOMATED, ts_admission["root"])
     started = []
-    monkeypatch.setattr(legacy_adapter, "start_result_stage", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(run_reads, "start_result_stage", lambda *a, **k: started.append(a))
 
     @contextmanager
     def owned():
@@ -186,7 +186,7 @@ def test_the_required_instruction_judgement_names_a_missing_empty_or_stale_instr
     document — no line document, its untouched empty draft, an ended attempt's document — is not complete
     (``missing:<type>``); a live one not approved is named; approved, the card's outputs are complete. Exempt only: no
     instruction used, a one-stage node (its result of the instruction's type, a node run with no stage)."""
-    from flowgate.flow.card.completion import legacy_adapter, outputs
+    from flowgate.flow.card.completion import run_records, outputs
     from flowgate.flow.card.documents import decision_repository
 
     # the output judgement also reads the human-decision ledger; this stubbed test has no store, so the
@@ -195,9 +195,9 @@ def test_the_required_instruction_judgement_names_a_missing_empty_or_stale_instr
     lines, used, row, result_type = [], {"type": "T"}, {"stage": "result"}, {"type": "TR"}
     monkeypatch.setattr(outputs, "card_lines_of", lambda flow_id, node: [dict(line) for line in lines])
     monkeypatch.setattr(outputs, "instruction_type", lambda flow_id, node: used["type"])
-    monkeypatch.setattr(legacy_adapter, "document", lambda doc_id: {"doc_id": doc_id, "type_code": result_type["type"]})
-    monkeypatch.setattr(legacy_adapter, "active_run", lambda flow_id: {"run_id": "r"})
-    monkeypatch.setattr(legacy_adapter, "node_run", lambda run_id, key: dict(row) if row is not None else None)
+    monkeypatch.setattr(run_records, "document", lambda doc_id: {"doc_id": doc_id, "type_code": result_type["type"]})
+    monkeypatch.setattr(run_records, "active_run", lambda flow_id: {"run_id": "r"})
+    monkeypatch.setattr(run_records, "node_run", lambda run_id, key: dict(row) if row is not None else None)
     card = {"node_key": "gn_t", "node_type": "document", "doc_type": "T"}
 
     def pending():
@@ -229,7 +229,7 @@ def test_a_complete_result_stays_in_review_while_its_required_instruction_is_mis
     card that uses its instruction stays in review while that instruction has no live document; once a valid
     instruction is approved, the next read's reconciliation makes the node done once (one propagation)."""
     from flowgate.flow.card.completion import instruction as card_instruction
-    from flowgate.flow.card.completion import legacy_adapter as completion_records
+    from flowgate.flow.card.completion import run_records as completion_records
     from flowgate.flow.graph.ports import card_completion_ports as ports
 
     key, result, _token = _in_review(env, monkeypatch, (), "TR")          # through its instruction stage (T)

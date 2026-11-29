@@ -27,8 +27,8 @@ from __future__ import annotations
 
 from typing import Optional
 
-from flowgate.flow.card.completion import legacy_adapter as legacy
-from flowgate.flow.card.documents import legacy_adapter as card_docs
+from flowgate.flow.card.completion import run_records as legacy
+from flowgate.flow.card.documents import document_access as card_docs
 from flowgate.flow.card.documents import lines as card_lines
 from flowgate.flow.card.documents import slots
 

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from flowgate.delivery.gate.decisions import legacy_adapter as legacy
+from flowgate.delivery.gate.decisions import engine_access as legacy
 
 GIT_MODES = ("merge", "commit")
 ORIGIN = "origin"

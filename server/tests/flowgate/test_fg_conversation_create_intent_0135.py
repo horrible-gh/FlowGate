@@ -24,7 +24,7 @@ from _fg_conversation_support import (  # noqa: E402
 
 from flowgate.interaction.chat.session import auto_title  # noqa: E402
 from flowgate.interaction.chat.session import chats  # noqa: E402
-from flowgate.interaction.chat.session import legacy_adapter  # noqa: E402
+from flowgate.interaction.chat.session import backends  # noqa: E402
 from flowgate.interaction.chat.session import routes  # noqa: E402
 
 ADMIN_USER = {"user_id": ADMIN, "is_admin": True}
@@ -42,7 +42,7 @@ def env(fg_store, tmp_path, monkeypatch):
     seed(fg_store)
     files = tmp_path / "docs"
     monkeypatch.setattr(
-        legacy_adapter, "document_file_path",
+        backends, "document_file_path",
         lambda project_id, group_id, doc_code, module: files / group_id / doc_code / "document.md",
     )
     return {"files": files, "store": fg_store}
@@ -156,12 +156,12 @@ def test_other_intents_users_and_plain_creates_still_make_new_chats(env):
     assert plain1.status_code == plain2.status_code == 201
     ids = [a, b, c, plain1.json()["doc_id"], plain2.json()["doc_id"]]
     assert len(set(ids)) == 5
-    assert legacy_adapter.get_document(plain1.json()["doc_id"]).get("meta") is None
+    assert backends.get_document(plain1.json()["doc_id"]).get("meta") is None
 
 
 def test_the_intent_is_kept_next_to_the_owed_title(env):
     created = _client().post(URL, json=_body()).json()
-    doc = legacy_adapter.get_document(created["doc_id"])
+    doc = backends.get_document(created["doc_id"])
     meta = json.loads(doc["meta"])
     assert meta["chat_auto_title"] == {"state": "owed", "title": "새 대화"}
     assert set(meta) == {"chat_auto_title", "chat_create_request"}

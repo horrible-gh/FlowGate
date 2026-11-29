@@ -78,7 +78,7 @@ def test_a_human_node_does_not_read_its_card(env, decided):
                             "ON m.token_id = t.token_id WHERE m.node_key = ?", (key,))[0]
     assert (token["provider_id"], token["issued_to"]) == (None, "u_lee")
 def test_turning_ai_delegation_on_and_off_adds_and_removes_its_line(env):
-    from flowgate.flow.card.documents import repository, slots, legacy_adapter
+    from flowgate.flow.card.documents import repository, slots, document_access
     from flowgate.workspace.document.repository import documents as db_documents
     from flowgate.workspace.project.repository import groups
     key = put_draft(env, FB, 0, [node("tmp_r", "R")])["key_map"]["tmp_r"]
@@ -87,7 +87,7 @@ def test_turning_ai_delegation_on_and_off_adds_and_removes_its_line(env):
     group = groups.get_by_id(FB)
     spec = slots.card_slots("document", "R", ai_delegation=True)[1]
     old_node = {"node_key": key, "node_type": "document", "doc_type": "R", "label": "R"}
-    doc_id = legacy_adapter.create_document(group, old_node, spec, "u_kim")
+    doc_id = document_access.create_document(group, old_node, spec, "u_kim")
     repository.insert(FB, key, "delegation", "M", doc_id, True, 1, "u_kim")
     before = db_documents.get_by_id(doc_id)
     for value in ("on", "off", None):
@@ -154,7 +154,7 @@ def test_migration_146_has_the_same_table_in_three_dialects():
         assert "PRIMARY KEY (group_id, node_key, field)" in sql, dialect
     assert found["sqlite"] == found["postgres"] == found["mysql"] == ["graph_node_settings"]
 def test_startup_registers_the_port_and_main_mounts_the_routes():
-    import startup
+    from flowgate.app import lifecycle as startup
     from flowgate.flow.graph.ports import card_settings_ports as ports
 
     from flowgate.flow.card.settings import integration
@@ -164,10 +164,10 @@ def test_startup_registers_the_port_and_main_mounts_the_routes():
         assert not ports.registered(ports.RUN_SETTINGS)
         startup.start_card_settings_integration()
         assert ports.registered(ports.RUN_SETTINGS)
-        assert "start_card_settings_integration()" in (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
+        assert "start_card_settings_integration()" in (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
     finally:
         integration.unregister()
-    main = (_SERVER_DIR / "routers" / "main.py").read_text(encoding="utf-8")
+    main = (_SERVER_DIR / "flowgate" / "app" / "routers.py").read_text(encoding="utf-8")
     assert "from flowgate.flow.card.settings.routes import router as _card_settings_router" in main
     assert 'app.include_router(_card_settings_router, prefix=f"{CONTEXT}", tags=["CardSettings"])' in main
 def test_the_feature_is_in_the_v02_package_and_the_graph_holds_only_the_port():
@@ -175,7 +175,9 @@ def test_the_feature_is_in_the_v02_package_and_the_graph_holds_only_the_port():
 
     pkg = _SERVER_DIR / "flowgate" / "flow" / "card" / "settings"
     assert {p.relative_to(pkg).as_posix()[:-3] for p in pkg.rglob("*.py")} == {
-        "__init__", "fields", "settings", "review/stage", "routes", "repository", "legacy_adapter", "integration",
+        "__init__", "fields", "settings", "review/stage", "routes", "repository", "integration",
+        "runtime/__init__", "runtime/flow_access", "runtime/run_reads", "runtime/run_steps", "runtime/auto_approval",
+        "runtime/question_reads",
         "review/assigned", "context", "stages/manual", "wait/question", "review/report_baseline",
         "stages/assignment", "stages/view",
         "review/result_recovery", "review/exhaustion",      # their own files already (the list lagged behind)

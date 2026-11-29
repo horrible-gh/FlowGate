@@ -2,7 +2,7 @@
 import json
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.document_edit.contracts import Actor, Origin, ReviseRequest, PROJECTION_FAILED
 from flowgate.flow.card.document_edit.write.revise import revise
 from flowgate.flow.card.document_edit.read import read_card

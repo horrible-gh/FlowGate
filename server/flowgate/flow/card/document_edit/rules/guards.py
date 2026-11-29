@@ -1,5 +1,5 @@
 """Authenticated user permission and writable-state checks, in the design's order."""
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 from flowgate.account.identity.rbac.permission import has_permission
 from flowgate.workspace.document.core import mutation_policy
 from flowgate.flow.workflow.decision import rework as workflow_rework_service

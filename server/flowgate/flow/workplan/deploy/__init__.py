@@ -11,5 +11,5 @@ instruction AI (the existing ``_instruction_job``, no new engine). Nothing is co
 - ``protection``  whether a card document is the card's untouched empty draft (written / removed only then)
 - ``service``     status, preview and execution (WP save lock, Flow guard, WP row lock, restorable files)
 - ``routes``      ``/api/v1/documents/{doc_id}/work-plan/deploy`` (status · preview · execution)
-- ``legacy_adapter``  everything taken from the v0.1 code, called only
+- ``deploy_store``  everything taken from the v0.1 code, called only
 """

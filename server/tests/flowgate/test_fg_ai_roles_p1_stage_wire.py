@@ -142,7 +142,7 @@ def test_p1_6_4_the_b1_submission_mark_is_the_one_of_the_row_approval_wait_reaso
     stage, a system error whose B-1 carries the instruction's mark, and the next read retries it. The mark shown is
     always the one of the row ``approval_wait_reason`` reads — the instruction's in its stage, the result's after."""
     from flowgate.flow.card.completion import instruction as card_instruction   # T-3: the completion's own approval
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     def refused(*_a, **_k):
         raise RuntimeError("refused")
@@ -159,7 +159,7 @@ def test_p1_6_4_the_b1_submission_mark_is_the_one_of_the_row_approval_wait_reaso
     assert wire["intervention"] == {"kind": "system_error", "reason": "approval_refused"}
     monkeypatch.setattr(card_instruction, "approve", real)
     assert _wire(env, key)["stage"] == "result"                     # the retry approved it: the result stage
-    monkeypatch.setattr(legacy_adapter, "completion_gates", refused)
+    monkeypatch.setattr(auto_approval, "completion_gates", refused)
     report = write_line(env, key, "report", "## 결과\n\n본문\n")["doc_id"]
     wire = _wire(env, key)
     assert wire["approval_wait_reason"] == "approval_refused"

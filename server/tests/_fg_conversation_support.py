@@ -214,14 +214,14 @@ def init_worktree(root: Path) -> Path:
 
 
 def bind_worktree(monkeypatch, root: Optional[Path], reason: str = "worktree") -> None:
-    """Point legacy_adapter's worktree lookup at ``root`` (None = no managed worktree)."""
-    from flowgate.interaction.chat.session import legacy_adapter
+    """Point backends' worktree lookup at ``root`` (None = no managed worktree)."""
+    from flowgate.interaction.chat.session import backends
 
     if root is None:
-        monkeypatch.setattr(legacy_adapter, "effective_src_root_ex",
+        monkeypatch.setattr(backends, "effective_src_root_ex",
                             lambda project_id, group_id: (None, "integration_off"))
     else:
-        monkeypatch.setattr(legacy_adapter, "effective_src_root_ex",
+        monkeypatch.setattr(backends, "effective_src_root_ex",
                             lambda project_id, group_id: (Path(root), reason))
 
 
@@ -402,15 +402,15 @@ class FakeExecutor:
 
 
 def use_executor(monkeypatch, executor) -> None:
-    from flowgate.interaction.chat.session import legacy_adapter
+    from flowgate.interaction.chat.session import backends
 
-    monkeypatch.setattr(legacy_adapter, "executor", lambda: executor)
+    monkeypatch.setattr(backends, "executor", lambda: executor)
 
 
 def set_policy(monkeypatch, value: str) -> None:
-    from flowgate.interaction.chat.session import legacy_adapter
+    from flowgate.interaction.chat.session import backends
 
-    monkeypatch.setattr(legacy_adapter, "resolve_command_policy", lambda user_id: value)
+    monkeypatch.setattr(backends, "resolve_command_policy", lambda user_id: value)
 
 
 def wait_until(predicate, timeout: float = 10.0, step: float = 0.02) -> bool:

@@ -29,7 +29,7 @@ from typing import Optional
 
 from flowgate.interaction.chat.session import activity
 from flowgate.interaction.chat.session import contracts as c
-from flowgate.interaction.chat.session import legacy_adapter
+from flowgate.interaction.chat.session import backends
 from flowgate.interaction.chat.session import repository as repo
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ class SnapshotError(RuntimeError):
 
 
 def _git(root: Path, args: list[str], index_file: Optional[str] = None, timeout: int = SNAPSHOT_TIMEOUT_SEC):
-    return legacy_adapter.run_git(root, args, timeout=timeout, index_file=index_file)
+    return backends.run_git(root, args, timeout=timeout, index_file=index_file)
 
 
 def capture_tree(root: Path | str) -> str:
@@ -59,7 +59,7 @@ def capture_tree(root: Path | str) -> str:
     root = Path(root)
     if not root.is_dir():
         raise SnapshotError(f"worktree {root} is not a directory")
-    read_timeout = legacy_adapter.git_read_timeout_sec()
+    read_timeout = backends.git_read_timeout_sec()
     probe = _git(root, ["rev-parse", "--is-inside-work-tree"], timeout=read_timeout)
     if probe.returncode != 0 or (probe.stdout or "").strip() != "true":
         raise SnapshotError("not a git work tree")
@@ -93,7 +93,7 @@ def diff_trees(root: Path, start_tree: str, end_tree: str) -> list[dict]:
     """
     if not start_tree or not end_tree or start_tree == end_tree:
         return []
-    read_timeout = legacy_adapter.git_read_timeout_sec()
+    read_timeout = backends.git_read_timeout_sec()
     names = _git(root, ["diff", "--name-status", "--no-renames", "-z", start_tree, end_tree, "--"],
                  timeout=read_timeout)
     if names.returncode != 0:
@@ -112,7 +112,7 @@ def diff_trees(root: Path, start_tree: str, end_tree: str) -> list[dict]:
     files: list[dict] = []
     for index in range(0, len(fields) - 1, 2):
         status, path = fields[index], fields[index + 1]
-        if not status or not path or legacy_adapter.is_hidden_source_path(path):
+        if not status or not path or backends.is_hidden_source_path(path):
             continue
         insertions, deletions = stats.get(path, (None, None))
         files.append({"path": path, "status": status[:1], "insertions": insertions, "deletions": deletions})
@@ -133,8 +133,8 @@ def _mark_unavailable(run: dict, reason: str, detail: Optional[str] = None) -> N
 
 def managed_worktree(run: dict) -> Optional[Path]:
     """The group's managed worktree when it is the root the run works in, else None."""
-    root, reason = legacy_adapter.effective_src_root_ex(run.get("project_id"), run.get("group_id"))
-    if reason != legacy_adapter.WORKTREE_REASON or not root:
+    root, reason = backends.effective_src_root_ex(run.get("project_id"), run.get("group_id"))
+    if reason != backends.WORKTREE_REASON or not root:
         return None
     source_root = run.get("source_root")
     if source_root:
@@ -162,7 +162,7 @@ def start_snapshot(run: dict) -> Optional[str]:
         _mark_unavailable(run, CAPTURE_REASON_NO_WORKTREE)
         return None
     try:
-        opened = legacy_adapter.source_ledger().open_run(run.get("run_id"), root)
+        opened = backends.source_ledger().open_run(run.get("run_id"), root)
     except Exception as exc:
         logger.warning("chat run %s: start snapshot failed; run change disabled: %s",
                        run.get("run_id"), exc)
@@ -185,7 +185,7 @@ def finalize_run(run: dict) -> Optional[dict]:
     if run.get("action_scope") != "chat":
         return None
     root = run.get("source_change_root")
-    ledger = legacy_adapter.source_ledger()
+    ledger = backends.source_ledger()
     if not root or not run.get("doc_ref"):
         ledger.discard_run(run.get("run_id"))
         return None
@@ -221,7 +221,7 @@ def finalize_run(run: dict) -> Optional[dict]:
         row = repo.get_run_change(run["run_id"]) or row
     except Exception:
         logger.warning("chat run change anchor resolve failed for %s", run.get("run_id"), exc_info=True)
-    legacy_adapter.emit_event(c.EVENT_RUN_CHANGES, run["project_id"], run["group_id"], {
+    backends.emit_event(c.EVENT_RUN_CHANGES, run["project_id"], run["group_id"], {
         "project_id": run["project_id"], "group_id": run["group_id"], "doc_id": run["doc_ref"],
         "run_id": run["run_id"], "files_changed": len(files),
     })
@@ -258,22 +258,22 @@ def file_diff(doc_id: str, run_id: str, path: str) -> dict:
     if row is None or row["doc_id"] != doc_id:
         raise c.ConversationError(404, c.ERR_RUN_CHANGE_NOT_FOUND, "run change not found")
     try:
-        legacy_adapter.validate_blob_path(path)
-    except legacy_adapter.git_service_error_type() as exc:
+        backends.validate_blob_path(path)
+    except backends.git_service_error_type() as exc:
         raise c.ConversationError(getattr(exc, "status", 400), getattr(exc, "code", "invalid_path"),
                                   getattr(exc, "message", str(exc))) from exc
     normalized = path.replace("\\", "/")
     if not any(f.get("path") == normalized for f in row.get("files") or []):
         raise c.ConversationError(404, c.ERR_RUN_CHANGE_PATH_NOT_FOUND,
                                   f"path '{path}' is not part of this run's changes")
-    root, reason = legacy_adapter.effective_src_root_ex(row["project_id"], row["group_id"])
-    if reason != legacy_adapter.WORKTREE_REASON or not root:
+    root, reason = backends.effective_src_root_ex(row["project_id"], row["group_id"])
+    if reason != backends.WORKTREE_REASON or not root:
         raise c.ConversationError(409, c.ERR_WORKTREE_UNAVAILABLE, "group worktree is not available")
     try:
-        old = legacy_adapter.diff_side_from_tree(Path(root), row["start_tree"], normalized)
-        new = legacy_adapter.diff_side_from_tree(Path(root), row["end_tree"], normalized)
-        status = legacy_adapter.diff_status(old, new, normalized)
-    except legacy_adapter.git_service_error_type() as exc:
+        old = backends.diff_side_from_tree(Path(root), row["start_tree"], normalized)
+        new = backends.diff_side_from_tree(Path(root), row["end_tree"], normalized)
+        status = backends.diff_status(old, new, normalized)
+    except backends.git_service_error_type() as exc:
         raise c.ConversationError(getattr(exc, "status", 500), getattr(exc, "code", "git_error"),
                                   getattr(exc, "message", str(exc))) from exc
     return {"ok": True, "data": {

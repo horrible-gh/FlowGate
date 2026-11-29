@@ -10,7 +10,7 @@ failure (``_invocation_failure`` judges any role) and failed the command — whi
 
 On the real Graph engine, question wait, run read and command result route of ``test_fg_question_pending_0111`` (an AI
 card whose instruction AI asked and ended): the records are written as the launch journal writes them (no AI is called);
-the item's responder state is the stand-in ``legacy_adapter.question_responder_state``.
+the item's responder state is the stand-in ``run_state.question_responder_state``.
 
 - R14: a failed responder launch whose question went to a person (failed / user_decision, or answered since) is no failure
   of the command: the card waits, the message (with its error) stays;
@@ -122,9 +122,9 @@ def _record(env, key, ai_run_id, launch_no, result_value, *, exec_id=None, qa=Fa
 
 @pytest.fixture()
 def items(monkeypatch):
-    """The Q&A items' responder state as stored (``legacy_adapter.question_responder_state``): ``{item id: state}``; an
+    """The Q&A items' responder state as stored (``run_state.question_responder_state``): ``{item id: state}``; an
     item set to an exception cannot be read."""
-    from flowgate.flow.graph.run import legacy_adapter as engine
+    from flowgate.flow.graph.run import run_state as engine
 
     states: dict = {}
 

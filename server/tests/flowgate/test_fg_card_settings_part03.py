@@ -181,7 +181,7 @@ def test_push_on_writes_both_or_nothing_and_a_stale_version_writes_neither(env, 
     (409, "merge_conflict_open", {"merge_id": 3}),
 ])
 def test_a_refused_target_keeps_its_code_and_shows_no_path_or_diagnostic(env, monkeypatch, status, code, details):
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import flow_access
     from flowgate.infra.git.credentials import GitServiceError
 
     def judge(group, branch):
@@ -189,7 +189,7 @@ def test_a_refused_target_keeps_its_code_and_shows_no_path_or_diagnostic(env, mo
         raise GitServiceError(status, code, "fatal: C:/secret/storage/src", details={"target_branch": branch, **details},
                               diagnostic="fatal: C:/secret/storage/src")
 
-    monkeypatch.setattr(legacy, "judge_merge_target", judge)
+    monkeypatch.setattr(flow_access, "judge_merge_target", judge)
     g = _gate_key(env)
     body = setting(env, FB, g, "merge_target_branch", "feature/x", expect=status)
     error = body["error"]
@@ -201,14 +201,14 @@ def test_a_refused_target_keeps_its_code_and_shows_no_path_or_diagnostic(env, mo
     assert "secret" not in json.dumps(body) and "route" not in error["params"]
     assert stored_rows(env, FB) == {} and get_settings(env, FB, g)["settings_version"] == 0
 def test_a_git_failure_of_the_save_is_git_unavailable_never_invalid_request(env, monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import flow_access
     from flowgate.infra.git.credentials import GitServiceError
 
     g = _gate_key(env)
     for raised, reason in ((GitServiceError(409, "gate_git_unavailable", "x", details={"reason": "ledger_unavailable"}),
                             "ledger_unavailable"),
                            (GitServiceError(500, "git_error", "fatal: C:/secret"), "git_failed")):
-        monkeypatch.setattr(legacy, "judge_merge_target", lambda group, branch, exc=raised: (_ for _ in ()).throw(exc))
+        monkeypatch.setattr(flow_access, "judge_merge_target", lambda group, branch, exc=raised: (_ for _ in ()).throw(exc))
         body = setting(env, FB, g, "merge_target_branch", "main", expect=409)
         assert (body["error"]["code"], body["error"]["params"]["reason"]) == ("gate_git_unavailable", reason)
         assert "secret" not in json.dumps(body)
@@ -216,7 +216,7 @@ def test_a_git_failure_of_the_save_is_git_unavailable_never_invalid_request(env,
 @pytest.mark.parametrize("field,value", [("archive", True), ("keep_branch", True), ("merge_mode", "merge"),
                                          ("merge_target", "origin"), ("push", True)])
 def test_0148_opted_in_patch_saves_without_reading_targets(env, monkeypatch, field, value):
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import flow_access
 
     g = _gate_key(env)
     before = get_settings(env, FB, g)
@@ -226,7 +226,7 @@ def test_0148_opted_in_patch_saves_without_reading_targets(env, monkeypatch, fie
         calls.append(args)
         raise AssertionError("unrelated PATCH must not read Git candidates")
 
-    monkeypatch.setattr(legacy, "merge_target_view", forbidden)
+    monkeypatch.setattr(flow_access, "merge_target_view", forbidden)
     res = env["client"].patch(f"/api/v1/flows/{FB}/nodes/{g}/settings?keep_merge_targets=true", headers=_h(),
                               json={"field": field, "value": value,
                                     "expected_settings_version": before["settings_version"],
@@ -288,10 +288,10 @@ def test_0148_opt_in_is_only_a_check_card_response_option(env, monkeypatch):
     assert "merge_targets_kept" not in opted.json()
 def test_0148_opted_in_patch_does_not_wait_for_the_three_second_lookup(env, monkeypatch):
     import time
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import flow_access
 
     g = _gate_key(env)
-    real = legacy.merge_target_view
+    real = flow_access.merge_target_view
     calls = []
 
     def slow(*args):
@@ -299,7 +299,7 @@ def test_0148_opted_in_patch_does_not_wait_for_the_three_second_lookup(env, monk
         time.sleep(3.0)
         return real(*args)
 
-    monkeypatch.setattr(legacy, "merge_target_view", slow)
+    monkeypatch.setattr(flow_access, "merge_target_view", slow)
     url = f"/api/v1/flows/{FB}/nodes/{g}/settings"
     body = {"field": "archive", "value": True}
     started = time.perf_counter()

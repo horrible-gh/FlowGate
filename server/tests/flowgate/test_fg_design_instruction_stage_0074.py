@@ -27,7 +27,7 @@ DESIGN_TYPES = ("D", "P", "L", "DB")
 
 def _bytes(doc_id):
     from flowgate.workspace.document.repository import documents as db_documents
-    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import deploy_store as legacy
 
     return legacy.file_of(db_documents.get_by_id(doc_id)).read_bytes()
 

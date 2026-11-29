@@ -623,9 +623,9 @@ def _start(env):
 def test_a_running_card_is_locked_and_a_completed_card_reads_and_writes(env, decided, monkeypatch):
     from flowgate.workspace.document.repository import documents as db_documents
 
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
     from test_fg_ai_roles_l2_assignment import roles, save_instruction, write_line
-    from flowgate.flow.card.documents import routes as document_routes, legacy_adapter as documents
+    from flowgate.flow.card.documents import routes as document_routes, document_access as documents
 
     monkeypatch.setattr(documents, "has_permission", lambda u, p, perm: True)
     env["client"].app.include_router(document_routes.router)
@@ -638,11 +638,11 @@ def test_a_running_card_is_locked_and_a_completed_card_reads_and_writes(env, dec
     assert _sql(env["db"], "SELECT COUNT(*) AS n FROM graph_draft_nodes WHERE group_id = ?", (FA,))[0]["n"] == 0
     _start(env)
     assert get_settings(env, FA, key)["locked"] is False                  # a person's open card waits
-    monkeypatch.setattr(legacy_adapter, "node_ai_run_active", lambda flow_id, node_key: node_key == key)
+    monkeypatch.setattr(run_reads, "node_ai_run_active", lambda flow_id, node_key: node_key == key)
     assert get_settings(env, FA, key)["locked"] is True                   # an AI execution of it works: running
     locked = setting(env, FA, key, "restart", 1, expect=409)
     assert locked["error"]["code"] == "node_settings_locked"
-    monkeypatch.setattr(legacy_adapter, "node_ai_run_active", lambda flow_id, node_key: False)
+    monkeypatch.setattr(run_reads, "node_ai_run_active", lambda flow_id, node_key: False)
     instruction = save_instruction(env, key)
     assert db_documents.get_by_id(instruction)["doc_review_status"] == "approved"
     write_line(env, key, "report", "## Report\n\nCompleted settings test report.\n")

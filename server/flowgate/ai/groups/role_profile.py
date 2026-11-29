@@ -37,7 +37,7 @@ def review_count_choices(user_id=None) -> tuple[int, ...]:
 
 def card_review_count_choices() -> tuple[int, ...]:
     """The card 검수 횟수 values a new card may store (-1, 0, 1..the effective max) — the same policy call as the
-    creation copy's ``flowgate.ai.roles.legacy_adapter.card_review_count_choices``. ``effective_review_count`` is
+    creation copy's ``flowgate.ai.roles.role_reads.card_review_count_choices``. ``effective_review_count`` is
     judged against these, so the API's effective value is what a new card copies today."""
     return policy.repeat_count_choices(allow_zero=True)
 

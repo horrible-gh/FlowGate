@@ -131,7 +131,7 @@ def test_b8_direct_reapproval_keeps_old_completion_revoked(decisions_env,decided
 def test_b8_authored_instruction_carries_but_old_token_does_not(decisions_env,decided,fork_join):
     from flowgate.flow.workflow.repository import workflow_events
     from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
-    from flowgate.flow.card.completion import legacy_adapter
+    from flowgate.flow.card.completion import run_records
     e=decisions_env; k,run=completed(e); docs=_get(e,k['a'])['documents']
     old=next(a for a in _rows(e,'graph_node_attempts') if a['node_key']==k['a'])
     def seed():
@@ -143,8 +143,8 @@ def test_b8_authored_instruction_carries_but_old_token_does_not(decisions_env,de
         workflow_events.create({'event_type':'token_consumed','project_id':'flowgate','group_id':FA,'actor_user_id':'u_kim',
                                 'metadata':json.dumps({'token_id':'authored','doc_id':docs['instruction']['doc_id']},separators=(',',':'))})
     with_flow_guard(FA,seed)
-    reject(e,k['a']); assert docs['instruction']['doc_id'] not in legacy_adapter.stale_documents(FA,k['a'])
+    reject(e,k['a']); assert docs['instruction']['doc_id'] not in run_records.stale_documents(FA,k['a'])
     _command(e,'step'); assert [j['stage'] for j in e['jobs']]==['result']
     # A later unrelated invalidation cannot inherit the earlier carry exception.
     _sql(e['db'],"UPDATE graph_node_attempts SET invalidated_reason='user_stop' WHERE attempt_id=?",(old['attempt_id'],))
-    assert docs['instruction']['doc_id'] in legacy_adapter.stale_documents(FA,k['a'])
+    assert docs['instruction']['doc_id'] in run_records.stale_documents(FA,k['a'])

@@ -1,6 +1,6 @@
 """What a recorded reason means for a card in review. Pure: no DB, no import of a stage.
 
-The reasons are the B-1 vocabulary the card stage records (``card_settings.legacy_adapter``: ``ISSUER_MISSING`` …,
+The reasons are the B-1 vocabulary the card stage records (``card_settings.runtime.auto_approval``: ``ISSUER_MISSING`` …,
 ``card_settings.assigned_review``: ``ASSIGNMENT_UNREADABLE`` …), repeated here as strings so this module reads a record
 without importing the stage that wrote it.
 

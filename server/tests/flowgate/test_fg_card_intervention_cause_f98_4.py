@@ -7,7 +7,7 @@ import pytest
 
 from flowgate.flow.card.intervention import judge, reasons
 from flowgate.flow.card.settings.wait import action_guard
-from flowgate.flow.card.settings import legacy_adapter
+from flowgate.flow.card.settings.runtime import run_reads, auto_approval
 
 ROW = {"node_key": "gn_a", "run_id": "gr_1", "status": "review", "result_doc_id": "doc-TR"}
 
@@ -23,8 +23,8 @@ def card(monkeypatch):
         return state["loops"]
 
     monkeypatch.setattr(action_guard, "node_reason", lambda _flow, _row: None)
-    monkeypatch.setattr(legacy_adapter, "approval_wait_reason", lambda _flow, _row: state["reason"])
-    monkeypatch.setattr(legacy_adapter, "review_loops", loops)
+    monkeypatch.setattr(auto_approval, "approval_wait_reason", lambda _flow, _row: state["reason"])
+    monkeypatch.setattr(run_reads, "review_loops", loops)
     return state
 
 

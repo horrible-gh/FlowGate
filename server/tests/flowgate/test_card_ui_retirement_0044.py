@@ -5,12 +5,12 @@ from tests.flowgate.test_fg_card_documents import (db_path, env, FB, _sql, _h, n
 def test_old_wp_card_and_document_survive_draft_save_and_missing_lines_are_not_recreated(env):
     from flowgate.workspace.project.repository import groups
     from flowgate.workspace.document.repository import documents
-    from flowgate.flow.card.documents import repository, slots, legacy_adapter
+    from flowgate.flow.card.documents import repository, slots, document_access
     key = put_draft(env, FB, 0, [node("tmp_old", "T")])["key_map"]["tmp_old"]
     # Seed the stored pre-retirement shape, never relax the new-card policy in the fixture.
     _sql(env["db"], "UPDATE graph_draft_nodes SET doc_type='WP' WHERE group_id=? AND node_key=?", (FB, key))
     spec = slots.card_slots("document", "WP")[0]
-    doc_id = legacy_adapter.create_document(groups.get_by_id(FB), {"node_key": key, "label": "Old WP"}, spec, "u_kim")
+    doc_id = document_access.create_document(groups.get_by_id(FB), {"node_key": key, "label": "Old WP"}, spec, "u_kim")
     repository.insert(FB, key, "plan", "WP", doc_id, True, 0, "u_kim")
     before = documents.get_by_id(doc_id)
     saved = put_draft(env, FB, 1, [node(key, "WP")])

@@ -7,7 +7,7 @@ stage assignment feature on). The AI start raises the admission's real 409 for a
 ``node_dispatch.start_ai`` -> ``graph_run.execution.start_failed`` (ledger) -> ``record_ai_failure`` ->
 ``stage_assignment.start_failed`` / ``fail`` -> ``graph_node_runs`` / ``graph_run_events`` -> the run read
 (``GET /api/v1/flows/{flow}/runs/current``). The review loop's refused start goes through
-``legacy_adapter.start_review_loop`` -> ``assigned_review._start_loop`` the same way. No AI, server or shared DB is used.
+``auto_approval.start_review_loop`` -> ``assigned_review._start_loop`` the same way. No AI, server or shared DB is used.
 
 The suite's shared ``env`` fixture writes documents through the card document write gate; this module wires that
 gate (``flowgate.flow.card.document_edit.rules.write_gate``, as the server startup does) before ``env`` and takes it back after
@@ -197,7 +197,7 @@ def test_a_start_failure_without_a_refusal_detail_keeps_the_old_record(env, deci
     _no_secret(wire)
 
 
-# ── the review loop's refused start (legacy_adapter.start_review_loop -> assigned_review._start_loop) ───────────
+# ── the review loop's refused start (auto_approval.start_review_loop -> assigned_review._start_loop) ───────────
 
 def test_a_refused_review_loop_start_keeps_the_conflict_detail_on_its_failed_assignment(env, decided, monkeypatch):
     from flowgate.ai.invoke import service as ai_invoke_service

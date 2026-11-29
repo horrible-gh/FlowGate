@@ -657,7 +657,7 @@ def review_loop_owner_evidence(loop_row: dict, *, held, before, now=None,
         return "remote_hold"
     instant = _utc_instant(now) if now is not None else datetime.now(timezone.utc)
     lease = db_group_ai_leases.get_by_run_id(run_id)
-    # Same read-only expiry rule as legacy_adapter._lease_held (expires_at > now).
+    # Same read-only expiry rule as run_reads._lease_held (expires_at > now).
     if lease and lease.get("expires_at"):
         try:
             if _utc_instant(lease["expires_at"]) > instant:

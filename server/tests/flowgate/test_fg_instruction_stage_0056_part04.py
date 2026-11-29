@@ -117,7 +117,7 @@ def test_the_source_tools_judge_a_node_token_by_its_stage(env, decided, monkeypa
     for raw in (dispatch_raw, issue["raw_token"]):
         assert {"write", "remove"} <= _source_scopes(raw)
 def test_the_body_judgement_is_one_function_the_v02_cards_share(env):
-    from flowgate.flow.card.completion import legacy_adapter, outputs
+    from flowgate.flow.card.completion import run_records, outputs
     from flowgate.flow.card.documents import lines
 
     first = put_draft(env, FA, 0, [node("tmp_t", "T")])
@@ -135,7 +135,7 @@ def test_the_body_judgement_is_one_function_the_v02_cards_share(env):
     assert lines.has_body(doc()) is False                                # no readable file
     # the completion's output lines ask the same function (no judgement of its own; 0119 T-3: moved from the removed
     # card approval)
-    assert not hasattr(legacy_adapter, "has_body") and not hasattr(outputs, "has_body")
+    assert not hasattr(run_records, "has_body") and not hasattr(outputs, "has_body")
     src = (_SERVER_DIR / "flowgate" / "flow" / "card" / "completion" / "outputs.py").read_text(encoding="utf-8")
     assert "card_lines.has_body(" in src
     settings_src = (_SERVER_DIR / "flowgate" / "flow" / "card" / "settings" / "settings.py").read_text(encoding="utf-8")

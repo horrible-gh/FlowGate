@@ -181,7 +181,7 @@ def test_startup_places_the_missing_start_cards(env):
 
 
 def test_the_root_registration_and_startup_call_it():
-    import startup
+    from flowgate.app import lifecycle as startup
     from flowgate.workspace.document.workflow import process as process_service
 
     assert "root_start.ensure_in_guard" in inspect.getsource(process_service.create_workflow_root)

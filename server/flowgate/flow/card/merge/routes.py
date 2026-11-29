@@ -14,7 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Request
 
-from flowgate.flow.card.memos import legacy_adapter as legacy
+from flowgate.flow.card.memos import access as legacy
 from flowgate.flow.card.settings import repository as card_settings
 from flowgate.account.identity.rbac.permission import has_permission
 

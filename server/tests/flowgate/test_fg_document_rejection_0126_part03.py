@@ -99,7 +99,7 @@ def test_b12_real_git_conflict_compensates_without_decision(decisions_env,decide
 
 @pytest.mark.parametrize('activity',['requested','running','review','handoff'])
 def test_b8_actual_scope_activity_is_atomic_and_independent_work_survives(decisions_env,decided,fork_join,monkeypatch,activity):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
     from flowgate.flow.card.settings.review import stage as review_stage
     e=decisions_env; k,run=completed(e)
     attempt=next(a for a in _rows(e,'graph_node_attempts') if a['node_key']==k['j'])
@@ -108,7 +108,7 @@ def test_b8_actual_scope_activity_is_atomic_and_independent_work_survives(decisi
              'VALUES (?,?,?,?,?,?,?)',('busy',attempt['attempt_id'],run['run_id'],'write',activity,'now','{}'))
     elif activity=='review':
         doc_id=_get(e,k['j'])['documents']['report']['doc_id']
-        monkeypatch.setattr(legacy_adapter,'review_loop_active',lambda d:d==doc_id)
+        monkeypatch.setattr(run_reads,'review_loop_active',lambda d:d==doc_id)
     else:
         monkeypatch.setattr(review_stage,'_handoff_pending',lambda flow,key:key==k['j'])
     before=_rows(e); reject(e,k['a'],status=409)

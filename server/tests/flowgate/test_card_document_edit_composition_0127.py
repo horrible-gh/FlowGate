@@ -157,7 +157,7 @@ def test_main_routes_require_auth(composition, method, path):
 
 def test_main_dispatches_v1_create_and_v2_read_revise_through_shared_stack(env, composition, monkeypatch):
     reference, current, checks = composition
-    from flowgate.flow.card.documents import compose, legacy_adapter
+    from flowgate.flow.card.documents import compose, document_access
     from flowgate.app.http import request_scope_middleware
 
     observed = []
@@ -170,7 +170,7 @@ def test_main_dispatches_v1_create_and_v2_read_revise_through_shared_stack(env, 
             yield value
 
     monkeypatch.setattr(request_scope_middleware.request_cache, "request_scope", record_scope)
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda *args: True)
+    monkeypatch.setattr(document_access, "has_permission", lambda *args: True)
     calls = []
 
     def create(group, node_key, slot, content, user_id, locale):

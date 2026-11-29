@@ -2,7 +2,7 @@
 
 A general (non-gate) card in review is never approved by a person any more. When nothing completes it, it is one of two
 states, told from the reason its automatic completion was not made (the B-1 ``auto_approval_skipped`` run event the card
-stage already records, ``card_settings.legacy_adapter.record_approval_wait``):
+stage already records, ``card_settings.runtime.auto_approval.record_approval_wait``):
 
 - ``needs_intervention``: the card's own outcome. Its automatic rework ran first and the stage ended without a
   completion — the review loop's count spent, a hold, a stall, a failure (``review_not_passed:<stop reason>``) or its AI

@@ -161,7 +161,7 @@ def test_api_effective_count_is_what_a_new_card_copies_after_the_max_changes(env
     answering effective 5 / source common for common and its inheriting types while the creation copy stored 0. Now
     both use one judgment (``effective_review_count`` against the card choices): the stored values stay as they are,
     and each row's effective value is exactly what a new card of that type stores — before and after lowering."""
-    from flowgate.ai.roles import legacy_adapter
+    from flowgate.ai.roles import role_reads
     from flowgate.ai.groups import role_profile as service
     from flowgate.ai.providers import execution_policy as policy
     save_defaults()
@@ -173,7 +173,7 @@ def test_api_effective_count_is_what_a_new_card_copies_after_the_max_changes(env
     service.set_review_count("roles", "TS", {"review_count": 2})
     group_count(-1, "WP")                                      # e.g. written by an older rule; a valid card value
     monkeypatch.setattr(policy, "get_repeat_count_max", lambda: ceiling)
-    assert service.card_review_count_choices() == legacy_adapter.card_review_count_choices()
+    assert service.card_review_count_choices() == role_reads.card_review_count_choices()
     counts = service.profiles("roles")["review_counts"]
     # Stored values are never changed by a read or by lowering the max.
     assert {k: counts[k]["review_count"] for k in expected} == {

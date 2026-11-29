@@ -2,7 +2,7 @@
 
 Codes and params are P#2 §6 verbatim; no new code names. An API chat tool result is
 ``(status, body)`` where ``body`` is the very JSON the CLI HTTP route answers: both are
-produced by the same Graph envelope (``legacy_adapter.run``), so ``status`` is the HTTP
+produced by the same Graph envelope (``document_access.run``), so ``status`` is the HTTP
 status and the body carries ``ok``/``server_ts`` and, on failure, ``error.code/message/params``.
 """
 from __future__ import annotations
@@ -64,6 +64,6 @@ def tool_result(handler: Callable[[], dict], request=None) -> tuple[int, dict]:
     A ``GraphApiError`` becomes its status/code/params, anything else a 500
     ``internal_error`` with a trace id (never a success, never a raw exception).
     """
-    from flowgate.flow.card.documents import legacy_adapter as legacy
+    from flowgate.flow.card.documents import document_access as legacy
     response = legacy.run(request, handler)
     return response.status_code, json.loads(response.body)

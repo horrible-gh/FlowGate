@@ -47,11 +47,11 @@ def screen_context(answer):
 def tod(env, key):
     """The reported state: the card's report reviewed and refused, review count exhausted, an approval wait recorded
     (needs intervention) - nothing running."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     _sql(env["db"], "UPDATE graph_node_runs SET status = ? WHERE node_key = ?", ("review", key))
     report = line_doc(env, key, "report")
     _sql(env["db"], "UPDATE documents SET doc_review_status = ? WHERE doc_id = ?", ("revised", report))
-    legacy_adapter.record_approval_wait(FA, key, report, "review_count_exhausted")
+    auto_approval.record_approval_wait(FA, key, report, "review_count_exhausted")
     return report
 
 

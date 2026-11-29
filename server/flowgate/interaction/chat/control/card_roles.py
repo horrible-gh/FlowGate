@@ -49,7 +49,7 @@ from flowgate.flow.card.document_edit.chat import errors as chat_errors
 from flowgate.flow.card.document_edit.chat import gate as chat_gate
 from flowgate.flow.card.settings import context as settings_context
 from flowgate.flow.card.settings import fields, repository, settings
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import flow_access, run_reads
 from flowgate.delivery.gate.decisions.intake import settings_lock as gate_lock
 from flowgate.flow.graph.run import editing
 from flowgate.flow.graph.engine.errors import GraphApiError
@@ -241,7 +241,7 @@ def change(caller: authz.Caller, node_key: Any, body: Any) -> dict:
     requested = dict(explicit)
     if settings_req:
         run_settings.require_available()
-    legacy.require_writable(flow_id)
+    flow_access.require_writable(flow_id)
     if not repository.available():
         raise GraphApiError(409, "card_settings_unavailable", {"flow_id": flow_id},
                             message="Card settings are not available on this server yet.")
@@ -277,7 +277,7 @@ def change(caller: authz.Caller, node_key: Any, body: Any) -> dict:
         if foreign:
             raise _invalid([{"field": f"roles.{r}", "reason": "role_not_applicable", "card_kind": kind,
                              "applicable_roles": list(applicable)} for r in foreign])
-        if kind != fields.CHECK and legacy.node_running(flow_id, node_key):
+        if kind != fields.CHECK and run_reads.node_running(flow_id, node_key):
             raise GraphApiError(409, "node_settings_locked", {"flow_id": flow_id, "node_key": node_key},
                                 message="The card is running; its settings cannot change now.")
         if group_id and not roles:
@@ -310,7 +310,7 @@ def change(caller: authz.Caller, node_key: Any, body: Any) -> dict:
                 **({"from_group": group_id, "applied_roles": sorted(roles)} if group_id else {})}
 
     try:
-        done = legacy.with_flow_guard(flow_id, guarded)
+        done = flow_access.with_flow_guard(flow_id, guarded)
     finally:
         chat_gate.release(holder.ticket)
     answer = _answer(caller, node_key, card_role_store.placed(flow_id, node_key) or {})

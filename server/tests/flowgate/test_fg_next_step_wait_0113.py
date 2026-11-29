@@ -138,11 +138,11 @@ def test_a_card_whose_ai_question_waits_after_its_responder_failed_is_a_person_s
 
 def test_a_pre_feature_instruction_nobody_judges_is_a_person_s_wait_and_the_reads_change_nothing(
         legacy_cards, pre_feature_attempts, env, decided, monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads, auto_approval
     from flowgate.flow.graph.ports import card_settings_ports
     from flowgate.flow.graph.engine.run import result_binder, service as run_service
 
-    monkeypatch.setattr(legacy_adapter, "default_reviewer", lambda project_id: None)
+    monkeypatch.setattr(auto_approval, "default_reviewer", lambda project_id: None)
     key, instruction, _exec = _ai_instruction(env, monkeypatch, settings=(("instruction_review_count", 1),))
     pre_feature_attempts()                       # the feature on, the attempt pre-feature to its end (as 0084's)
     assert [(d, r) for d, r, _m in b1(env)] == [(instruction, "review_not_started")]   # nobody reviews it
@@ -152,8 +152,8 @@ def test_a_pre_feature_instruction_nobody_judges_is_a_person_s_wait_and_the_read
     # the investigation's reads: no reconciliation, no settlement, no approval, no start; nothing written
     calls = []
     for owner, name in ((card_settings_ports, "reconcile_stage"), (result_binder, "reconcile_if_needed"),
-                        (run_service, "settle_if_needed"), (legacy_adapter, "approve"),
-                        (legacy_adapter, "start_result_stage")):
+                        (run_service, "settle_if_needed"), (auto_approval, "approve"),
+                        (run_reads, "start_result_stage")):
         real = getattr(owner, name)
         monkeypatch.setattr(owner, name, lambda *a, _n=name, _r=real, **k: calls.append(_n) or _r(*a, **k))
     before = (_run_row(env), _sql(env["db"], "SELECT * FROM graph_node_runs ORDER BY node_key"),

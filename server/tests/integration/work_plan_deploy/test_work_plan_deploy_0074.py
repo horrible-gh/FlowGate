@@ -148,7 +148,7 @@ def _line_doc(env, key, slot="instruction"):
 
 
 def _file(doc_id):
-    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import deploy_store as legacy
 
     return legacy.file_of(_doc_row(doc_id))
 
@@ -327,7 +327,7 @@ def _attach(env, doc_id):
     ("unreadable", "protection_unknown"),
 ])
 def test_a_touched_instruction_line_is_never_overwritten(dep, monkeypatch, touch, reason):
-    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import deploy_store as legacy
     from flowgate.workspace.document.repository import documents as db_documents
 
     wp_doc, [key] = _deployed_t(dep)
@@ -455,7 +455,7 @@ def test_a_plan_changed_after_the_preview_is_refused(dep):
 
 @pytest.mark.parametrize("state, code", [("v01", "flow_owned_by_v01"), ("conflict", "flow_ownership_conflict")])
 def test_a_flow_the_graph_may_not_edit_refuses_the_deploy(dep, monkeypatch, state, code):
-    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import deploy_store as legacy
     from flowgate.flow.graph.engine.engine_router import Ownership
 
     _wp_key, wp_doc, _km = _flow(dep)
@@ -702,7 +702,7 @@ def test_a_failed_file_replacement_leaves_everything_as_it_was_and_a_retry_write
 
 
 def test_a_failure_after_the_last_write_is_rolled_back_with_the_files(dep, monkeypatch):
-    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import deploy_store as legacy
 
     wp_doc, keys = _deployed_t(dep, 3)
     before, events = _snapshot(dep, keys), len(dep["events"])
@@ -796,7 +796,7 @@ def test_an_original_that_cannot_be_put_back_is_kept_and_reported(dep, monkeypat
 # ── the WP save and the v0.1 paths ───────────────────────────────────────────
 
 def test_a_wp_save_waits_for_a_deploy_holding_the_plan(dep, monkeypatch):
-    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import deploy_store as legacy
     from flowgate.flow.workplan.deploy import service
     from flowgate.account.identity.auth.middleware import get_current_user
     from flowgate.flow.workplan.plan import routes as wp_routes
@@ -886,7 +886,7 @@ def test_the_deploy_lives_in_the_v02_package_and_main_mounts_it():
     from pathlib import Path
 
     server = Path(__file__).resolve().parents[3]
-    main = (server / "routers" / "main.py").read_text(encoding="utf-8")
+    main = (server / "flowgate" / "app" / "routers.py").read_text(encoding="utf-8")
     assert "from flowgate.flow.workplan.deploy.routes import router as _work_plan_deploy_router" in main
     assert "app.include_router(_work_plan_deploy_router" in main
     # The code that came from the old tree (everything under flowgate/ but the package root and the v0.2
@@ -915,7 +915,7 @@ _REF = {"doc_id": None, "filename": "__wp_pre_instruction__a.md", "original_file
 
 
 def test_a_pre_instruction_file_comes_first_and_its_text_follows_in_the_instruction(dep, monkeypatch):
-    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import deploy_store as legacy
 
     _wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 1}, texts={"T#1": "덧붙인 지시"},
@@ -944,7 +944,7 @@ def test_an_unreadable_pre_instruction_file_refuses_the_deploy_and_writes_nothin
     ("unreadable", "protection_unknown"),
 ])
 def test_cleanup_keeps_a_card_whose_documents_or_run_say_it_was_touched(dep, monkeypatch, touch, reason):
-    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import deploy_store as legacy
     from flowgate.workspace.document.repository import documents as db_documents
 
     wp_key, wp_doc, _km = _flow(dep)
@@ -973,7 +973,7 @@ def test_cleanup_keeps_a_card_whose_documents_or_run_say_it_was_touched(dep, mon
 
 
 def test_new_cards_are_blocked_when_the_outside_next_card_is_protected_by_the_run(dep, monkeypatch):
-    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import deploy_store as legacy
 
     wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 1})
@@ -1159,7 +1159,7 @@ def test_a_document_the_deploy_makes_carries_its_save_evidence_and_cleanup_takes
 
 
 def test_a_failed_deploy_leaves_no_row_file_or_evidence_of_a_document_it_made(dep, monkeypatch):
-    from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+    from flowgate.flow.workplan.deploy import deploy_store as legacy
 
     _wp_key, wp_doc, _km = _flow(dep)
     _write_plan(wp_doc, {"T": 1}, texts={"T#1": "롤백될 지시"})

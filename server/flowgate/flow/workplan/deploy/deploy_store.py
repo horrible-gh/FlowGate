@@ -167,7 +167,7 @@ def protected_nodes(flow_id: str) -> set[str]:
 def node_started(flow_id: str, node_key: str) -> bool:
     """The card ran: a node run of it went past pending in a run of the Flow, an attempt of it was opened, or it is
     open / in review with its AI review working now. Read errors propagate (the protection then holds)."""
-    from flowgate.flow.card.settings.legacy_adapter import node_running   # noqa: PLC0415
+    from flowgate.flow.card.settings.runtime.run_reads import node_running   # noqa: PLC0415
 
     store = get_store()
     if store.table_exists("graph_node_runs"):

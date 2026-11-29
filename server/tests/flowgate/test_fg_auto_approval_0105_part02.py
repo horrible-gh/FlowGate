@@ -73,14 +73,14 @@ def test_a_refused_completion_is_a_system_error_retried_up_to_the_limit(env, dec
     _approval_route_gone(env, key)                                       # T-3: the route is gone
     assert (_node(env, key)[0], _review_status(result)) == ("review", "pending_review")
 def test_a_system_error_whose_retry_succeeds_completes_the_card(env, decided, monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     key, result, _token = _in_review(env, monkeypatch, NO_REVIEW)
-    real = legacy_adapter.completion_gates
+    real = auto_approval.completion_gates
     _refused(monkeypatch)
     _work_run_ended()
     assert _waits(env) == [(result, "approval_refused")]
-    monkeypatch.setattr(legacy_adapter, "completion_gates", real)         # the cause went away
+    monkeypatch.setattr(auto_approval, "completion_gates", real)         # the cause went away
     _current(env)                                                        # the reconciliation's retry
     assert (_node(env, key), _review_status(result)) == (("done", result), "approved")
     assert _intervention(env, key) == (False, None, None) and _waits(env) == [(result, "approval_refused")]

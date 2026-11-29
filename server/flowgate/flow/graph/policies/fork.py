@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Mapping
 
-from flowgate.flow.graph.policies.legacy_adapter import Graph, GraphEdge, issue
+from flowgate.flow.graph.policies.registry import Graph, GraphEdge, issue
 
 FORK_ALL = "fork_all"
 UNBOUNDED = "unbounded"

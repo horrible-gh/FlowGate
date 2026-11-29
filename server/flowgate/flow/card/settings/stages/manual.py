@@ -20,7 +20,7 @@ from typing import Optional
 from flowgate.flow.card.documents import lines as card_lines
 from flowgate.flow.card.documents import slots as card_slots
 from flowgate.flow.card.settings.review import assigned as ar
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import flow_access, run_reads, run_steps
 from flowgate.flow.card.settings.review import report_baseline
 from flowgate.flow.card.settings.stages import assignment as sa
 
@@ -43,12 +43,12 @@ APPROVED = ar.APPROVED
 
 def duplicate(stage: str, attempt_id: str, run_id: str, key: str, doc: Optional[dict]):
     """C5: (verdict, the review assignment) — ``JUDGED`` / ``EXISTING`` / ``TAKE_OVER_LATER`` / None. the earlier implementation the earlier implementation A-4: a
-    result approved before the attempt took it (``legacy.taken_judged``) is not judged by this attempt — its review
+    result approved before the attempt took it (``run_steps.taken_judged``) is not judged by this attempt — its review
     is opened once (``EXISTING`` after that), as for any submission."""
     if not doc:
         return None, None
     if doc.get("doc_review_status") in APPROVED and not (
-            stage == sa.RESULT and legacy.taken_judged(run_id, key, attempt_id, doc["doc_id"])):
+            stage == sa.RESULT and run_steps.taken_judged(run_id, key, attempt_id, doc["doc_id"])):
         return JUDGED, None
     rs = sa.INSTRUCTION_REVIEW if stage == sa.INSTRUCTION else sa.RESULT_REVIEW
     cur = sa.current_review_assignment(attempt_id, rs)
@@ -65,10 +65,10 @@ def duplicate(stage: str, attempt_id: str, run_id: str, key: str, doc: Optional[
 def manual_judgeable(flow_id: str, run_id: str, key: str, attempt_id: Optional[str], stage: str,
                      doc: Optional[dict]):
     """C1 ~ C5: (``YES`` or the reason, the review assignment for ``EXISTING``). Records nothing."""
-    run = legacy.active_run(flow_id)
-    if run is None or run["run_id"] != run_id or not legacy.person_stage_open(flow_id, run):
+    run = run_reads.active_run(flow_id)
+    if run is None or run["run_id"] != run_id or not run_reads.person_stage_open(flow_id, run):
         return RUN_CLOSED, None
-    if not attempt_id or attempt_id != legacy.active_attempt_id(run_id, key):
+    if not attempt_id or attempt_id != run_reads.active_attempt_id(run_id, key):
         return OLD_ATTEMPT, None
     if sa.is_legacy_attempt(attempt_id):
         return LEGACY, None
@@ -79,14 +79,14 @@ def manual_judgeable(flow_id: str, run_id: str, key: str, attempt_id: Optional[s
         return STAGE_NOT_PERSON, a
     if a["stage_state"] == sa.FAILED:
         return STAGE_FAILED, a                     # E-15a / E-15b / E-40: the explicit command's new attempt only
-    row = legacy.node_run(run_id, key)
+    row = run_reads.node_run(run_id, key)
     if row is None:
         return STAGE_CLOSED, None
     if stage == sa.INSTRUCTION and not (row["status"] == "open" and row.get("stage") == sa.INSTRUCTION):
         return STAGE_CLOSED, None
     if stage == sa.RESULT and not (row["status"] == "review" and doc and row.get("result_doc_id") == doc["doc_id"]):
         return STAGE_CLOSED, None
-    if legacy.open_questions(flow_id, run_id, key):
+    if run_steps.open_questions(flow_id, run_id, key):
         return QUESTIONS, None
     verdict, cur = duplicate(stage, attempt_id, run_id, key, doc)
     if verdict is not None:
@@ -97,27 +97,27 @@ def manual_judgeable(flow_id: str, run_id: str, key: str, attempt_id: Optional[s
 def _invalidated(flow_id: str, key: str) -> set:
     """The documents of the node's invalidated attempts (L-2 §2.7.2 C2). A failed read raises: not knowing which
     documents are an old attempt's judges nothing (never an empty set, which would take one as this attempt's)."""
-    return legacy.invalidated_documents(flow_id, key)
+    return run_reads.invalidated_documents(flow_id, key)
 
 
 def required_instruction(flow_id: str, run_row: dict, key: str, row: dict) -> Optional[str]:
     """L-2 §2.7.3: the current attempt's written instruction (TEST: TS) — the recorded one, the line's, then the
     latest one the node's tokens registered — or None (still not written)."""
-    attempt_id = legacy.active_attempt_id(run_row["run_id"], key)
+    attempt_id = run_reads.active_attempt_id(run_row["run_id"], key)
     plan = sa.stage_plan(attempt_id) or {}
     wanted = str(plan.get("instruction_type") or "").upper()
     if not wanted:
         return None
-    node = legacy.run_node_row(flow_id, run_row, key) or {"node_key": key}
+    node = run_steps.run_node_row(flow_id, run_row, key) or {"node_key": key}
     line = card_lines.line_document(flow_id, key, card_slots.preparation_slot(node.get("node_type"), node.get("doc_type")), node.get("node_type"),
                                     node.get("doc_type")) or {}
     candidates = [row.get("instruction_doc_id"), line.get("doc_id")]
-    candidates += [d["doc_id"] for d in legacy.registered_instructions(flow_id, run_row["run_id"], key, wanted)]
+    candidates += [d["doc_id"] for d in run_reads.registered_instructions(flow_id, run_row["run_id"], key, wanted)]
     gone = _invalidated(flow_id, key)
     for doc_id in dict.fromkeys(c for c in candidates if c):
         if doc_id in gone:
             continue
-        doc = legacy.document_row(doc_id)
+        doc = run_steps.document_row(doc_id)
         if not doc or str(doc.get("type_code") or "").upper() != wanted or doc.get("status") == "cancelled":
             continue
         if card_lines.has_body(doc):
@@ -133,7 +133,7 @@ def required_result(flow_id: str, attempt_id: str, node: dict, row: dict, doc: O
         # A-2: the report of before the instruction is no result (a baseline that cannot be read raises)
         return MISSING_REPORT
     if plan.get("instruction_type"):
-        ins = legacy.document_row(row.get("instruction_doc_id"))
+        ins = run_steps.document_row(row.get("instruction_doc_id"))
         if not ins or not card_lines.has_body(ins):
             return MISSING_INSTRUCTION
         if ins.get("doc_review_status") not in APPROVED:
@@ -161,14 +161,14 @@ def _release(flow_id: str, owner: str) -> None:
     from flowgate.flow.card.settings.review import stage as review_stage  # noqa: PLC0415
 
     if review_stage._clear_handoffs(owner):
-        legacy.settle_graph_run(flow_id)
+        run_reads.settle_graph_run(flow_id)
 
 
 def unreadable(flow_id: str, run_id: str, key: str, attempt_id: Optional[str], doc_id: Optional[str],
                stage: str) -> None:
     """T §4.6 / L-2 §2.14: a post-commit judgement whose assignment could not be read approved and started nothing; its
     B-1 ``assignment_unreadable`` (the submission's mark, the attempt and the stage) is recorded once per submission."""
-    doc = legacy.document_row(doc_id) if doc_id else None
+    doc = run_steps.document_row(doc_id) if doc_id else None
     if doc is None:
         return
     ar.record_once(flow_id, run_id, key, attempt_id, doc["doc_id"], ar.ASSIGNMENT_UNREADABLE, sa.mark(doc),
@@ -182,16 +182,16 @@ def follow_person_instruction(flow_id: str, run_id: str, key: str, doc_hint: Opt
     owner = _handoff(flow_id, key, doc_hint or key)
     jobs: list = []
     try:
-        with legacy.person_hold(flow_id, run_id, key, attempt_id, "manual_instruction") as owned:
+        with run_reads.person_hold(flow_id, run_id, key, attempt_id, "manual_instruction") as owned:
             if not owned:
                 return
-            run_row = legacy.active_run(flow_id)
-            row = legacy.node_run(run_id, key)
+            run_row = run_reads.active_run(flow_id)
+            row = run_reads.node_run(run_id, key)
             if run_row is None or row is None:
                 return
             doc_id = required_instruction(flow_id, run_row, key, row)
             verdict, cur = manual_judgeable(flow_id, run_id, key, attempt_id, sa.INSTRUCTION,
-                                            legacy.document_row(doc_id))
+                                            run_steps.document_row(doc_id))
             if verdict == EXISTING:
                 ar.drive_review_assignment(flow_id, cur, ar.HELD, jobs)
                 return
@@ -236,24 +236,24 @@ def proceed_written_instruction(flow_id: str, run_id: str, key: str, attempt_id:
 
 def proceed_written_instruction_held(flow_id: str, run_id: str, key: str, attempt_id: Optional[str], doc_id: str,
                                      author: Optional[dict], jobs: list, mode: str = ar.HELD) -> None:
-    author = author or legacy.written_by(doc_id)
+    author = author or run_steps.written_by(doc_id)
     after: list = []
 
     def body():
-        row = legacy.open_row(run_id, key)
+        row = run_steps.open_row(run_id, key)
         if row is None or row.get("stage") != sa.INSTRUCTION:
             return ar.STAGE_MOVED
-        run_row = legacy.run_by_id(run_id)
-        node = legacy.run_node_row(flow_id, run_row, key)
+        run_row = run_steps.run_by_id(run_id)
+        node = run_steps.run_node_row(flow_id, run_row, key)
         if node is None:
             return ar.STAGE_MOVED
         ia = store.read(attempt_id, sa.INSTRUCTION, 0)
         if ia is not None and ia["stage_state"] == sa.FAILED:
             return ar.STAGE_MOVED                  # E-40: a failed instruction stage waits for a new attempt
-        ctx = legacy.load_context(run_row)
+        ctx = run_steps.load_context(run_row)
         if row.get("instruction_doc_id") != doc_id:
-            legacy.set_stage(run_id, key, sa.INSTRUCTION, doc_id)              # L-2 §2.4.2: linked before review
-            legacy.fill_line(ctx, key, doc_id)
+            run_steps.set_stage(run_id, key, sa.INSTRUCTION, doc_id)              # L-2 §2.4.2: linked before review
+            run_steps.fill_line(ctx, key, doc_id)
         if ia is not None and ia["stage_state"] in (sa.ACTIVE, sa.WAITING):
             sa.move(ia, sa.DONE)
         if ia is not None and not ia.get("reused_doc_id"):
@@ -264,10 +264,10 @@ def proceed_written_instruction_held(flow_id: str, run_id: str, key: str, attemp
             report_baseline.advance_at_instruction(attempt_id, run_id, flow_id, key,
                                                    sa.report_line(flow_id, node, plan)[1])
         return ar.open_review_stage_locked(flow_id, run_row, node, attempt_id, sa.INSTRUCTION_REVIEW,
-                                           legacy.document_row(doc_id), author.get("author") or "unknown",
+                                           run_steps.document_row(doc_id), author.get("author") or "unknown",
                                            author.get("provider_id"), mode, after, ctx)
 
-    a = legacy.with_flow_guard(flow_id, body)
+    a = flow_access.with_flow_guard(flow_id, body)
     ar._run_jobs(after)
     if isinstance(a, dict):
         ar.drive_review_assignment(flow_id, a, mode, jobs)
@@ -282,23 +282,23 @@ def instruction_saved(flow_id: str, doc_id: Optional[str], node_key: Optional[st
     try:
         if not doc_id or not sa.enabled():
             return
-        run_row = legacy.active_run(flow_id)
+        run_row = run_reads.active_run(flow_id)
         if run_row is None:
             return
-        for row in legacy.node_runs(run_row["run_id"]):
+        for row in run_reads.node_runs(run_row["run_id"]):
             key = row["node_key"]
             if node_key and key != node_key:
                 continue
             if row["status"] != "open" or row.get("stage") != sa.INSTRUCTION:
                 continue
-            node = legacy.run_node_row(flow_id, run_row, key) or {"node_key": key}
+            node = run_steps.run_node_row(flow_id, run_row, key) or {"node_key": key}
             line = card_lines.line_document(flow_id, key, card_slots.preparation_slot(node.get("node_type"), node.get("doc_type")), node.get("node_type"),
                                             node.get("doc_type")) or {}
             if doc_id not in (row.get("instruction_doc_id"), line.get("doc_id")) and node_key is None:
                 continue
             if doc_id in _invalidated(flow_id, key):
                 continue
-            attempt_id = legacy.active_attempt_id(run_row["run_id"], key)
+            attempt_id = run_reads.active_attempt_id(run_row["run_id"], key)
             try:
                 if sa.is_legacy_attempt(attempt_id):
                     continue
@@ -322,10 +322,10 @@ def person_result(flow_id: str, node: dict, doc_id: str):
     """``card_settings_ports.person_result`` of an assigned attempt, inside the binder's guard: the job that judges the
     bound result after the commit, or None. ``LEGACY``: the caller's current handler."""
     key = node.get("node_key")
-    run = legacy.active_run(flow_id)
-    if run is None or not legacy.person_stage_open(flow_id, run):
+    run = run_reads.active_run(flow_id)
+    if run is None or not run_reads.person_stage_open(flow_id, run):
         return None
-    attempt_id = legacy.active_attempt_id(run["run_id"], key)
+    attempt_id = run_reads.active_attempt_id(run["run_id"], key)
     try:
         if sa.is_legacy_attempt(attempt_id):
             return sa.LEGACY
@@ -333,7 +333,7 @@ def person_result(flow_id: str, node: dict, doc_id: str):
     except Exception:  # noqa: BLE001 — E-03: nothing judged, the binder's own record stands
         _log.warning("result assignment not read flow=%s node=%s", flow_id, key, exc_info=True)
         return lambda: ar.record_once(flow_id, run["run_id"], key, attempt_id, doc_id, ar.ASSIGNMENT_UNREADABLE,
-                                      sa.mark(legacy.document_row(doc_id)))
+                                      sa.mark(run_steps.document_row(doc_id)))
     if a is not None and a["actor"] != sa.PERSON and a["stage_state"] == sa.DONE:
         return None                                 # A-4: the stage took its written report; it judges it
     if a is None or a["actor"] != sa.PERSON or a["stage_state"] == sa.FAILED:
@@ -342,7 +342,7 @@ def person_result(flow_id: str, node: dict, doc_id: str):
             # after the binder's commit: its run events are numbered by the binder's own step)
             run_id = run["run_id"]
             return lambda: ar.record_once(flow_id, run_id, key, attempt_id, doc_id, ar.STAGE_NOT_PERSON,
-                                          sa.mark(legacy.document_row(doc_id)))
+                                          sa.mark(run_steps.document_row(doc_id)))
         return None                                 # an AI's result: its run's end follows it
     owner = _handoff(flow_id, key, doc_id)
     run_id = run["run_id"]
@@ -355,19 +355,19 @@ def follow_person_result(flow_id: str, run_id: str, key: str, doc_id: str, attem
     records its B-1 once, the reconciliation (``trigger`` RECONCILE) only skips the node."""
     jobs: list = []
     try:
-        with legacy.person_hold(flow_id, run_id, key, attempt_id, "manual_result") as owned:
+        with run_reads.person_hold(flow_id, run_id, key, attempt_id, "manual_result") as owned:
             if not owned:
                 return
-            doc = legacy.document_row(doc_id)
+            doc = run_steps.document_row(doc_id)
             verdict, cur = manual_judgeable(flow_id, run_id, key, attempt_id, sa.RESULT, doc)
             if verdict == EXISTING:
                 ar.drive_review_assignment(flow_id, cur, ar.HELD, jobs)
                 return
             if verdict != YES:
                 return
-            run_row = legacy.run_by_id(run_id)
-            node = legacy.run_node_row(flow_id, run_row, key)
-            row = legacy.node_run(run_id, key)
+            run_row = run_steps.run_by_id(run_id)
+            node = run_steps.run_node_row(flow_id, run_row, key)
+            row = run_reads.node_run(run_id, key)
             if node is None or row is None:
                 return
             checked = required_result(flow_id, attempt_id, node, row, doc)
@@ -383,9 +383,9 @@ def follow_person_result(flow_id: str, run_id: str, key: str, doc_id: str, attem
                 if ra is not None and ra["stage_state"] in (sa.ACTIVE, sa.WAITING):
                     sa.move(ra, sa.DONE)
                 return ar.open_review_stage_locked(flow_id, run_row, node, attempt_id, sa.RESULT_REVIEW,
-                                                   legacy.document_row(doc_id), "person", None, ar.HELD, after)
+                                                   run_steps.document_row(doc_id), "person", None, ar.HELD, after)
 
-            a = legacy.with_flow_guard(flow_id, body)
+            a = flow_access.with_flow_guard(flow_id, body)
             ar._run_jobs(after)
             if isinstance(a, dict):
                 ar.drive_review_assignment(flow_id, a, ar.HELD, jobs)
@@ -402,7 +402,7 @@ def follow_person_result(flow_id: str, run_id: str, key: str, doc_id: str, attem
         if owner:
             _release(flow_id, owner)
         else:
-            legacy.settle_graph_run(flow_id)
+            run_reads.settle_graph_run(flow_id)
 
 
 def reconcile_saved_report(flow_id: str, run_row: dict, row: dict, attempt_id: str) -> None:
@@ -415,25 +415,25 @@ def reconcile_saved_report(flow_id: str, run_row: dict, row: dict, attempt_id: s
     found: dict = {}
 
     def body():
-        live = legacy.open_row(run_row["run_id"], key)
+        live = run_steps.open_row(run_row["run_id"], key)
         if live is None or live.get("stage") != sa.RESULT or live.get("result_doc_id"):
             return
-        node = legacy.run_node_row(flow_id, run_row, key)
+        node = run_steps.run_node_row(flow_id, run_row, key)
         plan = sa.stage_plan(attempt_id) or {}
-        token_id = legacy.live_dispatch_token(run_row["run_id"], key)
+        token_id = run_steps.live_dispatch_token(run_row["run_id"], key)
         if node is None or not token_id or not plan:
             return
         doc = sa.written_result(flow_id, node, plan, attempt_id)
         if doc is None:
             return
         issuer = sa.issued_to_of(node, run_row)
-        if legacy.register_result(doc["doc_id"], token_id, issuer):
+        if run_steps.register_result(doc["doc_id"], token_id, issuer):
             if doc.get("doc_review_status") in APPROVED:
-                legacy.record_taken_judged(run_row["run_id"], key, attempt_id, doc, sa.mark(doc))
+                run_steps.record_taken_judged(run_row["run_id"], key, attempt_id, doc, sa.mark(doc))
             found.update(doc_id=doc["doc_id"], doc_type=plan["result_type"], token_id=token_id)
 
-    with legacy.person_hold(flow_id, run_row["run_id"], key, attempt_id, "reconcile_saved_report") as owned:
+    with run_reads.person_hold(flow_id, run_row["run_id"], key, attempt_id, "reconcile_saved_report") as owned:
         if owned:
-            legacy.with_flow_guard(flow_id, body)
+            flow_access.with_flow_guard(flow_id, body)
     if found:
-        legacy.tell_graph(flow_id, found["doc_id"], found["doc_type"], found["token_id"])
+        run_steps.tell_graph(flow_id, found["doc_id"], found["doc_type"], found["token_id"])

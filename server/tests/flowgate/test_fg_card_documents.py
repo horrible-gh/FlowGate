@@ -729,7 +729,7 @@ def test_without_the_port_handlers_a_draft_save_makes_no_documents(env):
 
 
 def test_startup_registers_the_card_document_ports():
-    import startup
+    from flowgate.app import lifecycle as startup
     from flowgate.flow.graph.ports import card_document_ports as ports
 
     from flowgate.flow.card.documents import integration
@@ -743,7 +743,7 @@ def test_startup_registers_the_card_document_ports():
         from flowgate.flow.card.document_edit import integration as card_document_edit_integration
         card_document_edit_integration.register()
         assert all(ports.registered(name) for name in ports.PORT_NAMES)
-        startup_source = (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
+        startup_source = (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
         assert "start_card_document_integration()" in startup_source
         assert "card_document_edit_integration.register()" in startup_source
     finally:
@@ -753,7 +753,7 @@ def test_startup_registers_the_card_document_ports():
 def test_the_feature_code_is_in_the_v02_package_and_the_graph_holds_only_ports():
     pkg = _SERVER_DIR / "flowgate" / "flow" / "card" / "documents"
     assert {p.stem for p in pkg.glob("*.py")} == {
-        "__init__", "slots", "lines", "repository", "legacy_adapter", "integration",
+        "__init__", "slots", "lines", "repository", "document_access", "integration",
         "compose", "routes",                    # a person's line write and its route
         "decisions", "decision_context", "decision_repository", "decision_routes", "ts_approval_carry"}  # 
     graph = _SERVER_DIR / "flowgate" / "flow" / "graph"
@@ -864,11 +864,11 @@ def test_a_new_work_plan_card_derives_its_title_in_the_save_s_language(env, loca
 @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
 def test_a_person_s_line_write_titles_its_new_document_in_the_request_s_language(env, monkeypatch, locale):
     """Slot POST, the general write: ``{content}`` only; the request's X-Locale titles the new document."""
-    from flowgate.flow.card.documents import legacy_adapter, routes
+    from flowgate.flow.card.documents import document_access, routes
     from flowgate.workspace.document.repository import documents as db_documents
 
     env["client"].app.include_router(routes.router)
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda *args: True)
+    monkeypatch.setattr(document_access, "has_permission", lambda *args: True)
     body = put_draft(env, FB, 0, [node("tmp_r", "R", "요구사항")])                    # placed in ko
     key = body["key_map"]["tmp_r"]
     old = body["card_documents"][key][0]["doc_id"]
