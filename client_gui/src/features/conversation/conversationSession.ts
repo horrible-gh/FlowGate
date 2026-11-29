@@ -17,6 +17,7 @@ import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } fro
 import { ConversationRequestError, DEFAULT_CHAT_SETTINGS, newIdempotencyKey, type CreateChatOptions } from './api'
 import { createHttpConversationSource, type ConversationSource } from './conversationSource'
 import { buildTimeline, mergeTurns, replaceServerActivities, sendFailureOf, upsertActivity, type PendingTurn, type SendFailure, type TimelineItem } from './timeline'
+import { runLookupFailure, runMembershipFailure, type RunRestoreFailure } from './runRestoreDiagnostics'
 import { finishedRunFailed, runBelongsToChat, runBodyState, runStatusLines, type RunBodyState, type TurnReadResult } from './runAssessment'
 import {
   flowCalled, flowWaitingFollowUps, followUpStorageKey, readFollowUps, replyNowRequested, waitingFollowUps, waitingMessageSeqs,
@@ -1969,6 +1970,7 @@ export function createConversationSession(options: ConversationSessionOptions = 
     const current = () => isCurrentChat(chatId, gen) && request === historyRequest
     let uncertain = false
     const failedRuns: string[] = []
+    const failures: RunRestoreFailure[] = []
     const candidates = new Set<string>()
     const listedLiveChats = new Map<string, string>()
     const listedResults = new Map<string, AiRunState>()
@@ -2012,14 +2014,20 @@ export function createConversationSession(options: ConversationSessionOptions = 
         const run = await source.fetchRun(runId)
         if (!current()) return
         if (runId === state.runId || check !== runChecks.get(runId)) continue
-        if (!runBelongsToChat(run, runId, chatId, listedLiveChats.get(runId) ?? null)) { uncertain = true; failedRuns.push(runId); continue }
+        if (!runBelongsToChat(run, runId, chatId, listedLiveChats.get(runId) ?? null)) {
+          uncertain = true
+          failedRuns.push(runId)
+          failures.push(runMembershipFailure(run, runId, chatId, listedLiveChats.get(runId) ?? null))
+          continue
+        }
         if (run.status === 'running') continue
         terminalRuns.set(runId, run)
         confirmed.push(run)
-      } catch {
+      } catch (error) {
         if (!current()) return
         uncertain = true
         failedRuns.push(runId)
+        failures.push(runLookupFailure(runId, error))
       }
     }
     // Do not make an already-proven reply depend on covering unrelated older history.
@@ -2035,6 +2043,8 @@ export function createConversationSession(options: ConversationSessionOptions = 
         if (run.runId !== state.runId && terminalRuns.get(run.runId) === run) renderTerminal(chatId, run, result)
       }
     }
+    // Keep diagnostics separate from warning UI; never pass raw runs or exceptions.
+    if (current() && failures.length) console.warn('[conversation] run history restore failures', { chatId, failures })
     if (current()) showHistoryUnconfirmed(chatId, uncertain, failedRuns)
   }
 
