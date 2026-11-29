@@ -129,9 +129,9 @@ def _all_files():
 
 @contextmanager
 def _using(db: _DB):
-    from modules.flow_gate.auth import auth_cache
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.account.identity.auth import cache as auth_cache
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.account.identity.rbac import permission as permission_service
 
     original = conn_mod.STORE
 
@@ -233,7 +233,7 @@ def fresh():
 
 class TestDeploySql:
     def test_ids_roles_and_mappings(self, fresh):
-        from modules.flow_gate.rbac import matrix
+        from flowgate.account.identity.rbac import matrix
 
         _, store = fresh
         registered = {r["permission_id"] for r in store._fetch_all("SELECT permission_id FROM permissions")}
@@ -260,11 +260,11 @@ class TestDeploySql:
         literal = re.compile(r"""["']((?:project|workspace|system)\.[a-z_]+(?:\.[a-z_]+)?)["']""")
         legacy = re.compile(r"""["'](perm_[a-z_]+)["']""")
         used, old = {}, {}
-        for base in ("modules", "flowgate", "routers"):
+        for base in ("flowgate", "routers"):
             for path in (_SERVER_DIR / base).rglob("*.py"):
                 text = path.read_text(encoding="utf-8", errors="replace")
                 rel = path.relative_to(_SERVER_DIR).as_posix()
-                if rel == "modules/flow_gate/rbac/matrix.py":
+                if rel == "flowgate/account/identity/rbac/matrix.py":
                     continue  # the old -> new ID table of the migration
                 for found in literal.findall(text):
                     used.setdefault(found, rel)
@@ -274,17 +274,16 @@ class TestDeploySql:
         assert old == {}
 
     def test_test_only_permission_seeds_are_gone(self):
-        tests = _SERVER_DIR / "tests"
-        for rel in ("conftest.py", "modules/flow_gate/test_settings_api.py",
-                    "modules/flow_gate/test_workspaces_settings_0020.py"):
-            text = (tests / rel).read_text(encoding="utf-8")
+        for rel in ("tests/conftest.py", "tests/modules/flow_gate/test_settings_api.py",
+                    "tests/modules/flow_gate/test_workspaces_settings_0020.py"):
+            text = (_SERVER_DIR / rel).read_text(encoding="utf-8")
             assert "INTO permissions" not in text and "INTO role_permissions" not in text, rel
 
 
 class TestRoleTable:
     @pytest.mark.parametrize("person", PEOPLE, ids=[p["user_id"] for p in PEOPLE])
     def test_every_project_permission_through_every_entry(self, fresh, person):
-        from modules.flow_gate.rbac import access, decorators, permission_service
+        from flowgate.account.identity.rbac import access, decorators, permission as permission_service
 
         uid = person["user_id"]
         for pid in ("pr1", "pr2"):
@@ -303,7 +302,7 @@ class TestRoleTable:
             assert access.can(person, "pr1", perm) is (person is SYSADMIN), (uid, perm)
 
     def test_system_role_alone_never_opens_a_project(self, fresh):
-        from modules.flow_gate.rbac import access, permission_service
+        from flowgate.account.identity.rbac import access, permission as permission_service
 
         assert not access.is_member(SYSTEM_ONLY["user_id"], "pr1")
         assert permission_service.get_user_permissions(SYSTEM_ONLY["user_id"], "pr1") == set()
@@ -314,7 +313,7 @@ class TestRoleTable:
         assert caught.value.status_code == 403
 
     def test_lists_follow_the_same_judgment(self, fresh):
-        from modules.flow_gate.rbac import access
+        from flowgate.account.identity.rbac import access
 
         _, store = fresh
         for person in PEOPLE:
@@ -331,7 +330,7 @@ class TestRoleTable:
 
 class TestVersions:
     def test_role_change_is_seen_at_once(self, fresh):
-        from modules.flow_gate.rbac import access, role_service
+        from flowgate.account.identity.rbac import access, role as role_service
 
         db, _ = fresh
         user = {"user_id": "u_change", "is_admin": 0}
@@ -352,7 +351,7 @@ class TestVersions:
             role_service.assign_role("u_change", "pr2", "role_custom_unknown")
 
     def test_change_committed_by_another_connection_is_seen(self, fresh):
-        from modules.flow_gate.rbac import access
+        from flowgate.account.identity.rbac import access
 
         db, _ = fresh
         user = {"user_id": "u_other_proc", "is_admin": 0}
@@ -378,7 +377,7 @@ class TestVersions:
             other.close()
 
     def test_team_change_and_version_commit_together_or_not_at_all(self, fresh):
-        from modules.flow_gate.rbac import access, permission_service, role_service
+        from flowgate.account.identity.rbac import access, permission as permission_service, role as role_service
 
         db, store = fresh
         user = {"user_id": "u_team", "is_admin": 0}
@@ -408,7 +407,7 @@ class TestVersions:
         assert _version(db.path, "u_team") == start + 4
 
     def test_highest_role_wins_across_direct_and_team(self, fresh):
-        from modules.flow_gate.rbac import access, permission_service, role_service
+        from flowgate.account.identity.rbac import access, permission as permission_service, role as role_service
 
         db, _ = fresh
         user = {"user_id": "u_mix", "is_admin": 0}
@@ -428,8 +427,8 @@ class TestVersions:
         assert access.can(user, "pr2", "project.document.approve")
 
     def test_account_state_and_admin_flag_raise_the_version(self, fresh):
-        from modules.flow_gate.db import users as db_users
-        from modules.flow_gate.rbac import permission_service, role_service
+        from flowgate.account.identity.repository import users as db_users
+        from flowgate.account.identity.rbac import permission as permission_service, role as role_service
 
         db, _ = fresh
         _user(db._conn.execute, "u_state")
@@ -449,8 +448,8 @@ class TestVersions:
 
 class TestWorkspaceScope:
     def test_workspace_value_and_workspace_permissions(self, fresh):
-        from modules.flow_gate.rbac import access, permission_service
-        from modules.flow_gate.settings import workspace_service
+        from flowgate.account.identity.rbac import access, permission as permission_service
+        from flowgate.account.identity.workspaces import service as workspace_service
 
         db, store = fresh
         run = db._conn.execute
@@ -487,8 +486,8 @@ class TestWorkspaceScope:
         assert store._fetch_all("SELECT * FROM user_project_roles WHERE project_id = 'pw1'") == []
 
     def test_direct_grant_becomes_the_persons_role(self, fresh):
-        from modules.flow_gate.rbac import permission_service
-        from modules.flow_gate.settings import workspace_service
+        from flowgate.account.identity.rbac import permission as permission_service
+        from flowgate.account.identity.workspaces import service as workspace_service
 
         db, _ = fresh
         run = db._conn.execute
@@ -507,9 +506,9 @@ class TestWorkspaceScope:
 # ── Git routes per role (real routes, Git stubbed) ───────────────────────────
 
 def _git_client(user: dict, monkeypatch) -> TestClient:
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.services.git import worktree_manual
+    from flowgate.delivery.gate import git_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.infra.git.worktree import manual as worktree_manual
 
     monkeypatch.setattr(worktree_manual, "commit", lambda group_id, **kwargs: {"committed": group_id})
     monkeypatch.setattr(git_routes.git_service, "approve_merge_review", lambda *a, **k: {"approved": True})
@@ -661,8 +660,8 @@ class TestMigration:
     def test_old_install_moves_with_only_intended_changes(self, old_install):
         import json
 
-        from modules.flow_gate.rbac import access, matrix, migration_0090
-        from modules.flow_gate.rbac import permission_service as ps
+        from flowgate.account.identity.rbac import access, matrix, migration_0090
+        from flowgate.account.identity.rbac import permission as ps
 
         db, store = old_install
         assert store._fetch_one("SELECT 1 AS ok FROM rbac_migrations") is None
@@ -749,8 +748,8 @@ class TestMigration:
 
     def test_runs_once_and_never_recreates_a_removed_grant(self, old_install):
         import startup
-        from modules.flow_gate.rbac import migration_0090, role_service
-        from modules.flow_gate.rbac import permission_service as ps
+        from flowgate.account.identity.rbac import migration_0090, role as role_service
+        from flowgate.account.identity.rbac import permission as ps
 
         db, store = old_install
         startup.migrate_rbac_0090()
@@ -764,7 +763,7 @@ class TestMigration:
         assert ps.effective_role("m_e", "p1") is None
 
     def test_failure_rolls_back_refuses_non_admins_and_is_not_retried(self, old_install):
-        from modules.flow_gate.rbac import access, migration_0090
+        from flowgate.account.identity.rbac import access, migration_0090
 
         db, store = old_install
         store._execute("INSERT INTO roles (role_id, role_name, is_system, created_at, updated_at)"
@@ -798,7 +797,7 @@ class TestMigration:
         assert access.can(member, "p1", "project.document.read")
 
     def test_interrupted_run_stays_closed(self, old_install):
-        from modules.flow_gate.rbac import access, migration_0090
+        from flowgate.account.identity.rbac import access, migration_0090
 
         db, store = old_install
         store._execute("INSERT INTO rbac_migrations (migration_id, status, attempt, started_at, updated_at)"
@@ -811,7 +810,7 @@ class TestMigration:
         assert access.can({"user_id": "m_a", "is_admin": 0}, "p1", "project.document.read")
 
     def test_an_unexplained_difference_fails_and_rolls_back(self, old_install, monkeypatch):
-        from modules.flow_gate.rbac import matrix, migration_0090
+        from flowgate.account.identity.rbac import matrix, migration_0090
 
         db, store = old_install
         rows = store._fetch_all("SELECT * FROM user_project_roles ORDER BY user_id, project_id")
@@ -824,7 +823,7 @@ class TestMigration:
         assert _versions(store) == before
 
     def test_moved_data_that_does_not_reproduce_the_grants_fails(self, old_install, monkeypatch):
-        from modules.flow_gate.rbac import migration_0090
+        from flowgate.account.identity.rbac import migration_0090
 
         db, store = old_install
         monkeypatch.setattr(migration_0090, "_apply", lambda store, snap, plan: None)
@@ -834,9 +833,9 @@ class TestMigration:
         assert migration_0090.get_record()["status"] == "failed"
 
     def test_workspace_requests_wait_for_the_migration(self, old_install):
-        from modules.flow_gate.auth.middleware import get_current_user
-        from modules.flow_gate.rbac import access, matrix, migration_0090
-        from modules.flow_gate.settings.routers.workspaces import router as ws_router
+        from flowgate.account.identity.auth.middleware import get_current_user
+        from flowgate.account.identity.rbac import access, matrix, migration_0090
+        from flowgate.account.identity.workspaces.routes import router as ws_router
 
         db, store = old_install
         member = {"user_id": "m_b", "is_admin": 0, "is_active": 1}     # member of ws_default
@@ -902,7 +901,7 @@ class TestMigration:
         assert response.status_code == 403 and response.json()["detail"]["code"] == "forbidden"
 
     def test_project_creation_from_a_boundary_membership_is_not_categorised(self, old_template, tmp_path):
-        from modules.flow_gate.rbac import migration_0090
+        from flowgate.account.identity.rbac import migration_0090
 
         def prepare(conn):
             _add_unlisted_shapes(conn)
@@ -929,7 +928,7 @@ class TestMigration:
             db.close()
 
     def test_dotted_ids_an_install_had_registered_and_granted_count_in_table_2(self, old_template, tmp_path):
-        from modules.flow_gate.rbac import matrix, migration_0090
+        from flowgate.account.identity.rbac import matrix, migration_0090
 
         grants = [("role_worker", "project.settings.read"), ("role_viewer", "project.settings.read"),
                   ("role_manager", "project.settings.read"), ("role_admin", "project.settings.read")]
@@ -960,7 +959,7 @@ class TestMigration:
             db.close()
 
     def test_a_registered_id_the_role_did_not_hold_is_not_g5(self, old_template, tmp_path):
-        from modules.flow_gate.rbac import migration_0090
+        from flowgate.account.identity.rbac import migration_0090
 
         db = _open_old(old_template, tmp_path, _register_by_hand(["project.settings.edit"], [("role_manager", "project.settings.edit")]))
         try:
@@ -983,7 +982,7 @@ class TestMigration:
             db.close()
 
     def test_preview_writes_nothing(self, old_install):
-        from modules.flow_gate.rbac import migration_0090
+        from flowgate.account.identity.rbac import migration_0090
 
         db, store = old_install
         rows = store._fetch_all("SELECT * FROM user_project_roles ORDER BY user_id, project_id")
@@ -998,8 +997,8 @@ class TestMigration:
         (what listing them in the design would change) the same install moves as 7.2 says."""
         import json
 
-        from modules.flow_gate.rbac import access, matrix, migration_0090
-        from modules.flow_gate.rbac import permission_service as ps
+        from flowgate.account.identity.rbac import access, matrix, migration_0090
+        from flowgate.account.identity.rbac import permission as ps
 
         db = _open_old(old_template, tmp_path, _add_unlisted_shapes)
         try:
@@ -1063,8 +1062,8 @@ class TestMigration:
     def test_route_losses_are_recorded_one_line_per_route(self, old_install):
         """Design 7.3 L3: every route of design 0.2 (a, b, c, f, g) and 0.3 is one line of the
         difference list, and the card 2 test each line names exists and checks that route."""
-        from modules.flow_gate.api.v1 import legacy_misc_routes
-        from modules.flow_gate.rbac import matrix, migration_0090
+        from flowgate.app.http import legacy_misc_routes
+        from flowgate.account.identity.rbac import matrix, migration_0090
 
         db, store = old_install
         assert migration_0090.run()["status"] == "completed"
@@ -1090,7 +1089,7 @@ class TestMigration:
     def test_a_late_run_that_read_no_record_does_not_run_again(self, old_install, monkeypatch):
         """Two servers start on the same database and both read 'no record'. The one that
         INSERTs second loses on the primary key: it neither runs nor touches the record."""
-        from modules.flow_gate.rbac import migration_0090
+        from flowgate.account.identity.rbac import migration_0090
 
         db, store = old_install
         assert migration_0090.run()["status"] == "completed"
@@ -1117,7 +1116,7 @@ class TestMigration:
 
     def test_a_retry_takes_the_record_with_a_compare_and_swap(self, old_install, monkeypatch):
         """Two people retry a failed migration from the same read: only one attempt runs."""
-        from modules.flow_gate.rbac import migration_0090
+        from flowgate.account.identity.rbac import migration_0090
 
         db, store = old_install
         store._execute("INSERT INTO roles (role_id, role_name, is_system, created_at, updated_at)"
@@ -1147,8 +1146,8 @@ class TestMigration:
     def test_two_connections_starting_together_apply_it_once(self, old_install, monkeypatch):
         """Two servers (two DB connections, two threads) read 'no record' at the same moment and
         both try to run: one migration is applied, the other run gives way."""
-        from modules.flow_gate.db import connection as conn_mod
-        from modules.flow_gate.rbac import migration_0090
+        from flowgate.infra.db import connection as conn_mod
+        from flowgate.account.identity.rbac import migration_0090
 
         db, store = old_install
         other_db = _DB(db.path)
@@ -1207,8 +1206,8 @@ class TestMigration:
 class TestMyAccessProjects:
     @pytest.mark.parametrize("with_direct_grant", [False, True])
     def test_system_admin_lists_all_projects(self, fresh, with_direct_grant):
-        from modules.flow_gate.auth import auth_api
-        from modules.flow_gate.auth.jwt_service import create_access_token
+        from flowgate.account.identity.auth import routes as auth_api
+        from flowgate.account.identity.auth.jwt_service import create_access_token
 
         db, store = fresh
         app = FastAPI()
@@ -1235,7 +1234,7 @@ class TestMyAccessProjects:
                  "grants": {"system_admin": "role_admin"}}
                 for pid in expected_ids
             ]
-            from modules.flow_gate.rbac import capabilities
+            from flowgate.account.identity.rbac import capabilities
 
             member_projects = capabilities.memberships(P_ADMIN["user_id"])["projects"]
             assert member_projects
@@ -1253,9 +1252,9 @@ class TestMyAccessProjects:
 
     @pytest.mark.parametrize("person", [P_ADMIN, DEVELOPER, REVIEWER, VIEWER, OUTSIDER, SYSTEM_ONLY])
     def test_regular_user_memberships_unchanged(self, fresh, person):
-        from modules.flow_gate.auth import auth_api
-        from modules.flow_gate.auth.jwt_service import create_access_token
-        from modules.flow_gate.rbac import capabilities
+        from flowgate.account.identity.auth import routes as auth_api
+        from flowgate.account.identity.auth.jwt_service import create_access_token
+        from flowgate.account.identity.rbac import capabilities
 
         app = FastAPI()
         app.include_router(auth_api.router, prefix="/auth")
@@ -1273,11 +1272,13 @@ class TestMyAccessProjects:
 
 class TestManagementApi:
     def test_invite_team_access_revision_and_role_matrix(self, fresh, monkeypatch):
-        from modules.flow_gate.api.v1 import module_routes
-        from modules.flow_gate.auth import auth_api
-        from modules.flow_gate.auth.jwt_service import create_access_token
-        from modules.flow_gate.rbac.routers import rbac_admin
-        from modules.flow_gate.settings.routers import project_settings, system_users, users, workspaces
+        from flowgate.workspace.project.modules import routes as module_routes
+        from flowgate.account.identity.auth import routes as auth_api
+        from flowgate.account.identity.auth.jwt_service import create_access_token
+        from flowgate.account.identity.rbac import admin_routes as rbac_admin
+        from flowgate.workspace.project.settings import routes as project_settings
+        from flowgate.account.identity.users import system_users_routes as system_users, routes as users
+        from flowgate.account.identity.workspaces import routes as workspaces
 
         db, store = fresh
         execute = db._conn.execute
@@ -1369,7 +1370,7 @@ class TestManagementApi:
         assert conflict.json()["detail"]["code"] == "revision_conflict"
         caps = call(target, "GET", caps_url).json()["capabilities"]
         assert caps["actions"]["project.document.update"]["allowed"] is False
-        from modules.flow_gate.rbac import access
+        from flowgate.account.identity.rbac import access
         assert not access.can(target, "p_card5", "project.document.update")
 
         current = preview(P_ADMIN, "PUT", team_role_url, json={"role_id": "role_viewer"})
@@ -1404,7 +1405,8 @@ class TestManagementApi:
             assert client.put(team_role_url, headers={"Authorization": f"Bearer {bearer}"},
                               json={"role_id": "role_admin"}).status_code == 401
 
-        from modules.flow_gate.services import auth_outbound, token_service
+        from flowgate.ai.source import auth_outbound
+        from flowgate.account.identity.tokens import service as token_service
         for kind in ("ai", "agent"):
             bound = {"kind": kind, "issued_to": SYSADMIN["user_id"], "project": "p_card5", "group_id": "bound"}
             assert auth_outbound.can_read_project(bound, "p_card5")
@@ -1416,10 +1418,10 @@ class TestManagementApi:
             assert client.get(group_root + "another/documents", headers=headers).status_code == 403
             assert client.get(group_root + "outside/documents", headers=headers).status_code == 403
 
-        from modules.flow_gate.auth.session_store import create_session, get_session
+        from flowgate.account.identity.auth.session_store import create_session, get_session
         sid = create_session(target_id)
         version = _version(db.path, target_id)
-        from modules.flow_gate.rbac import mutation
+        from flowgate.account.identity.rbac import mutation
 
         def reject_audit(*args, **kwargs):
             raise RuntimeError("forced audit failure")

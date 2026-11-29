@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from modules.flow_gate.api.v1.events.event_types import EventType
+from flowgate.infra.events.event_types import EventType
 
 
 class _FakeRequest:
@@ -19,11 +19,11 @@ class _FakeRequest:
 
 
 def _invoke_engine_handoff(monkeypatch, broadcaster):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.api.v1.events import publisher
-    from modules.flow_gate.db import ai_invoke_paused_chains
-    from modules.flow_gate.db import workflow_sequences
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.infra.events import publisher
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains
+    from flowgate.flow.workflow.repository import workflow_sequences
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     group_id = "flowgate.default.0345"
     run_status = {

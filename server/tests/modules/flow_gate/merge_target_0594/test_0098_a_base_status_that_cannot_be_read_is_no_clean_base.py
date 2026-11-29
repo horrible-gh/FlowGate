@@ -52,9 +52,9 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_0098_a_base_status_that_cannot_be_read_is_no_clean_base(proj, check_budget, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import command
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.git import command
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid = proj.group(61)
     proj.local_branch("develop")

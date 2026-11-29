@@ -52,9 +52,9 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_0098_without_a_verified_floor_no_target_beyond_the_work_base_is_allowed(proj, check_budget, monkeypatch):
-    from modules.flow_gate.db import tr_commit_ledger as db_tr_ledger
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.report.repository import tr_commit_ledger as db_tr_ledger
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid = _feature_group(proj, 59)
     a = _git(["rev-parse", "main"], cwd=proj.base).strip()

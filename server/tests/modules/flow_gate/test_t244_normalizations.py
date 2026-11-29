@@ -27,7 +27,7 @@ sys.path.insert(0, str(_SERVER_DIR))
 
 def _make_store(conn):
     """Patched store wrapping FlowGateStore with a sqlite3 connection."""
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     class _PStore(conn_mod.FlowGateStore):
         def __init__(self):
@@ -100,7 +100,7 @@ def db_conn():
 
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(db_conn):
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     orig = conn_mod.STORE
     conn_mod.STORE = _make_store(db_conn)
     yield
@@ -109,8 +109,9 @@ def patch_store(db_conn):
 
 @pytest.fixture(scope="module")
 def seed(db_conn):
-    from modules.flow_gate.db import projects, groups, documents
-    from modules.flow_gate.db.connection import now_iso
+    from flowgate.workspace.project.repository import projects, groups
+    from flowgate.workspace.document.repository import documents
+    from flowgate.infra.db.connection import now_iso
 
     projects.create({
         "project_id": "prj-t244",
@@ -139,10 +140,10 @@ def seed(db_conn):
 def test_scratch_dir_uses_project_name(seed, tmp_path):
     """_scratch_dir should include project_name in the path."""
     with patch(
-        "modules.flow_gate.services.token_service.get_storage_root",
+        "flowgate.account.identity.tokens.service.get_storage_root",
         return_value=tmp_path,
     ):
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import service as token_service
         path = token_service._scratch_dir("prj-t244", "tok_test_001")
     # project_name = "T244 Test Project" → sanitize → "T244_Test_Project"
     assert "T244_Test_Project" in str(path), (
@@ -158,7 +159,7 @@ def test_scratch_dir_uses_project_name(seed, tmp_path):
 
 def test_action_scope_auto_resolved_new(seed):
     """If doc_ref is missing or absent from the DB, auto-resolve action_scope to 'new'."""
-    from modules.flow_gate.api.token_routes import _determine_action_scope
+    from flowgate.account.identity.tokens.routes import _determine_action_scope
     # No doc_ref
     assert _determine_action_scope(None) == "new"
     # doc_ref exists but is missing from the DB
@@ -167,6 +168,6 @@ def test_action_scope_auto_resolved_new(seed):
 
 def test_action_scope_auto_resolved_edit(seed):
     """If doc_ref exists in the DB, auto-resolve action_scope to 'edit'."""
-    from modules.flow_gate.api.token_routes import _determine_action_scope
+    from flowgate.account.identity.tokens.routes import _determine_action_scope
     assert _determine_action_scope("prj-t244-__ALL__-0001-R0001") == "edit"
 

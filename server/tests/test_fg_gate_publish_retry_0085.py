@@ -131,8 +131,8 @@ def test_retry_cancel_and_resolve_need_the_current_write_permission_and_their_ow
 # ── §8-15: remote credentials never stay ─────────────────────────────────────
 
 def test_remote_credentials_are_removed_from_everything_kept_logged_sent_or_shown(git_env, monkeypatch, caplog):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     env = r["env"]
     password, token = "S3cr3tPassw0rdXyz", "ghp_" + "A1b2C3d4E5" * 4
@@ -229,7 +229,7 @@ def test_a_local_merge_with_a_failed_push_holds_the_gate_against_every_shortcut(
 def approval_retry_policy(monkeypatch):
     from datetime import datetime
     from types import SimpleNamespace
-    from modules.flow_gate.services.git import approval_publish as ap
+    from flowgate.delivery.gate.publish import approval as ap
 
     clock = {"now": "2026-11-05T00:00:00+00:00"}
     ctx = SimpleNamespace(job={"job_id": "policy", "status": "running", "phase": "fetched",

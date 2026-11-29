@@ -24,8 +24,8 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import document_outline_service as outline  # noqa: E402
-from modules.flow_gate.services import change_summary_service  # noqa: E402
+from flowgate.workspace.document.core.lookup import outline  # noqa: E402
+from flowgate.workspace.document.core.lookup import change_summary as change_summary_service  # noqa: E402
 
 
 # ── Fixtures ──
@@ -270,7 +270,8 @@ def test_normalisation_keeps_underscores_and_asterisks():
 
 def test_alias_table_is_read_from_the_existing_parsers():
     """Import the value instead of copying it, preventing one-sided changes and drift."""
-    from modules.flow_gate.services import test_run_service, tr_scope_service
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.delivery.report.commit import scope as tr_scope_service
 
     outline.reset_alias_map()
     mapping = outline.alias_map()
@@ -295,7 +296,7 @@ def test_numbered_changed_files_reads_but_stays_unreportable_to_tr_scope():
     Lookup strips number prefixes, but reported-section validation stays strict.
     Successful lookup does not imply a valid TR declaration format.
     """
-    from modules.flow_gate.services import tr_scope_service
+    from flowgate.delivery.report.commit import scope as tr_scope_service
 
     doc = _doc("## 5. 변경 파일\n\n- a.py\n")
     hits = outline.resolve_by_name(doc.items, "변경 파일")

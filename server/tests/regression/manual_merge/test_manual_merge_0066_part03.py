@@ -52,8 +52,8 @@ from tests.regression.manual_merge.test_manual_merge_0066 import (
     ({"run_id": "r1"}, "unregistered", "graph_state_unavailable"),
 ])
 def test_graph_blocker_table(proj, monkeypatch, run, hook, expected):
-    from modules.flow_gate.graph_workflow.store import run_store
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.store import run_store
+    from flowgate.flow.graph.ports import graph_execution_hooks
     gid = group(proj, 1)
     work(proj, gid, "a.txt", "a\n")
     monkeypatch.setattr(run_store, "active_run", lambda _: run)
@@ -71,8 +71,9 @@ def test_graph_blocker_table(proj, monkeypatch, run, hook, expected):
     assert error.code == "graph_execution_active" and error.details == {"reason": expected}
     assert "a.txt" not in files_at(proj.base, "main")
 def test_manual_git_blocker_reads_only_execution_handoff_and_integration(monkeypatch):
-    from flowgate.graph_run import execution, execution_store, result_merge
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.run.execution import service as execution, store as execution_store
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.store import run_store
     facts = {"working": False, "handoff": False, "integrating": False, "status": "idle"}
     monkeypatch.setattr(execution_store, "working", lambda _: facts["working"])
     monkeypatch.setattr(execution_store, "handing_off", lambda _: facts["handoff"])
@@ -91,7 +92,7 @@ def test_manual_git_blocker_reads_only_execution_handoff_and_integration(monkeyp
     assert execution.manual_git_blocker("r") == "graph_execution_active"
     assert execution._ACTIONS["manual_git_blocker"] is execution.manual_git_blocker
 def test_unregistered_hook_raises_for_manual_git_blocker(monkeypatch):
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
     monkeypatch.setattr(graph_execution_hooks, "_handler", None)
     with pytest.raises(RuntimeError):
         graph_execution_hooks.call("manual_git_blocker", "r1")

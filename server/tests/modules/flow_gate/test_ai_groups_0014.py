@@ -41,8 +41,8 @@ class Store:
 
 @pytest.fixture
 def world(monkeypatch):
-    from modules.flow_gate.db import ai_groups as repo
-    from modules.flow_gate.services import ai_group_service as svc
+    from flowgate.ai.groups.repository import ai_groups as repo
+    from flowgate.ai.groups import service as svc
     store = Store()
     monkeypatch.setattr(repo, 'get_store', lambda: store)
     monkeypatch.setattr(repo, 'now_iso', lambda: '2026-09-29T00:00:00Z')
@@ -129,7 +129,7 @@ def test_save_rejects_unavailable_and_requires_executor(world):
 
 
 def test_finished_run_binds_requested_group_without_fk(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs
     captured = {}
     class Capture:
         def _execute(self, sql, params):
@@ -150,9 +150,9 @@ def test_routes_reads_open_writes_administrator_only(monkeypatch):
     administrator only (system.settings.manage, no project)."""
     from fastapi import HTTPException
     from starlette.requests import Request
-    from modules.flow_gate.api.v1.ai_group_routes import router
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.rbac import decorators
+    from flowgate.ai.groups.routes import router
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.rbac import decorators
     seen = []
     monkeypatch.setattr(decorators, '_has_permission',
                         lambda user, permission, project: seen.append((permission, project)) or False)
@@ -170,7 +170,7 @@ def test_routes_reads_open_writes_administrator_only(monkeypatch):
 
 
 def test_pause_row_preserves_group_and_reworker_snapshot(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_paused_chains as paused
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains as paused
     db = sqlite3.connect(':memory:')
     columns = [
         'group_id TEXT PRIMARY KEY', 'doc_ref TEXT', 'mode TEXT', 'paused_by TEXT',

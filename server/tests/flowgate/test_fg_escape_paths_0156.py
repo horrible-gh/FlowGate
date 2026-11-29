@@ -17,7 +17,7 @@ pytestmark = pytest.mark.usefixtures("legacy_cards")
 
 
 def _fail_start(env, monkeypatch, exc):
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
     calls = []
 
     def starter(job):
@@ -63,7 +63,7 @@ def test_d6_pre_feature_card_whose_ai_start_failed_is_dispatched_again(kind, pre
 
 
 def test_d6_a_held_card_or_another_failure_code_is_not_dispatched_again(pre_feature_attempts, env, decided, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
     key, calls = _fail_start(env, monkeypatch, RuntimeError("boom"))
     before = len(calls)
     real = node_dispatch.graph_execution_hooks.call
@@ -88,7 +88,7 @@ def test_d6_a_live_execution_on_the_attempt_is_never_started_again(activity, pre
     run = _run(env)
     _sql(env["db"], "INSERT INTO graph_attempt_runs (exec_id, attempt_id, run_id, kind, status, created_at, request_json) "
                     "VALUES ('live_exec', ?, ?, 'write', ?, 'now', '{}')", (attempt["attempt_id"], run["run_id"], activity))
-    from flowgate.graph_run import execution
+    from flowgate.flow.graph.run.execution import service as execution
     replayed = []                                                            # the durable redelivery of a requested row (not a dispatch)
     monkeypatch.setattr(execution, "replay", lambda row: replayed.append(row["exec_id"]))
     before_calls, before_exec = len(calls), _executions(env)
@@ -100,7 +100,7 @@ def test_d6_a_live_execution_on_the_attempt_is_never_started_again(activity, pre
 
 
 def test_d6_a_card_waiting_for_its_answers_is_not_dispatched_again(pre_feature_attempts, env, decided, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
     key, calls = _fail_start(env, monkeypatch, RuntimeError("boom"))
     before_calls, before_exec = len(calls), _executions(env)
     real = node_dispatch.graph_execution_hooks.call
@@ -139,7 +139,7 @@ def test_d1_open_card_does_not_block_the_new_revision_and_keeps_its_attempt(env,
     """v02test.0018: the open card (its AI start failed) no longer refuses revision 2 as a whole. Its definition and input
     edges are unchanged, so the command adopts revision 2; the card stays open on its revision-1 attempt (or a reopened
     one) and the card added behind it waits as pending."""
-    from modules.flow_gate.graph_workflow.api import graph_messages
+    from flowgate.flow.graph.http import graph_messages
     key, _calls = _fail_start(env, monkeypatch, RuntimeError("boom"))
     run_id = _run(env)["run_id"]
     rows_before = {r["node_key"] for r in _sql(env["db"], "SELECT node_key FROM graph_node_runs")}
@@ -158,7 +158,7 @@ def test_d1_open_card_does_not_block_the_new_revision_and_keeps_its_attempt(env,
 
 def _mount_time_machine(env):
     """This isolated app mounts the Graph routes only; the Time Machine router is the production one."""
-    from flowgate.graph_time_machine import routes as time_machine_routes
+    from flowgate.flow.graph.time_machine import routes as time_machine_routes
     env["client"].app.include_router(time_machine_routes.router)
 
 

@@ -12,14 +12,15 @@ from fastapi import FastAPI
 from starlette.testclient import TestClient
 
 from _fg_conversation_support import fg_store, seed, GROUP, PROJECT, CHAT_DOC, USER
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.api.v1 import message_image_routes
-from modules.flow_gate.documents.routers import conversation_turns
-from modules.flow_gate.services import message_image_service as images
-from modules.flow_gate.services import conversation_turn_service as turns
-from modules.flow_gate.services import mutation_policy as policy
-from modules.flow_gate.db import conversation_turns as turn_db, group_ai_leases
-from modules.flow_gate.db.connection import now_iso
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.workspace.conversation.media import image_routes as message_image_routes
+from flowgate.workspace.conversation.turns import document_routes as conversation_turns
+from flowgate.workspace.conversation.media import image as images
+from flowgate.workspace.conversation.turns import turn as turns
+from flowgate.workspace.document.core import mutation_policy as policy
+from flowgate.workspace.conversation.repository import conversation_turns as turn_db
+from flowgate.ai.invoke.repository import group_ai_leases
+from flowgate.infra.db.connection import now_iso
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jS1cAAAAASUVORK5CYII=")
 USER_ROW = {"user_id": USER, "username": "User", "is_admin": True}
@@ -47,7 +48,8 @@ def env(fg_store, tmp_path, monkeypatch):
     # Keep document lifecycle and event emission outside this service-focused fixture.
     doc = {"doc_id": CHAT_DOC, "group_id": GROUP, "project_id": PROJECT, "type_code": "CH"}
     monkeypatch.setattr(turns, "_validate_document_for_append", lambda doc_id: doc)
-    from modules.flow_gate.services import conversation_events, chat_activity_anchor_service
+    from flowgate.workspace.conversation.turns import events as conversation_events
+    from flowgate.interaction.chat.runtime import activity_anchor as chat_activity_anchor_service
     monkeypatch.setattr(conversation_events, "broadcast_turn_appended", lambda *a: None)
     monkeypatch.setattr(chat_activity_anchor_service, "on_turn_appended", lambda *a: None)
     app = FastAPI()
@@ -221,7 +223,7 @@ def test_storage_jail_rejects_tampered_path(env):
 
 
 def test_provider_endpoint_emits_capability_without_secrets(env, monkeypatch):
-    from modules.flow_gate.api.v1 import ai_invoke_routes as routes
+    from flowgate.ai.invoke import routes
     monkeypatch.setattr(routes, "_require_user", lambda request: {"issued_to": USER, "is_admin": True})
     monkeypatch.setattr(routes.ai_invoke_service, "list_runtime_providers", lambda *args: {
         "ok": True, "providers": [{"id": "local"}, {"id": "remote"}, {"id": "api"}]})
@@ -242,7 +244,7 @@ def test_provider_endpoint_emits_capability_without_secrets(env, monkeypatch):
 
 
 def test_turn_get_and_plain_text_images(env, monkeypatch):
-    from modules.flow_gate.services import conversation_query_service as query
+    from flowgate.workspace.conversation.turns import query
     image = upload()
     append([image["image_id"]])
     append(key="plain-text-key")
@@ -289,7 +291,7 @@ def test_lease_exemptions_are_narrow(path, method, expected):
 
 @pytest.mark.parametrize("role,can_write", [("role_viewer", False), ("role_worker", True)])
 def test_real_project_rbac_read_and_upload(env, role, can_write):
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.account.identity.rbac import permission as permission_service
     store, client = env
     user = {"user_id": USER, "username": "User", "is_admin": False}
     store._execute("INSERT INTO user_project_roles (user_id, project_id, role_id, granted_at) VALUES (?, ?, ?, ?)",
@@ -312,7 +314,7 @@ def test_real_project_rbac_read_and_upload(env, role, can_write):
 
 
 def test_list_images_one_query_per_page(env, monkeypatch):
-    from modules.flow_gate.services import conversation_query_service as query
+    from flowgate.workspace.conversation.turns import query
     store, client = env
     first, second = upload(), upload()
     append([first["image_id"], second["image_id"]])
@@ -395,7 +397,7 @@ def test_sweep_unlink_failure_is_logged_and_continues(env, monkeypatch, caplog):
 
 
 def test_linking_images_does_not_change_markdown_or_turn_hash(env, monkeypatch):
-    from modules.flow_gate.services import conversation_markdown_service as markdown
+    from flowgate.workspace.conversation.turns import markdown
     store, _ = env
     append()
     turn_db.ensure_migration_row(CHAT_DOC)

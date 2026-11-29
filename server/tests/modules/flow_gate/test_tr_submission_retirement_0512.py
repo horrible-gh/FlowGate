@@ -8,9 +8,9 @@ from test_document_query_api_0370 import (
     PROJECT, MODULE, GROUP, DOC_R,
     storage_root, tmp_db, patch_store, seed_data,
 )
-from modules.flow_gate.api import inbox_routes
-from modules.flow_gate.db import documents as db_docs
-from modules.flow_gate.services import token_service
+from flowgate.workspace.document.inbox import routes as inbox_routes
+from flowgate.workspace.document.repository import documents as db_docs
+from flowgate.account.identity.tokens import service as token_service
 
 _BODIES = (
     "# Report\n\n## Changed Files\n\nNone\n",
@@ -143,7 +143,7 @@ def test_scope_rejection_remains_when_verification_section_is_absent(submission,
 
 
 def test_retired_get_is_absent_when_documents_router_is_registered():
-    from modules.flow_gate.documents.routers import documents
+    from flowgate.workspace.document.core import routes as documents
 
     app = FastAPI()
     app.include_router(documents.router, prefix="/api/v1")

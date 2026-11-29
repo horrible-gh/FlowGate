@@ -44,8 +44,8 @@ from test_fg_gate_run_resume_0132 import (
 @pytest.mark.parametrize('resume', ['sweeper'])
 def test_mixed_retry_repark_returns_to_original_wait(git_env, pushes, monkeypatch, wait, resume):
     """NR 9(e): both manual and review/Sweeper resumes may park again beside either human wait."""
-    from flowgate.gate_decisions import git_adapter as git
-    from modules.flow_gate.services.git import job_sweeper, job_store
+    from flowgate.delivery.gate.decisions.publish import git_adapter as git
+    from flowgate.delivery.gate.jobs import sweeper as job_sweeper, store as job_store
     r = git_env
     e, g, s, other, rid = mixed(r, wait)
     before = _nodes(_current(e))[other]

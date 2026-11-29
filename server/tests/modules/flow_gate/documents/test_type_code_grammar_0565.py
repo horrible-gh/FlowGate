@@ -1,6 +1,6 @@
 import re
 import pytest
-from modules.flow_gate.documents.type_code import TYPE_CODE_PATTERN, is_valid_type_code, parse_doc_code
+from flowgate.workspace.document.core.type_code import TYPE_CODE_PATTERN, is_valid_type_code, parse_doc_code
 
 @pytest.mark.parametrize("code", ["R", "TR", "TSR", "WP", "T2", "TR2", "A1", "AB12"])
 def test_valid_type_codes(code):

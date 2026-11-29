@@ -8,9 +8,9 @@ import os
 
 os.environ.setdefault("TESTING", "1")
 
-from modules.flow_gate.db import dialect  # noqa: E402
-from modules.flow_gate.db.dialect import SQLITE, MYSQL, POSTGRESQL, translate  # noqa: E402
-from modules.flow_gate.services import dashboard_service  # noqa: E402
+from flowgate.infra.db import dialect  # noqa: E402
+from flowgate.infra.db.dialect import SQLITE, MYSQL, POSTGRESQL, translate  # noqa: E402
+from flowgate.workspace.project.dashboard import service as dashboard_service  # noqa: E402
 
 
 # ── SQLite: strict no-op ────────────────────────────────────────────────────────

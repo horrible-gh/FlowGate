@@ -25,7 +25,7 @@ from test_fg_card_settings import (  # noqa: E402,F401 -- fixtures used by name
     FA, FB, _h, _sql, db_path, env, legacy_cards, node, put_draft,
 )
 
-from modules.flow_gate.services import card_ids, card_numbers  # noqa: E402
+from flowgate.flow.card.identity import card_ids, card_numbers  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("legacy_cards")
 
@@ -65,8 +65,9 @@ def routes(env, monkeypatch):
     """The list and document routes on the harness app, with the harness's user bearer."""
     from fastapi.responses import JSONResponse
 
-    from modules.flow_gate.api.v1 import document_routes, list_routes
-    from modules.flow_gate.services import auth_outbound
+    from flowgate.workspace.document.core import v1_routes as document_routes
+    from flowgate.workspace.project.listing import routes as list_routes
+    from flowgate.ai.source import auth_outbound
 
     def verify(request):
         raw = request.headers.get("Authorization", "")
@@ -149,7 +150,7 @@ def test_new_cards_are_numbered_in_order_and_keep_their_numbers(env):
 
 
 def test_a_card_copied_to_another_flow_takes_that_flows_next_number(env):
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
     db_groups.create({"group_id": FC, "project_id": "flowgate", "module": "v03", "title": FC, "status": "OPEN"})
     put_draft(env, FC, 0, [node("tmp_x"), node("tmp_y")])
@@ -209,7 +210,7 @@ def test_concurrent_assignments_never_share_a_number(env):
 # ── lookup ───────────────────────────────────────────────────────────────────
 
 def _cards(env):
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
     made = put_draft(env, FB, 0, [node("tmp_a"), node("tmp_b")])["key_map"]
     db_groups.create({"group_id": FC, "project_id": "flowgate", "module": "v03", "title": FC, "status": "OPEN"})

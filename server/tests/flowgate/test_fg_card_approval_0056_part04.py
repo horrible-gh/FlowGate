@@ -65,9 +65,9 @@ from test_fg_card_approval_0056 import (
 )
 
 def test_the_card_approval_package_port_and_route_are_removed():
-    """T-3 ③ / ④: nothing imports ``flowgate.card_approval`` or ``card_approval_ports`` (the server's sources and
+    """T-3 ③ / ④: nothing imports ``flowgate.flow.card.approval`` or ``card_approval_ports`` (the server's sources and
     its tests); the package, the port and the route mount are gone, and ``startup`` no longer registers it."""
-    removed = ("flowgate.card_approval", "modules.flow_gate.graph_workflow.services.card_approval_ports")
+    removed = ("flowgate.flow.card.approval", "flowgate.flow.graph.engine.card_approval_ports")
     offenders = []
     for path in _SERVER_DIR.rglob("*.py"):
         if "__pycache__" in path.parts or ".venv" in path.parts:
@@ -76,9 +76,9 @@ def test_the_card_approval_package_port_and_route_are_removed():
         if found:
             offenders.append((str(path.relative_to(_SERVER_DIR)), found))
     assert offenders == []
-    assert not (_SERVER_DIR / "flowgate" / "card_approval").joinpath("__init__.py").exists()
-    assert not list((_SERVER_DIR / "flowgate" / "card_approval").glob("*.py"))
-    assert not (_SERVER_DIR / "modules" / "flow_gate" / "graph_workflow" / "services" / "card_approval_ports.py").exists()
+    assert not (_SERVER_DIR / "flowgate" / "flow" / "card" / "approval").joinpath("__init__.py").exists()
+    assert not list((_SERVER_DIR / "flowgate" / "flow" / "card" / "approval").glob("*.py"))
+    assert not (_SERVER_DIR / "flowgate" / "flow" / "graph" / "ports" / "card_approval_ports.py").exists()
     main = (_SERVER_DIR / "routers" / "main.py").read_text(encoding="utf-8")
     assert "card_approval" not in main
     startup_src = (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
@@ -86,9 +86,9 @@ def test_the_card_approval_package_port_and_route_are_removed():
     assert "start_card_approval_integration()" not in startup_src
 def test_startup_registers_the_pending_outputs_port_and_the_port_is_stdlib_only():
     import startup
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
+    from flowgate.flow.graph.ports import card_completion_ports as ports
 
-    from flowgate.card_completion import integration
+    from flowgate.flow.card.completion import integration
 
     integration.unregister()
     assert not ports.registered(ports.PENDING_OUTPUTS)
@@ -98,7 +98,7 @@ def test_startup_registers_the_pending_outputs_port_and_the_port_is_stdlib_only(
         assert ports.registered(ports.PENDING_OUTPUTS)
     finally:
         integration.unregister()
-    path = _SERVER_DIR / "modules" / "flow_gate" / "graph_workflow" / "services" / "card_completion_ports.py"
+    path = _SERVER_DIR / "flowgate" / "flow" / "graph" / "ports" / "card_completion_ports.py"
     imported = {m.split(".")[0] for m in _imports(path)}
     assert imported <= {"__future__", "logging", "threading", "typing"}
 def test_a_ts_instruction_s_approval_admits_its_test_run_once_with_its_approved_display(
@@ -107,7 +107,7 @@ def test_a_ts_instruction_s_approval_admits_its_test_run_once_with_its_approved_
     TS's own effect the v0.1 approval carried — its specification validated, its automated Case's asset checked, its
     run queued and its TSR opened (``admit_on_approval``) with the admission event — in the approval's transaction, by
     the system with the run's issuer as ``requested_by`` / the run's runner. Told again it admits nothing more."""
-    from flowgate.card_completion import instruction as card_instruction
+    from flowgate.flow.card.completion import instruction as card_instruction
 
     _in_review(env, monkeypatch, (("instruction", "omit"),), "TR")       # a run with its issuer
     ts = _ts_instruction(95, TS_AUTOMATED, ts_admission["root"])
@@ -131,9 +131,10 @@ def test_a_ts_instruction_that_does_not_pass_its_gate_is_not_approved_and_starts
     ``approve_instruction``) starts no result stage: a system error recorded (``approval_refused``), retried."""
     from contextlib import contextmanager
 
-    from flowgate.card_completion import instruction as card_instruction
-    from flowgate.card_settings import legacy_adapter, review_stage
-    from modules.flow_gate.services import spec_execution_service
+    from flowgate.flow.card.completion import instruction as card_instruction
+    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.review import stage as review_stage
+    from flowgate.ai.invoke import spec_execution as spec_execution_service
 
     key, _result_doc, _token = _in_review(env, monkeypatch, (("instruction", "omit"),), "TR")
     body = TS_INVALID if case == "invalid_specification" else TS_AUTOMATED
@@ -163,7 +164,8 @@ def test_a_valid_ts_instruction_s_approval_starts_its_result_stage_once(env, dec
                                                                        ts_admission):
     from contextlib import contextmanager
 
-    from flowgate.card_settings import legacy_adapter, review_stage
+    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     key, _result_doc, _token = _in_review(env, monkeypatch, (("instruction", "omit"),), "TR")
     ts = _ts_instruction(97, TS_AUTOMATED, ts_admission["root"])
@@ -184,8 +186,8 @@ def test_the_required_instruction_judgement_names_a_missing_empty_or_stale_instr
     document — no line document, its untouched empty draft, an ended attempt's document — is not complete
     (``missing:<type>``); a live one not approved is named; approved, the card's outputs are complete. Exempt only: no
     instruction used, a one-stage node (its result of the instruction's type, a node run with no stage)."""
-    from flowgate.card_completion import legacy_adapter, outputs
-    from flowgate.card_documents import decision_repository
+    from flowgate.flow.card.completion import legacy_adapter, outputs
+    from flowgate.flow.card.documents import decision_repository
 
     # the output judgement also reads the human-decision ledger; this stubbed test has no store, so the
     # projection sees no decisions and the document's own review status decides (the ledger: test_fg_human_*_0126).
@@ -226,9 +228,9 @@ def test_a_complete_result_stays_in_review_while_its_required_instruction_is_mis
     """rej_01M6DQW6YF0SCQ5D P2: a complete result (the engine suites' stand-in reads the approved result as complete) of a
     card that uses its instruction stays in review while that instruction has no live document; once a valid
     instruction is approved, the next read's reconciliation makes the node done once (one propagation)."""
-    from flowgate.card_completion import instruction as card_instruction
-    from flowgate.card_completion import legacy_adapter as completion_records
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
+    from flowgate.flow.card.completion import instruction as card_instruction
+    from flowgate.flow.card.completion import legacy_adapter as completion_records
+    from flowgate.flow.graph.ports import card_completion_ports as ports
 
     key, result, _token = _in_review(env, monkeypatch, (), "TR")          # through its instruction stage (T)
     instruction = _line_doc(env, key, "instruction")

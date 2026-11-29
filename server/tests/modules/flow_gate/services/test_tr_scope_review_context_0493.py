@@ -6,7 +6,7 @@ prior-reported / unreported -- must be visible in the review mention, and an unr
 path (TRV-004) must carry an explicit investigate-before-approving instruction rather
 than a silent list.
 """
-from modules.flow_gate.services import mention_service
+from flowgate.ai.prompt.mention import service as mention_service
 
 
 _TOKEN_REC = {

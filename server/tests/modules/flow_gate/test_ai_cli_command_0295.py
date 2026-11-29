@@ -29,10 +29,10 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service  # noqa: E402
-from modules.flow_gate.services import ai_provider_probe_service  # noqa: E402
-from modules.flow_gate.services import process_runner  # noqa: E402
-from modules.flow_gate.settings import ai_settings_service  # noqa: E402
+from flowgate.ai.invoke import service as ai_invoke_service  # noqa: E402
+from flowgate.ai.providers import provider_probe as ai_provider_probe_service  # noqa: E402
+from flowgate.infra.process import process_runner  # noqa: E402
+from flowgate.account.settings.ai import service as ai_settings_service  # noqa: E402
 
 _SKIP_GIT = "--skip-git-repo-check"
 
@@ -149,7 +149,7 @@ class TestGeminiCli:
     )
 
     def test_normalizes_stream_flags_and_encodes_one_prompt(self):
-        from modules.flow_gate.services.ai_invoke import provider_cli
+        from flowgate.ai.invoke.engine.providers import cli as provider_cli
 
         normalized = ai_settings_service.normalize_cli_command("gemini", self.command)
         assert normalized == self.command + " --input-format stream-json"
@@ -161,7 +161,7 @@ class TestGeminiCli:
 
     @pytest.mark.parametrize("shell_kind", ["posix_sh", "windows_cmd", "remote_agent"])
     def test_model_and_permission_skip(self, shell_kind):
-        from flowgate.ai_roles import model_evidence
+        from flowgate.ai.roles import model_evidence
 
         provider = {"kind": "gemini", "exec_type": "cli", "cli_command": self.command}
         requested = model_evidence.requested(provider, shell_kind=shell_kind)
@@ -174,7 +174,7 @@ class TestGeminiCli:
         assert ai_settings_service.has_permission_skip("gemini", opted_in)
 
     def test_last_result_response_is_shared_by_local_and_remote(self):
-        from modules.flow_gate.services.ai_invoke import provider_cli, provider_remote
+        from flowgate.ai.invoke.engine.providers import cli as provider_cli, remote as provider_remote
 
         stream = "\n".join([
             '{"event":"init","init":{}}',
@@ -195,7 +195,7 @@ class TestGeminiCli:
         ("", "agy stream ended without a valid result"),
     ])
     def test_failure_and_missing_result_are_not_an_answer(self, terminal, detail):
-        from modules.flow_gate.services.ai_invoke import provider_cli
+        from flowgate.ai.invoke.engine.providers import cli as provider_cli
 
         stream = '{"event":"step_update","step_update":{"text_delta":"partial"}}\n' + terminal
         assert provider_cli._cli_last_message("gemini", stream, Path("__missing__")) is None

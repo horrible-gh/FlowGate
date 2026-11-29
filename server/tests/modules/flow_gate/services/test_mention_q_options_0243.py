@@ -14,7 +14,7 @@ import pytest
 
 os.environ.setdefault("TESTING", "1")
 
-from modules.flow_gate.services import mention_service
+from flowgate.ai.prompt.mention import service as mention_service
 
 _API_BASE = "http://localhost/flowgate/api/v1"
 _ANCHOR = "flowgate.default.0243.0001-R"
@@ -58,7 +58,7 @@ def test_options_example_moved_behind_the_question_help_item(locale):
     embeds the placeholder POST JSON — it keeps the address + credential and points at
     the `question` help item, whose example now carries the §2.6 duty of demonstrating
     the optional `options` field."""
-    from modules.flow_gate.services import help_catalog
+    from flowgate.interaction.help import help_catalog
 
     body = _clarify(locale)
     assert f"POST {_API_BASE}/q/{_ANCHOR}/questions" in body

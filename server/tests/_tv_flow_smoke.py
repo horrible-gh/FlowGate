@@ -25,7 +25,8 @@ os.environ["FLOWGATE_TEST_REPORTS_DIR"] = os.path.join(_TMP, "test_reports")
 os.environ["FLOWGATE_TEST_REPORTS_ARCHIVE_DIR"] = os.path.join(_TMP, "test_reports_archive")
 os.environ["FLOWGATE_DESIGN_REOPEN_DIR"] = os.path.join(_TMP, "design_reopen")
 
-from modules.flow_gate import db, process_service  # noqa: E402
+from flowgate.infra import db
+from flowgate.workspace.document.workflow import process as process_service  # noqa: E402
 
 # Move the DB path to a temporary location as well
 db.DB_PATH = os.path.join(_TMP, "flowgate_test.db")

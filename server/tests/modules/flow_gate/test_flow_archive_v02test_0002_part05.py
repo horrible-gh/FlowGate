@@ -29,7 +29,7 @@ def _tree_request():
 @pytest.fixture(autouse=True)
 def _authorized_tree_reader(monkeypatch):
     # These tests cover tree contents; authentication has its own route tests.
-    from modules.flow_gate.api.v1 import tree_routes
+    from flowgate.workspace.project.tree import routes as tree_routes
     monkeypatch.setattr(tree_routes, "verify_bearer",
                         lambda request: {"issued_to": "tree-reader", "_is_user_jwt": True})
     monkeypatch.setattr(tree_routes, "has_permission", lambda *args: True)
@@ -56,8 +56,8 @@ def test_roundtrip_preserves_documents_runs_decisions_git_and_status(env, tmp_pa
     assert sql(env, "SELECT status,deleted_at,updated_at,closed_at,work_base_ref FROM groups")[0] == group_before
     for spy in env["forbidden"]: spy.assert_not_called()
 def test_tree_hides_whole_archive_and_restored_terminal_flow_stays_visible(env):
-    from modules.flow_gate import process_service
-    from modules.flow_gate.api.v1 import tree_routes
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.project.tree import routes as tree_routes
     call(env, "post")
     for tree in [process_service.get_group_tree("archive"), process_service.get_hidden_group_tree("archive")]:
         assert not any(FLOW in node["id"] for node in tree["nodes"])
@@ -72,7 +72,7 @@ def test_tree_hides_whole_archive_and_restored_terminal_flow_stays_visible(env):
     sql(env, "UPDATE documents SET type_code='DC'")
     assert not any(n["id"] == FLOW for n in process_service.get_hidden_group_tree("archive")["nodes"])
 def test_conditional_db_writes_and_migration_defaults(env):
-    from modules.flow_gate.db import groups
+    from flowgate.workspace.project.repository import groups
     initial = groups.get_by_id(FLOW)
     assert all(initial[name] is None for name in ("archived_at", "archived_by", "archive_restored_at"))
     assert groups.set_archive(FLOW, True, "first")

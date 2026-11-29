@@ -73,7 +73,7 @@ def test_a_refused_completion_is_a_system_error_retried_up_to_the_limit(env, dec
     _approval_route_gone(env, key)                                       # T-3: the route is gone
     assert (_node(env, key)[0], _review_status(result)) == ("review", "pending_review")
 def test_a_system_error_whose_retry_succeeds_completes_the_card(env, decided, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key, result, _token = _in_review(env, monkeypatch, NO_REVIEW)
     real = legacy_adapter.completion_gates

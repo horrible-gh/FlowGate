@@ -323,10 +323,10 @@ def http(method: str, url: str, body=None, token: str | None = None):
 
 
 def seed(db: Path, base: str) -> dict:
-    from modules.flow_gate.auth.password import hash_password
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.account.identity.auth.password import hash_password
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
 
     now = datetime.now(timezone.utc).isoformat()
     user_id = str(uuid.uuid4())

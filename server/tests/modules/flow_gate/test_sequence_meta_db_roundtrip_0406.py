@@ -1,6 +1,6 @@
 """preserve the three note/source values through real DB round trips.
 
-Other suites replaced modules.flow_gate.db with recording doubles, proving only Python
+Other suites replaced flowgate.infra.db with recording doubles, proving only Python
 argument propagation. They never exercised SQL writing and reading migration 079 columns.
 The review found zero production rows with a populated note, demonstrating why that evidence
 was insufficient. Run edit_workflow_pending against fully migrated SQLite and read it
@@ -23,9 +23,9 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import workflow_sequences as db_wfseq  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq  # noqa: E402
+from flowgate.flow.workflow.decision import service as workflow_decision_service  # noqa: E402
 
 _PROJECT = "flowgate"
 _GROUP = "flowgate.default.0406"

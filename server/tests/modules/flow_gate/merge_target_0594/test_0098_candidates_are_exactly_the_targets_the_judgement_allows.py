@@ -52,8 +52,8 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_0098_candidates_are_exactly_the_targets_the_judgement_allows(proj, check_budget, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid, other = proj.group(1), proj.group(2)
     proj.local_branch("develop")

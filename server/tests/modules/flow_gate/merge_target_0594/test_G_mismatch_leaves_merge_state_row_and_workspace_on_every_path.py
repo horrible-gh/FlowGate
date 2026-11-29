@@ -53,9 +53,9 @@ from test_git_merge_target_0594 import (
 @needs_git
 def test_G_mismatch_leaves_merge_state_row_and_workspace_on_every_path(proj, monkeypatch):
     """§9.1/§9.3: abort, TTL, orphan/startup recovery check the owner BEFORE git runs."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import cleanup
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge import cleanup
 
     gid = proj.group(1)
     proj.local_branch("develop")

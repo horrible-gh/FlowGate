@@ -12,10 +12,13 @@ from pathlib import Path
 
 import pytest
 
-from flowgate.graph_run import execution_store as ledger, result_merge, workspace
-from modules.flow_gate.services import graph_source_hooks as port, remote_tool_service as remote
-from modules.flow_gate.services.git import branches, commit as git_commit
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.flow.graph.run.execution import store as ledger, workspace
+from flowgate.flow.graph.run.result import merge as result_merge
+from flowgate.flow.graph.ports import graph_source_hooks as port
+from flowgate.ai.source.tools import remote_tool as remote
+from flowgate.delivery.gate.merge.branches import catalog as branches
+from flowgate.delivery.gate.merge import commit as git_commit
+from flowgate.infra.git.credentials import GitServiceError
 from test_graph_attempt_workspaces_0061 import harness, repo, prepare, PROJECT, GROUP  # noqa: F401 — the 0061 fixtures
 from test_graph_attempt_cleanup_preserve_0111 import (
     COMMIT, _git, _preserved, _kept, _gone, _head_of, _dirty_tracked, _unique_commit,

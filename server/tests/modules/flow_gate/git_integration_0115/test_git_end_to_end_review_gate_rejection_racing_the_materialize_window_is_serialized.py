@@ -76,10 +76,10 @@ class TestGitEndToEnd(_Scenario):
         # rejection had already returned to the resolver. A [반려] fired from
         # inside the window must be serialized too — the answer lands on the
         # candidate the check saw, and the rejection is refused the lock.
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.ai_invoke import diagnostics as ai_diagnostics
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.ai.invoke.engine import diagnostics as ai_diagnostics
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0143"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"

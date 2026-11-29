@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from modules.flow_gate.services import remote_tool_service as svc
+from flowgate.ai.source.tools import remote_tool as svc
 
 
 def _git(root, *args):
@@ -105,7 +105,7 @@ def test_log_max_count_reports_truncation(diverged_repo):
 def test_http_read_scope_200_and_operation_is_logged(diverged_repo, monkeypatch, operation):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1.remote_routes import router
+    from flowgate.ai.source.tools.routes import router
 
     root, base, _ = diverged_repo
     grant = {"grant_id": "g-read", "project": "p", "module": "default"}
@@ -129,7 +129,7 @@ def test_http_read_scope_200_and_operation_is_logged(diverged_repo, monkeypatch,
 def test_http_without_read_scope_is_403(monkeypatch, operation):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1.remote_routes import router
+    from flowgate.ai.source.tools.routes import router
 
     monkeypatch.setattr(svc, "_authenticate", lambda token: {"grant_id": "g-none"})
     monkeypatch.setattr(svc.db_grants, "get_scopes", lambda grant_id: set())

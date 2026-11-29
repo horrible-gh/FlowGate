@@ -44,7 +44,7 @@ from tests.modules.flow_gate.test_branch_merge_attempt_0630 import (
 )
 
 def test_24b_reject_returns_to_resolver_with_a_new_run(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     p = proj
     out, _before = p.conflict()
     merge_id = out["merge_id"]
@@ -62,8 +62,8 @@ def test_24b_reject_returns_to_resolver_with_a_new_run(proj):
 def test_0683_review_pending_branch_merge_blocks_same_target_and_names_itself(proj):
     """(8, 9, 12) a live review wait keeps the same-target serialization; the refusal says
     WHICH merge holds the target, as a branch merge, with what the screen needs to open it."""
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.git.credentials import GitServiceError
     p = proj
     merge_id, _before = _review_pending(p)
     exc = _busy(p)

@@ -11,14 +11,14 @@ import pytest
 from fastapi import HTTPException
 
 from l3verify_support_0127 import (l3,kind,PROJECT,FLOW,USER,unchanged,code,documents)
-from modules.flow_gate.db import document_revisions
-from modules.flow_gate.documents import body_recovery
-from modules.flow_gate.documents.routers import documents as routes
-from modules.flow_gate.storage import paths
-from flowgate.card_settings import legacy_adapter
-from flowgate.card_document_edit import deployment_bridge
-from flowgate.work_plan_deploy import service as deploy, protection
-from modules.flow_gate.graph_workflow.services import flow_guard
+from flowgate.workspace.document.repository import document_revisions
+from flowgate.workspace.document.core import body_recovery
+from flowgate.workspace.document.core import routes
+from flowgate.infra.storage import paths
+from flowgate.flow.card.settings import legacy_adapter
+from flowgate.flow.card.document_edit.bridges import deployment as deployment_bridge
+from flowgate.flow.workplan.deploy import service as deploy, protection
+from flowgate.flow.graph.canvas import flow_guard
 
 
 @pytest.mark.parametrize('via',['C-API','C-CLI'])
@@ -139,8 +139,8 @@ def test_L2W09_chat_read_basis_and_actual_deployment_fill(l3,monkeypatch,via,win
 @pytest.mark.parametrize('via',['C-API','C-CLI'])
 @pytest.mark.parametrize('kind',['R'])
 def test_L2W14_root_conversion_invalidates_chat_document_basis(l3,via,kind):
-    from modules.flow_gate.documents import root_conversion
-    from flowgate.card_documents import integration as line_integration
+    from flowgate.workspace.document.core.roots import conversion as root_conversion
+    from flowgate.flow.card.documents import integration as line_integration
     line_integration.register()
     l3.slot='requirement'
     l3.db._execute("UPDATE graph_node_documents SET slot='requirement' WHERE doc_id=?",[l3.doc_id])

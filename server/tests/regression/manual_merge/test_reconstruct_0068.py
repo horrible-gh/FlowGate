@@ -13,7 +13,7 @@ def remote(r, name, content):
 
 
 def rebuild():
-    from modules.flow_gate.services.git import finalize
+    from flowgate.delivery.gate.merge.finalize import service as finalize
     return finalize.update_from_base(FA, require_clean=True, reconstruct=True)['result']
 
 
@@ -28,7 +28,7 @@ def test_clean_reconstruction_keeps_both_histories(git_env):
 
 
 def test_conflict_abort_restores_original_head(git_env):
-    from modules.flow_gate.services.git import conflict
+    from flowgate.delivery.gate.merge import conflict
     r = git_env
     original = _work(r, 'same.txt', 'work\n')
     remote(r, 'same.txt', 'base\n')
@@ -42,7 +42,7 @@ def test_conflict_abort_restores_original_head(git_env):
 
 
 def test_dirty_files_are_not_absorbed(git_env):
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.infra.git.credentials import GitServiceError
     r = git_env
     original = _work(r, 'work.txt', 'work\n')
     (r['wt'] / 'dirty.txt').write_text('keep', encoding='utf-8')
@@ -54,7 +54,7 @@ def test_dirty_files_are_not_absorbed(git_env):
 
 
 def test_record_failure_restores_work(git_env, monkeypatch):
-    from modules.flow_gate.services.git import scope_base
+    from flowgate.infra.git.base import scope as scope_base
     r = git_env
     original = _work(r, 'work.txt', 'work\n')
     remote(r, 'base.txt', 'base\n')
@@ -68,8 +68,8 @@ def test_record_failure_restores_work(git_env, monkeypatch):
 
 
 def test_expired_conflict_sweep_restores_original(git_env, monkeypatch):
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import cleanup
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.merge import cleanup
     r = git_env
     original = _work(r, 'same.txt', 'work\n')
     remote(r, 'same.txt', 'base\n')
@@ -81,8 +81,8 @@ def test_expired_conflict_sweep_restores_original(git_env, monkeypatch):
 
 
 def test_live_reconstruction_is_not_swept(git_env, monkeypatch):
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import cleanup
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.merge import cleanup
     r = git_env
     original = _work(r, 'work.txt', 'work\n')
     source = remote(r, 'base.txt', 'base\n')
@@ -100,7 +100,7 @@ def test_live_reconstruction_is_not_swept(git_env, monkeypatch):
 
 
 def test_session_close_failure_rolls_back_floor_and_head(git_env, monkeypatch):
-    from modules.flow_gate.services import git_service as gs
+    from flowgate.delivery.gate.merge import review as gs
     r = git_env
     original = _work(r, 'work.txt', 'work\n')
     remote(r, 'base.txt', 'base\n')
@@ -118,8 +118,8 @@ def test_session_close_failure_rolls_back_floor_and_head(git_env, monkeypatch):
 
 
 def test_resolved_reconstruction_records_both_parents(git_env):
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import conflict
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.merge import conflict
     r = git_env
     original = _work(r, 'same.txt', 'work\n')
     source = remote(r, 'same.txt', 'base\n')

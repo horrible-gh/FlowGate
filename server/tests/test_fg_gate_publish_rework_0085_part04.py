@@ -50,7 +50,7 @@ from tests.test_fg_gate_publish_rework_0085 import (
 def test_a_pin_left_by_a_cut_off_snapshot_is_taken_back_although_the_head_moved(git_env, monkeypatch):
     """A pin written whose SHA was not stored yet is the snapshot: the resume takes it back instead of the HEAD of now
     (never a permanent pin_ref_mismatch)."""
-    from flowgate.gate_decisions import git_adapter
+    from flowgate.delivery.gate.decisions.publish import git_adapter
     r = git_env
     env, g, t, run_id = _start_linear(r)
     sha_a = _work(r, "feature.txt")
@@ -82,8 +82,9 @@ def test_a_pin_left_by_a_cut_off_snapshot_is_taken_back_although_the_head_moved(
 def test_a_cleanup_cut_off_at_any_step_keeps_its_plan_and_restores_the_real_end_head(git_env, monkeypatch, cut):
     """The plan (the real end HEAD, the basis) is on the job before the first delete; every step is resumed; the
     slot comes back at that HEAD whatever step the cleanup ended at."""
-    from flowgate.gate_decisions import cleanup, repository
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.decisions.publish import cleanup
+    from flowgate.delivery.gate.decisions import repository
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     env, g, run_id, sha, cj = _completed_merge_flow(r)
     calls = []

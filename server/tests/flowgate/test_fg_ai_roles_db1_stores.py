@@ -77,8 +77,8 @@ def _seed(path: str) -> None:
 
 
 def _open(tmp_path, monkeypatch, upto=None):
-    from modules.flow_gate.db import _SqliteDbAdapter, _SqliteTxnAdapter
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import _SqliteDbAdapter, _SqliteTxnAdapter
+    from flowgate.infra.db import connection as conn_mod
 
     path = str(tmp_path / "stores.db")
     shutil.copyfile(_template(upto), path)
@@ -121,7 +121,7 @@ class _PgError(Exception):
 
 
 def test_error_classification_for_three_dialects():
-    from modules.flow_gate.db.connection import is_transient_failure, is_unique_violation
+    from flowgate.infra.db.connection import is_transient_failure, is_unique_violation
 
     assert is_unique_violation(sqlite3.IntegrityError("UNIQUE constraint failed: t.k"))
     assert not is_unique_violation(sqlite3.IntegrityError("CHECK constraint failed: x"))
@@ -146,7 +146,7 @@ def test_column_exists(env):
 
 
 def test_before_163_every_store_reports_off(old_env):
-    from flowgate.ai_roles import assignment_store, record_store, role_store
+    from flowgate.ai.roles import assignment_store, record_store, role_store
 
     assert not role_store.available() and not assignment_store.available() and not record_store.available()
     assert not assignment_store.ledger_columns_available() and not record_store.run_link_columns_available()
@@ -177,7 +177,7 @@ def test_a_savepoint_as_first_statement_still_nests_in_the_transaction(env):
 
 
 def test_t2_a_check_violation_inside_ci_is_an_error_and_the_transaction_goes_on(env):
-    from flowgate.ai_roles import record_store
+    from flowgate.ai.roles import record_store
 
     store = env["store"]
     with store.transaction():
@@ -193,7 +193,7 @@ def test_t2_a_check_violation_inside_ci_is_an_error_and_the_transaction_goes_on(
 # ── role_store ───────────────────────────────────────────────────────────────
 
 def _values(instruction="p1", execution=None, review="p2"):
-    from flowgate.ai_roles.role_store import ASSIGNED, NOT_USED, RoleValue
+    from flowgate.ai.roles.role_store import ASSIGNED, NOT_USED, RoleValue
 
     def one(pid):
         return RoleValue(NOT_USED) if pid is None else RoleValue(ASSIGNED, pid, f"name of {pid}")
@@ -201,7 +201,7 @@ def _values(instruction="p1", execution=None, review="p2"):
 
 
 def test_account_roles_first_save_then_update_keeps_the_completion_time(env):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
 
     assert role_store.available()
     assert role_store.account_roles("u1") is None                                     # R-1: not set up
@@ -217,8 +217,8 @@ def test_account_roles_first_save_then_update_keeps_the_completion_time(env):
 
 
 def test_account_name_snapshot_is_cut_to_100_and_all_three_roles_are_required(env):
-    from flowgate.ai_roles import role_store
-    from flowgate.ai_roles.role_store import ASSIGNED, RoleValue
+    from flowgate.ai.roles import role_store
+    from flowgate.ai.roles.role_store import ASSIGNED, RoleValue
 
     values = _values()
     values["review"] = RoleValue(ASSIGNED, "p2", "N" * 150)
@@ -231,7 +231,7 @@ def test_account_name_snapshot_is_cut_to_100_and_all_three_roles_are_required(en
 def test_t1_a_lost_first_save_updates_the_winner_and_keeps_the_earlier_write(env, monkeypatch):
     """W-1 ② hits the unique key (a competitor committed between ① and ②): CI-4, then ③ in the same
     transaction. The competitor's completion time stays, our three values win, the earlier write survives."""
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
 
     store = env["store"]
     real = store._execute_affected
@@ -259,7 +259,7 @@ def test_t1_a_lost_first_save_updates_the_winner_and_keeps_the_earlier_write(env
 
 
 def test_w1_runs_again_on_a_lock_failure_and_gives_up_after_three(env, monkeypatch):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
 
     attempts = {"n": 0}
     real = role_store._save_account_once
@@ -290,7 +290,7 @@ def test_w1_runs_again_on_a_lock_failure_and_gives_up_after_three(env, monkeypat
 
 
 def test_account_row_goes_with_the_user_and_keeps_a_deleted_ai_id(env):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
 
     role_store.save_account_roles("u1", _values(instruction="deleted-ai"))
     assert role_store.account_roles("u1").values["instruction"].provider_id == "deleted-ai"   # I-7: no FK
@@ -303,8 +303,8 @@ def test_account_row_goes_with_the_user_and_keeps_a_deleted_ai_id(env):
 
 
 def test_slots_replace_report_change_and_only_wp_plan_slots_are_removed(env):
-    from flowgate.ai_roles import role_store
-    from flowgate.ai_roles.role_store import ASSIGNED, NOT_USED, RoleSlot, RoleValue
+    from flowgate.ai.roles import role_store
+    from flowgate.ai.roles.role_store import ASSIGNED, NOT_USED, RoleSlot, RoleValue
 
     store = env["store"]
     with store.transaction():
@@ -325,7 +325,7 @@ def test_slots_replace_report_change_and_only_wp_plan_slots_are_removed(env):
 
 
 def test_card_init_legacy_pending_then_initialized_only(env):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
 
     assert role_store.card_init("g1", "n1") is None                                           # LEGACY
     role_store.create_card_init("g1", "n1", role_store.PENDING_INIT, "u1", now=T)
@@ -350,7 +350,7 @@ def _assignment(**over):
 
 
 def test_w7_first_writer_wins_and_the_loser_gets_the_stored_row(env):
-    from flowgate.ai_roles import assignment_store
+    from flowgate.ai.roles import assignment_store
 
     store = env["store"]
     assert assignment_store.available() and not assignment_store.has_any("a1")
@@ -367,7 +367,7 @@ def test_w7_first_writer_wins_and_the_loser_gets_the_stored_row(env):
 
 def test_w7_a_conflict_past_the_read_returns_the_committed_winner(env, monkeypatch):
     """The guard-skipping race of DB-1 §4.3: ① saw nothing, ② hits the key, ④ reads the winner (R-4L)."""
-    from flowgate.ai_roles import assignment_store
+    from flowgate.ai.roles import assignment_store
 
     store = env["store"]
     with store.transaction():
@@ -382,7 +382,7 @@ def test_w7_a_conflict_past_the_read_returns_the_committed_winner(env, monkeypat
 
 
 def test_w7_needs_the_callers_transaction_and_a_check_violation_is_not_a_conflict(env):
-    from flowgate.ai_roles import assignment_store
+    from flowgate.ai.roles import assignment_store
 
     with pytest.raises(RuntimeError):
         assignment_store.insert_if_absent(_assignment())
@@ -392,7 +392,7 @@ def test_w7_needs_the_callers_transaction_and_a_check_violation_is_not_a_conflic
 
 
 def test_w8_state_cas_w9_intent_once_and_the_reads(env):
-    from flowgate.ai_roles import assignment_store
+    from flowgate.ai.roles import assignment_store
 
     store = env["store"]
     with store.transaction():
@@ -417,8 +417,8 @@ def test_w8_state_cas_w9_intent_once_and_the_reads(env):
 
 
 def test_w11_the_ledger_request_carries_its_assignment_and_r9_finds_it(env):
-    from flowgate.ai_roles import assignment_store
-    from flowgate.graph_run import execution_store
+    from flowgate.ai.roles import assignment_store
+    from flowgate.flow.graph.run.execution import store as execution_store
 
     exec_id = execution_store.request("a1", "r1", "write", {"type": "write"}, assignment=("result", 0))
     row = _rows(env, "SELECT * FROM graph_attempt_runs WHERE exec_id = ?", [exec_id])[0]
@@ -428,7 +428,7 @@ def test_w11_the_ledger_request_carries_its_assignment_and_r9_finds_it(env):
 
 
 def test_w11_without_an_assignment_the_ledger_row_is_as_before(env):
-    from flowgate.graph_run import execution_store
+    from flowgate.flow.graph.run.execution import store as execution_store
 
     exec_id = execution_store.request("a1", "r1", "write", {"type": "write"})
     row = _rows(env, "SELECT * FROM graph_attempt_runs WHERE exec_id = ?", [exec_id])[0]
@@ -436,14 +436,14 @@ def test_w11_without_an_assignment_the_ledger_row_is_as_before(env):
 
 
 def test_w11_before_164_an_assignment_is_not_bound_and_the_request_still_lands(old_env):
-    from flowgate.graph_run import execution_store
+    from flowgate.flow.graph.run.execution import store as execution_store
 
     exec_id = execution_store.request("a1", "r1", "write", {"type": "write"}, assignment=("result", 0))
     assert _rows(old_env, "SELECT exec_id FROM graph_attempt_runs WHERE exec_id = ?", [exec_id])
 
 
 def test_attempt_delete_takes_its_assignments_invalidation_does_not(env):
-    from flowgate.ai_roles import assignment_store
+    from flowgate.ai.roles import assignment_store
 
     with env["store"].transaction():
         assignment_store.insert_if_absent(_assignment())
@@ -461,7 +461,7 @@ def test_attempt_delete_takes_its_assignments_invalidation_does_not(env):
 # ── record_store ─────────────────────────────────────────────────────────────
 
 def _record(**over):
-    from flowgate.ai_roles import record_store
+    from flowgate.ai.roles import record_store
 
     row = {"inv_id": "run1#1", "create_seq": 1000, "ai_run_id": "run1", "launch_no": 1,
            "origin_kind": "card_assigned", "inv_role": "execution", "purpose": "write", "target_group_id": "g1",
@@ -482,7 +482,7 @@ _ENDED = {"result": "succeeded", "ended_at": T, "confirmed_model_state": "confir
 def test_unit_key_hash_is_the_canonical_json_sha256():
     import hashlib
 
-    from flowgate.ai_roles import record_store
+    from flowgate.ai.roles import record_store
 
     kind, parts = record_store.unit_key(_record())
     assert kind == "assignment" and parts == ["assignment", "a1", "result", 0]
@@ -499,7 +499,7 @@ def test_unit_key_hash_is_the_canonical_json_sha256():
 
 
 def test_create_seq_issuer_is_strictly_increasing_and_respects_floors():
-    from flowgate.ai_roles import record_store
+    from flowgate.ai.roles import record_store
 
     a = record_store.issue_create_seq()
     b = record_store.issue_create_seq()
@@ -510,7 +510,7 @@ def test_create_seq_issuer_is_strictly_increasing_and_respects_floors():
 
 
 def test_t3_w10_twice_is_one_row_and_w12_w13_w14_change_only_once(env):
-    from flowgate.ai_roles import record_store
+    from flowgate.ai.roles import record_store
 
     store = env["store"]
     assert record_store.available()
@@ -531,7 +531,7 @@ def test_t3_w10_twice_is_one_row_and_w12_w13_w14_change_only_once(env):
 
 
 def test_w10_a_clash_with_another_record_of_the_same_launch_is_already_there_with_a_warning(env, caplog):
-    from flowgate.ai_roles import record_store
+    from flowgate.ai.roles import record_store
 
     with env["store"].transaction():
         record_store.insert(_record())
@@ -541,7 +541,7 @@ def test_w10_a_clash_with_another_record_of_the_same_launch_is_already_there_wit
 
 
 def test_write_record_is_its_own_transaction_and_never_raises(env, caplog):
-    from flowgate.ai_roles import record_store
+    from flowgate.ai.roles import record_store
 
     ended = _record(inv_id="run2#1", ai_run_id="run2", create_seq=2000, **_ENDED,
                     run_end_reason="completed", updated_at="2026-10-30T06:00:00.000+00:00")
@@ -559,7 +559,7 @@ def test_write_record_is_its_own_transaction_and_never_raises(env, caplog):
 
 
 def test_admission_refusal_record_and_orphan_sweep(env):
-    from flowgate.ai_roles import record_store
+    from flowgate.ai.roles import record_store
 
     refused = _record(inv_id="refused#abc", ai_run_id=None, launch_no=None, result="admission_refused",
                       requested_model_state="not_parsed", requested_model_value=None,
@@ -577,7 +577,7 @@ def test_admission_refusal_record_and_orphan_sweep(env):
 
 
 def test_o1_o2_creation_order_wins_over_insert_order_and_same_millisecond(env):
-    from flowgate.ai_roles import record_store
+    from flowgate.ai.roles import record_store
 
     a = _record(inv_id="runA#1", ai_run_id="runA", create_seq=100, purpose="write")
     b = _record(inv_id="runB#1", ai_run_id="runB", create_seq=101, purpose="review")
@@ -603,8 +603,8 @@ def test_o3_the_root_lookup_is_a_covering_index_scan(env):
 
 
 def test_r13_r15_w15_the_run_row_links_to_the_ledger_execution(env):
-    from flowgate.ai_roles import record_store
-    from modules.flow_gate.db import ai_invoke_runs
+    from flowgate.ai.roles import record_store
+    from flowgate.ai.invoke.repository import ai_invoke_runs
 
     assert record_store.write_record(_record(graph_exec_id="exe_9"))
     assert [r["inv_id"] for r in record_store.by_exec("exe_9")] == ["run1#1"]                   # R-13
@@ -620,7 +620,7 @@ def test_r13_r15_w15_the_run_row_links_to_the_ledger_execution(env):
 
 
 def test_w15_optional_role_links_can_be_absent_from_an_identity_capable_schema(env):
-    from modules.flow_gate.db import ai_invoke_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs
 
     # Run identity (0138) is mandatory now. Exercise the optional 165 links
     # independently instead of running the writer against a pre-identity DB.
@@ -635,8 +635,8 @@ def test_w15_optional_role_links_can_be_absent_from_an_identity_capable_schema(e
 
 
 def test_i17_the_run_retention_sweep_and_parent_deletes_leave_the_records(env):
-    from flowgate.ai_roles import record_store
-    from modules.flow_gate.db import ai_invoke_runs
+    from flowgate.ai.roles import record_store
+    from flowgate.ai.invoke.repository import ai_invoke_runs
 
     assert record_store.write_record(_record())
     ai_invoke_runs.upsert({"run_id": "run1", "group_id": "g1", "project_id": "p1", "doc_ref": "d",
@@ -653,8 +653,8 @@ def test_i17_the_run_retention_sweep_and_parent_deletes_leave_the_records(env):
 
 
 def test_provider_fingerprint_is_a_keyed_lower_hex_64_or_none_without_a_key(env, monkeypatch):
-    from flowgate.ai_roles import record_store
-    from modules.flow_gate.utils import api_key_crypto
+    from flowgate.ai.roles import record_store
+    from flowgate.infra.crypto import api_key as api_key_crypto
 
     monkeypatch.setenv(api_key_crypto.KEY_ENV, base64.b64encode(b"k" * 32).decode("ascii"))
     first = record_store.provider_fingerprint('{"exec_type":"cli","kind":"claude"}')

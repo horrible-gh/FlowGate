@@ -51,8 +51,8 @@ def test_13_real_red_whose_case_log_names_a_missing_module_still_rewinds(
     through the old rule mislabelled 3 of the 27 genuine REDs, and for those the rewind
     silently never fired: the TS stayed approved exactly as reported.
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import engine_recipe_service as svc
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.ai.providers import engine_recipe as svc
 
     run = {"error": None, "case_passed": 0, "case_failed": 3}
     items = [{"kind": "case", "exit_code": 1, "output_tail": _PROD_MODULE_ERROR_TAIL}] * 3
@@ -77,8 +77,8 @@ def test_14_missing_module_from_a_setup_step_is_still_infra_and_never_rewinds(
     When the environment build is what could not find the module, the test never ran:
     that stays INFRA and the TS must keep its approval so the 0157 repair loop owns it.
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import engine_recipe_service as svc
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.ai.providers import engine_recipe as svc
 
     setup_items = [
         {"kind": "setup", "exit_code": 1, "output_tail": _PROD_MODULE_ERROR_TAIL},
@@ -106,8 +106,8 @@ def test_15_sequence_head_leaves_the_tsr_slot_and_returns_to_the_ts(
     single source of truth) and workflow_head_index/-_type (what DocHeader renders as
     "현재 단계"). Driven by the real worker, with nothing in the rewind path mocked.
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core import routes as doc_routes
 
     ids = _seed_group(auto_store, "seqhead")
 
@@ -144,7 +144,7 @@ def test_16_production_shape_sequence_head_returns_to_the_ts(auto_store, monkeyp
     There every slot is 'done' and the head is None (the workflow reads as 최종승인 대기),
     so "가만히 있는" looks different but must resolve to the same place — the TS slot.
     """
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     ids = _seed_production_group(auto_store, "seqhead")
     assert _sequence_head(ids) is None                       # nothing left to do
@@ -189,9 +189,9 @@ def test_18_manual_setup_abort_sends_the_scenario_back_to_pre_approval(
     auto_store, monkeypatch, tmp_path
 ):
     """The reported case, replayed end to end: setup failures also return to [테스트시나리지시]."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import test_runs as db_runs
-    from modules.flow_gate.db import workflow_return_points as db_rp
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.verify.repository import ts_runs as db_runs
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
 
     ids = _seed_production_group(auto_store, "setupabort")
     assert _sequence_head(ids) is None                      # Waiting for final approval; the sequence is stalled.
@@ -224,9 +224,9 @@ def test_18_manual_setup_abort_sends_the_scenario_back_to_pre_approval(
     assert payload["doc_review_status"] == "pending_review"
 def test_19_unmanned_setup_abort_still_belongs_to_the_repair_loop(monkeypatch):
     """Do not steal the 0157 INFRA loop's failure (acceptance criteria 3)."""
-    from modules.flow_gate.services import engine_recipe_service
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.ai.providers import engine_recipe as engine_recipe_service
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.workflow.decision import rework
 
     auto = MagicMock()
     notify = MagicMock()
@@ -250,7 +250,7 @@ def test_20_the_reported_group_and_run_end_up_where_the_reporter_asked(
     there is nothing to approve or reject. After: the head IS the TS slot, its cell is
     'current' (blue, app.css:405) and the bar is the 승인/반려 review bar.
     """
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     fixture = json.loads(_UI_CONTRACT_FIXTURE.read_text(encoding="utf-8"))
     ids = _seed_live_0042(auto_store, "repro")

@@ -27,7 +27,7 @@ def _tree_request():
 @pytest.fixture(autouse=True)
 def _authorized_tree_reader(monkeypatch):
     # These tests cover tree contents; authentication has its own route tests.
-    from modules.flow_gate.api.v1 import tree_routes
+    from flowgate.workspace.project.tree import routes as tree_routes
     monkeypatch.setattr(tree_routes, "verify_bearer",
                         lambda request: {"issued_to": "tree-reader", "_is_user_jwt": True})
     monkeypatch.setattr(tree_routes, "has_permission", lambda *args: True)
@@ -59,9 +59,9 @@ def add_flow(env, flow_id, module, **extra):
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    from modules.flow_gate.api.v1 import module_routes
-    from modules.flow_gate.db import _SqliteDbAdapter, _SqliteTxnAdapter, connection
-    from modules.flow_gate.graph_workflow.services import canvas_events
+    from flowgate.workspace.project.modules import routes as module_routes
+    from flowgate.infra.db import _SqliteDbAdapter, _SqliteTxnAdapter, connection
+    from flowgate.flow.graph.canvas import canvas_events
 
     db = tmp_path / "group_delete.db"
     conn = sqlite3.connect(db)
@@ -114,7 +114,7 @@ def delete(env, module, expected=200, token="user"):
 
 
 def tree(include_archived=False, include_terminal=True):
-    from modules.flow_gate.api.v1 import tree_routes
+    from flowgate.workspace.project.tree import routes as tree_routes
     return tree_routes.get_groups_tree(PROJECT, request=_tree_request(), include_terminal=include_terminal,
                                        include_archived=include_archived, include_summary=False, force=True)["data"]["nodes"]
 

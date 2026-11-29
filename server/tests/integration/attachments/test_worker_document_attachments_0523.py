@@ -1,7 +1,7 @@
 """worker-token attachment discovery/read/copy.
 
 Root cause: the attachment subsystem
-(``modules/flow_gate/documents/attachments``) was wired only into the Console
+(``flowgate/workspace/document/attachments``) was wired only into the Console
 ``/documents/...`` surface. The worker surface (``/api/v1/document/...``) had no
 discovery, read or copy-to-source bridge at all -- an AI worker could not learn an
 attachment existed, let alone read or use it.
@@ -139,9 +139,9 @@ class _MockDB:
 
 @pytest.fixture
 def env(attachments_db, tmp_path, monkeypatch):
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration as edit_integration
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration as edit_integration
 
     # Match startup composition while keeping registrations isolated to this test.
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
@@ -181,7 +181,8 @@ def _bind_source_policy(monkeypatch):
 
     Keep its group lock, alias checks, recovery check and managed-path checks real.
     """
-    from modules.flow_gate.services import git_service, tr2_file_policy
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
 
     original = tr2_file_policy._group_root
     monkeypatch.setattr(
@@ -194,7 +195,7 @@ def _bind_source_policy(monkeypatch):
 @pytest.fixture
 def src_root(tmp_path, monkeypatch):
     """A stand-in for the group worktree. There is no git repo in a unit test."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     root = tmp_path / "worktree"
     root.mkdir()
@@ -223,7 +224,7 @@ ACTOR = {"user_id": "usr_worker"}
 
 
 def upload(parts, doc_id: str = DOC_ID):
-    from modules.flow_gate.documents.attachments import upload_attachments
+    from flowgate.workspace.document.attachments import upload_attachments
 
     return asyncio.run(upload_attachments(doc_id, parts, ACTOR, None))
 
@@ -231,7 +232,7 @@ def upload(parts, doc_id: str = DOC_ID):
 # ── HTTP client + fake worker token ─────────────────────────────────────────────
 
 def _client() -> TestClient:
-    from modules.flow_gate.api.v1.document_routes import router
+    from flowgate.workspace.document.core.v1_routes import router
 
     app = FastAPI()
     app.include_router(router)
@@ -258,7 +259,7 @@ def _auth_as(token_rec: dict):
     check -- so the endpoint itself and tool_registry's real kind judgment run
     unstubbed. Mirrors test_document_query_api_0370.py's inbox-test pattern of
     patching token_service.verify directly."""
-    from modules.flow_gate.services import auth_outbound
+    from flowgate.ai.source import auth_outbound
 
     with patch.object(auth_outbound.token_service, "verify", return_value=token_rec), \
          patch.object(auth_outbound, "has_permission", return_value=True):
@@ -305,7 +306,7 @@ def test_document_get_propagates_an_attachment_service_failure_instead_of_report
     every exception from ``list_attachments()`` and return ``[]``, making a registry/
     storage failure indistinguishable from a document that genuinely has no
     attachments. It must now surface as an error instead."""
-    from modules.flow_gate.documents import attachments
+    from flowgate.workspace.document import attachments
 
     upload([FakePart("config.json", b"{}")])
     token = _token("new")
@@ -376,7 +377,7 @@ def test_copy_ignores_a_request_supplied_group_id(env, src_root, tmp_path, monke
     """s.12/s.34 -- unlike the console contract, the worker body carries no
     group_id field at all; even if a caller adds one, only the token's own group is
     ever used as the destination."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     other_root = tmp_path / "other_worktree"
     other_root.mkdir()
@@ -408,7 +409,7 @@ def test_groupless_read_write_token_cannot_copy_into_the_base_checkout(env, tmp_
     branch (service.py:656-674) -- the Console's own group_id:null contract
     (documents.py:2983) -- and write into the base checkout instead of any group
     worktree. The route must refuse before copy_to_source ever resolves a root."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     base_root = tmp_path / "base_checkout"
     base_root.mkdir()
@@ -436,7 +437,7 @@ def test_groupless_read_write_token_cannot_copy_into_the_base_checkout(env, tmp_
 # and build a worker_principal instead.
 
 def test_copy_succeeds_under_the_workers_own_active_group_lease(env, src_root):
-    from modules.flow_gate.services import mutation_policy as policy
+    from flowgate.workspace.document.core import mutation_policy as policy
 
     upload([FakePart("schema.json", b"payload")])
     lease = {
@@ -459,7 +460,7 @@ def test_copy_succeeds_under_the_workers_own_active_group_lease(env, src_root):
 def test_copy_is_still_blocked_for_a_lease_owned_by_a_different_run(env, src_root):
     """The fix narrows the false-positive, it does not remove the real guard: a lease
     genuinely held by someone else must still 409 the copy."""
-    from modules.flow_gate.services import mutation_policy as policy
+    from flowgate.workspace.document.core import mutation_policy as policy
 
     upload([FakePart("schema.json", b"payload")])
     lease = {
@@ -600,7 +601,7 @@ def _git(repo, *args: str) -> str:
 def git_src_root(tmp_path, monkeypatch):
     import shutil as _shutil
 
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     if _shutil.which("git") is None:
         pytest.skip("git is not available")
@@ -625,7 +626,7 @@ def git_src_root(tmp_path, monkeypatch):
 
 
 def test_copy_appears_git_dirty_and_in_the_trs_scope_changes(env, git_src_root):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     upload([FakePart("schema.json", b"{}")])
     token = _token("resolve_base_dirty")
@@ -670,7 +671,7 @@ def test_binary_attachment_read_returns_base64_content(env):
 # can never drift away from what the endpoints actually do.
 
 def _help_client() -> TestClient:
-    from modules.flow_gate.api.v1.help_routes import router as help_router
+    from flowgate.interaction.help.routes import router as help_router
 
     app = FastAPI()
     app.include_router(help_router)
@@ -694,7 +695,7 @@ _SCOPE_KIND = {
 
 @pytest.mark.parametrize("action_scope,kind", sorted(_SCOPE_KIND.items()))
 def test_help_tools_answers_for_attachments_as_well_as_source_tools(env, action_scope, kind):
-    from modules.flow_gate.services import tool_registry
+    from flowgate.ai.source.tools import registry as tool_registry
 
     resp = _help_get("/api/v1/help/tools", _token(action_scope))
     assert resp.status_code == 200, resp.text
@@ -727,7 +728,7 @@ def test_help_tools_answers_for_attachments_as_well_as_source_tools(env, action_
 
 
 def test_help_tools_read_kind_names_copy_as_denied_not_missing(env):
-    from modules.flow_gate.services import tool_registry
+    from flowgate.ai.source.tools import registry as tool_registry
 
     body = _help_get("/api/v1/help/tools", _token("review")).json()
     # a read kind may also ask a person to approve an attachment it produced.
@@ -768,8 +769,8 @@ def test_every_advertised_attachment_route_exists_on_the_worker_router():
     A help entry pointing at a path nobody serves is worse than no entry: the worker
     calls it, gets 404, and goes back to believing attachments are unreachable.
     """
-    from modules.flow_gate.api.v1.document_routes import router
-    from modules.flow_gate.services import tool_registry
+    from flowgate.workspace.document.core.v1_routes import router
+    from flowgate.ai.source.tools import registry as tool_registry
 
     mounted = {
         (method, route.path)
@@ -787,7 +788,7 @@ def test_what_help_advertises_is_exactly_what_the_worker_routes_allow(
 ):
     """Executable parity: every advertised operation really answers, and every
     operation help calls denied really answers 403 (s.6/s.25)."""
-    from modules.flow_gate.services import tool_registry
+    from flowgate.ai.source.tools import registry as tool_registry
 
     upload([FakePart("parity.txt", b"parity")])
     allowed = set(tool_registry.attachment_names(kind))
@@ -813,7 +814,8 @@ def test_what_help_advertises_is_exactly_what_the_worker_routes_allow(
 
 def test_the_attachments_help_item_reads_its_permissions_from_the_same_judge(env):
     """The /help/items manual and /help/tools must not keep two permission tables."""
-    from modules.flow_gate.services import help_catalog, tool_registry
+    from flowgate.interaction.help import help_catalog
+    from flowgate.ai.source.tools import registry as tool_registry
 
     table = help_catalog._attachment_permission_table()
     assert table == {

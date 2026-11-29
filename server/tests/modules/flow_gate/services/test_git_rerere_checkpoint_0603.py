@@ -22,8 +22,8 @@ SERVER = Path(__file__).resolve().parents[4]
 if str(SERVER) not in sys.path:
     sys.path.insert(0, str(SERVER))
 
-from modules.flow_gate.services.git import rerere_checkpoint as rr  # noqa: E402
-from modules.flow_gate.services.git.credentials import GitServiceError  # noqa: E402
+from flowgate.infra.git import rerere_checkpoint as rr  # noqa: E402
+from flowgate.infra.git.credentials import GitServiceError  # noqa: E402
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git unavailable")
 
@@ -153,7 +153,7 @@ def test_unrelated_base_change_replays_but_changed_conflict_hunk_does_not(tmp_pa
 
 @pytest.mark.parametrize("kind", ["group_update", "tr_revert", "tr_reapply"])
 def test_hold_rejects_non_finalize_kind_before_git_or_persistence(monkeypatch, tmp_path, kind):
-    from modules.flow_gate.services import git_service as gs
+    from flowgate.delivery.gate.merge import review as gs
     repo = conflict_repo(tmp_path, count=1)
     session = {"merge_id": 1, "kind": kind, "group_id": "demo.default.1"}
     monkeypatch.setattr(gs, "_session_context", lambda *a, **k: (session, {}, "demo", repo))
@@ -164,8 +164,8 @@ def test_hold_rejects_non_finalize_kind_before_git_or_persistence(monkeypatch, t
 
 
 def test_checkpoint_persist_failure_keeps_merge_open(monkeypatch, tmp_path):
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     repo = conflict_repo(tmp_path, count=1)
     rr._run(repo)
     ids = rr._ids(repo)
@@ -238,8 +238,9 @@ def test_migration_125_sqlite_persists_checkpoint_across_reopen(tmp_path):
     restarted.close()
 
 def test_start_session_reuses_only_ledger_paths_and_rejects_validator_failure(monkeypatch, tmp_path):
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import conflict, merge_target
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.merge import conflict
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
 
     repo = conflict_repo(tmp_path)
     saved = record_five(repo)
@@ -329,8 +330,10 @@ def test_start_session_reuses_only_ledger_paths_and_rejects_validator_failure(mo
         assert not git(repo, "ls-files", "-u", "--", path).stdout
 
 def test_hold_persists_before_actual_abort_and_abort_does_not_checkpoint(monkeypatch, tmp_path):
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import approval_intent, conflict, merge_target
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.publish import approval_intent
+    from flowgate.delivery.gate.merge import conflict
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
 
     repo = conflict_repo(tmp_path, count=1)
     rr._run(repo)
@@ -476,8 +479,8 @@ class CheckpointDB:
 
 
 def wire_checkpoint(monkeypatch, repo, checkpoint):
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     db = CheckpointDB(repo, checkpoint)
     monkeypatch.setattr(gs, "db_git", db)
     monkeypatch.setattr(gs, "_project_of_group", lambda _g: "demo")
@@ -650,8 +653,8 @@ def test_existing_cache_candidate_can_be_replaced_and_held(monkeypatch, tmp_path
 
 
 def test_abort_failure_restores_previous_checkpoint(monkeypatch, tmp_path):
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
 
     repo = conflict_repo(tmp_path, count=1)
     rr._run(repo)

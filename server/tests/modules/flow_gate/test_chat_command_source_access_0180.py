@@ -29,11 +29,11 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 os.environ.setdefault("DB_TYPE", "sqlite")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.db import connection  # noqa: E402
-from modules.flow_gate.services import chat_command_service as svc  # noqa: E402
-from modules.flow_gate.services import chat_settings_service as css  # noqa: E402
-from modules.flow_gate.services import git_service  # noqa: E402
-from modules.flow_gate.services import token_service  # noqa: E402
+from flowgate.infra.db import connection  # noqa: E402
+from flowgate.interaction.chat.runtime import command as svc  # noqa: E402
+from flowgate.interaction.chat.runtime import settings as css  # noqa: E402
+from flowgate.delivery.gate.merge import review as git_service  # noqa: E402
+from flowgate.account.identity.tokens import service as token_service  # noqa: E402
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git binary not on PATH")
 
@@ -46,15 +46,15 @@ CAP_CODE = "chat_command_capability_required"
 FORBIDDEN_CODE = "chat_command_forbidden"
 
 _STORE_MODULES = (
-    "modules.flow_gate.db.connection",
-    "modules.flow_gate.db.chat_command_requests",
-    "modules.flow_gate.db.user_chat_command_policy",
-    "modules.flow_gate.db.ai_run_source_changes",
-    "modules.flow_gate.db.user_chat_settings",
-    "modules.flow_gate.db.user_chat_source_access",
-    "modules.flow_gate.db.tokens",
-    "modules.flow_gate.services.chat_settings_service",
-    "modules.flow_gate.services.token_service",
+    "flowgate.infra.db.connection",
+    "flowgate.interaction.chat.repository.chat_command_requests",
+    "flowgate.interaction.chat.repository.user_chat_command_policy",
+    "flowgate.ai.invoke.repository.ai_run_source_changes",
+    "flowgate.interaction.chat.repository.user_chat_settings",
+    "flowgate.interaction.chat.repository.user_chat_source_access",
+    "flowgate.account.identity.repository.tokens",
+    "flowgate.interaction.chat.runtime.settings",
+    "flowgate.account.identity.tokens.service",
 )
 _RUN_IDS = itertools.count(1)
 
@@ -112,7 +112,7 @@ def store(migrated_sqlite_db, monkeypatch, tmp_path):
         "'2026-10-05T00:00:00+09:00', '2026-10-05T00:00:00+09:00')",
         [GROUP, PROJECT],
     )
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
     monkeypatch.setattr(documents, "get_by_id", lambda doc_id: {"type_code": "CH", "project_id": PROJECT, "group_id": GROUP} if doc_id == DOC else None)
     return real
 
@@ -142,7 +142,7 @@ def spawns(monkeypatch):
 @pytest.fixture
 def live(monkeypatch):
     registry: dict[str, dict] = {}
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     monkeypatch.setattr(ai_invoke_service, "get_run_record", lambda run_id: registry.get(run_id))
     return registry
@@ -151,7 +151,7 @@ def live(monkeypatch):
 @pytest.fixture
 def source_access_calls(monkeypatch):
     """Counts claim/commit/rollback on the real functions (wrappers still call through)."""
-    from modules.flow_gate.db import user_chat_source_access as sa
+    from flowgate.interaction.chat.repository import user_chat_source_access as sa
 
     counts = {"claim": 0, "commit": 0, "rollback": 0}
     for name in counts:
@@ -236,7 +236,7 @@ def test_read_token_refused_over_http_and_run_stays_live(store, bound, live, rep
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import chat_command_routes
+    from flowgate.interaction.chat.runtime import command_routes as chat_command_routes
 
     run = _bind(store, repo, live, "read_only", policy)
     app = FastAPI()
@@ -397,8 +397,8 @@ def test_token_replaced_before_approval_is_refused(store, bound, live, repo, spa
 
 
 def test_api_read_refusal_keeps_same_conversation(monkeypatch, store, bound, live, repo, spawns):
-    from modules.flow_gate.services import ai_invoke_service as ai
-    from modules.flow_gate.services.ai_invoke import worker  # noqa: F401
+    from flowgate.ai.invoke import service as ai
+    from flowgate.ai.invoke.engine import worker  # noqa: F401
 
     run = _bind(store, repo, live, "read_only", "always_approve", docs_target=0, mode="single",
                 timed_out=False, api_base_url="http://127.0.0.1/flowgate/api/v1",
@@ -470,7 +470,7 @@ def test_cli_write_token_preserves_policy(store, bound, live, repo, spawns, mode
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import chat_command_routes
+    from flowgate.interaction.chat.runtime import command_routes as chat_command_routes
 
     run = _bind(store, repo, live, mode, policy)
     app = FastAPI()

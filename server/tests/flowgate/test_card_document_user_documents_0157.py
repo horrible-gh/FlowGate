@@ -10,9 +10,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_card_document_edit_0127 import env, F, D, HEADER  # noqa: F401
-from flowgate.card_document_edit import guards, target
-from flowgate.card_documents import repository
-from modules.flow_gate.db import documents, document_revisions
+from flowgate.flow.card.document_edit.rules import guards
+from flowgate.flow.card.document_edit import target
+from flowgate.flow.card.documents import repository
+from flowgate.workspace.document.repository import documents, document_revisions
 
 URL = "/flowgate/api/v2/documents/" + D
 USER = {"Authorization": "Bearer user"}

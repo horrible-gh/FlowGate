@@ -65,14 +65,14 @@ from test_fg_command_review_0125 import (
 )
 
 def test_7_another_run_than_the_flow_s_active_one_takes_no_re_review(env, decided, monkeypatch, starts):
-    from flowgate.card_settings import assigned_review
+    from flowgate.flow.card.settings.review import assigned as assigned_review
 
     a, _a2, result, _latest = _spent(env, monkeypatch, starts, "step", follow=False)
     assigned_review.command_review(FA, "run_not_the_active_one")
     assert len(_reviews(env, a)) == 1 and len(_loops(starts)) == 1
 @pytest.mark.parametrize("status", ["rejected", "pending_review"])
 def test_7_an_explicit_command_recovers_a_rejected_or_pending_document(env, decided, monkeypatch, starts, status):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     a, _a2, result, _latest = _spent(env, monkeypatch, starts, "step", follow=False)
     db_documents.update(result, {"doc_review_status": status})
@@ -85,7 +85,7 @@ def test_7_completion_missing_with_unapproved_output_recovers_at_review(env, dec
     command(env, "step")
     assert len(_reviews(env, a)) == 2 and len(_loops(starts)) == 2
 def test_7_a_system_error_takes_no_re_review_and_keeps_its_own_retry(env, decided, monkeypatch, starts):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = flow(env, extra_settings=(("instruction", "omit"), ("review_count", ROUNDS)))
     roles(key, execution=X, review=B)

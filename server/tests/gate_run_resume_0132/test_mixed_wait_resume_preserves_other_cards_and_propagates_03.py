@@ -43,9 +43,9 @@ from test_fg_gate_run_resume_0132 import (
 @pytest.mark.parametrize('wait', ['needs_intervention'])
 @pytest.mark.parametrize('resume', ['retry'])
 def test_mixed_wait_resume_preserves_other_cards_and_propagates(git_env,pushes,monkeypatch,wait,resume):
-    from flowgate.gate_decisions import git_adapter as git,publish
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import job_store,job_sweeper
+    from flowgate.delivery.gate.decisions.publish import git_adapter as git, job as publish
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.jobs import store as job_store, sweeper as job_sweeper
     r=git_env
     e,g,s,other,rid=mixed(r,wait)
     other_before=_nodes(_current(e))[other]

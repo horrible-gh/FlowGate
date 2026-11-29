@@ -1,7 +1,13 @@
-"""Dependency direction between ``flowgate`` and ``modules.flow_gate``.
+"""Dependency rules left after the legacy tree moved into ``flowgate``.
 
-* ``modules.flow_gate`` never imports the v0.2 application package (it reaches it only
-  through the ``chat_run_hooks`` ports registered by the composition root);
+The legacy ``server/modules`` tree and the v0.2 application package used to be two trees
+with a one-way rule between them. The move put every legacy module under
+``server/flowgate`` (one tree), so the rule now reads:
+
+* the removed ``server/modules`` tree stays removed and no ``flowgate`` module imports
+  ``modules.*`` (by text or by the parsed import graph);
+* ``chat_run_hooks`` -- the ports the composition root registers -- still imports only the
+  standard library;
 * ``import flowgate`` resolves to ``server/flowgate`` -- not to anything under tests/
   (the test package layout must not shadow the application package).
 
@@ -19,33 +25,38 @@ import pytest
 pytestmark = pytest.mark.fast
 
 SERVER_DIR = Path(__file__).resolve().parents[2]
-MODULES_DIR = SERVER_DIR / "modules" / "flow_gate"
 FLOWGATE_DIR = SERVER_DIR / "flowgate"
+CHAT_SESSION_DIR = FLOWGATE_DIR / "interaction" / "chat" / "session"
+CHAT_RUN_HOOKS = FLOWGATE_DIR / "ai" / "invoke" / "chat_run_hooks.py"
 TESTS_DIR = SERVER_DIR / "tests"
 if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
 
-_IMPORT_TEXT = re.compile(r"^\s*(?:import\s+flowgate\b|from\s+flowgate(?:\.|\s+import\b))", re.MULTILINE)
+_IMPORT_TEXT = re.compile(r"^\s*(?:import\s+modules\b|from\s+modules(?:\.|\s+import\b))", re.MULTILINE)
 
 
 def _python_files(root: Path) -> list[Path]:
     return sorted(p for p in root.rglob("*.py") if "__pycache__" not in p.parts)
 
 
-def test_modules_flow_gate_never_imports_flowgate_by_text():
+def test_the_legacy_tree_is_gone():
+    assert not (SERVER_DIR / "modules").exists(), "server/modules was retired by the move into server/flowgate"
+
+
+def test_flowgate_never_imports_the_legacy_tree_by_text():
     offenders = []
-    for path in _python_files(MODULES_DIR):
+    for path in _python_files(FLOWGATE_DIR):
         text = path.read_text(encoding="utf-8-sig", errors="replace")
         for match in _IMPORT_TEXT.finditer(text):
             line = text.count("\n", 0, match.start()) + 1
             offenders.append(f"{path.relative_to(SERVER_DIR).as_posix()}:{line}: {match.group(0).strip()}")
-    assert offenders == [], "modules.flow_gate must not import flowgate:\n" + "\n".join(offenders)
+    assert offenders == [], "flowgate must not import the retired modules tree:\n" + "\n".join(offenders)
 
 
-def test_modules_flow_gate_never_imports_flowgate_by_ast():
-    """The same rule on the parsed import graph (catches `import flowgate.x as y` too)."""
+def test_flowgate_never_imports_the_legacy_tree_by_ast():
+    """The same rule on the parsed import graph (catches `import modules.x as y` too)."""
     offenders = []
-    for path in _python_files(MODULES_DIR):
+    for path in _python_files(FLOWGATE_DIR):
         try:
             tree = ast.parse(path.read_text(encoding="utf-8-sig", errors="replace"))
         except SyntaxError:
@@ -56,24 +67,24 @@ def test_modules_flow_gate_never_imports_flowgate_by_ast():
                 names = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 names = [node.module]
-            if any(name == "flowgate" or name.startswith("flowgate.") for name in names):
+            if any(name == "modules" or name.startswith("modules.") for name in names):
                 offenders.append(f"{path.relative_to(SERVER_DIR).as_posix()}:{node.lineno}")
     assert offenders == []
 
 
-def test_the_scan_really_covers_modules_flow_gate():
-    files = _python_files(MODULES_DIR)
-    assert len(files) > 200
-    assert MODULES_DIR / "services" / "chat_run_hooks.py" in files
-    assert MODULES_DIR / "services" / "ai_invoke" / "worker.py" in files
+def test_the_scan_really_covers_the_moved_legacy_modules():
+    files = _python_files(FLOWGATE_DIR)
+    assert len(files) > 800
+    assert CHAT_RUN_HOOKS in files
+    assert FLOWGATE_DIR / "ai" / "invoke" / "engine" / "worker.py" in files
 
 
 def test_flowgate_resolves_to_the_application_package():
     import flowgate
-    import flowgate.conversation
+    import flowgate.interaction.chat.session
 
     assert Path(flowgate.__file__).resolve().parent == FLOWGATE_DIR.resolve()
-    assert Path(flowgate.conversation.__file__).resolve().parent == (FLOWGATE_DIR / "conversation").resolve()
+    assert Path(flowgate.interaction.chat.session.__file__).resolve().parent == CHAT_SESSION_DIR.resolve()
 
 
 def test_tests_root_has_no_flat_flowgate_module_or_package_initializer():
@@ -85,26 +96,24 @@ def test_flowgate_has_no_version_namespace_and_the_designed_modules():
     assert not (FLOWGATE_DIR / "v02").exists()
     expected = {"__init__", "contracts", "routes", "chats", "commands", "command_policy", "activity",
                 "run_changes", "repository", "integration", "legacy_adapter"}
-    present = {p.stem for p in (FLOWGATE_DIR / "conversation").glob("*.py")}
+    present = {p.stem for p in CHAT_SESSION_DIR.glob("*.py")}
     assert expected <= present
 
 
-def test_flowgate_reaches_modules_flow_gate_mostly_through_legacy_adapter():
-    """Only the adapter, the storage layer (DB connection) and the hook registration in
-    integration import modules.flow_gate at module level."""
-    allowed = {"legacy_adapter.py", "repository.py", "integration.py"}
+def test_no_flowgate_module_imports_the_legacy_tree_at_module_level():
+    """The adapter, the storage layer and the hook registration in integration were the only
+    module-level importers of the legacy tree; with the tree gone, none is left."""
     offenders = []
     for path in _python_files(FLOWGATE_DIR):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in tree.body:
-            if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("modules.") \
-                    and path.name not in allowed:
-                offenders.append(f"{path.name}:{node.lineno}")
+            if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("modules."):
+                offenders.append(f"{path.relative_to(SERVER_DIR).as_posix()}:{node.lineno}")
     assert offenders == []
 
 
 def test_chat_run_hooks_imports_only_the_standard_library():
-    tree = ast.parse((MODULES_DIR / "services" / "chat_run_hooks.py").read_text(encoding="utf-8"))
+    tree = ast.parse(CHAT_RUN_HOOKS.read_text(encoding="utf-8"))
     imported = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

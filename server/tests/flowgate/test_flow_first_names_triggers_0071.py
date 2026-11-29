@@ -2,12 +2,12 @@
 import pytest
 from test_flow_first_names_0071 import (naming, env, db_path, legacy_cards, FA, USER, TEXT, TITLE, titles,
                                         FLOW_T, CARD_T, CHAT_T, ALL, DEFAULTS)
-from flowgate.conversation import first_names_triggers as t, auto_title as a, legacy_adapter, activity
-from modules.flow_gate.db import documents
-from modules.flow_gate.graph_workflow.api import run_routes as routes
+from flowgate.interaction.chat.session import first_names_triggers as t, auto_title as a, legacy_adapter, activity
+from flowgate.workspace.document.repository import documents
+from flowgate.flow.graph.http import run_routes as routes
 from starlette.requests import Request
-from modules.flow_gate.graph_workflow.services import first_names_hooks
-from modules.flow_gate.api.v1.events import publisher
+from flowgate.flow.graph.ports import first_names_hooks
+from flowgate.infra.events import publisher
 
 pytestmark = pytest.mark.usefixtures("legacy_cards")
 _real_schedule = t._schedule
@@ -58,7 +58,7 @@ def test_chat_before_ai_reply_does_not_generate(wired, monkeypatch):
 
 
 def test_reply_notification_is_after_commit_and_scoped(wired, monkeypatch):
-    from modules.flow_gate.db.connection import in_transaction
+    from flowgate.infra.db.connection import in_transaction
     events = []
     monkeypatch.setattr(t, "_schedule", lambda *args: True)
     def publish(event):
@@ -117,9 +117,9 @@ def test_naming_schedule_failure_cannot_fail_accepted_run(monkeypatch):
 
 
 def test_real_run_context_reads_bound_body_and_selected_provider(naming, monkeypatch, tmp_path):
-    from modules.flow_gate.graph_workflow.store import definition_store, assignment_store
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
-    from modules.flow_gate.storage import paths
+    from flowgate.flow.graph.store import definition_store, assignment_store
+    from flowgate.flow.graph.ports import card_settings_ports
+    from flowgate.infra.storage import paths
     root = tmp_path / "root.md"
     root.write_text("---\ntitle: placeholder\n---\n" + TEXT, encoding="utf-8")
     monkeypatch.setattr(definition_store, "revision", lambda f, r: {"nodes": [{"node_key": "a", "assignee_provider_id": "old"}]})
@@ -136,9 +136,9 @@ def test_real_run_context_reads_bound_body_and_selected_provider(naming, monkeyp
 @pytest.mark.parametrize("remote", [False, True])
 @pytest.mark.parametrize("body", ["# Library seat reservation requirements\n\nReserve seats.", ""])
 def test_chat_names_unexecuted_root_from_real_document(naming, monkeypatch, tmp_path, remote, body):
-    from modules.flow_gate.graph_workflow.store import assignment_store
-    from modules.flow_gate.storage import paths
-    from flowgate.conversation import first_names_ports as ports
+    from flowgate.flow.graph.store import assignment_store
+    from flowgate.infra.storage import paths
+    from flowgate.interaction.chat.session import first_names_ports as ports
     assert not assignment_store.root_binding(FA)
     assert ports.targets(FA, None)[1]["root"]["id"] == naming["key"]
     root = tmp_path / "unexecuted-root.md"
@@ -179,7 +179,7 @@ def test_reply_hook_uses_run_provider_without_waiting_for_worker(wired, monkeypa
 
 
 def test_composition_registers_and_removes_full_run_port(monkeypatch):
-    from flowgate.conversation import integration
+    from flowgate.interaction.chat.session import integration
     integration.register()
     assert first_names_hooks._handler is t.schedule_run
     integration.unregister()
@@ -188,10 +188,10 @@ def test_composition_registers_and_removes_full_run_port(monkeypatch):
 
 @pytest.mark.parametrize("role_state, expected", [("assigned", "role-provider"), ("not_used", None), ("unavailable", None)])
 def test_run_context_uses_current_execution_role(naming, monkeypatch, role_state, expected):
-    from flowgate.ai_roles import resolve, availability, account, role_store
-    from flowgate.card_settings import stage_assignment as sa
-    from modules.flow_gate.graph_workflow.store import definition_store, assignment_store
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
+    from flowgate.ai.roles import resolve, availability, account, role_store
+    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.flow.graph.store import definition_store, assignment_store
+    from flowgate.flow.graph.ports import card_settings_ports
     from types import SimpleNamespace
     node = {"node_key": "role-card", "node_type": "document", "doc_type": "T",
             "assignee_provider_id": "stale-legacy"}
@@ -239,7 +239,7 @@ def test_submitted_without_valid_title_queues_every_target(wired, monkeypatch, t
                                   UnicodeDecodeError("utf-8", b"\xff", 0, 1, "private root path")])
 def test_root_read_failure_is_contained_and_safe(wired, monkeypatch, caplog, error):
     from unittest.mock import Mock
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.store import definition_store
     monkeypatch.setattr(definition_store, "latest_revision_no", lambda _: 1)
     monkeypatch.setattr(t, "run_context", Mock(side_effect=error))
     result = a.generate_flow_names(FA, USER, "provider", "", wired["chat"])

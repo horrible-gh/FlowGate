@@ -33,10 +33,10 @@ def test_the_end_cleanup_waits_for_its_locks_checks_again_under_them_and_holds_t
     """A busy G leaves the job blocked (a later claim goes on); a run entered again after the locks were taken is seen
     by the check under them (nothing deleted); while the cleanup deletes, the basis target (B) and G are its own."""
     from types import SimpleNamespace
-    from flowgate.gate_decisions import cleanup
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import lock_manager as locks
+    from flowgate.delivery.gate.decisions.publish import cleanup
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.git.locks import manager as locks
     r = git_env
     env, g, run_id, sha, cj = _completed_merge_flow(r)
     other = locks.new_context("req")
@@ -83,10 +83,10 @@ def test_the_end_cleanup_waits_for_its_locks_checks_again_under_them_and_holds_t
 def test_gate_checkpoints_are_listed_beside_the_group_archives_and_restored_without_being_consumed(git_env):
     """the existing archive list shows every round's checkpoint (told apart from the v0.1 archives); a
     checkpoint restore keeps the checkpoint and its refs and may run again; the v0.1 restore path is unchanged."""
-    from flowgate.gate_decisions import checkpoints
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.delivery.gate.decisions.publish import checkpoints
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.git.credentials import GitServiceError
     r = git_env
     env = r["env"]
     keys = _flow(env, ("G", "T", "G"))

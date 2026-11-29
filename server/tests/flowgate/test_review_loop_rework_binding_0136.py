@@ -44,14 +44,20 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from test_card_document_edit_0127 import env, F, D, HEADER  # noqa: F401
-from modules.flow_gate.api import inbox_routes as inbox
-from modules.flow_gate.db import documents, groups, tokens as db_tokens
-from modules.flow_gate.db import group_ai_leases as db_leases
-from modules.flow_gate.services import token_service, graph_source_hooks, ai_invoke_service as svc
-from modules.flow_gate.services import register_binding
-from modules.flow_gate.services.ai_invoke import worker, admission
-from modules.flow_gate.storage import paths as storage_paths
-from flowgate.card_document_edit import integration, legacy_edit, guards
+from flowgate.workspace.document.inbox import routes as inbox
+from flowgate.workspace.document.repository import documents
+from flowgate.workspace.project.repository import groups
+from flowgate.account.identity.repository import tokens as db_tokens
+from flowgate.ai.invoke.repository import group_ai_leases as db_leases
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.flow.graph.ports import graph_source_hooks
+from flowgate.ai.invoke import service as svc
+from flowgate.ai.source import register_binding
+from flowgate.ai.invoke.engine import worker, admission
+from flowgate.infra.storage import paths as storage_paths
+from flowgate.flow.card.document_edit import integration
+from flowgate.flow.card.document_edit.legacy import edit as legacy_edit
+from flowgate.flow.card.document_edit.rules import guards
 
 # The real functions, captured before any fixture replaces them (``env`` stubs the mutation gate,
 # ``world`` the lease and the loop row); ``gated`` puts them back.
@@ -84,12 +90,13 @@ def world(env, monkeypatch):
     # ``start_run`` claims its run id through the run-id allocator contract, which a freshly
     # migrated store has not activated. Run on its own it stopped at ``ai_run_allocator_cutover_required`` and only
     # passed when an earlier module had activated a store; activate this test's own store (real contract, no stub).
-    from modules.flow_gate.db import ai_run_identity
+    from flowgate.ai.invoke.repository import ai_run_identity
     ai_run_identity.initialize(scratch_roots=[])
     monkeypatch.setattr(legacy_edit, "has_permission", lambda *a: True)
     monkeypatch.setattr(inbox, "has_permission", lambda *a, **k: True)
     monkeypatch.setattr(graph_source_hooks, "_fence_handler", None)
-    from modules.flow_gate.services import node_title_hooks, provider_capability_service
+    from flowgate.flow.card.identity import node_title_hooks
+    from flowgate.ai.providers import provider_capability as provider_capability_service
     monkeypatch.setattr(node_title_hooks, "after_registration", lambda *a: None)
     app = FastAPI()
     app.include_router(inbox.router, prefix="/flowgate")
@@ -101,7 +108,7 @@ def world(env, monkeypatch):
                     "source": "project", "registered_count": 2})
     monkeypatch.setattr(admission.ai_settings_service, "selectable_provider",
         lambda _p, pid, *_a, **_k: {"id": pid, "name": pid})
-    from modules.flow_gate.db import ai_providers
+    from flowgate.ai.providers.repository import ai_providers
     monkeypatch.setattr(ai_providers, "get_runnable_row", lambda pid, who=None: {"id": pid, "enabled": True})
     monkeypatch.setattr(provider_capability_service, "capability_finding", lambda *_a, **_kw: None)
     monkeypatch.setattr(admission.db_git, "get_config", lambda _p: None)
@@ -189,7 +196,8 @@ def make_builder(foreign_group=None, foreign_doc=None):
     to adopt (project/group are immutable for the life of a run). ``foreign_doc`` makes it name
     another document of the SAME project/group -- refused too: a review loop is pinned to its
     own document."""
-    from modules.flow_gate.services import invoke_mention_service, workflow_decision_service
+    from flowgate.ai.prompt import invoke_mention as invoke_mention_service
+    from flowgate.flow.workflow.decision import service as workflow_decision_service
 
     def _issue(ai_run_id=None):
         if _issue.foreign_doc:
@@ -417,7 +425,8 @@ def test_transition_token_outside_the_run_group_is_an_explicit_failure(world):
 # ── 5. both rejection stages are recorded once, with their boundary ─────────────────────
 
 def test_binding_rejections_are_recorded_once_each_and_name_their_boundary(world):
-    from modules.flow_gate.db import ai_invoke_runs as db_runs, register_context_failures as db_failures
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
+    from flowgate.workspace.document.repository import register_context_failures as db_failures
     run_id = "%s%03d" % (RUN_PREFIX, next(_RUN_SEQ))
     issued = token_service.issue("flowgate", F, "edit", D, "user", ai_run_id=run_id)
     # A run whose server-owned context is review while it holds an edit token: the 2nd stage refuses.
@@ -752,7 +761,8 @@ def test_ordinary_continuation_still_moves_to_the_tokens_document(world):
 # ── P1-2: every hop's rejections reach the run diagnosis and the DB exactly once ───────────
 
 def test_rejections_of_every_hop_survive_resets_and_transitions_and_persist_once(world):
-    from modules.flow_gate.db import ai_invoke_runs as db_runs, register_context_failures as db_failures
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
+    from flowgate.workspace.document.repository import register_context_failures as db_failures
     run, builder = start_loop(world, rejected=False)                 # hop 1: review
     run_id = run["run_id"]
 

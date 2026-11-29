@@ -7,15 +7,15 @@ from unittest.mock import Mock
 
 import pytest
 
-from flowgate.graph_policies import completion, integration, rejection_path, report_pair
-from flowgate.graph_validation.run_scope import run_scope
-from flowgate.graph_validation.validator import validate_graph
-from modules.flow_gate.graph_workflow.domain import policies, root_binding, run_policies, run_scope_ports
-from modules.flow_gate.graph_workflow.domain.frontier import (
+from flowgate.flow.graph.policies import completion, integration, rejection_path, report_pair
+from flowgate.flow.graph.validation.run_scope import run_scope
+from flowgate.flow.graph.validation.validator import validate_graph
+from flowgate.flow.graph.model import policies, root_binding, run_policies, run_scope_ports
+from flowgate.flow.graph.model.frontier import (
     Decision, NodeRun, RunEvent, RunState, propagate, resolve, virtual,
 )
-from modules.flow_gate.graph_workflow.domain.graph_model import Graph, GraphEdge, GraphNode
-from modules.flow_gate.graph_workflow.store import run_store
+from flowgate.flow.graph.model.graph_model import Graph, GraphEdge, GraphNode
+from flowgate.flow.graph.store import run_store
 
 
 def node(key, doc_type="D", node_type="document"):

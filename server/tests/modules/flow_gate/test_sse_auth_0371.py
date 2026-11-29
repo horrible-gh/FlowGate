@@ -39,11 +39,11 @@ os.environ["FLOWGATE_TOKEN_PEPPER_test1"] = "test-pepper-value-123"
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1.events import sse_routes  # noqa: E402
-from modules.flow_gate.api.v1.events.publisher import FlowEvent  # noqa: E402
-from modules.flow_gate.auth import auth_cache  # noqa: E402
+from flowgate.infra.events import sse_routes  # noqa: E402
+from flowgate.infra.events.publisher import FlowEvent  # noqa: E402
+from flowgate.account.identity.auth import cache as auth_cache  # noqa: E402
 
-_MOD = "modules.flow_gate.api.v1.events.sse_routes"
+_MOD = "flowgate.infra.events.sse_routes"
 
 _DECODED = {
     "sub": "usr_0371",
@@ -435,7 +435,7 @@ def test_revocation_reason_warms_the_shared_auth_caches():
 def test_load_user_reads_through_the_shared_user_cache():
     """Sharing auth_cache is what makes a deactivation land immediately: the user
     write paths invalidate that entry, and a private copy would not see it."""
-    from modules.flow_gate.db import users as db_users
+    from flowgate.account.identity.repository import users as db_users
 
     with patch.dict(os.environ, {"FLOWGATE_AUTH_CACHE_TTL": "5"}):
         auth_cache.invalidate_everything()
@@ -461,7 +461,7 @@ def test_auth_revoked_frame_is_a_parseable_named_event():
 # ── static guards ────────────────────────────────────────────────────────────
 
 _SOURCE = (
-    _SERVER_DIR / "modules" / "flow_gate" / "api" / "v1" / "events" / "sse_routes.py"
+    _SERVER_DIR / "flowgate" / "infra" / "events" / "sse_routes.py"
 ).read_text(encoding="utf-8")
 
 

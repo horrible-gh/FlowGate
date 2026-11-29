@@ -13,11 +13,13 @@ import threading
 
 import pytest
 
-from flowgate.graph_run import execution, execution_store as ledger, settle
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.graph_workflow.services import run_apply
-from modules.flow_gate.services import ai_invoke_service, graph_execution_hooks
-from modules.flow_gate.services.ai_invoke import provider_cli, review
+from flowgate.flow.graph.run.execution import service as execution, store as ledger, settle
+from flowgate.flow.graph.store import run_store
+from flowgate.flow.graph.engine.run import apply as run_apply
+from flowgate.ai.invoke import service as ai_invoke_service
+from flowgate.flow.graph.ports import graph_execution_hooks
+from flowgate.ai.invoke.engine.providers import cli as provider_cli
+from flowgate.ai.invoke.engine import review
 
 MIGRATIONS = Path(__file__).resolve().parents[3] / "sql" / "migrations"
 STAMP = "2026-10-13T00:00:00.000Z"
@@ -69,7 +71,7 @@ class Store:
 def db(monkeypatch):
     store = Store()
     # gate activity and recovery stores must use this isolated catalog too.
-    from modules.flow_gate.db import connection
+    from flowgate.infra.db import connection
     monkeypatch.setattr(connection, "STORE", store)
     # The parent tables' non-ledger behavior is supplied by mocks below.
     store.db.executescript("""
@@ -300,7 +302,7 @@ def test_restart_replays_requested_once_through_acquire(db, monkeypatch):
 def test_expired_recovery_requires_termination_then_invalidates_and_reschedules(db, monkeypatch, ended):
     # This fixture owns only the Graph token map, not an HTTP token or result
     # reservation. The synthetic token has no row to capture in the result slot.
-    from modules.flow_gate.db import tokens
+    from flowgate.account.identity.repository import tokens
     monkeypatch.setattr(tokens, "get_by_id", lambda _token_id: None)
     eid = request(db)
     ledger.acquire(eid, "ai")

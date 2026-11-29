@@ -83,7 +83,7 @@ def test_a_document_in_two_slots_resolves_to_the_earlier_one(incident_db):
     `ORDER BY`, so which slot the earlier implementation belonged to was whatever came back first. Databases
     that have not yet run 090 still hold states like this one.
     """
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     with _store_over(incident_db):
         item = db_wfseq.get_item_by_result_doc_id(TR_FOUR)
@@ -100,7 +100,7 @@ def test_the_lookup_follows_sort_order_and_not_the_row_id(incident_db):
     answer here is the *later* slot — see the control below, which runs the previous query
     text against the same rows.
     """
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     _seed_disagreeing_row_order(incident_db)
 
@@ -125,7 +125,7 @@ def test_control_the_previous_unordered_lookup_answers_the_later_slot(incident_d
     )
     assert row["sort_order"] == 5
 def test_after_the_repair_each_document_resolves_to_its_own_slot(repaired_db):
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     with _store_over(repaired_db):
         assert db_wfseq.get_item_by_result_doc_id(TR_FOUR)["id"] == SLOT_FOUR

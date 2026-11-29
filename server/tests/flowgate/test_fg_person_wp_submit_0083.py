@@ -52,12 +52,12 @@ def window_routes(env, monkeypatch):
     write and the review transition. The author (u_lee) is the signed-in person; the line write's RBAC answers yes."""
     from fastapi.testclient import TestClient
 
-    from flowgate.card_documents import legacy_adapter as documents
-    from flowgate.card_documents import routes as document_routes
-    from modules.flow_gate.auth import middleware
-    from modules.flow_gate.documents.routers import work_plan
-    from modules.flow_gate.services.mutation_policy import MutationPolicyError, mutation_error_response
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.card.documents import legacy_adapter as documents
+    from flowgate.flow.card.documents import routes as document_routes
+    from flowgate.account.identity.auth import middleware
+    from flowgate.flow.workplan.plan import routes as work_plan
+    from flowgate.workspace.document.core.mutation_policy import MutationPolicyError, mutation_error_response
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     app = env["client"].app
     app.add_exception_handler(MutationPolicyError, lambda _request, exc: mutation_error_response(exc))
@@ -101,7 +101,7 @@ def _mark_revised(env, doc):
 
 
 def _doc(doc):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     return db_documents.get_by_id(doc)
 
@@ -166,8 +166,8 @@ def test_2_another_card_s_ai_working_neither_locks_the_save_nor_the_submission(e
     """R -> a person's WP and R -> an AI T side by side: the T's AI starts and works while the person saves and submits.
     The branch is confirmed with the fork rule startup registers for the validator (``graph_policies.fork``); the run
     keeps the suite's decided policy."""
-    from flowgate.graph_policies import fork
-    from modules.flow_gate.graph_workflow.domain import policies
+    from flowgate.flow.graph.policies import fork
+    from flowgate.flow.graph.model import policies
 
     monkeypatch.setattr(policies, "_registered", dict(policies._registered))
     for key, _value, _version, implementation in fork.SLOTS:
@@ -252,7 +252,7 @@ def test_5_a_plan_of_no_work_set_is_refused_422_and_changes_nothing(env, decided
     res = _submit(env, wp)                                              # the untouched draft: 작업 0세트
     assert res.status_code == 422, res.text
     assert _reason(res) == "empty_body"
-    from modules.flow_gate.services import work_plan_service as wp_service
+    from flowgate.flow.workplan.plan import service as wp_service
 
     no_work = json.loads(_wp_body("design only"))
     no_work["quantities"]["T"]["count"] = 0

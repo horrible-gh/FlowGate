@@ -26,13 +26,13 @@ os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.db import ai_run_source_changes as db_changes  # noqa: E402
-from modules.flow_gate.db import chat_activity_anchor as anchor  # noqa: E402
-from modules.flow_gate.db import chat_command_requests as db_commands  # noqa: E402
-from modules.flow_gate.db import conversation_turns as turn_store  # noqa: E402
-from modules.flow_gate.services import chat_activity_anchor_service as anchors  # noqa: E402
-from modules.flow_gate.services import chat_command_service  # noqa: E402
-from modules.flow_gate.services import chat_run_changes_service  # noqa: E402
+from flowgate.ai.invoke.repository import ai_run_source_changes as db_changes  # noqa: E402
+from flowgate.interaction.chat.repository import chat_activity_anchor as anchor  # noqa: E402
+from flowgate.interaction.chat.repository import chat_command_requests as db_commands  # noqa: E402
+from flowgate.workspace.conversation.repository import conversation_turns as turn_store  # noqa: E402
+from flowgate.interaction.chat.runtime import activity_anchor as anchors  # noqa: E402
+from flowgate.interaction.chat.runtime import command as chat_command_service  # noqa: E402
+from flowgate.interaction.chat.runtime import run_changes as chat_run_changes_service  # noqa: E402
 
 from tests.store_transaction_support import build_live_sqlite_db, install_live_sqlite_store  # noqa: E402
 
@@ -89,7 +89,7 @@ def _anchor(row: dict) -> tuple:
 
 def _legacy(table: str, key: str, value: str) -> None:
     """A row as written before migration 137: no start seq, no anchor."""
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
 
     get_store()._execute(
         f"UPDATE {table} SET run_start_seq = NULL, anchor_seq = NULL, anchor_position = NULL, "

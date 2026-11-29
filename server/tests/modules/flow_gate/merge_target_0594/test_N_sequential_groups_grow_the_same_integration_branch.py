@@ -52,7 +52,7 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_N_sequential_groups_grow_the_same_integration_branch(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     g_a = proj.group(1)
     proj.local_branch("integration-v2")

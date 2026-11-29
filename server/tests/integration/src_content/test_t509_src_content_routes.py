@@ -11,7 +11,7 @@ def authenticated_source_session(monkeypatch, migrated_sqlite_db):
     global _AUTH_HEADERS
     _AUTH_HEADERS = source_session(monkeypatch, migrated_sqlite_db)
     yield
-    from modules.flow_gate.auth import auth_cache
+    from flowgate.account.identity.auth import cache as auth_cache
     auth_cache.invalidate_everything()
     _AUTH_HEADERS = {}
 
@@ -23,14 +23,14 @@ from fastapi.testclient import TestClient
 from scratch_support import remove_tree, session_scratch
 
 from app import app
-from modules.flow_gate.api.inbox_routes import (
+from flowgate.workspace.document.inbox.routes import (
     DeletedGroupFileRestore,
     _group_path_is_deleted,
     restore_deleted_group_file,
 )
-from modules.flow_gate.db import projects as db_projects
-from modules.flow_gate.services import git_service
-from modules.flow_gate.storage import paths as storage_paths
+from flowgate.workspace.project.repository import projects as db_projects
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.infra.storage import paths as storage_paths
 
 
 TEST_PROJECT_ID = "proj-t509"
@@ -135,19 +135,19 @@ def test_restore_deleted_group_file_checks_out_head_and_emits_refresh(monkeypatc
     target = root / "docs" / "gone.md"
     target.parent.mkdir(parents=True)
     calls = []
-    from modules.flow_gate.services import tr2_file_policy
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
     monkeypatch.setattr(tr2_file_policy, "_group_root", lambda _pid, _gid: root)
 
     monkeypatch.setattr(
-        "modules.flow_gate.api.inbox_routes._editable_source_path",
+        "flowgate.workspace.document.inbox.routes._editable_source_path",
         lambda _project_id, _path, group_id: (target, root, group_id),
     )
     monkeypatch.setattr(
-        "modules.flow_gate.api.inbox_routes._group_path_is_deleted",
+        "flowgate.workspace.document.inbox.routes._group_path_is_deleted",
         lambda _project_id, _group_id, _path: True,
     )
     monkeypatch.setattr(
-        "modules.flow_gate.api.inbox_routes._emit_source_edit_refresh",
+        "flowgate.workspace.document.inbox.routes._emit_source_edit_refresh",
         lambda project_id, group_id, path: calls.append(("refresh", project_id, group_id, path)),
     )
 

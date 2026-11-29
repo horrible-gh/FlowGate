@@ -397,7 +397,7 @@ export async function workPlanUploadInstruction(docId: string, stepKey: string, 
   return { ...reference }
 }
 
-// the WP→v0.2 card deploy (the earlier implementation server `flowgate/work_plan_deploy/routes.py`, the earlier implementation; contract
+// the WP→v0.2 card deploy (the earlier implementation server `flowgate/flow/workplan/deploy/routes.py`, the earlier implementation; contract
 // 0014-TR §2), same transport and normalization as the reads above:
 //   status   GET  /api/v1/documents/{doc_id}/work-plan/deploy          -> flow_id, wp_node_key, ownership, wp_revision_no,
 //            deployable, reason, deployed / target / missing / orphan / mismatch _count, cards[], modes { first, add, cleanup }

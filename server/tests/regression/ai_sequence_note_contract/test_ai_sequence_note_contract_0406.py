@@ -20,12 +20,13 @@ os.environ.setdefault("ALLOWED_ORIGIN", "")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import workflow_decision_routes  # noqa: E402
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as ai_svc  # noqa: E402
-from modules.flow_gate.services import help_catalog, mention_service  # noqa: E402
-from modules.flow_gate.services import invoke_mention_service  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as wf_svc  # noqa: E402
+from flowgate.flow.workflow.decision import routes as workflow_decision_routes  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.ai.invoke import service as ai_svc  # noqa: E402
+from flowgate.interaction.help import help_catalog
+from flowgate.ai.prompt.mention import service as mention_service  # noqa: E402
+from flowgate.ai.prompt import invoke_mention as invoke_mention_service  # noqa: E402
+from flowgate.flow.workflow.decision import service as wf_svc  # noqa: E402
 from routers.main import app  # noqa: E402
 
 ROOT = "flowgate.default.0406.0001-B"
@@ -292,7 +293,7 @@ def test_stored_note_lookup_failure_is_swallowed(monkeypatch):
     # failure and the hop launched anyway. admission.resolve_stored_step_note (a narrower,
     # note-only lookup that never affects whether the pre-instruction check runs) keeps its
     # own independent "degrade to no note" contract — untouched by this change.
-    from modules.flow_gate.services import work_plan_attachment_service
+    from flowgate.flow.workplan.plan import attachment as work_plan_attachment_service
 
     monkeypatch.setattr(
         ai_svc.db_wfseq, "get_sequence_for_member_doc",

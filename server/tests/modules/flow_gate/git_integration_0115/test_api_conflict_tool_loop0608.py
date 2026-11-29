@@ -78,11 +78,11 @@ class TestApiConflictToolLoop0608(_Scenario):
         monkeypatch.setenv("ALLOWED_ORIGIN", "http://localhost")
         monkeypatch.setenv("CONTEXT", "/flowgate")
         monkeypatch.setenv("DB_TYPE", "sqlite")
-        from modules.flow_gate.api import token_routes
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import ai_invoke_service as ai_svc
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.git import conflict as git_conflict
+        from flowgate.account.identity.tokens import routes as token_routes
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.ai.invoke import service as ai_svc
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.delivery.gate.merge import conflict as git_conflict
 
         for rev in (_API_0594_OURS, _API_0594_THEIRS):
             probe = subprocess.run(["git", "cat-file", "-e", f"{rev}^{{commit}}"],

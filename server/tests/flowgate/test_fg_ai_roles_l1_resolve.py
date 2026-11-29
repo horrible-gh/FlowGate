@@ -33,7 +33,7 @@ from test_fg_card_settings import db_path, env, FA, placed
  ("TEST-I","test","instruction",{"instruction_ai":"A","run_ai":"X"},{},"ai","X","legacy_fields"),
 ])
 def test_all_legacy_truth_table_rows(monkeypatch,row,kind,role,stored,node,outcome,pid,source):
-    from flowgate.ai_roles import availability, resolve
+    from flowgate.ai.roles import availability, resolve
     monkeypatch.setattr(availability,"check_availability",lambda *a,**k:None)
     result=resolve.resolve_legacy(kind,role,resolve.CardRoleInputs(stored=stored,node=node))
     assert (result.outcome,result.provider_id,result.source,result.legacy_flag)==(outcome,pid,source,True),row
@@ -50,7 +50,7 @@ def test_all_legacy_truth_table_rows(monkeypatch,row,kind,role,stored,node,outco
  ("run",{"run_ai":"deleted"},{},("unavailable","unavailable","no_review")),
  ("run",{"review_count":"2"},{},("needs_setup","needs_setup","needs_setup"))])
 def test_nine_required_examples(monkeypatch,kind,stored,node,wanted):
-    from flowgate.ai_roles import availability, resolve
+    from flowgate.ai.roles import availability, resolve
     monkeypatch.setattr(availability,"check_availability",lambda p,*a,**k:"deleted" if p=="deleted" else None)
     n={"node_key":"k","node_type":"document","doc_type":{"run":"T","plan":"WP"}[kind]}
     inp=resolve.CardRoleInputs(stored=stored,node=node)
@@ -59,7 +59,7 @@ def test_nine_required_examples(monkeypatch,kind,stored,node,wanted):
 
 @pytest.mark.parametrize("init",[None,"pending_init","initialized"])
 def test_slots_override_all_legacy_fields_and_no_cross_role_inheritance(monkeypatch,init):
-    from flowgate.ai_roles import availability,resolve,role_store as rs
+    from flowgate.ai.roles import availability,resolve,role_store as rs
     monkeypatch.setattr(availability,"check_availability",lambda *a,**k:None)
     slot=rs.RoleSlot("execution",rs.RoleValue("assigned","X"),"card_explicit","u","t")
     n={"node_key":"k","node_type":"document","doc_type":"T"}
@@ -79,14 +79,14 @@ def test_slots_override_all_legacy_fields_and_no_cross_role_inheritance(monkeypa
  ({"enabled":True,"owner_scope":"user"},None,"personal_not_runnable"),
  ({"enabled":True,"owner_scope":"system","name":"None"},None,None)])
 def test_card_availability_order(monkeypatch,row,allowed,cause):
-    from flowgate.ai_roles import availability
+    from flowgate.ai.roles import availability
     monkeypatch.setattr(availability,"lookup",lambda p:row)
     monkeypatch.setattr(availability.workspace_service,"allowed_resource_ids",lambda *a:allowed)
     assert availability.check_availability("X","card",project_id="p")==cause
 
 
 def test_registry_exception_is_unavailable_without_loss(monkeypatch):
-    from flowgate.ai_roles import availability,resolve
+    from flowgate.ai.roles import availability,resolve
     def fail(*a,**k): raise RuntimeError("secret")
     monkeypatch.setattr(availability,"lookup",fail)
     r=resolve.with_availability("execution","X","saved","creation_copy","p")
@@ -95,8 +95,8 @@ def test_registry_exception_is_unavailable_without_loss(monkeypatch):
 
 @pytest.mark.parametrize("failure",["unavailable","slots","init","values","node"])
 def test_store_error_and_node_definition_failure(env,monkeypatch,failure):
-    from flowgate.ai_roles import resolve,role_store
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import resolve,role_store
+    from flowgate.flow.card.settings import repository
     key=placed(env,FA)
     node={"node_key":key,"node_type":"document","doc_type":"T"}
     def fail(*a,**k): raise RuntimeError("read failed")
@@ -113,8 +113,8 @@ def test_store_error_and_node_definition_failure(env,monkeypatch,failure):
 
 
 def test_assignment_wins_and_read_errors_propagate(monkeypatch):
-    from flowgate.ai_roles import resolve,assignment_store
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import resolve,assignment_store
+    from flowgate.flow.card.settings import repository
     n={"node_key":"k","node_type":"document","doc_type":"T"}
     monkeypatch.setattr(assignment_store,"available",lambda:True)
     def forbidden(*a,**k): raise AssertionError("must not read card settings")
@@ -129,10 +129,10 @@ def test_assignment_wins_and_read_errors_propagate(monkeypatch):
 
 
 def test_no_assignment_fallback_read_only_and_port_remains_existing(env,monkeypatch):
-    from flowgate.ai_roles import resolve,role_store
-    from flowgate.card_settings import repository,settings
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import resolve,role_store
+    from flowgate.flow.card.settings import repository,settings
+    from flowgate.flow.graph.ports import card_settings_ports as ports
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     key=placed(env,FA)
     from test_fg_card_settings import _sql
     _sql(env["db"],"DELETE FROM graph_node_role_init WHERE group_id=? AND node_key=?",(FA,key))
@@ -148,7 +148,7 @@ def test_no_assignment_fallback_read_only_and_port_remains_existing(env,monkeypa
 
 
 def test_optional_read_restores_aborted_transaction_before_reraising(monkeypatch):
-    from flowgate.ai_roles import legacy_adapter
+    from flowgate.ai.roles import legacy_adapter
     statements=[]
     class Store:
         aborted=False
@@ -174,8 +174,8 @@ from test_fg_ai_roles_db1_stores import env as assignment_env, _assignment
 
 
 def test_actual_durable_result_assignment_wins_over_card_store_failure(assignment_env,monkeypatch):
-    from flowgate.ai_roles import assignment_store,resolve
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import assignment_store,resolve
+    from flowgate.flow.card.settings import repository
     with assignment_env["store"].transaction():
         assignment_store.insert_if_absent(_assignment())
     def fail(*a): raise RuntimeError("card settings broken")
@@ -184,10 +184,10 @@ def test_actual_durable_result_assignment_wins_over_card_store_failure(assignmen
 
 
 def test_initialized_roles_ignore_star_chain_personal_and_project_defaults(monkeypatch):
-    from flowgate.ai_roles import availability,resolve,role_store as rs
-    from flowgate.card_settings import legacy_adapter
-    from modules.flow_gate.db import ai_providers
-    from modules.flow_gate.settings import ai_settings_service
+    from flowgate.ai.roles import availability,resolve,role_store as rs
+    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.ai.providers.repository import ai_providers
+    from flowgate.account.settings.ai import service as ai_settings_service
     node={"node_key":"k","node_type":"document","doc_type":"T"}
     slot=rs.RoleSlot("execution",rs.RoleValue("assigned","explicit"),"card_explicit","u","t")
     inputs=resolve.CardRoleInputs(slots={"execution":slot},init=rs.CardInit("initialized",None,"t","t"),

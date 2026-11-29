@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    from modules.flow_gate.documents.attachments.legacy import migrate_legacy_attachments
+    from flowgate.workspace.document.attachments.legacy import migrate_legacy_attachments
 
     report = migrate_legacy_attachments(args.project_id, dry_run=not args.apply)
     print(json.dumps(report, ensure_ascii=False, indent=2))

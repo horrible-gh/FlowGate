@@ -47,9 +47,9 @@ os.environ.setdefault("FLOWGATE_STORAGE_DIR", tempfile.mkdtemp(prefix="fg-eol-06
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api import token_routes  # noqa: E402
-from modules.flow_gate.services import git_service  # noqa: E402
-from modules.flow_gate.services.git import conflict  # noqa: E402
+from flowgate.account.identity.tokens import routes as token_routes  # noqa: E402
+from flowgate.delivery.gate.merge import review as git_service  # noqa: E402
+from flowgate.delivery.gate.merge import conflict  # noqa: E402
 
 
 def _source_repo() -> Path:
@@ -266,11 +266,11 @@ _0594_PATHS = [
     "client/shared/i18n/ja.ts",
     "client/shared/i18n/ko.ts",
     "client/src/main/components/ReviewActionBar.vue",
-    "server/modules/flow_gate/api/inbox_routes.py",
-    "server/modules/flow_gate/services/git/conflict.py",
-    "server/modules/flow_gate/services/git/finalize.py",
-    "server/modules/flow_gate/services/git_service.py",
-    "server/modules/flow_gate/workflow/routers/workflow.py",
+    "server/modules/flow_gate/api/inbox_routes.py",  # fg-legacy-ref: git-history (path inside a past commit)
+    "server/modules/flow_gate/services/git/conflict.py",  # fg-legacy-ref: git-history (path inside a past commit)
+    "server/modules/flow_gate/services/git/finalize.py",  # fg-legacy-ref: git-history (path inside a past commit)
+    "server/modules/flow_gate/services/git_service.py",  # fg-legacy-ref: git-history (path inside a past commit)
+    "server/modules/flow_gate/workflow/routers/workflow.py",  # fg-legacy-ref: git-history (path inside a past commit)
     "server/tests/test_git_facade_seam_scope_0550.py",
 ]
 _0594_THEIRS = "1a968388"          # flowgate_default_0594 head (merge_head of sessions 99~103)
@@ -517,7 +517,7 @@ class TestMergeFileFailureLeavesTheConflictAlone:
 def _remote_read(monkeypatch, root: Path, body: dict) -> tuple[int, dict]:
     """The real `/remote/read` pipeline (validation → root → execute); only the token
     lookup, the scope table and the history log are stubbed."""
-    from modules.flow_gate.services import remote_tool_service as remote
+    from flowgate.ai.source.tools import remote_tool as remote
 
     grant = {"grant_id": 1, "project": "grp", "module": "default", "group_id": "grp.default.0001"}
     monkeypatch.setattr(remote, "_authenticate", lambda raw: grant)
@@ -571,8 +571,8 @@ class TestRepoConfigFileIsReviewedAndCommitted:
     own policy files, and secrets stay out."""
 
     def test_rule_keeps_policy_files_and_still_drops_secrets(self):
-        from modules.flow_gate.services import path_exclusion_rules as rules
-        from modules.flow_gate.services import tr_scope_service as trs
+        from flowgate.ai.source import path_exclusion_rules as rules
+        from flowgate.delivery.report.commit import scope as trs
 
         for path in (".gitattributes", ".gitignore", "client/.gitignore"):
             assert rules.exclusion_reason(path) is None, path
@@ -585,7 +585,7 @@ class TestRepoConfigFileIsReviewedAndCommitted:
         assert git_service._is_hidden_source_path("server/.env.local") is True
 
     def test_manifest_changes_list_and_commit_agree(self, tmp_path, monkeypatch):
-        from modules.flow_gate.services import tr_scope_service as trs
+        from flowgate.delivery.report.commit import scope as trs
 
         repo = tmp_path / "repo"
         _git(["init", "-b", "main", str(repo)], tmp_path)
@@ -603,7 +603,7 @@ class TestRepoConfigFileIsReviewedAndCommitted:
         monkeypatch.setattr(git_service, "effective_src_root_ex",
                             lambda project_id, group_id: (repo, git_service.SRC_ROOT_WORKTREE))
         # the manifest is measured from the group's recorded floor.
-        from modules.flow_gate.services.git import scope_base
+        from flowgate.infra.git.base import scope as scope_base
         floor = _git(["rev-parse", "main"], repo).stdout.decode().strip()
         monkeypatch.setattr(git_service.db_git, "get_state", lambda gid: {
             "branch": "work", "work_base_sha": floor, "work_base_state": "verified",

@@ -96,8 +96,8 @@ def _token(env, key):
 
 def _finish(env, key, seq, typ="T"):
     """The card's result registered with its token and approved (the v0.1 contacts, as the inbox and review do)."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.http import v01_contact
 
     result = _doc(FA, seq, typ)
     v01_contact.after_inbox_registered(FA, result, typ, _token(env, key))
@@ -196,7 +196,7 @@ def test_the_run_hands_out_with_the_card_settings_and_binds_into_the_placed_card
     [job] = env["jobs"]
     assert (job["node_key"], job["provider_id"], job["restart_max"], job["doc_type"]) == (t1, "aip_card", 2, "T")
 
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
     result = _doc(FA, 92, "T")
     v01_contact.after_inbox_registered(FA, result, "T", job["token"]["token_id"])
     lines = _sql(env["db"], "SELECT slot, doc_id FROM graph_node_documents WHERE node_key = ? ORDER BY ordinal", (t1,))
@@ -216,7 +216,7 @@ class _GatePolicy(_TestPolicy):
 @pytest.fixture()
 def gate_decided(monkeypatch):
     """Decided test rules with a gate rule; confirming a gate revision needs a validation slot."""
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    from flowgate.flow.graph.model import policies, run_policies
 
     monkeypatch.setitem(policies._registered, "gate_node", object())
     gate = _GatePolicy()

@@ -40,10 +40,10 @@ NEW_REPORT = "## 결과\n\n지시서 이후 새로 쓴 레포트\n"
 
 @pytest.fixture()
 def fork_join(decided):
-    """The production branch and join rules (``flowgate.graph_policies``: every out-edge, unbounded parallelism, the
+    """The production branch and join rules (``flowgate.flow.graph.policies``: every out-edge, unbounded parallelism, the
     AND join) for the validator and the runs started while it is used, over ``decided``'s other slots."""
-    from flowgate.graph_policies import fork, join
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    from flowgate.flow.graph.policies import fork, join
+    from flowgate.flow.graph.model import policies, run_policies
 
     slots = fork.SLOTS + join.SLOTS
     validators = dict(policies._registered)
@@ -117,8 +117,8 @@ def loops(starts):
 
 def to_role(key, role, value):
     """The card's ``role`` changed in its AI tab (a slot write; nothing else)."""
-    from flowgate.ai_roles import role_store
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import role_store
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
     v = role_store.RoleValue("not_used") if value == "not_used" else role_store.RoleValue("assigned", value, "AI " + value)
     with_flow_guard(FA, lambda: role_store.write_slot(FA, key, role_store.RoleSlot(role, v, "card_explicit", "u_kim",
@@ -340,7 +340,7 @@ def _written(env, key):
 
 def _approved_report_card(env, execution, review, count=None):
     """c1 (instruction not used) → c2: c1's report is approved before the run (an earlier judgement)."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     settings = (("c1", "review_count", count),) if count is not None else ()
     keys = graph(env, {"c1": "T", "c2": "T"}, [("r", "c1"), ("c1", "c2")], omit=("c1",), settings=settings)
@@ -399,8 +399,8 @@ def _token_state(env, key):
 
 def _saved(doc_id, body):
     """A body save as the service records it: the body, and its ``doc_body_saved`` event (the order of the saves)."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.db.events import insert_event
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.workflow.repository.events import insert_event
 
     _write_written(doc_id, body)
     with get_store().transaction():
@@ -443,8 +443,8 @@ class _BrokenBaselineStore:
 
 def _break_baseline(monkeypatch, fault):
     """The fault on, until the returned switch's ``fault`` is set to None (the store repaired)."""
-    from flowgate.card_settings import report_baseline
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.flow.card.settings.review import report_baseline
+    from flowgate.infra.db.connection import get_store
 
     faults = {"fault": fault}
     monkeypatch.setattr(report_baseline, "get_store", lambda: _BrokenBaselineStore(get_store(), faults))

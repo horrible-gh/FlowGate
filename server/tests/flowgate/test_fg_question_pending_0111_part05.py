@@ -48,7 +48,7 @@ from test_fg_question_pending_0111 import (
 
 def test_an_answered_result_writer_that_ended_asking_reads_as_no_result(env, decided, monkeypatch, questions):
     """All its questions answered: the same as ``no_result`` (the answers' retry, or an explicit command's)."""
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
 
     key, _exec = _asked_result(env, monkeypatch, questions)
     questions["asked"][WORK_RUN] = []
@@ -58,7 +58,7 @@ def test_the_continuation_is_the_new_entry_point_never_the_ended_run_judged_agai
     """``question_wait._answered`` goes on through ``continue_instruction_after_answers`` (source contract)."""
     import inspect
 
-    from flowgate.card_settings import question_wait
+    from flowgate.flow.card.settings.wait import question as question_wait
 
     source = inspect.getsource(question_wait._answered)
     assert "continue_instruction_after_answers" in source and "_after_instruction" not in source
@@ -73,7 +73,7 @@ def test_exhausted_responder_leaves_card_and_run_in_question_wait_without_redisp
     The Q-answer engine's exhaustion is covered by test_q_responder_startup_0111;
     here the real Graph run read/settle and repeated end/Resume see its failed item.
     """
-    from flowgate.card_settings import question_wait
+    from flowgate.flow.card.settings.wait import question as question_wait
 
     if stage == "instruction":
         key, _doc, _exec = _asked_instruction(env, monkeypatch, questions)
@@ -96,7 +96,8 @@ def test_exhausted_responder_leaves_card_and_run_in_question_wait_without_redisp
 def test_unclaimed_busy_responder_retries_then_answers_resume_once(
         env, decided, monkeypatch, questions, stage):
     """A deferred response reaches the existing answer/resume path on the real Graph DB."""
-    from flowgate.card_settings import question_wait, legacy_adapter as legacy
+    from flowgate.flow.card.settings.wait import question as question_wait
+    from flowgate.flow.card.settings import legacy_adapter as legacy
     if stage == "instruction":
         key, _doc, _exec = _asked_instruction(env, monkeypatch, questions)
         asker = INSTRUCTION_RUN

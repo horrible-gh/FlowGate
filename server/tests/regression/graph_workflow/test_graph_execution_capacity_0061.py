@@ -12,12 +12,12 @@ import pytest
 from fastapi import HTTPException
 
 from test_graph_attempt_runs_0061 import db, MIGRATIONS
-from flowgate.graph_run import scheduling, execution, execution_store as ledger, settle
-from flowgate.graph_run.scheduling import acquire as acquire_with_capacity
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services import graph_execution_hooks
-from modules.flow_gate.services.ai_invoke import provider_cli
-from modules.flow_gate.graph_workflow.domain.frontier import RunState, NodeRun
+from flowgate.flow.graph.run.execution import scheduling, service as execution, store as ledger, settle
+from flowgate.flow.graph.run.execution.scheduling import acquire as acquire_with_capacity
+from flowgate.flow.graph.store import run_store
+from flowgate.flow.graph.ports import graph_execution_hooks
+from flowgate.ai.invoke.engine.providers import cli as provider_cli
+from flowgate.flow.graph.model.frontier import RunState, NodeRun
 
 
 @pytest.fixture
@@ -149,14 +149,14 @@ def test_node_order_and_step_refill_intersection(capacity, monkeypatch):
                             live_edges=lambda: [SimpleNamespace(source="z", target="a"),
                                                 SimpleNamespace(source="a", target="next")])
     assert scheduling.ordered(graph, ["a", "b", "z"]) == ["b", "z", "a"]
-    from modules.flow_gate.graph_workflow.domain import frontier
-    from modules.flow_gate.graph_workflow.services import run_apply
+    from flowgate.flow.graph.model import frontier
+    from flowgate.flow.graph.engine.run import apply as run_apply
     state = RunState("running", {k: NodeRun(k, "pending") for k in ("a", "b", "next")},
                      mode="step", step_targets=frozenset({"a", "b"}))
     monkeypatch.setattr(frontier, "run_candidates", lambda *_: ["a", "b", "next"])
     monkeypatch.setattr(run_apply, "read_run_state", lambda _: state)
     ctx = SimpleNamespace(run={"status": "running", "revision_no": 1}, revision=graph, flow_id="flow")
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.store import definition_store
     monkeypatch.setattr(definition_store, "latest_revision_no", lambda _: 1)
     assert scheduling.opening(ctx, ["a", "b", "next"]) == ["b", "a"]
     # Recompute after a target finishes: its new descendant remains outside the command.
@@ -205,8 +205,8 @@ def test_non_graph_admission_wrapper_is_transparent():
 
 
 def test_opening_checks_capacity_after_each_dispatch(capacity, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import run_apply
-    from modules.flow_gate.graph_workflow.domain.frontier import Decision
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    from flowgate.flow.graph.model.frontier import Decision
     capacity._execute("UPDATE groups SET graph_execution_limit=2")
     opened = []
     monkeypatch.setattr(scheduling, "opening", lambda _ctx, keys: list(keys))

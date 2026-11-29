@@ -55,13 +55,13 @@ def test_paused_and_hold_are_not_automatic_refill(scene,monkeypatch):
     assert len(s.calls)==1
 def test_time_machine_finish_refills_after_commit(scene,monkeypatch):
     s=scene
-    from flowgate.graph_time_machine import operation
+    from flowgate.flow.graph.time_machine import operation
     monkeypatch.setattr(operation.git_revert,'apply',lambda *a,**kw:{'status':operation.git_revert.OK,'reverts':[]})
     monkeypatch.setattr(operation.rewind,'rewind',lambda *a:{'invalidated_attempt_ids':[]})
     original=execution.settle
     def outside(flow):
-        from modules.flow_gate.db.connection import in_transaction
-        from modules.flow_gate.graph_workflow.services.flow_guard import held_guard
+        from flowgate.infra.db.connection import in_transaction
+        from flowgate.flow.graph.canvas.flow_guard import held_guard
         assert not in_transaction() and held_guard() is None
         original(flow)
     monkeypatch.setattr(execution,'settle',outside)

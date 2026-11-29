@@ -43,15 +43,15 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.db import connection as db_connection
-from modules.flow_gate.db import workflow_sequences as db_wfseq
-from modules.flow_gate.documents.constants import WORK_PLAN_PAIR_MAP
-from modules.flow_gate.services import work_plan_apply_service as wpa
-from modules.flow_gate.services import work_plan_card_identity as cards
-from modules.flow_gate.services import work_plan_card_order as order
-from modules.flow_gate.services import work_plan_sequence_service as wpseq
-from modules.flow_gate.services import work_plan_service as wp
-from modules.flow_gate.services import workflow_decision_service as wds
+from flowgate.infra.db import connection as db_connection
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.workspace.document.core.constants import WORK_PLAN_PAIR_MAP
+from flowgate.flow.workplan.plan import apply as wpa
+from flowgate.flow.workplan.plan import card_identity as cards
+from flowgate.flow.workplan.plan import card_order as order
+from flowgate.flow.workplan.plan import sequence as wpseq
+from flowgate.flow.workplan.plan import service as wp
+from flowgate.flow.workflow.decision import service as wds
 from tests.regression.work_plan.test_work_plan_card_identity_0649 import _legacy
 from tests.regression.work_plan.test_workflow_protected_rows_0649 import (
     _GROUP, _PROJECT, _ROOT, _SEED_SQL, _WP, _SqliteStore, _items, _seed_rows,
@@ -600,7 +600,7 @@ def test_g3_replace_after_and_p1_do_not_pour_a_started_card_again(env):
 
 
 def test_p1_leaves_the_sequence_while_the_run_works_on_a_row_without_a_document(env, monkeypatch):
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     env.plan(0, _body([("T", "c_a"), ("T", "c_b")]))
     seq_id = _seed_rows(_rows([("T", "c_a", 0, DOC["T1"]), ("TR", "c_a", 0, None)]))
@@ -1198,7 +1198,7 @@ def test_g9_moving_the_new_card_ahead_of_the_started_one_is_refused_behind_is_al
 # ══ O6 — the materializer's step key ════════════════════════════════════════
 
 def _descriptor(monkeypatch, env: Env, items: list[dict], head: dict):
-    from modules.flow_gate.documents.routers import documents as documents_router
+    from flowgate.workspace.document.core import routes as documents_router
 
     monkeypatch.setattr(documents_router.document_service, "get_document", lambda doc_id: {
         **env.doc(), "type_code": "WP",
@@ -1230,7 +1230,7 @@ def test_o6_step_key_follows_the_card_in_its_revision(env, monkeypatch):
 
 
 def test_o6_a_card_row_whose_key_cannot_be_read_gets_no_descriptor(env, monkeypatch):
-    from modules.flow_gate.documents.routers import documents as documents_router
+    from flowgate.workspace.document.core import routes as documents_router
 
     env.plan(0, _body([("T", "c_a"), ("T", "c_b")], values=False))
     env.plan(1, _body([("T", "c_a"), ("N", "c_n"), ("T", "c_b")], values=False))
@@ -1281,7 +1281,7 @@ def test_o6_legacy_snapshot_names_cards_by_key(env):
 # ══ CAS / execution ═════════════════════════════════════════════════════════
 
 def test_stale_tag_refuses_the_reorder_and_change_rebases_the_live_target(env, monkeypatch):
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     seq_id = _abc(env)
     plan = env.plan(1, _body([("T", "c_a"), ("T", "c_c"), ("T", "c_b")]))
@@ -1324,7 +1324,7 @@ def test_shared_save_conflict_inside_change_apply_is_a_409_and_writes_nothing(en
 def test_patch_route_answers_order_refusals_with_409(env, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import workflow_decision_routes as routes
+    from flowgate.flow.workflow.decision import routes
     from routers.main import app
 
     monkeypatch.setattr(routes, "verify_bearer", lambda request: {"_is_user_jwt": True, "issued_to": "usr"})
@@ -1354,7 +1354,7 @@ def test_patch_route_answers_order_refusals_with_409(env, monkeypatch):
 
 
 def test_apply_router_answers_order_refusals_with_the_preview_copy(monkeypatch):
-    from modules.flow_gate.documents.routers import work_plan as router
+    from flowgate.flow.workplan.plan import routes as router
 
     monkeypatch.setattr(router, "_load_doc", lambda doc_id: {"doc_id": doc_id, "target_id": _ROOT})
     monkeypatch.setattr(router, "_plan_path", lambda doc: "plan.json")

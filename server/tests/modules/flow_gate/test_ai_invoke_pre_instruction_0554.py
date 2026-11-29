@@ -36,10 +36,10 @@ os.environ.setdefault("ALLOWED_ORIGIN", "")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import invoke_mention_service  # noqa: E402
-from modules.flow_gate.services import work_plan_attachment_service as wpa_svc  # noqa: E402
-from modules.flow_gate.services.ai_invoke import admission  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.prompt import invoke_mention as invoke_mention_service  # noqa: E402
+from flowgate.flow.workplan.plan import attachment as wpa_svc  # noqa: E402
+from flowgate.ai.invoke.engine import admission  # noqa: E402
 
 PY = sys.executable
 ROOT_DOC = "flowgate.default.0554.9001-R"
@@ -371,10 +371,10 @@ class TestPreInstructionEndToEnd:
         from fastapi import FastAPI
         from starlette.testclient import TestClient
 
-        from modules.flow_gate.api.v1.document_routes import router as attach_router
-        from modules.flow_gate.db import connection as conn_mod
-        from modules.flow_gate.db import documents as db_documents
-        from modules.flow_gate.services import auth_outbound
+        from flowgate.workspace.document.core.v1_routes import router as attach_router
+        from flowgate.infra.db import connection as conn_mod
+        from flowgate.workspace.document.repository import documents as db_documents
+        from flowgate.ai.source import auth_outbound
 
         # Canonical shape (project.module.NNNN.NNNN-TYPE) — the real HTTP read route's
         # own id_validators.DOC_ID regex requires this; GROUP_ID's synthetic
@@ -723,7 +723,7 @@ class TestPreInstructionMalformedJsonFailsClosed:
     cases apart so a stored-but-corrupted column always raises."""
 
     def test_decode_helper_distinguishes_empty_from_malformed(self):
-        from modules.flow_gate.db import workflow_sequences as db_wfseq
+        from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
         # Empty/absent: "no attachment", not malformed.
         assert db_wfseq.pre_instruction_attachment_json_malformed(None) is False
@@ -870,9 +870,9 @@ class TestReworkPreInstruction:
     own prompt (a completely separate assembly) never sees it."""
 
     def test_rework_mention_reapplies_the_slots_pre_instruction(self, monkeypatch):
-        from modules.flow_gate.api import token_routes as _token_routes
-        from modules.flow_gate.db import documents as db_documents
-        from modules.flow_gate.db import workflow_sequences as db_wfseq
+        from flowgate.account.identity.tokens import routes as _token_routes
+        from flowgate.workspace.document.repository import documents as db_documents
+        from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
         item = {
             "source_doc_id": ATTACHMENT["doc_id"],
@@ -895,9 +895,9 @@ class TestReworkPreInstruction:
         assert "재작업 때도 이 지시를 다시 반영해라" in mention
 
     def test_no_pre_instruction_on_the_slot_leaves_rework_mention_untouched(self, monkeypatch):
-        from modules.flow_gate.api import token_routes as _token_routes
-        from modules.flow_gate.db import documents as db_documents
-        from modules.flow_gate.db import workflow_sequences as db_wfseq
+        from flowgate.account.identity.tokens import routes as _token_routes
+        from flowgate.workspace.document.repository import documents as db_documents
+        from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
         monkeypatch.setattr(db_wfseq, "get_item_by_result_doc_id", lambda doc_id: None)
         monkeypatch.setattr(
@@ -914,10 +914,10 @@ class TestReworkPreInstruction:
         assert mention == MENTION
 
     def test_issue_rework_request_revokes_the_token_when_attachment_is_invalid(self, monkeypatch):
-        from modules.flow_gate.api import token_routes as _token_routes
-        from modules.flow_gate.db import documents as db_documents
-        from modules.flow_gate.db import workflow_sequences as db_wfseq
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import routes as _token_routes
+        from flowgate.workspace.document.repository import documents as db_documents
+        from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+        from flowgate.account.identity.tokens import service as token_service
 
         item = {
             "source_doc_id": ATTACHMENT["doc_id"],
@@ -1147,7 +1147,7 @@ class TestRunToEndTailExpansionAppliesOwnBaseline:
     onto the newly-appended row, not a hand-set FakeWfseq attribute."""
 
     def test_mid_run_tail_append_is_picked_up_by_a_real_rebase_call(self, pre_env):
-        from modules.flow_gate.services.ai_invoke import chain as chain_module
+        from flowgate.ai.invoke.engine import chain as chain_module
 
         # item_seq=1 keeps the fixture's default shape (no pre-instruction of its own) —
         # this run-to-end chain's first hop must not read item 2's baseline for it.
@@ -1192,7 +1192,7 @@ class TestRunToEndTailExpansionAppliesOwnBaseline:
     def test_explicit_target_run_is_not_rebased_past_its_own_target_by_a_tail_append(
         self, pre_env,
     ):
-        from modules.flow_gate.services.ai_invoke import chain as chain_module
+        from flowgate.ai.invoke.engine import chain as chain_module
 
         slow_cmd, outfile = _slow_capture_cmd(pre_env["tmp"], seconds=1.0)
         res, _ = _start(pre_env, MENTION, cmd=slow_cmd, outfile=outfile, target_seq=1)
@@ -1247,7 +1247,7 @@ def paused_env(pre_env, monkeypatch):
     """Module-level so both TestPauseResumeThroughRealApis and
     TestConnectedFlowFullEffectiveBundle can use the SAME real pause/resume harness without
     the latter inheriting (and re-running) the former's test methods."""
-    from modules.flow_gate.db import ai_invoke_paused_chains as db_paused
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
 
     class FakePausedStore:
         """Same dict-backed contract as test_ai_invoke_pause_resume_0252.py's own
@@ -1317,7 +1317,7 @@ class TestPauseResumeThroughRealApis:
     just the fact that _inject_hop_notes is deterministic."""
 
     def test_full_bundle_survives_a_real_pause_resume_round_trip(self, paused_env, monkeypatch):
-        from modules.flow_gate.services import workflow_decision_service as wds
+        from flowgate.flow.workflow.decision import service as wds
 
         env = paused_env
         # The target item carries note + text + attachment together — E4's full effective
@@ -1390,9 +1390,9 @@ class TestPauseResumeThroughRealApis:
         # admission._inject_hop_notes at all ('s own separation of concerns). This
         # proves the slot's pre-instruction still reaches the real spawned worker through
         # THAT path when resume_chain has to re-derive the gate cold.
-        from modules.flow_gate.services.ai_invoke import review as review_module
-        from modules.flow_gate.db import documents as db_documents
-        from modules.flow_gate.api import token_routes as _token_routes
+        from flowgate.ai.invoke.engine import review as review_module
+        from flowgate.workspace.document.repository import documents as db_documents
+        from flowgate.account.identity.tokens import routes as _token_routes
 
         env = paused_env
         rework_doc = f"{GROUP_ID}.9002-T"
@@ -1530,14 +1530,14 @@ class TestConnectedFlowFullEffectiveBundle:
     def test_apply_start_pause_resume_review_reject_rework_pass_settle_and_handoff(
         self, paused_env, monkeypatch,
     ):
-        from modules.flow_gate.services import work_plan_apply_service as apply_svc
-        from modules.flow_gate.services.ai_invoke import review as review_module
-        from modules.flow_gate.services import workflow_decision_service as wds
-        from modules.flow_gate.db import documents as db_documents
-        from modules.flow_gate.db import users as db_users
-        from modules.flow_gate.workflow import pipeline_service
-        from modules.flow_gate.workflow.routers import workflow as workflow_router
-        from modules.flow_gate.api import token_routes as _token_routes
+        from flowgate.flow.workplan.plan import apply as apply_svc
+        from flowgate.ai.invoke.engine import review as review_module
+        from flowgate.flow.workflow.decision import service as wds
+        from flowgate.workspace.document.repository import documents as db_documents
+        from flowgate.account.identity.repository import users as db_users
+        from flowgate.flow.workflow.pipeline import service as pipeline_service
+        from flowgate.flow.workflow.pipeline import routes as workflow_router
+        from flowgate.account.identity.tokens import routes as _token_routes
 
         env = paused_env
         WORKER_PROVIDER = "aip_worker_x"
@@ -1849,8 +1849,9 @@ class TestConnectedFlowFullEffectiveBundle:
 
 
 def test_rework_preserves_qa_section_when_prepending_pre_instruction_0110(monkeypatch):
-    from modules.flow_gate.api import token_routes
-    from modules.flow_gate.services import q_service, mention_service
+    from flowgate.account.identity.tokens import routes as token_routes
+    from flowgate.workspace.question import q as q_service
+    from flowgate.ai.prompt.mention import service as mention_service
     target = "flowgate.default.0554.9002-TR"
     origin = "flowgate.default.0554.9001-B"
     docs = {did: {"doc_id": did, "type_code": tc, "seq": seq, "title": did,

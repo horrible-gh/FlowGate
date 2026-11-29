@@ -15,8 +15,8 @@ import json
 
 import pytest
 
-from modules.flow_gate.services import tr_self_check_baseline as baseline
-from modules.flow_gate.services import tr_self_check_result as result_block
+from flowgate.delivery.report.self_check import baseline
+from flowgate.delivery.report.self_check import result as result_block
 
 EMPTY = hashlib.sha256(b"").hexdigest()
 DIRTY = hashlib.sha256(b" M product.py\0").hexdigest()
@@ -260,7 +260,7 @@ def test_6h_an_anchor_that_is_not_an_ancestor_of_head_is_refused():
 
 
 def test_6h_a_graph_attempt_run_is_judged_on_its_input_commit():
-    from modules.flow_gate.services import tr_self_check_anchor as anchors
+    from flowgate.delivery.report.self_check import anchor as anchors
     attempt_run = {"attempt_id": "att_1", "input_commit": A, "tr_doc_id": "tr_1"}
     anchor = anchors.resolve_for_run(attempt_run)
     assert (anchor["source"], anchor["state"], anchor["base_commit"]) == ("graph_input_commit", "recorded", A)
@@ -359,7 +359,7 @@ def test_6j_stored_evidence_is_rechecked_by_the_judge(category, env):
 
 
 def test_6j_every_host_key_is_required_with_its_value_or_none():
-    from modules.flow_gate.services.tr_self_check_policy import HOST_KEYS
+    from flowgate.delivery.report.self_check.policy import HOST_KEYS
     assert set(ENV["env"]) == set(HOST_KEYS)
     assert result_block.check_category("env", {key: None for key in HOST_KEYS}) == {key: None for key in HOST_KEYS}
     assert result_block.check_category("env", {key: "" for key in HOST_KEYS}) == {key: "" for key in HOST_KEYS}

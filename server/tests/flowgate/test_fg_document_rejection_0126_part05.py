@@ -52,7 +52,7 @@ def evidence(e, data):
 
 @pytest.fixture
 def branch(tmp_path,monkeypatch):
-    from flowgate.graph_time_machine import git_revert
+    from flowgate.flow.graph.time_machine import git_revert
     repo=tmp_path/'isolated-git'; repo.mkdir()
     def g(*args):
         return subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',*args],
@@ -77,8 +77,8 @@ def integrated(e,k,branch):
         _sql(e['db'],"UPDATE graph_node_attempts SET input_source='predecessors',input_attempt_ids='[]',"
              "input_commit=?,result_commit=?,integrated_commit=?,integration_status='integrated' WHERE attempt_id=?",
              (c['input_commit'],c['result_commit'],c['integrated_commit'],a['attempt_id']))
-        from modules.flow_gate.db import tr_commit_ledger
-        from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+        from flowgate.delivery.report.repository import tr_commit_ledger
+        from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
         doc_id=_get(e,key)['documents']['report']['doc_id']
         with_flow_guard(FA,lambda:tr_commit_ledger.record_commit(group_id=FA,doc_id=doc_id,
             commit_sha=c['result_commit'],commit_subject='fixture',attempt_id=a['attempt_id'],node_key=key))
@@ -97,7 +97,7 @@ def integrated(e,k,branch):
 
 
 def test_b9_revision_moving_between_git_and_db_keeps_journal_fenced(decisions_env,decided,fork_join,branch,monkeypatch):
-    from flowgate.graph_time_machine import git_revert,operation
+    from flowgate.flow.graph.time_machine import git_revert,operation
     e=decisions_env; k,run=completed(e); integrated(e,k,branch); real=git_revert.apply
     doc_id=_get(e,k['a'])['documents']['report']['doc_id']; before=_rows(e)
     def changed(*a,**kw):
@@ -115,8 +115,8 @@ def test_b9_revision_moving_between_git_and_db_keeps_journal_fenced(decisions_en
 def test_b8_direct_reapproval_keeps_old_completion_revoked(decisions_env,decided,fork_join):
     e=decisions_env; k,run=completed(e); reject(e,k['a'],'instruction')
     approve(e,k['a'],request_key='new-decision')
-    from flowgate.card_completion import human
-    from flowgate.card_documents import decision_context
+    from flowgate.flow.card.completion import human
+    from flowgate.flow.card.documents import decision_context
     n,r,c,d=decision_context.current(FA,k['a'])
     assert human.evidence(FA,n), (_get(e,k['a']),d)
     assert state(e,k['a'])['status']=='pending'
@@ -129,13 +129,13 @@ def test_b8_direct_reapproval_keeps_old_completion_revoked(decisions_env,decided
 
 
 def test_b8_authored_instruction_carries_but_old_token_does_not(decisions_env,decided,fork_join):
-    from modules.flow_gate.db import workflow_events
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from flowgate.card_completion import legacy_adapter
+    from flowgate.flow.workflow.repository import workflow_events
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.card.completion import legacy_adapter
     e=decisions_env; k,run=completed(e); docs=_get(e,k['a'])['documents']
     old=next(a for a in _rows(e,'graph_node_attempts') if a['node_key']==k['a'])
     def seed():
-        from modules.flow_gate.graph_workflow.store import run_store
+        from flowgate.flow.graph.store import run_store
         run_store.get_store()._execute('INSERT INTO graph_run_token_map (token_id,run_id,node_key,mapped_at,attempt_id,stage) '
             'VALUES (?,?,?,?,?,?)',['authored',run['run_id'],k['a'],'now',old['attempt_id'],'instruction'])
         workflow_events.create({'event_type':'token_issued','project_id':'flowgate','group_id':FA,'actor_user_id':'u_kim',

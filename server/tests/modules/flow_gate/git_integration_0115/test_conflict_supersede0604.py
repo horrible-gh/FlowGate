@@ -70,7 +70,7 @@ from test_git_integration_0115 import TestConflictSupersede0604 as _Scenario
 
 class TestConflictSupersede0604(_Scenario):
     def test_violations_list_every_rejected_chunk_with_original_line_range(self):
-        from modules.flow_gate.services.git.conflict import (
+        from flowgate.delivery.gate.merge.conflict import (
             _conflict_side_dropped,
             _conflict_side_violations,
         )
@@ -95,7 +95,7 @@ class TestConflictSupersede0604(_Scenario):
 
 
     def test_0395_reduction_theirs_exact_without_declaration_is_a_violation(self):
-        from modules.flow_gate.services.git.conflict import _conflict_side_violations
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_violations
 
         original = self._original(self.OURS_0395, self.THEIRS_0395)
         violations = _conflict_side_violations(original, self._submitted(self.THEIRS_0395))
@@ -131,7 +131,7 @@ class TestConflictSupersede0604(_Scenario):
         )
         assert records == []
         assert [p["condition"] for p in problems] == ["dropped_lines_removed"]
-        assert "from modules.flow_gate.services import work_plan_service as wp" in [
+        assert "from flowgate.flow.workplan.plan import service as wp" in [
             line.strip() for line in problems[0]["removed_lines"]
         ]
 
@@ -219,7 +219,7 @@ class TestConflictSupersede0604(_Scenario):
 
 
     def test_classify_labels_are_unchanged_by_a_declaration(self):
-        from modules.flow_gate.services.git.conflict import _classify_conflict_chunks
+        from flowgate.delivery.gate.merge.conflict import _classify_conflict_chunks
 
         original = self._original(self.OURS_0395, self.THEIRS_0395)
         rows = _classify_conflict_chunks("t.py", original, self._submitted(self.THEIRS_0395))

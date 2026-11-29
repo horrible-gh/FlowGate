@@ -119,7 +119,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     original = conn_mod.STORE
 
     class _PatchedStore(conn_mod.FlowGateStore):
@@ -150,7 +150,7 @@ NOSEQ = "anchorprj-__ALL__-0059-D0007"
 
 
 def _doc_type(type_code: str):
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.infra.db.connection import get_store, now_iso
     store = get_store()
     now = now_iso()
     store._execute(
@@ -162,8 +162,8 @@ def _doc_type(type_code: str):
 
 
 def _mk_doc(doc_id: str, type_code: str, seq: int, review_status: str = "wf_in_progress"):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.db.connection import get_store
     db_docs.create({
         "doc_id": doc_id, "project_id": PROJECT, "type_code": type_code, "seq": seq,
         "title": doc_id, "group_id": GROUP, "module": "__ALL__",
@@ -177,8 +177,8 @@ def _mk_doc(doc_id: str, type_code: str, seq: int, review_status: str = "wf_in_p
 
 def _seed_sequence(spine: str, items: list[tuple]):
     """items: list of (type, sort_order, result_doc_id|None)."""
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db.connection import get_store
     store = get_store()
     store._execute("INSERT INTO workflow_sequences (doc_id) VALUES (?)", [spine])
     seq = db_wfseq.get_sequence_by_doc_id(spine)
@@ -194,7 +194,8 @@ def _seed_sequence(spine: str, items: list[tuple]):
 
 @pytest.fixture(scope="module")
 def seed_data(tmp_db):
-    from modules.flow_gate.db import projects, users, groups
+    from flowgate.workspace.project.repository import projects, groups
+    from flowgate.account.identity.repository import users
 
     projects.create({"project_id": PROJECT, "project_name": "Anchor Project"})
     users.create({"user_id": USER, "username": "a", "email": "a@e", "password": "x"})
@@ -211,7 +212,7 @@ def seed_data(tmp_db):
 
 
 def _edit_token(doc_ref: str, tmp_path) -> str:
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "scratch"):
         result = token_service.issue(
             project=PROJECT, group_id=GROUP, action_scope="new",
@@ -223,7 +224,7 @@ def _edit_token(doc_ref: str, tmp_path) -> str:
 def _client():
     from starlette.testclient import TestClient
     from fastapi import FastAPI
-    from modules.flow_gate.api.v1 import q_tapi_routes
+    from flowgate.workspace.question import tapi_routes as q_tapi_routes
     app = FastAPI()
     app.include_router(q_tapi_routes.router)
     return TestClient(app, raise_server_exceptions=True)
@@ -233,14 +234,14 @@ def _client():
 
 def test_anchor_b_predecessor_when_report_not_produced(seed_data):
     """(b) TR not produced → redirect to the preceding instruction document (T)."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     _seed_sequence(SPINE, [("T", 0, TDOC), ("TR", 1, None)])
     assert q_service.resolve_question_anchor(SPINE) == TDOC
 
 
 def test_anchor_a_report_doc_when_in_progress(seed_data):
     """(a) If a produced TR document exists (awaiting review), redirect to that document."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     # 'the regression' spine with the TR step already linked to an in-progress TR doc.
     #
     # The T slot gets its own instruction document rather than reusing TDOC, which the
@@ -258,14 +259,14 @@ def test_anchor_a_report_doc_when_in_progress(seed_data):
 
 def test_anchor_first_step_falls_back_to_spine(seed_data):
     """First step (no preceding output) → fall back to the spine itself."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     _seed_sequence(LONE, [("T", 0, None)])
     assert q_service.resolve_question_anchor(LONE) == LONE
 
 
 def test_anchor_no_sequence_returns_doc(seed_data):
     """Document with no sequence → returned as-is."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     assert q_service.resolve_question_anchor(NOSEQ) == NOSEQ
 
 
@@ -281,7 +282,7 @@ def test_worker_question_lands_on_workcontext_not_spine(seed_data, tmp_path):
     _seed_sequence(spine3, [("T", 0, tdoc3), ("TR", 1, None)])
 
     raw = _edit_token(spine3, tmp_path)
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{spine3}/questions",
             json={"asker_kind": "ai", "questions": [{"title": "C 충돌", "body": "어느 코드로?"}]},
@@ -293,7 +294,7 @@ def test_worker_question_lands_on_workcontext_not_spine(seed_data, tmp_path):
     assert data["doc_id"] == tdoc3
     assert data["doc_id"] != spine3
 
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     # the question container is created on T.
     on_t = get_store()._db.fetch_one(
         "SELECT 1 FROM questions WHERE doc_id = ?", [tdoc3])
@@ -306,8 +307,8 @@ def test_worker_question_lands_on_workcontext_not_spine(seed_data, tmp_path):
 
 def test_human_session_question_is_not_redirected(seed_data, tmp_path):
     """A human [+Question] (login session) registers on the clicked document as-is (no redirect)."""
-    from modules.flow_gate.auth.jwt_service import create_access_token
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.account.identity.auth.jwt_service import create_access_token
+    from flowgate.infra.db.connection import get_store
     spine4 = "anchorprj-__ALL__-0059-B0004"
     tdoc4 = "anchorprj-__ALL__-0059-T0024"
     _mk_doc(spine4, "B", 6, review_status="wf_in_progress")
@@ -316,7 +317,7 @@ def test_human_session_question_is_not_redirected(seed_data, tmp_path):
 
     get_store()._db.execute("UPDATE users SET is_active = 1 WHERE user_id = ?", [USER])
     jwt, _ = create_access_token(USER, "a", [])
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{spine4}/questions",
             json={"asker_kind": "human", "questions": [{"body": "사람 질의?"}]},

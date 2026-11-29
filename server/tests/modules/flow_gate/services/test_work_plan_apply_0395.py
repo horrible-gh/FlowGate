@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from modules.flow_gate.services import work_plan_apply_service as svc
+from flowgate.flow.workplan.plan import apply as svc
 
 
 def step(key, provider="p1", note="note", *, locked=False):

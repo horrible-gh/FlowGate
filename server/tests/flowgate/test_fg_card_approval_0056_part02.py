@@ -66,7 +66,7 @@ from test_fg_card_approval_0056 import (
 
 def test_a_complete_result_revised_while_it_waits_for_its_instruction_is_followed_after_a_lost_contact(
         env, decided, monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     key, old, _token = _in_review(env, monkeypatch, (), "TR")
     instruction = _line_doc(env, key, "instruction")
@@ -84,11 +84,11 @@ def test_a_complete_result_revised_while_it_waits_for_its_instruction_is_followe
 def test_the_reconciliation_follows_a_live_revision_before_a_complete_result_s_outputs(monkeypatch):
     from types import SimpleNamespace
 
-    from modules.flow_gate.graph_workflow.domain.frontier import RunEvent
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
-    from modules.flow_gate.graph_workflow.services import result_binder as rb
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.model.frontier import RunEvent
+    from flowgate.flow.graph.ports import card_completion_ports as ports
+    from flowgate.flow.graph.ports import card_settings_ports
+    from flowgate.flow.graph.engine.run import result_binder as rb
+    from flowgate.flow.graph.ports import graph_execution_hooks
 
     docs = {"tr_old": {"doc_id": "tr_old", "doc_review_status": "approved", "superseded_by": "tr_new",
                        "group_id": "f", "status": "open"},
@@ -106,7 +106,7 @@ def test_the_reconciliation_follows_a_live_revision_before_a_complete_result_s_o
     monkeypatch.setattr(ports, "pending_outputs", lambda flow_id, node, result_doc_id: [])        # outputs complete
     assert rb.next_missing_event(ctx, s, "gn_t") == RunEvent("review_approved", "gn_t", doc_id="tr_old")
 def test_the_pending_outputs_port_names_only_the_instruction_the_card_uses(env, decided, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
+    from flowgate.flow.graph.ports import card_completion_ports as ports
 
     key, result, _token = _in_review(env, monkeypatch, (), "TR")          # its instruction used (T)
     instruction = _line_doc(env, key, "instruction")
@@ -119,7 +119,7 @@ def test_the_pending_outputs_port_names_only_the_instruction_the_card_uses(env, 
     assert ports.pending_outputs(FA, t_card, result) == []
     assert ports.pending_outputs(FA, {"node_key": key, "node_type": "gate"}, None) == []
 def test_a_card_that_omits_its_instruction_has_no_pending_output(env, decided, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
+    from flowgate.flow.graph.ports import card_completion_ports as ports
 
     key, result, _token = _in_review(env, monkeypatch, (("instruction", "omit"),), "TR")
     instruction = _line_doc(env, key, "instruction")
@@ -131,7 +131,7 @@ def test_a_card_that_omits_its_instruction_has_no_pending_output(env, decided, m
 def test_the_instruction_a_card_requires_by_its_kind_and_its_stored_use(monkeypatch):
     """``card_settings.settings.required_instruction``: an assigned attempt's plan names it; a pre-feature attempt reads
     the card's stored instruction use (a run card's instruction stage type, a test card's TS unless omitted)."""
-    from flowgate.card_settings import repository, settings
+    from flowgate.flow.card.settings import repository, settings
 
     stored = {}
     plan = {"value": None}
@@ -152,7 +152,7 @@ def test_the_instruction_a_card_requires_by_its_kind_and_its_stored_use(monkeypa
     plan["value"] = {"instruction_type": None, "result_type": "WP"}
     assert required("document", "WP") is None
 def test_the_output_lines_moved_from_the_card_approval_read_written_and_stale_documents():
-    from flowgate.card_completion.outputs import is_target
+    from flowgate.flow.card.completion.outputs import is_target
 
     assert is_target({"slot": "instruction", "doc_id": "t", "doc_review_status": "pending_review"})
     assert not is_target({"slot": "instruction", "doc_id": "t", "doc_review_status": None})            # a draft

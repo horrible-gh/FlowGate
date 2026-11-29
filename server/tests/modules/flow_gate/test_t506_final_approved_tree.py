@@ -111,8 +111,8 @@ def t506_conn():
 def _tree(t506_conn):
     from unittest.mock import patch
 
-    from modules.flow_gate.db import connection as _conn
-    from modules.flow_gate.process_service import get_group_tree
+    from flowgate.infra.db import connection as _conn
+    from flowgate.workspace.document.workflow.process import get_group_tree
 
     with patch.object(_conn, "STORE", _Store(t506_conn)):
         result = get_group_tree("t506proj")

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.services import process_runner
+from flowgate.infra.process import process_runner
 
 
 class _Owner:
@@ -241,7 +241,7 @@ class TestOwnershipFailureBoundaries(unittest.TestCase):
         proc.communicate.assert_called_once_with(input=b"prompt", timeout=7)
 
     def test_cli_setup_failures_always_close_owner(self):
-        from modules.flow_gate.services.ai_invoke import provider_cli as cli
+        from flowgate.ai.invoke.engine.providers import cli
         for failure in ("kwargs", "spawn", "attach", "watchdog", "remaining", "stop"):
             with self.subTest(failure=failure), ExitStack() as stack:
                 owner = mock.Mock(active=True)

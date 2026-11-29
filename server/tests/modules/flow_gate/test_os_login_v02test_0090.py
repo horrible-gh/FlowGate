@@ -10,10 +10,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from modules.flow_gate.auth import auth_api as auth, os_auth
-from modules.flow_gate.db import system_settings, users
-from modules.flow_gate.settings import system_user_service as svc, user_admin_service as old
-from modules.flow_gate.settings.routers.system_users import UserCreate
+from flowgate.account.identity.auth import routes as auth, os_auth
+from flowgate.account.settings.repository import system_settings
+from flowgate.account.identity.repository import users
+from flowgate.account.identity.users import system_users as svc, admin as old
+from flowgate.account.identity.users.system_users_routes import UserCreate
 
 
 @pytest.fixture
@@ -121,7 +122,7 @@ def test_create_contract():
 
 
 def test_create_os_without_password_and_with_normal_grants(monkeypatch):
-    from modules.flow_gate.auth import os_auth
+    from flowgate.account.identity.auth import os_auth
     monkeypatch.setattr(os_auth, "normalize_username", lambda name: name.lower())
     monkeypatch.setattr(users, "get_by_username", lambda name: None)
     monkeypatch.setattr(users, "get_by_email", lambda email: None)
@@ -202,8 +203,8 @@ from test_auth import api_client, test_db_path
 
 
 def test_os_create_login_session_and_views(api_client, monkeypatch):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.auth import auth_cache
+    from flowgate.infra.db.connection import get_store
+    from flowgate.account.identity.auth import cache as auth_cache
     auth_cache.invalidate_all_sessions()
     monkeypatch.setattr(os_auth, "available", lambda: True)
     monkeypatch.setattr(os_auth, "authenticate", lambda name, password: password == "os-secret")
@@ -250,7 +251,7 @@ def test_os_invalid_credentials_share_backend_delay(login_env, kind):
 
 
 def test_os_anonymous_failures_do_not_insert_audit(monkeypatch):
-    from modules.flow_gate.rbac import mutation
+    from flowgate.account.identity.rbac import mutation
     write = Mock()
     monkeypatch.setattr(mutation, "audit", write)
     for _ in range(20):
@@ -262,8 +263,8 @@ def test_os_anonymous_failures_do_not_insert_audit(monkeypatch):
 
 @pytest.mark.parametrize("kind,status", [("wrong", 400), ("locked", 423), ("provider", 503), ("inactive", 403), ("totp", 200)])
 def test_os_audit_failure_preserves_response(login_env, monkeypatch, kind, status):
-    from modules.flow_gate.db import connection
-    from modules.flow_gate.rbac import mutation
+    from flowgate.infra.db import connection
+    from flowgate.account.identity.rbac import mutation
     # The fixture replaces _os_audit; restore the real function captured below.
     monkeypatch.setattr(auth, "_os_audit", _real_os_audit)
     monkeypatch.setattr(connection, "get_store", lambda: object())
@@ -286,7 +287,7 @@ _real_os_audit = auth._os_audit
 
 @pytest.fixture
 def create_client():
-    from modules.flow_gate.settings.routers import system_users
+    from flowgate.account.identity.users import system_users_routes as system_users
     app = FastAPI()
     app.include_router(system_users.router)
     route = next(r for r in app.routes if r.path == "/system/users" and "POST" in r.methods)
@@ -323,9 +324,9 @@ def test_public_email_marker(value, expected):
 
 
 def test_workspace_email_marker_views_and_search(api_client):
-    from modules.flow_gate.settings import workspace_service as ws
-    from modules.flow_gate.db import workspaces
-    from modules.flow_gate.rbac import role_service
+    from flowgate.account.identity.workspaces import service as ws
+    from flowgate.account.identity.repository import workspaces
+    from flowgate.account.identity.rbac import role as role_service
     actor = {"user_id": "usr_test01", "is_admin": True}
     owner = svc.create_user(actor, "Owner", None, None, False,
                             auth_source="os", username="marker-owner")["user"]

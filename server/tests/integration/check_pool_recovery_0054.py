@@ -12,7 +12,7 @@ import os
 os.environ.setdefault("USERNAME", "flowgate-test")  # command runner intentionally strips user env
 import psycopg2
 from sqloader.postgresql import PostgreSQLWrapper
-from modules.flow_gate.db.resilience import install_checkout_validation
+from flowgate.infra.db.resilience import install_checkout_validation
 
 
 

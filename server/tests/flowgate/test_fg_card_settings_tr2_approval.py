@@ -1,7 +1,7 @@
 """after review follow approves a TR2 through the TR2 approval itself.
 
 Both follow paths of the card's review stage (no review, and a passed review) approve with
-``flowgate.card_settings.legacy_adapter.approve``. On the TR2 connected harness of
+``flowgate.flow.card.settings.legacy_adapter.approve``. On the TR2 connected harness of
 ``tests.e2e.tr2.test_tr2_connected_e2e_0565`` (real DB, real Git worktree, real inbox submission, real TR2 approval:
 precheck, source lock, apply, validation, commit) it approves as the unmanned chain does: the issuer's own
 permissions, the issuer as the server-owned completion principal (``tr2_principal_required`` no longer
@@ -43,9 +43,11 @@ def card_document_write_gate(monkeypatch):
     registration, write-released flush), wired here for this test only so the file does not rely on an earlier test
     module having left them in the process-wide port table (alone, ``make_group``'s document creation was refused with
     409 card_document_edit_required and the inbox's TR2 registration with 500). The real handlers, not pass-throughs."""
-    from flowgate.card_document_edit import author_evidence, integration, write_gate
-    from flowgate.card_document_edit.pending import flush
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
+    from flowgate.flow.card.document_edit.write import author_evidence
+    from flowgate.flow.card.document_edit import integration
+    from flowgate.flow.card.document_edit.rules import write_gate
+    from flowgate.flow.card.document_edit.write.pending import flush
+    from flowgate.flow.graph.ports import card_document_ports as ports
 
     for name, handler in ((ports.DOCUMENT_WRITE_GATE, write_gate.dispatch),
                           (ports.DOCUMENT_AUTHOR_EVIDENCE, author_evidence.current),
@@ -56,7 +58,7 @@ def card_document_write_gate(monkeypatch):
 
 def _issue_token(group: dict, scope: str, doc_ref: str) -> str:
     """The harness's token issue without its scratch patch: the token scratch lands where the server puts it."""
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     return token_service.issue(project=PROJECT, group_id=group["group_id"], action_scope=scope, doc_ref=doc_ref,
                                issued_to=USER)["raw_token"]
@@ -69,8 +71,8 @@ def token_scratch_in_storage(monkeypatch):
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.db import meta_cache
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.infra.db import meta_cache
 
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path / "storage"))
     path = str(tmp_path / "card_tr2.db")
@@ -110,10 +112,10 @@ def _pending_tr2(code):
 
 
 def test_follow_approves_a_tr2_through_its_own_approval_with_the_issuer_authority(env):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
 
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     repo = env["repo"]
     group, tr2 = _pending_tr2("0201")
@@ -128,11 +130,11 @@ def test_follow_approves_a_tr2_through_its_own_approval_with_the_issuer_authorit
 
 
 def test_follow_leaves_a_tr2_to_a_person_when_the_issuer_cannot_approve(env):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
-    from modules.flow_gate.db import users
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
+    from flowgate.account.identity.repository import users
 
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     users.create({"user_id": WORKER, "username": "cardworker", "email": "worker@test.com",
                   "password": "hashed", "is_admin": 0})
@@ -147,11 +149,11 @@ def test_follow_leaves_a_tr2_to_a_person_when_the_issuer_cannot_approve(env):
 
 
 def test_the_automation_authority_approves_the_tr2_of_an_issuer_without_document_approve(env):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
-    from modules.flow_gate.db import users
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
+    from flowgate.account.identity.repository import users
 
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     users.create({"user_id": WORKER, "username": "cardworker", "email": "worker@test.com",
                   "password": "hashed", "is_admin": 0})
@@ -169,10 +171,10 @@ def test_the_automation_authority_approves_the_tr2_of_an_issuer_without_document
 
 
 def test_the_automation_authority_with_no_issuer_approves_nothing(env):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
 
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     repo = env["repo"]
     group, tr2 = _pending_tr2("0205")
@@ -182,10 +184,10 @@ def test_the_automation_authority_with_no_issuer_approves_nothing(env):
 
 
 def test_a_refused_tr2_approval_is_rolled_back_and_left_to_a_person(env):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
 
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     repo = env["repo"]
     group, tr2 = _pending_tr2("0203")

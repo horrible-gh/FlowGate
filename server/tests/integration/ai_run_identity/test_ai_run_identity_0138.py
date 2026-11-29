@@ -16,7 +16,8 @@ import threading
 from uuid import uuid4
 
 import pytest
-from modules.flow_gate.db import connection, ai_run_identity as identity, ai_invoke_runs as records
+from flowgate.infra.db import connection
+from flowgate.ai.invoke.repository import ai_run_identity as identity, ai_invoke_runs as records
 
 DAY = datetime(2026, 11, 6, tzinfo=timezone.utc)
 
@@ -220,12 +221,12 @@ def test_claim_rejects_same_id_different_nonce_and_identity(identity_db):
 
 @pytest.fixture
 def scratch_case(identity_db, monkeypatch, tmp_path):
-    from modules.flow_gate.services.ai_invoke import runtime
-    from modules.flow_gate.services import ai_invoke_service as svc
-    from modules.flow_gate.storage import paths
+    from flowgate.ai.invoke.engine import runtime
+    from flowgate.ai.invoke import service as svc
+    from flowgate.infra.storage import paths
     root = tmp_path / "scratch-storage"
     root.mkdir()
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.graph.ports import card_document_ports
     def scratch_write_gate(operation, candidates, action=None, *, trees=()):
         from contextlib import nullcontext
         assert operation in ("paths", "paths_scope")
@@ -249,8 +250,9 @@ def tree_hash(path):
 
 
 def test_stale_finalize_and_sweep_preserve_reused_path(scratch_case):
-    from modules.flow_gate.services.ai_invoke import runtime, finalize, terminal
-    from modules.flow_gate.storage import filesystem
+    from flowgate.ai.invoke.engine import runtime, finalize
+    from flowgate.ai.invoke.engine.providers import terminal
+    from flowgate.infra.storage import filesystem
     row, scratch = scratch_case
     stale = {**row, "execution_nonce": str(uuid4()), "scratch_dir": str(scratch), "outcome": "complete"}
     before = tree_hash(scratch), filesystem.path_identity(scratch)
@@ -266,7 +268,7 @@ def test_stale_finalize_and_sweep_preserve_reused_path(scratch_case):
 
 
 def test_legacy_manifest_cannot_be_adopted(scratch_case):
-    from modules.flow_gate.services.ai_invoke import runtime
+    from flowgate.ai.invoke.engine import runtime
     row, scratch = scratch_case
     file = scratch / runtime.SCRATCH_MANIFEST_NAME
     manifest = json.loads(file.read_text(encoding="utf-8"))
@@ -279,8 +281,8 @@ def test_legacy_manifest_cannot_be_adopted(scratch_case):
 
 
 def test_owned_completion_delete_and_journal_lock(scratch_case):
-    from modules.flow_gate.services.ai_invoke import runtime
-    from modules.flow_gate.storage import filesystem
+    from flowgate.ai.invoke.engine import runtime
+    from flowgate.infra.storage import filesystem
     row, scratch = scratch_case
     with filesystem.journal_file_lock("ai-run", row["project_id"], row["run_id"]):
         assert not runtime._mark_scratch_completed(row["project_id"], row["run_id"], scratch,
@@ -330,9 +332,9 @@ def _commit_then_crash(path, output):
 
 def _scratch_process(db_path, root, row, output, barrier):
     from contextlib import nullcontext
-    from modules.flow_gate.services.ai_invoke import runtime
-    from modules.flow_gate.storage import paths
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.ai.invoke.engine import runtime
+    from flowgate.infra.storage import paths
+    from flowgate.flow.graph.ports import card_document_ports
     connection.STORE = open_store(db_path)
     paths.get_storage_root = lambda *a, **k: Path(root)
     runtime.db_projects.get_by_id = lambda _: {"project_name": "FlowGate"}

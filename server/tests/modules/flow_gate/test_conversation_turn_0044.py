@@ -12,9 +12,9 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.documents.routers import conversation_turns
-from modules.flow_gate.services import conversation_turn_service
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.workspace.conversation.turns import document_routes as conversation_turns
+from flowgate.workspace.conversation.turns import turn as conversation_turn_service
 
 DOC_ID = "testprj-__ALL__-0044-CH0002"
 

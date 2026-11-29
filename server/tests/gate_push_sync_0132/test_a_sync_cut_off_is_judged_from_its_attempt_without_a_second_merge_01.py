@@ -55,8 +55,8 @@ from test_fg_gate_push_sync_0132 import (
 
 @pytest.mark.parametrize('landed', [True], ids=['after_sync_commit'])
 def test_a_sync_cut_off_is_judged_from_its_attempt_without_a_second_merge(git_env, pushes, monkeypatch, landed):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     r = git_env
     base = r["base"]
     env, g, run_id, branch, frozen, did, jid = _accepted(r, "base", archive=False)

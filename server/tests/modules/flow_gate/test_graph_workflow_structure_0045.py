@@ -8,16 +8,42 @@ executor only calls the existing token service (D0004 §2.2 "호출만").
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 SERVER = Path(__file__).resolve().parents[3]
-PKG = SERVER / "modules" / "flow_gate" / "graph_workflow"
-PKG_MOD = "modules.flow_gate.graph_workflow"
+PKG = SERVER / "flowgate" / "flow" / "graph"
+PKG_MOD = "flowgate.flow.graph"
 
 SERVER_GRAPH_FILE_MAX_LINES = 400
 SERVER_GRAPH_ROUTE_FILE_MAX_LINES = 250
 
 LAYERS = ("api", "services", "projection", "store", "domain")
+# directory under flowgate/flow/graph -> the Graph layer it holds. The other directories there
+# (policies, read, run, time_machine, validation) are the v0.2 graph packages, not these layers.
+LAYER_DIRS = {
+    "http": "api",
+    "canvas": "services", "engine": "services", "ports": "services",
+    "projection": "projection",
+    "store": "store",
+    "model": "domain",
+}
+# hook ports that sit in ports/ but came from the old tree's shared services, not from the Graph package
+NOT_GRAPH = ("ports/graph_execution_hooks.py", "ports/graph_source_hooks.py")
+NOT_GRAPH_MODULES = tuple(f"{PKG_MOD}.{rel[:-3].replace('/', '.')}" for rel in NOT_GRAPH)
+# the v0.2 packages under flowgate/ (everything else there came from the old tree)
+V02_PACKAGES = (
+    "ai/roles", "delivery/gate/decisions", "flow/card/completion", "flow/card/document_edit",
+    "flow/card/documents", "flow/card/intervention", "flow/card/memos", "flow/card/merge",
+    "flow/card/settings", "flow/graph/policies", "flow/graph/read", "flow/graph/run",
+    "flow/graph/time_machine", "flow/graph/validation", "flow/workplan/deploy",
+    "interaction/chat/control", "interaction/chat/session",
+)
+V02_MODULES = tuple("flowgate." + p.replace("/", ".") for p in V02_PACKAGES)
+# a line that names the Graph package (by its old name or by one of its layers' module paths)
+GRAPH_NAME = re.compile(
+    r"graph_workflow|flowgate\.flow\.graph(?: import |\.(?:http|canvas|engine|projection|store|model)\b"
+    r"|\.ports\b(?!\.graph_(?:execution|source)_hooks| import graph_(?:execution|source)_hooks\b))")
 # layer -> Graph layers it may import (dependency flow)
 ALLOWED_GRAPH_LAYERS = {
     "api": {"api", "services", "domain"},
@@ -26,40 +52,49 @@ ALLOWED_GRAPH_LAYERS = {
     "store": {"store"},
     "domain": {"domain"},
 }
-# layer -> non-Graph modules.flow_gate prefixes it may import
+# layer -> old-tree (non-Graph, non-v0.2) module prefixes it may import
 ALLOWED_OUTSIDE = {
-    "api": ("modules.flow_gate.services.auth_outbound", "modules.flow_gate.rbac.permission_service"),
+    "api": ("flowgate.ai.source.auth_outbound", "flowgate.account.identity.rbac.permission"),
     "services": (
-        "modules.flow_gate.db.connection", "modules.flow_gate.db.groups", "modules.flow_gate.db.documents",
-        "modules.flow_gate.api.v1.events", "modules.flow_gate.services.work_plan_apply_service",
-        "modules.flow_gate.process_service", "modules.flow_gate.services.token_service",
+        "flowgate.infra.db.connection", "flowgate.workspace.project.repository.groups", "flowgate.workspace.document.repository.documents",
+        "flowgate.infra.events", "flowgate.flow.workplan.plan.apply",
+        "flowgate.workspace.document.workflow.process", "flowgate.account.identity.tokens.service",
         # S5 AI node start: the existing AI invoke and its mention, called only.
-        "modules.flow_gate.services.ai_invoke_service", "modules.flow_gate.services.mention_service",
+        "flowgate.ai.invoke.service", "flowgate.ai.prompt.mention.service",
         # the card memo port the AI node start's mention asks (stdlib only, the design).
-        "modules.flow_gate.services.card_memo_hooks",
+        "flowgate.flow.card.identity.card_memo_hooks",
         # T-B1e: the body precheck the AI node start's mention asks, called only.
-        "modules.flow_gate.services.ai_start_precheck",
+        "flowgate.ai.invoke.start_precheck",
         # T-B4d: the card title port (inbox candidate) and the mention's title request wording.
-        "modules.flow_gate.services.node_title_hooks",
+        "flowgate.flow.card.identity.node_title_hooks",
         # card display ids: the draft save numbers new cards, the Canvas read carries their ids.
-        "modules.flow_gate.services.card_numbers",
+        "flowgate.flow.card.identity.card_numbers",
     ),
     "projection": (
-        "modules.flow_gate.db.documents", "modules.flow_gate.db.groups", "modules.flow_gate.db.workflow_sequences",
-        "modules.flow_gate.db.connection",
+        "flowgate.workspace.document.repository.documents", "flowgate.workspace.project.repository.groups", "flowgate.flow.workflow.repository.workflow_sequences",
+        "flowgate.infra.db.connection",
     ),
-    "store": ("modules.flow_gate.db.connection",),
+    "store": ("flowgate.infra.db.connection",),
     "domain": (),
 }
 
 
 def _files():
-    return sorted(p for p in PKG.rglob("*.py") if "__pycache__" not in p.parts)
+    files = [PKG / "__init__.py"]
+    for directory in LAYER_DIRS:
+        files += [p for p in (PKG / directory).rglob("*.py")
+                  if "__pycache__" not in p.parts and p.relative_to(PKG).as_posix() not in NOT_GRAPH]
+    return sorted(files)
 
 
 def _layer(path: Path) -> str:
     rel = path.relative_to(PKG).parts
-    return rel[0] if len(rel) > 1 else "package"
+    return LAYER_DIRS[rel[0]] if len(rel) > 1 else "package"
+
+
+def _from_old_tree(spec: str) -> bool:
+    """A module that came from the old tree (the v0.2 packages did not)."""
+    return spec.startswith("flowgate.") and not any(spec == m or spec.startswith(m + ".") for m in V02_MODULES)
 
 
 def _imports(path: Path) -> list[str]:
@@ -96,20 +131,21 @@ def test_dependency_direction():
         assert layer in LAYERS, path
         for spec in _imports(path):
             where = f"{path.relative_to(SERVER)}: {spec}"
-            if spec.startswith(PKG_MOD + "."):
+            if spec.startswith(PKG_MOD + ".") and not spec.startswith(NOT_GRAPH_MODULES):
                 target = spec[len(PKG_MOD) + 1:].split(".")[0]
-                assert target in ALLOWED_GRAPH_LAYERS[layer], where
-            elif spec.startswith("modules."):
+                if target in LAYER_DIRS:
+                    assert LAYER_DIRS[target] in ALLOWED_GRAPH_LAYERS[layer], where
+            elif _from_old_tree(spec):
                 assert spec.startswith(ALLOWED_OUTSIDE[layer]), where
             elif spec.split(".")[0] in ("fastapi", "starlette", "pydantic"):
                 assert layer == "api", where
 
 
 def test_domain_is_pure_standard_library():
-    for path in (PKG / "domain").rglob("*.py"):
+    for path in (PKG / "model").rglob("*.py"):
         for spec in _imports(path):
             top = spec.split(".")[0]
-            assert spec.startswith(PKG_MOD + ".domain") or top in {
+            assert spec.startswith(PKG_MOD + ".model") or top in {
                 "__future__", "dataclasses", "typing", "math", "itertools", "collections",
             }, f"{path.name}: {spec}"
 
@@ -127,9 +163,9 @@ def test_route_registration_is_the_only_main_py_touch_point():
     main = (SERVER / "routers" / "main.py").read_text(encoding="utf-8")
     graph_lines = [line for line in main.splitlines() if "graph" in line.lower()]
     assert graph_lines == [
-        "from modules.flow_gate.graph_workflow.api.canvas_routes import router as _graph_canvas_router",
-        "from modules.flow_gate.graph_workflow.api.graph_routes import router as _graph_definition_router",
-        "from modules.flow_gate.graph_workflow.api.run_routes import router as _graph_run_router",
+        "from flowgate.flow.graph.http.canvas_routes import router as _graph_canvas_router",
+        "from flowgate.flow.graph.http.graph_routes import router as _graph_definition_router",
+        "from flowgate.flow.graph.http.run_routes import router as _graph_run_router",
         'app.include_router(_graph_canvas_router, prefix=f"{CONTEXT}", tags=["GraphCanvas"])',
         'app.include_router(_graph_definition_router, prefix=f"{CONTEXT}", tags=["GraphDefinition"])',
         'app.include_router(_graph_run_router, prefix=f"{CONTEXT}", tags=["GraphRun"])',
@@ -137,13 +173,13 @@ def test_route_registration_is_the_only_main_py_touch_point():
 
 
 # v0.1 file -> number of contacts in it. Each contact is a delegation call to
-# graph_workflow.api.v01_contact (decide / sequence save / advance / inbox / review).
+# flowgate.flow.graph.http.v01_contact (decide / sequence save / advance / inbox / review).
 # + the R↔B root-type conversion (guarded like a sequence save).
 V01_CONTACT_FILES = {
-    "modules/flow_gate/api/v1/workflow_decision_routes.py": 3,
-    "modules/flow_gate/api/inbox_routes.py": 1,
-    "modules/flow_gate/workflow/routers/workflow.py": 1,
-    "modules/flow_gate/documents/routers/documents.py": 1,
+    "flowgate/flow/workflow/decision/routes.py": 3,
+    "flowgate/workspace/document/inbox/routes.py": 1,
+    "flowgate/flow/workflow/pipeline/routes.py": 1,
+    "flowgate/workspace/document/core/routes.py": 1,
 }
 
 
@@ -156,14 +192,18 @@ def test_v01_contacts_are_thin_delegation_calls():
         assert len(imports) == 1, rel
         assert len(calls) == contacts, (rel, calls)
         # nothing else of the Graph package reaches v0.1 code
-        assert all("graph_workflow" not in line or line in imports for line in lines), rel
-    # the v0.1 contact set is closed: no other v0.1 module imports the Graph package
-    for path in (SERVER / "modules" / "flow_gate").rglob("*.py"):
-        if PKG in path.parents:
+        assert all(not GRAPH_NAME.search(line) or line in imports for line in lines), rel
+    # the v0.1 contact set is closed: no other v0.1 module (old tree, outside the Graph package) imports it
+    package = SERVER / "flowgate"
+    graph_files = set(_files())
+    for path in package.rglob("*.py"):
+        inner = path.relative_to(package).as_posix()
+        if path in graph_files or inner == "__init__.py" or "__pycache__" in path.parts \
+                or any(inner.startswith(p + "/") for p in V02_PACKAGES):
             continue
         rel = path.relative_to(SERVER).as_posix()
-        if "graph_workflow" in path.read_text(encoding="utf-8"):
-            assert rel in V01_CONTACT_FILES or rel == "modules/flow_gate/api/v1/events/event_types.py", rel
+        if GRAPH_NAME.search(path.read_text(encoding="utf-8")):
+            assert rel in V01_CONTACT_FILES or rel == "flowgate/infra/events/event_types.py", rel
 
 
 def test_definition_store_never_rewrites_a_revision():

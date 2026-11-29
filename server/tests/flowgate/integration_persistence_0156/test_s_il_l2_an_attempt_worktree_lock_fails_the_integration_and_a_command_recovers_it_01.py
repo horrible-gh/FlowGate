@@ -95,9 +95,9 @@ def test_s_il_l2_an_attempt_worktree_lock_fails_the_integration_and_a_command_re
     and merges it once: integrated, done, one merge commit, the result in the group branch. (h1) the idle hold of an
     approval no command wakes; (h2) the step command's hold after the first failure. Only path resolution is
     redirected (``workspace.source_root`` -> the attempt's linked worktree; the project's Git config read as enabled)."""
-    from flowgate.graph_run import workspace
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import commit as git_commit
+    from flowgate.flow.graph.run.execution import workspace
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.merge import commit as git_commit
     sc = scene(env, repo, uncommitted=True)
     rec = record(f"S-IL_L2_{hold}", sc)
     real_root = workspace.source_root

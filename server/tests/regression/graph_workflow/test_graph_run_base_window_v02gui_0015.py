@@ -11,10 +11,11 @@ import json
 
 import pytest
 
-from flowgate.graph_run import command_result, workspace
-from modules.flow_gate.graph_workflow.services import run_events
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services.git import merge_target
+from flowgate.flow.graph.run import command_result
+from flowgate.flow.graph.run.execution import workspace
+from flowgate.flow.graph.engine.run import events as run_events
+from flowgate.flow.graph.store import run_store
+from flowgate.delivery.gate.merge.finalize import target as merge_target
 from test_graph_attempt_workspaces_0061 import PROJECT, harness, repo, prepare, _commit_in  # noqa: F401
 
 OLD = "2000-01-01T00:00:00.000+00:00"

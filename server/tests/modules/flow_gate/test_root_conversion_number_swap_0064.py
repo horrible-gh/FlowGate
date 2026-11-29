@@ -40,9 +40,10 @@ SOLO_REL = "documents/flowgate/main/v02/solo/0001-R_requirement.md"
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch, migrated_sqlite_db):
-    from modules.flow_gate.db import _SqliteDbAdapter, _SqliteTxnAdapter
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.graph_workflow.services import canvas_events, card_document_ports
+    from flowgate.infra.db import _SqliteDbAdapter, _SqliteTxnAdapter
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.flow.graph.canvas import canvas_events
+    from flowgate.flow.graph.ports import card_document_ports
 
     path = migrated_sqlite_db("root-conversion.db")
     original = conn_mod.STORE
@@ -78,8 +79,8 @@ def _sql(db, sql, params=()):
 
 
 def _seed(db):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
 
     db_projects.create({"project_id": "flowgate", "project_name": "flowgate"})
     _sql(db, "INSERT INTO users (user_id, username, email, password, created_at, updated_at) "
@@ -88,7 +89,7 @@ def _seed(db):
 
 
 def make_doc(env, doc_id=ROOT, body=b"# root\nbody preserved\n", rel=BODY_REL, type_code=None, seq=1, **extra):
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     type_code = type_code or doc_id.rsplit("-", 1)[1]
     if body is not None and rel:
@@ -117,16 +118,16 @@ def counters(env):
 
 
 def room_of(doc_id):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents.attachments.locator import resolve_attach_dir
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.attachments.locator import resolve_attach_dir
 
     return resolve_attach_dir(db_docs.get_by_id(doc_id))
 
 
 def add_attachment(env, doc_id, name, data=b"payload", *, file_path=None, uploaded_at="2026-10-01T00:00:00Z"):
     """A registry row (``data=None``: a ghost row, its file missing) in ``doc_id``'s room."""
-    from modules.flow_gate.documents.attachments.registry import registry_insert
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.attachments.registry import registry_insert
+    from flowgate.infra.storage import paths as storage_paths
 
     room = room_of(doc_id)
     target = room / name
@@ -150,21 +151,21 @@ def orphan_attachment(env, doc_id, name, file_path):
 
 
 def convert(doc_id=ROOT, new_type="B"):
-    from modules.flow_gate.documents import root_conversion
+    from flowgate.workspace.document.core.roots import conversion as root_conversion
 
     return root_conversion.execute_root_conversion(doc_id, new_type, USER)
 
 
 def preview(doc_id=ROOT, new_type="B"):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents import root_conversion
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core.roots import conversion as root_conversion
 
     doc = db_docs.get_by_id(doc_id)
     return root_conversion.judge_root_conversion(doc, new_type, root_conversion.read_context(doc_id, doc))
 
 
 def refused(code, call):
-    from modules.flow_gate.documents.conversion_errors import ConversionRefused
+    from flowgate.workspace.document.core.roots.conversion_errors import ConversionRefused
 
     with pytest.raises(ConversionRefused) as excinfo:
         call()
@@ -251,7 +252,7 @@ def test_quoted_compact_and_commented_values_keep_their_style(env, line, expecte
 
 
 def test_round_trip_keeps_db_and_file_identity_in_step(env):
-    from modules.flow_gate.documents import front_matter_identity as identity
+    from flowgate.workspace.document.core.roots import front_matter_identity as identity
 
     body = b"\xef\xbb\xbf---\r\ntype: 'R'\ndoc_number: R0001\r\nother: 1\n---\r\nbody\n"
     make_doc(env, body=body)
@@ -319,7 +320,7 @@ def test_a_root_without_its_body_file_keeps_the_path_only_behaviour(env):
 
 @contextmanager
 def _failing_commit(self):
-    from modules.flow_gate.db import _SqliteTxnAdapter
+    from flowgate.infra.db import _SqliteTxnAdapter
 
     conn = self._c()
     try:
@@ -344,10 +345,11 @@ def _with_attachments(env):
 
 @pytest.mark.parametrize("where", ["lines", "draft", "attachments_copied", "rows_reassigned", "commit"])
 def test_an_injected_failure_rolls_back_rows_files_and_rooms(env, monkeypatch, where):
-    from modules.flow_gate.db import _SqliteDbAdapter
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
-    from modules.flow_gate.graph_workflow.services import card_document_ports, root_conversion_cards
-    from modules.flow_gate.storage.body import body_read_state
+    from flowgate.infra.db import _SqliteDbAdapter
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.graph.engine import root_conversion_cards
+    from flowgate.infra.storage.body import body_read_state
 
     _with_attachments(env)
     before = snapshot(env)
@@ -378,7 +380,7 @@ def test_an_injected_failure_rolls_back_rows_files_and_rooms(env, monkeypatch, w
     assert snapshot(env) == before                                   # rows, files, counters, events, draft
     assert not room_of(ROOT).with_name("0001-B").exists()            # no new room left behind
     assert not (env["storage"] / f"{GROUP_DIR}/0001-B_requirement.md").exists()
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     assert body_read_state(db_docs.get_by_id(ROOT))[0] == "readable"
     worker, console = bodies_through_apis(monkeypatch, ROOT)         # the work token and the console read it
     assert (worker["content_state"], worker["content"]) == ("readable", ORIGINAL_BODY.decode("utf-8"))
@@ -393,7 +395,7 @@ def guard_seq(env, flow=FLOW):
 def test_cleanup_waits_for_the_outermost_commit(env):
     """The caller owns the outermost frame as the Flow guard of the same Flow: the conversion joins it (one guard
     bump), and its cleanup waits for that guard's commit and is dropped by its rollback."""
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
     _with_attachments(env)
     old_room = room_of(ROOT)
@@ -408,7 +410,7 @@ def test_cleanup_waits_for_the_outermost_commit(env):
     assert guard_seq(env) == seq + 1                                 # the guard was entered once, not twice
     assert not (env["storage"] / BODY_REL).exists() and not old_room.exists()
 
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     make_doc(env, doc_id=f"{FLOW}.0002-R", seq=2, rel=f"{GROUP_DIR}/0002-R_requirement.md")
 
     def owner_fails():
@@ -425,10 +427,10 @@ def test_cleanup_waits_for_the_outermost_commit(env):
 def test_a_plain_or_another_flows_transaction_is_refused_before_anything_moves(env):
     """An open transaction that is not this document's guard never lets the conversion or an attachment write in:
     no Flow lock, no guard bump, nothing staged (``transaction_required`` / the attachment 500 envelope)."""
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.documents.attachments import AttachmentError, delete_attachment, service
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.document.attachments import AttachmentError, delete_attachment, service
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
     _with_attachments(env)
     db_groups.create({"group_id": OTHER_FLOW, "project_id": "flowgate", "module": "v02", "title": OTHER_FLOW,
@@ -456,7 +458,7 @@ def test_a_plain_or_another_flows_transaction_is_refused_before_anything_moves(e
 
 
 def test_a_cleanup_queue_that_cannot_be_used_refuses_without_inline_deletion(env, monkeypatch):
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
 
     _with_attachments(env)
     before = snapshot(env)
@@ -467,8 +469,8 @@ def test_a_cleanup_queue_that_cannot_be_used_refuses_without_inline_deletion(env
 
 
 def test_a_failed_cleanup_after_the_commit_keeps_the_conversion(env, monkeypatch):
-    from modules.flow_gate.documents import root_conversion
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
+    from flowgate.workspace.document.core.roots import conversion as root_conversion
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
 
     _with_attachments(env)
     old_room = room_of(ROOT)
@@ -489,8 +491,8 @@ def test_a_failed_cleanup_after_the_commit_keeps_the_conversion(env, monkeypatch
 
 @pytest.mark.parametrize("with_body", [True, False])
 def test_attachments_follow_every_swap(env, with_body):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents.attachments.locator import resolve_registered_attachment
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.attachments.locator import resolve_registered_attachment
 
     make_doc(env, body=b"# body\n" if with_body else None, rel=BODY_REL if with_body else "")
     add_attachment(env, ROOT, "a.txt", b"alpha", uploaded_at="2026-10-01T00:00:01Z")
@@ -523,9 +525,9 @@ def test_attachments_follow_every_swap(env, with_body):
 
 
 def test_a_ghost_moves_as_a_row_and_can_then_be_deleted(env):
-    from modules.flow_gate.documents.attachments import AttachmentError, delete_attachment, list_attachments
-    from modules.flow_gate.documents.attachments.locator import resolve_registered_attachment
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.attachments import AttachmentError, delete_attachment, list_attachments
+    from flowgate.workspace.document.attachments.locator import resolve_registered_attachment
+    from flowgate.workspace.document.repository import documents as db_docs
 
     make_doc(env)
     add_attachment(env, ROOT, "ghost.txt", None)
@@ -544,7 +546,7 @@ def test_a_ghost_moves_as_a_row_and_can_then_be_deleted(env):
 
 
 def test_a_reserved_ghost_keeps_the_existing_delete_refusal(env):
-    from modules.flow_gate.documents.attachments import AttachmentError, delete_attachment
+    from flowgate.workspace.document.attachments import AttachmentError, delete_attachment
 
     make_doc(env)
     add_attachment(env, ROOT, "__wp_pre_instruction__T-1__x.txt", None)
@@ -558,9 +560,9 @@ def test_a_reserved_ghost_keeps_the_existing_delete_refusal(env):
 @pytest.mark.parametrize("state", ["group_disposed", "group_ai_running"])
 def test_a_ghost_of_a_document_that_cannot_change_keeps_its_row(env, monkeypatch, state):
     """V-B1b-2j: a moved ghost is not deletable just because its file is missing — the existing refusals stand."""
-    from modules.flow_gate import process_service
-    from modules.flow_gate.documents.attachments import AttachmentError, delete_attachment
-    from modules.flow_gate.services import mutation_policy
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.attachments import AttachmentError, delete_attachment
+    from flowgate.workspace.document.core import mutation_policy
 
     make_doc(env)
     add_attachment(env, ROOT, "ghost.txt", None)
@@ -628,8 +630,8 @@ def test_a_file_already_in_the_new_room_refuses(env, ghost):
 
 @pytest.mark.parametrize("change", ["add", "delete", "same_name_value"])
 def test_rows_changed_after_staging_refuse(env, monkeypatch, change):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
 
     _with_attachments(env)
     before = snapshot(env)
@@ -655,7 +657,7 @@ def test_rows_changed_after_staging_refuse(env, monkeypatch, change):
 
 
 def test_an_order_only_difference_is_not_a_change(env, monkeypatch):
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
 
     _with_attachments(env)
     real = attachment_conversion.registry_list
@@ -672,7 +674,7 @@ def test_an_order_only_difference_is_not_a_change(env, monkeypatch):
 
 
 def test_files_other_rows_still_use_are_kept(env):
-    from modules.flow_gate.documents.attachments.registry import registry_insert
+    from flowgate.workspace.document.attachments.registry import registry_insert
 
     make_doc(env)
     old_room = room_of(ROOT)
@@ -685,15 +687,15 @@ def test_files_other_rows_still_use_are_kept(env):
     absolute = str((env["storage"] / BODY_REL).resolve())
     # Seed the pre-existing shared-reference defect; normal CREATE must refuse this alias.
     make_doc(env, doc_id=f"{FLOW}.0003-M", seq=3, body=None, rel="")
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     get_store()._execute("UPDATE documents SET file_path = ? WHERE doc_id = ?", [absolute,f"{FLOW}.0003-M"])
 
     convert()
     assert (old_room / "a.txt").read_bytes() == b"alpha"                        # another row's file
     assert (old_room / "loose.txt").is_file() and old_room.is_dir()             # a non-empty room stays
     assert (env["storage"] / BODY_REL).is_file()                                 # another row's body
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.storage.body import body_read_state
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.storage.body import body_read_state
     assert body_read_state(db_docs.get_by_id(f"{FLOW}.0003-M"))[0] == "readable"
 
 
@@ -725,8 +727,8 @@ def test_rows_left_on_the_target_id_refuse_everything(env, source, target):
 
 @pytest.mark.parametrize("with_source", [True, False])
 def test_target_rows_appearing_later_are_caught_inside(env, monkeypatch, with_source):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
 
     make_doc(env)
     if with_source:
@@ -759,8 +761,8 @@ def test_target_rows_appearing_later_are_caught_inside(env, monkeypatch, with_so
 # ── draft cards (V-B2-1~4, V-P-13) ──────────────────────────────────────────────
 
 def _draft(nodes):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.store import definition_store
 
     with get_store().transaction():
         definition_store.create_draft(FLOW, None, USER)
@@ -777,7 +779,7 @@ def _version(env):
 
 
 def test_draft_cards_holding_the_root_take_the_new_type(env):
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.graph.ports import card_document_ports
 
     make_doc(env)
     doc = lambda key, label, palette=None, t="R": {"node_key": key, "node_type": "document", "doc_type": t,  # noqa: E731
@@ -810,7 +812,7 @@ def test_draft_cards_holding_the_root_take_the_new_type(env):
 
 
 def test_no_changed_card_means_no_version_and_no_event(env):
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.graph.ports import card_document_ports
 
     make_doc(env)
     _draft([{"node_key": "n_r", "node_type": "document", "doc_type": "R", "palette_item_id": None, "label": "요구"}])
@@ -822,8 +824,8 @@ def test_no_changed_card_means_no_version_and_no_event(env):
 
 
 def test_a_draft_version_race_inside_the_guard_rolls_everything_back(env, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.graph.store import definition_store
 
     make_doc(env)
     _draft([{"node_key": "n_r", "node_type": "document", "doc_type": "R", "palette_item_id": None, "label": "요구"}])
@@ -836,7 +838,7 @@ def test_a_draft_version_race_inside_the_guard_rolls_everything_back(env, monkey
 
 
 def test_root_names_match_the_client_i18n():
-    from modules.flow_gate.graph_workflow.services.root_conversion_cards import ROOT_NAME_KEYS, ROOT_NAMES
+    from flowgate.flow.graph.engine.root_conversion_cards import ROOT_NAME_KEYS, ROOT_NAMES
 
     i18n = Path(__file__).resolve().parents[4] / "client_gui" / "src" / "app" / "i18n"
     assert ROOT_NAME_KEYS == {"R": "gui.designer.center.node_kinds.requirement",
@@ -856,8 +858,8 @@ def client(env):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.core import routes
 
     app = FastAPI()
     app.include_router(routes.router, prefix="/api/v1")
@@ -870,9 +872,9 @@ def bodies_through_apis(monkeypatch, doc_id):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import document_routes as token
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import v1_routes as token
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.core import routes
 
     app = FastAPI()
     app.include_router(routes.router, prefix="/api/v1")
@@ -914,8 +916,9 @@ DECIDED = "Cannot convert root type after the workflow decision was taken."
 
 
 def test_the_route_joins_the_contact_guard_or_takes_its_own(env, client, monkeypatch):
-    from modules.flow_gate.db import workflow_sequences as ws
-    from modules.flow_gate.graph_workflow.services import flow_guard, v01_contact
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
+    from flowgate.flow.graph.canvas import flow_guard
+    from flowgate.flow.graph.engine import v01_contact
 
     make_doc(env)
     calls = []
@@ -933,9 +936,9 @@ def test_the_route_joins_the_contact_guard_or_takes_its_own(env, client, monkeyp
 
 
 def test_ownership_and_ai_run_are_judged_again_inside_the_guard(env, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import engine_router
-    from modules.flow_gate.graph_workflow.services.engine_router import Ownership
-    from modules.flow_gate.services import mutation_policy
+    from flowgate.flow.graph.engine import engine_router
+    from flowgate.flow.graph.engine.engine_router import Ownership
+    from flowgate.workspace.document.core import mutation_policy
 
     make_doc(env)
     before = snapshot(env)
@@ -967,8 +970,8 @@ class _Part:
 
 
 def test_upload_and_delete_commit_under_the_flow_guard(env, monkeypatch):
-    from modules.flow_gate.documents.attachments import delete_attachment, service
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.workspace.document.attachments import delete_attachment, service
+    from flowgate.flow.graph.canvas import flow_guard
 
     make_doc(env)
     guarded = []
@@ -981,7 +984,7 @@ def test_upload_and_delete_commit_under_the_flow_guard(env, monkeypatch):
 
 
 def test_an_upload_committing_after_the_conversion_is_refused_and_cleaned(env, monkeypatch):
-    from modules.flow_gate.documents.attachments import AttachmentError, service
+    from flowgate.workspace.document.attachments import AttachmentError, service
 
     make_doc(env)
     real = service._commit_registry
@@ -1041,7 +1044,7 @@ def make_root(env, flow: bool):
 
 
 def _upload(doc_id, name, data):
-    from modules.flow_gate.documents.attachments import service
+    from flowgate.workspace.document.attachments import service
 
     return asyncio.run(service.upload_attachments(doc_id, [_Part(name, data)], {"user_id": USER}))
 
@@ -1054,8 +1057,8 @@ def test_writes_wait_for_a_conversion_holding_the_guard(env, monkeypatch, flow):
     stays where it was."""
     from fastapi import HTTPException
 
-    from modules.flow_gate.documents.attachments import AttachmentError, delete_attachment, legacy
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
+    from flowgate.workspace.document.attachments import AttachmentError, delete_attachment, legacy
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
 
     old_id, new_id = make_root(env, flow)
     add_attachment(env, old_id, "a.txt", b"alpha")
@@ -1104,7 +1107,7 @@ def test_writes_wait_for_a_conversion_holding_the_guard(env, monkeypatch, flow):
 def test_a_conversion_waiting_for_an_attachment_write_moves_what_it_committed(env, monkeypatch, flow, writer):
     """The other order: the attachment write holds the guard, the conversion waits, then snapshots and moves exactly
     what that write committed (an upload's new row and file move with it; a deleted row stays deleted)."""
-    from modules.flow_gate.documents.attachments import delete_attachment, service
+    from flowgate.workspace.document.attachments import delete_attachment, service
 
     old_id, new_id = make_root(env, flow)
     add_attachment(env, old_id, "a.txt", b"alpha")
@@ -1137,8 +1140,8 @@ def test_a_conversion_waiting_for_an_attachment_write_moves_what_it_committed(en
 def test_the_row_lock_holds_off_a_writer_that_skips_the_process_lock(env):
     """A second server process shares no in-process lock: the durable half (the document row lock, here SQLite's
     write lock taken as the transaction's first statement) still makes its transaction wait."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.services.flow_guard import lock_document_row, with_document_lock
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.canvas.flow_guard import lock_document_row, with_document_lock
 
     make_root(env, flow=False)
     pause = _Pause()
@@ -1168,8 +1171,8 @@ def test_the_row_lock_holds_off_a_writer_that_skips_the_process_lock(env):
 ], ids=["sqlite", "mysql", "postgresql"])
 def test_the_row_lock_statement_of_each_database(monkeypatch, dialect, statement):
     """PostgreSQL / MySQL lock the row (``FOR UPDATE``); SQLite has no row lock and takes its write lock."""
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.flow.graph.canvas import flow_guard
 
     seen = []
 
@@ -1192,8 +1195,8 @@ def test_the_row_lock_statement_of_each_database(monkeypatch, dialect, statement
 
 def test_a_root_without_a_flow_converts_under_its_row_lock(env, monkeypatch):
     """No Flow: the conversion and the attachment writes take the document's own guard, never a Flow guard."""
-    from modules.flow_gate.documents.attachments import delete_attachment
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.workspace.document.attachments import delete_attachment
+    from flowgate.flow.graph.canvas import flow_guard
 
     old_id, new_id = make_root(env, flow=False)
     add_attachment(env, old_id, "a.txt", b"alpha")
@@ -1212,7 +1215,7 @@ def test_a_root_without_a_flow_converts_under_its_row_lock(env, monkeypatch):
 # ── legacy registration under the same guard ─────────────────────────────────────────────────
 
 def _legacy_original(doc_id, name="note.txt", data=b"note"):
-    from modules.flow_gate.documents.attachments import legacy
+    from flowgate.workspace.document.attachments import legacy
 
     original = legacy.legacy_root("flowgate") / doc_id / name
     original.parent.mkdir(parents=True, exist_ok=True)
@@ -1222,8 +1225,8 @@ def _legacy_original(doc_id, name="note.txt", data=b"note"):
 
 @pytest.mark.parametrize("flow", [True, False], ids=["flow_guard", "row_lock"])
 def test_legacy_registration_commits_under_the_documents_guard(env, monkeypatch, flow):
-    from modules.flow_gate.documents.attachments import legacy
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.workspace.document.attachments import legacy
+    from flowgate.flow.graph.canvas import flow_guard
 
     old_id, _new_id = make_root(env, flow)
     original = _legacy_original(old_id)
@@ -1245,7 +1248,7 @@ def test_legacy_registration_commits_under_the_documents_guard(env, monkeypatch,
 def test_legacy_registration_rechecks_the_document_under_the_guard(env, monkeypatch, change):
     """The copy is written first; under the guard the document must still exist and own that room. Otherwise only
     this run's copy (and the room it made) goes, no row is written and the original stays where it was."""
-    from modules.flow_gate.documents.attachments import legacy
+    from flowgate.workspace.document.attachments import legacy
 
     make_doc(env)
     original = _legacy_original(ROOT)
@@ -1281,7 +1284,7 @@ class _Processes:
     another (each has its own lock tables), so only the durable half of a guard — the DB lock — orders them."""
 
     def __init__(self, monkeypatch) -> None:
-        from modules.flow_gate.graph_workflow.services import flow_guard
+        from flowgate.flow.graph.canvas import flow_guard
 
         self._local = threading.local()
         real = flow_guard._named_lock
@@ -1307,7 +1310,7 @@ class _Processes:
 def _pause_cleanup(monkeypatch, procs, process, ending, inside=False):
     """Hold ``process``'s cleanup whose label ends with ``ending``: after its commit / rollback and before it takes
     the durable lock again (``inside=False``), or holding that lock before it checks and removes (``inside=True``)."""
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.flow.graph.canvas import flow_guard
 
     pause, real = _Pause(), flow_guard.run_cleanup
 
@@ -1326,7 +1329,7 @@ def _in_guard(monkeypatch, procs, pauses=(), fails=()):
     """Inside the conversion's guard, after the body and the attachments are staged (the row reassignment): hold
     the processes in ``pauses`` there, and make those in ``fails`` fail right after it (the whole transaction rolls
     back)."""
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
 
     held, real = {name: _Pause() for name in pauses}, attachment_conversion.reassign_attachment_rows
 
@@ -1347,8 +1350,8 @@ def _orphans(path: Path):
 
 
 def _readable(doc_id):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.storage.body import body_read_state
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.storage.body import body_read_state
 
     return body_read_state(db_docs.get_by_id(doc_id))[0] == "readable"
 
@@ -1359,8 +1362,8 @@ def _attachments_read(env, doc_id):
 
 def test_a_cleanup_removes_only_the_file_it_owns(tmp_path):
     """The identity is the file, not the path: a file moved aside keeps it, a file staged at the path has another."""
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.storage.files import file_identity, is_same_file_as, remove_owned_file
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.infra.storage.files import file_identity, is_same_file_as, remove_owned_file
 
     path = tmp_path / "0001-R_requirement.md"
     path.write_bytes(b"mine")
@@ -1393,8 +1396,8 @@ def test_a_cleanup_removes_only_the_file_it_owns(tmp_path):
 ], ids=["sqlite", "mysql", "postgresql"])
 def test_a_cleanup_takes_the_durable_lock_without_a_bump(monkeypatch, dialect, statement):
     """A cleanup re-takes the Flow guard row (no ``guard_seq`` change) or the document row, as its first statement."""
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.flow.graph.canvas import flow_guard
 
     seen: list = []
 
@@ -1432,7 +1435,7 @@ def test_a_commit_cleanup_never_removes_what_another_process_staged_next(env, mo
     Neither another document's current body nor the pending old file may be moved aside;
     after the owner cleans its file, a fresh retry succeeds with the new revision/attachments.
     """
-    from modules.flow_gate.documents.attachments import delete_attachment
+    from flowgate.workspace.document.attachments import delete_attachment
     procs = _Processes(monkeypatch)
     old_id, new_id = make_root(env, flow)
     body_path = env["storage"] / row(env, old_id)["file_path"]
@@ -1524,8 +1527,8 @@ def test_a_conversion_of_another_process_waits_for_a_cleanup_holding_the_durable
 @pytest.fixture(autouse=True)
 def dedicated_document_write_ports_0127(env, monkeypatch):
     # Direct service/route fixtures reproduce the composition root's required ports.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration as document_edit
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration as document_edit
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     document_edit.register()
 
@@ -1533,7 +1536,7 @@ def dedicated_document_write_ports_0127(env, monkeypatch):
 
 def test_conversion_identity_keeps_common_revision_backup_and_event(env):
     import json
-    from modules.flow_gate.db import document_revisions
+    from flowgate.workspace.document.repository import document_revisions
     make_doc(env, body=ORIGINAL_BODY)
     data = convert()["data"]
     assert data["doc_id"] == ROOT_B and data["revision_no"] == 1 and row(env, ROOT) is None

@@ -8,8 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from flowgate.graph_run import stop, workspace, execution_store as ledger
-from modules.flow_gate.graph_workflow.store import run_store
+from flowgate.flow.graph.run import stop
+from flowgate.flow.graph.run.execution import workspace, store as ledger
+from flowgate.flow.graph.store import run_store
 from test_graph_attempt_cleanup_preserve_0111 import (
     harness, repo, layout, _attempt, _git, _gone, _kept, _fail_git, COMMIT,
 )  # noqa: F401
@@ -35,7 +36,7 @@ def stop_ready(repo, monkeypatch):
     monkeypatch.setattr(stop.result_merge, "session_pending", lambda *_: [])
     monkeypatch.setattr(stop.result_merge, "integrating", lambda *_: [])
     monkeypatch.setattr(stop, "_settle_gate_decisions", lambda *_: (set(), {}))
-    from flowgate.gate_decisions import run_hold
+    from flowgate.delivery.gate.decisions.intake import run_hold
     monkeypatch.setattr(run_hold, "gate_activity", lambda *_: {})
     return repo
 

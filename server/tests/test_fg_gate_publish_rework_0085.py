@@ -33,9 +33,9 @@ pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git binary 
 def test_a_groups_gate_jobs_run_in_acceptance_order_and_hold_the_integration_until_their_pin(git_env):
     """one group's publishes run in their acceptance order, and a result integrated after an acceptance
     never enters that decision's snapshot (the integration waits for the pin, then becomes the next one's)."""
-    from flowgate.graph_run import result_merge
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_runner, job_store
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import runner as job_runner, store as job_store
     r = git_env
     env, g, t, run_id = _start_linear(r)
     sha = _work(r, "feature.txt")

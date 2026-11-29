@@ -14,20 +14,20 @@ from test_fg_ai_roles_l1_card_init import group_defaults, save_defaults, state
 
 
 def group_count(value, type_key="common"):
-    from modules.flow_gate.db import ai_group_role_profiles as profiles
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.ai.groups.repository import ai_group_role_profiles as profiles
+    from flowgate.infra.db.connection import get_store
     group_defaults({}, type_key)
     with get_store().transaction():
         profiles.set_review_count("roles", type_key, value)
 
 
 def stored(key, flow=FA):
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
     return repository.stored(flow, key, "review_count")
 
 
 def test_type_then_common_then_zero_stored_explicitly_per_card_kind(env):
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
     save_defaults()
     group_count(1)
     group_count(2, "T")
@@ -48,7 +48,7 @@ def test_type_then_common_then_zero_stored_explicitly_per_card_kind(env):
 
 
 def test_no_role_group_or_no_counts_store_zero(env):
-    from modules.flow_gate.db import ai_groups
+    from flowgate.ai.groups.repository import ai_groups
     assert ai_groups.get_role_group() is None
     key = placed(env, FA)
     assert stored(key) == 0
@@ -59,7 +59,7 @@ def test_no_role_group_or_no_counts_store_zero(env):
 
 
 def test_group_change_and_resave_leave_existing_cards_and_card_values_alone(env):
-    from flowgate.card_settings import repository, settings
+    from flowgate.flow.card.settings import repository, settings
     save_defaults()
     group_count(2)
     first = put_draft(env, FA, 0, [node("tmp_a"), node("tmp_b"), node("tmp_c")])["key_map"]
@@ -77,7 +77,7 @@ def test_group_change_and_resave_leave_existing_cards_and_card_values_alone(env)
 
 
 def test_patch_null_is_not_recopied(env):
-    from flowgate.card_settings import repository, settings
+    from flowgate.flow.card.settings import repository, settings
     group_count(2)
     key = placed(env, FA)
     settings.write({"group_id": FA, "project_id": "flowgate"}, key, "review_count", None, "u_lee")
@@ -88,8 +88,8 @@ def test_patch_null_is_not_recopied(env):
 
 @pytest.mark.parametrize("count,rounds", [(2, 2), (1, 1), (-1, -1), (0, None)])
 def test_result_review_assignment_takes_the_copied_count(env, monkeypatch, count, rounds):
-    from flowgate.card_settings import repository
-    from flowgate.card_settings import stage_assignment as sa
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.card.settings.stages import assignment as sa
     group_count(count)
     key = placed(env, FA)
     values = repository.values(FA, key)
@@ -107,8 +107,8 @@ def test_result_review_assignment_takes_the_copied_count(env, monkeypatch, count
 def test_result_review_rounds_follow_the_policy_choices_not_a_frozen_set(env, monkeypatch, count, ceiling, rounds):
     """rejection: the slot path (AI author, AI reviewer, source slot) with a stored 5 under the policy max 5
     plans 5 rounds, not 1. A count left outside today's choices after the max was lowered keeps the old fallback, 1."""
-    from flowgate.card_settings import stage_assignment as sa
-    from modules.flow_gate.settings import ai_execution_policy_service as policy
+    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.ai.providers import execution_policy as policy
     monkeypatch.setattr(policy, "get_repeat_count_max", lambda: ceiling)
     monkeypatch.setattr(sa._store, "read", lambda *a, **k: None)
     a = sa._a(sa.AI, source="slot", provider_id="aip_card")
@@ -119,10 +119,10 @@ def test_result_review_rounds_follow_the_policy_choices_not_a_frozen_set(env, mo
 @pytest.mark.parametrize("ceiling,needs_review", [(5, True), (3, False)])
 def test_instruction_review_count_follows_the_policy_choices(env, monkeypatch, ceiling, needs_review):
     """The same frozen set was on the instruction review count: 5 under max 5 needs review (not "unknown")."""
-    from flowgate.card_settings import fields, repository
-    from flowgate.card_settings import stage_assignment as sa
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.settings import ai_execution_policy_service as policy
+    from flowgate.flow.card.settings import fields, repository
+    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.ai.providers import execution_policy as policy
     key = placed(env, FA)
     with_flow_guard(FA, lambda: repository.put(FA, key, "instruction_review_count", 5, "u_kim"))
     monkeypatch.setattr(policy, "get_repeat_count_max", lambda: ceiling)
@@ -130,9 +130,9 @@ def test_instruction_review_count_follows_the_policy_choices(env, monkeypatch, c
 
 
 def test_failed_group_read_leaves_no_row_and_draft_commits(env, monkeypatch):
-    from flowgate.ai_roles import card_init
-    from flowgate.card_settings import repository
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.ai.roles import card_init
+    from flowgate.flow.card.settings import repository
+    from flowgate.infra.db.connection import get_store
     save_defaults()
     group_count(2)
     def broken():
@@ -145,7 +145,7 @@ def test_failed_group_read_leaves_no_row_and_draft_commits(env, monkeypatch):
 
 
 def test_group_value_outside_card_choices_falls_back_to_zero(env, monkeypatch):
-    from modules.flow_gate.settings import ai_execution_policy_service as policy
+    from flowgate.ai.providers import execution_policy as policy
     group_count(9)                                         # stored under an older, higher ceiling
     monkeypatch.setattr(policy, "get_repeat_count_max", lambda: 3)
     key = placed(env, FA)
@@ -161,9 +161,9 @@ def test_api_effective_count_is_what_a_new_card_copies_after_the_max_changes(env
     answering effective 5 / source common for common and its inheriting types while the creation copy stored 0. Now
     both use one judgment (``effective_review_count`` against the card choices): the stored values stay as they are,
     and each row's effective value is exactly what a new card of that type stores — before and after lowering."""
-    from flowgate.ai_roles import legacy_adapter
-    from modules.flow_gate.services import ai_group_role_profile_service as service
-    from modules.flow_gate.settings import ai_execution_policy_service as policy
+    from flowgate.ai.roles import legacy_adapter
+    from flowgate.ai.groups import role_profile as service
+    from flowgate.ai.providers import execution_policy as policy
     save_defaults()
     monkeypatch.setattr(policy, "get_repeat_count_max", lambda: 5)
     for type_key in ("common", "T", "N", "TS", "WP"):
@@ -190,11 +190,11 @@ def test_api_effective_count_is_what_a_new_card_copies_after_the_max_changes(env
 def test_value_stored_before_the_copy_is_kept(env):
     """The WP first deploy writes its plan values before ``initialize_wp_card``: an explicit 0 (or an unreadable row)
     is never replaced by the group default."""
-    from flowgate.ai_roles import card_init
-    from flowgate.card_settings import repository
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.ai.roles import card_init
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.graph.ports import card_settings_ports as ports
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.infra.db.connection import get_store
     group_count(2)
     handler = ports._handler(ports.CARDS_CREATED)
     ports.unregister(ports.CARDS_CREATED)

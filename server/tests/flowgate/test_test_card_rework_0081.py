@@ -4,11 +4,13 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 from test_card_document_edit_0127 import env, D, F
-from modules.flow_gate.db import documents, test_runs
-from modules.flow_gate.services import test_spec_service as spec, test_run_service as runs
-from modules.flow_gate.services import test_card_changes as changes, test_remark_service as remarks
-from flowgate.card_document_edit import generated_bridge, dedicated_bridge, type_rules
-from flowgate.card_document_edit.contracts import Actor, Built, DedicatedRequest, Origin
+from flowgate.workspace.document.repository import documents
+from flowgate.delivery.verify.repository import ts_runs as test_runs
+from flowgate.delivery.verify.runs import spec, service as runs
+from flowgate.delivery.verify.runs import card_changes as changes, remark as remarks
+from flowgate.flow.card.document_edit.bridges import generated as generated_bridge, dedicated as dedicated_bridge
+from flowgate.flow.card.document_edit.rules import type_rules
+from flowgate.flow.card.document_edit.contracts import Actor, Built, DedicatedRequest, Origin
 
 
 def case(cid="TC-001", title="First"):
@@ -34,7 +36,7 @@ def setup(env, monkeypatch):
 
 
 def body(doc_id):
-    from modules.flow_gate.storage import paths
+    from flowgate.infra.storage import paths
     doc = documents.get_by_id(doc_id)
     return paths.resolve_storage_path(doc["file_path"], "flowgate").read_text(encoding="utf-8")
 
@@ -108,7 +110,7 @@ def test_remark_resolver_and_only_its_stage_reopens(env, monkeypatch, phase, nam
 
 
 def test_report_upload_is_server_generated(env):
-    from flowgate.card_document_edit.errors import GraphApiError
+    from flowgate.flow.card.document_edit.errors import GraphApiError
     with pytest.raises(GraphApiError) as exc:
         type_rules.rule_for({"doc_id": "report", "type_code": "TSR"})
     assert exc.value.code == "report_server_generated"
@@ -116,8 +118,8 @@ def test_report_upload_is_server_generated(env):
 
 @pytest.mark.parametrize("mutation", [{}, {"doc_ref": "foreign"}, {"group_id": "foreign"}, {"action_scope": "read"}])
 def test_ai_case_run_token_exact_binding(env, monkeypatch, mutation):
-    from modules.flow_gate.api.v1 import test_run_routes as routes
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.delivery.verify.runs import routes
+    from flowgate.ai.invoke import spec_execution as execution
     documents.update(D, {"type_code": "TS"})
     auth = {"issued_to": "user", "doc_ref": D, "group_id": F, "action_scope": "test_run", **mutation}
     monkeypatch.setattr(routes, "verify_bearer", lambda req: auth)
@@ -132,8 +134,8 @@ def test_ai_case_run_token_exact_binding(env, monkeypatch, mutation):
 
 
 def test_automatic_attachment_failure_preserves_exit_observation(env, monkeypatch):
-    from modules.flow_gate.services import test_evidence_service as evidence
-    from modules.flow_gate.documents.attachments.errors import AttachmentError
+    from flowgate.delivery.verify.runs import evidence
+    from flowgate.workspace.document.attachments.errors import AttachmentError
     doc, run, rid = setup(env, monkeypatch)
     monkeypatch.setattr(evidence, "attempt_for", lambda *a: 1)
     def fail(*a, **kw): raise AttachmentError(404, "FLOW_NOT_FOUND", "missing")
@@ -145,8 +147,8 @@ def test_automatic_attachment_failure_preserves_exit_observation(env, monkeypatc
 
 
 def test_text_save_preserves_valid_human_approval_journal(env, monkeypatch):
-    from flowgate.card_documents import decision_repository as repo
-    from flowgate.card_settings.report_baseline import fingerprint
+    from flowgate.flow.card.documents import decision_repository as repo
+    from flowgate.flow.card.settings.review.report_baseline import fingerprint
     doc, run, rid = setup(env, monkeypatch)
     repo.insert_request({"request_id": "original", "group_id": F, "node_key": "research", "request_key": "original",
         "request_hash": "original", "decision_version": 1, "actor_id": "user", "context_json": "{}", "result_json": "{}", "created_at": "t"})
@@ -166,7 +168,7 @@ def test_text_save_preserves_valid_human_approval_journal(env, monkeypatch):
 def test_evidence_upload_rebuilds_approved_report(env, monkeypatch):
     import io
     from starlette.datastructures import UploadFile
-    from modules.flow_gate.services import test_evidence_service as evidence
+    from flowgate.delivery.verify.runs import evidence
     doc, run, rid = setup(env, monkeypatch)
     # Flow upload itself is covered by test_test_evidence_0081; exercise its regeneration handoff here.
     files = []
@@ -187,7 +189,7 @@ def test_evidence_delete_rebuilds_report_at_once(env, monkeypatch):
     """F81 v8 one-by-one delete (Flow attachment DELETE): the report md drops the file right away (R §3-1)."""
     import io
     from starlette.datastructures import UploadFile
-    from modules.flow_gate.services import test_evidence_service as evidence
+    from flowgate.delivery.verify.runs import evidence
     doc, run, rid = setup(env, monkeypatch)
     files = []
     monkeypatch.setattr(evidence, "tagged", lambda d: files)
@@ -210,8 +212,8 @@ def test_evidence_delete_rebuilds_report_at_once(env, monkeypatch):
 
 
 def test_flow_remove_hands_a_tagged_file_to_the_report_rebuild(monkeypatch):
-    from modules.flow_gate.documents.attachments import flow
-    from modules.flow_gate.services import test_evidence_service as evidence
+    from flowgate.workspace.document.attachments import flow
+    from flowgate.delivery.verify.runs import evidence
     calls = []
     monkeypatch.setattr(evidence, "evidence_removed", lambda raw: calls.append(raw))
     monkeypatch.setattr(flow, "context", lambda *a, **kw: {"doc_id": "owner"})
@@ -230,7 +232,7 @@ def test_flow_remove_hands_a_tagged_file_to_the_report_rebuild(monkeypatch):
 
 
 def test_fail_result_reopens_report_and_partial_submission_preserves_earlier_case(env, monkeypatch):
-    from modules.flow_gate.services import test_basis_service as basis
+    from flowgate.delivery.verify.runs import basis
     doc, run, rid = setup(env, monkeypatch)
     monkeypatch.setattr(basis, "live_state", lambda *a, **kw: {"live": None, "no_worktree": True, "state": "unverifiable", "reasons": []})
     recorded = runs.record_spec_results(doc_id=D, runner_id="user", triggered_via="ui",
@@ -247,7 +249,7 @@ def test_fail_result_reopens_report_and_partial_submission_preserves_earlier_cas
 
 
 def test_ai_route_reaches_real_admission_with_approved_report(env, monkeypatch):
-    from modules.flow_gate.api.v1 import test_run_routes as routes
+    from flowgate.delivery.verify.runs import routes
     doc, old_run, rid = setup(env, monkeypatch)
     code_cases, errors = spec.validate_cases_payload([{**case(), "check": "code", "checker": None, "run_command": "python --version"}])
     assert not errors
@@ -265,7 +267,7 @@ def test_ai_route_reaches_real_admission_with_approved_report(env, monkeypatch):
 
 
 def test_progress_updates_approved_report_before_next_case(env, monkeypatch):
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     doc, previous, rid = setup(env, monkeypatch)
     cases, errors = spec.validate_cases_payload([
         {**case(cid), "check": "code", "checker": None, "run_command": "python --version"}
@@ -275,7 +277,7 @@ def test_progress_updates_approved_report_before_next_case(env, monkeypatch):
     monkeypatch.setattr(runs, "_emit_started", lambda *a: None)
     admitted = execution.admit(D, case_id=None, runner_id="user", locale="en")
     rid_run = admitted["run_id"]
-    from modules.flow_gate.services import test_evidence_service as evidence
+    from flowgate.delivery.verify.runs import evidence
     evidence.record_execution(doc, test_runs.get_run(rid_run), "TC-001", 0, 10, "")
     execution.merge_run_meta(rid_run, reported_case_ids=["TC-001"])
     runs.record_execution_progress(doc, rid_run, [{"case_id": "TC-001", "status": "PASS", "actual": "exit 0"}])
@@ -292,8 +294,8 @@ def test_ui_pass_uses_real_output_files_and_returns_current_report(env, monkeypa
     import io
     from starlette.datastructures import UploadFile
     from starlette.requests import Request
-    from modules.flow_gate.api.v1 import test_run_routes as routes
-    from modules.flow_gate.services import test_evidence_service as evidence, test_basis_service as basis
+    from flowgate.delivery.verify.runs import routes
+    from flowgate.delivery.verify.runs import evidence, basis
     doc, previous, rid = setup(env, monkeypatch)
     monkeypatch.setattr(basis, "live_state", lambda *a, **kw: {"live": None, "no_worktree": True, "state": "unverifiable", "reasons": []})
     monkeypatch.setattr(routes, "verify_bearer", lambda req: {"_is_user_jwt": True, "issued_to": "user", "is_admin": True})
@@ -396,7 +398,7 @@ def test_scenario_save_commits_when_report_regeneration_fails(env, monkeypatch, 
 
 @pytest.fixture
 def human_result_scenario(env, monkeypatch):
-    from modules.flow_gate.services import test_basis_service as basis
+    from flowgate.delivery.verify.runs import basis
     doc, previous, rid = setup(env, monkeypatch)
     cases, errors = spec.validate_cases_payload([
         {**case(), "check": "code", "checker": None, "run_command": "python --version"},
@@ -412,8 +414,8 @@ def human_result_scenario(env, monkeypatch):
 @pytest.mark.parametrize("has_worktree", [False, True])
 def test_human_pass_without_execution_or_evidence_updates_report(human_result_scenario, monkeypatch, has_worktree):
     from starlette.requests import Request
-    from modules.flow_gate.api.v1 import test_run_routes as routes
-    from modules.flow_gate.services import test_basis_service as basis, test_evidence_service as evidence
+    from flowgate.delivery.verify.runs import routes
+    from flowgate.delivery.verify.runs import basis, evidence
     doc, rid = human_result_scenario
     if has_worktree:
         live = {"basis_id": "measured-source", "basis_version": basis.BASIS_VERSION,

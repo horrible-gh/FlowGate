@@ -5,8 +5,8 @@ import sqlite3
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.db import connection
-from modules.flow_gate.services import access_boundary as boundary
+from flowgate.infra.db import connection
+from flowgate.account.identity.auth import access_boundary as boundary
 
 pytestmark = pytest.mark.area("platform.auth")
 

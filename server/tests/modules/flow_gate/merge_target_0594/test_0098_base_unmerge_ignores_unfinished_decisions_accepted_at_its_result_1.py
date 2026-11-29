@@ -53,10 +53,10 @@ from test_git_merge_target_0594 import (
 @needs_git
 @pytest.mark.parametrize('status,effect_status', [('accepted', 'pending')])
 def test_0098_base_unmerge_ignores_unfinished_decisions_accepted_at_its_result(proj, status, effect_status):
-    from flowgate.gate_decisions import repository as decisions
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.decisions import repository as decisions
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid = proj.group(1)
     (proj.wt(gid) / "base-before-gate.txt").write_text("base merge\n", encoding="utf-8")

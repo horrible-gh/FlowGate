@@ -8,12 +8,12 @@ from test_attachment_upload_requests_0017 import (
     env, fg_store, clean_runs, make_request, approve, ADMIN_USER, VIEWER_USER, NOROLE_USER,
     DOC, DOC2, GROUP, PROJECT, room_file, chat_requester, held_lease, _app,
 )
-from modules.flow_gate.documents.attachments import flow
-from modules.flow_gate.documents.attachments.errors import AttachmentError
-from modules.flow_gate.documents.attachments.requests import RequestError
+from flowgate.workspace.document.attachments import flow
+from flowgate.workspace.document.attachments.errors import AttachmentError
+from flowgate.workspace.document.attachments.requests.service import RequestError
 
 def test_default_ai_request_uses_flow_namespace_and_overwrites_legacy_file(env):
-    from modules.flow_gate.documents.attachments import requests as svc
+    from flowgate.workspace.document.attachments.requests import service as svc
     approve(make_request(b"legacy", name="same.txt"))
     request = svc.create_from_stream(chat_requester(), {}, "same.txt", io.BytesIO(b"replacement").read)
     assert request["target_node_key"] == "__flow__"
@@ -27,7 +27,7 @@ def test_default_ai_request_uses_flow_namespace_and_overwrites_legacy_file(env):
     assert flow.pending_requests(GROUP, ADMIN_USER)["requests"] == []
 
 def test_flow_http_paths_work_under_ai_lease_and_enforce_permission(env, held_lease):
-    from modules.flow_gate.api.v1.attachment_request_routes import router
+    from flowgate.workspace.document.attachments.requests.routes import router
     client = _app(router)
     base = f"/flowgate/api/v1/flows/{GROUP}"
     response = client.post(base + "/attachments", files={"file": ("sample.txt", b"data")})
@@ -43,7 +43,7 @@ def test_flow_http_paths_work_under_ai_lease_and_enforce_permission(env, held_le
     assert response.status_code == 200, response.text
 
 def test_worker_reads_only_bound_flow_metadata_and_selected_contents(env, monkeypatch):
-    from modules.flow_gate.api.v1 import document_routes
+    from flowgate.workspace.document.core import v1_routes as document_routes
     flow.upload(GROUP, part(b"shared"), ADMIN_USER)
     token = {"group_id": GROUP, "project": PROJECT, "doc_ref": DOC}
     monkeypatch.setattr(document_routes, "verify_bearer", lambda request: token)

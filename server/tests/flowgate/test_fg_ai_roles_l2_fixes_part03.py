@@ -78,7 +78,7 @@ def test_t46_an_instruction_contact_with_an_unreadable_assignment_records_it_onc
     assert _review_status(instruction) == "approved" and len(_unreadable(env)) == 1
 def test_t46_a_result_contact_with_an_unreadable_assignment_records_it_once_and_approves_nothing(env, decided,
                                                                                                monkeypatch):
-    from flowgate.card_settings import manual_stage
+    from flowgate.flow.card.settings.stages import manual as manual_stage
 
     key = _person_card(env, instruction="omit")
     real = manual_stage.person_result
@@ -100,7 +100,8 @@ def test_t46_a_result_contact_with_an_unreadable_assignment_records_it_once_and_
     assert _review_status(report) == "approved" and node_run(env, key)["status"] == "done"
 def test_t46_a_loop_end_contact_with_an_unreadable_assignment_records_it_once_and_approves_nothing(env, decided,
                                                                                                  monkeypatch, starts):
-    from flowgate.card_settings import assigned_review, legacy_adapter
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = flow(env, extra_settings=(("instruction", "omit"), ("review_count", 1)))
     roles(key, execution="not_used", review=B)
@@ -123,7 +124,7 @@ def test_t46_a_loop_end_contact_with_an_unreadable_assignment_records_it_once_an
 @pytest.mark.parametrize("stage", ["instruction", "result", "instruction_review"])
 def test_t46_an_open_node_whose_assignment_cannot_be_read_is_an_error_and_the_read_goes_on(env, decided, monkeypatch,
                                                                                           stage):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     if stage == "instruction":
         key = _person_card(env)
@@ -149,7 +150,7 @@ def test_e13_a_refused_result_review_loop_fails_with_its_own_code_and_no_other_a
     """(T-2 rework): the refused start is a system error. Each run read tries the review again with
     the same AI (a new review assignment, the next seq) until ``SYSTEM_ERROR_RETRY_LIMIT`` tries, then no more; its
     B-1 is recorded once (the tries are the assignments), no other AI is asked and nothing is approved."""
-    from flowgate.card_intervention import reasons
+    from flowgate.flow.card.intervention import reasons
 
     assert reasons.SYSTEM_ERROR_RETRY_LIMIT == LIMIT
     calls: list = []
@@ -177,7 +178,7 @@ def test_e13_a_result_review_whose_start_failed_for_a_moment_starts_on_the_next_
         env, decided, monkeypatch):
     """(T-2 rework): once the admission takes it again, the next run read starts the review (the
     next assignment, the same AI and submission), and its pass completes the card automatically."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     calls: list = []
     key = flow(env, extra_settings=(("instruction", "omit"), ("review_count", 1)))
@@ -225,7 +226,7 @@ def test_e13_a_refused_instruction_review_loop_records_its_code_on_the_node(env,
 def test_e13_an_instruction_review_whose_start_failed_for_a_moment_starts_on_the_next_read(env, decided, monkeypatch):
     """(T-2 rework): the retry that starts the instruction review clears the node's start error
     (no error family any more) and its pass approves the instruction and starts the result stage."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     calls: list = []
     key = flow(env, extra_settings=(("instruction_review_count", 1), ("instruction_review_ai", B)))

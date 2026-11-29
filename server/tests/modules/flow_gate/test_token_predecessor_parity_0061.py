@@ -8,10 +8,10 @@ own instruction, so without a server-side merge the 2-predecessor was dropped
 (e.g. NR is lost when building TR). These tests pin the merged ref_doc_ids that
 `_build_mention_for_token` forwards to mention_service.
 """
-from modules.flow_gate.api import token_routes
-from modules.flow_gate.db import documents as db_documents
-from modules.flow_gate.db import workflow_sequences as db_wfseq
-from modules.flow_gate.services import mention_service
+from flowgate.account.identity.tokens import routes as token_routes
+from flowgate.workspace.document.repository import documents as db_documents
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.ai.prompt.mention import service as mention_service
 
 
 class _FakeRequest:

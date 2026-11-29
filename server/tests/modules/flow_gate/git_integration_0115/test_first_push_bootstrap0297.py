@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestFirstPushBootstrap0297 as _Scenario
 
 class TestFirstPushBootstrap0297(_Scenario):
     def test_empty_remote_reports_bootstrap_fields(self, tmp_path):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         bare, base = self._bootstrap(tmp_path)
         assert not svc._ref_exists(base, "refs/remotes/origin/main")
@@ -86,7 +86,7 @@ class TestFirstPushBootstrap0297(_Scenario):
 
 
     def test_measured_payload_keeps_shape(self, tmp_path):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         _bare, base = self._bootstrap(tmp_path)
         _git(["push", "origin", "main"], cwd=base)
@@ -107,7 +107,7 @@ class TestFirstPushBootstrap0297(_Scenario):
         """Unmeasured has other causes (no checkout, git off). Those must NOT
         read as "empty remote", or the client would offer a first push with
         nothing to push."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         unpushed = svc._build_unpushed("gitprj", tmp_path / "missing", "main", None)
         assert unpushed["measured"] is False

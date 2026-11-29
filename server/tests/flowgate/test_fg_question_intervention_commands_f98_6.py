@@ -21,8 +21,9 @@ from test_fg_command_rerequest_0124 import (  # noqa: F401
 @pytest.mark.parametrize("mode", ["step", "full"])
 def test_second_loop_question_blocks_rerequest_then_exhaustion_completes(
         env, decided, monkeypatch, starts, fork_join, mode):
-    from flowgate.card_settings import legacy_adapter, assigned_review
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
+    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
     a, _, _, result, first = _spent(env, monkeypatch, starts)
     assert _wire(env, a)["intervention"]["reason"] == "review_not_passed:retry_exhausted"
     command(env, mode)

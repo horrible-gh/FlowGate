@@ -39,11 +39,11 @@ from tests.regression.tr2.test_tr2_recovery_0565 import (
 def test_time_machine_reopen_reaches_open_tr2_screens(env, monkeypatch):
     """A rewind changes a 반영안's approval and source history outside the TR2 routes; open
     screens must hear about it and must not call it ready afterwards."""
-    import modules.flow_gate.api.v1.events.publisher as publisher
-    from modules.flow_gate.api.v1.events.event_types import EventType
-    from modules.flow_gate.db import tr_commit_ledger as db_ledger
-    from modules.flow_gate.services import workflow_rework_service
-    from modules.flow_gate.services.mutation_policy import human_principal
+    import flowgate.infra.events.publisher as publisher
+    from flowgate.infra.events.event_types import EventType
+    from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
+    from flowgate.flow.workflow.decision import rework as workflow_rework_service
+    from flowgate.workspace.document.core.mutation_policy import human_principal
     group = make_group("0111")
     client = full_api()
     (env["repo"] / "gate.ok").write_bytes(b"ok")
@@ -70,8 +70,8 @@ def test_read_model_loads_the_proposal_when_the_worktree_is_unavailable(env, mon
     """Loading a stored 반영안 does not depend on the source (T0030 §7): with Git integration
     on but the group worktree released or gone, GET still returns the proposal, the
     source-derived facts are unknown, and readiness names the approval block."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as git_service
     group = make_group("0112" if breakage == "unregistered" else "0113")
     client = full_api()
     t2 = auto_approved_t2(group)
@@ -102,10 +102,11 @@ def test_read_model_loads_the_proposal_when_the_worktree_is_unavailable(env, mon
 def test_time_machine_new_revision_reapproves_from_reverted_source(env):
     """Cancel releases ownership (0641 file policy: a canceled lineage is inactive) and the
     new approval takes it back; a newly saved edit uses the reverted source baseline."""
-    from modules.flow_gate.db import tr_commit_ledger as db_ledger
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
-    from modules.flow_gate.services import tr2_file_policy, workflow_rework_service
-    from modules.flow_gate.services.mutation_policy import human_principal
+    from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
+    from flowgate.flow.workflow.decision import rework as workflow_rework_service
+    from flowgate.workspace.document.core.mutation_policy import human_principal
 
     group = make_group("0141")
     client = full_api()
@@ -154,9 +155,9 @@ def test_time_machine_new_revision_reapproves_from_reverted_source(env):
     assert tr2_file_policy.managed_paths(group["group_id"]) == {"src/app.txt"}
 def test_time_machine_new_revision_reports_real_precheck_failure(env):
     """An incomplete or ungrounded new revision never writes source or a commit."""
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
-    from modules.flow_gate.services import workflow_rework_service
-    from modules.flow_gate.services.mutation_policy import human_principal
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
+    from flowgate.flow.workflow.decision import rework as workflow_rework_service
+    from flowgate.workspace.document.core.mutation_policy import human_principal
 
     group = make_group("0142")
     client = full_api()

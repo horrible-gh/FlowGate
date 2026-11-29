@@ -9,12 +9,13 @@ from test_attachment_upload_requests_0017 import (
     env, fg_store, clean_runs, GROUP, PROJECT, DOC, DOC2, CHAT_DOC, USER,
     ADMIN_USER, make_request, approve,
 )
-from modules.flow_gate.documents.attachments import flow
-from modules.flow_gate.services import conversation_attachment_links as links
-from modules.flow_gate.services import conversation_turn_service as turns
-from modules.flow_gate.services import conversation_query_service as query
-from modules.flow_gate.services import token_service
-from modules.flow_gate.db import documents, conversation_turns as store
+from flowgate.workspace.document.attachments import flow
+from flowgate.workspace.conversation.turns import attachment_links as links
+from flowgate.workspace.conversation.turns import turn as turns
+from flowgate.workspace.conversation.turns import query
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.workspace.document.repository import documents
+from flowgate.workspace.conversation.repository import conversation_turns as store
 
 ACTOR = {'kind': 'session', 'user_id': USER, 'user_name': 'User'}
 
@@ -129,9 +130,9 @@ def test_status_never_resolves_cross_flow_name(env):
 
 
 def test_session_and_worker_error_envelopes(env, monkeypatch):
-    from modules.flow_gate.documents.routers import conversation_turns as session
-    from modules.flow_gate.api.v1 import conversation_routes as worker
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.workspace.conversation.turns import document_routes as session
+    from flowgate.workspace.conversation.turns import routes as worker
+    from flowgate.account.identity.auth.middleware import get_current_user
     app=FastAPI();app.include_router(session.router);app.include_router(worker.router)
     app.dependency_overrides[get_current_user]=lambda: ADMIN_USER
     client=TestClient(app)
@@ -152,8 +153,8 @@ def test_session_and_worker_error_envelopes(env, monkeypatch):
 
 
 def test_worker_listing_exposes_key_and_prompt_uses_same_address(env, monkeypatch):
-    from modules.flow_gate.api.v1 import document_routes
-    from modules.flow_gate.services.prompt_blocks.blocks import conversation
+    from flowgate.workspace.document.core import v1_routes as document_routes
+    from flowgate.ai.prompt.blocks.blocks import conversation
     row=upload()
     monkeypatch.setattr(document_routes,'verify_bearer',lambda request: {'group_id':GROUP,'project':PROJECT})
     monkeypatch.setattr(document_routes,'_attachment_read_kind',lambda auth: ('read',None))

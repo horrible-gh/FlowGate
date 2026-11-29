@@ -181,7 +181,7 @@ def test_intentional_substitution_needs_flag_and_reason(grant, caplog):
     assert status == 422 and _reason(payload) == "override_reason_required"
     assert _get(grant, "app/l.py") == b'label = "Total"\n'
 
-    with caplog.at_level(logging.WARNING, logger="modules.flow_gate.services.remote_tool_service"):
+    with caplog.at_level(logging.WARNING, logger="flowgate.ai.source.tools.remote_tool"):
         status, payload = _call("write", {**body, "allow_mask_substitution": True, "reason": "redacted label by design"})
     assert status == 200, payload
     assert payload["content_guard"] == {
@@ -326,7 +326,7 @@ def test_post_write_check_reports_syntax_without_blocking(grant):
 
 @pytest.mark.parametrize("op", ["write", "patch"])
 def test_help_and_api_schema_list_the_guard_fields(op):
-    from modules.flow_gate.services import api_server_tools, remote_tool_service as svc, tool_registry
+    from flowgate.ai.source.tools import api_server as api_server_tools, remote_tool as svc, registry as tool_registry
 
     for locale in ("ko", "ja", "en"):
         names = {f["name"] for f in tool_registry._request_fields(op, locale)}
@@ -350,5 +350,5 @@ def test_help_and_api_schema_list_the_guard_fields(op):
     ("---", "***", False),
 ])
 def test_prefix_rule_table(removed, added, suspect):
-    from modules.flow_gate.services import remote_write_guard as g
+    from flowgate.ai.source.tools import write_guard as g
     assert g.is_masked_substitution(added, removed) is suspect

@@ -5,8 +5,8 @@ import threading
 
 import pytest
 
-from modules.flow_gate.api.v1.events import publisher
-from modules.flow_gate.api.v1.events.publisher import FlowEvent
+from flowgate.infra.events import publisher
+from flowgate.infra.events.publisher import FlowEvent
 
 
 @pytest.mark.asyncio

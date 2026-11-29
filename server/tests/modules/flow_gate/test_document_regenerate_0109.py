@@ -33,11 +33,11 @@ from fastapi import HTTPException  # noqa: E402
 
 import _flowgate_test_imports  # noqa: F401
 from test_fg_card_documents import db_path  # noqa: E402,F401 — the real SQLite DB fixture
-from modules.flow_gate.documents.routers import documents as docs_mod  # noqa: E402
-from modules.flow_gate import process_service  # noqa: E402
-from modules.flow_gate.db import documents as db_docs  # noqa: E402
-from modules.flow_gate.db import document_revisions as db_rev  # noqa: E402
-from modules.flow_gate.storage import paths as storage_paths  # noqa: E402
+from flowgate.workspace.document.core import routes as docs_mod  # noqa: E402
+from flowgate.workspace.document.workflow import process as process_service  # noqa: E402
+from flowgate.workspace.document.repository import documents as db_docs  # noqa: E402
+from flowgate.workspace.document.repository import document_revisions as db_rev  # noqa: E402
+from flowgate.infra.storage import paths as storage_paths  # noqa: E402
 
 _USER = {"user_id": "tester", "is_admin": True}
 
@@ -58,9 +58,9 @@ _DOC = {
 
 @pytest.fixture
 def storage(tmp_path, monkeypatch, db_path):  # noqa: F811
-    from modules.flow_gate.db import _SqliteTxnAdapter
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.infra.db import _SqliteTxnAdapter
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
 
     # The affected-row count the Flow guard bump reads (as test_fg_card_documents.env sets it up).
     monkeypatch.setattr(_SqliteTxnAdapter, "cursor", property(lambda self: self._cur), raising=False)

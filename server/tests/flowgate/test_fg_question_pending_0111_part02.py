@@ -67,8 +67,9 @@ def test_an_earlier_asker_answered_again_after_the_stage_was_written_again_conti
     has B's partial body now, yet nothing is approved, reviewed (``instruction_review_count`` 1) or requested, nothing is
     woken or refused, and B's question still waits — the continuation's own guard refuses it too; ④ B answered: the stage
     is written again exactly once, never approved."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import question_wait, review_stage
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.wait import question as question_wait
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     second = "air_card_instruction_again"
     reviews: list = []

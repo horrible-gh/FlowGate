@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.services import access_boundary as boundary
+from flowgate.account.identity.auth import access_boundary as boundary
 
 pytestmark = pytest.mark.area("platform.auth")
 
@@ -15,9 +15,11 @@ pytestmark = pytest.mark.area("platform.auth")
 @pytest.fixture
 def security_env(migrated_sqlite_db, monkeypatch):
     from sqloader.sqlite3 import SQLiteWrapper
-    from modules.flow_gate.db import connection, groups, documents
-    from modules.flow_gate.auth import auth_cache, jwt_service
-    from modules.flow_gate.rbac import permission_service as ps, role_service
+    from flowgate.infra.db import connection
+    from flowgate.workspace.project.repository import groups
+    from flowgate.workspace.document.repository import documents
+    from flowgate.account.identity.auth import cache as auth_cache, jwt_service
+    from flowgate.account.identity.rbac import permission as ps, role as role_service
     import os
     monkeypatch.setenv("FLOWGATE_AGENT_PEPPER_ID", os.environ.get("FLOWGATE_AGENT_PEPPER_ID", "primary"))
     from app import app
@@ -122,7 +124,8 @@ def test_mismatched_group_cannot_be_hidden_by_project_parameter(security_env):
 
 
 def test_worker_replay_is_limited_to_turn_submission(monkeypatch):
-    from modules.flow_gate.services import token_service, auth_outbound
+    from flowgate.account.identity.tokens import service as token_service
+    from flowgate.ai.source import auth_outbound
     calls = []
     token = {"issued_to":"owner", "project":"access-own"}
     monkeypatch.setattr(token_service, "verify", lambda raw: calls.append("verify") or token)
@@ -134,7 +137,7 @@ def test_worker_replay_is_limited_to_turn_submission(monkeypatch):
 
 def test_signed_in_viewer_can_read_own_source_and_profile(security_env, monkeypatch, tmp_path):
     _, client, tokens = security_env
-    from modules.flow_gate.storage import paths
+    from flowgate.infra.storage import paths
     monkeypatch.setattr(paths, "src_root", lambda *args: tmp_path)
     (tmp_path / "visible.txt").write_text("visible", encoding="utf-8")
     headers = {"Authorization": "Bearer " + tokens["access-viewer"]}
@@ -153,8 +156,8 @@ def test_query_and_json_targets_cannot_bypass_project_access(security_env):
 
 def test_snapshot_list_filters_in_sql_and_detail_checks_stored_owner(security_env):
     _, client, tokens = security_env
-    from modules.flow_gate.db import snapshot_requests as snapshots
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.ai.source.repository import snapshot_requests as snapshots
+    from flowgate.infra.db.connection import get_store
     for pid in ("access-own", "access-other"):
         sid = pid + "-snapshot"
         snapshots.create({"snapshot_id":sid,"project_id":pid,"group_id":"access-group",

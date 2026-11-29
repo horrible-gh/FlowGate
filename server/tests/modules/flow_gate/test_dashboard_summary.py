@@ -7,8 +7,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import dashboard_routes
-from modules.flow_gate.services import dashboard_service
+from flowgate.workspace.project.dashboard import routes as dashboard_routes
+from flowgate.workspace.project.dashboard import service as dashboard_service
 
 
 class _Store:
@@ -383,7 +383,7 @@ def test_summary_degrades_workflow_card_on_unexpected_aggregation_failure(
 
 def test_summary_reads_open_question_snapshot_once_for_both_projections(dashboard_store, monkeypatch):
     _seed_base(dashboard_store)
-    from modules.flow_gate.db import question_search_audits
+    from flowgate.workspace.question.repository import question_search_audits
     monkeypatch.setattr(question_search_audits, "for_doc", lambda _: [])
     calls = 0
 

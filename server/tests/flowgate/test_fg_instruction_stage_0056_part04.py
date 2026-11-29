@@ -85,13 +85,13 @@ def test_the_instruction_line_is_written_by_the_instruction_ai_or_a_person(env):
         ("instruction", "instruction_ai_or_human"), ("report", "run")]
     assert [(x["slot"], x["author"]) for x in lines[km["tmp_s"]]] == [
         ("scenario", "run"), ("report", "run")]            # TS: a person's
-    from flowgate.card_documents import slots
+    from flowgate.flow.card.documents import slots
 
     assert (slots.author_of("instruction", "T"), slots.author_of("instruction", "DS"),
             slots.author_of("instruction", "TS"), slots.author_of("requirement", "R"), slots.author_of("report", "TR")) == (
         "instruction_ai_or_human", "instruction_ai_or_human", "human", "human", "run")
     # a node without a document of its own shows its instruction first, as it showed a person's line
-    from modules.flow_gate.graph_workflow.projection.graph_projector import first_line_document
+    from flowgate.flow.graph.projection.graph_projector import first_line_document
 
     by_id = {"d_i": {"doc_id": "d_i"}, "d_r": {"doc_id": "d_r"}}
     assert first_line_document([{"doc_id": "d_r", "author": "run"}, {"doc_id": "d_i",
@@ -99,7 +99,7 @@ def test_the_instruction_line_is_written_by_the_instruction_ai_or_a_person(env):
 def test_the_source_tools_judge_a_node_token_by_its_stage(env, decided, monkeypatch):
     """The instruction stage writes the instruction (T: read only); the result stage writes the report (TR: the
     source write scopes), for the dispatch token as well as the run's own."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     monkeypatch.setattr(git_service, "ensure_worktree", lambda *_a, **_k: "ok")
     _admin_and_reviewer(env)
@@ -117,12 +117,12 @@ def test_the_source_tools_judge_a_node_token_by_its_stage(env, decided, monkeypa
     for raw in (dispatch_raw, issue["raw_token"]):
         assert {"write", "remove"} <= _source_scopes(raw)
 def test_the_body_judgement_is_one_function_the_v02_cards_share(env):
-    from flowgate.card_completion import legacy_adapter, outputs
-    from flowgate.card_documents import lines
+    from flowgate.flow.card.completion import legacy_adapter, outputs
+    from flowgate.flow.card.documents import lines
 
     first = put_draft(env, FA, 0, [node("tmp_t", "T")])
     instruction = first["card_documents"][first["key_map"]["tmp_t"]][0]["doc_id"]
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     doc = lambda: db_documents.get_by_id(instruction)                     # noqa: E731
     assert lines.has_body(None) is False
@@ -136,14 +136,14 @@ def test_the_body_judgement_is_one_function_the_v02_cards_share(env):
     # the completion's output lines ask the same function (no judgement of its own; 0119 T-3: moved from the removed
     # card approval)
     assert not hasattr(legacy_adapter, "has_body") and not hasattr(outputs, "has_body")
-    src = (_SERVER_DIR / "flowgate" / "card_completion" / "outputs.py").read_text(encoding="utf-8")
+    src = (_SERVER_DIR / "flowgate" / "flow" / "card" / "completion" / "outputs.py").read_text(encoding="utf-8")
     assert "card_lines.has_body(" in src
-    settings_src = (_SERVER_DIR / "flowgate" / "card_settings" / "settings.py").read_text(encoding="utf-8")
+    settings_src = (_SERVER_DIR / "flowgate" / "flow" / "card" / "settings" / "settings.py").read_text(encoding="utf-8")
     assert "card_lines.has_body(" in settings_src
 def test_the_stage_ports_are_registered_and_answer_nothing_without_a_handler():
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
+    from flowgate.flow.graph.ports import card_settings_ports as ports
 
-    from flowgate.card_settings import integration
+    from flowgate.flow.card.settings import integration
 
     integration.unregister()
     try:

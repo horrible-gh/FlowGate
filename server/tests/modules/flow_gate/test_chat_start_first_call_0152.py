@@ -34,11 +34,11 @@ os.environ.setdefault("CONTEXT", "/flowgate")
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from modules.flow_gate.api.v1 import ai_invoke_routes  # noqa: E402
-from modules.flow_gate.services import chat_run_hooks  # noqa: E402
-from modules.flow_gate.services import chat_start_requests as requests_  # noqa: E402
-from modules.flow_gate.services.ai_invoke import worker  # noqa: E402
-from modules.flow_gate.services.ai_invoke.runtime import _http_error  # noqa: E402
+from flowgate.ai.invoke import routes as ai_invoke_routes  # noqa: E402
+from flowgate.ai.invoke import chat_run_hooks  # noqa: E402
+from flowgate.interaction.chat.runtime import start_requests as requests_  # noqa: E402
+from flowgate.ai.invoke.engine import worker  # noqa: E402
+from flowgate.ai.invoke.engine.runtime import _http_error  # noqa: E402
 
 CHAT = "flowgate.v02.0152.0002-CH"
 KEY = "run-6f1d2c3b-0152"

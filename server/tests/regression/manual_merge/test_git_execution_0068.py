@@ -13,7 +13,7 @@ def proj(git_env):
 
 @needs_git
 def test_clean_update_refuses_dirty_files_without_committing(proj):
-    from modules.flow_gate.services.git import finalize
+    from flowgate.delivery.gate.merge.finalize import service as finalize
     gid=FA
     work(proj,gid,'local.txt','local\n')
     before=rev(proj.wt(gid),'HEAD')
@@ -27,11 +27,11 @@ def test_clean_update_refuses_dirty_files_without_committing(proj):
 
 @needs_git
 def test_remote_reconciliation_keeps_both_histories_and_pushes(proj):
-    from flowgate.gate_decisions.manual_sync import sync
+    from flowgate.delivery.gate.decisions.manual_sync import sync
     gid=FA
     work(proj,gid,'local.txt','local\n')
     out=manual(gid,target='main')
-    from modules.flow_gate.services.git.manual_merge import merge_view
+    from flowgate.delivery.gate.merge.branches.manual import merge_view
     assert merge_view(gid,'main')['work_base_behind'] == 0
     # A remote-only commit from a separate checkout races the local merge.
     seed=proj.base.parent/'external'
@@ -54,7 +54,7 @@ def test_remote_reconciliation_keeps_both_histories_and_pushes(proj):
 def test_auto_commit_finishes_real_publish_job(git_env, monkeypatch):
     from test_fg_gate_intake_0085 import _linear, setting, _start, _jobs, _current, _nodes
     from test_fg_gate_publish_0085 import _run_job
-    from flowgate.gate_decisions import legacy_adapter
+    from flowgate.delivery.gate.decisions import legacy_adapter
     monkeypatch.setattr(legacy_adapter,'notify_job',lambda job:None)
     r=git_env; gate, _ = _linear(r['env'])
     setting(r['env'],FA,gate,'auto_approve',True)

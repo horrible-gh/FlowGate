@@ -265,8 +265,8 @@ def ts021_store(ts021_db):
 
     No unittest.mock.patch usage — direct attribute assignment.
     """
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.account.identity.rbac import permission as permission_service
 
     # _TestStore: replace FlowGateStore._db with the real TestDB
     class _TestStore(conn_mod.FlowGateStore):
@@ -291,14 +291,14 @@ def ts021_store(ts021_db):
 @pytest.fixture(scope="module")
 def ts021_app():
     """TS021-specific test app (register routers directly without the CONTEXT prefix)."""
-    from modules.flow_gate.api.token_routes import router as token_router
-    from modules.flow_gate.api.inbox_routes import router as inbox_router
-    from modules.flow_gate.api.v1.list_routes import router as list_router
-    from modules.flow_gate.api.v1.document_routes import router as document_router
-    from modules.flow_gate.api.v1.project_routes import router as project_router
-    from modules.flow_gate.api.v1.group_routes import router as group_router
-    from modules.flow_gate.api.v1.qa_routes import router as qa_router
-    from modules.flow_gate.api.v1.help_routes import router as help_router
+    from flowgate.account.identity.tokens.routes import router as token_router
+    from flowgate.workspace.document.inbox.routes import router as inbox_router
+    from flowgate.workspace.project.listing.routes import router as list_router
+    from flowgate.workspace.document.core.v1_routes import router as document_router
+    from flowgate.workspace.project.projects.routes import router as project_router
+    from flowgate.workspace.project.flows.routes import router as group_router
+    from flowgate.workspace.question.qa_routes import router as qa_router
+    from flowgate.interaction.help.routes import router as help_router
 
     app = FastAPI()
     app.include_router(token_router)
@@ -322,7 +322,7 @@ def ts021_client(ts021_app, ts021_store):
 
 def _make_jwt(user_id: str, roles: list[str] | None = None) -> str:
     """Create a real JWT (call create_access_token directly)."""
-    from modules.flow_gate.auth.jwt_service import create_access_token
+    from flowgate.account.identity.auth.jwt_service import create_access_token
     token, _ = create_access_token(
         user_id=user_id,
         username=user_id,
@@ -345,7 +345,7 @@ def _issue_fg_token(
     issued_to: str = "usr_ts021_worker",
 ) -> dict:
     """Call token_service.issue() directly — real token issuance."""
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     return token_service.issue(
         project=project,
         group_id=group_id,
@@ -530,8 +530,8 @@ class TestSC02TokenFlow:
 
     def test_sc02b_consumed_token_401(self, ts021_client):
         """SC-02-B: call inbox with a consumed token -> 401."""
-        from modules.flow_gate.services import token_service
-        from modules.flow_gate.db import tokens as db_tokens
+        from flowgate.account.identity.tokens import service as token_service
+        from flowgate.account.identity.repository import tokens as db_tokens
 
         result = _issue_fg_token(action_scope="new", doc_ref=None)
         db_tokens.consume(result["token_id"])
@@ -554,8 +554,8 @@ class TestSC02TokenFlow:
 
     def test_sc02c_expired_token_401(self, ts021_client):
         """SC-02-C: expired token -> 401."""
-        from modules.flow_gate.db import tokens as db_tokens
-        from modules.flow_gate.db.connection import get_store
+        from flowgate.account.identity.repository import tokens as db_tokens
+        from flowgate.infra.db.connection import get_store
 
         result = _issue_fg_token(action_scope="new")
         # Push expires_at into the past
@@ -583,7 +583,7 @@ class TestSC02TokenFlow:
 
     def test_sc02d_revoked_token_401(self, ts021_client):
         """SC-02-D: revoked token -> 401."""
-        from modules.flow_gate.db import tokens as db_tokens
+        from flowgate.account.identity.repository import tokens as db_tokens
 
         result = _issue_fg_token(action_scope="new")
         db_tokens.revoke(result["token_id"])
@@ -834,7 +834,7 @@ class TestSC05ScratchDir:
         inbox_routes._token_scratch_dir() -> project_id-based (proj-ts021)
         Because project_name != project_id, the paths mismatch.
         """
-        from modules.flow_gate.storage.paths import get_storage_root
+        from flowgate.infra.storage.paths import get_storage_root
         import re
 
         result = _issue_fg_token()

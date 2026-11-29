@@ -7,17 +7,17 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi import HTTPException
-from modules.flow_gate.db import chat_ai_leases as chats, group_ai_leases as groups
-from modules.flow_gate.services.ai_invoke import terminal
+from flowgate.ai.invoke.repository import chat_ai_leases as chats, group_ai_leases as groups
+from flowgate.ai.invoke.engine.providers import terminal
 from tests.integration.ai_run_identity.test_ai_run_identity_0138 import identity_db
 from tests.regression.graph_chat.test_graph_chat_source_lock_0061 import issuing
 from tests.regression.graph_chat import test_graph_chat_source_lock_0061 as legacy_lock
 
 
 def test_read_and_edit_token_rules_with_valid_document_binding(issuing, monkeypatch):
-    from modules.flow_gate.db import documents
-    from modules.flow_gate.services import token_service
-    from flowgate.graph_run import editing
+    from flowgate.workspace.document.repository import documents
+    from flowgate.account.identity.tokens import service as token_service
+    from flowgate.flow.graph.run import editing
     monkeypatch.setattr(documents, "get_by_id", lambda doc: dict(
         type="CH", project_id=legacy_lock.PROJECT, group_id=legacy_lock.FLOW))
     legacy_lock.test_a_read_chat_of_a_locked_flow_is_issued(issuing, monkeypatch)
@@ -25,7 +25,7 @@ def test_read_and_edit_token_rules_with_valid_document_binding(issuing, monkeypa
 
 @pytest.mark.parametrize("resolved", [("read_write", False), (None, True)])
 def test_edit_token_still_refused_with_valid_document_binding(issuing, monkeypatch, resolved):
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
     monkeypatch.setattr(documents, "get_by_id", lambda doc: dict(
         type="CH", project_id=legacy_lock.PROJECT, group_id=legacy_lock.FLOW))
     legacy_lock.test_an_edit_chat_of_a_locked_flow_is_refused_before_anything_is_written(
@@ -34,8 +34,8 @@ def test_edit_token_still_refused_with_valid_document_binding(issuing, monkeypat
 
 @pytest.mark.parametrize("resolved", [("read_write", False), (None, True), ("execute", False)])
 def test_read_chat_retry_cannot_issue_a_more_powerful_token(issuing, monkeypatch, resolved):
-    from modules.flow_gate.db import documents
-    from modules.flow_gate.services import token_service
+    from flowgate.workspace.document.repository import documents
+    from flowgate.account.identity.tokens import service as token_service
     monkeypatch.setattr(documents, "get_by_id", lambda doc: dict(
         type="CH", project_id=legacy_lock.PROJECT, group_id=legacy_lock.FLOW))
     monkeypatch.setattr(token_service, "_resolve_chat_source_access", lambda *a: resolved)
@@ -156,8 +156,8 @@ def test_active_unlimited_chat_does_not_expire_into_duplicate(store):
 
 
 def test_graph_stop_only_cancels_its_attempt_runs(monkeypatch):
-    from flowgate.graph_run import stop
-    from modules.flow_gate.services import ai_invoke_service as svc
+    from flowgate.flow.graph.run import stop
+    from flowgate.ai.invoke import service as svc
     called = []
     monkeypatch.setattr(stop.run_store, "_all", lambda sql, args: [{"ai_run_id": "card-run"}])
     monkeypatch.setattr(svc, "cancel_run", lambda rid: called.append(rid))
@@ -166,8 +166,8 @@ def test_graph_stop_only_cancels_its_attempt_runs(monkeypatch):
 
 
 def test_chat_cancel_only_sets_its_own_cancel_event(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import chain
-    from modules.flow_gate.services import tr_self_check_progress
+    from flowgate.ai.invoke.engine import chain
+    from flowgate.delivery.report.self_check import progress as tr_self_check_progress
     runs = {rid: dict(run_id=rid, action_scope=scope, status="running", cancel_event=threading.Event())
             for rid, scope in [("card", "new"), ("chat", "chat")]}
     monkeypatch.setattr(chain._svc(), "get_run_record", lambda rid: runs[rid])
@@ -197,7 +197,7 @@ def test_observation_survives_release_and_is_bound_to_conversation(store, monkey
     chats.release("group", "chat-run")
     assert chats.observation("chat-run", "chat-a")
     assert not chats.observation("chat-run", "chat-b")
-    from modules.flow_gate.services import conversation_turn_service as turns
+    from flowgate.workspace.conversation.turns import turn as turns
     monkeypatch.setattr(turns.message_audio_service, "for_turn", lambda r: None)
     row = dict(doc_id="chat-a", seq=1, speaker="ai", participant_key="ai:test", body="answer",
                source_run_id="chat-run", created_at="now")

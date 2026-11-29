@@ -4,11 +4,12 @@ from concurrent.futures import Future
 from test_flow_first_names_0071 import (naming, env, db_path, legacy_cards, FA, USER, TEXT, TITLE, run, titles,
                                         FLOW_T, CARD_T, CHAT_T, ALL, DEFAULTS, ROOT_TEXT)
 from test_fg_card_settings import _doc
-from modules.flow_gate.db import documents, groups
-from modules.flow_gate.graph_workflow.services import first_names_store as ledger
-from modules.flow_gate.graph_workflow.services.flow_default_names import default_title, is_default_title
-from modules.flow_gate.graph_workflow.store import title_store
-from flowgate.conversation import auto_title as a, first_names_ports as p, first_names_triggers as t, legacy_adapter
+from flowgate.workspace.document.repository import documents
+from flowgate.workspace.project.repository import groups
+from flowgate.flow.graph.canvas import first_names_store as ledger
+from flowgate.flow.graph.canvas.flow_default_names import default_title, is_default_title
+from flowgate.flow.graph.store import title_store
+from flowgate.interaction.chat.session import auto_title as a, first_names_ports as p, first_names_triggers as t, legacy_adapter
 
 pytestmark = pytest.mark.usefixtures("legacy_cards")
 
@@ -91,9 +92,9 @@ def test_worker_token_context_without_live_or_persisted_run(naming, monkeypatch)
 
 
 def test_completed_card_uses_actual_provider_and_shared_queue(monkeypatch):
-    from modules.flow_gate.services import ai_run_end_hooks
-    from modules.flow_gate.graph_workflow.services import first_names_hooks
-    from flowgate.conversation import integration
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
+    from flowgate.flow.graph.ports import first_names_hooks
+    from flowgate.interaction.chat.session import integration
     calls = []
     monkeypatch.setattr(t, "_schedule", lambda fn, *args: calls.append((fn, args)) or True)
     integration.register()
@@ -115,7 +116,7 @@ def test_refresh_reports_only_changed_targets(naming, monkeypatch):
 
 @pytest.mark.parametrize("report_type", ["TR", "TSR", "NR"])
 def test_report_never_supplies_card_title(report_type):
-    from modules.flow_gate.graph_workflow.projection.graph_projector import graph_node
+    from flowgate.flow.graph.projection.graph_projector import graph_node
     row = {"node_key": "card", "node_type": "document", "doc_type": "T", "label": "작업 카드"}
     report = {"doc_id": "report", "title": "작업 · 레포트", "type_code": report_type}
     instruction = {"doc_id": "instruction", "title": "서버 수정", "type_code": "T"}
@@ -129,7 +130,7 @@ def test_report_never_supplies_card_title(report_type):
 
 
 def test_custom_card_keeps_label_with_report_and_instruction():
-    from modules.flow_gate.graph_workflow.projection.graph_projector import graph_node
+    from flowgate.flow.graph.projection.graph_projector import graph_node
     row = {"node_key": "custom", "node_type": "custom", "doc_type": "T", "label": "내 카드"}
     lines = [{"author": "instruction_ai_or_human", "doc_id": "instruction"}]
     report = {"doc_id": "report", "title": "작업 · 레포트", "type_code": "TR"}
@@ -233,8 +234,8 @@ def test_remote_partial_save_reuses_candidate(naming, monkeypatch):
 @pytest.mark.parametrize("action", ["new", "edit"])
 @pytest.mark.parametrize("dry_run, status, changed", [(False, 200, True), (True, 200, False), (False, 422, False)])
 def test_card_submission_only_names_after_success(naming, monkeypatch, dry_run, status, changed, action):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.graph_workflow.services import first_names_hooks
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.flow.graph.ports import first_names_hooks
     from starlette.responses import JSONResponse
     token = {"group_id": FA, "issued_to": USER["user_id"], "provider_id": "remote"}
     monkeypatch.setattr(inbox_routes.token_service, "inspect_for_replay", lambda _: token)
@@ -252,14 +253,14 @@ def test_card_submission_only_names_after_success(naming, monkeypatch, dry_run, 
 
 
 def test_handled_worker_reply_does_not_schedule_second_fallback(monkeypatch):
-    from flowgate.conversation import integration, activity
+    from flowgate.interaction.chat.session import integration, activity
     monkeypatch.setattr(activity, "on_turn_appended", lambda *args: None)
     monkeypatch.setattr(t, "schedule_reply", lambda *args: pytest.fail("duplicate fallback"))
     integration.on_conversation_reply_appended("chat", {"_naming_handled": True})
 
 
 def test_remote_provider_detection_uses_effective_metadata(monkeypatch):
-    from modules.flow_gate.services import ai_connection_test_service as connection
+    from flowgate.ai.providers import connection_test as connection
     monkeypatch.setattr(connection, "_effective", lambda _: {"providers": [
         {"id": "remote", "exec_type": "cli", "exec_location": "remote"},
         {"id": "local", "exec_type": "cli", "exec_location": "local"},
@@ -326,8 +327,8 @@ def test_flow_uses_requirement_only_when_chat_is_empty(naming, monkeypatch, chat
 
 @pytest.mark.parametrize("locale, word", [("ko", "실제 작업"), ("en", "actual task facts"), ("ja", "実際の作業")])
 def test_title_guidance_localized_and_action_scoped(naming, locale, word):
-    from modules.flow_gate.services import mention_service as m
-    from modules.flow_gate.graph_workflow.services import first_names_hooks as hooks
+    from flowgate.ai.prompt.mention import service as m
+    from flowgate.flow.graph.ports import first_names_hooks as hooks
     from unittest.mock import patch
     with patch.object(hooks, "_request_handler", t.title_request):
         for action in ("review", "preflight", "test_run", "failure_origin_review"):
@@ -353,8 +354,8 @@ def test_title_guidance_localized_and_action_scoped(naming, locale, word):
 
 
 def test_new_report_title_is_never_a_seed(naming, monkeypatch):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.graph_workflow.services import first_names_hooks
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.flow.graph.ports import first_names_hooks
     from starlette.responses import JSONResponse
     token = {"group_id": FA, "issued_to": USER["user_id"], "provider_id": "remote"}
     monkeypatch.setattr(inbox_routes.token_service, "inspect_for_replay", lambda _: token)
@@ -376,12 +377,12 @@ def test_new_report_title_is_never_a_seed(naming, monkeypatch):
 
 @pytest.mark.parametrize("manual", [False, True])
 def test_api_new_flow_title_reaches_flow_name(naming, monkeypatch, manual):
-    from modules.flow_gate.services import api_server_tools as tools
-    from modules.flow_gate.services.ai_invoke import worker
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.graph_workflow.services import first_names_hooks
+    from flowgate.ai.source.tools import api_server as tools
+    from flowgate.ai.invoke.engine import worker
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.flow.graph.ports import first_names_hooks
     from starlette.responses import JSONResponse
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     token = {"group_id": FA, "issued_to": USER["user_id"], "ai_run_id": "run", "provider_id": "stale"}
     monkeypatch.setattr(inbox_routes.token_service, "inspect_for_replay", lambda _: token)
     monkeypatch.setattr(first_names_hooks, "_title_handler", t.submitted_title)

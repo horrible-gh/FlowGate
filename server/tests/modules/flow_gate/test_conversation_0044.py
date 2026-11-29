@@ -20,7 +20,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate import conversation as conv  # noqa: E402
+from flowgate.workspace.conversation.turns import wire_format as conv  # noqa: E402
 
 
 # ── §6: serialize / parse / roundtrip ─────────────────────────────────────────
@@ -269,9 +269,9 @@ def test_carryover_helpers_are_retired():
 
 # ── §2: type registration ─────────────────────────────────────────────────────
 def test_ch_in_type_sets():
-    from modules.flow_gate.linter import VALID_TYPES
-    from modules.flow_gate.db import INBOX_PROCESS_TYPES
-    from modules.flow_gate.documents.routers.documents import (
+    from flowgate.workspace.document.core.header_lint import VALID_TYPES
+    from flowgate.infra.db import INBOX_PROCESS_TYPES
+    from flowgate.workspace.document.core.routes import (
         AUTO_COMPLETE_TYPES,
         CONVERSATION_TYPE_CODES,
     )
@@ -297,8 +297,8 @@ def test_ch_inbox_process_tuple_in_db_documents(monkeypatch):
     db/__init__.py also defines INBOX_PROCESS_TYPES. If the two lists diverge,
     documents disappear from only one screen, so pin equality between them too.
     """
-    from modules.flow_gate.db import INBOX_PROCESS_TYPES
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.infra.db import INBOX_PROCESS_TYPES
+    from flowgate.workspace.document.repository import documents as db_docs
 
     seen: dict[str, object] = {}
 
@@ -319,7 +319,7 @@ def test_ch_inbox_process_tuple_in_db_documents(monkeypatch):
 
 
 def test_process_service_ch_maps():
-    from modules.flow_gate import process_service as ps
+    from flowgate.workspace.document.workflow import process as ps
     assert ps.TYPE_ACTIONS.get("CH") == []  # no review actions (non-gate, like M)
 
 

@@ -22,9 +22,10 @@ from tests.modules.flow_gate.test_qa_container import (
 )
 
 def test_open_q_doc_ids_batch_query_count_is_constant_as_documents_grow(store):
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import ai_invoke_service, q_service
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.workspace.question import q as q_service
 
     original_fetch_all = conn_mod.STORE._fetch_all
     pending_reads = []
@@ -55,7 +56,7 @@ def test_open_q_doc_ids_batch_query_count_is_constant_as_documents_grow(store):
     finally:
         conn_mod.STORE._fetch_all = original_fetch_all
 def test_requestion_reopens_done_container(store):
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     r1 = q_service.add_questions(DOC, [{"body": "q1"}], asker_kind="human", created_by="u1")
     q_service.register_answer(DOC, r1["added_item_ids"][0], "a1", author_kind="human", author_id="u1")
     assert store.fetch_one("SELECT status FROM questions WHERE doc_id=?", [DOC])["status"] == "done"
@@ -63,7 +64,7 @@ def test_requestion_reopens_done_container(store):
     q_service.add_questions(DOC, [{"body": "q2"}], asker_kind="human", created_by="u1")
     assert store.fetch_one("SELECT status FROM questions WHERE doc_id=?", [DOC])["status"] == "pending"
 def test_list_open_items(store):
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     q_service.add_questions(DOC, [{"title": "열린질의", "body": "open?"}],
                             asker_kind="human", created_by="u1")
     items = q_service.list_open_items(project_id="p")
@@ -79,9 +80,9 @@ def test_list_open_items(store):
     items2 = q_service.list_open_items(project_id="p")
     assert not any(it["doc_id"] == DOC for it in items2)
 def test_list_open_items_excludes_completed_or_inactive_groups_but_keeps_history(store):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.question import q as q_service
 
     def create_doc(doc_id, group_id, title, type_code="D", seq=1) -> None:
         db_docs.create({

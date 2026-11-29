@@ -143,7 +143,7 @@ def test_push_on_keeps_the_legacy_branch_and_refuses_a_conflicting_one(env):
     assert refused["error"]["params"]["reason"] == "legacy_merge_target_conflict"
     assert stored_rows(env, FA, b) == rows and get_settings(env, FA, b)["settings_version"] == 0
 def test_push_on_writes_both_or_nothing_and_a_stale_version_writes_neither(env, monkeypatch):
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
 
     g = _gate_key(env)
     real = repository.put
@@ -181,8 +181,8 @@ def test_push_on_writes_both_or_nothing_and_a_stale_version_writes_neither(env, 
     (409, "merge_conflict_open", {"merge_id": 3}),
 ])
 def test_a_refused_target_keeps_its_code_and_shows_no_path_or_diagnostic(env, monkeypatch, status, code, details):
-    from flowgate.card_settings import legacy_adapter as legacy
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.infra.git.credentials import GitServiceError
 
     def judge(group, branch):
         assert (group["group_id"], group["project_id"]) == (FB, "flowgate")      # the authenticated flow's own
@@ -201,8 +201,8 @@ def test_a_refused_target_keeps_its_code_and_shows_no_path_or_diagnostic(env, mo
     assert "secret" not in json.dumps(body) and "route" not in error["params"]
     assert stored_rows(env, FB) == {} and get_settings(env, FB, g)["settings_version"] == 0
 def test_a_git_failure_of_the_save_is_git_unavailable_never_invalid_request(env, monkeypatch):
-    from flowgate.card_settings import legacy_adapter as legacy
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.infra.git.credentials import GitServiceError
 
     g = _gate_key(env)
     for raised, reason in ((GitServiceError(409, "gate_git_unavailable", "x", details={"reason": "ledger_unavailable"}),
@@ -216,7 +216,7 @@ def test_a_git_failure_of_the_save_is_git_unavailable_never_invalid_request(env,
 @pytest.mark.parametrize("field,value", [("archive", True), ("keep_branch", True), ("merge_mode", "merge"),
                                          ("merge_target", "origin"), ("push", True)])
 def test_0148_opted_in_patch_saves_without_reading_targets(env, monkeypatch, field, value):
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings import legacy_adapter as legacy
 
     g = _gate_key(env)
     before = get_settings(env, FB, g)
@@ -243,7 +243,7 @@ def test_0148_opted_in_patch_saves_without_reading_targets(env, monkeypatch, fie
     assert set(saved) == (set(before) - _TARGET_VIEW_KEYS_0148) | {"merge_targets_kept"}
     assert (g, field) in stored_rows(env, FB, g)
 def test_0148_default_false_and_unknown_query_keep_identical_full_responses(env, monkeypatch):
-    from modules.flow_gate.graph_workflow.api import envelope
+    from flowgate.flow.graph.http import envelope
     monkeypatch.setattr(envelope, "server_ts", lambda: "2026-11-07T00:00:00.000+00:00")
     g = _gate_key(env)
     url = f"/api/v1/flows/{FB}/nodes/{g}/settings"
@@ -277,7 +277,7 @@ def test_0148_kept_targets_still_report_missing_push_remote(env):
     assert res.status_code == 200 and res.json()["push_remote_check_required"] is True
     assert res.json()["merge_targets_kept"] is True
 def test_0148_opt_in_is_only_a_check_card_response_option(env, monkeypatch):
-    from modules.flow_gate.graph_workflow.api import envelope
+    from flowgate.flow.graph.http import envelope
     monkeypatch.setattr(envelope, "server_ts", lambda: "2026-11-07T00:00:00.000+00:00")
     key = put_draft(env, FB, 0, [node("tmp_t")])["key_map"]["tmp_t"]
     url = f"/api/v1/flows/{FB}/nodes/{key}/settings"
@@ -288,7 +288,7 @@ def test_0148_opt_in_is_only_a_check_card_response_option(env, monkeypatch):
     assert "merge_targets_kept" not in opted.json()
 def test_0148_opted_in_patch_does_not_wait_for_the_three_second_lookup(env, monkeypatch):
     import time
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings import legacy_adapter as legacy
 
     g = _gate_key(env)
     real = legacy.merge_target_view
@@ -314,7 +314,7 @@ def test_0148_opted_in_patch_does_not_wait_for_the_three_second_lookup(env, monk
     print(f"PATCH0148_EVIDENCE plain_seconds={plain_seconds:.3f} opted_seconds={opted_seconds:.3f} lookup_calls=1")
 @pytest.mark.parametrize("action", ["refresh", "target", "clear"])
 def test_0148_refresh_and_target_patch_discard_negative_cache(env, git_flow, monkeypatch, action):
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     g = _gate_key(env)
     setting(env, FB, g, "merge_target_branch", "main")

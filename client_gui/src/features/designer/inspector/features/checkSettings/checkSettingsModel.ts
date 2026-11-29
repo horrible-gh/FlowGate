@@ -50,7 +50,7 @@ export interface CheckSettingsView {
 
 export type FieldSaveState = 'saving' | 'saved' | 'failed'
 
-// Server contract: flowgate/gate_decisions/repository.py DONE (effect success, not node done).
+// Server contract: flowgate/delivery/gate/decisions/repository.py DONE (effect success, not node done).
 export const GATE_EFFECT_SUCCEEDED = 'succeeded'
 
 export const CHECK_SCOPES: readonly CheckScope[] = ['commit', 'merge', 'hold']

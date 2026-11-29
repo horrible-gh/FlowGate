@@ -5,103 +5,103 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse
-from modules.flow_gate.auth.auth_api import router as _auth_router
-from modules.flow_gate.documents.routers.documents import router as _documents_router
-from modules.flow_gate.documents.routers.conversation_turns import router as _conversation_turns_router
-from modules.flow_gate.api.v1.message_image_routes import router as _message_image_router
-from modules.flow_gate.documents.routers.work_plan import router as _work_plan_router
-from modules.flow_gate.documents.routers.tr2 import router as _tr2_router
-from modules.flow_gate.settings.routers.system import router as _settings_system_router
-from modules.flow_gate.settings.routers.users import router as _settings_users_router
-from modules.flow_gate.settings.routers.system_users import router as _system_users_router
-from modules.flow_gate.settings.routers.workspaces import router as _workspaces_router
-from modules.flow_gate.settings.routers.project_settings import router as _settings_project_router
-from modules.flow_gate.settings.routers.env_vars_commands import router as _env_vars_commands_router
-from modules.flow_gate.settings.routers.ai_settings import router as _ai_settings_router
-from modules.flow_gate.api.v1.ai_evaluation_routes import router as _ai_evaluation_router
-from modules.flow_gate.api.v1.ai_connection_test_routes import router as _ai_connection_test_router
-from modules.flow_gate.api.v1.ai_group_routes import router as _ai_group_router
-from modules.flow_gate.api.v1.ai_overview_routes import router as _ai_overview_router
-from modules.flow_gate.rbac.routers import router as _rbac_router
-from modules.flow_gate.workflow.routers.workflow import router as _workflow_router
-from modules.flow_gate.api.token_routes import router as _token_router
-from modules.flow_gate.api.inbox_routes import router as _inbox_router
-from modules.flow_gate.api.v1.list_routes import router as _list_router
-from modules.flow_gate.api.v1.help_routes import router as _help_router
-from modules.flow_gate.api.v1.document_routes import router as _document_router
-from modules.flow_gate.api.v1.project_routes import router as _project_router
-from modules.flow_gate.api.v1.group_routes import router as _group_router
-from modules.flow_gate.api.v1.events.sse_routes import router as _sse_router
-from modules.flow_gate.api.v1.qa_routes import router as _qa_router
-from modules.flow_gate.api.v1.q_tapi_routes import router as _q_tapi_router
-from modules.flow_gate.api.v1.workflow_head_routes import router as _workflow_head_router
-from modules.flow_gate.api.v1.workflow_decision_routes import router as _workflow_decision_router
-from modules.flow_gate.api.v1.module_routes import router as _module_router
-from modules.flow_gate.api.v1.legacy_misc_routes import router as _legacy_misc_router
-from modules.flow_gate.api.v1.tree_routes import router as _tree_router
-from modules.flow_gate.api.v1.client_report_routes import router as _client_report_router
-from modules.flow_gate.api.v1.file_transfer_routes import router as _file_transfer_router
-from modules.flow_gate.api.v1.slug_routes import router as _slug_router
-from modules.flow_gate.api.v1.dashboard_routes import router as _dashboard_router
-from modules.flow_gate.api.v1.remote_routes import router as _remote_router
-from modules.flow_gate.api.v1.test_run_routes import router as _test_run_router
-from modules.flow_gate.api.v1.ai_invoke_routes import router as _ai_invoke_router
-from modules.flow_gate.api.v1.engine_recipe_routes import router as _engine_recipe_router
-from modules.flow_gate.api.v1.git_routes import router as _git_router
-from modules.flow_gate.api.v1.conversation_routes import router as _conversation_worker_router
-from modules.flow_gate.api.v1.chat_settings_routes import router as _chat_settings_router
+from flowgate.account.identity.auth.routes import router as _auth_router
+from flowgate.workspace.document.core.routes import router as _documents_router
+from flowgate.workspace.conversation.turns.document_routes import router as _conversation_turns_router
+from flowgate.workspace.conversation.media.image_routes import router as _message_image_router
+from flowgate.flow.workplan.plan.routes import router as _work_plan_router
+from flowgate.delivery.report.tr2.routes import router as _tr2_router
+from flowgate.account.settings.system.routes import router as _settings_system_router
+from flowgate.account.identity.users.routes import router as _settings_users_router
+from flowgate.account.identity.users.system_users_routes import router as _system_users_router
+from flowgate.account.identity.workspaces.routes import router as _workspaces_router
+from flowgate.workspace.project.settings.routes import router as _settings_project_router
+from flowgate.workspace.project.settings.env_vars_routes import router as _env_vars_commands_router
+from flowgate.account.settings.ai.routes import router as _ai_settings_router
+from flowgate.ai.evaluation.routes import router as _ai_evaluation_router
+from flowgate.ai.providers.connection_test_routes import router as _ai_connection_test_router
+from flowgate.ai.groups.routes import router as _ai_group_router
+from flowgate.workspace.project.dashboard.ai_overview_routes import router as _ai_overview_router
+from flowgate.account.identity.rbac.routes import router as _rbac_router
+from flowgate.flow.workflow.pipeline.routes import router as _workflow_router
+from flowgate.account.identity.tokens.routes import router as _token_router
+from flowgate.workspace.document.inbox.routes import router as _inbox_router
+from flowgate.workspace.project.listing.routes import router as _list_router
+from flowgate.interaction.help.routes import router as _help_router
+from flowgate.workspace.document.core.v1_routes import router as _document_router
+from flowgate.workspace.project.projects.routes import router as _project_router
+from flowgate.workspace.project.flows.routes import router as _group_router
+from flowgate.infra.events.sse_routes import router as _sse_router
+from flowgate.workspace.question.qa_routes import router as _qa_router
+from flowgate.workspace.question.tapi_routes import router as _q_tapi_router
+from flowgate.flow.workflow.head_routes import router as _workflow_head_router
+from flowgate.flow.workflow.decision.routes import router as _workflow_decision_router
+from flowgate.workspace.project.modules.routes import router as _module_router
+from flowgate.app.http.legacy_misc_routes import router as _legacy_misc_router
+from flowgate.workspace.project.tree.routes import router as _tree_router
+from flowgate.app.http.client_report_routes import router as _client_report_router
+from flowgate.workspace.project.tree.file_transfer_routes import router as _file_transfer_router
+from flowgate.workspace.project.projects.slug_routes import router as _slug_router
+from flowgate.workspace.project.dashboard.routes import router as _dashboard_router
+from flowgate.ai.source.tools.routes import router as _remote_router
+from flowgate.delivery.verify.runs.routes import router as _test_run_router
+from flowgate.ai.invoke.routes import router as _ai_invoke_router
+from flowgate.ai.providers.engine_recipe_routes import router as _engine_recipe_router
+from flowgate.delivery.gate.git_routes import router as _git_router
+from flowgate.workspace.conversation.turns.routes import router as _conversation_worker_router
+from flowgate.interaction.chat.runtime.settings_routes import router as _chat_settings_router
 # the v0.2 Conversation contract (server/flowgate).
-from flowgate.conversation.routes import router as _conversation_router
-# the v0.2 card (Node) run settings (server/flowgate/card_settings).
-from flowgate.card_settings.routes import router as _card_settings_router
-from flowgate.ai_roles.routes import router as _ai_roles_router
-# a card line's write and the v0.2 card memos (server/flowgate/card_documents, card_memos).
-from flowgate.card_documents.routes import router as _card_documents_router
-from flowgate.card_document_edit.routes import router as _card_document_edit_router
-from flowgate.graph_read.routes import router as _ai_graph_read_router
-from flowgate.chat_control.routes import router as _chat_control_router
-from flowgate.card_memos.routes import router as _card_memos_router
-from flowgate.card_merge.routes import router as _card_merge_router
-from flowgate.work_plan_deploy.routes import router as _work_plan_deploy_router
-# the Graph Time Machine (server/flowgate/graph_time_machine).
-from flowgate.graph_time_machine.routes import router as _graph_time_machine_router
-# the confirm gate decision history (server/flowgate/gate_decisions).
-from flowgate.gate_decisions.routes import router as _gate_decisions_router
-from modules.flow_gate.api.v1.chat_command_routes import router as _chat_command_router
+from flowgate.interaction.chat.session.routes import router as _conversation_router
+# the v0.2 card (Node) run settings (server/flowgate/flow/card/settings).
+from flowgate.flow.card.settings.routes import router as _card_settings_router
+from flowgate.ai.roles.routes import router as _ai_roles_router
+# a card line's write and the v0.2 card memos (server/flowgate/flow/card/documents, card_memos).
+from flowgate.flow.card.documents.routes import router as _card_documents_router
+from flowgate.flow.card.document_edit.routes import router as _card_document_edit_router
+from flowgate.flow.graph.read.routes import router as _ai_graph_read_router
+from flowgate.interaction.chat.control.routes import router as _chat_control_router
+from flowgate.flow.card.memos.routes import router as _card_memos_router
+from flowgate.flow.card.merge.routes import router as _card_merge_router
+from flowgate.flow.workplan.deploy.routes import router as _work_plan_deploy_router
+# the Graph Time Machine (server/flowgate/flow/graph/time_machine).
+from flowgate.flow.graph.time_machine.routes import router as _graph_time_machine_router
+# the confirm gate decision history (server/flowgate/delivery/gate/decisions).
+from flowgate.delivery.gate.decisions.routes import router as _gate_decisions_router
+from flowgate.interaction.chat.runtime.command_routes import router as _chat_command_router
 # AI attachment upload requests, the user side (decision, preview, settings).
-from modules.flow_gate.api.v1.attachment_request_routes import router as _attachment_request_router
-from modules.flow_gate.api.v1.ui_settings_routes import router as _ui_settings_router
-from modules.flow_gate.api.v1.voice_routes import router as _voice_router
-from modules.flow_gate.api.v1.voice_stream_routes import router as _voice_stream_router
+from flowgate.workspace.document.attachments.requests.routes import router as _attachment_request_router
+from flowgate.account.settings.ui.routes import router as _ui_settings_router
+from flowgate.workspace.voice.routes import router as _voice_router
+from flowgate.workspace.voice.stream_routes import router as _voice_stream_router
 # the Designer terminal: admin-only shell on the server PC.
-from modules.flow_gate.api.v1.terminal_routes import router as _terminal_router
-from modules.flow_gate.api.v1.message_audio_routes import router as _message_audio_router
-from modules.flow_gate.api.v1.snapshot_routes import router as _snapshot_router
-from modules.flow_gate.api.v1.self_check_routes import router as _self_check_router
-from modules.flow_gate.api.v1.self_check_card_routes import router as _self_check_card_router
-from modules.flow_gate.api.v1.self_check_routes import draft_router as _self_check_draft_router
-from modules.flow_gate.api.v1.self_check_routes import group_router as _self_check_group_router
-from modules.flow_gate.api.v1.self_check_routes import recovery_router as _self_check_recovery_router
-from modules.flow_gate.api.v1.agent_routes import router as _agent_router
-from modules.flow_gate.api.v1.agent_job_routes import router as _agent_job_router
-from modules.flow_gate.graph_workflow.api.canvas_routes import router as _graph_canvas_router
-from modules.flow_gate.graph_workflow.api.graph_routes import router as _graph_definition_router
-from modules.flow_gate.graph_workflow.api.run_routes import router as _graph_run_router
-from modules.flow_gate.api.request_scope_middleware import RequestScopeMiddleware
-from modules.flow_gate.api.request_observability import RequestIdMiddleware, install_access_log_redaction
-from modules.flow_gate.services.git_service import GitServiceError
-from modules.flow_gate.services.git.credentials import git_error_envelope
-from modules.flow_gate.workflow.pipeline_service import WorkflowSlotConflictError
-from modules.flow_gate.services.mutation_policy import (
+from flowgate.workspace.terminal.routes import router as _terminal_router
+from flowgate.workspace.conversation.media.audio_routes import router as _message_audio_router
+from flowgate.ai.source.snapshot.routes import router as _snapshot_router
+from flowgate.delivery.report.self_check.routes import router as _self_check_router
+from flowgate.delivery.report.self_check.card_routes import router as _self_check_card_router
+from flowgate.delivery.report.self_check.routes import draft_router as _self_check_draft_router
+from flowgate.delivery.report.self_check.routes import group_router as _self_check_group_router
+from flowgate.delivery.report.self_check.routes import recovery_router as _self_check_recovery_router
+from flowgate.ai.agents.routes import router as _agent_router
+from flowgate.ai.agents.job_routes import router as _agent_job_router
+from flowgate.flow.graph.http.canvas_routes import router as _graph_canvas_router
+from flowgate.flow.graph.http.graph_routes import router as _graph_definition_router
+from flowgate.flow.graph.http.run_routes import router as _graph_run_router
+from flowgate.app.http.request_scope_middleware import RequestScopeMiddleware
+from flowgate.infra.observability import RequestIdMiddleware, install_access_log_redaction
+from flowgate.delivery.gate.merge.review import GitServiceError
+from flowgate.infra.git.credentials import git_error_envelope
+from flowgate.flow.workflow.pipeline.service import WorkflowSlotConflictError
+from flowgate.workspace.document.core.mutation_policy import (
     GroupMutationPolicyMiddleware,
     MutationPolicyError,
     annotate_mutation_routes,
     mutation_error_response,
 )
-from modules.flow_gate.utils.cors_settings import parse_allowed_origins, resolve_allow_credentials
+from flowgate.app.http.cors import parse_allowed_origins, resolve_allow_credentials
 from config import settings
 from startup import run_all as _bootstrap
-from modules.flow_gate import db as _flowgate_db
+from flowgate.infra import db as _flowgate_db
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
@@ -132,36 +132,36 @@ async def lifespan(app: FastAPI):
     app.state.shutdown_event = asyncio.Event()
     yield                  # ← server running
     app.state.shutdown_event.set()
-    from modules.flow_gate.services.voice_service import manager as voice_manager
-    from modules.flow_gate.services import voice_streams
+    from flowgate.workspace.voice.service import manager as voice_manager
+    from flowgate.workspace.voice import streams as voice_streams
     await asyncio.to_thread(voice_streams.shutdown)
     await asyncio.to_thread(voice_manager.shutdown)
     try:
         # no terminal shell (or anything it started) may outlive the server.
-        from modules.flow_gate.services import terminal_sessions
+        from flowgate.workspace.terminal import sessions as terminal_sessions
         await asyncio.to_thread(terminal_sessions.manager.shutdown)
     except Exception:
         logger.warning("terminal session shutdown failed", exc_info=True)
     try:
-        from modules.flow_gate.services import snapshot_materialization_service
+        from flowgate.ai.source.snapshot import materialization as snapshot_materialization_service
         snapshot_materialization_service.shutdown()
     except Exception:
         logger.warning("snapshot cleanup shutdown failed", exc_info=True)
     try:
-        from modules.flow_gate.services.git import instance_registry
+        from flowgate.infra.git.locks import instance_registry
         instance_registry.shutdown()
     except Exception:
         logger.warning("server instance shutdown failed", exc_info=True)
     try:
         # the remote AI Job supervisor started by the bootstrap.
-        from modules.flow_gate.services.ai_invoke import remote_supervisor
+        from flowgate.ai.invoke.engine.providers import remote_supervisor
         remote_supervisor.stop_supervisor()
     except Exception:
         logger.warning("remote AI Job supervisor shutdown failed", exc_info=True)
 
 
-from modules.flow_gate.api.input_validation import reject_nul_input
-from modules.flow_gate.api.request_observability import unhandled_error_response
+from flowgate.app.http.input_validation import reject_nul_input
+from flowgate.infra.observability import unhandled_error_response
 
 app = FastAPI(lifespan=lifespan, dependencies=[Depends(reject_nul_input)])
 app.add_exception_handler(Exception, unhandled_error_response)
@@ -228,7 +228,7 @@ app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(RequestScopeMiddleware)
 # the durable group lease is the authoritative write boundary for every route.
 app.add_middleware(GroupMutationPolicyMiddleware)
-from modules.flow_gate.services.access_boundary import AccessBoundaryMiddleware, annotate_access_routes
+from flowgate.account.identity.auth.access_boundary import AccessBoundaryMiddleware, annotate_access_routes
 app.add_middleware(AccessBoundaryMiddleware, routes=app.routes, context=CONTEXT)
 
 # Legacy login/register endpoints removed — replaced by /flowgate/auth/login (B001 fix)
@@ -342,7 +342,7 @@ def install_server_logs() -> None:
     if _server_logs_os.environ.get("TESTING") == "1":
         return
     try:
-        from modules.flow_gate.services import server_logs as _server_logs
+        from flowgate.infra.process import server_logs as _server_logs
         _server_logs.install()
     except Exception:  # noqa: BLE001 -- recording logs must never stop the server from starting
         import logging as _server_logs_logging

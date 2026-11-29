@@ -46,7 +46,7 @@ def put_title(env, key, title, expect):
 
 def _lock(env, key):
     """(the card lock itself, the settings read's ``locked``) — no run read, so nothing is reconciled or settled."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     return legacy_adapter.node_running(FA, key), get_settings(env, FA, key)["locked"]
 
@@ -108,7 +108,7 @@ def test_a_running_run_alone_locks_no_waiting_card(env, decided, starts, run_sta
 
 @pytest.mark.parametrize("status", ["requested", "running"])
 def test_a_card_whose_ai_execution_is_requested_or_running_is_running_and_locked(env, decided, starts, status):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = flow(env)
     roles(key, X, "not_used", "not_used")                                  # its instruction AI starts at once
@@ -130,7 +130,7 @@ def test_a_card_whose_ai_execution_is_requested_or_running_is_running_and_locked
 def test_a_card_whose_ai_review_loop_works_on_its_result_is_running_until_the_loop_ends(
         env, decided, starts, monkeypatch, node_status):
     """``open`` with a result: the card took a document already written and sent it straight to its review."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = _person_wait(env)
     result = _result(71, "TR")
@@ -164,7 +164,7 @@ def _unavailable(env, monkeypatch):
 
 
 def _question(env, monkeypatch):
-    from modules.flow_gate.db import questions as db_questions
+    from flowgate.workspace.question.repository import questions as db_questions
 
     key = _person_wait(env)
     instruction = line_doc(env, key, "instruction")
@@ -175,7 +175,7 @@ def _question(env, monkeypatch):
 
 
 def _awaiting_approval(env, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key = _person_wait(env)
     _sql(env["db"], "UPDATE graph_node_runs SET status = 'review', result_doc_id = ? WHERE node_key = ?",

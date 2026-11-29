@@ -89,7 +89,7 @@ def test_a_re_requested_review_spent_again_waits_again_and_only_the_next_command
     assert len(_loops(starts)) == loops + 1
 def test_a_refused_start_of_the_re_requested_review_fails_seq_2_with_its_code_and_asks_no_other_ai(
         env, decided, monkeypatch, starts, fork_join):
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     a, _a2, _a3, result, first = _spent(env, monkeypatch, starts)
     tried = []
@@ -117,8 +117,8 @@ def test_a_refused_start_after_a_re_request_of_the_same_submission_is_retried_on
     """total_timeout of seq 1 (the submission mark unchanged), the command's seq 2 refused once: a system error of the
     new cycle — the review_not_passed record the command answered no longer stops its retry. The next run read opens
     seq 3 (the existing 0119 retry) with the reviewer back; its pass completes the card."""
-    from flowgate.card_settings import assigned_review
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     a, a2, _a3, result, first = _spent(env, monkeypatch, starts, stop="total_timeout")
     tried, recorder = _refuse_starts(monkeypatch)

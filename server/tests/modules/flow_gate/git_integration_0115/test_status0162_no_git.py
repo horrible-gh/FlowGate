@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestStatus0162NoGit as _Scenario
 
 class TestStatus0162NoGit(_Scenario):
     def test_disabled_project(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         out = svc.project_git_status("plainprj")["status"]
         assert out["enabled"] is False
@@ -79,7 +79,7 @@ class TestStatus0162NoGit(_Scenario):
 
 
     def test_unknown_project_404(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         with pytest.raises(svc.GitServiceError) as exc:
             svc.project_git_status("ghost")
@@ -87,7 +87,7 @@ class TestStatus0162NoGit(_Scenario):
 
 
     def test_precheck_rejections(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         # bad action value
         with pytest.raises(svc.GitServiceError) as e1:
@@ -110,7 +110,7 @@ class TestStatus0162NoGit(_Scenario):
 
 
     def test_run_action_never_raises(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         # finalize on a non-integrated group raises 409 internally; the approve
         # wrapper must swallow it into {ok: false} (D §3.1 — approval stands).

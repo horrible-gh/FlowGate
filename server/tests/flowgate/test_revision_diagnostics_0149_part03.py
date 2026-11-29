@@ -31,7 +31,7 @@ from test_revision_diagnostics_0149 import (
 )
 
 def test_gate_key_filter_sort_dedup_and_cap(candidate, monkeypatch):
-    from flowgate.gate_decisions import rounds, repository
+    from flowgate.delivery.gate.decisions import rounds, repository
     env, *_ = candidate
     jobs = [{"job_id": "private", "target_key": k} for k in [None, 42, "", " ", "K1", "K1"] + [f"N{i:02d}" for i in range(52)]]
     monkeypatch.setattr(rounds, "unfinished", lambda _: jobs)

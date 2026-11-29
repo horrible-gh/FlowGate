@@ -22,7 +22,8 @@ def cancel(env, run_id, key, body):
 
 
 def test_cancel_resets_unlocks_and_restarts_without_effects(product, monkeypatch):
-    from flowgate.gate_decisions import preflight, legacy_adapter
+    from flowgate.delivery.gate.decisions.intake import preflight
+    from flowgate.delivery.gate.decisions import legacy_adapter
     def forbidden(*args, **kwargs):
         pytest.fail("cancellation must not preflight or queue approval work")
     monkeypatch.setattr(preflight, "plan", forbidden)
@@ -117,7 +118,7 @@ def test_accepted_publish_refuses_predecision_cancel(product, slot):
 
 
 def test_canceled_gate_can_be_removed_from_the_draft(product):
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.store import definition_store
     g, _ = _linear(product)
     run_id = _start(product)["run_id"]
     assert cancel(product, run_id, g, intent(product, run_id, g)).status_code == 200

@@ -3,11 +3,12 @@ from contextlib import nullcontext
 import subprocess
 import pytest
 
-from flowgate.graph_run import editing
-from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import branches, base_slot, group_work_base
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.flow.graph.run import editing
+from flowgate.flow.graph.engine.errors import GraphApiError
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.gate.merge.branches import catalog as branches
+from flowgate.infra.git.base import slot as base_slot, group_work as group_work_base
+from flowgate.infra.git.credentials import GitServiceError
 
 
 @pytest.fixture
@@ -89,7 +90,7 @@ def test_remote_import_fetches_only_requested_branch_and_keeps_checkout(tmp_path
 
 
 def test_active_query_includes_chats_even_when_first_live_run_is_a_card(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import diagnostics
+    from flowgate.ai.invoke.engine import diagnostics
     monkeypatch.setattr(diagnostics, "list_live_runs", lambda **_: [
         {"run_id": "card", "doc_ref": "p.m.1.0001-T", "status": "running"},
         {"run_id": "chat", "doc_ref": "p.m.1.0002-CH", "status": "cancelling"}])
@@ -104,8 +105,8 @@ def test_active_query_includes_chats_even_when_first_live_run_is_a_card(monkeypa
 def test_active_query_reports_the_write_lock_apart_from_live_runs_0009_ch(monkeypatch):
     """(CH): a chat answer or a stopped Flow's leftover run is `active` but holds no group lease, so the
     server takes a person's upload; `mutation_locked` follows the lease the write guard checks."""
-    from modules.flow_gate.db import group_ai_leases
-    from modules.flow_gate.services.ai_invoke import diagnostics
+    from flowgate.ai.invoke.repository import group_ai_leases
+    from flowgate.ai.invoke.engine import diagnostics
     monkeypatch.setattr(diagnostics, "list_live_runs", lambda **_: [
         {"run_id": "chat", "doc_ref": "p.m.1.0002-CH", "status": "running"}])
     class Service:

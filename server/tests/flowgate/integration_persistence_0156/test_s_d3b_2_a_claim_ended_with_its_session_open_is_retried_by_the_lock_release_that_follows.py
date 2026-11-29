@@ -88,7 +88,7 @@ def test_s_d3b_2_a_claim_ended_with_its_session_open_is_retried_by_the_lock_rele
                                                                                                     tap, record):
     """``complete_reviewed`` / ``_complete_merge_review`` write ``review_state=completed`` and close the attempt in the
     same call under the caller's Git lock; the claim ends with the session still open only in between."""
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     sc = scene(env, repo)
     rec = record("S-D3b-2", sc)
     merge_id = _claim(sc.flow, repo.flows[sc.flow].branch)

@@ -22,14 +22,14 @@ def restore_lazy_agent_pepper():
 
 
 def group(flow_id):
-    from modules.flow_gate.graph_workflow.services.canvas_service import load_flow
+    from flowgate.flow.graph.canvas.canvas import load_flow
     return load_flow(flow_id)
 
 
 def snapshot(flow_id, env):
-    from flowgate.card_documents import legacy_adapter, repository
-    from modules.flow_gate.graph_workflow.store import definition_store
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.flow.card.documents import legacy_adapter, repository
+    from flowgate.flow.graph.store import definition_store
+    from flowgate.infra.storage.paths import get_storage_root
     root = get_storage_root("flowgate", create=True)
     return (definition_store.draft(flow_id), legacy_adapter.flow_documents(flow_id), repository.rows(flow_id),
             list(env["events"]), sorted(str(p) for p in root.rglob("*") if p.is_file()))
@@ -37,9 +37,9 @@ def snapshot(flow_id, env):
 
 @pytest.mark.parametrize("flow_id", [FA, FB])
 def test_place_one_requirement_reuses_or_creates_and_work_follows(env, decided, flow_id):
-    from flowgate.chat_control import service
-    from flowgate.card_documents import repository, legacy_adapter, lines
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.card.documents import repository, legacy_adapter, lines
+    from flowgate.flow.graph.store import definition_store
 
     before = legacy_adapter.flow_documents(flow_id)
     result = service.place(group(flow_id), "u_kim", {"cards": [{"doc_type": "R"}]}, "ko")
@@ -65,8 +65,8 @@ def test_place_one_requirement_reuses_or_creates_and_work_follows(env, decided, 
 
 
 def test_two_free_requirements_refuse_without_changes(env, decided):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
 
     _doc(FA, 2, "R")
     before = snapshot(FA, env)
@@ -79,9 +79,9 @@ def test_two_free_requirements_refuse_without_changes(env, decided):
 
 @pytest.mark.parametrize("doc_type", ["R", "B"])
 def test_existing_start_refuses_without_changes(env, decided, doc_type):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
+    from flowgate.flow.graph.store import definition_store
 
     put_draft(env, FA, 0, [node("tmp_r", doc_type)])
     existing = definition_store.draft(FA)["nodes"][0]
@@ -106,8 +106,8 @@ def test_existing_start_refuses_without_changes(env, decided, doc_type):
     {"cards": [{"doc_type": "B"}]},
 ])
 def test_invalid_shapes_never_touch_storage(monkeypatch, body):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
     monkeypatch.setattr(service, "_definition", lambda *_: pytest.fail("read on invalid request"))
     with pytest.raises(GraphApiError) as caught:
         service.place({"group_id": FA}, "u_kim", body)
@@ -120,7 +120,7 @@ def test_api_and_cli_refuse_permission_before_placement(env, granted, monkeypatc
     from types import SimpleNamespace
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from flowgate.chat_control import authz, routes, tools
+    from flowgate.interaction.chat.control import authz, routes, tools
 
     granted.update(change)
     def authorize(*args, **kwargs):
@@ -140,9 +140,9 @@ def test_api_and_cli_refuse_permission_before_placement(env, granted, monkeypatc
 
 
 def test_failure_after_document_creation_rolls_back_everything(env, decided, monkeypatch):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.ports import card_settings_ports
+    from flowgate.flow.graph.engine.errors import GraphApiError
 
     def fail(*args):
         raise GraphApiError(409, "test_save_failure", {})
@@ -154,8 +154,8 @@ def test_failure_after_document_creation_rolls_back_everything(env, decided, mon
 
 
 def test_free_bug_does_not_prevent_new_requirement_document(env, decided):
-    from flowgate.chat_control import service
-    from flowgate.card_documents import legacy_adapter, repository
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.card.documents import legacy_adapter, repository
     _doc(FB, 1, "B")
     result = service.place(group(FB), "u_kim", {"cards": [{"doc_type": "R"}], "gate": False})
     assert result["gate"] is None
@@ -165,6 +165,6 @@ def test_free_bug_does_not_prevent_new_requirement_document(env, decided):
 
 
 def test_schema_exposes_requirement_without_changing_work_types():
-    from flowgate.chat_control import service, tools
+    from flowgate.interaction.chat.control import service, tools
     assert service.WORK_TYPES == ("T", "TS", "N", "D", "P", "L", "DB")
     assert tools.PLACE_SCHEMA["properties"]["cards"]["items"]["properties"]["doc_type"]["enum"] == list(service.WORK_TYPES) + ["R"]

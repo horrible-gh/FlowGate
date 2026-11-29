@@ -1,8 +1,8 @@
 """Personal Agent ownership, real authentication, management and job isolation."""
 import pytest
 from test_system_agents_0076 import env, _create, REMOTE_BODY, API  # noqa: F401
-from modules.flow_gate.services.agent_registry import AgentError
-from modules.flow_gate.services.agent_jobs import AgentJobService
+from flowgate.ai.agents.registry import AgentError
+from flowgate.ai.agents.jobs import AgentJobService
 
 PERSONAL = {**REMOTE_BODY}
 ME = API + "/me/agents"
@@ -73,7 +73,7 @@ def test_deleted_personal_agent_never_authenticates_or_enrolls(env):
     # an enroll committing between delete's credential and enrollment
     # revocations can leave an active credential (and a consumed token) on a deleted Agent. Simulate
     # the survivors directly: neither may authenticate, heartbeat, claim nor enroll. History stays.
-    from modules.flow_gate.api.v1.agent_job_routes import router
+    from flowgate.ai.agents.job_routes import router
     env.client.app.include_router(router, prefix=API)
     aid = create_personal(env)["agent_id"]
     token = env.client.post(ME+"/"+aid+"/enrollments", json={}, headers=env.h("M")).json()["enrollment_token"]
@@ -93,8 +93,8 @@ def test_deleted_personal_agent_never_authenticates_or_enrolls(env):
 
 
 def test_personal_jobs_require_requester_project_and_live_permissions(env):
-    from modules.flow_gate.rbac import role_service
-    from modules.flow_gate.api.v1.agent_job_routes import router
+    from flowgate.account.identity.rbac import role as role_service
+    from flowgate.ai.agents.job_routes import router
     env.client.app.include_router(router, prefix=API)
     # A system viewer role grants document.read globally in the deployed RBAC schema.
     # Remove that grant so these two accounts exercise project membership boundaries.

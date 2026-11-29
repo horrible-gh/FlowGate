@@ -43,8 +43,8 @@ QUESTION = {"id": 901, "anchor_doc_id": ROOT, "asker_kind": "ai", "responder_sta
 def card_outputs_port():
     """(T-3): the card's required outputs port (``card_completion_ports.pending_outputs``),
     registered as ``startup`` registers it — it replaced the removed card approval port."""
-    from flowgate.card_completion import outputs
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
+    from flowgate.flow.card.completion import outputs
+    from flowgate.flow.graph.ports import card_completion_ports as ports
 
     ports.register(ports.PENDING_OUTPUTS, outputs.pending_outputs)
     yield
@@ -54,8 +54,8 @@ def card_outputs_port():
 @pytest.fixture()
 def questions(monkeypatch):
     """The questions each AI run asked, still unanswered (``{ai run id: [item]}``); the responder starts recorded."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.ai.invoke.engine import finalize
 
     asked: dict[str, list[dict]] = {}
     state = {"asked": asked, "responders": [], "answered_by": {}, "answered_as_author": {}}
@@ -108,9 +108,9 @@ def _ended(env, run_id, exec_id, **fields):
     """The run-end port after the AI run released its lease (``ai_run_end_hooks``), inside its execution's run-end
     hand-off as an owned end has it (``execution.finish`` -> ``begin_handoff``; ``handoff_end``, then the finalize's
     settle)."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.graph_run import execution_store as ledger
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.graph.run.execution import store as ledger
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     ledger.begin_handoff(exec_id, _run_id(env))
     try:
@@ -177,7 +177,7 @@ def _assert_waiting(env, key):
 def _answer(questions, asker, how):
     """The asker's questions answered: a person's answer (``on_question_answered``), the responder AI's run end
     (``follow``), or both — the same answers told twice."""
-    from flowgate.card_settings import question_wait
+    from flowgate.flow.card.settings.wait import question as question_wait
 
     questions["asked"][asker] = []
     if how in ("human", "both"):
@@ -195,7 +195,7 @@ def _answer(questions, asker, how):
 
 def _after_answers(env, key, before_execs, attempts):
     """Exactly one execution requested and one AI start; no new attempt; a settle brings no ``error`` back."""
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings import legacy_adapter as legacy
 
     [job] = env["jobs"]
     execs = _executions(env)
@@ -264,7 +264,7 @@ def test_a_written_instruction_answered_while_the_run_is_judged_idle_still_start
         env, decided, monkeypatch, questions):
     """The A-2 race at the new path: the run settles idle between the wake and the step — ``person_hold`` + ``idle_ok``
     still take the step (the result stage's request takes the run back to running)."""
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings import legacy_adapter as legacy
 
     key, line_doc, _exec = _asked_instruction(env, monkeypatch, questions, stop_code=None,
                                               body="## 작업\n\n지시서\n")

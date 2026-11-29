@@ -441,7 +441,7 @@ function isStartCancelled(error: unknown): boolean {
 
 // B: a stop pressed while the AI call was starting is kept in this tab's sessionStorage until the
 // server answered it, so an F5 in between still delivers it (the server keeps the stop under the press's request id).
-const START_STOPS_KEY = 'flowgate.conversation.startStops'
+const START_STOPS_KEY = 'flowgate.conversation.startStops' // fg-legacy-ref: storage-key (stored browser key, not a module path; renaming drops pending stops)
 const START_STOP_TTL_MS = 30 * 60 * 1000
 interface StoredStartStop { userId: string; chatId: string; requestId: string; at: number }
 

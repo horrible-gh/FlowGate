@@ -27,7 +27,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
 
 GROUP = "flowgate.default.0259"
 TARGET = "flowgate.default.0259.0001-B"
@@ -272,7 +272,7 @@ class TestEveryWireScopeHasAJudge:
     SPECIAL_CASED = {"workflow_decide", "resolve_conflict"}  # own judge branch in _settle_and_judge
 
     def test_no_wire_scope_silently_inherits_the_document_oracle(self):
-        from modules.flow_gate.api.v1 import ai_invoke_routes as routes
+        from flowgate.ai.invoke import routes
 
         for wire_scope in routes._ALLOWED_SCOPES:
             token_scope = routes._TOKEN_SCOPE.get(wire_scope, wire_scope)
@@ -290,7 +290,7 @@ class TestEveryWireScopeHasAJudge:
         # review / edit / rework / vr_correction / chat, plus the legacy Q follow-up which
         # reaches start_run as 'edit' from qa_routes. These are exactly the rows the review
         # tabulated as "무조건 none".
-        from modules.flow_gate.api.v1 import ai_invoke_routes as routes
+        from flowgate.ai.invoke import routes
 
         for wire_scope in ("review", "edit", "rework", "vr_correction", "chat"):
             token_scope = routes._TOKEN_SCOPE.get(wire_scope, wire_scope)
@@ -299,7 +299,7 @@ class TestEveryWireScopeHasAJudge:
     def test_chat_has_its_own_append_only_scope_probe(self):
         # chat no longer revises the document through inbox/edit. The engine
         # receives the literal chat scope and judges success by the conversation head.
-        from modules.flow_gate.api.v1 import ai_invoke_routes as routes
+        from flowgate.ai.invoke import routes
 
         assert routes._TOKEN_SCOPE["chat"] == "chat"
         assert svc._SCOPE_PROBES["chat"] is svc._probe_conversation_head
@@ -336,7 +336,7 @@ class TestResolveBaseDirtyScopeProbe:
     """
 
     def test_registered_in_scope_probes_and_allowed_scopes(self):
-        from modules.flow_gate.api.v1 import ai_invoke_routes as routes
+        from flowgate.ai.invoke import routes
 
         assert "resolve_base_dirty" in routes._ALLOWED_SCOPES
         assert svc._SCOPE_PROBES["resolve_base_dirty"] is svc._probe_base_dirty
@@ -346,7 +346,7 @@ class TestResolveBaseDirtyScopeProbe:
         scope (routes.py:808) precisely so `_oracle_doc_id`'s fallback lands on project_id,
         not a document id. Exercised here through the real `_scope_oracle` factory, the same
         one `start_run` calls — not a re-implementation of the routing decision."""
-        from modules.flow_gate.services import git_service
+        from flowgate.delivery.gate.merge import review as git_service
 
         counts = iter([["a.py", "b.py"], ["a.py"]])
         monkeypatch.setattr(
@@ -370,7 +370,7 @@ class TestResolveBaseDirtyScopeProbe:
         """Matrix row alongside `TestFastFailUsesTheRunsOwnJudge`: a resolve_base_dirty run
         that reduced the tracked-dirty count must not be discarded as a startup failure just
         because no document landed — and a run that changed nothing must not be credited."""
-        from modules.flow_gate.services import git_service
+        from flowgate.delivery.gate.merge import review as git_service
 
         counts = iter([["a.py", "b.py"], ["a.py"]])
         monkeypatch.setattr(
@@ -382,7 +382,7 @@ class TestResolveBaseDirtyScopeProbe:
         assert svc._work_landed(run) is True
 
     def test_work_landed_is_false_when_the_dirty_count_does_not_shrink(self, monkeypatch):
-        from modules.flow_gate.services import git_service
+        from flowgate.delivery.gate.merge import review as git_service
 
         monkeypatch.setattr(
             git_service, "project_git_status",
@@ -393,7 +393,7 @@ class TestResolveBaseDirtyScopeProbe:
         assert svc._work_landed(run) is False
 
     def test_probe_returns_negative_file_count(self, monkeypatch):
-        from modules.flow_gate.services import git_service
+        from flowgate.delivery.gate.merge import review as git_service
 
         monkeypatch.setattr(
             git_service, "project_git_status",
@@ -402,7 +402,7 @@ class TestResolveBaseDirtyScopeProbe:
         assert svc._probe_base_dirty("flowgate") == -3
 
     def test_file_count_decrease_settles_complete(self, monkeypatch):
-        from modules.flow_gate.services import git_service
+        from flowgate.delivery.gate.merge import review as git_service
 
         counts = iter([["a.py", "b.py"], ["b.py"]])   # baseline 2 files, then 1 remains
         monkeypatch.setattr(
@@ -414,7 +414,7 @@ class TestResolveBaseDirtyScopeProbe:
         assert current > baseline   # partial progress still settles complete
 
     def test_same_or_increased_file_count_settles_none(self, monkeypatch):
-        from modules.flow_gate.services import git_service
+        from flowgate.delivery.gate.merge import review as git_service
 
         counts = iter([["a.py", "b.py"], ["a.py", "b.py", "c.py"]])
         monkeypatch.setattr(

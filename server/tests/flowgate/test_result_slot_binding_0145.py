@@ -10,15 +10,18 @@ from types import SimpleNamespace
 import pytest
 from test_card_document_edit_0127 import env, F, D, count
 from test_card_document_edit_agent_0127 import agent
-from modules.flow_gate.db import documents, document_revisions, tokens
-from modules.flow_gate.graph_workflow.domain.graph_model import Graph, GraphNode
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.graph_workflow.services import node_dispatch, result_slot_binding as binding, flow_guard
-from modules.flow_gate.services import token_service
-from modules.flow_gate.storage import paths
-from flowgate.card_documents import repository
-from flowgate.card_document_edit import target
-from flowgate.card_document_edit.errors import GraphApiError
+from flowgate.workspace.document.repository import documents, document_revisions
+from flowgate.account.identity.repository import tokens
+from flowgate.flow.graph.model.graph_model import Graph, GraphNode
+from flowgate.flow.graph.store import run_store
+from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
+from flowgate.flow.graph.engine.run import result_slot_binding as binding
+from flowgate.flow.graph.canvas import flow_guard
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.infra.storage import paths
+from flowgate.flow.card.documents import repository
+from flowgate.flow.card.document_edit import target
+from flowgate.flow.card.document_edit.errors import GraphApiError
 
 
 @pytest.fixture
@@ -29,7 +32,7 @@ def result_env(agent, monkeypatch):
     monkeypatch.setattr(target.settings, "card_node", lambda f,k: nodes.get(k) if f == F else None)
     graph = Graph(tuple(GraphNode(k,"document","N",k) for k in nodes))
     monkeypatch.setattr(run_store, "run_scope", lambda g: SimpleNamespace(targets=set(g.node_keys())))
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.store import definition_store
     definition_store.create_draft(F, None, "user")
     definition_store.replace_draft_content(F, [{**v, "label": k} for k,v in nodes.items()], [])
     definition_store.insert_revision_from_draft(F, 1, 1, None, "user")
@@ -82,8 +85,8 @@ def test_first_write_reload_and_revision_same_slot_no_allocation(result_env):
 
 
 def test_rewrite_and_rejected_resubmit_keep_id_and_history(result_env,monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service as pipeline
-    from modules.flow_gate.db import workflow_sequences
+    from flowgate.flow.workflow.pipeline import service as pipeline
+    from flowgate.flow.workflow.repository import workflow_sequences
     e=result_env;doc=e.reports["research"]
     assert e.post(e.issue(),e.payload()).status_code==200
     assert e.post(e.issue(),e.payload(rev=1)).status_code==200
@@ -169,7 +172,7 @@ def test_old_new_token_refused_without_allocating_or_consuming(result_env):
 
 
 def test_unmapped_new_keeps_global_creation_contract(result_env,monkeypatch):
-    from modules.flow_gate.api import inbox_routes as inbox
+    from flowgate.workspace.document.inbox import routes as inbox
     e=result_env;issued=e.issue(scope="new",mapped=False)
     monkeypatch.setattr(inbox,"has_permission",lambda *a:True)
     before=count(e.env,"documents")
@@ -205,7 +208,7 @@ def test_bound_edit_dry_run_keeps_slot_and_token(result_env):
 
 
 def test_api_rereads_keep_same_body_id_and_revision(result_env,monkeypatch):
-    from modules.flow_gate.api.v1 import document_routes
+    from flowgate.workspace.document.core import v1_routes as document_routes
     e=result_env
     e.agent.client.app.include_router(document_routes.router,prefix="/flowgate")
     monkeypatch.setattr(document_routes,"verify_bearer",lambda req:{"_is_user_jwt":True,"issued_to":"user"})

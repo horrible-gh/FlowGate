@@ -17,7 +17,7 @@ LEE = {"kind": "human", "user_id": "u_lee", "provider_id": None}
 
 
 def _graph(nodes, edges=()):
-    from modules.flow_gate.graph_workflow.domain.graph_model import Graph, GraphEdge, GraphNode
+    from flowgate.flow.graph.model.graph_model import Graph, GraphEdge, GraphNode
 
     return Graph(nodes=tuple(GraphNode(key=k, node_type=t, doc_type=d, label=k, palette_item_id=p) for k, t, d, p in nodes),
                  edges=tuple(GraphEdge(f"ge_{s}_{t}", s, t) for s, t in edges))
@@ -26,8 +26,8 @@ def _graph(nodes, edges=()):
 # ── domain ───────────────────────────────────────────────────────────────────
 
 def test_a_custom_card_is_checked_like_a_document_card_not_as_an_undecided_rule():
-    from modules.flow_gate.graph_workflow.domain import policies
-    from modules.flow_gate.graph_workflow.domain.graph_validator import validate_graph
+    from flowgate.flow.graph.model import policies
+    from flowgate.flow.graph.model.graph_validator import validate_graph
 
     custom = _graph([("gn_r", "document", "R", None), ("gn_c", "custom", None, "custom.1")], [("gn_r", "gn_c")])
     work = _graph([("gn_r", "document", "R", None), ("gn_c", "document", "T", "task")], [("gn_r", "gn_c")])
@@ -40,7 +40,7 @@ def test_a_custom_card_is_checked_like_a_document_card_not_as_an_undecided_rule(
 
 
 def test_a_custom_card_needs_what_a_work_card_needs():
-    from modules.flow_gate.graph_workflow.domain import run_policies as rp
+    from flowgate.flow.graph.model import run_policies as rp
 
     custom = _graph([("gn_r", "document", "R", None), ("gn_c", "custom", None, "custom.1")], [("gn_r", "gn_c")])
     work = _graph([("gn_r", "document", "R", None), ("gn_c", "document", "T", "task")], [("gn_r", "gn_c")])
@@ -49,9 +49,9 @@ def test_a_custom_card_needs_what_a_work_card_needs():
 
 
 def test_the_run_type_of_a_custom_card_is_its_work_instruction():
-    from modules.flow_gate.graph_workflow.domain.graph_model import CUSTOM_RUN_DOC_TYPE, run_doc_type
+    from flowgate.flow.graph.model.graph_model import CUSTOM_RUN_DOC_TYPE, run_doc_type
 
-    from flowgate.card_documents.slots import CUSTOM_DOC_TYPES
+    from flowgate.flow.card.documents.slots import CUSTOM_DOC_TYPES
 
     assert CUSTOM_RUN_DOC_TYPE == CUSTOM_DOC_TYPES[0] == "T"
     assert (run_doc_type("custom", None), run_doc_type("document", "N"), run_doc_type("gate", None)) == ("T", "N", None)
@@ -80,7 +80,7 @@ def test_a_placed_custom_card_has_its_documents_and_no_validation_issue(env):
 
 
 def test_a_custom_card_runs_and_binds_its_result_like_a_work_card(env, decided):
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     body, key = _place(env)
     instruction, _report = (line["doc_id"] for line in body["card_documents"][key])
@@ -106,7 +106,7 @@ def test_a_custom_card_runs_and_binds_its_result_like_a_work_card(env, decided):
 
 
 def test_an_ai_custom_card_starts_its_ai_on_the_work_instruction(env, decided):
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 
     _sql(env["db"], "INSERT OR IGNORE INTO ai_providers (provider_id, name, exec_type, kind, created_at, updated_at) "
                     "VALUES ('claude-code', 'T8 test provider', 'cli', 'claude', 't', 't')")

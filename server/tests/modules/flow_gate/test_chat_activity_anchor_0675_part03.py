@@ -35,8 +35,8 @@ class TestWindow:
         again = [c["request_id"] for c in chat_command_service.list_for_doc(DOC, from_seq=start)]
         assert first == again == ["ccr_s0", "ccr_s1", "ccr_s2"]
 def test_append_turn_reanchors_before_broadcasting(db, monkeypatch):
-    from modules.flow_gate.services import conversation_events
-    from modules.flow_gate.services import conversation_turn_service as service
+    from flowgate.workspace.conversation.turns import events as conversation_events
+    from flowgate.workspace.conversation.turns import turn as service
 
     start = _turn("user")
     _command("run_live", "ccr_live", start, status="running")
@@ -119,7 +119,7 @@ class TestReanchorRecovery:
         assert _anchor(db_commands.get("ccr_n")) == (start, "after", "run_start")
 
     def test_activity_read_returns_the_repaired_anchor(self, db, monkeypatch):
-        from modules.flow_gate.api.v1 import chat_command_routes as routes
+        from flowgate.interaction.chat.runtime import command_routes as routes
 
         start = _turn("user")
         _command("run_a", "ccr_a", start)

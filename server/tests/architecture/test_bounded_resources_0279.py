@@ -30,11 +30,11 @@ import importlib.util
 from pathlib import Path
 
 _SERVER_DIR = Path(__file__).resolve().parents[2]
-_FG = _SERVER_DIR / "modules" / "flow_gate"
-_PUBLISHER = _FG / "api" / "v1" / "events" / "publisher.py"
-_DASHBOARD = _FG / "services" / "dashboard_service.py"
-_CONTENT_SEARCH = _FG / "services" / "content_search_service.py"
-_TYPE_LABELS = _FG / "db" / "document_type_labels.py"
+_FG = _SERVER_DIR / "flowgate"
+_PUBLISHER = _FG / "infra" / "events" / "publisher.py"
+_DASHBOARD = _FG / "workspace" / "project" / "dashboard" / "service.py"
+_CONTENT_SEARCH = _FG / "workspace" / "document" / "core" / "lookup" / "content_search.py"
+_TYPE_LABELS = _FG / "workspace" / "document" / "repository" / "document_type_labels.py"
 
 
 def _load_publisher():
@@ -148,7 +148,7 @@ def test_normal_delivery_is_unchanged():
 # never await put on a full asyncio.Queue.
 # This is not specific to publisher.py; any module creating a queue can
 # deadlock the same way. Expand the former single-file check to every module
-# in flow_gate that actually uses asyncio.Queue.
+# in flowgate that actually uses asyncio.Queue.
 #
 # Restrict the scope to queue users: await client.put(url) is an HTTP PUT,
 # unrelated to this rule, and scanning modules without queues would misreport it.
@@ -159,7 +159,7 @@ _QUEUE_PUT_EXEMPT: dict[str, str] = {
 
 
 def _queue_owning_sources() -> list[Path]:
-    """Modules in flow_gate that directly construct asyncio.Queue."""
+    """Modules in flowgate that directly construct asyncio.Queue."""
     owners: list[Path] = []
     for path in sorted(_FG.rglob("*.py")):
         if "__pycache__" in path.parts:

@@ -1,7 +1,7 @@
 """L-3 N-1/N-4: new-card automatic answers own one claim and one candidate."""
 import pytest
 from tests.modules.flow_gate.test_q_responder_startup_0111 import env, question, dispatch, finish, script  # noqa: F401
-from flowgate.ai_roles import record_store
+from flowgate.ai.roles import record_store
 
 
 @pytest.mark.parametrize("action,expected", [("answer", "answered"), ("fast_fail", "failed"),
@@ -29,8 +29,8 @@ def test_n_new_single_candidate_has_no_startup_tail(env, question, monkeypatch, 
 def test_n_dispatch_rechecks_designated_responder_after_adapter(env, question, monkeypatch, race, code):
     from types import SimpleNamespace as NS
     from fastapi import HTTPException
-    from flowgate.ai_roles import qa_adapter as qa, resolve, role_store, invocations
-    from modules.flow_gate.services import q_answer_invoke_service as answer
+    from flowgate.ai.roles import qa_adapter as qa, resolve, role_store, invocations
+    from flowgate.ai.invoke import q_answer_invoke as answer
     from tests.modules.flow_gate import test_ai_invoke_no_output_retry_0359 as base
 
     fake, row = question

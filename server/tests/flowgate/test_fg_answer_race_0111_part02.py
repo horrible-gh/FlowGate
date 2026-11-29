@@ -53,7 +53,7 @@ from test_fg_answer_race_0111 import (
 
 def test_an_answered_result_writer_raced_idle_is_approved_once(env, decided, monkeypatch, questions, racing_wake):
     """``_after_work`` with no review: the result's automatic approval (``result_approval``)."""
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings import legacy_adapter as legacy
 
     key, result, _token = _in_review(env, monkeypatch)
     env["jobs"].clear()
@@ -75,7 +75,7 @@ def test_an_answered_result_writer_raced_idle_is_approved_once(env, decided, mon
 def test_an_answered_result_writer_raced_idle_starts_its_review_once(env, decided, monkeypatch, questions, racing_wake):
     """``_after_work`` with a review: the review loop's start (``review_start``), an explicit request on an idle run —
     its durable execution requested once; the same answers told again while it works start nothing."""
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings import legacy_adapter as legacy
 
     key, result, starts, _loop_exec = _answered_writer_reviewed(env, monkeypatch, questions, racing_wake)
     execs = len(_executions(env))
@@ -89,8 +89,8 @@ def test_answers_told_again_after_the_writer_s_review_ended_without_passing_star
     ended) and the node is still in review; the writer's answers told again late — a person's, then both — find its
     execution no longer the attempt's latest (``legacy.result_continuation_due``): no wake, no second loop, nothing
     recorded beyond the review's own end."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import question_wait
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.wait import question as question_wait
 
     key, result, starts, loop_exec = _answered_writer_reviewed(env, monkeypatch, questions, racing_wake)
     _review_ended(env, questions, result, loop_exec, stop_reason)
@@ -114,8 +114,8 @@ def test_a_writer_s_step_judged_under_its_hold_takes_nothing_once_its_review_was
     """Review rejection P2, under the hold: ``_after_work`` (``answered``) called again directly for the writer after its
     review was requested and ended — past ``_waiting`` — starts no second review and records nothing
     (``_answered_result_hold``)."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     key, result, starts, loop_exec = _answered_writer_reviewed(env, monkeypatch, questions, racing_wake)
     _review_ended(env, questions, result, loop_exec, "retry_exhausted")

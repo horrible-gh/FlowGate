@@ -99,7 +99,7 @@ def _stub_legacy_test_scratch_layout(monkeypatch, tmp_path):
     Ownership and safe deletion of real tok_* paths are exercised separately in
     test_token_scratch_lifecycle_0610.py.
     """
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path))
     monkeypatch.setattr(
@@ -130,7 +130,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -168,8 +168,8 @@ def tmp_storage(tmp_path_factory):
 @pytest.fixture(scope="module")
 def _card_write_ports():
     """Use the application's real write protection for this legacy inbox fixture."""
-    from flowgate.card_document_edit import integration
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.card.document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports
     with patch.dict(card_document_ports._handlers):
         integration.register()
         yield
@@ -178,8 +178,9 @@ def _card_write_ports():
 @pytest.fixture(scope="module")
 def seed_data(tmp_db, _card_write_ports):
     """Seed test project + user + permissions."""
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
 
     projects.create({"project_id": "testprj", "project_name": "Test Project"})
     users.create({
@@ -226,7 +227,7 @@ def seed_data(tmp_db, _card_write_ports):
         ["usr_test_001", "testprj", "role_worker", now],
     )
     # Seed group
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
     db_groups.create({
         "group_id": "testprj-__ALL__-0001",
         "project_id": "testprj",
@@ -247,7 +248,7 @@ def seed_data(tmp_db, _card_write_ports):
         [None, "R", "Requirement", "general", 1, 1, 0, now_iso(), now_iso()],
     )
     # Seed prev_doc
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     db_docs.create({
         "doc_id": "testprj-__ALL__-0001-R0001",
         "project_id": "testprj",
@@ -265,7 +266,7 @@ def seed_data(tmp_db, _card_write_ports):
 
 class TestValidateDocPath:
     def test_valid_path(self, tmp_path):
-        from modules.flow_gate.api.inbox_routes import validate_doc_path
+        from flowgate.workspace.document.inbox.routes import validate_doc_path
         scratch = tmp_path / "scratch" / "tok_123"
         scratch.mkdir(parents=True)
         target = scratch / "test.md"
@@ -273,13 +274,13 @@ class TestValidateDocPath:
         assert validate_doc_path(str(target), str(scratch)) is True
 
     def test_relative_path_rejected(self, tmp_path):
-        from modules.flow_gate.api.inbox_routes import validate_doc_path
+        from flowgate.workspace.document.inbox.routes import validate_doc_path
         scratch = tmp_path / "scratch"
         scratch.mkdir()
         assert validate_doc_path("relative/path.md", str(scratch)) is False
 
     def test_outside_scratch_rejected(self, tmp_path):
-        from modules.flow_gate.api.inbox_routes import validate_doc_path
+        from flowgate.workspace.document.inbox.routes import validate_doc_path
         scratch = tmp_path / "scratch"
         scratch.mkdir()
         outside = tmp_path / "outside" / "evil.md"
@@ -288,7 +289,7 @@ class TestValidateDocPath:
         assert validate_doc_path(str(outside), str(scratch)) is False
 
     def test_unc_path_rejected(self):
-        from modules.flow_gate.api.inbox_routes import validate_doc_path
+        from flowgate.workspace.document.inbox.routes import validate_doc_path
         assert validate_doc_path("\\\\server\\share\\file.md", "C:\\scratch") is False
 
 
@@ -297,7 +298,7 @@ class TestValidateDocPath:
 class TestTokenService:
     def test_issue_and_verify(self, seed_data, tmp_path):
         """Issue -> verify succeeds."""
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import service as token_service
 
         with patch.object(
             token_service,
@@ -319,7 +320,7 @@ class TestTokenService:
 
     def test_verify_invalid_token(self):
         """Nonexistent token -> 401."""
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import service as token_service
         from fastapi import HTTPException
         with pytest.raises(HTTPException) as exc:
             token_service.verify("invalid_raw_token_xyz")
@@ -327,7 +328,7 @@ class TestTokenService:
 
     def test_consume(self, seed_data, tmp_path):
         """Reuse after consume -> 401."""
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import service as token_service
         from fastapi import HTTPException
 
         with patch.object(
@@ -355,7 +356,7 @@ class TestTokenService:
 
     def test_revoke(self, seed_data, tmp_path):
         """Reuse after revoke -> 401."""
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import service as token_service
         from fastapi import HTTPException
 
         with patch.object(
@@ -383,8 +384,8 @@ class TestTokenService:
 
     def test_expired_token(self, seed_data):
         """Expired token -> 401."""
-        from modules.flow_gate.db import tokens as db_tokens
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.repository import tokens as db_tokens
+        from flowgate.account.identity.tokens import service as token_service
         from fastapi import HTTPException
 
         # Insert expired token manually
@@ -416,7 +417,7 @@ class TestTokenService:
 class TestInboxNew:
     def _make_token(self, tmp_path) -> tuple[str, str]:
         """Return (raw_token, token_id)."""
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import service as token_service
         with patch.object(
             token_service,
             "_scratch_dir",
@@ -431,22 +432,22 @@ class TestInboxNew:
             )
         return result["raw_token"], result["token_id"]
         """content branch -> successful response."""
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         raw, _ = self._make_token(tmp_path)
 
         # Patch storage_root
         with patch(
-            "modules.flow_gate.api.inbox_routes.get_storage_root",
+            "flowgate.workspace.document.inbox.routes.get_storage_root",
             return_value=tmp_path,
         ), patch(
-            "modules.flow_gate.api.inbox_routes.document_path",
+            "flowgate.workspace.document.inbox.routes.document_path",
             return_value=tmp_path / "docs" / "NR0001_document.md",
         ), patch(
-            "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+            "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
             return_value="NR0001",
         ), patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ):
             import asyncio
@@ -478,12 +479,12 @@ class TestInboxNew:
 
     def test_new_xor_both(self, seed_data, tmp_path):
         """Both doc_path and content -> 400."""
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         raw, _ = self._make_token(tmp_path)
 
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ):
             from starlette.testclient import TestClient
@@ -510,12 +511,12 @@ class TestInboxNew:
 
     def test_new_xor_neither(self, seed_data, tmp_path):
         """Neither doc_path nor content -> 400."""
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         raw, _ = self._make_token(tmp_path)
 
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ):
             from starlette.testclient import TestClient
@@ -540,8 +541,8 @@ class TestInboxNew:
 
     def test_context_binding_mismatch(self, seed_data, tmp_path):
         """Context binding mismatch -> 403."""
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.services import token_service
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.account.identity.tokens import service as token_service
 
         # Token with a different project
         with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "s2"):
@@ -555,7 +556,7 @@ class TestInboxNew:
         raw = result["raw_token"]
 
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ):
             from starlette.testclient import TestClient
@@ -581,21 +582,21 @@ class TestInboxNew:
 
     def test_post_inbox_returns_201(self, seed_data, tmp_path):
         """POST /inbox (action=new) should return HTTP 201 on success (DEF-001)."""
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         raw, _ = self._make_token(tmp_path)
 
         with patch(
-            "modules.flow_gate.api.inbox_routes.get_storage_root",
+            "flowgate.workspace.document.inbox.routes.get_storage_root",
             return_value=tmp_path,
         ), patch(
-            "modules.flow_gate.api.inbox_routes.document_path",
+            "flowgate.workspace.document.inbox.routes.document_path",
             return_value=tmp_path / "docs" / "NR8001_document.md",
         ), patch(
-            "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+            "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
             return_value="NR8001",
         ), patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ):
             from starlette.testclient import TestClient
@@ -625,22 +626,22 @@ class TestInboxNew:
 
     def test_post_inbox_stores_canonical_doc_id(self, seed_data, tmp_path):
         """document.doc_id created via POST /inbox must use canonical format ({group_id}-{type_code}{seq}) (DEF-002)."""
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.workspace.document.repository import documents as db_docs
 
         raw, _ = self._make_token(tmp_path)
 
         with patch(
-            "modules.flow_gate.api.inbox_routes.get_storage_root",
+            "flowgate.workspace.document.inbox.routes.get_storage_root",
             return_value=tmp_path,
         ), patch(
-            "modules.flow_gate.api.inbox_routes.document_path",
+            "flowgate.workspace.document.inbox.routes.document_path",
             return_value=tmp_path / "docs" / "NR9001_document.md",
         ), patch(
-            "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+            "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
             return_value="NR9001",
         ), patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ):
             from starlette.testclient import TestClient
@@ -677,8 +678,8 @@ class TestInboxNew:
         """TS is now a MUTATING_STEP_TYPES member, so a new TS
         submission must go through the same Step 5.7 work-scope validation gate as TR — a
         rejecting verdict must 422 the submission before any doc_id is reserved."""
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.db.connection import get_store, now_iso
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.infra.db.connection import get_store, now_iso
 
         store = get_store()
         store._execute(
@@ -705,13 +706,13 @@ class TestInboxNew:
         attempt_basis = {"attempt_id": "att_inbox_new", "root": tmp_path, "input_commit": "a" * 40}
 
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ), patch(
-            "modules.flow_gate.api.inbox_routes.tr_scope_service.evaluate",
+            "flowgate.workspace.document.inbox.routes.tr_scope_service.evaluate",
             return_value=reject_verdict,
         ) as evaluate, patch(
-            "modules.flow_gate.api.inbox_routes.tr_scope_service.resolve_attempt_scope",
+            "flowgate.workspace.document.inbox.routes.tr_scope_service.resolve_attempt_scope",
             return_value=attempt_basis,
         ) as resolve:
             from starlette.testclient import TestClient
@@ -745,7 +746,7 @@ class TestInboxNew:
         """Non-mutating types (e.g. NR) must not even invoke tr_scope_service.evaluate —
         the MUTATING_STEP_TYPES membership check must short-circuit before the call,
         so a broadened gate can never start rejecting requirement/notice submissions."""
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
         from unittest.mock import MagicMock
 
         raw, _ = self._make_token(tmp_path)
@@ -754,19 +755,19 @@ class TestInboxNew:
         ))
 
         with patch(
-            "modules.flow_gate.api.inbox_routes.get_storage_root",
+            "flowgate.workspace.document.inbox.routes.get_storage_root",
             return_value=tmp_path,
         ), patch(
-            "modules.flow_gate.api.inbox_routes.document_path",
+            "flowgate.workspace.document.inbox.routes.document_path",
             return_value=tmp_path / "docs" / "NR7001_document.md",
         ), patch(
-            "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+            "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
             return_value="NR7001",
         ), patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ), patch(
-            "modules.flow_gate.api.inbox_routes.tr_scope_service.evaluate",
+            "flowgate.workspace.document.inbox.routes.tr_scope_service.evaluate",
             new=never_called,
         ):
             from starlette.testclient import TestClient
@@ -797,7 +798,7 @@ class TestInboxNew:
 
 class TestInboxEdit:
     def _make_edit_token(self, tmp_path, doc_id: str) -> str:
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import service as token_service
         with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "s_edit"):
             result = token_service.issue(
                 project="testprj",
@@ -809,7 +810,7 @@ class TestInboxEdit:
         return result["raw_token"]
 
     def _create_target_doc(self, doc_id: str, stored_path: Path) -> None:
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
         stored_path.parent.mkdir(parents=True, exist_ok=True)
         stored_path.write_text("# Original Content")
         db_docs.create({
@@ -828,7 +829,7 @@ class TestInboxEdit:
     def _post_edit(self, tmp_path, doc_id: str, **fields):
         from fastapi import FastAPI
         from starlette.testclient import TestClient
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         raw = self._make_edit_token(tmp_path, doc_id)
         payload = {
@@ -837,9 +838,9 @@ class TestInboxEdit:
         }
         payload.update(fields)
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission", return_value=True,
+            "flowgate.account.identity.rbac.permission.has_permission", return_value=True,
         ), patch(
-            "modules.flow_gate.db.workflow_sequences.get_item_by_result_doc_id",
+            "flowgate.flow.workflow.repository.workflow_sequences.get_item_by_result_doc_id",
             return_value=None,
         ):
             app = FastAPI()
@@ -853,7 +854,7 @@ class TestInboxEdit:
         self, seed_data, tmp_path,
     ):
         import json
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
 
         doc_id = "testprj-__ALL__-0001-NR0468"
         stored = tmp_path / "docs_rejection" / f"{doc_id}_document.md"
@@ -903,7 +904,7 @@ class TestInboxEdit:
     def test_rejected_resubmission_empty_history_is_409_without_change(
         self, seed_data, tmp_path,
     ):
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
 
         doc_id = "testprj-__ALL__-0001-NR0469"
         stored = tmp_path / "docs_rejection" / f"{doc_id}_document.md"
@@ -918,7 +919,7 @@ class TestInboxEdit:
 
     def test_edit_content_backup(self, seed_data, tmp_path):
         """edit content branch -> backup created + revision_no increments."""
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         doc_id = "testprj-__ALL__-0001-NR0001"
         stored = tmp_path / "docs" / f"{doc_id}_document.md"
@@ -927,7 +928,7 @@ class TestInboxEdit:
         raw = self._make_edit_token(tmp_path, doc_id)
 
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ):
             from starlette.testclient import TestClient
@@ -961,7 +962,7 @@ class TestInboxEdit:
         assert backup.exists()
 
         # Check document DB revision_no
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
         doc = db_docs.get_by_id(doc_id)
         assert doc["revision_no"] == 1
 
@@ -970,8 +971,8 @@ class TestInboxEdit:
         from fastapi import FastAPI
         from starlette.testclient import TestClient
 
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.workspace.document.repository import documents as db_docs
 
         doc_id = "testprj-__ALL__-0001-NR0998"
         stored = tmp_path / "docs" / f"{doc_id}_document.md"
@@ -984,7 +985,7 @@ class TestInboxEdit:
             app = FastAPI()
             app.include_router(inbox_routes.router)
             with patch(
-                "modules.flow_gate.rbac.permission_service.has_permission",
+                "flowgate.account.identity.rbac.permission.has_permission",
                 return_value=True,
             ):
                 response = TestClient(app).post(
@@ -1011,14 +1012,14 @@ class TestInboxEdit:
 
     def test_edit_invalid_reason(self, seed_data, tmp_path):
         """Invalid edit_reason enum -> 400."""
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         doc_id = "testprj-__ALL__-0001-NR0098"
         self._create_target_doc(doc_id, tmp_path / "valid-reason-base.md")
         raw = self._make_edit_token(tmp_path, doc_id)
 
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ):
             from starlette.testclient import TestClient
@@ -1044,8 +1045,8 @@ class TestInboxEdit:
 
     def test_edit_cas_conflict(self, seed_data, tmp_path):
         """CAS conflict -> 409."""
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.db.connection import get_store
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.infra.db.connection import get_store
 
         doc_id = "testprj-__ALL__-0001-NR0002"
         stored = tmp_path / "docs_cas" / f"{doc_id}_document.md"
@@ -1061,7 +1062,7 @@ class TestInboxEdit:
             return original_execute(sql, params)
 
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ), patch.object(get_store(), "_execute_affected", side_effect=lose_cas):
             from starlette.testclient import TestClient
@@ -1090,8 +1091,8 @@ class TestInboxEdit:
         (_handle_edit Step 5.7) must also run the work-scope validation gate — this is the
         bypass the earlier implementation point 2 called out (the regression-style hole if only _handle_new
         were widened)."""
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.workspace.document.repository import documents as db_docs
 
         doc_id = "testprj-__ALL__-0001-TS0001"
         stored = tmp_path / "docs_ts" / f"{doc_id}_document.md"
@@ -1127,13 +1128,13 @@ class TestInboxEdit:
         attempt_basis = {"attempt_id": "att_inbox_edit", "root": tmp_path, "input_commit": "b" * 40}
 
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ), patch(
-            "modules.flow_gate.api.inbox_routes.tr_scope_service.evaluate",
+            "flowgate.workspace.document.inbox.routes.tr_scope_service.evaluate",
             return_value=reject_verdict,
         ) as evaluate, patch(
-            "modules.flow_gate.api.inbox_routes.tr_scope_service.resolve_attempt_scope",
+            "flowgate.workspace.document.inbox.routes.tr_scope_service.resolve_attempt_scope",
             return_value=attempt_basis,
         ) as resolve:
             from starlette.testclient import TestClient
@@ -1173,8 +1174,8 @@ class TestPhase3TokenCrossDocAccess:
 
     def test_phase3_followup_token_wrong_doc_id_returns_403(self, seed_data, tmp_path):
         """Using a Phase 3 token (action_scope=edit, doc_ref=PREV_DOC) to edit a different doc_id returns 403."""
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.services import token_service
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.account.identity.tokens import service as token_service
 
         # Same conditions as Phase 3 issue_followup_token: action_scope=edit, doc_ref=the requirement
         with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "s_phase3"):
@@ -1192,7 +1193,7 @@ class TestPhase3TokenCrossDocAccess:
         app = FastAPI()
         app.include_router(inbox_routes.router)
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission",
+            "flowgate.account.identity.rbac.permission.has_permission",
             return_value=True,
         ):
             client = TestClient(app)
@@ -1218,7 +1219,7 @@ class TestPhase3TokenCrossDocAccess:
 class TestInboxAuth:
     def test_no_bearer(self):
         """Missing Authorization header -> 401."""
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
         from starlette.testclient import TestClient
         from fastapi import FastAPI
         app = FastAPI()
@@ -1259,7 +1260,8 @@ class TestInboxDuplicateBodyGuard:
 
         Idempotent: the module-scoped DB persists across tests in this class.
         """
-        from modules.flow_gate.db import groups as db_groups, documents as db_docs
+        from flowgate.workspace.project.repository import groups as db_groups
+        from flowgate.workspace.document.repository import documents as db_docs
         if db_groups.get_by_id("testprj-__ALL__-0002") is None:
             db_groups.create({
                 "group_id": "testprj-__ALL__-0002",
@@ -1280,7 +1282,7 @@ class TestInboxDuplicateBodyGuard:
             })
 
     def _token_for(self, tmp_path, group_id: str, doc_ref: str) -> str:
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import service as token_service
         with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "scratch"):
             result = token_service.issue(
                 project="testprj",
@@ -1292,20 +1294,20 @@ class TestInboxDuplicateBodyGuard:
         return result["raw_token"]
 
     def _post(self, tmp_path, group: str, doc_ref: str, doc_code: str, content: str):
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
         raw = self._token_for(
             tmp_path, f"testprj-__ALL__-{group}", f"testprj-__ALL__-{group}-{doc_ref}"
         )
         with patch(
-            "modules.flow_gate.api.inbox_routes.get_storage_root", return_value=tmp_path,
+            "flowgate.workspace.document.inbox.routes.get_storage_root", return_value=tmp_path,
         ), patch(
-            "modules.flow_gate.api.inbox_routes.document_path",
+            "flowgate.workspace.document.inbox.routes.document_path",
             return_value=tmp_path / "docs" / f"{doc_code}_document.md",
         ), patch(
-            "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+            "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
             return_value=doc_code,
         ), patch(
-            "modules.flow_gate.rbac.permission_service.has_permission", return_value=True,
+            "flowgate.account.identity.rbac.permission.has_permission", return_value=True,
         ):
             from starlette.testclient import TestClient
             from fastapi import FastAPI
@@ -1323,7 +1325,7 @@ class TestInboxDuplicateBodyGuard:
 
     def test_cross_group_identical_substantial_body_rejected(self, seed_data, tmp_path):
         """Second group, same big body → 409 naming the original; first one persists its hash."""
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
         self._seed_second_group()
 
         first = self._post(tmp_path, "0001", "R0001", "NR8101", self._BIG_BODY)
@@ -1357,7 +1359,7 @@ class TestInboxDuplicateBodyGuard:
         """A substantial new body persists content_sha256_norm alongside the exact hash,
         so a whitespace-only near-duplicate becomes detectable (c)."""
         import json
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
         body = self._BIG_BODY + " v-norm-persist"
         resp = self._post(tmp_path, "0001", "R0001", "NR8501", body)
         assert resp.status_code == 201, resp.text
@@ -1414,7 +1416,8 @@ class TestInboxEditDuplicateBodyGuard:
         have it persisted (exactly what Step 7.1 now does for edited docs).
         """
         import json
-        from modules.flow_gate.db import groups as db_groups, documents as db_docs
+        from flowgate.workspace.project.repository import groups as db_groups
+        from flowgate.workspace.document.repository import documents as db_docs
         if db_groups.get_by_id("testprj-__ALL__-0007") is None:
             db_groups.create({
                 "group_id": "testprj-__ALL__-0007",
@@ -1445,7 +1448,7 @@ class TestInboxEditDuplicateBodyGuard:
         target_id: str | None = None,
         type_code: str = "CH",
     ) -> None:
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
         stored_path.parent.mkdir(parents=True, exist_ok=True)
         stored_path.write_text(body)
         db_docs.create({
@@ -1463,8 +1466,8 @@ class TestInboxEditDuplicateBodyGuard:
         })
 
     def _edit(self, tmp_path, doc_id: str, content: str):
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.services import token_service
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.account.identity.tokens import service as token_service
         with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "s_edit"):
             raw = token_service.issue(
                 project="testprj",
@@ -1474,7 +1477,7 @@ class TestInboxEditDuplicateBodyGuard:
                 issued_to="usr_test_001",
             )["raw_token"]
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission", return_value=True,
+            "flowgate.account.identity.rbac.permission.has_permission", return_value=True,
         ):
             from starlette.testclient import TestClient
             from fastapi import FastAPI
@@ -1505,7 +1508,7 @@ class TestInboxEditDuplicateBodyGuard:
         """A substantial edited body persists content_sha256 into meta, so a later
         cross-group copy of THIS body is detectable as a twin (b)."""
         import json
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
         doc_id = "testprj-__ALL__-0001-CH7201"
         self._create_target_doc(doc_id, tmp_path / "docs" / f"{doc_id}_document.md")
 
@@ -1519,7 +1522,7 @@ class TestInboxEditDuplicateBodyGuard:
     def test_edit_same_group_identical_body_allowed(self, seed_data, tmp_path):
         """The guard is cross-group only: editing to a body identical to a doc in the
         SAME group is not blocked (the contamination signature is cross-group)."""
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
         # A body unique to this test, so the only twin lives in the SAME group (the
         # shared module DB keeps the group-0007 source from the cross-group test).
         body = self._BIG_BODY + " v-same-group-only"
@@ -1541,7 +1544,7 @@ class TestInboxEditDuplicateBodyGuard:
         """A short body trips no guard; it also drops any prior fingerprint so the guard
         never matches an outdated body (Step 7.1 else-branch)."""
         import json
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
         doc_id = "testprj-__ALL__-0001-CH7401"
         self._create_target_doc(doc_id, tmp_path / "docs" / f"{doc_id}_document.md")
         # Seed a prior big-body fingerprint, then shrink the body via edit.
@@ -1556,7 +1559,7 @@ class TestInboxEditDuplicateBodyGuard:
     def test_new_rejects_foreign_frontmatter_identity_even_for_short_body(self, seed_data, tmp_path):
         """A copied prefix snapshot may be too short for content_sha256 matching, but its
         YAML frontmatter still declares the source document identity and must be rejected."""
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
 
         foreign_prefix = (
             "---\n"
@@ -1635,7 +1638,7 @@ class TestInboxEditDuplicateBodyGuard:
         # 200 is valid because this conversation has not migrated yet.
         # Adding a conversation_docs row makes it migrated and changes this result to 409.
         # Pin that precondition so a fixture change cannot silently alter the contract.
-        from modules.flow_gate.db import conversation_turns
+        from flowgate.workspace.conversation.repository import conversation_turns
         assert conversation_turns.migration_state(doc_id) != "migrated"
 
     # ── the earlier implementation 2.1/2.2/2.3: submission-header normalization + malformed-frontmatter guard ──
@@ -1645,8 +1648,8 @@ class TestInboxEditDuplicateBodyGuard:
         content: str | None = None, doc_path: str | None = None, dry_run: bool = False,
         doc_type: str = "NR", title: str | None = None, flow_title: str | None = None,
     ):
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.services import token_service
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.account.identity.tokens import service as token_service
         with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "scratch"):
             raw = token_service.issue(
                 project="testprj",
@@ -1670,15 +1673,15 @@ class TestInboxEditDuplicateBodyGuard:
         if dry_run:
             payload["dry_run"] = True
         with patch(
-            "modules.flow_gate.api.inbox_routes.get_storage_root", return_value=tmp_path,
+            "flowgate.workspace.document.inbox.routes.get_storage_root", return_value=tmp_path,
         ), patch(
-            "modules.flow_gate.api.inbox_routes.document_path",
+            "flowgate.workspace.document.inbox.routes.document_path",
             return_value=tmp_path / "docs" / f"{doc_code}_document.md",
         ), patch(
-            "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+            "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
             return_value=doc_code,
         ), patch(
-            "modules.flow_gate.rbac.permission_service.has_permission", return_value=True,
+            "flowgate.account.identity.rbac.permission.has_permission", return_value=True,
         ):
             from starlette.testclient import TestClient
             from fastapi import FastAPI
@@ -1704,8 +1707,8 @@ class TestInboxEditDuplicateBodyGuard:
 
     @pytest.mark.parametrize("flow_title", [None, "로그인 오류 수정"])
     def test_new_preserves_document_title_without_naming_seed(self, seed_data, tmp_path, monkeypatch, flow_title):
-        from modules.flow_gate.db import documents
-        from modules.flow_gate.graph_workflow.services import first_names_hooks
+        from flowgate.workspace.document.repository import documents
+        from flowgate.flow.graph.ports import first_names_hooks
         seeds = []
         monkeypatch.setattr(first_names_hooks, "_title_handler", lambda token, title, doc_id: seeds.append(title))
         report_title = "서버 수정 · 레포트"
@@ -1777,8 +1780,8 @@ class TestInboxEditDuplicateBodyGuard:
         the *normalized* (repaired) body, this legitimate request -- whose hashes
         are correct for the bytes it sent -- would spuriously 422."""
         import hashlib
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.services import token_service
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.account.identity.tokens import service as token_service
 
         raw_bytes = self._COLLAPSED_HEADER.encode("utf-8")
         with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "scratch"):
@@ -1787,15 +1790,15 @@ class TestInboxEditDuplicateBodyGuard:
                 doc_ref="testprj-__ALL__-0001-R0001", issued_to="usr_test_001",
             )["raw_token"]
         with patch(
-            "modules.flow_gate.api.inbox_routes.get_storage_root", return_value=tmp_path,
+            "flowgate.workspace.document.inbox.routes.get_storage_root", return_value=tmp_path,
         ), patch(
-            "modules.flow_gate.api.inbox_routes.document_path",
+            "flowgate.workspace.document.inbox.routes.document_path",
             return_value=tmp_path / "docs" / "NR7611_document.md",
         ), patch(
-            "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+            "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
             return_value="NR7611",
         ), patch(
-            "modules.flow_gate.rbac.permission_service.has_permission", return_value=True,
+            "flowgate.account.identity.rbac.permission.has_permission", return_value=True,
         ):
             from starlette.testclient import TestClient
             from fastapi import FastAPI
@@ -1853,15 +1856,15 @@ class TestInboxEditDuplicateBodyGuard:
         doc_id = "testprj-__ALL__-0001-CH7609"
         self._create_target_doc(doc_id, tmp_path / "docs" / f"{doc_id}_document.md")
 
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.services import token_service
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.account.identity.tokens import service as token_service
         with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "s_edit_dry"):
             raw = token_service.issue(
                 project="testprj", group_id="testprj-__ALL__-0001", action_scope="edit",
                 doc_ref=doc_id, issued_to="usr_test_001",
             )["raw_token"]
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission", return_value=True,
+            "flowgate.account.identity.rbac.permission.has_permission", return_value=True,
         ):
             from starlette.testclient import TestClient
             from fastapi import FastAPI
@@ -1999,8 +2002,8 @@ class TestInboxEditDuplicateBodyGuard:
         assert resp.status_code == 200, resp.text
 
     def _edit_doc_path(self, tmp_path, doc_id: str, file_body: str, name: str):
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.services import token_service
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.account.identity.tokens import service as token_service
         scratch = tmp_path / "s_edit"
         with patch.object(token_service, "_scratch_dir", return_value=scratch):
             raw = token_service.issue(
@@ -2015,7 +2018,7 @@ class TestInboxEditDuplicateBodyGuard:
         with open(src, "w", encoding="utf-8", newline="") as fh:
             fh.write(file_body)
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission", return_value=True,
+            "flowgate.account.identity.rbac.permission.has_permission", return_value=True,
         ):
             from starlette.testclient import TestClient
             from fastapi import FastAPI
@@ -2054,8 +2057,8 @@ class TestInboxEditDuplicateBodyGuard:
         ``except Exception`` that restored the raw body and kept going — no log, no
         error response, malformed input silently stored. An internal failure in the
         ambiguity verdict must now stop the request and leave nothing behind."""
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.workspace.document.repository import documents as db_docs
 
         with patch.object(
             inbox_routes._linter, "frontmatter_parse_is_ambiguous",
@@ -2074,7 +2077,7 @@ class TestInboxEditDuplicateBodyGuard:
     ):
         """Same rule for the other half of the guard, on the edit path: an error out
         of the identity comparison must not fall through to the save."""
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
         doc_id = "testprj-__ALL__-0001-CH7628"
         stored_path = tmp_path / "docs" / f"{doc_id}_document.md"
         self._create_target_doc(
@@ -2096,8 +2099,8 @@ class TestInboxEditDuplicateBodyGuard:
         a gate, so a broken normalizer must not 500 the request — but it must not
         become a bypass either: the guard still runs on the un-repaired body, so
         this malformed frontmatter is still rejected with 422, not stored."""
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.workspace.document.repository import documents as db_docs
 
         malformed = (
             "---\n"
@@ -2190,8 +2193,8 @@ class TestInboxEditDuplicateBodyGuard:
     def test_new_doc_path_source_survives_failed_db_registration(self, seed_data, tmp_path):
         """Before 0157 the source was unlinked before db_docs.create; a failed registration
         then rolled back the stored copy as well and neither file was left."""
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.db import documents as db_documents
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.workspace.document.repository import documents as db_documents
 
         scratch = tmp_path / "scratch"
         scratch.mkdir(parents=True, exist_ok=True)
@@ -2394,7 +2397,7 @@ class TestInboxEditConversationFullBodyGuard:
 
     def _mark_migrated(self, doc_id: str) -> None:
         """Create migrated state through the real migration function rather than manual INSERT."""
-        from modules.flow_gate.db import conversation_turns
+        from flowgate.workspace.conversation.repository import conversation_turns
         assert conversation_turns.acquire_migration_lock(doc_id, "test-owner")
         conversation_turns.mark_migrated(doc_id, "test-owner", "intro", 0)
         assert conversation_turns.migration_state(doc_id) == "migrated"
@@ -2402,8 +2405,8 @@ class TestInboxEditConversationFullBodyGuard:
     def _edit(self, tmp_path, doc_id: str, content: str, dry_run: bool = False):
         """Use the same request as TestInboxEditDuplicateBodyGuard._edit with dry_run added.
         Return the raw token too so its consumption can be checked."""
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.services import token_service
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.account.identity.tokens import service as token_service
         with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "s_edit"):
             raw = token_service.issue(
                 project="testprj",
@@ -2420,7 +2423,7 @@ class TestInboxEditConversationFullBodyGuard:
         if dry_run:
             payload["dry_run"] = True
         with patch(
-            "modules.flow_gate.rbac.permission_service.has_permission", return_value=True,
+            "flowgate.account.identity.rbac.permission.has_permission", return_value=True,
         ):
             from starlette.testclient import TestClient
             from fastapi import FastAPI
@@ -2453,8 +2456,8 @@ class TestInboxEditConversationFullBodyGuard:
 
     def test_dry_run_gets_the_same_rejection_and_changes_nothing(self, seed_data, tmp_path):
         """The guard precedes _maybe_dry_run, so dry_run receives the same side-effect-free 409."""
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.services import token_service
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.account.identity.tokens import service as token_service
 
         doc_id = "testprj-__ALL__-0001-CH7602"
         stored_path = tmp_path / "docs" / f"{doc_id}_document.md"
@@ -2513,7 +2516,7 @@ class TestInboxEditConversationFullBodyGuard:
     def test_legacy_conversation_still_accepts_full_body_edit(self, seed_data, tmp_path):
         """A legacy conversation without conversation_docs still has a canonical file and
         remains writable, as required by L §2-16 for unmigrated documents."""
-        from modules.flow_gate.db import conversation_turns
+        from flowgate.workspace.conversation.repository import conversation_turns
 
         doc_id = "testprj-__ALL__-0001-CH7604"
         stored_path = tmp_path / "docs" / f"{doc_id}_document.md"
@@ -2526,7 +2529,7 @@ class TestInboxEditConversationFullBodyGuard:
 
     def test_in_progress_conversation_still_accepts_full_body_edit(self, seed_data, tmp_path):
         """in_progress is not migrated yet; leave this case writable."""
-        from modules.flow_gate.db import conversation_turns
+        from flowgate.workspace.conversation.repository import conversation_turns
 
         doc_id = "testprj-__ALL__-0001-CH7605"
         stored_path = tmp_path / "docs" / f"{doc_id}_document.md"
@@ -2562,7 +2565,7 @@ class TestBackfillContentFingerprint:
     _SHORT_BODY = "조사지시 가 승인되었습니다."
 
     def _seed_doc(self, doc_id: str, body: str, root, *, meta=None) -> None:
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
         rel = f"docs/{doc_id}.md"
         abs_path = root / rel
         abs_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2575,7 +2578,7 @@ class TestBackfillContentFingerprint:
 
     def test_backfill_fills_substantial_skips_short_and_is_idempotent(self, seed_data, tmp_path):
         import json
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
         from tools import backfill_content_fingerprint as bf
 
         root = tmp_path / "bf_store"
@@ -2588,7 +2591,7 @@ class TestBackfillContentFingerprint:
         )
 
         with patch(
-            "modules.flow_gate.storage.paths.get_storage_root", return_value=root,
+            "flowgate.infra.storage.paths.get_storage_root", return_value=root,
         ):
             stats = bf.backfill(dry_run=False)
             assert stats["updated"] >= 2 and stats["short"] >= 1

@@ -19,21 +19,28 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.db import documents, groups, projects, connection, document_revisions, workflow_events
-from modules.flow_gate.graph_workflow.services import flow_guard
-from modules.flow_gate.graph_workflow.api import envelope
-from modules.flow_gate.storage import files, paths
-from flowgate.card_documents import repository
-from flowgate.card_documents import legacy_adapter as legacy
-from flowgate.card_document_edit import contracts, boundary, guards, target, idempotency, contacts, type_rules
-from flowgate.card_document_edit import dedicated_bridge, legacy_store, common_checks
-from flowgate.card_document_edit.contracts import Actor, Origin, ReviseRequest, Built, DedicatedRequest
-from flowgate.card_document_edit.errors import GraphApiError
-from flowgate.card_document_edit.routes import router
+from flowgate.workspace.document.repository import documents, document_revisions
+from flowgate.workspace.project.repository import groups, projects
+from flowgate.infra.db import connection
+from flowgate.flow.workflow.repository import workflow_events
+from flowgate.flow.graph.canvas import flow_guard
+from flowgate.flow.graph.http import envelope
+from flowgate.infra.storage import files, paths
+from flowgate.flow.card.documents import repository
+from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.document_edit import contracts, target
+from flowgate.flow.card.document_edit.rules import boundary, guards, type_rules
+from flowgate.flow.card.document_edit.write import idempotency, contacts
+from flowgate.flow.card.document_edit.bridges import dedicated as dedicated_bridge
+from flowgate.flow.card.document_edit.legacy import store as legacy_store
+from flowgate.flow.card.document_edit.rules import common_checks
+from flowgate.flow.card.document_edit.contracts import Actor, Origin, ReviseRequest, Built, DedicatedRequest
+from flowgate.flow.card.document_edit.errors import GraphApiError
+from flowgate.flow.card.document_edit.routes import router
 
-service = importlib.import_module("flowgate.card_document_edit.revise")
-reads = importlib.import_module("flowgate.card_document_edit.read")
-store_module = importlib.import_module("flowgate.card_document_edit.store")
+service = importlib.import_module("flowgate.flow.card.document_edit.write.revise")
+reads = importlib.import_module("flowgate.flow.card.document_edit.read")
+store_module = importlib.import_module("flowgate.flow.card.document_edit.write.store")
 F = "flowgate.v02.0127"
 D = F + ".0002-N"
 HEADER = "---\nproject: flowgate\nmodule: v02\ngroup: 0127\ntype: N\ndoc_number: 0002-N\n---\n"
@@ -41,15 +48,15 @@ HEADER = "---\nproject: flowgate\nmodule: v02\ngroup: 0127\ntype: N\ndoc_number:
 
 @pytest.fixture
 def env(monkeypatch, tmp_path, migrated_sqlite_db):
-    from flowgate.card_document_edit import integration
+    from flowgate.flow.card.document_edit import integration
     integration.register()
-    from modules.flow_gate.db import _SqliteDbAdapter, _SqliteTxnAdapter
+    from flowgate.infra.db import _SqliteDbAdapter, _SqliteTxnAdapter
     db_path = migrated_sqlite_db("card_document_edit.db")
     db = connection.FlowGateStore.__new__(connection.FlowGateStore)
     db._db, db._sq = _SqliteDbAdapter(db_path), None
     monkeypatch.setattr(connection, "STORE", db)
     # owns startup/legacy-port wiring. Exercise its registered/unregistered contract here.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.graph.ports import card_document_ports
     monkeypatch.setattr(card_document_ports, "_handlers", {**card_document_ports._handlers, target.EDIT_PORT: service.revise})
     monkeypatch.setattr(_SqliteTxnAdapter, "cursor", property(lambda self: self._cur), raising=False)
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path / "storage"))
@@ -628,7 +635,7 @@ def test_snapshot_waits_for_writer_and_never_mixes_revision_and_body(env, monkey
 
 
 def test_pure_composer_does_not_read_again(env, monkeypatch):
-    from flowgate.card_document_edit.contracts import Body
+    from flowgate.flow.card.document_edit.contracts import Body
     line = target.resolve_current(F, env.node, "instruction")
     body = Body("readable", b"", "")
     line = target.with_body(line, env.doc, body)
@@ -639,7 +646,7 @@ def test_pure_composer_does_not_read_again(env, monkeypatch):
 
 
 def test_work_plan_rule_uses_protected_current_bytes_and_shared_validators(env, monkeypatch):
-    from modules.flow_gate.services import work_plan_service as wp, work_plan_apply_service as apply
+    from flowgate.flow.workplan.plan import service as wp, apply
     doc = {**env.doc, "type_code": "WP"}
     old = wp.empty_recovery_body("flowgate")
     current = contracts.Body("readable", wp.dumps(old).encode(), wp.dumps(old), env.path)
@@ -658,7 +665,7 @@ def test_work_plan_rule_uses_protected_current_bytes_and_shared_validators(env, 
 
 
 def test_tr2_rule_builds_only_and_snapshot_policy_uses_new_revision(env, monkeypatch):
-    from modules.flow_gate.documents import tr2_service as tr2
+    from flowgate.delivery.report.tr2 import service as tr2
     current = contracts.Body("readable", b"{}", "{}", env.path)
     doc = {**env.doc, "type_code": "TR2"}
     proposal = {"edit_spec": {"edits": [], "deferred": []}, "codebase_root": "dropped"}
@@ -682,7 +689,7 @@ def test_tr2_rule_builds_only_and_snapshot_policy_uses_new_revision(env, monkeyp
 
 
 def test_type_rule_selection_and_unsupported_non_markdown(env, monkeypatch):
-    from modules.flow_gate import template_provision
+    from flowgate.workspace.project.templates import provision as template_provision
     monkeypatch.setattr(template_provision, "is_design_type", lambda t: t in {"D", "P", "L", "DB"})
     for code, cls in [("WP", type_rules.WorkPlanRule), ("TR2", type_rules.Tr2Rule), ("TS", type_rules.MarkdownRule),
                       ("N", type_rules.MarkdownRule), ("D", type_rules.MarkdownRule)]:
@@ -702,7 +709,7 @@ def test_dedicated_save_preserves_conflict_and_unavailable_notification_scope(en
 
 
 def test_actual_port_unregistration_fails_closed(env):
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.graph.ports import card_document_ports
     assert target.classify_card_slot(env.doc) == target.CARD
     card_document_ports.unregister(target.EDIT_PORT)
     assert target.classify_card_slot(env.doc) == target.UNAVAILABLE
@@ -791,7 +798,7 @@ def test_tr2_current_snapshot_uses_worker_self_for_rejected_agent(env):
 
 
 def test_real_work_plan_v2_saves_and_backs_up_once(env, monkeypatch):
-    from modules.flow_gate.services import work_plan_service as wp, work_plan_apply_service as apply
+    from flowgate.flow.workplan.plan import service as wp, apply
     plan = wp.empty_recovery_body("flowgate")
     old = wp.dumps(plan).encode()
     env.path.write_bytes(old)
@@ -862,7 +869,7 @@ TS_CASE = {"case_id": "TC-001", "title": "login", "category": "normal", "require
 
 
 def _ts_env(env, monkeypatch):
-    from modules.flow_gate.services import test_spec_service as spec
+    from flowgate.delivery.verify.runs import spec
     path = env.root / "storage" / "documents" / "ts.md"
     header = ("---\nproject: flowgate\nmodule: v02\ngroup: 0127\ntype: TS\ndoc_number: 0003-TS\n"
               "test_contract_version: 2\n---\n")
@@ -927,7 +934,7 @@ def test_structured_ts_revisions_build_in_the_boundary_and_replay_by_command_ide
 
 def test_structured_ts_last_case_delete_is_saved_and_cases_can_be_added_again(env, monkeypatch):
     """Review fix: edit validation allows an empty spec; submission validation still rejects it."""
-    from modules.flow_gate.api import inbox_routes as inbox
+    from flowgate.workspace.document.inbox import routes as inbox
     path, spec = _ts_env(env, monkeypatch)
     emptied = _ts_post(env, "test-spec", {"expected_doc_id": TS_ID, "expected_revision": 0,
                                           "idempotency_key": "ts-del", "cases": []})

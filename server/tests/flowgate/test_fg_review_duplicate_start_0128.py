@@ -15,10 +15,12 @@ from test_fg_ai_roles_l2_assignment import (  # noqa: F401 -- shared fixtures
 )
 from test_fg_ai_roles_l2_review import _review_end
 from test_fg_ai_roles_l2_fixes import _read
-from flowgate.ai_roles import invocations
-from flowgate.card_settings import assigned_review, legacy_adapter
-from flowgate.graph_run import execution_store as ledger, scheduling
-from modules.flow_gate.services import ai_invoke_service, graph_execution_hooks
+from flowgate.ai.roles import invocations
+from flowgate.flow.card.settings.review import assigned as assigned_review
+from flowgate.flow.card.settings import legacy_adapter
+from flowgate.flow.graph.run.execution import store as ledger, scheduling
+from flowgate.ai.invoke import service as ai_invoke_service
+from flowgate.flow.graph.ports import graph_execution_hooks
 
 WIN = "aiv_20261104_910001"
 

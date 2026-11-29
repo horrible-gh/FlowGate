@@ -44,7 +44,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     _load_env()
-    from modules.flow_gate.rbac import migration_0090
+    from flowgate.account.identity.rbac import migration_0090
 
     if args.status:
         record = migration_0090.get_record()

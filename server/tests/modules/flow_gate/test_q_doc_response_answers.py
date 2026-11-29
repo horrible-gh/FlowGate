@@ -111,7 +111,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     original_store = conn_mod.STORE
 
     class _PatchedStore(conn_mod.FlowGateStore):
@@ -131,13 +131,14 @@ def patch_store(tmp_db):
 
 @pytest.fixture(scope="module")
 def seed(tmp_db, tmp_path_factory):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db import questions as db_questions
-    from modules.flow_gate.db import question_items as db_question_items
-    from modules.flow_gate.db import answers as db_answers
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.workspace.question.repository import questions as db_questions
+    from flowgate.workspace.question.repository import question_items as db_question_items
+    from flowgate.workspace.question.repository import answers as db_answers
+    from flowgate.infra.db.connection import get_store, now_iso
 
     storage = tmp_path_factory.mktemp("answers-seed")
     projects.create({"project_id": "qprj", "project_name": "Q Project"})
@@ -188,13 +189,13 @@ def seed(tmp_db, tmp_path_factory):
 def _make_client():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.api.v1 import document_routes
+    from flowgate.workspace.document.core import v1_routes as document_routes
     app = FastAPI()
     app.include_router(document_routes.router)
     return TestClient(app, raise_server_exceptions=True)
 
 
-_AUTH_PATCH = "modules.flow_gate.api.v1.document_routes.verify_bearer"
+_AUTH_PATCH = "flowgate.workspace.document.core.v1_routes.verify_bearer"
 
 
 class TestDocResponseAnswers:

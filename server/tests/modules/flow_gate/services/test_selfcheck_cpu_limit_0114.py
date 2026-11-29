@@ -19,11 +19,11 @@ import time
 
 import pytest
 
-from modules.flow_gate.services import process_runner
-from modules.flow_gate.services import tr_self_check_executor as executor
-from modules.flow_gate.services import tr_self_check_policy as policy
-from modules.flow_gate.services import tr_self_check_proof as proof
-from modules.flow_gate.services import tr_self_check_supervisor as supervisor
+from flowgate.infra.process import process_runner
+from flowgate.delivery.report.self_check import executor
+from flowgate.delivery.report.self_check import policy
+from flowgate.delivery.report.self_check import proof
+from flowgate.delivery.report.self_check import supervisor
 
 windows_only = pytest.mark.skipif(os.name != "nt", reason="Windows Job Object limit")
 _JOB_BASIC_ACCOUNTING = 1

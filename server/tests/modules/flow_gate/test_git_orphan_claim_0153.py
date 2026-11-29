@@ -38,21 +38,22 @@ from tests.modules.flow_gate.test_git_reconcile_0153 import (  # noqa: F401
     assert_consistent, assert_lease_only, common, conflict_session, count, origin_main, pushes,
     remote_commit, unmerged,
 )
-from modules.flow_gate.db import git_concurrency as gc
-from modules.flow_gate.db import merge_session_claim as db_claim
-from modules.flow_gate.db.connection import get_store
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import approval_intent, branch_merge_publish, cleanup
-from modules.flow_gate.services.git import instance_registry as registry
-from modules.flow_gate.services.git import lock_manager as locks
-from modules.flow_gate.services.git import orphan_guard as og
-from modules.flow_gate.services.git import preserve
-from modules.flow_gate.services.git import session_claim
+from flowgate.delivery.gate.repository import git_concurrency as gc
+from flowgate.delivery.gate.repository import merge_session_claim as db_claim
+from flowgate.infra.db.connection import get_store
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.gate.publish import approval_intent, branch_merge as branch_merge_publish
+from flowgate.delivery.gate.merge import cleanup
+from flowgate.infra.git.locks import instance_registry as registry
+from flowgate.infra.git.locks import manager as locks
+from flowgate.infra.git.locks import orphan_guard as og
+from flowgate.infra.git import preserve
+from flowgate.delivery.gate.merge import session_claim
 
 pytestmark = pytest.mark.skipif(__import__('shutil').which('git') is None, reason='git binary unavailable')
 
 SERVER = Path(__file__).resolve().parents[3]
-CLAIM_LOG = 'modules.flow_gate.services.git.session_claim'
+CLAIM_LOG = 'flowgate.delivery.gate.merge.session_claim'
 OTHER_NODE = 'node-t4-other'
 INSTANCES = ('inst_A', 'inst_B', 'inst_C')
 FUTURE = '2099-01-01T00:00:00+00:00'
@@ -247,7 +248,7 @@ def plant_claim(mid, owner, *, claimed_at=AT, lease_until=None, purpose='reconci
 def clock(monkeypatch, project):
     """U2: the late-bound clock / instance id of git_service and one real merge session row."""
     import uuid
-    from modules.flow_gate.db import groups
+    from flowgate.workspace.project.repository import groups
     state = {'now': AT, 'instance': 'inst_A'}
     monkeypatch.setattr(gs, 'now_iso', lambda: state['now'])
     monkeypatch.setattr(gs, 'current_instance_id', lambda: state['instance'])

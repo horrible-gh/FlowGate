@@ -18,9 +18,9 @@ from _fg_conversation_support import (  # noqa: E402
     ADMIN, CHAT_DOC, GROUP, MODULE, PROJECT, USER, fg_store, seed,  # noqa: F401
 )
 
-from flowgate.conversation import chats  # noqa: E402
-from flowgate.conversation import legacy_adapter  # noqa: E402
-from flowgate.conversation import routes  # noqa: E402
+from flowgate.interaction.chat.session import chats  # noqa: E402
+from flowgate.interaction.chat.session import legacy_adapter  # noqa: E402
+from flowgate.interaction.chat.session import routes  # noqa: E402
 
 ADMIN_USER = {"user_id": ADMIN, "is_admin": True}
 
@@ -70,7 +70,7 @@ def test_creates_an_approved_standalone_ch(env):
 
 
 def test_workflow_sequence_head_and_parent_are_untouched(env):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     db_documents.create({"doc_id": f"{GROUP}.0002-R", "project_id": PROJECT, "module": MODULE,
                          "group_id": GROUP, "type_code": "R", "seq": 2, "title": "root", "status": "open"})
@@ -118,8 +118,8 @@ def test_invalid_input_is_422(env, body):
 
 
 def test_not_found_and_mismatch(env):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
 
     client = _client()
     res = client.post("/flowgate/api/v1/conversations", json=_body(project_id="nope"))

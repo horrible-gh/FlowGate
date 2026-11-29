@@ -19,8 +19,8 @@ os.environ.setdefault("CONTEXT", "/flowgate")
 os.environ.setdefault("DB_TYPE", "sqlite")
 
 from config import settings  # noqa: E402
-from modules.flow_gate.graph_workflow.services import operator_base  # noqa: E402
-from modules.flow_gate.services.ai_invoke import provider_remote  # noqa: E402
+from flowgate.flow.graph.engine.nodes import operator_base  # noqa: E402
+from flowgate.ai.invoke.engine.providers import remote as provider_remote  # noqa: E402
 
 PUBLIC = "http://flowgate.stg/"
 PUBLIC_BASE = "http://flowgate.stg/flowgate/api/v1"
@@ -91,7 +91,7 @@ def test_remember_never_raises_on_a_broken_request():
 
 
 def test_the_graph_api_authentication_remembers_the_user_s_origin(monkeypatch):
-    from modules.flow_gate.graph_workflow.api import envelope
+    from flowgate.flow.graph.http import envelope
 
     monkeypatch.setattr(envelope, "verify_bearer", lambda _r: {"_is_user_jwt": True, "sub": "u_kim"})
     assert envelope.authenticate(_request(PUBLIC)) == "u_kim"
@@ -99,9 +99,9 @@ def test_the_graph_api_authentication_remembers_the_user_s_origin(monkeypatch):
 
 
 def test_a_graph_node_start_hands_the_run_user_s_origin_to_the_ai_invoke(monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     calls = []
     monkeypatch.setattr(db_documents, "get_by_id", lambda doc_id: {"doc_id": doc_id})

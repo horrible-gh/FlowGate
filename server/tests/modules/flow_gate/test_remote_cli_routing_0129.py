@@ -32,14 +32,16 @@ os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("FLOWGATE_AGENT_PEPPER", "test-only-pepper")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.services import agent_jobs as jobs  # noqa: E402
-from modules.flow_gate.services import graph_execution_hooks  # noqa: E402
-from modules.flow_gate.services.agent_registry import AgentError, digest  # noqa: E402
-from modules.flow_gate.services.ai_invoke import provider_cli, provider_remote, terminal, worker  # noqa: E402
-from modules.flow_gate.services.ai_invoke import admission, remote_supervisor  # noqa: E402
-from modules.flow_gate.db import group_ai_leases as db_leases  # noqa: E402
-from flowgate.ai_roles import invocations as role_invocations  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.ai.agents import jobs  # noqa: E402
+from flowgate.flow.graph.ports import graph_execution_hooks  # noqa: E402
+from flowgate.ai.agents.registry import AgentError, digest  # noqa: E402
+from flowgate.ai.invoke.engine.providers import cli as provider_cli, remote as provider_remote, terminal
+from flowgate.ai.invoke.engine import worker  # noqa: E402
+from flowgate.ai.invoke.engine import admission
+from flowgate.ai.invoke.engine.providers import remote_supervisor  # noqa: E402
+from flowgate.ai.invoke.repository import group_ai_leases as db_leases  # noqa: E402
+from flowgate.ai.roles import invocations as role_invocations  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 MIG = ROOT / "sql" / "migrations"
@@ -52,7 +54,8 @@ TOKEN_SCRATCH = "/srv/flowgate/scratch/token-0129"
 @pytest.fixture(autouse=True)
 def isolate_unowned_sweep_state(monkeypatch):
     """Every tick test starts with independent runtime sweep observations."""
-    from modules.flow_gate.services.ai_invoke import admission, remote_supervisor
+    from flowgate.ai.invoke.engine import admission
+    from flowgate.ai.invoke.engine.providers import remote_supervisor
     monkeypatch.setattr(remote_supervisor, "_unowned_sweep_ticks", 0, raising=False)
     monkeypatch.setattr(remote_supervisor, "_unowned_request_candidates", {}, raising=False)
     monkeypatch.setattr(admission, "_review_loop_sweep_candidates", {}, raising=False)
@@ -155,7 +158,7 @@ def env(migrated_sqlite_db, monkeypatch):
     monkeypatch.setattr(provider_remote, "REMOTE_POLL_SEC", 0.02)
     # Stand-in for the verified Agent working-directory contract (see module docstring).
     monkeypatch.setattr(provider_remote, "AGENT_WORKDIR_CONTRACT_VERIFIED", True)
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
     monkeypatch.setattr(ai_invoke_service, "_runs", {})
     launches = []
 
@@ -179,10 +182,10 @@ def env(migrated_sqlite_db, monkeypatch):
         monkeypatch.setattr(role_invocations, name, lambda *a, **k: None)
     monkeypatch.setattr(worker, "_provider_prompt", lambda run, provider, prompt: prompt)
     monkeypatch.setattr(ai_invoke_service, "_broadcast", lambda *a, **k: None)
-    from modules.flow_gate.services.ai_invoke import oracle
+    from flowgate.ai.invoke.engine import oracle
     monkeypatch.setattr(oracle, "_work_landed", lambda run: False)
     revoked = []
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     monkeypatch.setattr(token_service, "revoke", lambda token_id, reason="": revoked.append((token_id, reason)))
     env = NS(store=store, clock=clock, svc=jobs.AgentJobService(store), launches=launches,
              local_calls=local_calls, launch_result=None, revoked=revoked, agents=[],
@@ -310,7 +313,7 @@ def test_local_cli_still_uses_the_local_process_boundary(env):
 
 
 def test_local_prompt_unchanged_remote_prompt_gets_the_remote_contract(monkeypatch):
-    from modules.flow_gate.services import node_title_hooks
+    from flowgate.flow.card.identity import node_title_hooks
     monkeypatch.setattr(node_title_hooks, "provider_prompt", lambda prompt, *a: prompt)
     run = {"locale": "en", "action_scope": "new"}
     assert assert_terminal(worker._provider_prompt(run, local_provider(), "P")) == "P"
@@ -325,7 +328,7 @@ def test_local_prompt_unchanged_remote_prompt_gets_the_remote_contract(monkeypat
     ("ko", "ko"), ("ja", "ja"), ("en", "en"), ("EN", "en"), ("unknown", "ko"),
 ])
 def test_remote_chat_contract_preserves_turn_submission(monkeypatch, locale, expected_locale):
-    from modules.flow_gate.services import node_title_hooks
+    from flowgate.flow.card.identity import node_title_hooks
     monkeypatch.setattr(node_title_hooks, "provider_prompt", lambda prompt, *a: prompt)
     prompt = "POST /conversation/example/turn\nbased_on_seq: 57\nprobe: preserved"
     run = {"action_scope": "chat", "locale": locale}
@@ -341,7 +344,7 @@ def test_remote_chat_contract_preserves_turn_submission(monkeypatch, locale, exp
 @pytest.mark.parametrize("scope", ["new", "review"])
 @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
 def test_remote_nonchat_contract_still_uses_inbox(monkeypatch, scope, locale):
-    from modules.flow_gate.services import node_title_hooks
+    from flowgate.flow.card.identity import node_title_hooks
     monkeypatch.setattr(node_title_hooks, "provider_prompt", lambda prompt, *a: prompt)
     text = worker._provider_prompt({"action_scope": scope, "locale": locale}, remote(), "P")
     assert assert_terminal(text) == "P\n\n" + worker._REMOTE_CLI_TRANSPORT[locale]
@@ -349,7 +352,7 @@ def test_remote_nonchat_contract_still_uses_inbox(monkeypatch, scope, locale):
 
 
 def test_remote_chat_contract_uses_continuation_locale(monkeypatch):
-    from modules.flow_gate.services import node_title_hooks
+    from flowgate.flow.card.identity import node_title_hooks
     monkeypatch.setattr(node_title_hooks, "provider_prompt", lambda prompt, *a: prompt)
     run = {"action_scope": "chat", "locale": "ko", "continuation_locale": "ja"}
     assert assert_terminal(worker._provider_prompt(run, remote(), "P")) == "P\n\n" + worker._REMOTE_CLI_CHAT_TRANSPORT["ja"]
@@ -628,7 +631,7 @@ def test_lost_agent_ends_unconfirmed_token_revoked_before_release(env, monkeypat
         env.clock.jump(jobs.LEASE_TTL_SECONDS + 5)
     threading.Thread(target=lose_agent, daemon=True).start()
     if not revoke_ok:
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import service as token_service
         monkeypatch.setattr(token_service, "revoke", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("db down")))
     run = make_run(token_id="tok_0129")
     status, detail = provider_cli._cli_execute(remote(), "p", run)
@@ -760,7 +763,7 @@ def test_local_start_failure_still_falls_back_and_then_runs_only_on_the_remote_t
 # ── run-less CLI paths refuse remote connections ─────────────────────────────
 
 def test_connection_test_evaluation_and_commit_suggest_refuse_remote_cli(monkeypatch):
-    from modules.flow_gate.services import ai_connection_test_service as connection
+    from flowgate.ai.providers import connection_test as connection
     providers = [dict(remote(), id="p_remote"), dict(local_provider(), id="p_local")]
     monkeypatch.setattr(connection, "_effective", lambda project_id: {"source": "system", "providers": providers})
     with pytest.raises(connection.ConnectionTestError) as exc:
@@ -771,13 +774,13 @@ def test_connection_test_evaluation_and_commit_suggest_refuse_remote_cli(monkeyp
 
 
 def test_settings_launch_probe_refuses_remote_cli_without_spawning(monkeypatch):
-    from modules.flow_gate.services import ai_provider_probe_service as probe
+    from flowgate.ai.providers import provider_probe as probe
     monkeypatch.setattr(probe, "_run_probe", lambda *a, **k: pytest.fail("must not launch"))
     result = probe.probe_provider({"exec_type": "cli", "kind": "claude", "cli_command": COMMAND,
                                    "exec_location": "remote"})
     assert (result["status"], result["reason"], result["launched"]) == ("skipped", "remote_cli_unsupported", False)
     assert COMMAND not in str(result)
-    from modules.flow_gate.settings.routers.ai_settings import ProviderProbeIn
+    from flowgate.account.settings.ai.routes import ProviderProbeIn
     assert ProviderProbeIn(exec_location="remote").model_dump()["exec_location"] == "remote"
 
 
@@ -785,7 +788,7 @@ def test_settings_launch_probe_refuses_remote_cli_without_spawning(monkeypatch):
 
 def _register(run, **kw):
     """Put a run into this process's live registry (the fixture gives each test its own)."""
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
     run.setdefault("status", "running")
     run.update(kw)
     with ai_invoke_service._runs_lock:
@@ -860,7 +863,7 @@ def test_the_product_default_opens_job_creation():
     import importlib
     source = Path(provider_remote.__file__).read_text(encoding="utf-8")
     assert "\nAGENT_WORKDIR_CONTRACT_VERIFIED = True\n" in source
-    assert importlib.import_module("modules.flow_gate.services.ai_invoke.provider_remote") is provider_remote
+    assert importlib.import_module("flowgate.ai.invoke.engine.providers.remote") is provider_remote
 
 
 # ── P1-3: a watch / lookup / retrieval failure never clears the run's liveness ──
@@ -1018,7 +1021,7 @@ def test_late_report_after_a_startup_hand_over_is_not_kept(env):
 
 
 def test_supervisor_retries_the_revocation_of_an_unconfirmed_end(env, monkeypatch):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     _enqueue(env, "exp", "run_exp", token="tok_exp")
     _claim(env)
     env.clock.jump(jobs.LEASE_TTL_SECONDS + 5)
@@ -1037,7 +1040,8 @@ def test_supervisor_retries_the_revocation_of_an_unconfirmed_end(env, monkeypatc
 
 @pytest.fixture
 def restart(env, monkeypatch):
-    from modules.flow_gate.services import ai_invoke_service, q_service
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.workspace.question import q as q_service
     recorded, token_reclaims = [], []
     monkeypatch.setattr(ai_invoke_service, "_record_orphaned_lease_run",
                         lambda row, reason: recorded.append((row.get("run_id"), reason)))
@@ -1086,7 +1090,7 @@ def test_restart_holds_a_live_remote_run_and_resumes_after_the_agent_report(env,
 
 
 def test_restart_hold_survives_revocation_failure_until_the_token_is_fenced(env, restart, monkeypatch):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     monkeypatch.setattr(token_service, "revoke", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")))
     _enqueue(env, "held", "run_f", owner="proc_previous:run_f", token="tok_f", group="grp_f")
     _claim(env, start=False)
@@ -1131,7 +1135,7 @@ def test_restart_sweep_and_claim_race_ends_with_one_rule(env):
 
 
 def test_graph_restart_recovery_skips_held_runs(env, monkeypatch):
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
     rows = [{"exec_id": "exe_h", "ai_run_id": "run_h", "group_id": "g", "status": "running",
              "created_at": "t", "lease_token": "lt"},
             {"exec_id": "exe_n", "ai_run_id": "run_n", "group_id": "g", "status": "running",
@@ -1143,15 +1147,15 @@ def test_graph_restart_recovery_skips_held_runs(env, monkeypatch):
     recorded = []
     monkeypatch.setattr(ai_invoke_service, "_record_orphaned_lease_run",
                         lambda row, reason: recorded.append(row["run_id"]))
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
     monkeypatch.setattr(db_groups, "get_by_id", lambda gid: {"project_id": "p"})
     admission._startup_recover_graph_leases(frozenset({"run_h"}))
     assert recorded == ["run_n"] and executed == ["exe_n"]   # held: no end record, lease not expired
 
 
 def test_graph_recovery_never_marks_a_held_or_unsettled_execution_lost(env, monkeypatch):
-    from flowgate.graph_run import execution
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.flow.graph.run.execution import service as execution
+    from flowgate.ai.invoke import service as ai_invoke_service
     _enqueue(env, "gx", "run_gx", graph="exe_gx")
     _claim(env)
     marked = []
@@ -1168,7 +1172,7 @@ def test_graph_recovery_never_marks_a_held_or_unsettled_execution_lost(env, monk
     monkeypatch.setattr(execution.fencing, "exclusive", exclusive)
     execution._recover_snapshot({"exec_id": "exe_gx", "group_id": "g"}, ai_invoke_service, NS())
     assert marked == []                        # the remote Job is alive: no lost, no node reset
-    from flowgate.graph_run import stop
+    from flowgate.flow.graph.run import stop
     assert stop._process_ended({"exec_id": "exe_gx", "ai_run_id": "run_gx"}) is False
 
 
@@ -1176,7 +1180,7 @@ def test_graph_recovery_never_marks_a_held_or_unsettled_execution_lost(env, monk
 
 @pytest.fixture
 def graph_launch(env, monkeypatch):
-    from flowgate.graph_run import execution
+    from flowgate.flow.graph.run.execution import service as execution
     refused, renewed = [], []
     monkeypatch.setattr(execution.ledger, "cancel_ineligible", lambda exec_id: refused.append(exec_id))
     monkeypatch.setattr(execution.ledger, "renew", lambda exec_id, token: renewed.append(exec_id))
@@ -1231,7 +1235,7 @@ def test_remote_precheck_refuses_to_replace_a_run_whose_remote_job_is_alive(env)
 
 @pytest.fixture
 def watchdog(env, monkeypatch):
-    from modules.flow_gate.services.ai_invoke import oracle
+    from flowgate.ai.invoke.engine import oracle
     seq = {"value": 5, "step": 0}
 
     def observe(run):
@@ -1290,8 +1294,8 @@ def test_absolute_ceiling_cancels_the_job(env, monkeypatch):
 # ── P2-7: the run record keeps the remote Job identity on success ───────────────
 
 def test_successful_run_record_links_the_job_and_the_agents(env, monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs as db_runs
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
+    from flowgate.ai.invoke.engine import finalize
     # Use the production transaction/savepoint implementation for the durable row.
     from sqloader.sqlite3 import SQLiteWrapper
     path = env.store.db.execute("PRAGMA database_list").fetchone()[2]

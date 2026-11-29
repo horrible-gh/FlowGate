@@ -14,8 +14,9 @@ from urllib.parse import urlsplit, unquote
 import pytest
 
 from l3verify_support_0127 import l3, kind, PROJECT, FLOW, USER, emit
-from flowgate.card_document_edit import idempotency
-from modules.flow_gate.db import projects, connection
+from flowgate.flow.card.document_edit.write import idempotency
+from flowgate.workspace.project.repository import projects
+from flowgate.infra.db import connection
 
 
 class External:

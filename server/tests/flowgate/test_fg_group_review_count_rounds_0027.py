@@ -25,9 +25,9 @@ MIGRATION_192 = "192_ai_invoke_document_review_loop_review_count_range.sql"
 
 
 def test_policy_max_5_group_count_5_is_saved_copied_and_run_as_5_rounds(env, decided, monkeypatch, starts):
-    from flowgate.card_settings import repository
-    from modules.flow_gate.services import ai_group_role_profile_service as service
-    from modules.flow_gate.settings import ai_execution_policy_service as policy
+    from flowgate.flow.card.settings import repository
+    from flowgate.ai.groups import role_profile as service
+    from flowgate.ai.providers import execution_policy as policy
 
     monkeypatch.setattr(policy, "get_repeat_count_max", lambda: 5)
     group_defaults({})
@@ -58,8 +58,8 @@ def test_policy_max_5_group_count_5_is_saved_copied_and_run_as_5_rounds(env, dec
 def test_lost_run_end_reconcile_reads_the_count_by_the_policy_choices(env, monkeypatch, ceiling, expected):
     """``review_stage.review_setting`` (B-3 reconcile) had the same frozen set: 5 under max 5 is a review, not unknown;
     5 left outside today's choices stays unknown as before."""
-    from flowgate.card_settings import review_stage
-    from modules.flow_gate.settings import ai_execution_policy_service as policy
+    from flowgate.flow.card.settings.review import stage as review_stage
+    from flowgate.ai.providers import execution_policy as policy
     key = flow(env)
     put_setting(key, "review_count", 5)
     monkeypatch.setattr(policy, "get_repeat_count_max", lambda: ceiling)

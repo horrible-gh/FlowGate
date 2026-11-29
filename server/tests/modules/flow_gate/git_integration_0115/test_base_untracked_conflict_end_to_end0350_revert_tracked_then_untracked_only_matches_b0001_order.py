@@ -73,9 +73,9 @@ class TestBaseUntrackedConflictEndToEnd0350(_Scenario):
         untracked collision file both present, revert clears only the tracked
         one, and merge THEN fails on the untracked-only leftover (not the E3
         guard, which the first finalize hit instead)."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         base = untracked_conflict_origin["base"]
         group = "utcprj.default.0350d"

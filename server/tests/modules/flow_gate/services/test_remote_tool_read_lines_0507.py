@@ -218,7 +218,7 @@ def test_read_line_range_on_large_file_does_not_include_the_whole_file(env):
 
 
 def test_read_line_range_over_limit_is_413(env, monkeypatch):
-    from modules.flow_gate.services import remote_tool_service as svc
+    from flowgate.ai.source.tools import remote_tool as svc
 
     env.make_grant(["read"])
     monkeypatch.setattr(svc, "_MAX_READ_BYTES", 8)
@@ -236,7 +236,7 @@ def test_exec_ref_read_line_range_returns_only_the_requested_lines(tmp_path):
     start_line/end_line -> whole-blob hole via the committed-tree path."""
     import subprocess
 
-    from modules.flow_gate.services import remote_tool_service as svc
+    from flowgate.ai.source.tools import remote_tool as svc
 
     root = tmp_path / "repo"
     root.mkdir()
@@ -261,8 +261,8 @@ def test_exec_ref_read_line_range_returns_only_the_requested_lines(tmp_path):
 # ── Help contract sync ────────────────────────────────────────────────────────
 
 def test_help_read_request_fields_match_the_allowed_field_set():
-    from modules.flow_gate.services import remote_tool_service as svc
-    from modules.flow_gate.services import tool_registry
+    from flowgate.ai.source.tools import remote_tool as svc
+    from flowgate.ai.source.tools import registry as tool_registry
 
     for locale in ("ko", "ja", "en"):
         fields = tool_registry._request_fields("read", locale)

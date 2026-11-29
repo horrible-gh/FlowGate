@@ -15,13 +15,13 @@ import pytest
 from tests.modules.flow_gate.test_git_merge_target_0594 import Proj, _ctx, _git, _seed_wf_done_root, _session, needs_git  # noqa: F401
 from group_lock_stub import held_locks  # noqa: F401
 
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.infra.git.credentials import GitServiceError
 
 
 def seed_root(gid: str, pid: str, status: str = "wf_in_progress") -> None:
     """A Group whose root is NOT wf_done (no AC, no approval): the manual merge case."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
 
     if db_groups.get_by_id(gid) is None:
         db_groups.create({"group_id": gid, "project_id": pid, "module": "default", "title": "t3"})
@@ -69,28 +69,28 @@ def files_at(repo: Path, ref: str) -> list[str]:
 
 
 def state(gid: str) -> dict:
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     return db_git.get_state(gid) or {}
 
 
 def merge_sessions(gid: str) -> list[dict]:
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     return [s for s in db_git.sessions_by_group(gid)
             if db_git.session_kind(s) == db_git.SESSION_KIND_MERGE]
 
 
 def manual(gid: str, target: str | None = None, push: bool = False) -> dict:
-    from modules.flow_gate.services.git import manual_merge
+    from flowgate.delivery.gate.merge.branches import manual as manual_merge
     return manual_merge.request_merge(gid, target, push)
 
 
 def results(gid: str) -> dict:
-    from modules.flow_gate.services.git import manual_merge
+    from flowgate.delivery.gate.merge.branches import manual as manual_merge
     return manual_merge.merge_results_view(gid)
 
 
 def push_result(gid: str, merge_id, merge_commit) -> dict:
-    from modules.flow_gate.services.git import manual_merge
+    from flowgate.delivery.gate.merge.branches import manual as manual_merge
     return manual_merge.request_result_push(gid, merge_id, merge_commit)
 
 
@@ -102,7 +102,7 @@ def refused(fn, *args, **kwargs) -> GitServiceError:
 
 def reject_push(monkeypatch, match=None) -> list:
     """Make matching ``git push`` calls fail the way a non-fast-forward rejection does."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     real = svc._run_git
     seen: list = []
 
@@ -116,7 +116,7 @@ def reject_push(monkeypatch, match=None) -> list:
 
 
 def spy_git(monkeypatch) -> list:
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     real = svc._run_git
     seen: list = []
 
@@ -129,7 +129,7 @@ def spy_git(monkeypatch) -> list:
 
 def spy_locks(monkeypatch) -> list:
     """Every lock request (domain, group, target_key, holder_kind) and release, in order."""
-    from modules.flow_gate.services.git import lock_manager as locks
+    from flowgate.infra.git.locks import manager as locks
     real_acquire, real_release = locks.acquire, locks.release
     seen: list = []
 
@@ -148,9 +148,9 @@ def spy_locks(monkeypatch) -> list:
 
 def drive_jobs(gid: str, limit: int = 4) -> int:
     """What a Job Runner worker does: claim each waiting base_publish job of the Group."""
-    from modules.flow_gate.db import operation_job as db_jobs
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_runner
+    from flowgate.infra.db import operation_job as db_jobs
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import runner as job_runner
 
     ran = 0
     for _ in range(limit):

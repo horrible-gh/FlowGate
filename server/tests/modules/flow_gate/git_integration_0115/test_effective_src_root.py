@@ -69,8 +69,8 @@ from test_git_integration_0115 import TestEffectiveSrcRoot as _Scenario
 
 class TestEffectiveSrcRoot(_Scenario):
     def test_fallbacks(self, seed):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         # no group / no config
         assert svc.effective_src_root("gitprj", None) is None
@@ -85,7 +85,7 @@ class TestEffectiveSrcRoot(_Scenario):
         db_git.register_worktree("gitprj.default.0001", "gitprj", "gitprj_default_0001")
         assert svc.effective_src_root("gitprj", "gitprj.default.0001") is None
         # directory appears → worktree wins
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.infra.storage.paths import src_root
 
         wt = src_root("GitProj", "gitprj_default_0001")
         wt.mkdir(parents=True, exist_ok=True)
@@ -100,7 +100,7 @@ class TestEffectiveSrcRoot(_Scenario):
 
 
     def test_paths_resolver_group_param(self, seed):
-        from modules.flow_gate.storage.paths import resolve_project_src_root
+        from flowgate.infra.storage.paths import resolve_project_src_root
 
         # group-less call keeps the pre-0115 behavior (project branch folder)
         root = resolve_project_src_root("gitprj")

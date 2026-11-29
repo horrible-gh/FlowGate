@@ -19,14 +19,18 @@ from test_fg_command_rerequest_0124 import _first_hops
 from test_fg_card_settings import _doc, _h, node, edge, put_draft
 from test_fg_restart_orphan_sweep_0159 import active_loop, end_record, OLD, BEFORE, FUTURE, RID
 from test_fg_review_loop_sweeper_0159 import sweep, NOW
-from flowgate.card_settings import legacy_adapter as legacy, review_stage
-from flowgate.graph_run import execution_store as ledger
-from modules.flow_gate.db import ai_invoke_document_review_loops as loops
-from modules.flow_gate.db import documents, ai_invoke_runs as runs, group_ai_leases, connection
-from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services import ai_invoke_service as service
-from modules.flow_gate.services.ai_invoke import admission, remote_supervisor as remote
+from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.review import stage as review_stage
+from flowgate.flow.graph.run.execution import store as ledger
+from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as loops
+from flowgate.workspace.document.repository import documents
+from flowgate.ai.invoke.repository import ai_invoke_runs as runs, group_ai_leases
+from flowgate.infra.db import connection
+from flowgate.flow.graph.ports import card_settings_ports as ports
+from flowgate.flow.graph.store import run_store
+from flowgate.ai.invoke import service
+from flowgate.ai.invoke.engine import admission
+from flowgate.ai.invoke.engine.providers import remote_supervisor as remote
 
 
 @pytest.fixture
@@ -42,8 +46,8 @@ def clock(sweep, monkeypatch):
 @pytest.fixture
 def gate_policy(fork_join, monkeypatch):
     """The production human-confirm policy, with the shared harness's decided slots."""
-    from flowgate.graph_policies import gate
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    from flowgate.flow.graph.policies import gate
+    from flowgate.flow.graph.model import policies, run_policies
     old = {}
     for key, value, version, impl in gate.SLOTS:
         run_policies.register(key, value, version, impl)

@@ -20,12 +20,12 @@ import pytest
 def _text_only_message_images(monkeypatch):
     # This suite's chat fixtures predate message images and contain no images.
     # Actual linked images are covered by test_message_image_delivery_0029.
-    from modules.flow_gate.services import message_image_delivery
+    from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
     monkeypatch.setattr(message_image_delivery, "image_count", lambda *args, **kwargs: 0)
 
 
-from modules.flow_gate.services import conversation_turn_service as service
-from modules.flow_gate.services import encoding_probe
+from flowgate.workspace.conversation.turns import turn as service
+from flowgate.ai.source import encoding_probe
 
 TOKEN_ID = "tok_20261113_000099"
 WORKER = {"kind": "worker", "token": {"token_id": TOKEN_ID, "issued_to": "worker-0009"}}
@@ -238,7 +238,7 @@ def test_worker_broken_probe_rejects_before_validating_document(monkeypatch):
 
 
 def test_dry_run_reports_the_probe_status(monkeypatch):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     monkeypatch.setattr(service, "_validate_document_for_append", lambda _doc_id: {"doc_id": DOC_ID})
     monkeypatch.setattr(token_service, "increment_dry_run", lambda _tok: None)
@@ -285,7 +285,7 @@ def test_replay_hashes_the_body_without_the_probe(monkeypatch):
 # ── prompt and API worker ────────────────────────────────────────────────────────
 
 def test_chat_mention_hands_out_this_tokens_probe(monkeypatch):
-    from modules.flow_gate.services import invoke_mention_service as ims
+    from flowgate.ai.prompt import invoke_mention as ims
 
     monkeypatch.setattr(ims, "_chat_lookup_sections", lambda **_kwargs: [])
     monkeypatch.setattr(ims.conversation_turns, "current_head_seq", lambda doc_id: 0)
@@ -298,7 +298,7 @@ def test_chat_mention_hands_out_this_tokens_probe(monkeypatch):
 
 
 def test_api_worker_reply_carries_the_probe(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import worker
+    from flowgate.ai.invoke.engine import worker
 
     sent = {}
 

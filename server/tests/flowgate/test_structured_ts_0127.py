@@ -5,13 +5,14 @@ and the idempotency decision where raw and structured requests never share a fin
 """
 import pytest
 
-from flowgate.card_document_edit import idempotency, structured_ts_adapter as adapter
-from flowgate.card_document_edit.contracts import (Actor, Body, Origin, ReviseRequest, STRUCTURED_FP_ALG,
+from flowgate.flow.card.document_edit.write import idempotency
+from flowgate.flow.card.document_edit.rules import structured_ts_adapter as adapter
+from flowgate.flow.card.document_edit.contracts import (Actor, Body, Origin, ReviseRequest, STRUCTURED_FP_ALG,
                                                    FINGERPRINT_ALG, EVENT_SCHEMA)
-from flowgate.card_document_edit.errors import GraphApiError
-from flowgate.card_document_edit.structured_identity import (INPUT_TS_BRIEF, INPUT_TS_SPEC, StructuredCommand,
+from flowgate.flow.card.document_edit.errors import GraphApiError
+from flowgate.flow.card.document_edit.rules.structured_identity import (INPUT_TS_BRIEF, INPUT_TS_SPEC, StructuredCommand,
                                                              binding_fields, canonical_json)
-from modules.flow_gate.services import test_spec_service as spec
+from flowgate.delivery.verify.runs import spec
 
 CASE = {"case_id": "TC-001", "title": "login", "category": "normal", "requirement": "R-1",
         "execution_mode": "manual", "required": True, "precondition": "-", "input": "id/pw",

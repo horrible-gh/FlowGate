@@ -20,11 +20,11 @@ from _fg_conversation_support import (  # noqa: E402
     make_run, seed, set_policy, use_executor, wait_until,
 )
 
-from flowgate.conversation import commands  # noqa: E402
-from flowgate.conversation import contracts as c  # noqa: E402
-from flowgate.conversation import legacy_adapter  # noqa: E402
-from flowgate.conversation import repository as repo  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+from flowgate.interaction.chat.session import commands  # noqa: E402
+from flowgate.interaction.chat.session import contracts as c  # noqa: E402
+from flowgate.interaction.chat.session import legacy_adapter  # noqa: E402
+from flowgate.interaction.chat.session import repository as repo  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
 
 PAST_HOP_BUDGET_SEC = 31 * 60  # the hop's timeout_sec (30 min) is already used up
 

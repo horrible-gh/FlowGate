@@ -19,8 +19,8 @@ def test_b10_fresh_http_read_recovers_both_rows_after_missing_commit_events(deci
     key = _card(env)
     if action == 'reject':
         _post(env, key, _request(env, key, request_key='initial'))
-    from modules.flow_gate.graph_workflow.services import canvas_events
-    from modules.flow_gate.db.connection import in_transaction
+    from flowgate.flow.graph.canvas import canvas_events
+    from flowgate.infra.db.connection import in_transaction
     dropped = []
 
     def drop(event):

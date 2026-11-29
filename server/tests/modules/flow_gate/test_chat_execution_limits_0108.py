@@ -12,11 +12,11 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.db import user_conversation_settings as settings_db
-from modules.flow_gate.services import chat_doc_settings_service as settings
-from modules.flow_gate.services import chat_command_service as commands
-from modules.flow_gate.services import tr_self_check_executor as executor
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.workspace.conversation.repository import user_conversation_settings as settings_db
+from flowgate.interaction.chat.runtime import doc_settings as settings
+from flowgate.interaction.chat.runtime import command as commands
+from flowgate.delivery.report.self_check import executor
 
 MIGRATIONS = Path(__file__).resolve().parents[3] / "sql" / "migrations" / "sqlite"
 
@@ -45,8 +45,8 @@ def store(migrated_sqlite_db, monkeypatch):
 
 @pytest.fixture
 def client(store, monkeypatch):
-    from modules.flow_gate.documents import document_service
-    from modules.flow_gate.documents.routers import conversation_turns
+    from flowgate.workspace.document.core import service as document_service
+    from flowgate.workspace.conversation.turns import document_routes as conversation_turns
     monkeypatch.setattr(document_service, "get_document",
                         lambda doc: {"doc_id": doc, "type_code": "CH", "project_id": "p"})
     app = FastAPI()
@@ -207,7 +207,7 @@ def test_windows_wait_zero_is_unlimited():
 
 @pytest.mark.parametrize("limit,ai,expected", [(None, None, 300), (0, 90, 0), (600, None, 600), (60, 90, 60), (600, 90, 90)])
 def test_conversation_command_path(store, monkeypatch, tmp_path, limit, ai, expected):
-    from flowgate.conversation import commands as modern
+    from flowgate.interaction.chat.session import commands as modern
     settings.save_settings("owner", "chat", {"command_timeout_seconds": limit}, project_id=None)
     monkeypatch.setattr(modern, "_authorize_run", lambda *a: None)
     monkeypatch.setattr(modern, "_require_command_access", lambda *a: None)
@@ -227,7 +227,7 @@ def test_conversation_command_path(store, monkeypatch, tmp_path, limit, ai, expe
 
 
 def test_conversation_unlimited_wait_keeps_live_budget_checks(monkeypatch):
-    from flowgate.conversation import commands as modern
+    from flowgate.interaction.chat.session import commands as modern
     row = {"request_id": "r", "status": modern.c.RUNNING, "timeout_seconds": 0}
     run = {"run_id": "run"}
     monkeypatch.setattr(modern, "create_request", lambda *a: row)

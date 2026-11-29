@@ -54,8 +54,8 @@ from test_fg_auto_approval_0105 import (
 
 @pytest.mark.parametrize("failure", ["no_reviewer", "start_refused"])
 def test_a_lost_instruction_review_that_cannot_start_on_an_idle_run_is_retried_up_to_the_limit(pre_feature_attempts, env, decided, monkeypatch, failure):
-    from flowgate.card_settings import legacy_adapter
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     key, instruction = _instruction_lost(env, monkeypatch, (("instruction_review_count", 1),))
     starts = []
@@ -75,7 +75,7 @@ def test_a_lost_instruction_review_that_cannot_start_on_an_idle_run_is_retried_u
 @pytest.mark.parametrize("closed", ["stopped", "time_machine"])
 @pytest.mark.parametrize("review", [0, 1])
 def test_a_stopped_or_rewinding_idle_run_reconciles_no_instruction_stage(env, decided, monkeypatch, closed, review):
-    from flowgate.graph_time_machine import operation
+    from flowgate.flow.graph.time_machine import operation
 
     key, instruction = _instruction_lost(env, monkeypatch, (("instruction_review_count", review),))
     calls = _review_starts(monkeypatch, env, instruction)
@@ -92,7 +92,7 @@ def test_a_stopped_or_rewinding_idle_run_reconciles_no_instruction_stage(env, de
 def test_a_stop_that_commits_before_the_hold_refuses_the_reconciled_instruction_stage(env, decided, monkeypatch, review):
     """The Stop commits between the read's own judgement and the Stop gate's hold: the hold judges the run again and
     refuses (recorded) — no approval, no result stage, no review."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings import legacy_adapter
 
     key, instruction = _instruction_lost(env, monkeypatch, (("instruction_review_count", review),))
     calls = _review_starts(monkeypatch, env, instruction)

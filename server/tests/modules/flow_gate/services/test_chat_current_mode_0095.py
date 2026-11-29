@@ -1,8 +1,8 @@
 """Focused current-mode prompt regressions (v02test.0095)."""
 import pytest
 
-from modules.flow_gate.services import invoke_mention_service as ims
-from modules.flow_gate.services.prompt_blocks.registry import brief
+from flowgate.ai.prompt import invoke_mention as ims
+from flowgate.ai.prompt.blocks.registry import brief
 
 
 @pytest.mark.parametrize("locale,title", [("ko", "현재 모드"), ("en", "Current mode"), ("ja", "現在のモード")])
@@ -27,8 +27,10 @@ def test_block_grants(locale, title, source, command, claimed, label):
 
 @pytest.fixture
 def context(monkeypatch):
-    from modules.flow_gate.services import question_policy, prompt_selection, message_image_delivery
-    from modules.flow_gate.graph_workflow.services import first_names_hooks
+    from flowgate.workspace.question import policy as question_policy
+    from flowgate.ai.prompt import prompt_selection
+    from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
+    from flowgate.flow.graph.ports import first_names_hooks
     monkeypatch.setattr(ims.chat_settings_service, "resolve_chat_settings_safe", lambda user: {})
     monkeypatch.setattr(ims.chat_doc_settings_service, "context_window", lambda *a, **kw: {"after_seq": 0, "folded": 0})
     monkeypatch.setattr(ims, "_group_title", lambda group: None)
@@ -59,7 +61,7 @@ def test_complete_prompt(context, invoked, source, command, claimed, label):
 
 @pytest.mark.parametrize("marker,label", [("test-id", "1회 편집"), ("other-token", "편집"), (None, "편집")])
 def test_invoked_claim_uses_token_identity(context, monkeypatch, marker, label):
-    from modules.flow_gate.db import user_chat_source_access
+    from flowgate.interaction.chat.repository import user_chat_source_access
     monkeypatch.setattr(user_chat_source_access, "get", lambda *a: {
         "source_access_mode": "read_only", "one_shot_token_id": marker})
     text = ims.build_conversation_mention(**context, source_access="read_write", command_execution=True)
@@ -67,7 +69,7 @@ def test_invoked_claim_uses_token_identity(context, monkeypatch, marker, label):
 
 
 def test_lost_claim_does_not_read_preference(context, monkeypatch):
-    from modules.flow_gate.db import user_chat_source_access
+    from flowgate.interaction.chat.repository import user_chat_source_access
     def forbidden(*a):
         raise AssertionError("read grant must not consult requested mode")
     monkeypatch.setattr(user_chat_source_access, "get", forbidden)

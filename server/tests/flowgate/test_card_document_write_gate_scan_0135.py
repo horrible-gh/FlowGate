@@ -18,8 +18,8 @@ from pathlib import Path
 
 import pytest
 
-from flowgate.card_document_edit import write_gate as gate
-from modules.flow_gate.storage import paths as storage_paths
+from flowgate.flow.card.document_edit.rules import write_gate as gate
+from flowgate.infra.storage import paths as storage_paths
 
 SQL = "SELECT * FROM documents WHERE file_path IS NOT NULL AND TRIM(file_path) <> ''"
 LIGHT = "SELECT doc_id, project_id, branch, file_path FROM documents WHERE file_path IS NOT NULL AND TRIM(file_path) <> ''"
@@ -389,7 +389,7 @@ def test_paths_scope_walks_once_when_the_namespace_mutex_is_already_held(store, 
 
 
 def test_a_file_usage_check_reads_each_projects_storage_root_once(store, monkeypatch):
-    from modules.flow_gate.storage import files
+    from flowgate.infra.storage import files
     monkeypatch.setattr(files, 'get_store', lambda: store['db'])
     missing = store['roots']['p'] / 'documents/p/main/m/0006/0002-CH_document.md'
     store['reads'].clear()
@@ -405,7 +405,7 @@ def test_a_file_usage_check_reads_each_projects_storage_root_once(store, monkeyp
 def using_file_oracle(abs_path, exclude_doc_ids=()):
     """``files.document_using_file`` as it was before the earlier change the discussion: every row read, the
     target stat-ed and resolved again for each candidate (``files.same_file``)."""
-    from modules.flow_gate.storage import files
+    from flowgate.infra.storage import files
     path = Path(abs_path)
     if path.is_symlink() or (path.exists() and path.stat().st_nlink > 1):
         return {"doc_id": None, "project_id": None}
@@ -424,7 +424,7 @@ def using_file_oracle(abs_path, exclude_doc_ids=()):
 def test_a_file_usage_check_reads_only_rows_that_may_have_its_name_and_answers_as_before(store, monkeypatch):
     """(CH): an R<->B switch asks 4 times; each call read 4 columns of every row
     (9,454 on stg) to keep the ~50 with the same name. The database now drops the rest; the answer is the same."""
-    from modules.flow_gate.storage import files
+    from flowgate.infra.storage import files
     monkeypatch.setattr(files, 'get_store', lambda: store['db'])
     root = store['roots']['p']
     store['rows'].extend([
@@ -453,7 +453,7 @@ def test_a_file_usage_check_reads_only_rows_that_may_have_its_name_and_answers_a
 
 
 def test_a_file_usage_check_of_a_name_sql_cannot_narrow_reads_every_row(store, monkeypatch):
-    from modules.flow_gate.storage import files
+    from flowgate.infra.storage import files
     monkeypatch.setattr(files, 'get_store', lambda: store['db'])
     assert files._same_name_filter('0002-CH_document.md') is not None
     for name in ('문서.md', 'a\\b.md', ''):
