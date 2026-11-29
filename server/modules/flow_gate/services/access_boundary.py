@@ -184,24 +184,28 @@ class AccessBoundaryMiddleware(BaseHTTPMiddleware):
 # Indirect resource URLs must resolve their owner before handler validation.
 # SQL identifiers here are fixed server constants; request values remain parameters.
 INDIRECT = (
-    ("/api/v1/chat-commands/", "request_id", "chat_command_requests"),
-    ("/api/v1/attachment-requests/", "request_id", "attachment_upload_requests"),
-    ("/api/v1/snapshots/", "snapshot_id", "snapshot_requests"),
-    ("/api/v1/runs/", "run_id", "graph_runs"),
-    ("/api/v1/self-check/", "run_id", "tr_self_check_runs"),
-    ("/api/v1/documents/test-run/", "run_id", "test_runs"),
+    ("/api/v1/chat-commands/", "request_id", "chat_command_requests", "request_id"),
+    ("/api/v1/attachment-requests/", "request_id", "attachment_upload_requests", "request_id"),
+    ("/api/v1/snapshots/", "snapshot_id", "snapshot_requests", "snapshot_id"),
+    ("/api/v1/runs/", "run_id", "graph_runs", "run_id"),
+    ("/api/v1/self-check/", "run_id", "tr_self_check_runs", "self_check_run_id"),
+    ("/api/v1/documents/test-run/", "run_id", "test_runs", "run_id"),
 )
 
 
 def indirect_targets(path, params, context):
     from modules.flow_gate.db.connection import get_store
     relative = path[len(context):] if context and path.startswith(context + "/") else path
-    for prefix, field, table in INDIRECT:
-        value = params.get(field)
+    for prefix, parameter, table, column in INDIRECT:
+        value = params.get(parameter)
         if relative.startswith(prefix) and value:
-            row = get_store()._fetch_one(
-                f"SELECT * FROM {table} WHERE {field} = ?", [value]
-            )
+            store = get_store()
+            # Use the transaction adapter's rollback on lookup failure so a
+            # PostgreSQL connection cannot return to the pool in aborted state.
+            with store.transaction():
+                row = store._fetch_one(
+                    f"SELECT * FROM {table} WHERE {column} = ?", [value]
+                )
             if not row:
                 raise HTTPException(404, "Resource not found")
             targets = next(([(k, row[k])] for k in ("project_id", "group_id", "doc_id") if row.get(k)), [])
