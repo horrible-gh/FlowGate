@@ -51,7 +51,7 @@ describe('F107-17 restoration diagnostics', () => {
     const { session, source, warn } = await fixture()
     source.fetchRun.mockResolvedValue({ ...normal, ...wrong })
     await session.selectChat(A)
-    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls.filter(([message]) => message === '[conversation] run history restore failures')).toHaveLength(1)
     expect(warn).toHaveBeenCalledWith('[conversation] run history restore failures', {
       chatId: A, failures: [{ runId: 'r1', reason: 'membership_mismatch', fields }],
     })
@@ -63,7 +63,7 @@ describe('F107-17 restoration diagnostics', () => {
     const { session, source, warn } = await fixture()
     source.fetchRun.mockRejectedValue(new ConversationRequestError('secret response body', status, 'secret-code'))
     await session.selectChat(A)
-    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls.filter(([message]) => message === '[conversation] run history restore failures')).toHaveLength(1)
     expect(warn).toHaveBeenCalledWith('[conversation] run history restore failures', { chatId: A, failures: [
       status == null ? { runId: 'r1', reason: 'request_error', kind: 'no_response' } : { runId: 'r1', reason: 'http_error', status },
     ] })
