@@ -82,12 +82,27 @@ def create_user_endpoint(
     body: UserCreate,
     user: dict = Depends(require_permission("system.user.create")),
 ):
-    try:
-        from modules.flow_gate.db.connection import get_store
+    from modules.flow_gate.auth.password import validate_password
+    from modules.flow_gate.db.connection import get_store
 
+    username = body.username.strip()
+    if not username:
+        raise HTTPException(status_code=422, detail={"code": "username_invalid"})
+    if not system_users._EMAIL_RE.fullmatch(body.email):
+        raise HTTPException(status_code=422, detail={"code": "email_invalid"})
+    violations = validate_password(body.password)
+    if violations:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "invalid_password_policy", "violations": violations},
+        )
+
+    data = body.model_dump()
+    data["username"] = username
+    try:
         with get_store().transaction():
             system_users._lock_access()
-            row = create_user(body.model_dump(), created_by=user.get("user_id"))
+            row = create_user(data, created_by=user.get("user_id"))
             system_users._audit(user, "user.create", row["user_id"])
             return row
     except UsernameAlreadyExists:
