@@ -60,7 +60,7 @@ def test_a_review_none_card_whose_result_has_a_loop_approves_nothing(pre_feature
     _reads(env)
     assert _waits(env) == [(result, "review_result_unknown")] * LIMIT and _review_status(result) == "pending_review"
 def test_a_read_that_fails_approves_nothing_and_is_not_tried_again(pre_feature_attempts, env, decided, monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key, result, _token = _in_review(env, monkeypatch, REVIEWED)
     _passed_loop(env, result)
@@ -68,7 +68,7 @@ def test_a_read_that_fails_approves_nothing_and_is_not_tried_again(pre_feature_a
     def broken(doc_id):
         raise RuntimeError("loop read failed")
 
-    monkeypatch.setattr(legacy_adapter, "review_loops", broken)
+    monkeypatch.setattr(run_reads, "review_loops", broken)
     _lost_run_end(monkeypatch, env, key)
     _reads(env)                                                          # a system error: tried again up to the limit
     assert _waits(env) == [(result, "review_result_unknown")] * LIMIT and _review_status(result) == "pending_review"

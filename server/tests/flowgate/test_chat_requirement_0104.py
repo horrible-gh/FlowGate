@@ -27,21 +27,21 @@ def group(flow_id):
 
 
 def snapshot(flow_id, env):
-    from flowgate.flow.card.documents import legacy_adapter, repository
+    from flowgate.flow.card.documents import document_access, repository
     from flowgate.flow.graph.store import definition_store
     from flowgate.infra.storage.paths import get_storage_root
     root = get_storage_root("flowgate", create=True)
-    return (definition_store.draft(flow_id), legacy_adapter.flow_documents(flow_id), repository.rows(flow_id),
+    return (definition_store.draft(flow_id), document_access.flow_documents(flow_id), repository.rows(flow_id),
             list(env["events"]), sorted(str(p) for p in root.rglob("*") if p.is_file()))
 
 
 @pytest.mark.parametrize("flow_id", [FA, FB])
 def test_place_one_requirement_reuses_or_creates_and_work_follows(env, decided, flow_id):
     from flowgate.interaction.chat.control import service
-    from flowgate.flow.card.documents import repository, legacy_adapter, lines
+    from flowgate.flow.card.documents import repository, document_access, lines
     from flowgate.flow.graph.store import definition_store
 
-    before = legacy_adapter.flow_documents(flow_id)
+    before = document_access.flow_documents(flow_id)
     result = service.place(group(flow_id), "u_kim", {"cards": [{"doc_type": "R"}]}, "ko")
     [card] = result["cards"]
     draft = definition_store.draft(flow_id)
@@ -52,7 +52,7 @@ def test_place_one_requirement_reuses_or_creates_and_work_follows(env, decided, 
     [line] = repository.rows(flow_id)
     assert line["slot"] == "requirement" and line["doc_id"] == card["requirement"]["doc_id"]
     assert line["doc_id"] == result["root"]["doc_id"]
-    docs = legacy_adapter.flow_documents(flow_id)
+    docs = document_access.flow_documents(flow_id)
     assert len(docs) == 1
     if before:
         assert docs == before and not line["owned"]
@@ -155,11 +155,11 @@ def test_failure_after_document_creation_rolls_back_everything(env, decided, mon
 
 def test_free_bug_does_not_prevent_new_requirement_document(env, decided):
     from flowgate.interaction.chat.control import service
-    from flowgate.flow.card.documents import legacy_adapter, repository
+    from flowgate.flow.card.documents import document_access, repository
     _doc(FB, 1, "B")
     result = service.place(group(FB), "u_kim", {"cards": [{"doc_type": "R"}], "gate": False})
     assert result["gate"] is None
-    assert sorted(d["type_code"] for d in legacy_adapter.flow_documents(FB)) == ["B", "R"]
+    assert sorted(d["type_code"] for d in document_access.flow_documents(FB)) == ["B", "R"]
     [line] = repository.rows(FB)
     assert line["doc_type"] == "R" and line["owned"]
 

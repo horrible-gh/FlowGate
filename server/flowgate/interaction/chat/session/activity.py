@@ -24,7 +24,7 @@ import logging
 from typing import Iterable, Optional
 
 from flowgate.interaction.chat.session import contracts as c
-from flowgate.interaction.chat.session import legacy_adapter
+from flowgate.interaction.chat.session import backends
 from flowgate.interaction.chat.session import repository as repo
 
 logger = logging.getLogger(__name__)
@@ -83,7 +83,7 @@ def run_start_seq(doc_id: Optional[str]) -> Optional[int]:
     if not doc_id:
         return None
     try:
-        return legacy_adapter.current_head_seq(doc_id)
+        return backends.current_head_seq(doc_id)
     except Exception:
         logger.warning("chat run start seq read failed for %s", doc_id, exc_info=True)
         return None
@@ -156,10 +156,10 @@ def reconcile(doc_id: Optional[str] = None) -> int:
 
 def readable_chat_document(doc_id: str, user: dict) -> dict:
     """The CH a user may read activity of: 404 when it is not a CH, 403 without read permission."""
-    doc = legacy_adapter.get_document(doc_id)
+    doc = backends.get_document(doc_id)
     if not doc or str(doc.get("type_code") or doc.get("type") or "").upper() != c.CHAT_TYPE_CODE:
         raise c.ConversationError(404, c.ERR_CHAT_DOCUMENT_NOT_FOUND, "chat document not found")
-    if not legacy_adapter.has_permission(user, "project.document.read", doc.get("project_id")):
+    if not backends.has_permission(user, "project.document.read", doc.get("project_id")):
         raise c.ConversationError(403, c.ERR_ACTIVITY_FORBIDDEN, "no read permission for this document")
     return doc
 

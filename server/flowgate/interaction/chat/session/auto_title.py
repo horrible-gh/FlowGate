@@ -34,7 +34,7 @@ from typing import Any, Optional
 
 from flowgate.interaction.chat.session import activity
 from flowgate.interaction.chat.session import contracts as c
-from flowgate.interaction.chat.session import legacy_adapter
+from flowgate.interaction.chat.session import backends
 from flowgate.workspace.project.repository import groups
 from flowgate.workspace.document.repository import documents
 from flowgate.infra.db.connection import get_store, now_iso
@@ -144,11 +144,11 @@ def clean_flow_title(text: Optional[str]) -> Optional[str]:
     if not line or line.upper() == "NO_TITLE" or _INTERNAL_ID.search(line):
         return None
     from flowgate.flow.graph.canvas.node_title_names import normalize_title, TITLE_MAX_CHARS as card_limit
-    return clean_title(normalize_title(line), min(TITLE_MAX_CHARS, card_limit, legacy_adapter.title_max_len()))
+    return clean_title(normalize_title(line), min(TITLE_MAX_CHARS, card_limit, backends.title_max_len()))
 
 
 def _first_user_message(doc_id: str) -> Optional[str]:
-    for turn in legacy_adapter.first_turns(doc_id, 20):
+    for turn in backends.first_turns(doc_id, 20):
         if turn.get("speaker") == "user" and str(turn.get("body") or "").strip():
             return str(turn["body"])
     return None
@@ -166,9 +166,9 @@ def generate(doc_id: str, user: dict, body: Any) -> dict:
     provider_id = validate_input(body)
     doc = activity.readable_chat_document(doc_id, user)
     project_id = str(doc.get("project_id") or "")
-    if not legacy_adapter.has_permission(user, UPDATE_PERMISSION, project_id):
+    if not backends.has_permission(user, UPDATE_PERMISSION, project_id):
         raise c.ConversationError(403, c.ERR_ACTIVITY_FORBIDDEN, "no update permission for this document")
-    if legacy_adapter.is_group_disposed(doc.get("group_id")):
+    if backends.is_group_disposed(doc.get("group_id")):
         raise c.ConversationError(409, c.ERR_CONVERSATION_GROUP_DISPOSED, "the group has been disposed")
     owed = _owed(doc)
     if owed is None:
@@ -176,17 +176,17 @@ def generate(doc_id: str, user: dict, body: Any) -> dict:
     meta, provisional = owed
     owed_text = doc["meta"]
     if (doc.get("title") or "") != provisional:
-        legacy_adapter.update_meta_cas(doc_id, owed_text, _with_state(meta, MANUAL))
+        backends.update_meta_cas(doc_id, owed_text, _with_state(meta, MANUAL))
         raise _title_changed()
     message = _first_user_message(doc_id)
     if message is None:
         raise c.ConversationError(409, c.ERR_CONVERSATION_AUTO_TITLE_NO_MESSAGE, "the chat has no user message yet")
 
     claimed = _with_state(meta, CLAIMED)
-    if not legacy_adapter.update_meta_cas(doc_id, owed_text, claimed):
+    if not backends.update_meta_cas(doc_id, owed_text, claimed):
         raise _not_owed()
     try:
-        answer, reason = legacy_adapter.complete_naming(
+        answer, reason = backends.complete_naming(
             project_id, provider_id, build_prompt(message), str(user.get("user_id") or ""),
             timeout=TIMEOUT_SEC, max_tokens=MAX_TOKENS)
     except Exception as exc:
@@ -195,11 +195,11 @@ def generate(doc_id: str, user: dict, body: Any) -> dict:
         logger.error("auto_title stage=exception doc=%s project=%s provider=%s exception_type=%s",
                      doc_id, project_id, provider_id, type(exc).__name__)
         raise
-    title = clean_title(answer, min(TITLE_MAX_CHARS, legacy_adapter.title_max_len())) if answer is not None else None
+    title = clean_title(answer, min(TITLE_MAX_CHARS, backends.title_max_len())) if answer is not None else None
     if title is None:
         # Nothing was asked when the provider could not be used: the debt goes back.
-        unavailable = answer is None and reason in (legacy_adapter.PROMPT_UNAVAILABLE_REASONS | {"title_disabled"})
-        safe_reasons = legacy_adapter.PROMPT_UNAVAILABLE_REASONS | {
+        unavailable = answer is None and reason in (backends.PROMPT_UNAVAILABLE_REASONS | {"title_disabled"})
+        safe_reasons = backends.PROMPT_UNAVAILABLE_REASONS | {
             "timeout", "transport_failed", "provider_launch_failed", "execution_failed", "internal_error",
             "remote_cli_unsupported", "cancelled_by_user",
         }
@@ -207,22 +207,22 @@ def generate(doc_id: str, user: dict, body: Any) -> dict:
                        "provider_unavailable" if unavailable else "model_result" if answer is None else "empty_title",
                        doc_id, project_id, provider_id,
                        reason if reason in safe_reasons else "unknown" if reason else "none", answer is not None)
-        legacy_adapter.update_meta_cas(doc_id, claimed, owed_text if unavailable else _with_state(meta, FAILED))
+        backends.update_meta_cas(doc_id, claimed, owed_text if unavailable else _with_state(meta, FAILED))
         raise c.ConversationError(
             409 if unavailable else 502,
             c.ERR_CONVERSATION_AUTO_TITLE_UNAVAILABLE if unavailable else c.ERR_CONVERSATION_AUTO_TITLE_FAILED,
             (reason or "the AI did not answer") if answer is None else "empty_response")
 
     user_id = str((user or {}).get("user_id") or "")
-    with legacy_adapter.store_transaction():
-        current = legacy_adapter.get_document(doc_id) or {}
+    with backends.store_transaction():
+        current = backends.get_document(doc_id) or {}
         kept = (current.get("title") or "") == provisional
         # Paid before the write, so the title update does not count as a manual one; a
         # manual rename meanwhile already ended the debt and fails this compare-and-set.
-        paid = kept and legacy_adapter.update_meta_cas(doc_id, claimed, _with_state(meta, DONE))
+        paid = kept and backends.update_meta_cas(doc_id, claimed, _with_state(meta, DONE))
         if not kept:
-            legacy_adapter.update_meta_cas(doc_id, claimed, _with_state(meta, MANUAL))
-        saved = (legacy_adapter.rename_document(doc_id, title, user_id) or current) if paid else None
+            backends.update_meta_cas(doc_id, claimed, _with_state(meta, MANUAL))
+        saved = (backends.rename_document(doc_id, title, user_id) or current) if paid else None
     if saved is None:
         raise _title_changed()
     return {
@@ -245,7 +245,7 @@ NAME_KINDS = ("chat", "flow", "root")
 PARALLEL_NAMES = True  # name the targets of one request at the same time
 
 def _safe_reason(reason: Optional[str]) -> str:
-    safe = legacy_adapter.PROMPT_UNAVAILABLE_REASONS | {
+    safe = backends.PROMPT_UNAVAILABLE_REASONS | {
         "remote_cli_unsupported", "title_missing", "timeout", "transport_failed",
         "provider_launch_failed", "execution_failed", "internal_error", "cancelled_by_user",
         "title_disabled"}
@@ -325,7 +325,7 @@ def heading_title(kind: str, text: str, doc_type: Optional[str] = None) -> Optio
 
 
 def _chat_context(chat_doc_id: str) -> str:
-    turns = legacy_adapter.first_turns(chat_doc_id, 20)
+    turns = backends.first_turns(chat_doc_id, 20)
     found_first = False
     later = []
     for turn in turns:
@@ -520,7 +520,7 @@ def _name_target(flow_id: str, user: dict, provider_id: str, kind: str, message:
         def claim():
             nonlocal naming_input
             group, target = live()
-            if not legacy_adapter.has_permission(user, UPDATE_PERMISSION, group["project_id"]):
+            if not backends.has_permission(user, UPDATE_PERMISSION, group["project_id"]):
                 raise PermissionError("no_update_permission")
             if target is None:
                 return group, None, "missing"
@@ -662,13 +662,13 @@ def _generate_candidate(flow_id, group, provider_id, kind, target, message, chat
     heading = heading_title("root", text, target.get("doc_type")) if kind == "root" else None
     if not allow_fallback:
         return heading, True
-    answer, reason = legacy_adapter.complete_naming(group["project_id"], provider_id,
+    answer, reason = backends.complete_naming(group["project_id"], provider_id,
                                                     build_name_prompt(kind, text, start_document, conversation), user_id,
                                                     timeout=TIMEOUT_SEC, max_tokens=MAX_TOKENS)
     title = clean_flow_title(answer)
     if not title:
         logger.warning("flow_auto_title no_title flow=%s target=%s reason=%s", flow_id, kind, _safe_reason(reason))
-    unavailable = answer is None and reason in (legacy_adapter.PROMPT_UNAVAILABLE_REASONS | {"title_disabled"})
+    unavailable = answer is None and reason in (backends.PROMPT_UNAVAILABLE_REASONS | {"title_disabled"})
     return title or heading, unavailable
 
 

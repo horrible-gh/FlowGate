@@ -14,6 +14,6 @@ ends, and ``integration.register`` (startup) connects those ports to this packag
     routes          GET / PATCH /api/v1/flows/{flow_id}/nodes/{node_key}/settings
     repository the ``graph_node_settings`` table (migration 146) and which card a node key is; the earlier implementation
                     also every card's Hold (field ``hold``), whose rules are ``flowgate.flow.graph.run.hold``'s
-    legacy_adapter  the Graph envelope, Flow guard, run state, AI policy, review loop and approval, called only
+    runtime         the Graph envelope, Flow guard, run state, AI policy, review loop and approval, called only
     integration     port handler registration
 """

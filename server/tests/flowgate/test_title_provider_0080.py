@@ -5,7 +5,7 @@ import pytest
 from flowgate.account.settings.ai import title_provider as policy
 from flowgate.account.settings.system import service as settings
 from flowgate.account.settings.system import routes
-from flowgate.interaction.chat.session import auto_title, legacy_adapter, title_remote
+from flowgate.interaction.chat.session import auto_title, backends, title_remote
 from flowgate.ai.invoke.engine.providers import remote as provider_remote, remote_supervisor
 from flowgate.ai.invoke.engine import runtime
 from flowgate.ai.agents import jobs as agent_jobs
@@ -60,12 +60,12 @@ def test_invalid_setting_is_422_and_atomic(catalog, value):
 
 def test_off_executor_and_explicit_dispatch(catalog, monkeypatch):
     calls = []
-    monkeypatch.setattr(legacy_adapter, "complete_prompt", lambda project, pid, *a, **kw: (calls.append(pid) or "Title", None))
+    monkeypatch.setattr(backends, "complete_prompt", lambda project, pid, *a, **kw: (calls.append(pid) or "Title", None))
     monkeypatch.setattr(title_remote, "complete", lambda project, provider, *a: (calls.append(provider["id"]) or "Remote title", None))
     for setting, executor, expected in [("off", "remote", None), ("executor", "remote", "remote"), ("light", "remote", "light"), ("remote", "light", "remote")]:
         settings.set_values({policy.KEY: setting})
         before = len(calls)
-        answer, reason = legacy_adapter.complete_naming("project", executor, "facts", "user", timeout=90, max_tokens=60)
+        answer, reason = backends.complete_naming("project", executor, "facts", "user", timeout=90, max_tokens=60)
         assert calls[before:] == ([] if expected is None else [expected])
         assert (reason == "title_disabled") if expected is None else bool(answer)
 
@@ -129,8 +129,8 @@ from flowgate.flow.graph.canvas import first_names_store as ledger
 
 @pytest.fixture
 def configured_names(naming, monkeypatch):
-    monkeypatch.setattr(legacy_adapter, "complete_naming", lambda project, provider, prompt, user, **kw:
-                        legacy_adapter.complete_prompt(project, provider, prompt, **kw))
+    monkeypatch.setattr(backends, "complete_naming", lambda project, provider, prompt, user, **kw:
+                        backends.complete_prompt(project, provider, prompt, **kw))
     return naming
 
 
@@ -217,8 +217,8 @@ def test_chat_endpoint_queues_flow_and_card_before_waiting_for_chat(configured_n
     n = configured_names
     order = []
     monkeypatch.setattr(activity, "readable_chat_document", lambda doc_id, user: documents.get_by_id(doc_id))
-    monkeypatch.setattr(legacy_adapter, "has_graph_definition", lambda flow: True)
-    monkeypatch.setattr(legacy_adapter, "is_group_disposed", lambda flow: False)
+    monkeypatch.setattr(backends, "has_graph_definition", lambda flow: True)
+    monkeypatch.setattr(backends, "is_group_disposed", lambda flow: False)
     monkeypatch.setattr(triggers, "_schedule", lambda fn, *args: order.append(("queued", args[-1])) or True)
     generate = auto_title.generate_flow_names
     def waited(*args, **kwargs):

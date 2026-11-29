@@ -29,7 +29,7 @@ from flowgate.flow.card.document_edit.legacy import snapshots as legacy_snapshot
 from flowgate.flow.card.document_edit.bridges import dedicated_windows
 from flowgate.delivery.report.tr2 import service as tr2
 from flowgate.workspace.document.core import routes
-from flowgate.flow.card.settings import legacy_adapter as settings
+from flowgate.flow.card.settings.runtime import run_steps, auto_approval
 
 
 @pytest.mark.parametrize('alias', ['content', 'rpc'])
@@ -323,17 +323,18 @@ def test_numbering_preflight_includes_card_references_from_other_projects(env,mo
 def test_legacy_malformed_events_keep_real_token_author_and_console_fallback(env,monkeypatch,port_available):
     token = issue_token(env)
     doc=documents.get_by_id(D)
-    monkeypatch.setattr(settings,'document_row',lambda _:documents.get_by_id(D))
+    for _module in (run_steps, auto_approval):
+        monkeypatch.setattr(_module,'document_row',lambda _:documents.get_by_id(D))
     if not port_available:ports.unregister(ports.DOCUMENT_AUTHOR_EVIDENCE)
     for meta in ['broken',json.dumps({'doc_id':D,'revision_no':99})]:
         env.db._execute('INSERT INTO workflow_events (event_type,project_id,group_id,document_id,actor_user_id,metadata,created_at) VALUES (?,?,?,?,?,?,?)',
                         ['doc_edited','flowgate',F,doc['id'],'user',meta,'2026-01-01'])
     env.db._execute('INSERT INTO workflow_events (event_type,project_id,group_id,document_id,actor_user_id,metadata,created_at) VALUES (?,?,?,?,?,?,?)',
                    ['token_consumed','flowgate',F,doc['id'],'user',json.dumps({'doc_id':D,'token_id':token['token_id']}),'2026-01-02'])
-    assert settings._written_by(D,None)=={'author':'ai','provider_id':'provider-test'}
+    assert run_steps._written_by(D,None)=={'author':'ai','provider_id':'provider-test'}
     from flowgate.flow.workflow.repository.events import insert_event
     insert_event(D,'doc_body_saved',note=json.dumps({'source':'console_save'}))
-    assert settings._written_by(D,None)=={'author':'person','provider_id':None}
+    assert run_steps._written_by(D,None)=={'author':'person','provider_id':None}
 
 
 def issue_token(env,action='edit',doc_id=D):
@@ -361,8 +362,9 @@ def test_tr2_verified_ai_token_is_recorded_as_agent_and_resolved_by_real_token_r
     metadata=json.loads(env.db._fetch_one("SELECT metadata FROM workflow_events WHERE event_type='doc_edited'")['metadata'])
     assert metadata['origin']=='agent' and metadata['actor_kind']=='worker'
     assert metadata['token_id']==token['token_id'] and metadata['revision_no']==1
-    monkeypatch.setattr(settings,'document_row',lambda _:documents.get_by_id(D))
-    assert settings._written_by(D,None)=={'author':'ai','provider_id':'provider-test'}
+    for _module in (run_steps, auto_approval):
+        monkeypatch.setattr(_module,'document_row',lambda _:documents.get_by_id(D))
+    assert run_steps._written_by(D,None)=={'author':'ai','provider_id':'provider-test'}
 
 
 @pytest.mark.parametrize('field,value',[('project_id','other'),('branch','other')])

@@ -2,7 +2,7 @@
 
 The document tab shows every line of a card; a line with no live document (its type was not registered when the
 card was placed, its document was cancelled or deleted) offers [작성]. Saving it makes the line's document through
-the card's own creation path (``legacy_adapter.create_document``: numbered, filed and logged as a v0.1 related
+the card's own creation path (``document_access.create_document``: numbered, filed and logged as a v0.1 related
 document, ``doc_created``) with the person's text after its front matter, and links the line to it:
 
 - **the node is open in the Flow's active run and the line is of its result's type** (the type the result
@@ -21,7 +21,7 @@ document, ``doc_created``) with the person's text after its front matter, and li
   it, with no text, or when its dispatch token is already spent. An AI start that holds the group lease but has not
   mapped its token yet loses to the write: its mapping guard finds the registered result and refuses the start
   (``ai_node_starter``), and the run's end never reviews or approves a result its tokens did not register
-  (``card_settings.legacy_adapter.node_of_ai_run``).
+  (``card_settings.runtime.run_reads.node_of_ai_run``).
 - **otherwise**: a draft of the line's type (the person's text in it), linked to the line as the card's own.
 
 (L-2, T): **the node is in a person's instruction stage holding its instruction stage
@@ -52,7 +52,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.documents import lines as card_lines
 from flowgate.flow.card.documents import repository
 from flowgate.flow.card.documents import slots as cs

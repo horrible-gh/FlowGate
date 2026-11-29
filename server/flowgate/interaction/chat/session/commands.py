@@ -43,7 +43,7 @@ from flowgate.interaction.chat.runtime import doc_settings as chat_doc_settings_
 from flowgate.interaction.chat.session import activity
 from flowgate.interaction.chat.session import command_policy as policy
 from flowgate.interaction.chat.session import contracts as c
-from flowgate.interaction.chat.session import legacy_adapter
+from flowgate.interaction.chat.session import backends
 from flowgate.interaction.chat.session import repository as repo
 
 logger = logging.getLogger(__name__)
@@ -108,7 +108,7 @@ def chat_run_budget_sec(run: Optional[dict]) -> float:
     if not run:
         return 0.0
     try:
-        return legacy_adapter.absolute_remaining_sec(run) - c.RUN_SAFETY_SEC
+        return backends.absolute_remaining_sec(run) - c.RUN_SAFETY_SEC
     except Exception:
         logger.warning("chat run budget unreadable for %s", (run or {}).get("run_id"), exc_info=True)
         return 0.0
@@ -119,7 +119,7 @@ def note_progress(run: Optional[dict]) -> None:
     if not run:
         return
     try:
-        now = legacy_adapter.now_mono()
+        now = backends.now_mono()
         run["stall_anchor_mono"] = now
         run["last_progress_mono"] = now
         run["last_progress_at"] = _now_iso()
@@ -136,7 +136,7 @@ def _now_iso() -> str:
 
 
 def _live_run(run_id: Optional[str]) -> Optional[dict]:
-    return legacy_adapter.get_run_record(run_id)
+    return backends.get_run_record(run_id)
 
 
 def _provider_name(run: dict) -> Optional[str]:
@@ -379,11 +379,11 @@ def worktree_root(project_id: str, group_id: str, expected: Optional[str] = None
     except graph_source_hooks.GraphSourceError as exc:
         raise c.ConversationError(409, exc.code, exc.message) from exc
     try:
-        root, reason = ((root, legacy_adapter.WORKTREE_REASON) if root is not None
-                        else legacy_adapter.effective_src_root_ex(project_id, group_id))
+        root, reason = ((root, backends.WORKTREE_REASON) if root is not None
+                        else backends.effective_src_root_ex(project_id, group_id))
     except Exception as exc:
         raise c.ConversationError(409, c.ERR_WORKTREE_UNAVAILABLE, str(exc)[:200]) from exc
-    if reason != legacy_adapter.WORKTREE_REASON or not root:
+    if reason != backends.WORKTREE_REASON or not root:
         raise c.ConversationError(409, c.ERR_WORKTREE_UNAVAILABLE,
                                   "this group has no managed worktree to run commands in")
     try:
@@ -417,7 +417,7 @@ def _notify(row: Optional[dict]) -> None:
         # Waiters already hold the object they block on; later waiters re-read the row.
         with _lock:
             _events.pop(row["request_id"], None)
-    legacy_adapter.emit_event(c.EVENT_COMMAND_UPDATED, row["project_id"], row["group_id"], {
+    backends.emit_event(c.EVENT_COMMAND_UPDATED, row["project_id"], row["group_id"], {
         "project_id": row["project_id"], "group_id": row["group_id"], "doc_id": row["doc_id"],
         "ai_run_id": row["ai_run_id"], "request_id": row["request_id"], "status": row["status"],
     })
@@ -447,8 +447,8 @@ def public(row: dict) -> dict:
         "started_at": row.get("started_at"), "finished_at": row.get("finished_at"),
         "duration_ms": row.get("duration_ms"), "exit_code": row.get("exit_code"),
         "timed_out": bool(row.get("timed_out")),
-        "stdout_tail": legacy_adapter.redact(row.get("stdout_tail")),
-        "stderr_tail": legacy_adapter.redact(row.get("stderr_tail")),
+        "stdout_tail": backends.redact(row.get("stdout_tail")),
+        "stderr_tail": backends.redact(row.get("stderr_tail")),
         "stdout_truncated": bool(row.get("stdout_truncated")),
         "stderr_truncated": bool(row.get("stderr_truncated")),
         "error_code": row.get("error_code"),
@@ -562,8 +562,8 @@ def ai_result(row: dict) -> dict:
     command, cut_command = _clip_text(policy.display(str(row.get("program") or ""), args), limit)
     shown_args, cut_args = _clip_args(args, limit)
     cwd, cut_cwd = _clip_text(str(row.get("cwd_relative") or ""), limit)
-    full_out = legacy_adapter.redact(row.get("stdout_tail")) or ""
-    full_err = legacy_adapter.redact(row.get("stderr_tail")) or ""
+    full_out = backends.redact(row.get("stdout_tail")) or ""
+    full_err = backends.redact(row.get("stderr_tail")) or ""
     status = row["status"]
     rejected_by = _rejected_by(row)
 
@@ -637,7 +637,7 @@ def error_result(code: str, message: str) -> dict:
 def resolve_policy(user_id: Optional[str]) -> str:
     """Read per request, so a policy switched mid-run applies to the next command."""
     try:
-        value = legacy_adapter.resolve_command_policy(user_id)
+        value = backends.resolve_command_policy(user_id)
     except Exception:
         logger.warning("chat command policy unavailable; using default", exc_info=True)
         return c.POLICY_USER_APPROVAL
@@ -956,9 +956,9 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
     runtime: Optional[Path] = None
     cancelled = threading.Event()
     final: Optional[dict] = None
-    executor = legacy_adapter.executor()
+    executor = backends.executor()
     # What this command changes in the worktree is its run's own change (run_changes).
-    ledger = legacy_adapter.source_ledger()
+    ledger = backends.source_ledger()
     window = None
 
     def elapsed_ms() -> int:
@@ -1017,8 +1017,8 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
             status = c.SUCCEEDED
         else:
             status = c.FAILED
-        stdout = legacy_adapter.redact(result.stdout_tail)
-        stderr = legacy_adapter.redact(result.stderr_tail)
+        stdout = backends.redact(result.stdout_tail)
+        stderr = backends.redact(result.stderr_tail)
         final = repo.transition_command(
             request_id, (c.RUNNING,), status, exit_code=result.exit_code, timed_out=result.timed_out,
             stdout_tail=stdout, stderr_tail=stderr,

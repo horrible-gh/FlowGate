@@ -195,14 +195,14 @@ def request_result_recovery(project_id, flow_id, doc_id, issued_to, loop):
     """
     if not graph_execution_hooks.explicit():
         return None
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads, run_steps
     from flowgate.flow.card.settings.stages import assignment as sa
     attempt = _attempt_for_document(flow_id, doc_id)
     if not attempt or sa.is_legacy_attempt(attempt["attempt_id"]):
         return None
-    row = legacy.node_run(attempt["run_id"], attempt["node_key"])
+    row = run_reads.node_run(attempt["run_id"], attempt["node_key"])
     writer = sa.store.read(attempt["attempt_id"], sa.RESULT, 0)
-    doc = legacy.document_row(doc_id)
+    doc = run_steps.document_row(doc_id)
     if (not row or row.get("status") != "review" or row.get("result_doc_id") != doc_id
             or not writer or writer.get("actor") != sa.AI
             or not str((doc or {}).get("origin_ai_run_id") or "").startswith("aiv_")
@@ -747,7 +747,7 @@ def replay(row):
         spawn = review._spawn_review_hop if row["kind"] == "review" else review._spawn_rework_hop
         spawn(payload["flow_id"], {**payload["bundle"], "_graph_exec_id": row["exec_id"]}, payload["gate"])
     elif payload["type"] == "loop":
-        from flowgate.flow.card.settings.legacy_adapter import start_review_loop
+        from flowgate.flow.card.settings.runtime.auto_approval import start_review_loop
         start_review_loop(payload["project_id"], payload["flow_id"], payload["doc_id"], payload["issued_to"],
                           payload["loop"], lambda _reason: payload["basis"], payload["node_key"],
                           graph_exec_id=row["exec_id"])
@@ -1120,7 +1120,7 @@ def instruction_continuation_due(row, asker_ai_run_id, answered=True):
 
 
 def settle(flow_id):
-    from flowgate.flow.card.settings.legacy_adapter import settle_graph_run
+    from flowgate.flow.card.settings.runtime.run_reads import settle_graph_run
     settle_graph_run(flow_id)
 
 

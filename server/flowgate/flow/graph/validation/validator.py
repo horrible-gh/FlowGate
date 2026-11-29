@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from flowgate.flow.graph.validation.legacy_adapter import (
+from flowgate.flow.graph.validation.registration import (
     Graph,
     issue,
     order,

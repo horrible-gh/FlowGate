@@ -88,16 +88,16 @@ def _active_exec(env, key):
 def _lost_run_end(monkeypatch, env, key, *, review_exec=True, **ending):
     """The node's AI run ended and its run-end stage never followed it (``on_run_ended`` lost): its durable rows say how
     it ended; the review run's row works for the node's current attempt unless ``review_exec`` is False."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
-    real = legacy_adapter.ai_run_record
+    real = run_reads.ai_run_record
     rows = {WORK_RUN: {"run_id": WORK_RUN, "group_id": FA, "doc_ref": f"{FA}.0001-R", "action_scope": "new",
                        "mode": "single", "issued_to": "u_kim", "provider_id": "aip_assignee", "end_reason": "exited",
                        "stop_code": None, "graph_exec_id": None, "document_review_loop": None, **ending},
             REVIEW_RUN: {"run_id": REVIEW_RUN, "group_id": FA, "action_scope": "review", "mode": "single",
                          "issued_to": "u_kim", "graph_exec_id": _active_exec(env, key) if review_exec else None,
                          "document_review_loop": {"current_stage": "stopped"}}}
-    monkeypatch.setattr(legacy_adapter, "ai_run_record", lambda rid: dict(rows[rid]) if rid in rows else real(rid))
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda rid: dict(rows[rid]) if rid in rows else real(rid))
 
 
 def _stored(env, key, field, value_json):
@@ -115,9 +115,9 @@ def _passed_loop(env, result, stop_reason="review_passed"):
 
 
 def _verdict(monkeypatch, passed=True):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: passed)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: passed)
 
 
 LIMIT = 3          # ``flowgate.flow.card.intervention.reasons.SYSTEM_ERROR_RETRY_LIMIT`` (asserted below)
@@ -222,13 +222,13 @@ def test_a_review_that_did_not_pass_after_its_rework_needs_intervention_and_tell
 
 def _refused(monkeypatch):
     """The document fails the gates the automatic completion asks (``completion_gates``, T-1), injected here."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     def refuse(_doc):
         raise pipeline_service.TransitionError("expected_revision")
 
-    monkeypatch.setattr(legacy_adapter, "completion_gates", refuse)
+    monkeypatch.setattr(auto_approval, "completion_gates", refuse)
 
 
 
@@ -309,7 +309,7 @@ def _instruction_lost(env, monkeypatch, settings=(), *, current_attempt=True):
     lost); its execution is over and the run, with nothing working any more, goes idle. The durable row of that AI run
     (``ai_run_record``) is a mock: it ran for the node's current attempt unless ``current_attempt`` is False; a review
     run's row (``REVIEW_RUN``) runs for it too. -> (node key, the instruction)."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
     from test_fg_card_settings import AI, _run_one_card, _start, setting
     from test_fg_card_settings_review import (
         INSTRUCTION_RUN, _admin_and_reviewer, _executions_ended, _start_ai, _write_written,
@@ -327,7 +327,7 @@ def _instruction_lost(env, monkeypatch, settings=(), *, current_attempt=True):
     _write_written(instruction)
     env["jobs"].clear()
     exec_id = _active_exec(env, key)
-    real = legacy_adapter.ai_run_record
+    real = run_reads.ai_run_record
     rows = {INSTRUCTION_RUN: {"run_id": INSTRUCTION_RUN, "group_id": FA, "doc_ref": instruction, "action_scope": "edit",
                               "mode": "single", "issued_to": "u_kim", "provider_id": "aip_assignee",
                               "end_reason": "exited", "stop_code": None,
@@ -335,9 +335,9 @@ def _instruction_lost(env, monkeypatch, settings=(), *, current_attempt=True):
             REVIEW_RUN: {"run_id": REVIEW_RUN, "group_id": FA, "action_scope": "review", "mode": "single",
                          "issued_to": "u_kim", "graph_exec_id": exec_id,
                          "document_review_loop": {"current_stage": "stopped"}}}
-    monkeypatch.setattr(legacy_adapter, "ai_run_record", lambda rid: dict(rows[rid]) if rid in rows else real(rid))
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda rid: dict(rows[rid]) if rid in rows else real(rid))
     _executions_ended()
-    legacy_adapter.settle_graph_run(FA)
+    run_reads.settle_graph_run(FA)
     assert _run_status(env)[0] == "idle" and _stage(env, key) == ("open", "instruction")
     assert _review_status(instruction) != "approved" and env["jobs"] == []
     return key, instruction

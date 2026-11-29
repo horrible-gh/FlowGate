@@ -18,7 +18,7 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Body, Request
 
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import flow_access
 from flowgate.flow.card.settings import settings, context as settings_context
 
 router = APIRouter(prefix="/api/v1", tags=["CardSettings"])
@@ -64,32 +64,32 @@ def parse_expected_version(body: Any) -> tuple[Optional[int], list[dict]]:
 @router.get("/flows/{flow_id}/nodes/{node_key}/settings")
 def get_card_settings(flow_id: str, node_key: str, request: Request):
     def handle() -> dict:
-        user_id = legacy.authenticate(request)
+        user_id = flow_access.authenticate(request)
         expected_context = None
         if "context" in request.query_params:
             try:
                 expected_context = json.loads(request.query_params["context"])
             except (ValueError, TypeError):
-                raise legacy.invalid(request, [{"field": "context", "reason": "invalid_context"}])
+                raise flow_access.invalid(request, [{"field": "context", "reason": "invalid_context"}])
             if not settings_context.parse(expected_context):
-                raise legacy.invalid(request, [{"field": "context", "reason": "invalid_context"}])
-        group = legacy.load_flow(flow_id)
-        legacy.authorize(user_id, group, "read")
+                raise flow_access.invalid(request, [{"field": "context", "reason": "invalid_context"}])
+        group = flow_access.load_flow(flow_id)
+        flow_access.authorize(user_id, group, "read")
         answer = settings.read(group, node_key, refresh_merge_targets=refresh_requested(request), viewer=user_id, expected_context=expected_context)
         try:
-            legacy.authorize(user_id, group, "write")
-        except legacy.GraphApiError:
+            flow_access.authorize(user_id, group, "write")
+        except flow_access.GraphApiError:
             answer["locked"] = True
             answer["settings_capability"] = {"editable": False, "reason": "forbidden"}
         return answer
 
-    return legacy.run(request, handle)
+    return flow_access.run(request, handle)
 
 
 @router.patch("/flows/{flow_id}/nodes/{node_key}/settings")
 def patch_card_settings(flow_id: str, node_key: str, request: Request, body: Any = Body(default=None)):
     def handle() -> dict:
-        user_id = legacy.authenticate(request)
+        user_id = flow_access.authenticate(request)
         name, value, errors = parse_change(body)
         expected_version, version_errors = parse_expected_version(body)
         errors = errors + version_errors
@@ -97,12 +97,12 @@ def patch_card_settings(flow_id: str, node_key: str, request: Request, body: Any
         if isinstance(body, dict) and "expected_context" in body and not settings_context.parse(expected_context):
             errors.append({"field": "expected_context", "reason": "invalid_context"})
         if errors:
-            raise legacy.invalid(request, errors)
-        group = legacy.load_flow(flow_id)
-        legacy.authorize(user_id, group, "write")
-        return settings.write(group, node_key, name, value, user_id, legacy.locale_of(request),
+            raise flow_access.invalid(request, errors)
+        group = flow_access.load_flow(flow_id)
+        flow_access.authorize(user_id, group, "write")
+        return settings.write(group, node_key, name, value, user_id, flow_access.locale_of(request),
                               expected_version=expected_version, expected_context=expected_context,
                               keep_merge_targets=keep_targets_requested(request),
-                              origin_client_id=legacy.client_id_of(request))
+                              origin_client_id=flow_access.client_id_of(request))
 
-    return legacy.run(request, handle)
+    return flow_access.run(request, handle)

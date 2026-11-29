@@ -21,7 +21,7 @@ import shlex
 from dataclasses import dataclass
 from pathlib import Path
 
-from flowgate.interaction.chat.session import legacy_adapter
+from flowgate.interaction.chat.session import backends
 
 POLICY_VERSION = "chat-command-v1"
 TIMEOUT_DEFAULT_SEC = 300
@@ -86,7 +86,7 @@ class ChatCommand:
 
 
 def _base():
-    return legacy_adapter.selfcheck_policy()
+    return backends.selfcheck_policy()
 
 
 def _code(selfcheck_code: str) -> str:

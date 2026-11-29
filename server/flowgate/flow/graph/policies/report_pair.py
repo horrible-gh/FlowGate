@@ -11,7 +11,7 @@ outside run_scope. Deciding the internal pair does not authorize those graph nod
 """
 from __future__ import annotations
 
-from flowgate.flow.graph.policies.legacy_adapter import issue
+from flowgate.flow.graph.policies.registry import issue
 
 INSTRUCTION_RESULT = "instruction_result"
 IMPL_VERSION = "1"

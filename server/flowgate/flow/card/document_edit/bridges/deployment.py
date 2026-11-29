@@ -6,7 +6,7 @@ from flowgate.flow.graph.canvas import flow_guard
 from flowgate.infra.storage import files
 from flowgate.flow.card.documents import repository
 from flowgate.flow.card.settings import repository as settings
-from flowgate.flow.workplan.deploy import legacy_adapter as legacy, protection
+from flowgate.flow.workplan.deploy import deploy_store as legacy, protection
 from flowgate.flow.card.document_edit.bridges import dedicated as dedicated_bridge
 from flowgate.flow.card.document_edit import target as card_target
 from flowgate.flow.card.document_edit.write import contacts

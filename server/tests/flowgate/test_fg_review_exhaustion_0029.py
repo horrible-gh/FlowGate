@@ -58,7 +58,7 @@ def test_instruction_exhaustion_policy(env, decided, monkeypatch, starts, policy
 
 def test_failed_approval_retry_never_approves_newer_revision(env, decided, monkeypatch, starts):
     from flowgate.flow.card.settings.review import assigned as assigned_review
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     key = flow(env, extra_settings=(("instruction", "omit"), ("review_count", 1)))
     roles(key, execution=A, review=B)
     start(env)
@@ -66,11 +66,11 @@ def test_failed_approval_retry_never_approves_newer_revision(env, decided, monke
     record_starts(monkeypatch, starts)
     _run_ended(WORK_RUN, provider_id=A)
     a = one(env, key, "result_review", 1)
-    real = legacy_adapter.approve
-    monkeypatch.setattr(legacy_adapter, "approve", lambda *args, **kw: False)
+    real = auto_approval.approve
+    monkeypatch.setattr(auto_approval, "approve", lambda *args, **kw: False)
     _review_end(env, a, "review_count_exhausted")
     assert one(env, key, "result_review", 1)["verdict"] == "auto_approved"
-    monkeypatch.setattr(legacy_adapter, "approve", real)
+    monkeypatch.setattr(auto_approval, "approve", real)
     _sql(env["db"], "UPDATE documents SET revision_no = revision_no + 1 WHERE doc_id = ?", (result,))
     assigned_review.after_verdict(FA, one(env, key, "result_review", 1), assigned_review.HELD, [])
     assert _review_status(result) != "approved"
@@ -79,7 +79,7 @@ def test_failed_approval_retry_never_approves_newer_revision(env, decided, monke
 
 def test_explicit_completion_repair_uses_final_rework_revision(env, decided, monkeypatch, starts):
     from flowgate.flow.card.settings.review import assigned as assigned_review
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     key = flow(env, extra_settings=(("instruction", "omit"), ("review_count", 1)))
     roles(key, execution=A, review=B)
     start(env)
@@ -88,10 +88,10 @@ def test_explicit_completion_repair_uses_final_rework_revision(env, decided, mon
     _run_ended(WORK_RUN, provider_id=A)
     a = one(env, key, "result_review", 1)
     _sql(env["db"], "UPDATE documents SET revision_no = 2 WHERE doc_id = ?", (result,))
-    real = legacy_adapter.approve
-    monkeypatch.setattr(legacy_adapter, "approve", lambda *args, **kw: False)
+    real = auto_approval.approve
+    monkeypatch.setattr(auto_approval, "approve", lambda *args, **kw: False)
     _review_end(env, a, "review_count_exhausted")
-    monkeypatch.setattr(legacy_adapter, "approve", real)
+    monkeypatch.setattr(auto_approval, "approve", real)
     current = one(env, key, "result_review", 1)
     assigned_review._repair_passed_completion(FA, current)
     assert _review_status(result) == "approved"

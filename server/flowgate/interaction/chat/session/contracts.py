@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from flowgate.interaction.chat.session import legacy_adapter
+from flowgate.interaction.chat.session import backends
 
 # ── command request states ──────────────────────────────────────
 PENDING_APPROVAL = "pending_approval"
@@ -95,7 +95,7 @@ RUN_SAFETY_SEC = 5
 CLI_WAIT_DEFAULT_SEC = 30
 CLI_WAIT_MAX_SEC = 120
 # Not a copy: the API worker's own tool-result cap, read from the runtime.
-AI_RESULT_MAX_CHARS = legacy_adapter.API_TOOL_RESULT_MAX_CHARS
+AI_RESULT_MAX_CHARS = backends.API_TOOL_RESULT_MAX_CHARS
 RESULT_STREAMS_TOTAL_CHARS = 12000
 RESULT_META_FIELD_CHARS = 1000
 # A running command may outlive its own timeout by this much before the API worker

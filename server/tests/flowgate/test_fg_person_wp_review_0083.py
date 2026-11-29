@@ -595,10 +595,10 @@ def test_4_what_commits_between_the_job_and_its_step_refuses_the_step_and_record
     operation, an attempt invalidation or a Stop commits before the step itself. The step is judged again under the Stop
     gate's shared hold (``legacy.person_hold``): the '안 함' approval / the review's start is refused and recorded,
     nothing approved or started."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     wp, t2 = _person_wp(env, count)
-    real, squeezed = legacy_adapter.person_hold, []
+    real, squeezed = run_reads.person_hold, []
 
     def person_hold(*args, **kwargs):
         if not squeezed:
@@ -606,7 +606,7 @@ def test_4_what_commits_between_the_job_and_its_step_refuses_the_step_and_record
             _invalidate(env, monkeypatch, how)                           # right before the step's judgement
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(legacy_adapter, "person_hold", person_hold)
+    monkeypatch.setattr(run_reads, "person_hold", person_hold)
     before = len(_refusals(env))
     doc = _submit(env, wp, 81)
     operation = "result_approval" if count == 0 else "review_start"
@@ -704,14 +704,14 @@ def test_6_review_none_waits_for_a_person_when_the_issuer_lacks_document_approve
 def test_6_a_stop_waits_for_the_review_none_approval_in_flight_on_an_idle_run(env, decided, reviews, monkeypatch):
     """The '안 함' approval on the idle run holds the Stop gate shared until its transition, TR hook and Graph contact are
     over: a Stop's exclusive hold asked meanwhile waits for it, so the Stop commits after the approval, never across it."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     from flowgate.flow.graph.run.execution import fencing
     from flowgate.flow.graph.http import v01_contact
 
     wp, t2 = _person_wp(env, 0)
     doc, token = _wp_result(81), _token(env, wp)
     inside, release, approved = threading.Event(), threading.Event(), threading.Event()
-    real = legacy_adapter.approve
+    real = auto_approval.approve
 
     def approve(*args, **kwargs):
         inside.set()
@@ -721,7 +721,7 @@ def test_6_a_stop_waits_for_the_review_none_approval_in_flight_on_an_idle_run(en
         finally:
             approved.set()
 
-    monkeypatch.setattr(legacy_adapter, "approve", approve)
+    monkeypatch.setattr(auto_approval, "approve", approve)
     errors, seen = [], []
 
     def submit():

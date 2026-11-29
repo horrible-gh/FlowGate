@@ -4,8 +4,8 @@ a person's approval; it stops only its own descendants, and the idle reason tell
 On the same real SQLite DB and fixtures as ``test_fg_card_completion_0119`` (every migration, the card documents and card
 settings registered as ``startup`` does, plus ``flowgate.flow.card.completion``). The cards are person cards whose result is
 bound when it is registered with the node's token (``pre_feature_attempts``); the card stage's end is the record it
-writes (``card_settings.legacy_adapter.record_approval_wait``: a review that did not pass after its automatic rework, or
-a failed automatic completion), its automatic completion the T-1 completion (``card_settings.legacy_adapter.approve``).
+writes (``card_settings.runtime.auto_approval.record_approval_wait``: a review that did not pass after its automatic rework, or
+a failed automatic completion), its automatic completion the T-1 completion (``card_settings.runtime.auto_approval.approve``).
 Fault injection happens here only, never on an operating run:
 
 - a review that did not pass -> ``needs_intervention`` with its reason; the card approval route refuses it (409);
@@ -70,9 +70,9 @@ def fork_join(decided):
 @pytest.fixture()
 def no_gates(monkeypatch):
     """The automatic completion's read-only document gates (body / test gate) pass: no file is written here."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
-    monkeypatch.setattr(legacy_adapter, "completion_gates", lambda doc: None)
+    monkeypatch.setattr(auto_approval, "completion_gates", lambda doc: None)
 
 
 def _branches(env):
@@ -134,19 +134,19 @@ def _submit(env, key, seq):
 
 def _stage_ended(key, result, reason=NOT_PASSED):
     """The card's stage ended without a completion: its B-1 reason, as ``review_stage._after_review`` records it."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     from flowgate.flow.graph.store import run_store
 
     run = run_store.active_run(FA)
-    legacy_adapter.record_approval_wait(FA, key, result, reason,
+    auto_approval.record_approval_wait(FA, key, result, reason,
                                         attempt_id=run_store.active_attempt_id(run["run_id"], key))
 
 
 def _completed(key, result):
     """The card's automatic completion (a passed review, review 'none'), as the card stage makes it (T-1)."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
-    assert legacy_adapter.approve(FA, result, "u_kim", legacy_adapter.AUTOMATION, node_key=key) is True
+    assert auto_approval.approve(FA, result, "u_kim", auto_approval.AUTOMATION, node_key=key) is True
 
 
 def _approval_route_gone(env, key):

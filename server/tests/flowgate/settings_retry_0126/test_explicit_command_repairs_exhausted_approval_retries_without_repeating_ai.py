@@ -23,11 +23,11 @@ from settings_retry_support_0126 import (history, new_settings, _submitted_ai_in
 @pytest.mark.parametrize('mode', ['step'])
 def test_explicit_command_repairs_exhausted_approval_retries_without_repeating_ai(
         env,decided,monkeypatch,starts,mode):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     from test_fg_command_rerequest_0124 import _refused,LIMIT
     key,follower,result,_=_spent(env,monkeypatch,starts,mode)
     command(env,mode)
-    monkeypatch.setattr(legacy_adapter,'completion_gates',_refused)
+    monkeypatch.setattr(auto_approval,'completion_gates',_refused)
     _pass(env,key,2,result,'air_0126_approval_failure')
     for _ in range(LIMIT+2): _read(env)
     assert node_run(env,key)['status']=='review'
@@ -35,7 +35,7 @@ def test_explicit_command_repairs_exhausted_approval_retries_without_repeating_a
     before=history(env)
     loops=len(_loops(starts))
     new_settings(env,key)
-    monkeypatch.setattr(legacy_adapter,'completion_gates',lambda doc:None)
+    monkeypatch.setattr(auto_approval,'completion_gates',lambda doc:None)
     command(env,mode)
     assert node_run(env,key)['status']=='done'
     assert node_run(env,follower)['status']==('pending' if mode=='step' else 'open')

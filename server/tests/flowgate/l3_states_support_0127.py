@@ -18,7 +18,7 @@ from flowgate.flow.card.document_edit.rules import boundary
 from flowgate.flow.card.settings.stages import manual, assignment as sa
 from flowgate.flow.card.settings.review import assigned as ar
 from flowgate.flow.card.settings.review import stage as review
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import run_reads, run_steps, auto_approval, question_reads
 from flowgate.flow.graph.engine.run import result_binder as binder
 from flowgate.flow.graph.ports import card_settings_ports
 
@@ -140,42 +140,49 @@ class Probe:
         p.setattr(sa,'is_legacy_attempt',lambda a:c.get('legacy',False))
         p.setattr(sa,'start_stage',self.new_assignment)
         p.setattr(sa,'stage_plan',lambda a:{'instruction_type':h.kind if c.get('instruction') else None,'result_type':'NR'})
-        p.setattr(legacy,'active_run',lambda f:self.run if c.get('active',True) else None)
-        p.setattr(legacy,'run_by_id',lambda r:self.run)
-        p.setattr(legacy,'node_run',lambda *a:self.row)
-        p.setattr(legacy,'node_runs',lambda *a:[self.row])
-        p.setattr(legacy,'run_node_row',lambda *a:self.node)
-        p.setattr(legacy,'node_of_key',lambda *a:self.node)
-        p.setattr(legacy,'open_row',lambda *a:self.row if self.row['status']=='open' else None)
+        for _module in (run_reads, auto_approval, question_reads):
+            p.setattr(_module,'active_run',lambda f:self.run if c.get('active',True) else None)
+        p.setattr(run_steps,'run_by_id',lambda r:self.run)
+        for _module in (run_reads, run_steps):
+            p.setattr(_module,'node_run',lambda *a:self.row)
+        for _module in (run_reads, question_reads):
+            p.setattr(_module,'node_runs',lambda *a:[self.row])
+        p.setattr(run_steps,'run_node_row',lambda *a:self.node)
+        p.setattr(run_reads,'node_of_key',lambda *a:self.node)
+        p.setattr(run_steps,'open_row',lambda *a:self.row if self.row['status']=='open' else None)
         attempt_reads=[0]
         def current_attempt(*a):
             attempt_reads[0]+=1
             # The contact captured the original attempt; the deferred job sees its replacement.
             return self.attempt if c.get('attempt_current',True) or attempt_reads[0]==1 else 'l3verify-replaced'
-        p.setattr(legacy,'active_attempt_id',current_attempt)
-        p.setattr(legacy,'person_stage_open',lambda *a:c.get('stage_open',True))
-        p.setattr(legacy,'person_hold',self.hold)
-        p.setattr(legacy,'explicit_request',self.hold)
-        p.setattr(legacy,'document_row',documents.get_by_id)
-        p.setattr(legacy,'load_context',lambda *a:None)
-        p.setattr(legacy,'open_questions',lambda *a:c.get('questions',False))
-        p.setattr(legacy,'invalidated_documents',lambda *a:{h.doc_id} if c.get('invalidated') else set())
-        p.setattr(legacy,'taken_judged',lambda *a:False)
-        p.setattr(legacy,'loop_of_assignment',lambda *a:{'current_stage':'review'} if c.get('loop') or self.reviews else None)
-        p.setattr(legacy,'settle_graph_run',lambda *a:None)
-        p.setattr(legacy,'run_issuer',lambda *a:USER)
-        p.setattr(legacy,'project_of',lambda *a:PROJECT)
-        p.setattr(legacy,'default_reviewer',lambda *a:'l3verify-reviewer' if c.get('reviewer',True) else None)
-        p.setattr(legacy,'review_loop_active',lambda *a:c.get('loop',False) or bool(self.reviews))
-        p.setattr(legacy,'submission_judged',lambda *a:c.get('judged',False))
-        p.setattr(legacy,'approval_wait_rows',lambda *a:list(self.waits))
-        p.setattr(legacy,'record_submission_wait',self.record_wait)
-        p.setattr(legacy,'set_dispatch_error',lambda r,k,e:self.row.update(dispatch_error_code=e))
-        p.setattr(legacy,'clear_dispatch_error',lambda *a:None)
-        p.setattr(legacy,'approve',self.approve)
+        for _module in (run_reads, run_steps, auto_approval, question_reads):
+            p.setattr(_module,'active_attempt_id',current_attempt)
+        p.setattr(run_reads,'person_stage_open',lambda *a:c.get('stage_open',True))
+        p.setattr(run_reads,'person_hold',self.hold)
+        p.setattr(run_reads,'explicit_request',self.hold)
+        for _module in (run_steps, auto_approval):
+            p.setattr(_module,'document_row',documents.get_by_id)
+        for _module in (run_steps, question_reads):
+            p.setattr(_module,'load_context',lambda *a:None)
+        p.setattr(run_steps,'open_questions',lambda *a:c.get('questions',False))
+        p.setattr(run_reads,'invalidated_documents',lambda *a:{h.doc_id} if c.get('invalidated') else set())
+        p.setattr(run_steps,'taken_judged',lambda *a:False)
+        p.setattr(run_steps,'loop_of_assignment',lambda *a:{'current_stage':'review'} if c.get('loop') or self.reviews else None)
+        p.setattr(run_reads,'settle_graph_run',lambda *a:None)
+        p.setattr(run_reads,'run_issuer',lambda *a:USER)
+        for _module in (run_reads, run_steps, question_reads):
+            p.setattr(_module,'project_of',lambda *a:PROJECT)
+        p.setattr(auto_approval,'default_reviewer',lambda *a:'l3verify-reviewer' if c.get('reviewer',True) else None)
+        p.setattr(run_reads,'review_loop_active',lambda *a:c.get('loop',False) or bool(self.reviews))
+        p.setattr(run_reads,'submission_judged',lambda *a:c.get('judged',False))
+        p.setattr(auto_approval,'approval_wait_rows',lambda *a:list(self.waits))
+        p.setattr(auto_approval,'record_submission_wait',self.record_wait)
+        p.setattr(run_steps,'set_dispatch_error',lambda r,k,e:self.row.update(dispatch_error_code=e))
+        p.setattr(run_steps,'clear_dispatch_error',lambda *a:None)
+        p.setattr(auto_approval,'approve',self.approve)
         p.setattr(review,'approve_instruction',self.approve_instruction)
-        p.setattr(legacy,'start_result_stage',self.start_result)
-        p.setattr(legacy,'start_review_loop',lambda *a,**kw:self.reviews.append({'args':a,'kwargs':kw}))
+        p.setattr(run_reads,'start_result_stage',self.start_result)
+        p.setattr(auto_approval,'start_review_loop',lambda *a,**kw:self.reviews.append({'args':a,'kwargs':kw}))
         p.setattr(review.repository,'available',lambda:True)
         p.setattr(review.repository,'values',lambda *a:{'review_count':c.get('review_count',1),
                                                       'review_ai':'l3verify-reviewer' if c.get('reviewer',True) else None})
@@ -272,7 +279,7 @@ def check_sp_state(l3,monkeypatch,via,kind,scenario):
     else:
         assert times['T3']['O2']['doc_review_status']==times['T2']['O2']['doc_review_status']
     assert all(a['author']=='person' for a in probe.assignments)
-    actual_author=legacy.written_by(l3.doc_id)['author']
+    actual_author=run_steps.written_by(l3.doc_id)['author']
     expected_author='unknown' if via.startswith('C-') else 'ai' if via.endswith('-ai') else 'person'
     assert actual_author==expected_author,(via,actual_author)
     assert len(times['T1']['O4'])==len(times['T1']['O5'])==1

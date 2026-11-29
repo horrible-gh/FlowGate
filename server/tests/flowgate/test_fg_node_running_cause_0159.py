@@ -19,7 +19,7 @@ from test_fg_command_rerequest_0124 import _first_hops
 from test_fg_card_settings import _doc, _h, node, edge, put_draft
 from test_fg_restart_orphan_sweep_0159 import active_loop, end_record, OLD, BEFORE, FUTURE, RID
 from test_fg_review_loop_sweeper_0159 import sweep, NOW
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import run_reads
 from flowgate.flow.card.settings.review import stage as review_stage
 from flowgate.flow.graph.run.execution import store as ledger
 from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as loops
@@ -104,8 +104,8 @@ def test_verification_5_current_attempt_ended_ignores_unowned_old_loop(
         "SELECT doc_id FROM graph_node_documents WHERE group_id=? AND node_key=?", (FA, key)))
     before = loops.get(RID)
     assert before["current_stage"] == "rework" and before["stop_reason"] is None
-    assert not legacy.node_running(FA, key)
-    assert legacy.node_running_cause(FA, key) is None
+    assert not run_reads.node_running(FA, key)
+    assert run_reads.node_running_cause(FA, key) is None
     assert not ports.ai_working(FA, key, doc)
     wire = _wire(clock, key)
     assert wire["attempt_id"] == a2
@@ -145,8 +145,8 @@ def test_old_loop_owner_evidence_fails_closed(clock, decided, starts, fork_join,
         monkeypatch.setattr(admission.ai_run_identity, "foreign_run_id", lambda r: r == rid)
     if owner == "exception": monkeypatch.setattr(service, "review_loop_owner", Mock(side_effect=RuntimeError("owner unreadable")))
     before = loops.get(rid)
-    assert legacy.node_running_cause(FA, key) == "review_loop:" + rid
-    assert legacy.node_running(FA, key) and ports.ai_working(FA, key, doc)
+    assert run_reads.node_running_cause(FA, key) == "review_loop:" + rid
+    assert run_reads.node_running(FA, key) and ports.ai_working(FA, key, doc)
     assert loops.get(rid) == before
 
 
@@ -163,6 +163,6 @@ def test_latest_current_or_unknown_attempt_keeps_running(clock, decided, starts,
     if unknown == "loop_attempt":
         _sql(clock["db"], "UPDATE graph_attempt_runs SET ai_run_id=NULL WHERE exec_id=?", (rr["intent_exec_id"],))
     if unknown == "ended_attempt": run_store.end_attempt(rr["run_id"], key)
-    assert legacy.node_running(FA, key)
-    assert legacy.node_running_cause(FA, key) == "review_loop:" + RID
+    assert run_reads.node_running(FA, key)
+    assert run_reads.node_running_cause(FA, key) == "review_loop:" + RID
     assert ports.ai_working(FA, key, doc)

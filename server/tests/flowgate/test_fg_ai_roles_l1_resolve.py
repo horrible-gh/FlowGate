@@ -148,7 +148,7 @@ def test_no_assignment_fallback_read_only_and_port_remains_existing(env,monkeypa
 
 
 def test_optional_read_restores_aborted_transaction_before_reraising(monkeypatch):
-    from flowgate.ai.roles import legacy_adapter
+    from flowgate.ai.roles import role_reads
     statements=[]
     class Store:
         aborted=False
@@ -159,13 +159,13 @@ def test_optional_read_restores_aborted_transaction_before_reraising(monkeypatch
             elif self.aborted:
                 raise AssertionError("transaction still aborted")
     store=Store()
-    monkeypatch.setattr(legacy_adapter,"in_transaction",lambda:True)
-    monkeypatch.setattr(legacy_adapter,"get_store",lambda:store)
+    monkeypatch.setattr(role_reads,"in_transaction",lambda:True)
+    monkeypatch.setattr(role_reads,"get_store",lambda:store)
     def failed():
         store.aborted=True
         raise RuntimeError("failed optional SELECT")
     with pytest.raises(RuntimeError,match="failed optional SELECT"):
-        legacy_adapter.isolated_read(failed,"fg_role_test_read")
+        role_reads.isolated_read(failed,"fg_role_test_read")
     assert not store.aborted
     assert statements==["SAVEPOINT fg_role_test_read","ROLLBACK TO SAVEPOINT fg_role_test_read","RELEASE SAVEPOINT fg_role_test_read"]
 
@@ -185,7 +185,7 @@ def test_actual_durable_result_assignment_wins_over_card_store_failure(assignmen
 
 def test_initialized_roles_ignore_star_chain_personal_and_project_defaults(monkeypatch):
     from flowgate.ai.roles import availability,resolve,role_store as rs
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     from flowgate.ai.providers.repository import ai_providers
     from flowgate.account.settings.ai import service as ai_settings_service
     node={"node_key":"k","node_type":"document","doc_type":"T"}
@@ -203,7 +203,7 @@ def test_initialized_roles_ignore_star_chain_personal_and_project_defaults(monke
         monkeypatch.setattr(ai_settings_service,"resolve_global",default)
         monkeypatch.setattr(ai_settings_service,"resolve_effective",default)
         monkeypatch.setattr(ai_settings_service._user_default_db,"get",default)
-        monkeypatch.setattr(legacy_adapter,"default_reviewer",default)
+        monkeypatch.setattr(auto_approval,"default_reviewer",default)
         results=[resolve.resolve_role("f",node,r,inputs=inputs) for r in rs.ROLES]
         assert [(r.outcome,r.provider_id) for r in results]==[("needs_setup",None),("ai","explicit"),("needs_setup",None)]
     assert touched==[]

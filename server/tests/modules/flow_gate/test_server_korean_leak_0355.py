@@ -47,8 +47,8 @@ _NOT_DISCOVERED_V02_FILES = frozenset({
     "flow/card/document_edit/rules/structured_ts_adapter.py",
     "flow/card/documents/slots.py",
     "flow/card/merge/auto_resolve.py",
-    "flow/card/settings/legacy_adapter.py",
     "flow/card/settings/review/exhaustion.py",
+    "flow/card/settings/runtime/auto_approval.py",
     "flow/graph/run/execution/fencing.py",
     "interaction/chat/control/service.py",
 })

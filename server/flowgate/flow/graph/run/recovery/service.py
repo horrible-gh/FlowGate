@@ -45,7 +45,7 @@ def fresh_result(group, node, user_id):
     Rebinding is projection-only. The old attempt and the reset event retain the
     old document ID; no supersede, approval or deletion is performed.
     """
-    from flowgate.flow.card.documents import repository, legacy_adapter, slots
+    from flowgate.flow.card.documents import repository, document_access, slots
     if node.get("node_type") != "document" or node.get("doc_type") not in ("T", "TS"):
         return
     for slot in slots.card_slots(node.get("node_type"), node.get("doc_type")):
@@ -55,7 +55,7 @@ def fresh_result(group, node, user_id):
                 if r["slot"] == slot.slot and r["doc_type"] == slot.doc_type]
         if len(rows) != 1:
             refuse("result_slot_missing", node_key=node["node_key"])
-        doc_id = legacy_adapter.create_document(group, node, slot, user_id)
+        doc_id = document_access.create_document(group, node, slot, user_id)
         if repository.retarget(group["group_id"], node["node_key"], slot.slot, slot.doc_type,
                                slot.doc_type, doc_id) != 1:
             raise RuntimeError("recovery result slot changed")

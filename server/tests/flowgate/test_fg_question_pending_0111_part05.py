@@ -97,7 +97,7 @@ def test_unclaimed_busy_responder_retries_then_answers_resume_once(
         env, decided, monkeypatch, questions, stage):
     """A deferred response reaches the existing answer/resume path on the real Graph DB."""
     from flowgate.flow.card.settings.wait import question as question_wait
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import question_reads
     if stage == "instruction":
         key, _doc, _exec = _asked_instruction(env, monkeypatch, questions)
         asker = INSTRUCTION_RUN
@@ -108,10 +108,10 @@ def test_unclaimed_busy_responder_retries_then_answers_resume_once(
     item.update(asker_ai_run_id=asker, responder_state="failed", responder_error_code="run_in_progress",
                 responder_run_id=None, responder_attempts=0)
     questions["responders"].clear()
-    monkeypatch.setattr(legacy, "open_ai_questions", lambda _: [item])
+    monkeypatch.setattr(question_reads, "open_ai_questions", lambda _: [item])
     attempts, execs = _attempts(env, key), len(_executions(env))
     with monkeypatch.context() as busy:
-        busy.setattr(legacy, "flow_ai_busy", lambda _: True)
+        busy.setattr(question_reads, "flow_ai_busy", lambda _: True)
         question_wait.follow({"run_id": "other-run", "group_id": FA})
     assert questions["responders"] == []
     question_wait.follow({"run_id": "other-run", "group_id": FA})
@@ -120,7 +120,7 @@ def test_unclaimed_busy_responder_retries_then_answers_resume_once(
     question_wait.follow({"run_id": "other-run", "group_id": FA})
     assert len(questions["responders"]) == 1
     assert len(_executions(env)) == execs
-    monkeypatch.setattr(legacy, "open_ai_questions", lambda _: [])
+    monkeypatch.setattr(question_reads, "open_ai_questions", lambda _: [])
     _answer(questions, asker, "ai")
     assert len(_executions(env)) == execs + 1
     _answer(questions, asker, "both")

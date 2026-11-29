@@ -32,7 +32,7 @@ from flowgate.account.identity.tokens import service as token_service
 from flowgate.flow.graph.ports import graph_source_hooks
 from flowgate.flow.card.identity import node_title_hooks
 from flowgate.ai.invoke.engine import worker
-from flowgate.flow.card.documents import repository, legacy_adapter as card_legacy
+from flowgate.flow.card.documents import repository, document_access as card_legacy
 from flowgate.flow.card.document_edit import integration, target
 from flowgate.flow.card.document_edit.rules import guards
 from flowgate.flow.card.document_edit.write import contacts, call_ledger

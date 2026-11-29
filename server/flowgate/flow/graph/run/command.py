@@ -24,7 +24,7 @@ records it through here:
 WP-3 (revision, revised): a person's approval is the exception path of a card (a review that did not pass or
 spent its count, a card a person writes) and moves the node on with no further resume (the the earlier change the earlier implementation
 contract). ``approval_wakes`` judges whether a person's decision on an idle run may open the next cards — the
-conditions of ``card_settings.legacy_adapter.wake_graph_run`` (the Flow's active run, idle, not ``stopped``, no Time
+conditions of ``card_settings.runtime.question_reads.wake_graph_run`` (the Flow's active run, idle, not ``stopped``, no Time
 Machine operation unfinished), outside an explicit command (it drains what waits itself), and not a step that has no
 targets yet — and ``wake_approval`` takes the run back to running before those openings, as ``resume_approval`` wakes
 it (cause ``work_resumed``, reason ``approval``). A step still opens only its targets (``frontier.RunState.in_command``),
@@ -35,7 +35,7 @@ from __future__ import annotations
 import json
 from typing import Optional
 
-from flowgate.flow.graph.run import legacy_adapter as engine
+from flowgate.flow.graph.run import run_state as engine
 
 
 def command_of(run: dict, mode: Optional[str]) -> Optional[str]:

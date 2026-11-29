@@ -10,7 +10,7 @@ from fastapi import HTTPException
 
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.ports import graph_execution_hooks
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import run_reads, run_steps
 from flowgate.flow.card.settings.stages import assignment as sa
 
 
@@ -33,7 +33,7 @@ def verify(flow_id, run, row, attempt, writer, doc, node):
     intervention path, rather than an inferred historical submission.
     """
     origin = doc.get("origin_ai_run_id")
-    if (doc.get("group_id") != flow_id or doc.get("project_id") != legacy.project_of(flow_id)
+    if (doc.get("group_id") != flow_id or doc.get("project_id") != run_reads.project_of(flow_id)
             or doc.get("status") == "cancelled" or doc.get("superseded_by")
             or int(doc.get("revision_no") or 0) != 0
             or doc.get("doc_review_status") not in ("pending_review", "revised")
@@ -41,10 +41,10 @@ def verify(flow_id, run, row, attempt, writer, doc, node):
         _refuse("document_basis_unverified")
     if (run.get("active_group_id") != flow_id or attempt.get("status") != "active"
             or attempt.get("run_id") != run["run_id"] or attempt.get("node_key") != row["node_key"]
-            or legacy.active_attempt_id(run["run_id"], row["node_key"]) != attempt["attempt_id"]
+            or run_reads.active_attempt_id(run["run_id"], row["node_key"]) != attempt["attempt_id"]
             or row.get("status") != "review" or row.get("result_doc_id") != doc["doc_id"]):
         _refuse("attempt_basis_unverified")
-    if row["node_key"] in legacy.held_nodes(flow_id) or legacy.node_running(flow_id, row["node_key"]):
+    if row["node_key"] in run_steps.held_nodes(flow_id) or run_reads.node_running(flow_id, row["node_key"]):
         _refuse("card_busy_or_held")
     line = sa.card_lines.line_document(flow_id, row["node_key"], "report", node.get("node_type"), node.get("doc_type"))
     if not line or line.get("doc_id") != doc["doc_id"]:
@@ -81,9 +81,9 @@ def verify(flow_id, run, row, attempt, writer, doc, node):
                 continue
         except (KeyError, TypeError, ValueError):
             continue
-        if legacy._registered_with(flow_id, doc["doc_id"], [token["token_id"]]):
+        if run_reads._registered_with(flow_id, doc["doc_id"], [token["token_id"]]):
             proven.append(token)
-    if len(proven) != 1 or legacy.written_by(doc["doc_id"]) != {"author": sa.AI, "provider_id": writer["provider_id"]}:
+    if len(proven) != 1 or run_steps.written_by(doc["doc_id"]) != {"author": sa.AI, "provider_id": writer["provider_id"]}:
         _refuse("consumed_token_unverified")
     return {"writer_exec_id": execution["exec_id"], "writer_ai_run_id": origin,
             "token_id": proven[0]["token_id"], "doc_id": doc["doc_id"], "revision_no": 0}
@@ -95,18 +95,18 @@ def prepare_explicit_review(flow_id, attempt, doc_id, payload):
     Its normal fences/transaction own every mutation. A mismatch rolls everything
     back; the new execution/assignment later use the usual verdict/completion path.
     """
-    legacy.require_guard(flow_id)
+    run_steps.require_guard(flow_id)
     aid = attempt["attempt_id"]
     if sa.is_legacy_attempt(aid) or sa.current_review_assignment(aid, sa.RESULT_REVIEW) is not None:
         return None
-    row = legacy.node_run(attempt["run_id"], attempt["node_key"])
+    row = run_reads.node_run(attempt["run_id"], attempt["node_key"])
     writer = sa.store.read(aid, sa.RESULT, 0)
     if not row or row.get("result_doc_id") != doc_id or not writer or writer.get("actor") != sa.AI:
         return None
     if not graph_execution_hooks.explicit():
         _refuse("explicit_review_required")
-    run, doc = legacy.run_by_id(attempt["run_id"]), legacy.document_row(doc_id)
-    node = legacy.run_node_row(flow_id, run, attempt["node_key"]) if run else None
+    run, doc = run_steps.run_by_id(attempt["run_id"]), run_steps.document_row(doc_id)
+    node = run_steps.run_node_row(flow_id, run, attempt["node_key"]) if run else None
     if not run or not doc or not node or run.get("status") not in ("idle", "running"):
         _refuse("context_unverified")
     proof = verify(flow_id, run, row, attempt, writer, doc, node)

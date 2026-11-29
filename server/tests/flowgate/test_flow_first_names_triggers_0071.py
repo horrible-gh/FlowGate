@@ -2,7 +2,7 @@
 import pytest
 from test_flow_first_names_0071 import (naming, env, db_path, legacy_cards, FA, USER, TEXT, TITLE, titles,
                                         FLOW_T, CARD_T, CHAT_T, ALL, DEFAULTS)
-from flowgate.interaction.chat.session import first_names_triggers as t, auto_title as a, legacy_adapter, activity
+from flowgate.interaction.chat.session import first_names_triggers as t, auto_title as a, backends, activity
 from flowgate.workspace.document.repository import documents
 from flowgate.flow.graph.http import run_routes as routes
 from starlette.requests import Request
@@ -17,9 +17,9 @@ _real_run_context = t.run_context
 @pytest.fixture()
 def wired(naming, monkeypatch):
     monkeypatch.setattr(activity, "readable_chat_document", lambda doc_id, user: documents.get_by_id(doc_id))
-    monkeypatch.setattr(legacy_adapter, "first_turns", lambda *args: [
+    monkeypatch.setattr(backends, "first_turns", lambda *args: [
         {"speaker": "user", "body": TEXT}, {"speaker": "ai", "body": "확인합니다"}])
-    monkeypatch.setattr(legacy_adapter, "is_group_disposed", lambda _: False)
+    monkeypatch.setattr(backends, "is_group_disposed", lambda _: False)
     monkeypatch.setattr(t, "_schedule", lambda fn, *args: fn(*args) or True)
     return naming
 
@@ -51,7 +51,7 @@ def test_unflagged_chat_participates(wired):
 
 
 def test_chat_before_ai_reply_does_not_generate(wired, monkeypatch):
-    monkeypatch.setattr(legacy_adapter, "first_turns", lambda *args: [{"speaker": "user", "body": TEXT}])
+    monkeypatch.setattr(backends, "first_turns", lambda *args: [{"speaker": "user", "body": TEXT}])
     with pytest.raises(a.c.ConversationError):
         t.chat(wired["chat"], USER, {"provider_id": "provider"})
     assert wired["calls"] == 0
@@ -146,7 +146,7 @@ def test_chat_names_unexecuted_root_from_real_document(naming, monkeypatch, tmp_
     monkeypatch.setattr(paths, "locate_storage_path", lambda *args, **kwargs: (root, "readable"))
     monkeypatch.setattr(t, "run_context", _real_run_context)
     monkeypatch.setattr(t, "_schedule", lambda fn, *args: fn(*args) or True)
-    monkeypatch.setattr(legacy_adapter, "naming_remote_provider", lambda *args: remote)
+    monkeypatch.setattr(backends, "naming_remote_provider", lambda *args: remote)
     assert _real_run_context(FA, 0, "provider")[1].strip() == body
     t.submitted_title({"group_id": FA, "issued_to": USER["user_id"], "provider_id": "provider"},
                       CHAT_T, naming["chat"], flow_title=FLOW_T)
@@ -159,7 +159,7 @@ def test_chat_names_unexecuted_root_from_real_document(naming, monkeypatch, tmp_
 def test_reply_hook_uses_run_provider_without_waiting_for_worker(wired, monkeypatch):
     from concurrent.futures import Future
     queued = []
-    monkeypatch.setattr(legacy_adapter, "get_run_record", lambda _: {
+    monkeypatch.setattr(backends, "get_run_record", lambda _: {
         "doc_ref": wired["chat"], "issued_to": USER["user_id"], "provider_id": "selected"})
     class Pool:
         def submit(self, fn, *args):

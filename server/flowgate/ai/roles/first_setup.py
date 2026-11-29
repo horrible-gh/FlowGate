@@ -14,7 +14,7 @@ account's first AI setup, saved and applied to the Flow it was asked from, in on
   restart, instruction use, assignee, stage assignment, ``graph_node_settings`` value. Another Flow's cards are not
   targets; a node only on the screen (no server key yet) is not one either — it takes the same values when it is saved
   (``card_init.initialize_new_card`` copies the account's values).
-- Refusal: a target card *actually running* (``legacy.node_running``) refuses the whole request, account included
+- Refusal: a target card *actually running* (``run_reads.node_running``) refuses the whole request, account included
   (409 ``ai_role_setup_cards_running`` with the cards); an unfinished Time Machine operation refuses as for a card
   setting. Any failure rolls the transaction back: nothing is partly applied.
 - Concurrency: an account's requests are serialized in the server (an in-process lock per account, then the Flow guard).
@@ -36,7 +36,7 @@ from fastapi import HTTPException
 from flowgate.ai.roles import account, role_store
 from flowgate.ai.roles.resolve import applicable_roles
 from flowgate.flow.card.settings import fields, repository
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import flow_access, run_reads
 from flowgate.flow.graph.run import editing
 from flowgate.flow.graph.store import definition_store
 
@@ -59,8 +59,8 @@ def _account_lock(user_id: str) -> threading.Lock:
         return lock
 
 
-def _invalid(errors: list[dict]) -> legacy.GraphApiError:
-    return legacy.GraphApiError(422, "validation_failed", {"errors": errors}, message="The setup request is not valid.")
+def _invalid(errors: list[dict]) -> flow_access.GraphApiError:
+    return flow_access.GraphApiError(422, "validation_failed", {"errors": errors}, message="The setup request is not valid.")
 
 
 def parse_request(body: Any) -> tuple[str, Any]:
@@ -82,9 +82,9 @@ def _require_available() -> None:
     try:
         on = role_store.available() and role_store.setup_requests_available()
     except Exception as exc:  # noqa: BLE001 - an unreadable store is the account API's 503
-        raise legacy.GraphApiError(503, "ai_roles_unreadable", {}) from exc
+        raise flow_access.GraphApiError(503, "ai_roles_unreadable", {}) from exc
     if not on:
-        raise legacy.GraphApiError(409, UNAVAILABLE, {}, message="The first AI setup is not available on this server yet.")
+        raise flow_access.GraphApiError(409, UNAVAILABLE, {}, message="The first AI setup is not available on this server yet.")
 
 
 def _values(user_id: str, roles: Any) -> dict:
@@ -95,7 +95,7 @@ def _values(user_id: str, roles: Any) -> dict:
         detail = exc.detail if isinstance(exc.detail, dict) else {}
         if exc.status_code == 422:
             raise _invalid(list(detail.get("errors") or [])) from exc
-        raise legacy.GraphApiError(exc.status_code, detail.get("code") or "ai_roles_unreadable", {}) from exc
+        raise flow_access.GraphApiError(exc.status_code, detail.get("code") or "ai_roles_unreadable", {}) from exc
 
 
 def target_cards(flow_id: str) -> list[dict]:
@@ -116,9 +116,9 @@ def _apply(flow_id: str, user_id: str, request_id: str, values: dict) -> dict:
     """Inside the Flow guard: the refusal checks, then the account and every target card, then the request record."""
     editing.require_settings_editable(flow_id)
     cards = target_cards(flow_id)
-    running = [card for card in cards if legacy.node_running(flow_id, card["node_key"])]
+    running = [card for card in cards if run_reads.node_running(flow_id, card["node_key"])]
     if running:
-        raise legacy.GraphApiError(409, CARDS_RUNNING, {
+        raise flow_access.GraphApiError(409, CARDS_RUNNING, {
             "flow_id": flow_id,
             "cards": [{"node_key": card["node_key"], "label": card.get("label")} for card in running]},
             message="A card of this flow is running; the AI setup cannot be applied now.")
@@ -167,18 +167,18 @@ def apply(group: dict, user_id: str, body: Any) -> dict:
     _require_available()
     lock = _account_lock(user_id)
     if not lock.acquire(timeout=ACCOUNT_LOCK_WAIT_SEC):
-        raise legacy.GraphApiError(409, BUSY, {}, message="Another AI setup of this account is being saved.")
+        raise flow_access.GraphApiError(409, BUSY, {}, message="Another AI setup of this account is being saved.")
     try:
         first = _recorded(user_id, request_id)
         if first is not None:
             return _answer(user_id, first, True)
         values = _values(user_id, roles)
-        legacy.require_writable(flow_id)
+        flow_access.require_writable(flow_id)
         try:
             def write():
-                legacy.require_writable(flow_id)
+                flow_access.require_writable(flow_id)
                 return _apply(flow_id, user_id, request_id, values)
-            result = legacy.with_flow_guard(flow_id, write)
+            result = flow_access.with_flow_guard(flow_id, write)
         except Exception:
             first = _recorded(user_id, request_id)  # the same request applied by another server process meanwhile
             if first is not None:

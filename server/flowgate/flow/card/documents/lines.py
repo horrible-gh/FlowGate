@@ -4,7 +4,7 @@ Reached from the Graph workflow only through ``card_document_ports`` (``integrat
 these functions). The write paths run inside the caller's Flow guard — a draft save
 (``sync_draft``), a run step (``adopt_result``), an R↔B root conversion (``follow_root_conversion``)
 — so the document rows and the line rows commit with it or not at all. Documents are made and
-removed only through the existing v0.1 services (``legacy_adapter``).
+removed only through the existing v0.1 services (``document_access``).
 
 - Placing a card creates an empty draft for each of its lines (``slots.card_slots``). A requirement
   card shows the Flow's existing root document instead of making a second root (two live roots
@@ -43,7 +43,7 @@ from __future__ import annotations
 
 from typing import Iterable, Optional
 
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.documents import repository
 from flowgate.flow.card.documents import slots as cs
 from flowgate.flow.card.settings import repository as card_settings
@@ -396,7 +396,7 @@ def has_body(doc: Optional[dict]) -> bool:
     """``doc`` (its ``documents`` row) is written: its file holds a non-blank body after the front matter.
 
     A line's untouched draft (the front matter a card writes on placement) and a document without a readable
-    file are not. The rule is the v0.1 approval's own (``legacy_adapter.approvable_body``), so a document
+    file are not. The rule is the v0.1 approval's own (``document_access.approvable_body``), so a document
     judged written is never refused by an approval as empty."""
     return bool(doc) and legacy.approvable_body(doc)
 

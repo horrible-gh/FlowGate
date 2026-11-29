@@ -14,7 +14,7 @@ the Graph / run / card routes, ``graph_run.register()`` and so ``result_merge.in
   instead of removing (it never raises by contract; D2-e makes it raise on purpose).
 
 The AI execution is the only stand-in: a person's card (``LEE``) registers its result with the node's token and the
-card's automatic completion approves it (``legacy_adapter.approve``), as the 0083 code-merge cases do.
+card's automatic completion approves it (``auto_approval.approve``), as the 0083 code-merge cases do.
 
 Injection (W1): ``result_merge.with_flow_guard`` is wrapped so that one chosen guarded body (its ``__qualname__`` and,
 for ``_set``, the status / reason it records) raises ``FlowLockTimeout(flow_id)`` — the real failure shape
@@ -197,9 +197,9 @@ def repo(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def no_document_gates(monkeypatch):
     """The automatic completion's read-only document gates pass: the person's results here have no file gate."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
-    monkeypatch.setattr(legacy_adapter, "completion_gates", lambda doc: None)
+    monkeypatch.setattr(auto_approval, "completion_gates", lambda doc: None)
 
 
 @pytest.fixture(autouse=True)
@@ -351,8 +351,8 @@ def scene(env, repo, flow=FA, *, conflict=False, seq=81, uncommitted=False) -> S
 
 def approve(sc, *, check=True):
     """t1's automatic completion (0119 T-1) — the approval the run holds for the merge (``defer_done``)."""
-    from flowgate.flow.card.settings import legacy_adapter
-    done = legacy_adapter.approve(sc.flow, sc.doc, "u_kim", legacy_adapter.AUTOMATION, node_key=sc.key)
+    from flowgate.flow.card.settings.runtime import auto_approval
+    done = auto_approval.approve(sc.flow, sc.doc, "u_kim", auto_approval.AUTOMATION, node_key=sc.key)
     if check:
         assert done is True
     return done

@@ -83,7 +83,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from flowgate.flow.graph.run import legacy_adapter as engine
+from flowgate.flow.graph.run import run_state as engine
 from flowgate.flow.graph.run.execution import scheduling
 
 IDLE_COMPLETED, IDLE_NO_TARGETS = "completed", "no_targets"
@@ -296,19 +296,19 @@ def _orphaned_review_loop(ctx, row: dict) -> bool:
     if question_pending(ctx.flow_id, row):
         return False  # even a stopped/parked question loop is not an orphan
 
-    from flowgate.flow.card.settings import legacy_adapter as cards
+    from flowgate.flow.card.settings.runtime import run_reads
     from flowgate.flow.card.settings.review import stage as review_stage
     from flowgate.flow.graph.run.result import merge as result_merge
     from flowgate.ai.invoke.engine import admission
 
     try:
-        loop = cards.running_review_loop(ctx.flow_id, node_key, doc_id)
+        loop = run_reads.running_review_loop(ctx.flow_id, node_key, doc_id)
         if (not loop or loop.get("group_id") != ctx.flow_id
                 or loop.get("current_stage") not in ("review", "rework") or loop.get("stop_reason")):
             return False
         if (result_merge.integration_waiting(ctx.run_id, node_key)
                 or review_stage._handoff_pending(ctx.flow_id, node_key)
-                or cards.node_ai_run_active(ctx.flow_id, node_key)):
+                or run_reads.node_ai_run_active(ctx.flow_id, node_key)):
             return False
         return admission.review_loop_owner(loop, include_recent=False) is None
     except Exception:  # An unreadable owner must not be treated as absent.

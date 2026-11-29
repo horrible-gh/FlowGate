@@ -200,14 +200,14 @@ def test_a_first_setup_slot_is_the_explicit_value_over_legacy_fields_and_the_pen
 # ── refusal and rollback ─────────────────────────────────────────────────────
 
 def test_a_card_actually_running_refuses_the_whole_request_and_writes_nothing(api, decided, starts):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     env = api
     key = flow(env)
     roles(key, X, "not_used", "not_used")                                  # its instruction AI starts at once
     start(env)
     [row] = ledger(env)
-    assert row["status"] == "requested" and legacy_adapter.node_running(FA, key) is True
+    assert row["status"] == "requested" and run_reads.node_running(FA, key) is True
     before = state(FA, key)
 
     refused = first_setup(env, FA, body(PC, PC, PC), expect=409)
@@ -218,7 +218,7 @@ def test_a_card_actually_running_refuses_the_whole_request_and_writes_nothing(ap
     assert state(FA, key) == before and requests_recorded(env) == []
     # the execution over, the same request goes through (a refusal records nothing)
     _executions_ended()
-    assert legacy_adapter.node_running(FA, key) is False
+    assert run_reads.node_running(FA, key) is False
     applied = first_setup(env, FA, body(PC, PC, PC))
     assert applied["replayed"] is False and [c["node_key"] for c in applied["cards"]] == [key]
     assert {s.source for s in state(FA, key)[0].values()} == {"first_setup"}

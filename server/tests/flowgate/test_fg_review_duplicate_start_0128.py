@@ -17,7 +17,7 @@ from test_fg_ai_roles_l2_review import _review_end
 from test_fg_ai_roles_l2_fixes import _read
 from flowgate.ai.roles import invocations
 from flowgate.flow.card.settings.review import assigned as assigned_review
-from flowgate.flow.card.settings import legacy_adapter
+from flowgate.flow.card.settings.runtime import run_reads
 from flowgate.flow.graph.run.execution import store as ledger, scheduling
 from flowgate.ai.invoke import service as ai_invoke_service
 from flowgate.flow.graph.ports import graph_execution_hooks
@@ -98,7 +98,7 @@ def test_duplicate_loop_start_preserves_assignment_and_consumes_owner_pass(env, 
         _read(env)
     assert one(env, key, stage, 2) is None
     assert len(launcher.admitted) == 1
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
     _review_end(env, current, "review_passed", WIN)
     assert one(env, key, stage, 1)["stage_state"] == "done"
     assert one(env, key, stage, 1)["verdict"] == "passed"

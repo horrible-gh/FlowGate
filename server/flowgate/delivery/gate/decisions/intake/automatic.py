@@ -6,10 +6,10 @@ idempotency key. Refusals are terminal for automatic execution and leave manual 
 from __future__ import annotations
 
 import json
-from flowgate.delivery.gate.decisions import legacy_adapter as legacy, repository
+from flowgate.delivery.gate.decisions import engine_access as legacy, repository
 from flowgate.delivery.gate.decisions.intake import service as intake
 from flowgate.flow.card.settings import repository as settings
-from flowgate.flow.graph.run import legacy_adapter as engine
+from flowgate.flow.graph.run import run_state as engine
 from flowgate.infra.db.connection import get_store
 
 REQUESTED = "gate_auto_confirm_requested"

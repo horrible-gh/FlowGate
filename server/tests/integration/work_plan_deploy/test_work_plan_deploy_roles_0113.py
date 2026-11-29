@@ -147,11 +147,11 @@ def test_redeploy_plan_missing_preserves_other_sources_and_legacy_full_markers(d
 
 
 def test_started_cards_keep_slots_and_existing_blocker_only(dep,monkeypatch):
-    from flowgate.flow.workplan.deploy import legacy_adapter
+    from flowgate.flow.workplan.deploy import deploy_store
     _,doc,_=_flow(dep); plan(doc,first=True)
     [key]=_execute(dep,doc,"first")["created_node_keys"]; before=card_state(key)
     plan(doc,execution="aip_card")
-    monkeypatch.setattr(legacy_adapter,"node_started",lambda *a:True)
+    monkeypatch.setattr(deploy_store,"node_started",lambda *a:True)
     p=_preview(dep,doc,"add")
     assert p["blockers"] and {b["code"] for b in p["blockers"]}=={"card_stage_settings_locked"}
     # Existing execute order returns no_change before blockers when nothing can be written.

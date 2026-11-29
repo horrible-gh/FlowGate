@@ -132,7 +132,7 @@ def test_t2_missing_keeps_the_draft_path_and_its_save_is_judged(env, decided, mo
 def test_t2_a_lost_token_race_leaves_no_document_no_consume_and_no_file(env, decided, monkeypatch):
     """Two writers: the CAS consume lost (the token spent by another) — 409 ``node_token_unavailable``, the made document
     rolled back with its file removed, the line and the draft untouched."""
-    from flowgate.flow.card.documents import legacy_adapter as documents
+    from flowgate.flow.card.documents import document_access as documents
     from flowgate.flow.card.documents import repository as card_repository
     from flowgate.infra.storage import paths as storage_paths
 
@@ -167,7 +167,7 @@ def test_t45_reopen_waits_out_the_old_attempt_s_side_effect_and_its_late_contact
     """An old attempt's side effect in flight (the Stop gate's shared hold) holds the explicit command back: the command
     takes the gate exclusively before its guard, so the old attempt stays active until the side effect ends; after the
     replacement the old attempt's late contact is refused and changes nothing of the new attempt."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
     from flowgate.flow.card.settings.stages import manual as manual_stage
 
     # an unavailable review wait is resolved as the next review seq of its attempt, not a replacement; the
@@ -184,7 +184,7 @@ def test_t45_reopen_waits_out_the_old_attempt_s_side_effect_and_its_late_contact
 
     def old_side_effect():
         # a person's step of the old attempt (the idle run taken, as a save's judgement is): the gate's shared hold
-        with legacy_adapter.person_hold(FA, run_id, key, old, "late_side_effect") as owned:
+        with run_reads.person_hold(FA, run_id, key, old, "late_side_effect") as owned:
             seen["owned"] = owned
             entered.set()
             release.wait(20)
@@ -214,7 +214,7 @@ def test_t45_reopen_waits_out_the_old_attempt_s_side_effect_and_its_late_contact
     new = attempts[1]["attempt_id"]
     after = [a for a in assignments(env, key) if a["attempt_id"] == new]
     assert after and all(a["attempt_id"] == new for a in after)
-    with legacy_adapter.person_hold(FA, run_id, key, old, "late_side_effect") as owned:
+    with run_reads.person_hold(FA, run_id, key, old, "late_side_effect") as owned:
         assert owned is False                                           # the old attempt's late contact: refused
     manual_stage.follow_person_instruction(FA, run_id, key, instruction, old, "content_saved")
     assert [a for a in assignments(env, key) if a["attempt_id"] == new] == after

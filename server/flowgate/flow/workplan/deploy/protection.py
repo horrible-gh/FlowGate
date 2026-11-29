@@ -24,7 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+from flowgate.flow.workplan.deploy import deploy_store as legacy
 
 ABSENT, UNTOUCHED, PROTECTED = "absent", "untouched", "protected"
 NOT_OWNED, STARTED, HAS_BODY, HAS_ATTACHMENT, HAS_HISTORY, UNKNOWN = (

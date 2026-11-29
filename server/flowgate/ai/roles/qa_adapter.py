@@ -1,7 +1,8 @@
 """L-3 §2.1: one read-only adapter for automatic Graph question responders."""
 from flowgate.ai.roles import record_store, resolve, role_store
 from flowgate.ai.roles.account import valid_value
-from flowgate.flow.card.settings import fields, legacy_adapter as legacy, repository
+from flowgate.flow.card.settings import fields, repository
+from flowgate.flow.card.settings.runtime import run_reads, auto_approval, question_reads
 
 
 def candidates(flow_id, node, asker, asker_role=None):
@@ -24,11 +25,11 @@ def candidates(flow_id, node, asker, asker_role=None):
                 return [], "card_settings_unreadable", False, None
             new = any(r in inputs.slots for r in ("review", "instruction")) or (
                 inputs.init is not None and inputs.init.state in ("initialized", "pending_init"))
-        project = legacy.project_of(flow_id)
+        project = run_reads.project_of(flow_id)
         if not new:
             stored = repository.values(flow_id, node["node_key"])
-            pid, src = legacy.independent_question_responder(project, asker, [
-                (stored.get("review_ai"), "card_review_ai"), (legacy.default_reviewer(project), "default")])
+            pid, src = question_reads.independent_question_responder(project, asker, [
+                (stored.get("review_ai"), "card_review_ai"), (auto_approval.default_reviewer(project), "default")])
             return ([(pid, src)] if pid else []), None if pid else "no_independent_responder", True, "qa_legacy"
         slot = inputs.slots.get("review") if "review" in resolve.applicable_roles(kind) else None
         if slot is not None and (not valid_value(slot.value) or slot.source not in role_store.SLOT_SOURCES):
@@ -39,7 +40,7 @@ def candidates(flow_id, node, asker, asker_role=None):
         from flowgate.ai.invoke.engine import review
         heads = [(reviewer, "card_review_role")] if reviewer else []
         picks = review.question_responder_candidates(
-            project, asker, [*heads, (legacy.default_reviewer(project), "default")])
+            project, asker, [*heads, (auto_approval.default_reviewer(project), "default")])
         return picks, None if picks else "no_independent_responder", True, "qa_new"
     except Exception:
         return [], "card_settings_unreadable", False, None

@@ -483,10 +483,10 @@ def _token_tree(token_id):
 
 
 def test_a_held_card_s_provider_failure_is_not_retried(env, decided, monkeypatch, questions):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_steps
 
     key, _job, _second = _failed_writer(env, monkeypatch)
-    monkeypatch.setattr(legacy_adapter, "held_nodes", lambda flow_id: frozenset({key}))
+    monkeypatch.setattr(run_steps, "held_nodes", lambda flow_id: frozenset({key}))
     assert _verdict(env, key) == "none"
 
 

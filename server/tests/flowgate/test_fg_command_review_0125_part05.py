@@ -85,15 +85,15 @@ def test_7_completion_missing_with_unapproved_output_recovers_at_review(env, dec
     command(env, "step")
     assert len(_reviews(env, a)) == 2 and len(_loops(starts)) == 2
 def test_7_a_system_error_takes_no_re_review_and_keeps_its_own_retry(env, decided, monkeypatch, starts):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads, auto_approval
 
     key = flow(env, extra_settings=(("instruction", "omit"), ("review_count", ROUNDS)))
     roles(key, execution=X, review=B)
     command(env, "step")
     a, result, rr = _reviewed_ai_result(env, monkeypatch, starts, key)
     _revised(result, int(rr["basis_revision_no"]) + 1)              # a reworked revision, passed by its loop
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
-    monkeypatch.setattr(legacy_adapter, "completion_gates", lambda doc: (_ for _ in ()).throw(RuntimeError("refused")))
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(auto_approval, "completion_gates", lambda doc: (_ for _ in ()).throw(RuntimeError("refused")))
     _loop_row(result, REVIEW_RUN, "review")
     _loop_end(env, rr["intent_exec_id"], result, REVIEW_RUN, "review_passed")
     assert _wire(env, a)["intervention"]["kind"] == "system_error"

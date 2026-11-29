@@ -20,7 +20,7 @@ def test_graph_and_card_commands_refuse_without_changing_stored_state(env, monke
     from flowgate.flow.graph.http import canvas_routes, run_routes
     from flowgate.flow.card.settings import routes as settings_routes
     from flowgate.flow.card.memos import routes as memo_routes
-    from flowgate.flow.card.memos import legacy_adapter as memo_legacy
+    from flowgate.flow.card.memos import access as memo_legacy
     app = env["client"].app
     for router in [canvas_routes.router, run_routes.router, settings_routes.router, memo_routes.router]:
         app.include_router(router)

@@ -57,7 +57,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from flowgate.delivery.gate.decisions.publish import git_adapter as git
-from flowgate.delivery.gate.decisions import legacy_adapter as legacy
+from flowgate.delivery.gate.decisions import engine_access as legacy
 from flowgate.delivery.gate.decisions.publish import redact
 from flowgate.delivery.gate.decisions import repository as repo
 

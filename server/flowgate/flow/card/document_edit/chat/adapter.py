@@ -6,7 +6,7 @@ import contextlib
 import hashlib
 import json
 
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.graph.http import envelope
 from flowgate.flow.card.document_edit.write import call_ledger, contacts
 from flowgate.flow.card.document_edit.chat import (

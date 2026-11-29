@@ -27,10 +27,10 @@ REASON = "action_required:new_attempt"
 @pytest.fixture()
 def requires(monkeypatch):
     """``{asker AI run id: {requires, ...}}`` — what the latest answers to that run's questions selected."""
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import question_reads
 
     state: dict[str, set] = {}
-    monkeypatch.setattr(legacy, "answered_requirements", lambda asker: frozenset(state.get(asker, ())), raising=False)
+    monkeypatch.setattr(question_reads, "answered_requirements", lambda asker: frozenset(state.get(asker, ())), raising=False)
     return state
 
 
@@ -49,7 +49,7 @@ def _active(env, key):
 def _written_result_asked(env, monkeypatch, questions, settings=()):
     """A result writer (``WORK_RUN``) that registered its result and asked question 905 before its clean end: the
     result's step (its review start or automatic approval) waits for the answer. -> (node key, result)."""
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key, result, _token = _in_review(env, monkeypatch, settings)
     env["jobs"].clear()
@@ -57,7 +57,7 @@ def _written_result_asked(env, monkeypatch, questions, settings=()):
     _ai_run_finished(env, WORK_RUN, latest)
     questions["asked"][WORK_RUN] = [dict(QUESTION, id=905)]
     _run_ended(WORK_RUN, graph_exec_id=latest)
-    legacy.settle_graph_run(FA)
+    run_reads.settle_graph_run(FA)
     assert questions["responders"] == [(905, "aip_review")]
     assert (_row(env, key)["status"], _review_status(result)) == ("review", "pending_review")
     return key, result
@@ -133,9 +133,9 @@ def test_spent_budget_continues_on_same_attempt(env, decided, monkeypatch, quest
 
 @pytest.mark.parametrize("review_count,budget", [(0, 0), (2, 0), (0, 1)])
 def test_answer_with_result_continues_to_approval_or_review(env, decided, monkeypatch, questions, requires, review_count, budget):
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import auto_approval
     starts = []
-    monkeypatch.setattr(legacy, "start_review_loop", lambda *a, **kw: starts.append(a) or {"run_id": "air_review"})
+    monkeypatch.setattr(auto_approval, "start_review_loop", lambda *a, **kw: starts.append(a) or {"run_id": "air_review"})
     key, result = _written_result_asked(env, monkeypatch, questions,
         (("restart", budget), ("review_count", review_count), ("review_ai", "aip_review")))
     attempts = _attempts(env, key)
@@ -185,12 +185,12 @@ def test_answers_that_require_nothing_still_retry_the_writer_once(env, decided, 
 
 
 def test_an_unreadable_answer_holds_nothing(env, decided, monkeypatch, questions):
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import question_reads
 
     def unreadable(asker):
         raise RuntimeError("answers unreadable")
 
-    monkeypatch.setattr(legacy, "answered_requirements", unreadable, raising=False)
+    monkeypatch.setattr(question_reads, "answered_requirements", unreadable, raising=False)
     key, _exec = _asked_result(env, monkeypatch, questions)
     execs = len(_executions(env))
     _answer(questions, WORK_RUN, "human")
@@ -209,7 +209,7 @@ def _ask_stored(asker, options):
 
 
 def test_an_option_requiring_a_new_attempt_is_stored_and_read_from_the_latest_answer(env):
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import question_reads
     from flowgate.workspace.question import q as q_service
 
     item_id = _ask_stored("air_asker_stored", [{"label": "새 기준으로 새 attempt를 만든 뒤 재호출", "requires": "new_attempt"},
@@ -217,12 +217,12 @@ def test_an_option_requiring_a_new_attempt_is_stored_and_read_from_the_latest_an
     [item] = [i for i in q_service.get_qa_detail(ROOT)["items"] if i["id"] == item_id]
     assert item["options"] == [{"id": "o1", "label": "새 기준으로 새 attempt를 만든 뒤 재호출", "requires": "new_attempt"},
                                {"id": "o2", "label": "지금 기준으로 계속"}]
-    assert legacy.answered_requirements("air_asker_stored") == frozenset()          # not answered yet
+    assert question_reads.answered_requirements("air_asker_stored") == frozenset()          # not answered yet
     q_service.register_answer(ROOT, item_id, "", author_kind="human", author_id="u_kim", selected_option_ids=["o1"])
-    assert legacy.answered_requirements("air_asker_stored") == frozenset({"new_attempt"})
+    assert question_reads.answered_requirements("air_asker_stored") == frozenset({"new_attempt"})
     q_service.register_answer(ROOT, item_id, "", author_kind="human", author_id="u_kim", selected_option_ids=["o2"])
-    assert legacy.answered_requirements("air_asker_stored") == frozenset()          # the latest answer decides
-    assert legacy.answered_requirements("air_someone_else") == frozenset()
+    assert question_reads.answered_requirements("air_asker_stored") == frozenset()          # the latest answer decides
+    assert question_reads.answered_requirements("air_someone_else") == frozenset()
 
 
 def test_plain_options_stay_byte_identical_and_bad_requirements_are_refused(env):

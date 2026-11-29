@@ -6,7 +6,7 @@ Now ``settings.uses_ai`` judges a plan card's writer — an explicit person assi
 (``run_ai``), else an explicit AI assignee, else a person — ``fields.run_plan`` hands the AI writer its work AI, time
 limit and restarts, and ``fields.after_result`` gives its AI result the review / approval of a run card. The review
 engine and the Graph run state (``graph_run/*``) are not changed: the review, its rework, the approval and the
-propagation are the existing ones (``review_stage._after_work`` / ``_after_review``, ``legacy_adapter.approve``).
+propagation are the existing ones (``review_stage._after_work`` / ``_after_review``, ``auto_approval.approve``).
 
 The reported case (gn_5kjgdqmwjpq7): a WP whose work AI was aip_ozi33p (Claude Opus 5.5) was handed
 to a person — open / active, no job. Covered here:

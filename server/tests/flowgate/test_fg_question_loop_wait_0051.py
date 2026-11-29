@@ -17,7 +17,7 @@ no wait store never let the next hop start (the loop stops with a ``question_wai
 the diagnosis); Part 2 the answer that comes while the parked run is still finishing (never a cancellation; resumed
 once after the run's end). Part 4 is the end-to-end path on the REAL Graph ledger (migrations 151/152/153a/154), the
 real fence and Flow-guard transaction, the real ``execution.launch`` / ``execution.finish`` / ``terminal.cleanup``
-(execution end and group lease release), ``execution.replay`` -> ``legacy_adapter.start_review_loop`` ->
+(execution end and group lease release), ``execution.replay`` -> ``auto_approval.start_review_loop`` ->
 ``execution.request_loop`` -> ``scheduling.admit`` -> ``execution.loop_state`` -> the real loop-row insert and
 hand-off, and a real successor ``worker._worker``: park -> run end and lease release -> the review AI's answer -> the
 stored stage runs once, under repeated answers, run reads, duplicate replays, a restart and a lost CAS.
@@ -418,7 +418,7 @@ class Ledger:
 @pytest.fixture
 def parked(monkeypatch):
     """A Graph card whose review loop parked after its rework AI asked question 901 (the wait row is real)."""
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads, run_steps, auto_approval, question_reads
     from flowgate.flow.card.settings.stages import assignment as sa
     from flowgate.flow.graph.run.execution import store as ledger_module, fencing
     from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
@@ -451,17 +451,17 @@ def parked(monkeypatch):
                 "issued_to": "owner", "invocations": [{"inv_role": "execution", "actual_ai_id": "reworker",
                                                        "launch_no": 2, "inv_id": "inv_rework"}],
                 "document_review_loop": {"current_stage": state["loop_stage"], "stop_reason": None}}
-    monkeypatch.setattr(legacy, "ai_run_record", lambda run_id: dict(loop_run) if run_id == RUN else None)
-    monkeypatch.setattr(legacy, "instruction_node_of_document", lambda fid, doc: None)
-    monkeypatch.setattr(legacy, "node_of_result", lambda fid, doc: NODE)
-    monkeypatch.setattr(legacy, "review_loop_active", lambda doc: True)          # its row stays unstopped
-    monkeypatch.setattr(legacy, "open_questions_of_ai_run", lambda fid, run_id: [
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda run_id: dict(loop_run) if run_id == RUN else None)
+    monkeypatch.setattr(run_reads, "instruction_node_of_document", lambda fid, doc: None)
+    monkeypatch.setattr(run_reads, "node_of_result", lambda fid, doc: NODE)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc: True)          # its row stays unstopped
+    monkeypatch.setattr(question_reads, "open_questions_of_ai_run", lambda fid, run_id: [
         dict(i) for i in state["open"] if i["asker_ai_run_id"] == run_id and not i["answer_count"]])
-    monkeypatch.setattr(legacy, "open_ai_questions", lambda fid: [dict(i) for i in state["open"]
+    monkeypatch.setattr(question_reads, "open_ai_questions", lambda fid: [dict(i) for i in state["open"]
                                                                   if not i["answer_count"]])
-    monkeypatch.setattr(legacy, "flow_ai_busy", lambda fid: False)
-    monkeypatch.setattr(legacy, "active_run_id", lambda fid: GRAPH_RUN)
-    monkeypatch.setattr(legacy, "graph_run_state", lambda fid: state["run_status"])
+    monkeypatch.setattr(question_reads, "flow_ai_busy", lambda fid: False)
+    monkeypatch.setattr(run_reads, "active_run_id", lambda fid: GRAPH_RUN)
+    monkeypatch.setattr(question_reads, "graph_run_state", lambda fid: state["run_status"])
 
     def wake(fid):
         status, idle_reason = state["run_status"]
@@ -472,13 +472,14 @@ def parked(monkeypatch):
             return True
         return False
 
-    monkeypatch.setattr(legacy, "wake_graph_run", wake)
-    monkeypatch.setattr(legacy, "settle_graph_run", lambda fid: state.__setitem__("settled", state["settled"] + 1))
-    monkeypatch.setattr(legacy, "answered_requirements", lambda run_id: list(state["requirements"]))
-    monkeypatch.setattr(legacy, "attempt_of_ai_run", lambda run: ATTEMPT)
-    monkeypatch.setattr(legacy, "active_attempt_id", lambda run_id, key: ATTEMPT)
-    monkeypatch.setattr(legacy, "record_action_required", lambda *a: state.setdefault("held", []).append(a))
-    monkeypatch.setattr(legacy, "mark_question_responder_failed", lambda item_id, issued_to, reason: (
+    monkeypatch.setattr(question_reads, "wake_graph_run", wake)
+    monkeypatch.setattr(run_reads, "settle_graph_run", lambda fid: state.__setitem__("settled", state["settled"] + 1))
+    monkeypatch.setattr(question_reads, "answered_requirements", lambda run_id: list(state["requirements"]))
+    monkeypatch.setattr(run_reads, "attempt_of_ai_run", lambda run: ATTEMPT)
+    for _module in (run_reads, run_steps, auto_approval, question_reads):
+        monkeypatch.setattr(_module, "active_attempt_id", lambda run_id, key: ATTEMPT)
+    monkeypatch.setattr(question_reads, "record_action_required", lambda *a: state.setdefault("held", []).append(a))
+    monkeypatch.setattr(question_reads, "mark_question_responder_failed", lambda item_id, issued_to, reason: (
         state["failed"].append((item_id, reason)), _fail(state, item_id, reason))[0] is None)
     from flowgate.ai.roles import qa_adapter
     state["candidates"] = [("reviewer", "card_review_role")]
@@ -492,9 +493,9 @@ def parked(monkeypatch):
                                                                    responder_run_id="air_responder")
         return {"run_id": "air_responder"}
 
-    monkeypatch.setattr(legacy, "ask_responder", ask)
-    monkeypatch.setattr(legacy, "askers_answered_by", lambda run_id: set(state.get("answered_by", {}).get(run_id, ())))
-    monkeypatch.setattr(legacy, "askers_answered_as_author",
+    monkeypatch.setattr(question_reads, "ask_responder", ask)
+    monkeypatch.setattr(question_reads, "askers_answered_by", lambda run_id: set(state.get("answered_by", {}).get(run_id, ())))
+    monkeypatch.setattr(question_reads, "askers_answered_as_author",
                         lambda run_id: set(state.get("answered_as_author", {}).get(run_id, ())))
     wait_row = db_waits.insert({
         "group_id": FLOW, "doc_ref": DOC, "loop_run_id": RUN, "graph_exec_id": EXEC, "graph_attempt_id": ATTEMPT,
@@ -528,9 +529,10 @@ def _answer(parked, how, item_id=901):
 
 @pytest.fixture(autouse=True)
 def graph_owned(monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter as legacy, repository
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.card.settings.runtime import run_reads
     monkeypatch.setattr(repository, "available", lambda: True)
-    monkeypatch.setattr(legacy, "graph_owned", lambda fid: True)
+    monkeypatch.setattr(run_reads, "graph_owned", lambda fid: True)
 
 
 def test_the_parked_loop_is_a_loop_wait_step_and_its_question_goes_to_the_card_review_ai(parked):
@@ -800,13 +802,13 @@ class TxStore:
 def graph_world(monkeypatch):
     """A Graph card (run ``grun_1``, node ``card`` in review, its attempt active) whose result review loop execution is
     requested in the real ledger. Real: the ledger, the fence and Flow-guard transaction, ``execution.replay`` /
-    ``legacy_adapter.start_review_loop`` / ``execution.request_loop`` / ``scheduling.admit`` / ``execution.loop_state``,
+    ``auto_approval.start_review_loop`` / ``execution.request_loop`` / ``scheduling.admit`` / ``execution.loop_state``,
     the loop rows and their checkpoint, the worker, ``execution.launch`` / ``finish``, ``terminal.cleanup`` (the group
     lease release), ``review_stage.on_run_ended``, ``question_wait`` and ``question_loop_wait``. Stand-ins: the provider
     (it revises, reviews or asks), the question items, the token mint, the stage assignment read, the card's responder
     start (``legacy.ask_responder``) and the loop-end judgement (``review_stage._after_review``, recorded)."""
     from flowgate.ai.roles import qa_adapter
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads, run_steps, auto_approval, question_reads
     from flowgate.flow.card.settings.review import stage as review_stage
     from flowgate.flow.card.settings.stages import assignment as sa
     from flowgate.flow.graph.run.execution import service as execution, store as ledger, fencing, scheduling, settle as graph_settle
@@ -982,8 +984,8 @@ def graph_world(monkeypatch):
         return run
 
     monkeypatch.setattr(service, "start_run", start_run)
-    monkeypatch.setattr(legacy, "submit_for_card_review", lambda doc_id, issued_to: None)
-    monkeypatch.setattr(legacy, "last_rejection", lambda doc_id: None)
+    monkeypatch.setattr(auto_approval, "submit_for_card_review", lambda doc_id, issued_to: None)
+    monkeypatch.setattr(auto_approval, "last_rejection", lambda doc_id: None)
     monkeypatch.setattr(ai_node_starter, "api_base_url", lambda user_id=None: "http://127.0.0.1/flowgate/api/v1")
 
     # ── the Graph's settlement: requested executions no launcher claimed are replayed (``queue_requests``) ──
@@ -1000,24 +1002,25 @@ def graph_world(monkeypatch):
     def graph_status(flow_id):
         return (run_store.run_by_id(GRAPH_RUN)["status"], None)
 
-    monkeypatch.setattr(legacy, "settle_graph_run", settle_graph_run)
-    monkeypatch.setattr(legacy, "graph_run_state", graph_status)
-    monkeypatch.setattr(legacy, "wake_graph_run", lambda flow_id: graph_status(flow_id)[0] == "running")
-    monkeypatch.setattr(legacy, "ai_run_record", lambda run_id: dict(state["runs"][run_id])
+    monkeypatch.setattr(run_reads, "settle_graph_run", settle_graph_run)
+    monkeypatch.setattr(question_reads, "graph_run_state", graph_status)
+    monkeypatch.setattr(question_reads, "wake_graph_run", lambda flow_id: graph_status(flow_id)[0] == "running")
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda run_id: dict(state["runs"][run_id])
                         if run_id in state["runs"] else None)
-    monkeypatch.setattr(legacy, "instruction_node_of_document", lambda fid, doc: None)
-    monkeypatch.setattr(legacy, "node_of_result", lambda fid, doc: NODE)
-    monkeypatch.setattr(legacy, "review_loop_active", lambda doc: True)
-    monkeypatch.setattr(legacy, "open_questions_of_ai_run", lambda fid, run_id: open_of(run_id))
-    monkeypatch.setattr(legacy, "open_ai_questions", lambda fid: [dict(q) for q in state["questions"]
+    monkeypatch.setattr(run_reads, "instruction_node_of_document", lambda fid, doc: None)
+    monkeypatch.setattr(run_reads, "node_of_result", lambda fid, doc: NODE)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc: True)
+    monkeypatch.setattr(question_reads, "open_questions_of_ai_run", lambda fid, run_id: open_of(run_id))
+    monkeypatch.setattr(question_reads, "open_ai_questions", lambda fid: [dict(q) for q in state["questions"]
                                                                   if not q["answer_count"]])
-    monkeypatch.setattr(legacy, "flow_ai_busy", lambda fid: group_ai_leases.get(fid) is not None)
-    monkeypatch.setattr(legacy, "active_run_id", lambda fid: GRAPH_RUN)
-    monkeypatch.setattr(legacy, "answered_requirements", lambda run_id: [])
-    monkeypatch.setattr(legacy, "attempt_of_ai_run", lambda run: attempt)
-    monkeypatch.setattr(legacy, "active_attempt_id", lambda run_id, key: attempt)
-    monkeypatch.setattr(legacy, "askers_answered_by", lambda run_id: set(state["answered_by"].get(run_id, ())))
-    monkeypatch.setattr(legacy, "askers_answered_as_author", lambda run_id: set())
+    monkeypatch.setattr(question_reads, "flow_ai_busy", lambda fid: group_ai_leases.get(fid) is not None)
+    monkeypatch.setattr(run_reads, "active_run_id", lambda fid: GRAPH_RUN)
+    monkeypatch.setattr(question_reads, "answered_requirements", lambda run_id: [])
+    monkeypatch.setattr(run_reads, "attempt_of_ai_run", lambda run: attempt)
+    for _module in (run_reads, run_steps, auto_approval, question_reads):
+        monkeypatch.setattr(_module, "active_attempt_id", lambda run_id, key: attempt)
+    monkeypatch.setattr(question_reads, "askers_answered_by", lambda run_id: set(state["answered_by"].get(run_id, ())))
+    monkeypatch.setattr(question_reads, "askers_answered_as_author", lambda run_id: set())
     monkeypatch.setattr(sa, "current_review_assignment", lambda attempt_id, stage: {
         "seq": 1, "actor": sa.AI, "stage_state": sa.ACTIVE, "verdict": None})
     monkeypatch.setattr(qa_adapter, "candidates", lambda fid, node, asker, role=None: (
@@ -1030,7 +1033,7 @@ def graph_world(monkeypatch):
                                                                        responder_run_id="air_responder")
         return {"run_id": "air_responder"}
 
-    monkeypatch.setattr(legacy, "ask_responder", ask)
+    monkeypatch.setattr(question_reads, "ask_responder", ask)
     monkeypatch.setattr(review_stage, "_after_review", lambda flow_id, run, answered=False: state["after_review"]
                         .append(run["run_id"]))
 

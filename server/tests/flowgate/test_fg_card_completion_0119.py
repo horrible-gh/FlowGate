@@ -14,7 +14,7 @@ exactly one node's completion. Fault injection happens here only (fixtures), nev
 - an old verdict (another attempt, a result revised in place) is ``superseded`` and moves nothing;
 - a Time Machine rewind after the completion marks the record ``revoked``; the rework's new attempt has its own record;
 - a completion and a [전체 실행] / [다음 단계] command racing open the next card once;
-- the automatic completion (``card_settings.legacy_adapter.approve``) takes no v0.1 path (no review transition, no TR
+- the automatic completion (``card_settings.runtime.auto_approval.approve``) takes no v0.1 path (no review transition, no TR
   approval hook, no Graph contact) and attributes the act: ``no_review_submitted`` by the system, ``ai_review_passed``
   by the reviewing AI provider, the issuer as ``requested_by`` only;
 - an existing run (started before the service) reads its approved result as complete;
@@ -208,23 +208,23 @@ def test_a_record_committed_then_a_lost_application_is_applied_once_by_the_recon
 
 
 def test_an_apply_failure_after_the_record_leaves_it_recorded_and_the_next_read_applies_it(env, decided, monkeypatch):
-    from flowgate.flow.card.completion import completion, legacy_adapter
+    from flowgate.flow.card.completion import completion, run_records
 
     t1, t2 = _confirmed(env)
     _command(env)
     result = _submit(env, t1, 90)
-    real = legacy_adapter.reconcile_node
+    real = run_records.reconcile_node
     calls = {"n": 0}
 
     def failing(run, key, jobs):
         calls["n"] += 1
         raise RuntimeError("injected: the guard fails after the record")
 
-    monkeypatch.setattr(legacy_adapter, "reconcile_node", failing)
+    monkeypatch.setattr(run_records, "reconcile_node", failing)
     with pytest.raises(RuntimeError):
         _complete(result)
     assert calls["n"] == 1 and _records(env, t1)[0]["status"] == "recorded" and _states(env)[t1] == "review"
-    monkeypatch.setattr(legacy_adapter, "reconcile_node", real)
+    monkeypatch.setattr(run_records, "reconcile_node", real)
 
     _current(env)
     assert _states(env)[t1] == "done" and _records(env, t1)[0]["status"] == "applied"
@@ -344,7 +344,7 @@ def test_a_completion_racing_a_run_command_opens_the_next_card_once(env, decided
 @pytest.fixture()
 def no_v01_path(monkeypatch):
     """Any v0.1 approval step reached by the automatic completion fails the test."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     from flowgate.flow.graph.http import v01_contact
     from flowgate.delivery.report.commit import commit as tr_commit_service
     from flowgate.flow.workflow.pipeline import service as pipeline_service
@@ -355,18 +355,18 @@ def no_v01_path(monkeypatch):
     monkeypatch.setattr(pipeline_service, "transition_document_review", refuse)
     monkeypatch.setattr(tr_commit_service, "on_document_approved", refuse)
     monkeypatch.setattr(v01_contact, "after_review_decided", refuse)
-    monkeypatch.setattr(legacy_adapter, "completion_gates", lambda doc: None)   # the body / test gate: no file here
+    monkeypatch.setattr(auto_approval, "completion_gates", lambda doc: None)   # the body / test gate: no file here
 
 
 def test_the_automatic_completion_without_review_is_the_systems_and_takes_no_v01_path(env, decided, no_v01_path):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     from flowgate.workspace.document.repository import documents as db_documents
 
     t1, t2 = _confirmed(env)
     _command(env)
     result = _submit(env, t1, 90)
-    assert legacy_adapter.approve(FA, result, "u_kim", legacy_adapter.AUTOMATION, node_key=t1) is True
-    assert legacy_adapter.approve(FA, result, "u_kim", legacy_adapter.AUTOMATION, node_key=t1) is True   # retried
+    assert auto_approval.approve(FA, result, "u_kim", auto_approval.AUTOMATION, node_key=t1) is True
+    assert auto_approval.approve(FA, result, "u_kim", auto_approval.AUTOMATION, node_key=t1) is True   # retried
     [row] = _records(env, t1)
     assert (row["cause"], row["actor_kind"], row["actor_id"], row["requested_by"], row["status"]) == \
         ("no_review_submitted", "system", "system", "u_kim", "applied")
@@ -378,7 +378,7 @@ def test_the_automatic_completion_without_review_is_the_systems_and_takes_no_v01
 
 
 def test_a_passed_review_is_completed_by_the_reviewing_ai_provider(env, decided, no_v01_path):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     t1, _t2 = _confirmed(env)
@@ -388,7 +388,7 @@ def test_a_passed_review_is_completed_by_the_reviewing_ai_provider(env, decided,
                                       findings_json="[]", comment=None, reviewed_at="2026-11-02T00:00:00",
                                       requested_provider_id="aip_card", actual_provider_id="aip_card",
                                       actual_provider_name="Card AI")
-    assert legacy_adapter.approve(FA, result, "u_kim", legacy_adapter.AUTOMATION, node_key=t1) is True
+    assert auto_approval.approve(FA, result, "u_kim", auto_approval.AUTOMATION, node_key=t1) is True
     [row] = _records(env, t1)
     assert (row["cause"], row["actor_kind"], row["actor_id"], row["requested_by"], row["verdict_id"]) == \
         ("ai_review_passed", "ai", "aip_card", "u_kim", str(review["id"]))
@@ -495,9 +495,9 @@ def _revise(env, doc_id, uid):
 
 
 def _approve(doc_id, key, issuer="u_lee", **kw):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
-    return legacy_adapter.approve(FA, doc_id, issuer, legacy_adapter.AUTOMATION, node_key=key, **kw)
+    return auto_approval.approve(FA, doc_id, issuer, auto_approval.AUTOMATION, node_key=key, **kw)
 
 
 # 1) an approved result is judged like any other: the revision reviewed and the submission reviewed (assigned_review)
@@ -523,7 +523,7 @@ def _assigned(author, revision):
 @pytest.mark.parametrize("approved", [True, False])
 def test_an_approved_result_moved_since_its_review_is_handed_over_not_completed(monkeypatch, approved):
     from flowgate.flow.card.settings.review import assigned as assigned_review
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_steps, auto_approval
 
     calls: list = []
     current = {"doc_id": "doc_x", "revision_no": 2, "doc_review_status": "approved" if approved else "pending_review"}
@@ -531,8 +531,8 @@ def test_an_approved_result_moved_since_its_review_is_handed_over_not_completed(
                                                                  {"node_key": "nk_x"}))
     monkeypatch.setattr(assigned_review, "hold_of", _Hold)
     monkeypatch.setattr(assigned_review, "_doc", lambda doc_id: dict(current))
-    monkeypatch.setattr(legacy_adapter, "rejection_count", lambda doc: 0, raising=False)
-    monkeypatch.setattr(legacy_adapter, "approve", lambda *a, **k: calls.append((a, k)) or True)
+    monkeypatch.setattr(run_steps, "rejection_count", lambda doc: 0, raising=False)
+    monkeypatch.setattr(auto_approval, "approve", lambda *a, **k: calls.append((a, k)) or True)
     # the pass answered revision 1; the document (approved before or not) is at revision 2 now
     assert assigned_review.approve_for("flow_x", _assigned("ai", 1), dict(current), assigned_review.AUTO, 1) \
         == assigned_review.MOVED
@@ -544,7 +544,7 @@ def test_an_approved_result_moved_since_its_review_is_handed_over_not_completed(
 
 def test_an_approved_report_handed_over_is_completed_at_the_reviewed_revision(monkeypatch):
     from flowgate.flow.card.settings.review import assigned as assigned_review
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     calls: list = []
     current = {"doc_id": "doc_x", "revision_no": 2, "doc_review_status": "approved"}
@@ -552,12 +552,12 @@ def test_an_approved_report_handed_over_is_completed_at_the_reviewed_revision(mo
                                                                  {"node_key": "nk_x"}))
     monkeypatch.setattr(assigned_review, "hold_of", _Hold)
     monkeypatch.setattr(assigned_review, "_doc", lambda doc_id: dict(current))
-    monkeypatch.setattr(legacy_adapter, "approve", lambda *a, **k: calls.append(k) or True)
+    monkeypatch.setattr(auto_approval, "approve", lambda *a, **k: calls.append(k) or True)
     assert assigned_review.approve_for("flow_x", _assigned("ai", 2), dict(current), assigned_review.AUTO, 2) is True
     [kw] = calls
     assert (kw["expected_revision"], kw["author"], kw["node_key"]) == (2, "ai", "nk_x")
     # the completion found the revision moved inside its own transaction: MOVED (the newer submission's own review)
-    monkeypatch.setattr(legacy_adapter, "approve", lambda *a, **k: legacy_adapter.REVISION_MOVED)
+    monkeypatch.setattr(auto_approval, "approve", lambda *a, **k: auto_approval.REVISION_MOVED)
     assert assigned_review.approve_for("flow_x", _assigned("ai", 2), dict(current), assigned_review.AUTO, 2) \
         == assigned_review.MOVED
 

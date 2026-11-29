@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 import logging
 from flowgate.ai.roles import availability, assignment_store, role_store
 from flowgate.ai.roles.account import valid_value
-from flowgate.ai.roles.legacy_adapter import isolated_read
+from flowgate.ai.roles.role_reads import isolated_read
 from flowgate.flow.card.settings import fields, repository
 
 log = logging.getLogger(__name__)

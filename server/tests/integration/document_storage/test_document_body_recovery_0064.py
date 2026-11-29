@@ -923,7 +923,7 @@ EXPECTED_WRITERS = {
     ("flowgate/flow/card/document_edit/write/store.py", "body_replace"): "guarded revision body",
     ("flowgate/flow/card/document_edit/bridges/generated.py", "conversion_stage"): "succession CREATE",
     ("flowgate/flow/card/document_edit/bridges/generated.py", "tsr.write"): "new TSR CREATE",
-    ("flowgate/flow/card/documents/legacy_adapter.py", "_write_file"): "card document creation",
+    ("flowgate/flow/card/documents/document_access.py", "_write_file"): "card document creation",
     ("flowgate/workspace/document/attachments/conversion.py", "stage_attachment_room"): "conversion",
     ("flowgate/workspace/document/core/body_recovery.py", "_apply"): "recovery",
     # a new document's first file (not an existing document's body)
@@ -1002,10 +1002,10 @@ def test_front_matter_scalars_read_like_the_identity_check():
 
 
 def test_the_card_generator_and_its_recovery_share_the_front_matter():
-    from flowgate.flow.card.documents import legacy_adapter
+    from flowgate.flow.card.documents import document_access
 
     args = ("flowgate", "v02", FB, "N", "0002-N", "조사 · 지시서")
-    assert legacy_adapter._front_matter(*args) == body_recovery.card_front_matter(*args) == (
+    assert document_access._front_matter(*args) == body_recovery.card_front_matter(*args) == (
         f"---\nproject: flowgate\nmodule: v02\ngroup: 0082\ngroup_id: {FB}\ntype: N\ndoc_number: 0002-N\n"
         "title: 조사 · 지시서\n---\n")
 

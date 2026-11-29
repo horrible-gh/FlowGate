@@ -107,9 +107,9 @@ def _counts(env):
 
 def _passes(env, monkeypatch, key, result, loop_run):
     """The re-requested loop (the latest seq of ``key``'s result review) passes the result."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
     latest = max((r for r in assignments(env, key) if r["stage"] == "result_review"), key=lambda r: r["seq"])
     _loop_row(result, loop_run, "review")
     _loop_end(env, latest["intent_exec_id"], result, loop_run, "review_passed")
@@ -254,11 +254,11 @@ def _hold(env, key):
 
 
 def _reason(env, a, result, first, reason):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     basis = {"doc_id": result, "revision_no": int(first["basis_revision_no"]),
              "rejection_count": int(first["basis_rejection_count"])}
-    legacy_adapter.record_submission_wait(FA, a, result, reason, basis, attempt_id=first["attempt_id"])
+    auto_approval.record_submission_wait(FA, a, result, reason, basis, attempt_id=first["attempt_id"])
 
 
 EXCLUDED = {

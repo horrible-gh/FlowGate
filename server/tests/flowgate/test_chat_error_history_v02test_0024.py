@@ -24,7 +24,7 @@ from _fg_conversation_support import (  # noqa: E402
 )
 
 from flowgate.interaction.chat.session import chat_errors  # noqa: E402
-from flowgate.interaction.chat.session import legacy_adapter  # noqa: E402
+from flowgate.interaction.chat.session import backends  # noqa: E402
 from flowgate.interaction.chat.session import routes  # noqa: E402
 from flowgate.workspace.document.core import mutation_policy as policy  # noqa: E402
 from flowgate.ai.invoke.engine import diagnostics  # noqa: E402
@@ -44,7 +44,7 @@ def env(fg_store, monkeypatch):
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     edit_integration.register()  # The same required document write port as startup.
     seed(fg_store)
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda user, perm, project: True)
+    monkeypatch.setattr(backends, "has_permission", lambda user, perm, project: True)
     return {"store": fg_store}
 
 
@@ -131,7 +131,7 @@ def test_only_a_readable_chat_takes_a_record(env, monkeypatch):
     owner = _client({"user_id": USER})
     res = _post(owner, {"id": "err-0001-nodoc1", "code": "send_failed"}, doc=f"{GROUP}.0042-CH")
     assert res.status_code == 404
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda user, perm, project: False)
+    monkeypatch.setattr(backends, "has_permission", lambda user, perm, project: False)
     res = _post(owner, {"id": "err-0001-denied", "code": "send_failed"})
     assert res.status_code == 403
 

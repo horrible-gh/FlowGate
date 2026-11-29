@@ -3,7 +3,7 @@
 Transport authorization is shared with work placement. Never ensure a start card before
 the refusal checks: duplicate/ambiguous requests must not mutate the Flow.
 """
-from flowgate.flow.card.documents import legacy_adapter as legacy, repository, slots
+from flowgate.flow.card.documents import document_access as legacy, repository, slots
 from flowgate.flow.graph.model import draft_request as dr
 from flowgate.flow.graph.projection.flow_snapshot import registered_doc_types
 from flowgate.flow.graph.engine import graph_service, root_start

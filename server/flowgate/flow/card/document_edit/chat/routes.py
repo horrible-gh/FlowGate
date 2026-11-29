@@ -1,7 +1,7 @@
 """CLI chat HTTP transport. Manual body parsing keeps authentication ahead of 422."""
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.document_edit.chat import (
     adapter as chat_adapter,
     authz as chat_authz,

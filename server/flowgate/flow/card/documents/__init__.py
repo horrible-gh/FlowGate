@@ -9,6 +9,6 @@ R↔B root conversion, and ``integration.register`` (startup) connects those por
     compose a person writes a line that has no document
     routes POST /api/v1/flows/{flow_id}/nodes/{node_key}/slots/{slot}/document
     repository      the ``graph_node_documents`` table (migration 145)
-    legacy_adapter  the v0.1 document, numbering, file and Graph supersede helpers, called only
+    document_access the v0.1 document, numbering, file and Graph supersede helpers, called only
     integration     port handler registration
 """

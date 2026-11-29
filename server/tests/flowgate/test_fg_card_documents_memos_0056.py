@@ -86,8 +86,8 @@ def o3(env, permissions):
 @pytest.fixture()
 def permissions(monkeypatch):
     """The RBAC answer of the the earlier implementation routes: every permission unless ``denied`` names it."""
-    from flowgate.flow.card.documents import legacy_adapter as documents
-    from flowgate.flow.card.memos import legacy_adapter as memos
+    from flowgate.flow.card.documents import document_access as documents
+    from flowgate.flow.card.memos import access as memos
 
     denied: set[str] = set()
     for module in (documents, memos):
@@ -202,11 +202,11 @@ def _ai_registers(result, typ, token):
 
 
 def _recorded_approvals(monkeypatch):
-    """The card's automatic approval (``card_settings.legacy_adapter.approve``), recorded instead of made."""
-    from flowgate.flow.card.settings import legacy_adapter as card_settings
+    """The card's automatic approval (``card_settings.runtime.auto_approval.approve``), recorded instead of made."""
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     calls = []
-    monkeypatch.setattr(card_settings, "approve", lambda *args, **kw: calls.append(args) or True)
+    monkeypatch.setattr(auto_approval, "approve", lambda *args, **kw: calls.append(args) or True)
     return calls
 
 
@@ -244,16 +244,16 @@ def test_the_body_judgement_is_the_one_of_the_instruction_stage():
     # (``approvable_text``, the text rule ``_require_document_body_for_approval`` applies). the earlier change the earlier implementation (T-3):
     # that judgement is the v0.2 completion's body gate (``card_completion.gates``), asked by the card documents' adapter.
     assert "written, body_state = legacy.line_body_facts(shown)" in lines_src and '"has_body": written' in lines_src
-    adapter_src = (_SERVER_DIR / "flowgate" / "flow" / "card" / "documents" / "legacy_adapter.py").read_text(encoding="utf-8")
+    adapter_src = (_SERVER_DIR / "flowgate" / "flow" / "card" / "documents" / "document_access.py").read_text(encoding="utf-8")
     assert "return gates.text_complete(doc, text), state" in adapter_src and "return gates.body_complete(doc)" in adapter_src
-    completion_src = (_SERVER_DIR / "flowgate" / "flow" / "card" / "completion" / "legacy_adapter.py").read_text(encoding="utf-8")
+    completion_src = (_SERVER_DIR / "flowgate" / "flow" / "card" / "completion" / "run_records.py").read_text(encoding="utf-8")
     assert "return bool(pipeline_service.approvable_text(doc, text))" in completion_src
     pipeline_src = (_SERVER_DIR / "flowgate" / "flow" / "workflow" / "pipeline" / "service.py").read_text(encoding="utf-8")
     assert "if not approvable_text(doc, content):" in pipeline_src
     assert lines_src.count("def has_body(") == 1 and "approvable_body" in lines_src
     for package in ("documents", "memos"):
         for path in (_SERVER_DIR / "flowgate" / "flow" / "card" / package).glob("*.py"):
-            if path.name != "legacy_adapter.py":
+            if path.name not in ("document_access.py", "access.py"):
                 assert "_strip_frontmatter" not in path.read_text(encoding="utf-8"), path
 
 
@@ -418,7 +418,7 @@ def test_two_result_writes_at_once_register_one_result_and_spend_the_token_once(
     (409) and leaves nothing — no second document, no second consume of the token, no line change."""
     import threading
 
-    from flowgate.flow.card.documents import legacy_adapter
+    from flowgate.flow.card.documents import document_access
 
     _admin_and_reviewer(env)
     (key,) = _chain(env, [("T", LEE)])
@@ -427,7 +427,7 @@ def test_two_result_writes_at_once_register_one_result_and_spend_the_token_once(
     docs_before = len(_sql(env["db"], "SELECT 1 FROM documents WHERE group_id = ?", (FA,)))
     created_before = _doc_created(env)
     both_in = threading.Barrier(2, timeout=1.0)
-    judge = legacy_adapter.running_node
+    judge = document_access.running_node
 
     def meeting(flow_id, node_key):
         """Each write waits for the other before it judges the node (a write judging outside the guard meets the
@@ -438,7 +438,7 @@ def test_two_result_writes_at_once_register_one_result_and_spend_the_token_once(
             pass
         return judge(flow_id, node_key)
 
-    monkeypatch.setattr(legacy_adapter, "running_node", meeting)
+    monkeypatch.setattr(document_access, "running_node", meeting)
     answers: list = []
 
     def write(text):
@@ -470,7 +470,7 @@ def test_two_result_writes_at_once_register_one_result_and_spend_the_token_once(
 def test_a_lost_token_claim_rolls_the_result_back(pre_feature_attempts, env, decided, monkeypatch):
     """The token is spent by another writer after the node was judged (another process, the inbox with the raw
     token): the claim fails, the write is refused and its document, file, consume and line change are rolled back."""
-    from flowgate.flow.card.documents import legacy_adapter
+    from flowgate.flow.card.documents import document_access
     from flowgate.infra.storage import paths as storage_paths
 
     _admin_and_reviewer(env)
@@ -480,18 +480,18 @@ def test_a_lost_token_claim_rolls_the_result_back(pre_feature_attempts, env, dec
     placeholder = _line_doc(env, FA, key, "instruction")
     docs_before = len(_sql(env["db"], "SELECT 1 FROM documents WHERE group_id = ?", (FA,)))
     _sql(env["db"], "UPDATE tokens SET consumed_at = '2026-10-12T00:00:00+00:00' WHERE token_id = ?", (token,))
-    judge = legacy_adapter.running_node
-    monkeypatch.setattr(legacy_adapter, "running_node",
+    judge = document_access.running_node
+    monkeypatch.setattr(document_access, "running_node",
                         lambda flow_id, node_key: {**judge(flow_id, node_key), "token_id": token})   # judged unspent
     files = []
-    discard = legacy_adapter.discard_file
+    discard = document_access.discard_file
 
     def discarded(doc_id):
         row = _doc_row(doc_id)
         files.append((row["file_path"], row["project_id"]))
         discard(doc_id)
 
-    monkeypatch.setattr(legacy_adapter, "discard_file", discarded)
+    monkeypatch.setattr(document_access, "discard_file", discarded)
     refused = _write(env, FA, key, "instruction", "## Work\n\nlate\n", expect=409)
     assert refused["error"]["code"] == "node_token_unavailable"
     [(file_path, project_id)] = files
@@ -551,7 +551,7 @@ def test_a_person_s_result_written_while_the_ai_start_holds_the_lease_stops_that
     released — then reviews nothing and approves nothing: the person's result waits for the card approval."""
     import threading
 
-    from flowgate.flow.card.documents import legacy_adapter
+    from flowgate.flow.card.documents import document_access
     from flowgate.flow.graph.engine.nodes import ai_node_starter, dispatch as node_dispatch
     from flowgate.ai.invoke import service as ai_invoke_service
     from flowgate.ai.prompt.mention import service as mention_service
@@ -584,7 +584,7 @@ def test_a_person_s_result_written_while_the_ai_start_holds_the_lease_stops_that
         finally:
             ai_done.set()
 
-    tell = legacy_adapter.tell_graph
+    tell = document_access.tell_graph
 
     def contact_after_the_ai_start(*args):
         """The write has committed (result, consume, line); its Graph contact waits for the AI start's mapping."""
@@ -592,7 +592,7 @@ def test_a_person_s_result_written_while_the_ai_start_holds_the_lease_stops_that
         assert ai_done.wait(30)
         tell(*args)
 
-    monkeypatch.setattr(legacy_adapter, "tell_graph", contact_after_the_ai_start)
+    monkeypatch.setattr(document_access, "tell_graph", contact_after_the_ai_start)
     starter = threading.Thread(target=ai_start)
     starter.start()
     assert leased.wait(30)
@@ -953,14 +953,14 @@ def test_a_memo_is_no_document_closes_no_requirement_and_calls_no_ai(env, monkey
 def test_a_disposed_flow_refuses_memo_writes(env, monkeypatch):
     from flowgate.flow.graph.engine.errors import GraphApiError
 
-    from flowgate.flow.card.memos import legacy_adapter
+    from flowgate.flow.card.memos import access
 
     key = put_draft(env, FB, 0, [node("tmp_t", "T")])["key_map"]["tmp_t"]
 
     def disposed(flow_id):
         raise GraphApiError(409, "flow_disposed", {"flow_id": flow_id})
 
-    monkeypatch.setattr(legacy_adapter, "require_writable", disposed)
+    monkeypatch.setattr(access, "require_writable", disposed)
     assert _memo(env, FB, key, {"title": "t"}, expect=409)["error"]["code"] == "flow_disposed"
     assert _memos(env, FB, key)["memos"] == []                             # reading still works
 
@@ -1224,10 +1224,10 @@ def test_main_mounts_the_t3_routes_and_the_packages_reach_modules_only_through_t
         ("/api/v1/flows/{flow_id}/nodes/{node_key}/memos/{memo_id}", ["PATCH"]),
         ("/api/v1/flows/{flow_id}/nodes/{node_key}/memos/{memo_id}", ["DELETE"])]
     pkg = _SERVER_DIR / "flowgate" / "flow" / "card" / "memos"
-    assert {p.stem for p in pkg.glob("*.py")} == {"__init__", "memos", "repository", "routes", "legacy_adapter",
+    assert {p.stem for p in pkg.glob("*.py")} == {"__init__", "memos", "repository", "routes", "access",
                                                   "integration"}
     for path in pkg.glob("*.py"):
-        if path.stem in ("legacy_adapter", "integration", "repository"):
+        if path.stem in ("access", "integration", "repository"):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         imported = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
