@@ -188,10 +188,6 @@
       >{{ replyNow.stopping ? t('gui.conversation.status.follow_up_reply_now_stopping') : t('gui.conversation.status.follow_up_reply_now') }}</button>
       <span v-if="replyNow.editsFiles" :id="replyNowWarnId" class="tl-sr" data-test="tl-reply-now-warning">{{ t('gui.conversation.status.follow_up_reply_now_edit_warning') }}</span>
     </template>
-    <template v-if="activity.code === 'run_history_unconfirmed'">
-      <button type="button" class="tl-act-btn" data-test="tl-history-retry" @click="emit('retry-history')">{{ t('gui.common.retry') }}</button>
-      <button type="button" class="tl-act-btn" data-test="tl-history-dismiss" @click="emit('dismiss-history')">{{ t('gui.conversation.close') }}</button>
-    </template>
     <span v-if="activity.createdAt" class="tl-status-time" :title="activity.createdAt">{{ formatTimelineTime(activity.createdAt) }}</span>
     <!-- C: a warning / error line copies its whole text (the wording and the server detail). -->
     <button
@@ -254,8 +250,6 @@ const emit = defineEmits<{
   'reply-now': []
   'cancel-wait': []
   decide: [decision: CommandDecision]
-  'retry-history': []
-  'dismiss-history': []
   'open-change': []
   'open-file': [runId: string, path: string]
 }>()

@@ -18,6 +18,7 @@ import { createSubmissionTrace, type SubmissionTrace, type SubmissionPhase } fro
 import { ConversationRequestError, DEFAULT_CHAT_SETTINGS, newIdempotencyKey, type CreateChatOptions } from './api'
 import { createHttpConversationSource, type ConversationSource } from './conversationSource'
 import { buildTimeline, mergeTurns, replaceServerActivities, sendFailureOf, upsertActivity, type PendingTurn, type SendFailure, type TimelineItem } from './timeline'
+import { runLookupFailure, runMembershipFailure, type RunRestoreFailure } from './runRestoreDiagnostics'
 import { finishedRunFailed, runBelongsToChat, runBodyState, runStatusLines, type RunBodyState, type TurnReadResult } from './runAssessment'
 import {
   flowCalled, flowWaitingFollowUps, followUpStorageKey, readFollowUps, replyNowRequested, waitingFollowUps, waitingMessageSeqs,
@@ -334,7 +335,6 @@ export interface ConversationSession {
    * way its [다시 시도] does (selectChat of the same chat), so a reconnect, online or a return to the panel brings it
    * back without a page reload.
    */
-  dismissHistoryWarning(): void
   recover(parts?: ChatRefresh): Promise<void>
   /**
    * the AI of the message is pinned when it is sent: `target.providerId` when given (the first
@@ -1227,12 +1227,13 @@ export function createConversationSession(options: ConversationSessionOptions = 
     })
   }
 
-  function showHistoryUnconfirmed(chatId: string, unconfirmed: boolean, failedRuns: string[] = []): void {
-    const id = `local-status-history:${encodeURIComponent(chatId)}`
-    state.activities = state.activities.filter((a) => a.id !== id)
-    if (unconfirmed) state.activities = upsertActivity(state.activities, {
-      kind: 'status', id, chatId, createdAt: null, tone: 'warning', code: 'run_history_unconfirmed', text: failedRuns.length ? failedRuns.join(', ') : null,
-    })
+  /**
+   * part of the run history could not be confirmed (a list read failed or was cut short, or a run could not be read
+   * or proven to belong to this chat). The user can do nothing about it, so it is not shown in the timeline (CH 0002
+   * 101·106); it goes to the developer console once per history restore, with the chat and the unconfirmed runs.
+   */
+  function logHistoryUnconfirmed(chatId: string, failedRuns: string[]): void {
+    console.warn(`[conversation] run history incomplete for ${chatId}; unconfirmed runs: ${failedRuns.length ? failedRuns.join(', ') : '(run list incomplete)'}`)
   }
 
   function clearChat(): void {
@@ -1984,6 +1985,7 @@ export function createConversationSession(options: ConversationSessionOptions = 
     const current = () => isCurrentChat(chatId, gen) && request === historyRequest
     let uncertain = false
     const failedRuns: string[] = []
+    const failures: RunRestoreFailure[] = []
     const candidates = new Set<string>()
     const listedLiveChats = new Map<string, string>()
     const listedResults = new Map<string, AiRunState>()
@@ -2027,14 +2029,20 @@ export function createConversationSession(options: ConversationSessionOptions = 
         const run = await source.fetchRun(runId)
         if (!current()) return
         if (runId === state.runId || check !== runChecks.get(runId)) continue
-        if (!runBelongsToChat(run, runId, chatId, listedLiveChats.get(runId) ?? null)) { uncertain = true; failedRuns.push(runId); continue }
+        if (!runBelongsToChat(run, runId, chatId, listedLiveChats.get(runId) ?? null)) {
+          uncertain = true
+          failedRuns.push(runId)
+          failures.push(runMembershipFailure(run, runId, chatId, listedLiveChats.get(runId) ?? null))
+          continue
+        }
         if (run.status === 'running') continue
         terminalRuns.set(runId, run)
         confirmed.push(run)
-      } catch {
+      } catch (error) {
         if (!current()) return
         uncertain = true
         failedRuns.push(runId)
+        failures.push(runLookupFailure(runId, error))
       }
     }
     // Do not make an already-proven reply depend on covering unrelated older history.
@@ -2050,7 +2058,10 @@ export function createConversationSession(options: ConversationSessionOptions = 
         if (run.runId !== state.runId && terminalRuns.get(run.runId) === run) renderTerminal(chatId, run, result)
       }
     }
-    if (current()) showHistoryUnconfirmed(chatId, uncertain, failedRuns)
+    // Keep diagnostics separate from warning UI; never pass raw runs or exceptions.
+    if (current() && failures.length) console.warn('[conversation] run history restore failures', { chatId, failures })
+    // The unconfirmed history is not shown in the timeline (CH 0002 101·106); it only goes to the console.
+    if (current() && uncertain) logHistoryUnconfirmed(chatId, failedRuns)
   }
 
   async function renameActiveChat(title: string): Promise<boolean> {
@@ -3336,9 +3347,6 @@ export function createConversationSession(options: ConversationSessionOptions = 
     setChatTitle,
     loadOlder,
     catchUp,
-    dismissHistoryWarning: () => {
-      state.activities = state.activities.filter(a => a.kind !== 'status' || a.code !== 'run_history_unconfirmed')
-    },
     recover,
     send,
     retry,
