@@ -2,9 +2,9 @@ import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse
-from . import files as _files_router
 from modules.flow_gate.auth.auth_api import router as _auth_router
 from modules.flow_gate.documents.routers.documents import router as _documents_router
 from modules.flow_gate.documents.routers.conversation_turns import router as _conversation_turns_router
@@ -171,22 +171,21 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # RequestValidationError handler must be registered BEFORE SlowAPIMiddleware
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    errors = exc.errors()
     # Machine payloads can contain one-time enrollment secrets. Never log their body.
     if request.url.path.startswith(f"{CONTEXT}/api/v1/agent/") or request.url.path.startswith(f"{CONTEXT}/api/v1/system/agents"):
-        first = exc.errors()[0] if exc.errors() else {}
+        first = errors[0] if errors else {}
         loc = first.get("loc") or ("body",)
         field = str(loc[-1]) if len(loc) > 1 else "body"
         return JSONResponse(status_code=422, content={"ok": False, "error": {
             "code": "validation_failed", "message": "Invalid Agent field",
             "details": {"field": field, "reason": first.get("type", "invalid")},
         }})
-    logger.debug("💥 Validation error occurred")
-    logger.debug("⛳ Path:", request.url)
-    logger.debug("📦 Details:\n", exc.errors())
-    logger.debug("📨 Original body:\n", await request.body())
+    error_types = [error.get("type", "invalid") for error in errors]
+    logger.debug(f"Request validation failed on {request.url.path}: {error_types}")
     return JSONResponse(
         status_code=422,
-        content={"detail": exc.errors()}
+        content={"detail": jsonable_encoder(errors, custom_encoder={Exception: str})},
     )
 
 
@@ -229,6 +228,8 @@ app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(RequestScopeMiddleware)
 # the durable group lease is the authoritative write boundary for every route.
 app.add_middleware(GroupMutationPolicyMiddleware)
+from modules.flow_gate.services.access_boundary import AccessBoundaryMiddleware, annotate_access_routes
+app.add_middleware(AccessBoundaryMiddleware, routes=app.routes, context=CONTEXT)
 
 # Legacy login/register endpoints removed — replaced by /flowgate/auth/login (B001 fix)
 # app.include_router(login.router, prefix=f"{CONTEXT}/login", tags=["Login"])
@@ -314,7 +315,6 @@ app.include_router(_card_merge_router, prefix=f"{CONTEXT}", tags=["CardMerge"]) 
 app.include_router(_work_plan_deploy_router, prefix=f"{CONTEXT}", tags=["WorkPlanDeploy"])
 app.include_router(_graph_time_machine_router, prefix=f"{CONTEXT}", tags=["GraphTimeMachine"])
 app.include_router(_gate_decisions_router, prefix=f"{CONTEXT}", tags=["GateDecisions"])
-app.include_router(_files_router.router, prefix="/api", tags=["Files"])
 # Every mutation route must carry an inventory classification. Group routes also name
 # the standard resolver used by GroupMutationPolicyMiddleware.
 annotate_mutation_routes(app)
@@ -493,4 +493,7 @@ app.router.add_api_route(
     "/{full_path:path}", _serve_client, methods=["GET"], include_in_schema=False,
     route_class_override=api_aware_fallback(CONTEXT),
 )
+
+# Include the static client fallback in the same closed route inventory.
+annotate_access_routes(app, CONTEXT.rstrip("/"))
 

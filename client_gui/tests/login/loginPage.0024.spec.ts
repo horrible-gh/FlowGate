@@ -103,16 +103,77 @@ describe('v0.2 sign-in page layout (0024)', () => {
     wrapper.unmount()
   })
 
-  it('does nothing when OS sign-in is pressed (implemented later)', async () => {
+  // v02test.0090 (card F90-17): the OS button follows GET /auth/login-options.
+  it('turns OS sign-in off with a one-line reason when login-options says no', async () => {
+    mockedGet.mockResolvedValueOnce({ data: { os_login: false } } as never)
     const wrapper = mountPage()
-    await wrapper.get('[data-testid="os-login"]').trigger('click')
     await flushPromises()
 
+    expect(mockedGet).toHaveBeenCalledWith('/auth/login-options')
+    expect(wrapper.get('[data-testid="os-login"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="os-login-unavailable"]').text()).toBe('이 서버에서는 OS 로그인을 쓸 수 없습니다.')
+    await wrapper.get('[data-testid="os-login"]').trigger('click')
+    expect(wrapper.find('[data-testid="os-login-mode"]').exists()).toBe(false)
     expect(mockedPost).not.toHaveBeenCalled()
-    expect(mockedGet).not.toHaveBeenCalled()
-    expect(toDashboard).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="login-status"]').exists()).toBe(false)
-    expect(wrapper.get('h1').text()).toBe('FlowGate 로그인')
+    wrapper.unmount()
+  })
+
+  it('switches to OS sign-in, sends /auth/os-login and can go back', async () => {
+    mockedGet.mockResolvedValueOnce({ data: { os_login: true } } as never)
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="os-login-unavailable"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="os-login"]').trigger('click')
+    expect(wrapper.get('[data-testid="os-login-mode"]').text()).toContain('OS 계정으로 로그인합니다')
+    expect(wrapper.get('label[for="fg-login-username"]').text()).toContain('OS 계정 이름')
+    expect(wrapper.get('[data-testid="login-submit"]').text()).toBe('OS 계정으로 로그인')
+
+    mockedPost.mockResolvedValueOnce({ data: { totp_required: true, temp_token: 't-os' } } as never)
+    await signIn(wrapper, 'CORP\\alice', 'os-secret')
+    expect(mockedPost).toHaveBeenCalledWith('/auth/os-login', { username: 'CORP\\alice', password: 'os-secret' })
+    expect(wrapper.get('h1').text()).toBe('2단계 인증 (OTP)')
+
+    wrapper.unmount()
+  })
+
+  it('shows os_login_unavailable and returns to the FlowGate sign-in', async () => {
+    mockedGet.mockResolvedValueOnce({ data: { os_login: true } } as never)
+    const wrapper = mountPage()
+    await flushPromises()
+    await wrapper.get('[data-testid="os-login"]').trigger('click')
+
+    mockedPost.mockRejectedValueOnce({ isAxiosError: true, response: { status: 503, data: { detail: 'os_login_unavailable' } } })
+    await signIn(wrapper, 'alice', 'x')
+    expect(wrapper.get('[data-testid="login-status"]').text()).toBe('지금 이 서버에서는 OS 로그인을 쓸 수 없습니다. 관리자에게 문의하세요.')
+    // The OS form cannot be sent again; going back still works.
+    expect(wrapper.get('[data-testid="login-submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(mockedPost).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-testid="os-login-back"]').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('[data-testid="os-login-back"]').trigger('click')
+    expect(wrapper.find('[data-testid="os-login-mode"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="login-submit"]').text()).toBe('로그인')
+    expect(wrapper.get('[data-testid="os-login"]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('shows account_inactive only for OS sign-in; the FlowGate sign-in keeps the server error', async () => {
+    mockedGet.mockResolvedValueOnce({ data: { os_login: true } } as never)
+    mockedPost.mockRejectedValue({ isAxiosError: true, response: { status: 403, data: { detail: 'account_inactive' } } })
+    const wrapper = mountPage()
+    await flushPromises()
+
+    await signIn(wrapper)
+    expect(mockedPost).toHaveBeenLastCalledWith('/auth/login', { username: 'alice', password: 'secret', remember_me: false })
+    expect(wrapper.get('[data-testid="login-status"]').text()).toBe('서버 오류가 발생했습니다.')
+
+    await wrapper.get('[data-testid="os-login"]').trigger('click')
+    await signIn(wrapper, 'CORP\\alice', 'os-secret')
+    expect(mockedPost).toHaveBeenLastCalledWith('/auth/os-login', { username: 'CORP\\alice', password: 'os-secret' })
+    expect(wrapper.get('[data-testid="login-status"]').text()).toBe('꺼진 계정입니다. 관리자에게 문의하세요.')
     wrapper.unmount()
   })
 })

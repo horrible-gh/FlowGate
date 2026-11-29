@@ -4,6 +4,11 @@ from typing import Optional, Any
 from .connection import get_store, now_iso
 
 
+def public_email(value):
+    """Hide the internal no-email marker at every public response boundary."""
+    return None if str(value).startswith("os-no-email:") else value
+
+
 def _invalidate_auth_cache(user_id: str) -> None:
     """Drop the auth middleware's cached copy of this user row.
 
@@ -96,15 +101,18 @@ def create(data: dict[str, Any]) -> dict:
         "first_login_required": data.get("first_login_required", 0),
         "created_at": data.get("created_at", now),
         "updated_at": data.get("updated_at", now),
+        "auth_source": data.get("auth_source", "local"),
+        "display_name": data.get("display_name"),
     }
     store._execute(
         "INSERT INTO users (user_id, username, email, password, totp_secret, "
-        "is_active, is_admin, first_login_required, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "is_active, is_admin, first_login_required, created_at, updated_at, auth_source, display_name) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             row["user_id"], row["username"], row["email"], row["password"],
             row["totp_secret"], row["is_active"], row["is_admin"],
             row["first_login_required"], row["created_at"], row["updated_at"],
+            row["auth_source"], row["display_name"],
         ],
     )
     _invalidate_auth_cache(row["user_id"])

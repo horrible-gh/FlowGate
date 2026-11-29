@@ -22,6 +22,7 @@ import {
   testSpecHistory,
   testSpecLiveRun,
   testSpecRunDisabledReason,
+  testSpecRunError,
   testSpecRunState,
   testSpecStatusKey,
   testSpecTally,
@@ -176,6 +177,25 @@ describe('run state', () => {
     expect(testSpecRunState(ts({ last_execution: runRow('r8', { status: 'failed', error: 'setup_failed', created_at: 'z' }) }))).toMatchObject({ error: 'setup_failed' })
     expect(testSpecRunState(ts()).overall).toBe('PASS')
     expect(testSpecRunState(ts({ basis_valid: false })).overall).toBe('PASS')
+  })
+
+  // The server's prepare refusal `{ error, reasons }` (reasons: a string or a list) reaches the reason line as
+  // `error:reason`: a known reason code has its own sentence, an unknown one the generic sentence with the code.
+  it.each([
+    ['reasons as a string', { error: 'basis_capture_failed', reasons: 'group_worktree_unavailable' }, 'run_error.group_worktree_unavailable', 'basis_capture_failed:group_worktree_unavailable'],
+    ['reasons as a list', { error: 'basis_capture_failed', reasons: ['group_worktree_unavailable'] }, 'run_error.group_worktree_unavailable', 'basis_capture_failed:group_worktree_unavailable'],
+    ['no reasons', { error: 'basis_capture_failed' }, 'run_error.other', 'basis_capture_failed'],
+    ['an unknown reason', { error: 'basis_capture_failed', reasons: 'disk_full' }, 'run_error.other', 'basis_capture_failed:disk_full'],
+  ])('a prepare refusal, %s -> %s', (_label, refusal, key, code) => {
+    const state = testSpecRunState(ts({ last_execution: runRow('r7', { status: 'failed', prepare_refused: refusal, created_at: 'z' }) }))
+    expect(state.key).toBe('prepare_failed')
+    expect(testSpecRunError(state)).toEqual({ key, code })
+  })
+
+  it('the Git working folder sentence is worded in ko / en / ja', () => {
+    expect(testSpecMessages.ko.run_error.group_worktree_unavailable).toContain('Git')
+    expect(testSpecMessages.en.run_error.group_worktree_unavailable).toContain('Git')
+    expect(testSpecMessages.ja.run_error.group_worktree_unavailable).toContain('Git')
   })
 })
 

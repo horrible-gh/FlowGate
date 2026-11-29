@@ -151,6 +151,36 @@ def env(migrated_sqlite_db, monkeypatch, tmp_path):
     return e
 
 
+@pytest.mark.parametrize(
+    ("overrides", "status", "code"),
+    [
+        ({"username": ""}, 422, "username_invalid"),
+        ({"username": " \t "}, 422, "username_invalid"),
+        ({"email": "invalid"}, 422, "email_invalid"),
+        ({"password": "x"}, 400, "invalid_password_policy"),
+        ({"username": "  new0076  "}, 201, None),
+    ],
+)
+def test_users_create_validation(env, overrides, status, code):
+    from modules.flow_gate.settings.routers.users import router as users_router
+
+    env.client.app.include_router(users_router, prefix=API)
+    before = _snapshot(env.db_path, ("users",))
+    payload = {"username": "new0076", "email": "new0076@example.com", "password": PASSWORD}
+    response = env.client.post(f"{API}/users", json={**payload, **overrides}, headers=env.h("A"))
+    assert response.status_code == status, response.text
+    after = _snapshot(env.db_path, ("users",))
+    if code:
+        detail = response.json()["detail"]
+        assert detail["code"] == code
+        if status == 400:
+            assert detail["violations"]
+        assert after == before
+    else:
+        assert response.json()["username"] == "new0076"
+        assert len(after["users"]) == len(before["users"]) + 1
+
+
 def _settings_map(body):
     return {row["setting_key"]: row["setting_value"] for row in body["settings"]}
 

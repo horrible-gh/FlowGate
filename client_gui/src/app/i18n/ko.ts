@@ -760,6 +760,9 @@ export default {
       archived: '아카이브',
       cards: '카드',
       enter_open: 'Enter 열기',
+      // flowgate.v02test.0090 F90-33 (Q 659) — before 열기.
+      no_project: '프로젝트를 여세요',
+      open_project: '프로젝트 열기',
     },
     // flowgate.v02.0024 T0005 — Designer File Explorer.
     file_explorer: {
@@ -2374,6 +2377,7 @@ export default {
       filter_ai_review: 'AI 검수',
       empty: '이력이 없습니다.',
       tag_reject: '반려',
+      reason_graph_document_rejected: '카드 화면에서 반려함(사유 입력 없음)',
       tag_ai_review: 'AI 검수',
       verdict: {
         pass: '통과',
@@ -3270,6 +3274,15 @@ export default {
       enabled_done: '다시 활성화됨',
       refresh_failed: '사용자 목록을 다시 불러오지 못했습니다. 표시된 상태는 최신이 아닐 수 있습니다.',
       refresh_unconfirmed: '요청은 처리되었지만 목록을 다시 불러오지 못해 결과를 확인하지 못했습니다. 다시 불러와 확인하세요.',
+      auth_source: '로그인 방식',
+      auth_local: 'FlowGate 계정',
+      auth_os: 'OS 계정',
+      os_badge: 'OS',
+      os_username: 'OS 계정 이름',
+      os_username_placeholder: '예: DOMAIN\\user 또는 user',
+      os_username_hint: 'Windows는 DOMAIN\\user 또는 user, Linux는 user. 이 계정의 OS 비밀번호로 로그인합니다.',
+      email_optional: '이메일 (선택)',
+      os_no_password: 'OS 계정으로 로그인 · FlowGate 비밀번호 없음',
     },
     agents: {
       create: '에이전트 추가',
@@ -3604,6 +3617,7 @@ export default {
         password_hint: '변경하면 이 기기를 제외한 모든 세션이 로그아웃됩니다.',
         password_submit: '비밀번호 변경',
         password_open: '변경',
+        os_password: 'OS 계정으로 로그인하므로 비밀번호는 OS에서 바꿉니다.',
         col_device: '기기',
         col_ip: 'IP',
         password_changed: '비밀번호를 변경했습니다. 다른 세션은 로그아웃되었습니다.',
@@ -3616,6 +3630,7 @@ export default {
         sessions_failed: '세션 목록을 불러오지 못했습니다.',
         revoke_failed: '세션을 로그아웃하지 못했습니다.',
         password_failed: '비밀번호를 변경하지 못했습니다.',
+        os_user_no_password: 'OS 계정 사용자는 FlowGate 비밀번호가 없습니다. 비밀번호는 OS에서 바꿉니다.',
         current_password_incorrect: '현재 비밀번호가 올바르지 않습니다.',
         current_password_required: '현재 비밀번호를 입력해 주세요.',
         same_as_current: '새 비밀번호가 현재 비밀번호와 같습니다.',
@@ -3967,6 +3982,8 @@ export default {
       resource_not_found: 'AI 관리에 없는 항목입니다.',
       last_admin: '마지막 시스템 관리자는 해제하거나 비활성화할 수 없습니다.',
       cannot_disable_self: '자신의 계정은 비활성화할 수 없습니다.',
+      os_user_no_password: 'OS 계정 사용자에게는 FlowGate 비밀번호·초대가 없습니다.',
+      auth_source_invalid: '로그인 방식이 올바르지 않습니다.',
       not_invited: '초대 대기 중인 사용자가 아닙니다.',
       email_invalid: '이메일 형식이 올바르지 않습니다.',
       start_invalid: '시작 방법이 올바르지 않습니다.',

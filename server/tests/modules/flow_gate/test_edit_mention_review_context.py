@@ -595,6 +595,37 @@ def test_automatic_rejection_carries_both_ids_from_same_history_item():
 # ── the earlier implementation: human rejection vs. automated review, required-response notice ──
 
 
+def test_edit_start_token_mention_does_not_require_job(monkeypatch):
+    """Exercise the real edit-start token builder without a graph job global."""
+    from modules.flow_gate.api import token_routes
+    from modules.flow_gate.services import mention_service
+
+    monkeypatch.delattr(mention_service, "job", raising=False)
+    monkeypatch.delattr(token_routes, "job", raising=False)
+    document = {
+        "doc_id": "test.none.0002.0004-D", "type_code": "D", "seq": 4,
+        "title": "Edit start regression", "module": "none", "revision_no": 2,
+        "rejection_history": [],
+    }
+    monkeypatch.setattr(token_routes.db_documents, "get_by_id", lambda doc_id: document)
+    monkeypatch.setattr(token_routes.db_documents, "get_group_max_seq", lambda group_id: 4)
+    monkeypatch.setattr(token_routes.db_documents, "fetch_recent_group_docs", lambda **kwargs: [])
+    monkeypatch.setattr(token_routes.db_wfseq, "get_sequence_for_member_doc", lambda doc_id: None)
+    monkeypatch.setattr(token_routes, "_load_current_revision_review", lambda doc: None)
+
+    # Keep both mention builders real: mocking either would hide the NameError.
+    mention = token_routes._build_mention_for_token(
+        doc_ref=document["doc_id"], group_id="test.none.0002", project_id="test",
+        scratch_dir="D:/scratch/token", raw_token="raw-token", action_scope="edit",
+        api_base_url="http://127.0.0.1:8088/flowgate/api/v1",
+    )
+    assert mention is not None
+    assert "## Revision instructions" in mention
+    assert "## Artifact registration" in mention
+    assert document["doc_id"] in mention
+
+
+
 def _build_edit_mention_from_token(history, current_review=None, edit_reason="rejected"):
     return build_mention_from_token_rec(
         token_rec={

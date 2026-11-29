@@ -9,6 +9,7 @@ from typing import Any, Optional
 
 from . import connection as _connection
 from .connection import now_iso
+from .users import public_email
 
 DEFAULT_WORKSPACE_ID = "ws_default"
 SYSTEM_PROJECT = "__SYSTEM__"
@@ -135,7 +136,7 @@ def owners() -> dict[str, dict]:
         "SELECT m.workspace_id, m.user_id, u.username, u.email FROM workspace_members m "
         "JOIN users u ON u.user_id = m.user_id WHERE m.role = 'owner'"
     )
-    return {row["workspace_id"]: row for row in rows}
+    return {row["workspace_id"]: {**row, "email": public_email(row.get("email"))} for row in rows}
 
 
 def memberships_for_user(user_id: str) -> list[dict]:
