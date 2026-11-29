@@ -67,13 +67,32 @@ def test_settings_preserve_legacy_counts_and_hybrid_limit(store):
     assert initial["checkpoint_max_turns"] == 5
 
 
-@pytest.mark.parametrize("cp,include,expected", [(3, True, 30), (38, True, 37), (38, False, 38), (None, True, 35)])
+@pytest.mark.parametrize("cp,include,expected", [(3, True, 30), (38, True, 37), (38, False, 38), (None, True, 30)])
 def test_hybrid_snapshot(monkeypatch, cp, include, expected):
     monkeypatch.setattr(cds, "checkpoint_safe", lambda *_: (cp, include) if cp else None)
     w = cds.context_window("u", "d", {"context_mode": "checkpoint_recent", "context_turns": 30, "checkpoint_max_turns": 10}, head_seq_of=lambda _: 40)
     assert w["after_seq"] == expected
     assert w["through_seq"] == 40
-    assert w["limit"] == (10 if cp else 5)
+    assert w["limit"] == 10
+    assert w["folded"] == expected
+
+
+@pytest.mark.parametrize("head,maximum,expected", [(89, 6, 83), (3, 6, 0), (0, 6, 0), (89, 1, 88)])
+def test_hybrid_without_checkpoint_uses_configured_maximum(monkeypatch, head, maximum, expected):
+    monkeypatch.setattr(cds, "checkpoint_safe", lambda *_: None)
+    w = cds.context_window("u", "d", {
+        "context_mode": "checkpoint_recent", "context_turns": 30, "checkpoint_max_turns": maximum,
+    }, head_seq_of=lambda _: head)
+    assert (w["after_seq"], w["folded"], w["limit"], w["through_seq"]) == (expected, expected, maximum, head)
+
+
+@pytest.mark.parametrize("cp,include,expected,limit", [(None, True, 84, 5), (38, True, 37, None), (38, False, 38, None)])
+def test_checkpoint_only_window_is_unchanged(monkeypatch, cp, include, expected, limit):
+    monkeypatch.setattr(cds, "checkpoint_safe", lambda *_: (cp, include) if cp else None)
+    w = cds.context_window("u", "d", {
+        "context_mode": "checkpoint", "context_turns": 30, "checkpoint_max_turns": 6,
+    }, head_seq_of=lambda _: 89)
+    assert (w["after_seq"], w["folded"], w["limit"]) == (expected, expected, limit)
 
 
 def test_timeout_persisted_per_chat_and_user(store):
