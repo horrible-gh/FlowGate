@@ -754,6 +754,9 @@ export default {
       archived: 'アーカイブ済み',
       cards: 'カード',
       enter_open: 'Enter で開く',
+      // flowgate.v02test.0090 F90-33 (Q 659) — before 열기.
+      no_project: 'プロジェクトを開いてください',
+      open_project: 'プロジェクトを開く',
     },
     // Designer File Explorer.
     file_explorer: {

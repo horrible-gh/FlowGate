@@ -760,6 +760,9 @@ export default {
       archived: '아카이브',
       cards: '카드',
       enter_open: 'Enter 열기',
+      // flowgate.v02test.0090 F90-33 (Q 659) — before 열기.
+      no_project: '프로젝트를 여세요',
+      open_project: '프로젝트 열기',
     },
     // flowgate.v02.0024 T0005 — Designer File Explorer.
     file_explorer: {
