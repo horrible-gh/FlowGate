@@ -29,6 +29,10 @@
         <div class="field" role="group" :aria-label="t(k('result'))"><span>{{ t(k('result')) }}</span><div class="control">
           <InspectorSegment :model-value="skipping ? 'skip' : shownResult" :options="resultOptions" :disabled="!resultEnabled" :aria-label="t(k('result'))" data-test="case-result" @update:model-value="pickResult" />
           <span v-if="resultBy" class="hint" data-test="case-result-by">{{ resultBy }}</span>
+          <!-- F81: whenever a code case cannot pass, why — as one line under the buttons (while the evidence is still being
+               read, that it is being checked) — with the output row's ＋ 추가 as a link. -->
+          <span v-if="passBlock && !adding" class="hint pass-reason" data-test="case-pass-reason" :data-reason="passChecking ? 'checking' : passBlock">{{ passWords }}
+            <label v-if="passAddsOutput" class="pass-add" :class="{ 'pass-add--off': evidence.busy.value || !evidence.ready.value }" data-test="case-pass-add-output"><input type="file" multiple :disabled="evidence.busy.value || !evidence.ready.value" data-test="case-pass-add-output-input" @change="addOutput" />{{ outputAddWords }}</label></span>
           <span v-if="!skipping && row?.result === 'skip' && row.skipReason" class="hint" data-test="case-skip-shown">{{ t(k('skip_reason')) }}: {{ row.skipReason }}</span>
           <span v-if="skipping" class="skip"><Input v-model="skipReason" :placeholder="t(k('skip_reason_placeholder'))" data-test="case-skip-reason" @keydown.enter.prevent="recordSkip" />
             <Button size="sm" variant="primary" :disabled="!skipReason.trim() || !resultEnabled" data-test="case-skip-submit" @click="recordSkip">{{ t(k('record')) }}</Button>
@@ -162,27 +166,49 @@ const row = computed(() => card.value?.scenarioRows.value.find(item => item.case
 const shownResult = computed<TestCaseResult>(() => row.value?.result ?? 'not_run')
 const passReason = ref<string | null>('evidence_unavailable')
 watch(() => [state.value?.caseId, card.value?.view.value?.tsDocId], () => { passReason.value = 'evidence_unavailable' }, { flush: 'sync' })
+/** The evidence state is still being read (no answer and no failure yet): the line says it is being checked. */
+const passChecking = computed(() => passReason.value === 'evidence_unavailable' && !!evidenceSource.value && !evidence.ready.value && !evidence.failure.value)
 const passWords = computed(() => {
   const lang = locale.value.split('-')[0]
+  if (passChecking.value) return lang === 'ko' ? '증거 상태를 확인하는 중입니다.' : lang === 'ja' ? '証拠の状態を確認しています。' : 'Checking the evidence status.'
   if (passReason.value === 'exit_zero_required') return lang === 'ko' ? '정상 종료(종료 코드 0)가 필요합니다.' : lang === 'ja' ? '正常終了（終了コード0）が必要です。' : 'A normal exit (code 0) is required.'
   if (passReason.value === 'output_evidence_required') return lang === 'ko' ? '현재 시도의 출력 증거 파일이 필요합니다.' : lang === 'ja' ? '現在の試行の出力証拠ファイルが必要です。' : 'An output evidence file for this attempt is required.'
   return lang === 'ko' ? '증거 상태를 확인할 수 없습니다.' : lang === 'ja' ? '証拠の状態を確認できません。' : 'Evidence status is unavailable.'
 })
-const resultOptions = computed(() => (['not_run', 'pass', 'fail', 'skip'] as const).map(value => ({ value, label: t(k(`result_${value}`)), disabled: value === 'pass' && !!passReason.value, title: value === 'pass' && passReason.value ? passWords.value : undefined })))
+/**
+ * F81: the server's evidence reason is advisory for human result entry. Keep the existing code-case
+ * guidance under the buttons without disabling pass or rejecting its click.
+ */
+const savedCheck = computed(() => card.value?.cases.value.find(item => item.caseId === state.value?.caseId)?.check ?? row.value?.check ?? null)
+const passBlock = computed(() => savedCheck.value === 'manual' ? null : passReason.value)
+/**
+ * The reason line's link does what the output row's ＋ 추가 does: it picks files and adds them as output evidence. It is
+ * on the line for every reason a code case cannot pass (output evidence, exit code 0, evidence state); like the output
+ * row's ＋ 추가 it is off while the evidence is being read or uploaded.
+ */
+const passAddsOutput = computed(() => !!passBlock.value && !!evidenceSource.value)
+function addOutput(event: Event) { const input = event.target as HTMLInputElement; void evidence.upload(Array.from(input.files ?? []), 'output'); input.value = '' }
+const outputAddWords = computed(() => { const lang = locale.value.split('-')[0]; return lang === 'ko' ? '＋ 출력 증거 추가' : lang === 'ja' ? '＋ 出力証拠を追加' : '＋ Add output evidence' })
+const resultOptions = computed(() => (['not_run', 'pass', 'fail', 'skip'] as const).map(value => ({ value, label: t(k(`result_${value}`)) })))
 const resultAvailability = computed(() => adding.value || !state.value?.caseId ? { enabled: false, reason: 'guard.save_first' } : card.value?.can('resultEntry', state.value.caseId) ?? { enabled: false, reason: 'reason.busy' })
 const resultEnabled = computed(() => resultAvailability.value.enabled && !recording.value)
 const resultReason = computed(() => { const key = resultAvailability.value.reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' })
-/** Who pressed the result, as recorded: the name, whether an AI or a person, and when. */
+/** An id, never a name: a UUID an earlier server stored in the name's place. */
+const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/**
+ * Who pressed the result, as recorded (F81): "사람 · 이름 · 시각" with `result_by.name`, else "사람 · 시각".
+ * A UUID is never shown.
+ */
 const resultBy = computed(() => {
   const by = row.value?.resultBy
   if (!by || row.value?.result === 'not_run') return ''
-  return [t(k(`by_${by.kind}`)), by.name, row.value?.resultAt ? documentHistoryWhen(row.value.resultAt) : null].filter(Boolean).join(' · ')
+  const name = by.name?.trim() && !UUID_LIKE.test(by.name.trim()) ? by.name.trim() : null
+  return [t(k(`by_${by.kind}`)), name, row.value?.resultAt ? documentHistoryWhen(row.value.resultAt) : null].filter(Boolean).join(' · ')
 })
 const skipping = ref(false), skipReason = ref(''), recording = ref(false), resultFailure = ref('')
 watch(() => state.value?.caseId, () => { confirming.value = false; skipping.value = false; skipReason.value = ''; resultFailure.value = '' })
 async function record(result: TestCaseResult, reasonText?: string) {
   const c = card.value, id = state.value?.caseId
-  if (result === 'pass' && passReason.value) return
   if (!current() || !c || !id || adding.value || recording.value || !c.can('resultEntry', id).enabled) return
   recording.value = true; resultFailure.value = ''
   try {
@@ -194,7 +220,6 @@ async function record(result: TestCaseResult, reasonText?: string) {
 }
 /** A skip is recorded with its one-line reason; the other three at once. */
 function pickResult(value: string) {
-  if (value === 'pass' && passReason.value) return
   if (value === 'skip') { skipping.value = true; return }
   skipping.value = false
   if (value === 'not_run' || value === 'pass' || value === 'fail') void record(value)
@@ -298,6 +323,9 @@ function resetDraft() { if (card.value && draft.value) { delete card.value.draft
 .case { display: flex; flex-direction: column; gap: 12px; min-height: 100%; color: var(--fg2-text); font-size: var(--fg2-control-font-size); }
 label, .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: start; } label > span, .field > span { color: var(--fg2-muted); padding-top: 7px; }
 .control { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } .hint { color: var(--fg2-muted); font-size: 11.5px; }
+/* F81: the pass reason line and its link (the output row's ＋ 추가). */
+.pass-reason { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pass-add { color: #7fb0ff; white-space: nowrap; cursor: pointer; } .pass-add input { display: none; } .pass-add--off { opacity: 0.5; cursor: default; }
 .skip { display: flex; align-items: center; gap: 6px; width: 100%; }
 .mode-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* v8 edit buttons: ✎ name ▭ — they open a window; lit (blue) while it is open. */

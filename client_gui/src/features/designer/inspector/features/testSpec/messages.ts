@@ -88,6 +88,7 @@ export default {
       run_active: '실행이 진행 중입니다.',
       cancelling: '취소를 처리하는 중입니다.',
       busy: '요청을 처리하는 중입니다.',
+      worktree_missing: '이 Flow에 작업 폴더가 없어 실행할 수 없습니다',
     },
     failure: {
       caseSave_forbidden: "케이스를 저장할 권한이 없습니다.",
@@ -215,6 +216,7 @@ export default {
       run_active: 'A run is in progress.',
       cancelling: 'Processing the cancel.',
       busy: 'Processing the request.',
+      worktree_missing: 'This Flow has no working folder, so it cannot run',
     },
     failure: {
       caseSave_forbidden: "You do not have permission to save cases.",
@@ -342,6 +344,7 @@ export default {
       run_active: '実行中です。',
       cancelling: '取消を処理しています。',
       busy: '要求を処理しています。',
+      worktree_missing: 'このFlowには作業フォルダがないため実行できません',
     },
     failure: {
       caseSave_forbidden: "ケースを保存する権限がありません。",

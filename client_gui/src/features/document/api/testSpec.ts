@@ -192,6 +192,17 @@ export interface TestSpecView {
   readonly gate: { readonly applies: boolean; readonly passed: boolean; readonly overall: string | null } | null
   /** F81: the scenario list with its recorded results and the AI's comment (null on an answer without it). */
   readonly scenario?: TestScenarioReport | null
+  /**
+   * F81: whether the server can run this TS now (`run_available`); an answer without the field (an earlier server)
+   * reads as true. `runBlockReason` is why not (`managed_worktree_missing`: the Flow has no working folder).
+   */
+  readonly runAvailable?: boolean
+  readonly runBlockReason?: string | null
+  /**
+   * F81: every specification run id of the TS, oldest first (testSpecRunOrderRead), so a run's number does not depend
+   * on the newest 30 `history` keeps. Read only while that list is full; absent otherwise, null when the read failed.
+   */
+  readonly runOrder?: readonly string[] | null
 }
 
 const amount = (value: unknown): number => whole(value) ?? 0
@@ -336,6 +347,8 @@ export function toTestSpecView(raw: unknown): TestSpecView {
       ? { applies: gate.applies === true, passed: gate.passed === true, overall: text(gate.overall) }
       : null,
     scenario: toTestSpecScenario(data.scenario_report),
+    runAvailable: data.run_available !== false,
+    runBlockReason: data.run_available === false ? text(data.run_block_reason) : null,
   }
 }
 
@@ -343,6 +356,19 @@ export function toTestSpecView(raw: unknown): TestSpecView {
 export async function testSpecRead(docId: string): Promise<TestSpecView> {
   const response = await getRequest<unknown>(`${API}/documents/${encodeURIComponent(docId)}/test-document`)
   return toTestSpecView(response.data)
+}
+
+/**
+ * F81: every specification run id of a TS, oldest first. The document read (`GET /documents/{doc_id}`) embeds the TS's
+ * whole `test_run_history` (newest first, not cut at 30 like the test view's `run_history`); only contract-2 runs count,
+ * as in the test view. Transport errors are thrown as they are.
+ */
+export async function testSpecRunOrderRead(tsDocId: string): Promise<string[]> {
+  const response = await getRequest<unknown>(`${API}/documents/${encodeURIComponent(tsDocId)}`)
+  return list(record(response.data).test_run_history)
+    .filter((item) => record(item).contract_version === 2)
+    .flatMap((item) => text(record(item).run_id) ?? [])
+    .reverse()
 }
 
 /** What a start or a cancel answered. */
