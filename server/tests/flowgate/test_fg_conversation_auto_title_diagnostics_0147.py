@@ -3,7 +3,7 @@ import json
 import logging
 import pytest
 from test_fg_conversation_auto_title_0047 import env, _post, _state_of, BODY, DOC
-from flowgate.interaction.chat.session import legacy_adapter
+from flowgate.interaction.chat.session import backends
 
 @pytest.mark.parametrize('reason', ['timeout', 'transport_failed', 'provider_launch_failed', 'execution_failed', 'remote_cli_unsupported', 'future_reason'])
 def test_failed_reasons_are_terminal_and_safe(env, caplog, reason):
@@ -50,7 +50,7 @@ def test_empty_or_unclean_answer_is_failed(env, caplog, answer):
 def test_unexpected_exception_retains_claimed_without_logging_secrets(env, monkeypatch, caplog):
     def fail(*args, **kwargs):
         raise RuntimeError('secret=do-not-record')
-    monkeypatch.setattr(legacy_adapter, 'complete_prompt', fail)
+    monkeypatch.setattr(backends, 'complete_prompt', fail)
     with caplog.at_level(logging.ERROR), pytest.raises(RuntimeError):
         _post(BODY)
     assert _state_of(env['doc']) == 'claimed'

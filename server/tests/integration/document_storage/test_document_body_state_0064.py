@@ -17,7 +17,7 @@ from flowgate.workspace.document.repository import documents
 from flowgate.infra.storage import body as body_storage, paths
 from flowgate.workspace.document.core import routes as console
 from flowgate.workspace.document.core import v1_routes as token
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 
 
 @pytest.fixture(autouse=True)

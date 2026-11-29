@@ -17,7 +17,7 @@ follow it until every question it asked has an answer (``finalize.open_questions
   answer in the Q&A panel. The card of the document a question is on shows the [Q] mark (``run_service.question_nodes``).
 - resume: once that run's questions are all answered — a person's answer (``on_question_answered``) or the responder
   run's end (``follow``) — the step it left goes on as it would have at the run's end. An idle Graph run is woken
-  first (``legacy.wake_graph_run``); a paused, stopping or stopped one is not, and its card waits for a person.
+  first (``question_reads.wake_graph_run``); a paused, stopping or stopped one is not, and its card waits for a person.
 
 a chat AI's answer (the chat-only Q entry, ``card_document_edit.chat_questions``) is an AI answer
 the person-answer hook skips, and the chat run is never the item's responder. It is followed at the chat run's end
@@ -34,17 +34,17 @@ question wait, not a failure: its instruction / work step waits as a clean end d
 one that ended with no result (``ended_without_result``), and once the questions are answered an instruction stage goes
 on through ``review_stage.continue_instruction_after_answers`` (a written instruction: its approval and the result stage;
 none, or the asking end: the instruction stage again on the same attempt) instead of judging the ended run again. Only
-the run whose execution is still the attempt's latest waits so (``legacy.instruction_continuation_due``): an earlier run
+the run whose execution is still the attempt's latest waits so (``question_reads.instruction_continuation_due``): an earlier run
 of the stage whose answers are told again after a later one was requested goes on with nothing.
 
 (T-A2, NR the earlier change A-2): the wake commits the run running and leaves its guard, so a
 settle in between (a run read's) may judge it idle before the step (0084 seq 8~11: the result stage refused ``run_idle``).
-Every phase's step is therefore judged under ``legacy.person_hold`` with ``idle_ok`` — the instruction stage's
+Every phase's step is therefore judged under ``run_reads.person_hold`` with ``idle_ok`` — the instruction stage's
 (``continue_instruction_after_answers``, the earlier implementation), a passed review's approval and a result writer's review or approval
 (``review_stage._after_review`` / ``_after_work`` ``answered``), a writer with no result written again
 (``_retry_result``) — whose own request takes an idle run back to running. The wake still decides whether the run goes on
 (a paused, stopping or stopped run is not woken). A result writer's step goes on once: only while the writer's execution is
-still its attempt's latest (``legacy.result_continuation_due``, judged here and again under the step's hold) — the same
+still its attempt's latest (``question_reads.result_continuation_due``, judged here and again under the step's hold) — the same
 answers told again after its review was requested (a person's and the responder's, or late after that review ended
 without passing) request no second review.
 
@@ -76,7 +76,7 @@ import threading
 from typing import Optional
 
 from flowgate.flow.card.settings.wait import action_guard
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import run_reads, run_steps, auto_approval, question_reads
 from flowgate.flow.card.settings.wait import question_loop as question_loop_wait
 from flowgate.flow.card.settings import repository
 
@@ -126,7 +126,7 @@ def ended_without_result(run: dict) -> bool:
 def open_questions(flow_id: str, ai_run_id: Optional[str]) -> Optional[list[dict]]:
     """The questions ``ai_run_id`` asked in the Flow that are still unanswered, oldest first; None when unreadable."""
     try:
-        return legacy.open_questions_of_ai_run(flow_id, ai_run_id)
+        return question_reads.open_questions_of_ai_run(flow_id, ai_run_id)
     except Exception:  # noqa: BLE001 — unreadable: the card does not go on, nothing is dispatched
         _log.warning("card question read failed flow=%s run=%s", flow_id, ai_run_id, exc_info=True)
         return None
@@ -151,7 +151,7 @@ def hold_without_result(flow_id: str, run: dict) -> None:
     the card's responder (the node stays open, its writer is run again once they are answered)."""
     if not ended_without_result(run):
         return
-    nodes = legacy.nodes_of_ai_run(flow_id, run.get("run_id"))
+    nodes = run_reads.nodes_of_ai_run(flow_id, run.get("run_id"))
     if len(nodes) == 1:
         hold(flow_id, run, nodes[0])
 
@@ -164,10 +164,10 @@ def _responder(flow_id: str, node: dict, asked_by_instruction: bool,
     differs from the actual asker. Instruction-stage presence never overrides review AI.
     """
     stored = repository.values(flow_id, node["node_key"])
-    project_id = legacy.project_of(flow_id)
-    return legacy.independent_question_responder(project_id, asker_provider_id, [
+    project_id = run_reads.project_of(flow_id)
+    return question_reads.independent_question_responder(project_id, asker_provider_id, [
         (stored.get("review_ai"), SOURCE_REVIEW_AI),
-        (legacy.default_reviewer(project_id), "default"),
+        (auto_approval.default_reviewer(project_id), "default"),
     ])
 
 
@@ -197,7 +197,7 @@ def _dispatch(flow_id: str, node: dict, run: dict, items: list[dict], asked_by_i
     this card stays in the T-A1 question wait and repeated follow-ups dispatch nothing.
     """
     target = next((item for item in items if _responder_pending(item)), None)
-    if target is None or not target.get("anchor_doc_id") or legacy.flow_ai_busy(flow_id):
+    if target is None or not target.get("anchor_doc_id") or question_reads.flow_ai_busy(flow_id):
         return False
     from flowgate.ai.roles import qa_adapter
     picks, reason, default_tail, card_class = qa_adapter.candidates(
@@ -206,9 +206,9 @@ def _dispatch(flow_id: str, node: dict, run: dict, items: list[dict], asked_by_i
     provider, source = picks[0] if picks else (None, None)
     try:
         if provider is None:
-            legacy.mark_question_responder_failed(target["id"], run.get("issued_to"), reason)
+            question_reads.mark_question_responder_failed(target["id"], run.get("issued_to"), reason)
             return False
-        started = legacy.ask_responder(target["anchor_doc_id"], target["id"], run.get("issued_to") or "",
+        started = question_reads.ask_responder(target["anchor_doc_id"], target["id"], run.get("issued_to") or "",
                                        provider, source, default_tail=default_tail,
                                        responder_candidates=picks[1:],
                                        invocation_origin=qa_adapter.origin(flow_id, node, target, run, source,
@@ -254,7 +254,7 @@ def _verdict_held_for_answers(run: dict) -> bool:
     active review assignment and no verdict (0029 Q #628)."""
     from flowgate.flow.card.settings.stages import assignment as sa  # noqa: PLC0415 — stage_assignment imports widely
 
-    ref = legacy.assignment_of_exec(run.get("graph_exec_id"))
+    ref = run_steps.assignment_of_exec(run.get("graph_exec_id"))
     if ref is None or ref[1] not in (sa.RESULT_REVIEW, sa.INSTRUCTION_REVIEW) or sa.is_legacy_attempt(ref[0]):
         return False                            # a pre-feature loop's end never waits on questions unless it passed
     attempt_id, stage, seq = ref
@@ -272,34 +272,34 @@ def _waiting(flow_id: str, run: dict) -> Optional[tuple[str, dict, Optional[dict
     run_id = run["run_id"]
     loop = run.get("document_review_loop")
     if loop:
-        instruction = legacy.instruction_node_of_document(flow_id, run.get("doc_ref"))
-        node = instruction[0] if instruction else legacy.node_of_result(flow_id, run.get("doc_ref"))
+        instruction = run_reads.instruction_node_of_document(flow_id, run.get("doc_ref"))
+        node = instruction[0] if instruction else run_reads.node_of_result(flow_id, run.get("doc_ref"))
         parked, waiting = question_loop_wait.waiting_phase(flow_id, run, node)
         if parked:
             return waiting                      # v02test.0051 the earlier implementation: parked mid-loop — never the loop-end review step
-        if node is None or legacy.review_loop_active(run.get("doc_ref")):
+        if node is None or run_reads.review_loop_active(run.get("doc_ref")):
             return None
         if loop.get("stop_reason") != PASSED and not _verdict_held_for_answers(run):
             return None
         return "review", node, None
-    stage = legacy.instruction_node_of_ai_run(flow_id, run_id)
+    stage = run_reads.instruction_node_of_ai_run(flow_id, run_id)
     if stage is not None:
-        if not ended_waiting(run) or legacy.node_ai_run_active(flow_id, stage[0]["node_key"]):
+        if not ended_waiting(run) or run_reads.node_ai_run_active(flow_id, stage[0]["node_key"]):
             return None
-        if not legacy.instruction_continuation_due(stage[1]["run_id"], stage[0]["node_key"], run_id, answered=False):
+        if not question_reads.instruction_continuation_due(stage[1]["run_id"], stage[0]["node_key"], run_id, answered=False):
             return None                         # T-A1: an earlier run of the stage, a later one requested since
         return "instruction", stage[0], stage[1]
-    found = legacy.node_of_ai_run(flow_id, run_id)
+    found = run_reads.node_of_ai_run(flow_id, run_id)
     if found is not None:
         node, doc_id = found
-        if not ended_waiting(run) or legacy.review_loop_active(doc_id) \
-                or legacy.node_ai_run_active(flow_id, node["node_key"]):
+        if not ended_waiting(run) or run_reads.review_loop_active(doc_id) \
+                or run_reads.node_ai_run_active(flow_id, node["node_key"]):
             return None
-        run_row_id = legacy.active_run_id(flow_id)
-        if run_row_id is None or not legacy.result_continuation_due(run_row_id, node["node_key"], run_id):
+        run_row_id = run_reads.active_run_id(flow_id)
+        if run_row_id is None or not question_reads.result_continuation_due(run_row_id, node["node_key"], run_id):
             return None                         # its review requested since (ended or not), or written again
         return "work", node, None
-    found = legacy.no_result_node_of_ai_run(flow_id, run_id)
+    found = run_reads.no_result_node_of_ai_run(flow_id, run_id)
     if found is not None and ended_without_result(run):
         return "no_result", found[0], found[1]
     return None
@@ -310,7 +310,7 @@ def _answered(flow_id: str, asker_run_id: str) -> None:
     it left goes on."""
     from flowgate.flow.card.settings.review import stage as review_stage  # noqa: PLC0415 — review_stage imports this module
 
-    run = legacy.ai_run_record(asker_run_id)
+    run = run_reads.ai_run_record(asker_run_id)
     if run is None or run.get("group_id") != flow_id:
         return
     waiting = _waiting(flow_id, run)
@@ -328,16 +328,16 @@ def _answered(flow_id: str, asker_run_id: str) -> None:
         return
     if action_guard.blocks(flow_id, run, node["node_key"], phase):
         # 0071 T6: replacement consumed the old step, or the run is not resumable.
-        legacy.settle_graph_run(flow_id)
+        run_reads.settle_graph_run(flow_id)
         return
-    if not legacy.wake_graph_run(flow_id):
+    if not question_reads.wake_graph_run(flow_id):
         _log.info("card step not resumed flow=%s node=%s run=%s: the Graph run does not go on", flow_id,
                   node["node_key"], asker_run_id)
         return
     _log.info("card step resumed after answers flow=%s node=%s run=%s phase=%s", flow_id, node["node_key"],
               asker_run_id, phase)
     try:
-        # (T-A2): every phase's step under ``legacy.person_hold`` with ``idle_ok`` — a run judged idle since the
+        # (T-A2): every phase's step under ``run_reads.person_hold`` with ``idle_ok`` — a run judged idle since the
         # wake (a run read's settle) takes it too, and its request takes the run back to running
         if phase == LOOP_WAIT:
             # v02test.0051 the earlier implementation: the loop goes on from its stored stage, once (``question_loop_wait.resume``)
@@ -352,18 +352,18 @@ def _answered(flow_id: str, asker_run_id: str) -> None:
         else:
             _retry_result(flow_id, run, node, row)
     finally:
-        legacy.settle_graph_run(flow_id)
+        run_reads.settle_graph_run(flow_id)
 
 
 def _retry_result(flow_id: str, run: dict, node: dict, row: dict) -> None:
     """(T-A2): the result writer that ended with no result writes again once its questions are answered, judged
-    under ``legacy.person_hold`` (``retry_result_stage`` ``idle_ok``); its AI start runs after the hold."""
-    attempt_id, key = legacy.attempt_of_ai_run(run), node["node_key"]
+    under ``run_reads.person_hold`` (``retry_result_stage`` ``idle_ok``); its AI start runs after the hold."""
+    attempt_id, key = run_reads.attempt_of_ai_run(run), node["node_key"]
     jobs: list = []
-    with legacy.person_hold(flow_id, row["run_id"], key, attempt_id, "result_retry") as owned:
+    with run_reads.person_hold(flow_id, row["run_id"], key, attempt_id, "result_retry") as owned:
         if not owned:
             return
-        legacy.retry_result_stage(flow_id, row["run_id"], key, run.get("issued_to") or "", attempt_id, idle_ok=True,
+        question_reads.retry_result_stage(flow_id, row["run_id"], key, run.get("issued_to") or "", attempt_id, idle_ok=True,
                                   defer=jobs)
     for job in jobs:
         job()
@@ -372,7 +372,7 @@ def _retry_result(flow_id: str, run: dict, node: dict, row: dict) -> None:
 def _dispatch_waiting(flow_id: str) -> None:
     """Every card step still waiting on questions no AI was asked yet (its responder could not start while the
     Flow's AI was busy): the earliest such question goes to its card's responder."""
-    if legacy.flow_ai_busy(flow_id) or legacy.active_run_id(flow_id) is None:
+    if question_reads.flow_ai_busy(flow_id) or run_reads.active_run_id(flow_id) is None:
         return
     askers: dict[str, list[dict]] = {}
     for item in open_questions_in_flow(flow_id):
@@ -380,7 +380,7 @@ def _dispatch_waiting(flow_id: str) -> None:
     for asker_run_id, items in askers.items():
         if not all(_responder_pending(item) for item in items):
             continue                                    # under way, or a person's now (as in ``_answered``)
-        run = legacy.ai_run_record(asker_run_id)
+        run = run_reads.ai_run_record(asker_run_id)
         waiting = _waiting(flow_id, run) if run is not None and run.get("group_id") == flow_id else None
         if waiting is not None and _dispatch(flow_id, waiting[1], run, items, waiting[0] == "instruction"):
             return
@@ -393,7 +393,7 @@ def reconcile(flow_id: str) -> None:
     or paused command never starts work merely because its state was read.
     """
     try:
-        state = legacy.graph_run_state(flow_id)
+        state = question_reads.graph_run_state(flow_id)
         if state is None or state[0] not in ("running", "idle") or state[1] == "stopped":
             return
         with _lock:
@@ -406,7 +406,7 @@ def reconcile(flow_id: str) -> None:
 def open_questions_in_flow(flow_id: str) -> list[dict]:
     """Every unanswered AI-asked question of the Flow, oldest first; none on a failed read."""
     try:
-        return legacy.open_ai_questions(flow_id)
+        return question_reads.open_ai_questions(flow_id)
     except Exception:  # noqa: BLE001 — nothing is dispatched on a failed read
         _log.warning("card question list failed flow=%s", flow_id, exc_info=True)
         return []
@@ -419,11 +419,11 @@ def follow(run: dict) -> None:
     if not flow_id or not run.get("run_id"):
         return
     try:
-        askers = set(legacy.askers_answered_by(run["run_id"]) or ())
+        askers = set(question_reads.askers_answered_by(run["run_id"]) or ())
         if run.get("action_scope") == CHAT_SCOPE:
             # a chat AI's answers (its run is the answer row's author, never the item's
             # responder) are followed here, after the chat run released the Flow's lease, as a responder's are.
-            askers |= set(legacy.askers_answered_as_author(run["run_id"]) or ())
+            askers |= set(question_reads.askers_answered_as_author(run["run_id"]) or ())
         with _lock:
             for asker_run_id in sorted(askers):
                 _answered(flow_id, asker_run_id)
@@ -462,9 +462,9 @@ def chat_answer_outlook(flow_id: Optional[str], asker_run_id: Optional[str]) -> 
     if not flow_id or not asker_run_id:
         return {"state": OUTLOOK_NOT_WAITING}
     try:
-        if not repository.available() or not legacy.graph_owned(flow_id):
+        if not repository.available() or not run_reads.graph_owned(flow_id):
             return {"state": OUTLOOK_NOT_GRAPH}
-        run = legacy.ai_run_record(asker_run_id)
+        run = run_reads.ai_run_record(asker_run_id)
         waiting = _waiting(flow_id, run) if run is not None and run.get("group_id") == flow_id else None
         if waiting is None:
             return {"state": OUTLOOK_NOT_WAITING}
@@ -473,7 +473,7 @@ def chat_answer_outlook(flow_id: Optional[str], asker_run_id: Optional[str]) -> 
             return {"state": OUTLOOK_UNKNOWN}
         if items:
             return {"state": OUTLOOK_OTHER_QUESTIONS, "open_questions": len(items)}
-        found = legacy.graph_run_state(flow_id)
+        found = question_reads.graph_run_state(flow_id)
         if found is None:
             return {"state": OUTLOOK_RUN_NOT_RESUMABLE, "run_status": None}
         status, idle_reason = found
@@ -491,7 +491,7 @@ def on_question_answered(answer: dict) -> None:
     flow_id, asker_run_id = answer.get("group_id"), answer.get("asker_ai_run_id")
     if answer.get("author_kind") != "human" or not flow_id or not asker_run_id:
         return
-    if not repository.available() or not legacy.graph_owned(flow_id):
+    if not repository.available() or not run_reads.graph_owned(flow_id):
         return
     try:
         with _lock:

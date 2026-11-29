@@ -27,7 +27,7 @@ from flowgate.flow.graph.canvas import flow_guard
 from flowgate.flow.graph.http import envelope
 from flowgate.infra.storage import files, paths
 from flowgate.flow.card.documents import repository
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.document_edit import contracts, target
 from flowgate.flow.card.document_edit.rules import boundary, guards, type_rules
 from flowgate.flow.card.document_edit.write import idempotency, contacts

@@ -1,7 +1,7 @@
 """Registration of the Graph execution policies: how the Graph workflow gets its decided rules.
 
 The composition root (``startup.py``) calls :func:`register` once at startup. Start, fork, join,
-completion, rejection_path, report_pair and gate_node are registered through ``legacy_adapter.register_policy``
+completion, rejection_path, report_pair and gate_node are registered through ``registry.register_policy``
 (run registry, validator registry, system default). The shared run scope is wired at the same time.
 Multiple starts remain undecided; ordinary linear/fork/join runs have all required slots.
 
@@ -13,8 +13,8 @@ The registries only add, so there is no ``unregister``; registering again is a n
 """
 from __future__ import annotations
 
-from flowgate.flow.graph.policies import completion, fork, gate, join, legacy_adapter, rejection_path, report_pair, start
-from flowgate.flow.graph.validation.legacy_adapter import register_scope
+from flowgate.flow.graph.policies import completion, fork, gate, join, registry, rejection_path, report_pair, start
+from flowgate.flow.graph.validation.registration import register_scope
 from flowgate.flow.graph.validation.run_scope import run_scope
 
 
@@ -23,7 +23,7 @@ def register() -> None:
     slots = (start.SLOTS + fork.SLOTS + join.SLOTS + completion.SLOTS + rejection_path.SLOTS + report_pair.SLOTS
              + gate.SLOTS)
     for key, value, impl_version, implementation in slots:
-        legacy_adapter.register_policy(key, value, impl_version, implementation)
+        registry.register_policy(key, value, impl_version, implementation)
     # the executor of the confirm's ``gate_publish`` job (the Runner claims only kinds it has one
     # for); registered with the rule whose intake creates the job.
     from flowgate.delivery.gate.decisions.publish import job as publish

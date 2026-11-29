@@ -1,7 +1,7 @@
 """Card coordinates and fail-closed three-valued slot classification, L#1 §2.10."""
 import logging
 from flowgate.flow.card.documents import lines, repository, slots
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.settings import repository as settings
 from flowgate.flow.card.document_edit.errors import GraphApiError, invalid
 

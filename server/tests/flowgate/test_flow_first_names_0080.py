@@ -9,7 +9,7 @@ from flowgate.workspace.project.repository import groups
 from flowgate.flow.graph.canvas import first_names_store as ledger
 from flowgate.flow.graph.canvas.flow_default_names import default_title, is_default_title
 from flowgate.flow.graph.store import title_store
-from flowgate.interaction.chat.session import auto_title as a, first_names_triggers as t, legacy_adapter
+from flowgate.interaction.chat.session import auto_title as a, first_names_triggers as t, backends
 
 pytestmark = pytest.mark.usefixtures("legacy_cards")
 
@@ -19,8 +19,8 @@ def inline(monkeypatch):
 
 
 def no_context_runs(monkeypatch):
-    monkeypatch.setattr(legacy_adapter, "get_run_record", lambda _: None)
-    monkeypatch.setattr(legacy_adapter, "persisted_naming_run", lambda _: None)
+    monkeypatch.setattr(backends, "get_run_record", lambda _: None)
+    monkeypatch.setattr(backends, "persisted_naming_run", lambda _: None)
 
 
 @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
@@ -148,7 +148,7 @@ def test_completed_card_names_start_card_from_its_document_without_model(naming)
 def test_live_provider_wins_over_token_fallback(naming, monkeypatch):
     queued = []
     monkeypatch.setattr(t, "_schedule", lambda fn, *args: queued.append(args) or True)
-    monkeypatch.setattr(legacy_adapter, "get_run_record", lambda _: {
+    monkeypatch.setattr(backends, "get_run_record", lambda _: {
         "doc_ref": naming["chat"], "issued_to": "u", "provider_id": "actual"})
     assert t.schedule_reply(naming["chat"], {"speaker": "ai", "body": "done", "source_run_id": "run",
         "_naming_context": {"ai_run_id": "run", "doc_ref": naming["chat"], "issued_to": "u", "provider_id": "old"}})
@@ -156,9 +156,9 @@ def test_live_provider_wins_over_token_fallback(naming, monkeypatch):
 
 
 def test_remote_chat_reply_names_chat_and_flow_separately_without_ai(naming, monkeypatch):
-    monkeypatch.setattr(legacy_adapter, "naming_remote_provider", lambda *args: True)
-    monkeypatch.setattr(legacy_adapter, "get_run_record", lambda _: {"provider_id": "remote"})
-    monkeypatch.setattr(legacy_adapter, "complete_prompt", lambda *args, **kwargs: pytest.fail("remote call"))
+    monkeypatch.setattr(backends, "naming_remote_provider", lambda *args: True)
+    monkeypatch.setattr(backends, "get_run_record", lambda _: {"provider_id": "remote"})
+    monkeypatch.setattr(backends, "complete_prompt", lambda *args, **kwargs: pytest.fail("remote call"))
     inline(monkeypatch)
     token = {"group_id": FA, "issued_to": USER["user_id"], "ai_run_id": "remote-run"}
     guidance = t.title_request(FA, "ko", "chat", naming["chat"])
@@ -172,8 +172,8 @@ def test_remote_chat_reply_names_chat_and_flow_separately_without_ai(naming, mon
 
 
 def test_chat_title_never_names_the_flow_or_card(naming, monkeypatch):
-    monkeypatch.setattr(legacy_adapter, "naming_remote_provider", lambda *args: True)
-    monkeypatch.setattr(legacy_adapter, "get_run_record", lambda _: {"provider_id": "remote"})
+    monkeypatch.setattr(backends, "naming_remote_provider", lambda *args: True)
+    monkeypatch.setattr(backends, "get_run_record", lambda _: {"provider_id": "remote"})
     inline(monkeypatch)
     naming["root_text"] = ""
     t.submitted_title({"group_id": FA, "issued_to": USER["user_id"]}, CHAT_T, naming["chat"])
@@ -182,7 +182,7 @@ def test_chat_title_never_names_the_flow_or_card(naming, monkeypatch):
 
 
 def test_card_submission_names_only_the_flow(naming, monkeypatch):
-    monkeypatch.setattr(legacy_adapter, "naming_remote_provider", lambda *args: True)
+    monkeypatch.setattr(backends, "naming_remote_provider", lambda *args: True)
     no_context_runs(monkeypatch)
     inline(monkeypatch)
     naming["root_text"] = ""
@@ -192,7 +192,7 @@ def test_card_submission_names_only_the_flow(naming, monkeypatch):
 
 
 def test_remote_missing_title_logs_reason_and_next_reply_recovers(naming, monkeypatch, caplog):
-    monkeypatch.setattr(legacy_adapter, "naming_remote_provider", lambda *args: True)
+    monkeypatch.setattr(backends, "naming_remote_provider", lambda *args: True)
     naming["root_text"] = ""
     assert run(naming)["status"] == "unchanged"
     assert "reason=title_missing" in caplog.text
@@ -222,7 +222,7 @@ def test_remote_partial_save_reuses_candidate(naming, monkeypatch):
             raise RuntimeError("temporary")
         return original(flow, kind, *args)
     monkeypatch.setattr(a, "apply", fail)
-    monkeypatch.setattr(legacy_adapter, "naming_remote_provider", lambda *args: True)
+    monkeypatch.setattr(backends, "naming_remote_provider", lambda *args: True)
     assert a.generate_flow_names(FA, USER, "remote", chat_doc_id=naming["chat"], title=CHAT_T,
                                  flow_title=FLOW_T)["status"] == "pending"
     monkeypatch.setattr(a, "apply", original)
@@ -242,7 +242,7 @@ def test_card_submission_only_names_after_success(naming, monkeypatch, dry_run, 
     monkeypatch.setattr(first_names_hooks, "_title_handler", t.submitted_title)
     monkeypatch.setattr(t, "_schedule", lambda *args: True)
     no_context_runs(monkeypatch)
-    monkeypatch.setattr(legacy_adapter, "complete_prompt", lambda *args, **kwargs: pytest.fail("extra call"))
+    monkeypatch.setattr(backends, "complete_prompt", lambda *args, **kwargs: pytest.fail("extra call"))
     response = inbox_routes._in_write_session(
         lambda *args: JSONResponse({"ok": status == 200}, status_code=status), None, "raw",
         {"action": action, "doc_id": f"{FA}.0001-R", "group_id": "forged",
@@ -265,9 +265,9 @@ def test_remote_provider_detection_uses_effective_metadata(monkeypatch):
         {"id": "remote", "exec_type": "cli", "exec_location": "remote"},
         {"id": "local", "exec_type": "cli", "exec_location": "local"},
         {"id": "api", "exec_type": "api"}]})
-    assert legacy_adapter.naming_remote_provider("p", "remote")
-    assert not legacy_adapter.naming_remote_provider("p", "local")
-    assert not legacy_adapter.naming_remote_provider("p", "api")
+    assert backends.naming_remote_provider("p", "remote")
+    assert not backends.naming_remote_provider("p", "local")
+    assert not backends.naming_remote_provider("p", "api")
 
 
 @pytest.mark.parametrize("model_answer", ["늦은 보충 제목", None])
@@ -281,7 +281,7 @@ def test_submitted_seed_preempts_live_fallback_lease(naming, monkeypatch, model_
             assert titles(naming)[2] == CHAT_T
             return model_answer, "timeout" if model_answer is None else None
         return FLOW_T if "workflow" in args[2] else CARD_T, None
-    monkeypatch.setattr(legacy_adapter, "complete_prompt", complete)
+    monkeypatch.setattr(backends, "complete_prompt", complete)
     run(naming)
     assert accepted[0]["status"] == "done"
     entry = ledger.load(FA)["names"]["chat:" + naming["chat"]]
@@ -316,7 +316,7 @@ def test_flow_uses_requirement_only_when_chat_is_empty(naming, monkeypatch, chat
     def turns(doc_id, *args):
         reads.append(doc_id)
         return [{"speaker": "user", "body": chat_message}] if chat_message else []
-    monkeypatch.setattr(legacy_adapter, "first_turns", turns)
+    monkeypatch.setattr(backends, "first_turns", turns)
     result = a.generate_flow_names(FA, USER, "provider", "요구사항 대체 내용", naming["chat"])
     prompts = dict(zip(naming["kinds"], naming["prompts"]))
     assert set(reads) == {naming["chat"]}
@@ -361,8 +361,8 @@ def test_new_report_title_is_never_a_seed(naming, monkeypatch):
     monkeypatch.setattr(inbox_routes.token_service, "inspect_for_replay", lambda _: token)
     monkeypatch.setattr(first_names_hooks, "_title_handler", t.submitted_title)
     inline(monkeypatch)
-    monkeypatch.setattr(legacy_adapter, "naming_remote_provider", lambda *args: True)
-    monkeypatch.setattr(legacy_adapter, "complete_prompt", lambda *args, **kwargs: pytest.fail("remote call"))
+    monkeypatch.setattr(backends, "naming_remote_provider", lambda *args: True)
+    monkeypatch.setattr(backends, "complete_prompt", lambda *args, **kwargs: pytest.fail("remote call"))
     no_context_runs(monkeypatch)
     naming["root_text"] = ""
     body = {"action": "new", "title": "서버 수정 · 레포트"}
@@ -386,7 +386,7 @@ def test_api_new_flow_title_reaches_flow_name(naming, monkeypatch, manual):
     token = {"group_id": FA, "issued_to": USER["user_id"], "ai_run_id": "run", "provider_id": "stale"}
     monkeypatch.setattr(inbox_routes.token_service, "inspect_for_replay", lambda _: token)
     monkeypatch.setattr(first_names_hooks, "_title_handler", t.submitted_title)
-    monkeypatch.setattr(legacy_adapter, "get_run_record", lambda _: {"provider_id": "actual"})
+    monkeypatch.setattr(backends, "get_run_record", lambda _: {"provider_id": "actual"})
     monkeypatch.setattr(t, "_schedule", lambda *args: True)
     seen = []
     generate = a.generate_flow_names
@@ -394,7 +394,7 @@ def test_api_new_flow_title_reaches_flow_name(naming, monkeypatch, manual):
         seen.append((flow, user, provider))
         return generate(flow, user, provider, *args, **kwargs)
     monkeypatch.setattr(a, "generate_flow_names", capture)
-    monkeypatch.setattr(legacy_adapter, "complete_prompt", lambda *args, **kwargs: pytest.fail("extra AI call"))
+    monkeypatch.setattr(backends, "complete_prompt", lambda *args, **kwargs: pytest.fail("extra AI call"))
     if manual:
         groups.update(FA, {"title": "내 플로우"})
         with_flow_guard(FA, lambda: title_store.save_human(FA, naming["key"], "내 카드", USER["user_id"]))
@@ -447,7 +447,7 @@ def test_invalid_candidate_never_reaches_any_target(naming, monkeypatch, source)
     naming["answers"] = {"flow": bad, "root": bad, "chat": bad}
     naming["root_text"] = bad
     if source == "submission":
-        monkeypatch.setattr(legacy_adapter, "naming_remote_provider", lambda *args: True)
+        monkeypatch.setattr(backends, "naming_remote_provider", lambda *args: True)
     seeds = {"title": bad, "flow_title": bad} if source == "submission" else {}
     assert run(naming, **seeds)["status"] == "unchanged"
     assert titles(naming) == DEFAULTS

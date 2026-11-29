@@ -38,7 +38,7 @@ from typing import Optional
 from flowgate.flow.card.settings import repository
 from flowgate.flow.card.settings.fields import HOLD
 from flowgate.flow.graph.run import editing
-from flowgate.flow.graph.run import legacy_adapter as engine
+from flowgate.flow.graph.run import run_state as engine
 from flowgate.flow.graph.validation.run_scope import run_scope
 
 FIELD = HOLD.name

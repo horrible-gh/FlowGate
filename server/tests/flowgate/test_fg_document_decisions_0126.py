@@ -369,7 +369,7 @@ def test_card_activity_locks_only_its_node(decisions_env, decided, monkeypatch, 
     key, independent = _card(env, count=2)
     attempts = _runtime(env, [key, independent])
     body = _request(env, key)
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
     from flowgate.flow.card.settings.review import stage as review_stage
     if activity in ("requested", "running"):
         _sql(env["db"], "INSERT INTO graph_attempt_runs "
@@ -377,7 +377,7 @@ def test_card_activity_locks_only_its_node(decisions_env, decided, monkeypatch, 
              ("exec_busy", attempts[key], "run_decision_test", "write", activity, "now", "{}"))
     elif activity == "review":
         doc_id = body["doc_id"]
-        monkeypatch.setattr(legacy_adapter, "review_loop_active", lambda d: d == doc_id)
+        monkeypatch.setattr(run_reads, "review_loop_active", lambda d: d == doc_id)
     else:
         monkeypatch.setattr(review_stage, "_handoff_pending", lambda flow, k: k == key)
     answer = _post(env, key, body, status=409)

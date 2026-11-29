@@ -19,7 +19,7 @@ from _fg_conversation_support import (  # noqa: E402
 from flowgate.interaction.chat.session import activity  # noqa: E402
 from flowgate.interaction.chat.session import commands  # noqa: E402
 from flowgate.interaction.chat.session import contracts as c  # noqa: E402
-from flowgate.interaction.chat.session import legacy_adapter  # noqa: E402
+from flowgate.interaction.chat.session import backends  # noqa: E402
 from flowgate.interaction.chat.session import repository as repo  # noqa: E402
 
 
@@ -30,7 +30,7 @@ def env(fg_store, tmp_path, monkeypatch, clean_commands_state, clean_runs):
     bind_worktree(monkeypatch, root)
     use_executor(monkeypatch, FakeExecutor())
     set_policy(monkeypatch, c.POLICY_USER_APPROVAL)
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda user, perm, project: True)
+    monkeypatch.setattr(backends, "has_permission", lambda user, perm, project: True)
     return {"root": root}
 
 
@@ -192,7 +192,7 @@ def test_activity_document_errors(env, fg_store, monkeypatch):
         with pytest.raises(c.ConversationError) as exc:
             activity.readable_chat_document(doc_id, {"user_id": USER})
         assert (exc.value.status, exc.value.code) == (404, "chat_document_not_found")
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda user, perm, project: False)
+    monkeypatch.setattr(backends, "has_permission", lambda user, perm, project: False)
     with pytest.raises(c.ConversationError) as denied:
         activity.readable_chat_document(CHAT_DOC, {"user_id": USER})
     assert (denied.value.status, denied.value.code) == (403, "forbidden")

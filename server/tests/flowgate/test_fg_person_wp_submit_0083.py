@@ -52,7 +52,7 @@ def window_routes(env, monkeypatch):
     write and the review transition. The author (u_lee) is the signed-in person; the line write's RBAC answers yes."""
     from fastapi.testclient import TestClient
 
-    from flowgate.flow.card.documents import legacy_adapter as documents
+    from flowgate.flow.card.documents import document_access as documents
     from flowgate.flow.card.documents import routes as document_routes
     from flowgate.account.identity.auth import middleware
     from flowgate.flow.workplan.plan import routes as work_plan

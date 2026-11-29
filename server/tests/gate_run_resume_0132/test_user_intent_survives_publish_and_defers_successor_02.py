@@ -45,7 +45,7 @@ from test_fg_gate_run_resume_0132 import (
 def test_user_intent_survives_publish_and_defers_successor(git_env, pushes, monkeypatch, intent, resume):
     """NR 9(f-h): neither retry nor an automatic claim may bypass the person's later intent."""
     from flowgate.delivery.gate.decisions.publish import git_adapter as git
-    from flowgate.delivery.gate.decisions import legacy_adapter as legacy
+    from flowgate.delivery.gate.decisions import engine_access as legacy
     from flowgate.delivery.gate.jobs import sweeper as job_sweeper, store as job_store
     r = git_env
     e, g, s, other, rid = mixed(r, 'waiting_confirm')

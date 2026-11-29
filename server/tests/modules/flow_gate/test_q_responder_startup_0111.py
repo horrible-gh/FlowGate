@@ -272,8 +272,8 @@ def test_manual_explicit_asker_provider_needs_no_independent_candidate(
     assert len(fake.claims) == 1 and row["responder_state"] == "answered"
 
 
-def test_question_wait_legacy_adapter_enables_automatic_startup_chain(env, question, monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter
+def test_question_wait_ask_responder_enables_automatic_startup_chain(env, question, monkeypatch):
+    from flowgate.flow.card.settings.runtime import question_reads
     from flowgate.workspace.document.repository import documents
     from flowgate.flow.graph.engine.nodes import ai_node_starter
 
@@ -284,6 +284,6 @@ def test_question_wait_legacy_adapter_enables_automatic_startup_chain(env, quest
     monkeypatch.setattr(answer, "resolve_item", lambda doc_id, item_id: {"id": item_id})
     monkeypatch.setattr(ai_node_starter, "api_base_url", lambda user=None: "http://localhost/flowgate/api/v1")
     launches = script(monkeypatch, row, "fast_fail")
-    run = finish(legacy_adapter.ask_responder(base.DOC_REF, 201, "owner", "aip_1", "card_review_ai"), row)
+    run = finish(question_reads.ask_responder(base.DOC_REF, 201, "owner", "aip_1", "card_review_ai"), row)
     assert launches == ["aip_1", "aip_2"] and run["outcome"] == "complete"
     assert len(fake.claims) == 1 and row["responder_state"] == "answered"

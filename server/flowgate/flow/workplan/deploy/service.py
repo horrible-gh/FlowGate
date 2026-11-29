@@ -41,13 +41,13 @@ from typing import Any, Optional
 from flowgate.flow.card.documents import lines as card_lines
 from flowgate.flow.card.documents import repository as card_lines_store
 from flowgate.flow.card.documents import slots as cs
-from flowgate.flow.card.documents import legacy_adapter as card_docs_legacy
+from flowgate.flow.card.documents import document_access as card_docs_legacy
 from flowgate.ai.roles import card_init
 from flowgate.flow.card.settings import fields as setting_fields
-from flowgate.flow.card.settings import legacy_adapter as settings_legacy
+from flowgate.flow.card.settings.runtime import flow_access
 from flowgate.flow.card.settings import repository as card_settings
 from flowgate.flow.workplan.deploy import chain as deploy_chain
-from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+from flowgate.flow.workplan.deploy import deploy_store as legacy
 from flowgate.flow.workplan.deploy import plan as deploy_plan
 from flowgate.flow.workplan.deploy import protection
 from flowgate.flow.card.document_edit.bridges import deployment as deployment_bridge
@@ -273,8 +273,8 @@ def _setting_problem(kind: Optional[str], name: str, value: Any) -> Optional[str
     if setting is None:
         return "not_a_setting_of_this_card"
     try:
-        setting_fields.check_value(setting, value, repeat_choices=settings_legacy.repeat_choices(),
-                                   team_exists=settings_legacy.team_exists, ai_exists=settings_legacy.ai_exists)
+        setting_fields.check_value(setting, value, repeat_choices=flow_access.repeat_choices(),
+                                   team_exists=flow_access.team_exists, ai_exists=flow_access.ai_exists)
     except setting_fields.InvalidValue as exc:
         return exc.reason
     return None
@@ -708,9 +708,9 @@ def _write(state: State, work: Work, instructions: dict, registered: set[str], u
         for name, value in deploy_plan.initial_settings(target):
             if _setting_problem(kind, name, value) is None:
                 setting = setting_fields.field_of(kind, name)
-                checked = setting_fields.check_value(setting, value, repeat_choices=settings_legacy.repeat_choices(),
-                                                     team_exists=settings_legacy.team_exists,
-                                                     ai_exists=settings_legacy.ai_exists)
+                checked = setting_fields.check_value(setting, value, repeat_choices=flow_access.repeat_choices(),
+                                                     team_exists=flow_access.team_exists,
+                                                     ai_exists=flow_access.ai_exists)
                 card_settings.put(state.flow_id, key, name, checked, user_id)
         card_init.initialize_wp_card(state.flow_id, key, kind, user_id,
                                      card_init.wp_plan_roles(deploy_plan.initial_settings(target)))

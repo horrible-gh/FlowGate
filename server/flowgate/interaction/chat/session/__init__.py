@@ -11,5 +11,5 @@
 Module map: ``contracts`` (wire names, codes, limits), ``routes`` (HTTP adapter),
 ``chats``, ``commands``, ``command_policy``, ``activity``, ``run_changes``,
 ``repository`` (new tables), ``integration`` (chat run hook handlers) and
-``legacy_adapter`` (the one boundary to ``legacy flow_gate``).
+``backends`` (the one boundary to ``legacy flow_gate``).
 """

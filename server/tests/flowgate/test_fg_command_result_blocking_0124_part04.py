@@ -80,7 +80,7 @@ def test_s8_reading_the_command_result_writes_nothing(env, decided, monkeypatch,
 def test_s9_a_failed_read_leaves_the_card_out_or_its_release_unsaid_and_the_read_goes_on(
         env, decided, monkeypatch, starts, fork_join):
     from flowgate.flow.card.settings.stages import assignment as sa
-    from flowgate.flow.graph.run import legacy_adapter as engine
+    from flowgate.flow.graph.run import run_state as engine
 
     a, _a2, _a3, result, first = _spent(env, monkeypatch, starts)
     EXCLUDED["review_stalled"](env, a, result, first)

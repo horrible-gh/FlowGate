@@ -40,7 +40,7 @@ def park(e, did, jid, *, state='recovery_required', note='gate_recovery', effect
         get_store()._execute("UPDATE operation_job SET status='recovery_required', phase_note=?, "
                              "lease_token=NULL,lease_owner=NULL,lease_until=NULL,retryable=1 WHERE job_id=?",
                              [note,jid])
-    from flowgate.delivery.gate.decisions import legacy_adapter as legacy
+    from flowgate.delivery.gate.decisions import engine_access as legacy
     legacy.guarded_run(d['run_id'], lambda run,jobs: legacy.settle_run(
         legacy.load_context(run,'flowgate','u_lee',jobs)))
 
@@ -67,7 +67,7 @@ def test_activity_uses_writer_before_decision_and_queued_state(monkeypatch, deci
     ('recovery_required','gate_recovery',True), ('failed','gate_failed',False),
     ('recovery_required','gate_conflict',True)])
 def test_park_settles_idle_and_keeps_only_confirm_settings_reserved(product, slot, state, note, effect):
-    from flowgate.delivery.gate.decisions import legacy_adapter as legacy
+    from flowgate.delivery.gate.decisions import engine_access as legacy
     from flowgate.flow.graph.run import editing, hold
     g,s,rid,did,jid=accepted(product)
     park(product,did,jid,state=state,note=note,effect=effect)
@@ -104,7 +104,7 @@ def test_stop_finishes_with_only_parked_gate_attempts(product,slot,monkeypatch,e
 
 @pytest.mark.parametrize('idle_reason',['waiting_confirm','needs_intervention','error','merge_conflict','gate_publish'])
 def test_resume_uses_acceptance_intent_independent_of_idle_reason(product,slot,idle_reason):
-    from flowgate.delivery.gate.decisions import legacy_adapter as legacy, repository as repo
+    from flowgate.delivery.gate.decisions import engine_access as legacy, repository as repo
     from flowgate.delivery.gate.decisions.intake import run_hold
     g,s,rid,did,jid=accepted(product)
     park(product,did,jid)
@@ -125,7 +125,7 @@ def test_resume_uses_acceptance_intent_independent_of_idle_reason(product,slot,i
 @pytest.mark.parametrize('intent',['stopped','paused','stopping','user_stop','user_pause','user_command',
                                   'graph_time_machine','tm_busy','step_outside','inactive','missing_intent'])
 def test_resume_respects_user_intent_and_tm_fence(product,slot,monkeypatch,intent):
-    from flowgate.delivery.gate.decisions import legacy_adapter as legacy, repository as repo
+    from flowgate.delivery.gate.decisions import engine_access as legacy, repository as repo
     from flowgate.delivery.gate.decisions.intake import run_hold
     from flowgate.flow.graph.time_machine import operation
     g,s,rid,did,jid=accepted(product)
@@ -153,7 +153,7 @@ def test_resume_respects_user_intent_and_tm_fence(product,slot,monkeypatch,inten
 
 @pytest.mark.parametrize('status',['idle','running','paused'])
 def test_live_writer_locks_edit_hold_and_time_machine_even_without_wake(product,slot,status):
-    from flowgate.delivery.gate.decisions import legacy_adapter as legacy
+    from flowgate.delivery.gate.decisions import engine_access as legacy
     from flowgate.flow.graph.run import editing,hold
     from flowgate.flow.graph.time_machine import service
     g,s,rid,did,jid=accepted(product)
@@ -263,7 +263,7 @@ def test_postgres_migration_apply_reapply_rollback_on_isolated_schema():
 @pytest.mark.parametrize('job_status', ['pending', 'blocked', 'retry_wait'])
 def test_queued_acceptance_locks_an_idle_run_without_overriding_stop(product, slot, job_status):
     """LIVE includes queued accepted work even when command intent intentionally leaves the run idle."""
-    from flowgate.delivery.gate.decisions import legacy_adapter as legacy
+    from flowgate.delivery.gate.decisions import engine_access as legacy
     from flowgate.flow.graph.run import editing, hold
     from flowgate.flow.graph.time_machine import service
     g, s, rid, did, jid = accepted(product)
@@ -287,7 +287,7 @@ def test_queued_acceptance_locks_an_idle_run_without_overriding_stop(product, sl
 
 def test_resume_rejects_replaced_command_even_if_later_event_matches_current(product, slot):
     """Running intake has no wake event; a later matching payload cannot prove the original command."""
-    from flowgate.delivery.gate.decisions import legacy_adapter as legacy, repository as repo
+    from flowgate.delivery.gate.decisions import engine_access as legacy, repository as repo
     from flowgate.delivery.gate.decisions.intake import run_hold
     g, s = _linear(product)
     rid = _start(product, 'full')['run_id']
@@ -312,7 +312,7 @@ def test_resume_rejects_replaced_command_even_if_later_event_matches_current(pro
 
 def test_legacy_resume_compares_command_with_the_acceptance_wake_event(product, slot):
     """A migrated decision's original mode lives in its gate_publish wake, even without a settings snapshot."""
-    from flowgate.delivery.gate.decisions import legacy_adapter as legacy, repository as repo
+    from flowgate.delivery.gate.decisions import engine_access as legacy, repository as repo
     from flowgate.delivery.gate.decisions.intake import run_hold
     g, s, rid, did, jid = accepted(product)
     old_settings = dict(repo.get(did)['settings'])

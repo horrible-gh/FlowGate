@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any, Iterable, Optional
 
 from flowgate.flow.card.settings import fields
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import flow_access
 from flowgate.flow.card.settings import repository
 from flowgate.flow.graph.engine.errors import GraphApiError
 
@@ -64,7 +64,7 @@ def view(read: dict) -> dict:
 
 def values(flow_id: str, node_key: str, kind: Optional[str]) -> dict:
     """``{field: shown value}`` of a card now (stored, else the default)."""
-    shown = fields.view(kind, repository.values(flow_id, node_key), legacy.repeat_choices())
+    shown = fields.view(kind, repository.values(flow_id, node_key), flow_access.repeat_choices())
     return {name: shown[name]["value"] for name in applicable(kind)}
 
 
@@ -72,7 +72,7 @@ def check(kind: Optional[str], requested: dict, field: str, choices: Optional[It
     """``{name: value to store or None}`` of ``requested`` for a card of ``kind``, else 422 naming every fault
     (``setting_not_applicable``, or the value check's reason with the field's ``choices``). Nothing is written."""
     own = applicable(kind)
-    repeat = tuple(legacy.repeat_choices(user_id) if choices is None else choices)
+    repeat = tuple(flow_access.repeat_choices(user_id) if choices is None else choices)
     errors, checked = [], {}
     for name, value in requested.items():
         if name not in own:
@@ -84,8 +84,8 @@ def check(kind: Optional[str], requested: dict, field: str, choices: Optional[It
             continue
         spec = fields.field_of(kind, name)
         try:
-            checked[name] = fields.check_value(spec, value, repeat_choices=repeat, team_exists=legacy.team_exists,
-                                               ai_exists=legacy.ai_exists)
+            checked[name] = fields.check_value(spec, value, repeat_choices=repeat, team_exists=flow_access.team_exists,
+                                               ai_exists=flow_access.ai_exists)
         except fields.InvalidValue as exc:
             errors.append({"field": f"{field}.{name}", "reason": exc.reason,
                            "choices": fields.choices_of(spec, repeat)})
@@ -103,7 +103,7 @@ def write(flow_id: str, node_key: str, kind: Optional[str], requested: dict, use
           field: str = "settings") -> tuple[list[str], dict, dict]:
     """Inside the caller's Flow guard: the checked values written (null removes the stored one). Returns ``(changed
     fields, before, after)`` with each requested field's ``{value, stored}``; the caller moves the version."""
-    choices = tuple(legacy.repeat_choices(user_id))
+    choices = tuple(flow_access.repeat_choices(user_id))
     checked = check(kind, requested, field, choices)
     stored = repository.values(flow_id, node_key)
     before = {name: _state(kind, stored, name, choices) for name in checked}

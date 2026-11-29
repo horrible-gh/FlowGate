@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Mapping
 
-from flowgate.flow.graph.policies.legacy_adapter import Graph
+from flowgate.flow.graph.policies.registry import Graph
 
 AND_ALL = "and_all"
 IMPL_VERSION = "1"

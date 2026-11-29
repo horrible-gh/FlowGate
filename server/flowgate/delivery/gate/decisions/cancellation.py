@@ -6,7 +6,7 @@ termination, attempt revocation, pending reset and unlock; completed results sur
 The stored kind remains confirm (the existing schema's gate intent kind), but the
 record is born canceled, never accepted/succeeded and never emits gate_confirmed.
 """
-from flowgate.delivery.gate.decisions import history, legacy_adapter as legacy, repository as repo
+from flowgate.delivery.gate.decisions import history, engine_access as legacy, repository as repo
 from flowgate.delivery.gate.decisions.intake import service as intake, preflight
 from flowgate.flow.graph.run import stop
 

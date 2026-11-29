@@ -154,7 +154,7 @@ def test_personal_pick_above_the_stored_default_is_kept_on_read(prefs):
 @pytest.mark.parametrize("choice,expected", [("off", None), ("executor", "alice-ai"),
                                              ("alice-ai", "alice-ai"), ("auto", "system-mini")])
 def test_real_naming_uses_personal_selection(prefs, monkeypatch, choice, expected):
-    from flowgate.interaction.chat.session import legacy_adapter as naming
+    from flowgate.interaction.chat.session import backends as naming
     repo.patch("alice", {"title_provider": choice})
     calls = []
     from flowgate.interaction.chat.session import title_remote
@@ -200,7 +200,7 @@ def test_actual_start_route_validates_requester_ceiling(prefs, monkeypatch):
 
 def test_missing_migration_is_defaults_and_unavailable_saved_title_never_dispatches(prefs, monkeypatch):
     _, _, _, connection = prefs
-    from flowgate.interaction.chat.session import legacy_adapter as naming
+    from flowgate.interaction.chat.session import backends as naming
     repo.patch("alice", {"title_provider": "deleted-ai"})
     monkeypatch.setattr(naming, "complete_prompt", lambda *a, **kw: pytest.fail("unavailable provider dispatched"))
     assert naming.complete_naming("p", "alice-ai", "prompt", "alice", timeout=1, max_tokens=1) == (None, "provider_unavailable")

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from flowgate.flow.graph.validation.legacy_adapter import ROOT_DOC_TYPES, Graph, reachable
+from flowgate.flow.graph.validation.registration import ROOT_DOC_TYPES, Graph, reachable
 
 
 @dataclass(frozen=True)

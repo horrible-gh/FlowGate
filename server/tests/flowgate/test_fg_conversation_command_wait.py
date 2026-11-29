@@ -22,7 +22,7 @@ from _fg_conversation_support import (  # noqa: E402
 
 from flowgate.interaction.chat.session import commands  # noqa: E402
 from flowgate.interaction.chat.session import contracts as c  # noqa: E402
-from flowgate.interaction.chat.session import legacy_adapter  # noqa: E402
+from flowgate.interaction.chat.session import backends  # noqa: E402
 from flowgate.interaction.chat.session import repository as repo  # noqa: E402
 from flowgate.ai.invoke import service as svc  # noqa: E402
 
@@ -59,7 +59,7 @@ def _capture_windows(monkeypatch, result_why=commands.WAIT_DEADLINE):
 
 def _absolute_after(monkeypatch, first: float, then: float, switch_after: float):
     started = time.monotonic()
-    monkeypatch.setattr(legacy_adapter, "absolute_remaining_sec",
+    monkeypatch.setattr(backends, "absolute_remaining_sec",
                         lambda run: first if time.monotonic() - started < switch_after else then)
 
 
@@ -99,7 +99,7 @@ def test_approval_window_is_900s_on_a_run_past_its_hop_budget(env, monkeypatch):
 
 @pytest.mark.parametrize("absolute,expected", [(904.0, 899.0), (300.0, 295.0), (905.0, 900.0), (6.0, 1.0)])
 def test_approval_window_shrinks_to_the_remaining_budget(env, monkeypatch, absolute, expected):
-    monkeypatch.setattr(legacy_adapter, "absolute_remaining_sec", lambda run: absolute)
+    monkeypatch.setattr(backends, "absolute_remaining_sec", lambda run: absolute)
     seen = _capture_windows(monkeypatch)
     commands.run_tool(make_run(source_root=env["root"]), _payload())
     assert seen[0] == pytest.approx(min(900.0, expected))
@@ -109,7 +109,7 @@ def test_approval_window_shrinks_to_the_remaining_budget(env, monkeypatch, absol
 @pytest.mark.parametrize("absolute", [5.0, 1.0, -30.0])
 def test_no_budget_left_closes_the_request_at_creation(env, monkeypatch, policy, absolute):
     set_policy(monkeypatch, policy)
-    monkeypatch.setattr(legacy_adapter, "absolute_remaining_sec", lambda run: absolute)
+    monkeypatch.setattr(backends, "absolute_remaining_sec", lambda run: absolute)
     status, result = commands.run_tool(make_run(source_root=env["root"]), _payload())
     assert status == 200
     assert result["status"] == c.CANCELLED and result["error_code"] == "chat_command_run_budget_exhausted"
@@ -227,7 +227,7 @@ def test_command_timeout_is_timed_out_not_cancelled(env, monkeypatch):
 # ── rule 5: the CLI long-poll ────────────────────────────────────────────────
 
 def test_cli_long_poll_is_capped_by_the_budget(env, monkeypatch):
-    monkeypatch.setattr(legacy_adapter, "absolute_remaining_sec", lambda run: c.RUN_SAFETY_SEC + 0.5)
+    monkeypatch.setattr(backends, "absolute_remaining_sec", lambda run: c.RUN_SAFETY_SEC + 0.5)
     run = make_run(source_root=env["root"])
     started = time.monotonic()
     payload = commands.cli_create(run, {"token_id": run["current_token_id"]}, {**_payload(), "wait_seconds": 60})
@@ -239,7 +239,7 @@ def test_cli_long_poll_answers_at_once_without_budget(env, monkeypatch):
     run = make_run(source_root=env["root"])
     payload = commands.cli_create(run, {"token_id": run["current_token_id"]}, {**_payload(), "wait_seconds": 0})
     rid = payload["request"]["request_id"]
-    monkeypatch.setattr(legacy_adapter, "absolute_remaining_sec", lambda run: c.RUN_SAFETY_SEC - 1)
+    monkeypatch.setattr(backends, "absolute_remaining_sec", lambda run: c.RUN_SAFETY_SEC - 1)
     started = time.monotonic()
     again = commands.cli_read(run, rid, 60)
     assert time.monotonic() - started < 1

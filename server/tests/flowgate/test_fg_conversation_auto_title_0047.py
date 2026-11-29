@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 from flowgate.interaction.chat.session import auto_title
 from flowgate.interaction.chat.session import chats
 from flowgate.interaction.chat.session import contracts as c
-from flowgate.interaction.chat.session import legacy_adapter
+from flowgate.interaction.chat.session import backends
 from flowgate.interaction.chat.session import routes
 from flowgate.workspace.document.core import service as document_service
 
@@ -79,16 +79,16 @@ def env(monkeypatch):
         _title_write(state["doc"], title)
         return dict(state["doc"])
 
-    monkeypatch.setattr(legacy_adapter, "has_graph_definition", lambda _: False)
-    monkeypatch.setattr(legacy_adapter, "get_document", get_document)
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda user, perm, project: perm in state["perms"])
-    monkeypatch.setattr(legacy_adapter, "is_group_disposed", lambda group_id: state["disposed"])
-    monkeypatch.setattr(legacy_adapter, "first_turns", lambda doc_id, limit: [dict(t) for t in state["turns"]])
-    monkeypatch.setattr(legacy_adapter, "complete_prompt", complete_prompt)
-    monkeypatch.setattr(legacy_adapter, "update_meta_cas", update_meta_cas)
-    monkeypatch.setattr(legacy_adapter, "rename_document", rename_document)
-    monkeypatch.setattr(legacy_adapter, "store_transaction", nullcontext)
-    monkeypatch.setattr(legacy_adapter, "title_max_len", lambda: 100)
+    monkeypatch.setattr(backends, "has_graph_definition", lambda _: False)
+    monkeypatch.setattr(backends, "get_document", get_document)
+    monkeypatch.setattr(backends, "has_permission", lambda user, perm, project: perm in state["perms"])
+    monkeypatch.setattr(backends, "is_group_disposed", lambda group_id: state["disposed"])
+    monkeypatch.setattr(backends, "first_turns", lambda doc_id, limit: [dict(t) for t in state["turns"]])
+    monkeypatch.setattr(backends, "complete_prompt", complete_prompt)
+    monkeypatch.setattr(backends, "update_meta_cas", update_meta_cas)
+    monkeypatch.setattr(backends, "rename_document", rename_document)
+    monkeypatch.setattr(backends, "store_transaction", nullcontext)
+    monkeypatch.setattr(backends, "title_max_len", lambda: 100)
     return state
 
 
@@ -249,19 +249,19 @@ def create_env(monkeypatch, tmp_path):
         return callback()
     monkeypatch.setattr(chats.document_write_ports, 'write_gate', fixture_write)
     created = []
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda user, perm, project: True)
-    monkeypatch.setattr(legacy_adapter, "get_project", lambda project_id: {"project_id": project_id})
-    monkeypatch.setattr(legacy_adapter, "get_group", lambda group_id: {"project_id": "fgp", "module": "v02"})
-    monkeypatch.setattr(legacy_adapter, "is_group_disposed", lambda group_id: False)
-    monkeypatch.setattr(legacy_adapter, "title_max_len", lambda: 100)
-    monkeypatch.setattr(legacy_adapter, "reserve_document", lambda group_id, type_code, module: "0012-CH")
-    monkeypatch.setattr(legacy_adapter, "doc_code_seq", lambda code: 12)
-    monkeypatch.setattr(legacy_adapter, "document_file_path", lambda *args: tmp_path / "document.md")
-    monkeypatch.setattr(legacy_adapter, "to_storage_relative", lambda path, project_id: "document.md")
-    monkeypatch.setattr(legacy_adapter, "store_transaction", nullcontext)
-    monkeypatch.setattr(legacy_adapter, "auto_complete_types", lambda: frozenset())
-    monkeypatch.setattr(legacy_adapter, "create_document", lambda data, actor_user_id: created.append(dict(data)))
-    monkeypatch.setattr(legacy_adapter, "get_document", lambda doc_id: dict(created[-1]))
+    monkeypatch.setattr(backends, "has_permission", lambda user, perm, project: True)
+    monkeypatch.setattr(backends, "get_project", lambda project_id: {"project_id": project_id})
+    monkeypatch.setattr(backends, "get_group", lambda group_id: {"project_id": "fgp", "module": "v02"})
+    monkeypatch.setattr(backends, "is_group_disposed", lambda group_id: False)
+    monkeypatch.setattr(backends, "title_max_len", lambda: 100)
+    monkeypatch.setattr(backends, "reserve_document", lambda group_id, type_code, module: "0012-CH")
+    monkeypatch.setattr(backends, "doc_code_seq", lambda code: 12)
+    monkeypatch.setattr(backends, "document_file_path", lambda *args: tmp_path / "document.md")
+    monkeypatch.setattr(backends, "to_storage_relative", lambda path, project_id: "document.md")
+    monkeypatch.setattr(backends, "store_transaction", nullcontext)
+    monkeypatch.setattr(backends, "auto_complete_types", lambda: frozenset())
+    monkeypatch.setattr(backends, "create_document", lambda data, actor_user_id: created.append(dict(data)))
+    monkeypatch.setattr(backends, "get_document", lambda doc_id: dict(created[-1]))
     return created
 
 

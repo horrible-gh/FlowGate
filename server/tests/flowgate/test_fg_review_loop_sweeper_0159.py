@@ -20,7 +20,7 @@ from test_fg_command_rerequest_0124 import _first_hops
 from test_fg_execution_persistence_0156 import scene
 from test_fg_card_settings import legacy_cards
 from test_fg_restart_orphan_sweep_0159 import active_loop, end_record, OLD, BEFORE, FUTURE, RID
-from flowgate.flow.card.settings import legacy_adapter
+from flowgate.flow.card.settings.runtime import run_reads
 from flowgate.flow.card.settings.review import stage as review_stage
 from flowgate.flow.graph.run.execution import service as execution, store as ledger
 from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as loops
@@ -82,7 +82,7 @@ def test_no_restart_unlocks_card_and_explicit_step_resumes_rework(
     history = _sql(env["db"], "SELECT * FROM document_reviews")
     original_doc = documents.get_by_id(doc)
     assert group_ai_leases.get_by_run_id(RID) is None
-    assert legacy_adapter.node_running(FA, key)
+    assert run_reads.node_running(FA, key)
     assert service.sweep_unowned_review_loops(now=NOW) == 0
     assert loops.get(RID) == original_loop
     assert service.sweep_unowned_review_loops(now=NOW) == 1
@@ -91,7 +91,7 @@ def test_no_restart_unlocks_card_and_explicit_step_resumes_rework(
     assert (row["current_stage"], row["stop_reason"]) == ("stopped", reason)
     assert row["stop_detail"] == (review.UNOWNED_LOOP_DEADLINE_STOP_DETAIL if deadline else review.UNOWNED_LOOP_STOP_DETAIL)
     assert runs.get(RID) == original_end and service._runs is registry
-    assert not legacy_adapter.node_running(FA, key)
+    assert not run_reads.node_running(FA, key)
     # No run read/settle hook is needed before the card read and explicit command.
     _read(env)
     assert _wire(env, key)["intervention"] == {"kind": "needs_intervention", "reason": "review_not_passed:" + reason,
@@ -256,7 +256,7 @@ def test_graph_ttl_closes_only_after_two_sweeps(graph_sweep, monkeypatch, kind):
     assert ledger.get(s.eid) == row
     remote._sweep_unowned()
     assert ledger.get(s.eid)["status"] == "cancelled"
-    assert not legacy_adapter.node_ai_run_active(FA, s.key)
+    assert not run_reads.node_ai_run_active(FA, s.key)
     if kind == "write":
         assert s.failures[0]["start_failure_info"]["reason"] == "stalled_unowned_request"
         assert s.failures[0]["start_failure"] == "start_failed"

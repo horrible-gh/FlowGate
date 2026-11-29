@@ -483,13 +483,13 @@ def test_a_failure_recorded_before_the_fix_is_retried_the_same_way(env, decided,
 
 
 def test_reads_settles_and_other_sessions_never_call_the_ai_again(env, decided, monkeypatch, questions):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key, _job, _second = _failed_writer(env, monkeypatch)
     execs = _executions(env)
     for _ in range(3):
         _current(env)                                                                      # F5 / another session's read
-        legacy_adapter.settle_graph_run(FA)                                               # a settle after any end
+        run_reads.settle_graph_run(FA)                                               # a settle after any end
         res = env["client"].get(f"/api/v1/flows/{FA}/runs/current", headers=OTHER_CLIENT)
         assert res.status_code == 200, res.text                                            # another person's session
     assert _executions(env) == execs and env["jobs"] == []

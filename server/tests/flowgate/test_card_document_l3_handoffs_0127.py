@@ -15,7 +15,7 @@ from flowgate.workspace.document.repository import document_revisions
 from flowgate.workspace.document.core import body_recovery
 from flowgate.workspace.document.core import routes
 from flowgate.infra.storage import paths
-from flowgate.flow.card.settings import legacy_adapter
+from flowgate.flow.card.settings.runtime import run_steps
 from flowgate.flow.card.document_edit.bridges import deployment as deployment_bridge
 from flowgate.flow.workplan.deploy import service as deploy, protection
 from flowgate.flow.graph.canvas import flow_guard
@@ -70,11 +70,11 @@ def test_CA05_three_chat_revisions_restore_actual_latest_backup(l3,monkeypatch,v
 @pytest.mark.parametrize('via',['A-CLI','A-API','A-CLI-ai','A-API-ai'])
 def test_CA06_L2N03_designer_chat_agent_author_sequence(l3,chat,via):
     assert l3.request('D-v2')[0]==200
-    assert legacy_adapter.written_by(l3.doc_id)['author']=='person'
+    assert run_steps.written_by(l3.doc_id)['author']=='person'
     assert l3.request(chat,body=l3.body(expected_revision=8,idempotency_key='l3verify-chat-second'))[0]==200
-    assert legacy_adapter.written_by(l3.doc_id)['author']=='unknown'
+    assert run_steps.written_by(l3.doc_id)['author']=='unknown'
     assert l3.request(via,body=l3.body(expected_revision=9))[0]==200
-    assert legacy_adapter.written_by(l3.doc_id)['author']==('ai' if via.endswith('-ai') else 'person')
+    assert run_steps.written_by(l3.doc_id)['author']==('ai' if via.endswith('-ai') else 'person')
     after=l3.observe()
     assert after['O2']['revision_no']==10 and len(after['O1'])==1 and len(after['O4'])==len(after['O5'])==3
     assert all(r['created_by']==USER for r in after['O4'])

@@ -31,7 +31,7 @@ def mixed(r,wait):
 
 
 def assert_locked(e,rid,g,s):
-    from flowgate.delivery.gate.decisions import legacy_adapter as legacy
+    from flowgate.delivery.gate.decisions import engine_access as legacy
     from flowgate.flow.graph.run import editing,hold
     from flowgate.flow.graph.time_machine import service
     wire=_current(e)

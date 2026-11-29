@@ -2,9 +2,9 @@
 
 An instruction is a required output of its card's completion (``outputs.pending_outputs``), never a node's result: its
 approval records no completion row and binds no node event. It replaces the removed card approval's document approval
-(``card_approval.legacy_adapter.approve_document``, the v0.1 review transition under the run issuer's name, the TR approval
+(``card_approval``'s ``approve_document``, the v0.1 review transition under the run issuer's name, the TR approval
 hook and the Graph contact): the v0.2 writes the instruction's approved display itself, by the system
-(``legacy_adapter.write_instruction_approved``) —
+(``run_records.write_instruction_approved``) —
 
 - the instruction first passes the read-only gates the v0.1 approval asked (``gates``): an empty or unreadable body is
   refused (``InstructionRefused`` ``body_refused``), and a TS's specification contract too — a contract v2 TS with
@@ -31,7 +31,7 @@ from __future__ import annotations
 from typing import Optional
 
 from flowgate.flow.card.completion import gates, own_effects
-from flowgate.flow.card.completion import legacy_adapter as legacy
+from flowgate.flow.card.completion import run_records as legacy
 
 APPROVED = ("approved", "wf_done")
 ALREADY, WRITTEN = "already", "written"

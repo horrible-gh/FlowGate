@@ -54,8 +54,8 @@ def test_remote_reconciliation_keeps_both_histories_and_pushes(proj):
 def test_auto_commit_finishes_real_publish_job(git_env, monkeypatch):
     from test_fg_gate_intake_0085 import _linear, setting, _start, _jobs, _current, _nodes
     from test_fg_gate_publish_0085 import _run_job
-    from flowgate.delivery.gate.decisions import legacy_adapter
-    monkeypatch.setattr(legacy_adapter,'notify_job',lambda job:None)
+    from flowgate.delivery.gate.decisions import engine_access
+    monkeypatch.setattr(engine_access,'notify_job',lambda job:None)
     r=git_env; gate, _ = _linear(r['env'])
     setting(r['env'],FA,gate,'auto_approve',True)
     setting(r['env'],FA,gate,'merge_mode','commit')

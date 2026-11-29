@@ -2,7 +2,7 @@
 
 A chat or AI invoke run takes its base from the request (``token_routes._build_api_base``: the origin the
 person's browser reached). A Graph AI start (``ai_node_starter``) and the card follow-ups that reuse its base
-(``card_settings.legacy_adapter``: Q answers, review loops) are post-commit or recovery jobs with no request,
+(``card_settings.runtime``: Q answers, review loops) are post-commit or recovery jobs with no request,
 so they used this server's loopback. The local CLI rewrites any base to loopback itself
 (``provider_api._resolve_agent_api_base``), but a remote CLI hands the base to an Agent on another PC and
 refuses loopback before any Job (``provider_remote.api_base_failure`` -> ``remote_api_base_unreachable:

@@ -20,7 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 
-from flowgate.flow.workplan.deploy import legacy_adapter as legacy
+from flowgate.flow.workplan.deploy import deploy_store as legacy
 from flowgate.flow.workplan.deploy import service
 
 router = APIRouter(prefix="/api/v1", tags=["WorkPlanDeploy"])

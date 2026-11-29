@@ -277,7 +277,7 @@ def test_group_empty_common_preserves_account_copy(env):
 
 
 def test_group_failed_select_recovers_aborted_transaction(monkeypatch):
-    from flowgate.ai.roles import card_init, legacy_adapter
+    from flowgate.ai.roles import card_init, role_reads
     from flowgate.infra.db import connection
     statements = []
     class AbortingStore:
@@ -292,8 +292,8 @@ def test_group_failed_select_recovers_aborted_transaction(monkeypatch):
     def broken():
         store.aborted = True
         raise RuntimeError("failed group SELECT")
-    monkeypatch.setattr(legacy_adapter, "get_store", lambda: store)
-    monkeypatch.setattr(legacy_adapter, "in_transaction", lambda: True)
+    monkeypatch.setattr(role_reads, "get_store", lambda: store)
+    monkeypatch.setattr(role_reads, "in_transaction", lambda: True)
     monkeypatch.setattr(connection, "_open_sqlite_transaction", lambda txn: None)
     monkeypatch.setattr(card_init, "creation_group_profiles", broken)
     assert card_init._read_group("flow", "node") == {}

@@ -37,13 +37,13 @@ def test_e17_a_blank_or_unsaved_instruction_is_not_judged(env, decided):
 
 
 def test_c4_an_open_question_comes_first_and_the_save_is_judged_after_it(env, decided, monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_steps
 
     key = _person_card(env)
-    monkeypatch.setattr(legacy_adapter, "open_questions", lambda f, r, k: True)
+    monkeypatch.setattr(run_steps, "open_questions", lambda f, r, k: True)
     doc_id = save_instruction(env, key)
     assert one(env, key, "instruction_review", 1) is None and _review_status(doc_id) != "approved"
-    monkeypatch.setattr(legacy_adapter, "open_questions", lambda f, r, k: False)
+    monkeypatch.setattr(run_steps, "open_questions", lambda f, r, k: False)
     save_instruction(env, key)
     assert _review_status(doc_id) == "approved"
 
@@ -170,8 +170,8 @@ def test_g10_a_former_plan_card_with_nothing_set_is_a_person_s_and_its_wp_is_app
         env, decided, monkeypatch):
     """G-10: a PLAN card from before the role feature (no init row, nothing stored): result E-7 person, review R-1 no
     review; the saved WP (work sets >= 1) is approved under the system's authority (AUTOMATION), not its author's."""
-    from flowgate.flow.card.documents import legacy_adapter as documents
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.documents import document_access as documents
+    from flowgate.flow.card.settings.runtime import run_steps, auto_approval
 
     key = flow(env, "WP")
     roles(key, init="legacy")
@@ -180,17 +180,17 @@ def test_g10_a_former_plan_card_with_nothing_set_is_a_person_s_and_its_wp_is_app
     assert (ra["actor"], ra["actor_reason"], ra["source"], ra["plan_result_type"]) == \
         ("person", "legacy_person", "legacy_fields", "WP")
     monkeypatch.setattr(documents, "work_sets", lambda doc: 1)
-    monkeypatch.setattr(legacy_adapter, "work_sets", lambda doc: 1)
+    monkeypatch.setattr(run_steps, "work_sets", lambda doc: 1)
     calls = []
-    real = legacy_adapter.approve
-    monkeypatch.setattr(legacy_adapter, "approve",
+    real = auto_approval.approve
+    monkeypatch.setattr(auto_approval, "approve",
                         lambda *a, **k: calls.append((a, k)) or real(*a, **k))
     plan = line_doc(env, key, "plan")
     _write_written(plan, "{\"steps\": []}")
     write_line(env, key, "plan", None)
     rr = one(env, key, "result_review", 1)
     assert (rr["actor"], rr["actor_reason"]) == ("no_review", "legacy_no_review")
-    assert calls and calls[0][0][3] == legacy_adapter.AUTOMATION
+    assert calls and calls[0][0][3] == auto_approval.AUTOMATION
     assert not [r for _d, r, _m in b1(env) if r == "issuer_lacks_approve"]
 
 

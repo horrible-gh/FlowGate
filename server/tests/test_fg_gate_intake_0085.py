@@ -7,7 +7,7 @@ rule, waits idle for its person, is confirmed or rejected through ``POST .../gat
 round / settings version, 200 / 202 / 403 / 409 / 422), its history is read through ``GET .../gate-decisions`` and the
 run read tells each gate's decision summary. The Git work of an accepted confirm is a later card's: a confirm that
 needs it is accepted (202, a ``gate_publish`` job that nothing runs here); the group's Git slot is a test double of
-``legacy_adapter.git_slot`` where a test needs one.
+``engine_access.git_slot`` where a test needs one.
 
 A run whose stored snapshot is ``undecided`` still shows its gates (legacy history, ``can_decide`` false) and is still
 refused; a ``limit`` that is no plain ASCII number in range is 422; and §8-5 is also checked with requests that really
@@ -59,7 +59,7 @@ def product(env, monkeypatch):
 @pytest.fixture()
 def slot(monkeypatch):
     """The group's Git slot as the confirm's checks read it (a test double: no repository here)."""
-    from flowgate.delivery.gate.decisions import legacy_adapter
+    from flowgate.delivery.gate.decisions import engine_access
 
     state = dict(SLOT)
     from flowgate.delivery.gate.merge.finalize import target as mt
@@ -72,7 +72,7 @@ def slot(monkeypatch):
                 "is_project_base": branch == "main", "unmerge_supported": branch == "main",
                 "scope_floor_sha": None, "incoming_work_base_commits": None, "warnings": []}
     monkeypatch.setattr(mt, "judge_check_target", judge)
-    monkeypatch.setattr(legacy_adapter, "git_slot", lambda project_id, group_id: dict(state))
+    monkeypatch.setattr(engine_access, "git_slot", lambda project_id, group_id: dict(state))
     return state
 
 
@@ -567,9 +567,9 @@ def test_a_new_round_is_not_touched_by_an_old_requests_resend(product, slot):
 # ── the design: the confirm's checks before anything is accepted ─────────────
 
 def test_the_confirm_checks_refuse_before_anything_is_accepted(product, monkeypatch, slot):
-    from flowgate.delivery.gate.decisions import legacy_adapter
+    from flowgate.delivery.gate.decisions import engine_access
 
-    monkeypatch.setattr(legacy_adapter, "git_slot", lambda p, f: {"ok": False, "reason": "git_disabled"})
+    monkeypatch.setattr(engine_access, "git_slot", lambda p, f: {"ok": False, "reason": "git_disabled"})
 
     g, _t = _linear(product)
     run_id = _start(product)["run_id"]
@@ -586,7 +586,7 @@ def test_the_confirm_checks_refuse_before_anything_is_accepted(product, monkeypa
     assert (pushed["error"]["code"], pushed["error"]["params"]["reason"]) == ("gate_settings_invalid",
                                                                              "push_requires_origin")
     slot = dict(SLOT, origin=False)
-    monkeypatch.setattr(legacy_adapter, "git_slot", lambda p, f: dict(slot))
+    monkeypatch.setattr(engine_access, "git_slot", lambda p, f: dict(slot))
     setting(product, FA, g, "merge_target", "origin")
     no_origin = _decide(product, run_id, g, {"decision": "confirm", "request_id": "pf-3"}, 409)
     assert no_origin["error"]["params"]["reason"] == "origin_not_configured"
@@ -828,10 +828,10 @@ def _race(env, monkeypatch, calls, first):
     from fastapi.testclient import TestClient
 
     from flowgate.delivery.gate.decisions.intake import service as intake
-    from flowgate.delivery.gate.decisions import legacy_adapter
+    from flowgate.delivery.gate.decisions import engine_access
     from flowgate.flow.graph.canvas import flow_guard
 
-    real_guard, real_decide = legacy_adapter.guarded_run, intake.decide
+    real_guard, real_decide = engine_access.guarded_run, intake.decide
     barrier = threading.Barrier(len(calls))
     entered = threading.Event()
     seen = threading.Lock()
@@ -868,7 +868,7 @@ def _race(env, monkeypatch, calls, first):
         return real_guard(run_id, held)
 
     monkeypatch.setattr(intake, "decide", decide)
-    monkeypatch.setattr(legacy_adapter, "guarded_run", racing)
+    monkeypatch.setattr(engine_access, "guarded_run", racing)
     results, errors = {}, {}
 
     def post(name, run_id, key, body):
@@ -883,7 +883,7 @@ def _race(env, monkeypatch, calls, first):
         th.start()
     for th in threads:
         th.join(timeout=60)
-    monkeypatch.setattr(legacy_adapter, "guarded_run", real_guard)
+    monkeypatch.setattr(engine_access, "guarded_run", real_guard)
     monkeypatch.setattr(intake, "decide", real_decide)
     assert not errors, errors
     assert set(results) == set(calls)

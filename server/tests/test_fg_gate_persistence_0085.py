@@ -616,7 +616,7 @@ def _gate_in_a_run(env, monkeypatch):
 
 @pytest.mark.parametrize("run_status", ["running", "idle"])
 def test_an_open_gate_takes_settings_changes_and_a_waiting_card_does_too(env, decided, monkeypatch, run_status):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
     from flowgate.delivery.gate.decisions import repository as repo
 
     t, g, run_id = _gate_in_a_run(env, monkeypatch)
@@ -625,7 +625,7 @@ def test_an_open_gate_takes_settings_changes_and_a_waiting_card_does_too(env, de
     for key in (g, t):
         _sql(db, "UPDATE graph_node_runs SET status = 'open' WHERE run_id = ? AND node_key = ?", (run_id, key))
     # an open node no AI works on is not running (the gate included); the gate's lock decides.
-    assert legacy_adapter.node_running(FA, g) is False
+    assert run_reads.node_running(FA, g) is False
     body = get_settings(env, FA, g)
     assert (body["locked"], body["lock_reason"], body["settings_version"]) == (False, None, 0)
     changed = setting(env, FA, g, "archive", True)                         # PATCH succeeds: no node_settings_locked
@@ -635,15 +635,15 @@ def test_an_open_gate_takes_settings_changes_and_a_waiting_card_does_too(env, de
     assert guarded["settings_version"] == 2 and guarded["locked"] is False
     # another open card of the same run that no AI works on waits — not running, not locked,
     # whatever the run's status; once an AI works on it, it is locked (never with the gate's reason).
-    assert legacy_adapter.node_running(FA, t) is False
+    assert run_reads.node_running(FA, t) is False
     assert get_settings(env, FA, t)["locked"] is False
     assert setting(env, FA, t, "restart", 1)["locked"] is False and stored_rows(env, FA, t)[(t, "restart")] == "1"
-    monkeypatch.setattr(legacy_adapter, "node_ai_run_active", lambda flow_id, node_key: node_key == t)
+    monkeypatch.setattr(run_reads, "node_ai_run_active", lambda flow_id, node_key: node_key == t)
     assert get_settings(env, FA, t)["locked"] is True
     refused = setting(env, FA, t, "restart", 2, expect=409)
     assert refused["error"]["code"] == "node_settings_locked" and stored_rows(env, FA, t)[(t, "restart")] == "1"
     assert get_settings(env, FA, g)["locked"] is False                     # the gate keeps its own lock alone
-    monkeypatch.setattr(legacy_adapter, "node_ai_run_active", lambda flow_id, node_key: False)
+    monkeypatch.setattr(run_reads, "node_ai_run_active", lambda flow_id, node_key: False)
     assert setting(env, FA, g, "archive", None)["settings_version"] == 3
     assert setting(env, FA, g, "push", None)["settings_version"] == 4
     # A reserved decision still locks the open gate, with the gate's reason.

@@ -19,7 +19,7 @@ from test_fg_card_documents import (FA, FB, _doc, _h, _sql, db_path, env, node, 
 from flowgate.infra.db import connection
 from flowgate.workspace.document.repository import documents
 from flowgate.infra.storage import files, paths
-from flowgate.flow.card.documents import legacy_adapter as legacy, repository, slots
+from flowgate.flow.card.documents import document_access as legacy, repository, slots
 
 
 @pytest.fixture(autouse=True)

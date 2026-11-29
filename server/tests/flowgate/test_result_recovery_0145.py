@@ -17,7 +17,7 @@ from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.store import run_store, definition_store
 from flowgate.flow.graph.ports import graph_execution_hooks
 from flowgate.flow.card.settings.review import result_recovery
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import run_reads
 from flowgate.flow.card.settings.stages import assignment as sa
 from flowgate.flow.graph.run.execution import service as execution, store as execution_store
 from flowgate.flow.graph.ports.graph_source_hooks import GraphAttemptInactive
@@ -81,7 +81,7 @@ def frozen(env):
 def test_original_attribution_ignores_foreign_run_and_explicit_review_completes_normally(orphan, monkeypatch):
     env,key,doc_id,writer,token=orphan
     foreign=_sql(env['db'],'SELECT * FROM ai_invoke_runs')
-    assert legacy.result_ai_run(FA,writer['run_id'],key,doc_id) is None
+    assert run_reads.result_ai_run(FA,writer['run_id'],key,doc_id) is None
     assert sa.current_review_assignment(writer['attempt_id'],sa.RESULT_REVIEW) is None
     before=frozen(env)
     # Reads and reconciliation cannot fabricate the missing author outcome or review.

@@ -72,7 +72,7 @@ def test_context_version_historical_unconfirmed_and_structure_protection(env, de
     assert r.status_code==409 and r.json()['error']['code'] in ('graph_node_protected','graph_run_locked')
     assert snapshot(env)==history
 def test_hold_permission_ownership_disposal_and_time_machine_fences(env, decided, starts, monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import flow_access
     from flowgate.flow.graph.engine import graph_service
     from flowgate.flow.graph.time_machine import operation
     key=flow(env); roles(key,'not_used','not_used','not_used'); start(env)
@@ -81,19 +81,19 @@ def test_hold_permission_ownership_disposal_and_time_machine_fences(env, decided
     assert save(env,key,'review_count',3)['fields']['hold']['value'] is True
     assert ledger(env)==[]
     before=get_settings(env,FA,key)
-    def fenced(*a,**kw):raise legacy.GraphApiError(409,'graph_time_machine_in_progress',{})
+    def fenced(*a,**kw):raise flow_access.GraphApiError(409,'graph_time_machine_in_progress',{})
     with monkeypatch.context() as m:
         m.setattr(operation,'require_no_operation',fenced)
         assert get_settings(env,FA,key)['locked'] is True
         assert save(env,key,'review_count',2,before,expect=409)['error']['code']=='graph_time_machine_in_progress'
     with monkeypatch.context() as m:
-        def deny(*a,**kw):raise legacy.GraphApiError(403,'forbidden',{})
-        m.setattr(legacy,'authorize',deny)
+        def deny(*a,**kw):raise flow_access.GraphApiError(403,'forbidden',{})
+        m.setattr(flow_access,'authorize',deny)
         r=env['client'].patch(url(key),json={'field':'review_count','value':2},headers=_h())
         assert r.status_code==403
     with monkeypatch.context() as m:
-        def conflict(*a,**kw):raise legacy.GraphApiError(409,'flow_ownership_conflict',{})
-        m.setattr(legacy,'require_writable',conflict)
+        def conflict(*a,**kw):raise flow_access.GraphApiError(409,'flow_ownership_conflict',{})
+        m.setattr(flow_access,'require_writable',conflict)
         assert save(env,key,'review_count',2,before,expect=409)['error']['code']=='flow_ownership_conflict'
     assert get_settings(env,FA,key)['settings_version']==before['settings_version']
 @pytest.mark.parametrize('context',[None,{},False,{'run_id':None,'graph_revision_no':True,'draft_version':None}])

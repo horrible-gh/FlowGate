@@ -1,7 +1,7 @@
 """(set 2 lock table, the earlier implementation 2.7 step 4) — the running lock a card's title edit follows on screen.
 
 Every node run of the run read (and so of the Canvas read, which carries the run's node runs) tells ``node_running``:
-the card settings' running lock (``legacy_adapter.node_running``), the very judgement a title save is refused by
+the card settings' running lock (``run_reads.node_running``), the very judgement a title save is refused by
 (409 ``node_title_locked``). It is not the approval state: a review card whose AI review works is running (and not
 awaiting approval), while a review card that only waits for its result integration is not awaiting approval either but
 is not running — its title saves. On the real SQLite DB and fixtures of ``test_fg_card_settings``.
@@ -61,36 +61,36 @@ def in_review(env, key, number):
 
 def test_an_open_card_no_ai_works_on_is_not_running_and_its_title_saves(env, decided):
     """open alone is not running — a person's card waits, its title saves."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = _run_one_card(env, HUMAN)
     _start(env)
     assert shown(env, key) == ("open", False, False)
-    assert legacy_adapter.node_running(FA, key) is False
+    assert run_reads.node_running(FA, key) is False
     assert put_title(env, key, "작성 대기", 200)["title_state"]["title"] == "작성 대기"
 
 
 def test_an_open_card_whose_ai_execution_works_is_running_and_its_title_is_refused(env, decided, monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = _run_one_card(env, HUMAN)
     _start(env)
-    monkeypatch.setattr(legacy_adapter, "node_ai_run_active", lambda flow_id, node_key: node_key == key)
+    monkeypatch.setattr(run_reads, "node_ai_run_active", lambda flow_id, node_key: node_key == key)
     assert shown(env, key) == ("open", False, True)
-    assert legacy_adapter.node_running(FA, key) is True
+    assert run_reads.node_running(FA, key) is True
     assert put_title(env, key, "실행 중", 409)["error"]["code"] == "node_title_locked"
 
 
 def test_a_review_card_is_running_only_while_its_ai_review_works(env, decided, monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = _run_one_card(env, HUMAN)
     _start(env)
     result = in_review(env, key, 92)
-    monkeypatch.setattr(legacy_adapter, "review_loop_active", lambda doc_id: doc_id == result)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc_id: doc_id == result)
     assert shown(env, key) == ("review", False, True)                       # the AI review works: running
     assert put_title(env, key, "검수 중", 409)["error"]["code"] == "node_title_locked"
-    monkeypatch.setattr(legacy_adapter, "review_loop_active", lambda doc_id: False)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc_id: False)
     assert shown(env, key) == ("review", True, False)                       # awaiting a person: not running
     assert put_title(env, key, "승인 대기", 200)["title_state"]["title"] == "승인 대기"
 
@@ -98,18 +98,18 @@ def test_a_review_card_is_running_only_while_its_ai_review_works(env, decided, m
 def test_a_review_card_waiting_only_for_its_result_integration_is_not_running(env, decided, monkeypatch):
     from flowgate.flow.graph.ports import graph_execution_hooks
 
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = _run_one_card(env, HUMAN)
     _start(env)
     in_review(env, key, 93)
-    monkeypatch.setattr(legacy_adapter, "review_loop_active", lambda doc_id: False)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc_id: False)
     wired = graph_execution_hooks._handler
     monkeypatch.setattr(graph_execution_hooks, "_handler",
                         lambda action, *a, **k: True if action == "integration_waiting" else wired(action, *a, **k))
     # Not awaiting approval (integration_waiting) — and still not running: the server takes its title.
     assert shown(env, key) == ("review", False, False)
-    assert legacy_adapter.node_running(FA, key) is False
+    assert run_reads.node_running(FA, key) is False
     assert put_title(env, key, "병합 대기", 200)["title_state"]["title"] == "병합 대기"
 
 

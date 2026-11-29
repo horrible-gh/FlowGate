@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 import pytest
 from flowgate.flow.card.intervention import judge
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import run_reads, auto_approval
 from flowgate.flow.card.settings.wait import question as question_wait, action_guard
 from flowgate.flow.graph.run.execution import settle
 from flowgate.flow.graph.engine.nodes import approval as node_approval
@@ -14,16 +14,16 @@ ROW = {"run_id": "graph", "node_key": "card", "status": "review", "result_doc_id
 def waiting(monkeypatch):
     state = {"attempt": "a2", "loop_attempt": "a2", "questions": [{"id": 1}],
              "loops": [{"run_id": "loop2", "group_id": "flow", "current_stage": "stopped"}], "docs": []}
-    monkeypatch.setattr(legacy.run_store, "active_attempt_id", lambda *a: state["attempt"])
-    monkeypatch.setattr(legacy.run_store, "current_attempts", lambda *a: {})
-    monkeypatch.setattr(legacy, "_loop_attempt", lambda *a: state["loop_attempt"])
+    monkeypatch.setattr(run_reads.run_store, "active_attempt_id", lambda *a: state["attempt"])
+    monkeypatch.setattr(run_reads.run_store, "current_attempts", lambda *a: {})
+    monkeypatch.setattr(run_reads, "_loop_attempt", lambda *a: state["loop_attempt"])
     def loops(doc):
         state["docs"].append(doc)
         return state["loops"]
-    monkeypatch.setattr(legacy, "review_loops", loops)
+    monkeypatch.setattr(run_reads, "review_loops", loops)
     monkeypatch.setattr(question_wait, "open_questions", lambda *a: state["questions"])
     monkeypatch.setattr(action_guard, "node_reason", lambda *a: "action_required:new_attempt")
-    monkeypatch.setattr(legacy, "approval_wait_reason", lambda *a: "review_not_passed:retry_exhausted")
+    monkeypatch.setattr(auto_approval, "approval_wait_reason", lambda *a: "review_not_passed:retry_exhausted")
     monkeypatch.setattr(card_settings_ports, "intervention", judge.intervention)
     monkeypatch.setattr(node_approval, "_settled_refusal", lambda *a: None)
     return state
@@ -50,7 +50,7 @@ def test_old_loop_questions_are_not_consulted(waiting, monkeypatch):
 def test_unreadable_loop_does_not_hide_failure(waiting, monkeypatch):
     def fail(*a):
         raise RuntimeError("unreadable")
-    monkeypatch.setattr(legacy, "review_loops", fail)
+    monkeypatch.setattr(run_reads, "review_loops", fail)
     assert not judge.question_pending("flow", ROW)
 
 @pytest.mark.parametrize("stage", ["stopped", "rework", "review"])

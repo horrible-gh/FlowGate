@@ -10,7 +10,7 @@ answer what a node's AI start takes from its card.
   Done/open/review nodes remain protected while idle (409 ``graph_node_protected``), including
   instruction use and AI settings. The earlier node_settings_locked check remains as a fallback.
   replaces both for card settings: a card is locked only while
-  it actually runs (``legacy.node_running``: an AI execution of it requested or running, or an AI review loop on its
+  it actually runs (``run_reads.node_running``: an AI execution of it requested or running, or an AI review loop on its
   result; 409 ``node_settings_locked``). Waiting (ready, a person's writing, AI setup needed / unavailable, a question,
   an approval), done and error cards take their settings whatever the run's status — all three roles ``not_used``
   too. An unfinished Time Machine operation still refuses (``editing.require_settings_editable``).
@@ -51,7 +51,7 @@ answer what a node's AI start takes from its card.
   tokens write the instruction, so ``token_step_type`` judges them by the instruction type.
 - the earlier change the earlier implementation: a check card's ``merge_target_branch`` (an exact local branch, null:
   the group's work base) is saved only after the Git merge target judgement of the authenticated group's project passes
-  (``legacy.judge_merge_target``, in the same Flow guard, after the lock and version checks, in every merge mode); a
+  (``flow_access.judge_merge_target``, in the same Flow guard, after the lock and version checks, in every merge mode); a
   refusal changes neither the value nor the version and keeps its own code (``_merge_target_refusal``). Null is removed
   with no Git read. A check card's ``push`` true is one change of ``push`` and ``merge_target`` = origin in the guard's
   one transaction (``_push_on``): the version moves once when either changes, an old branch value still in
@@ -70,7 +70,7 @@ from flowgate.flow.card.documents import slots as card_slots
 from flowgate.ai.roles import card_roles, role_store
 from flowgate.ai.roles.resolve import applicable_roles
 from flowgate.flow.card.settings import fields, context as settings_context
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import flow_access, run_reads
 from flowgate.flow.card.settings import repository
 from flowgate.delivery.gate.decisions.intake import settings_lock as gate_lock
 from flowgate.flow.graph.run import editing, hold
@@ -103,7 +103,7 @@ _MERGE_TARGET_MESSAGES = {
 def _card(flow_id: str, node_key: str) -> dict:
     node = repository.card_node(flow_id, node_key)
     if node is None:
-        raise legacy.GraphApiError(404, "node_not_found", {"flow_id": flow_id, "node_key": node_key},
+        raise flow_access.GraphApiError(404, "node_not_found", {"flow_id": flow_id, "node_key": node_key},
                                    message="The card does not exist in this flow.")
     return node
 
@@ -112,8 +112,8 @@ def _payload(flow_id: str, node: dict, stored: dict, viewer=None, project_id=Non
     kind = fields.card_kind(node.get("node_type"), node.get("doc_type"))
     reason = gate_lock.lock_reason(flow_id, node["node_key"]) if kind == fields.CHECK else None
     # A gate is open while it waits for the person: only the gate's own lock decides. Every other card is locked only
-    # while it actually runs (``legacy.node_running``) or a Time Machine operation is unfinished.
-    node_running = legacy.node_running(flow_id, node["node_key"])
+    # while it actually runs (``run_reads.node_running``) or a Time Machine operation is unfinished.
+    node_running = run_reads.node_running(flow_id, node["node_key"])
     if kind == fields.CHECK:
         locked = reason is not None
     else:
@@ -121,7 +121,7 @@ def _payload(flow_id: str, node: dict, stored: dict, viewer=None, project_id=Non
     owner_reason = None
     try:
         settings_context.require_owner(flow_id)
-    except legacy.GraphApiError as exc:
+    except flow_access.GraphApiError as exc:
         owner_reason = exc.code
     # the screen's view (revision / draft / run it draws) never locks a card. 0126 locked the card
     # whenever the context the screen built differed from ``context.current`` — and the screen builds it from another
@@ -137,7 +137,7 @@ def _payload(flow_id: str, node: dict, stored: dict, viewer=None, project_id=Non
                "flow_id": flow_id, "node_key": node["node_key"], "card_kind": kind,
                "locked": locked,
                "settings_version": repository.settings_version(flow_id, node["node_key"]),
-               "fields": fields.view(kind, stored, legacy.repeat_choices(viewer))}
+               "fields": fields.view(kind, stored, flow_access.repeat_choices(viewer))}
     if kind == fields.CHECK:
         payload["lock_reason"] = reason
         payload["legacy"] = fields.legacy_view(kind, stored)      # history only: usage, the old merge target branch
@@ -161,7 +161,7 @@ def _with_merge_targets(group: dict, payload: dict, refresh: bool = False, *, ke
         view = {"merge_targets_kept": True}
     else:
         try:
-            view = legacy.merge_target_view(group, selected if isinstance(selected, str) else None, refresh)
+            view = flow_access.merge_target_view(group, selected if isinstance(selected, str) else None, refresh)
         except Exception:  # noqa: BLE001 - the settings answer stands without the candidates
             view = {"merge_target_options": [], "default_target_branch": None,
                     "merge_target_state": {"status": "failed", "code": "merge_target_options_unavailable",
@@ -188,12 +188,12 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
     settings version the screen was drawn from (None: not checked). ``keep_merge_targets`` opts in to omitting
     the target view only for a check card writing a field other than ``merge_target_branch``."""
     flow_id = group["group_id"]
-    legacy.require_writable(flow_id)
+    flow_access.require_writable(flow_id)
     if not repository.available():
-        raise legacy.GraphApiError(409, "card_settings_unavailable", {"flow_id": flow_id},
+        raise flow_access.GraphApiError(409, "card_settings_unavailable", {"flow_id": flow_id},
                                    message="Card settings are not available on this server yet.")
     name, value = fields.setting_input(name, value)
-    registered = legacy.registered_doc_types(group.get("project_id"))
+    registered = flow_access.registered_doc_types(group.get("project_id"))
 
     def body() -> dict:
         settings_context.require_owner(flow_id)
@@ -204,7 +204,7 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
         if expected_version is not None:
             current_version = repository.settings_version(flow_id, node_key)
             if current_version != expected_version:
-                raise legacy.GraphApiError(409, "gate_context_changed", {
+                raise flow_access.GraphApiError(409, "gate_context_changed", {
                     "flow_id": flow_id, "node_key": node_key, "reason": "settings_version",
                     "expected_settings_version": expected_version, "settings_version": current_version})
         if name == fields.HOLD.name:
@@ -218,17 +218,17 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
         kind = fields.card_kind(node.get("node_type"), node.get("doc_type"))
         role_write = name in card_roles.ROLE_FIELDS and role_store.available()
         if name in card_roles.NEW_FIELDS and not role_write:
-            raise legacy.GraphApiError(409, "card_roles_unavailable", {"flow_id": flow_id, "node_key": node_key},
+            raise flow_access.GraphApiError(409, "card_roles_unavailable", {"flow_id": flow_id, "node_key": node_key},
                                        message="Card AI roles are not available on this server yet.")
         field = fields.field_of(kind, name)
         applicable = (card_roles.ROLE_FIELDS.get(name) in applicable_roles(kind)
                       if name in card_roles.NEW_FIELDS else field is not None)
         if not applicable:
-            raise legacy.GraphApiError(422, "invalid_request", {"errors": [
+            raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
                 {"field": "field", "reason": "not_a_setting_of_this_card", "card_kind": kind}]},
                 message="This card has no such setting.")
-        if kind != fields.CHECK and legacy.node_running(flow_id, node_key):     # a gate: gate_lock decided above
-            raise legacy.GraphApiError(409, "node_settings_locked", {"flow_id": flow_id, "node_key": node_key},
+        if kind != fields.CHECK and run_reads.node_running(flow_id, node_key):     # a gate: gate_lock decided above
+            raise flow_access.GraphApiError(409, "node_settings_locked", {"flow_id": flow_id, "node_key": node_key},
                                        message="The card is running; its settings cannot change now.")
         clamped = False
         previous_test_count = (repository.values(flow_id, node_key)
@@ -239,10 +239,10 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
             changed = repository.remove(flow_id, node_key, name)
         else:
             try:
-                checked = fields.check_value(field, value, repeat_choices=legacy.repeat_choices(user_id),
-                                             team_exists=legacy.team_exists, ai_exists=legacy.ai_exists)
+                checked = fields.check_value(field, value, repeat_choices=flow_access.repeat_choices(user_id),
+                                             team_exists=flow_access.team_exists, ai_exists=flow_access.ai_exists)
             except fields.InvalidValue as exc:
-                raise legacy.GraphApiError(422, "invalid_request", {"errors": [
+                raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
                     {"field": "value", "reason": exc.reason}]}, message="The value does not fit this setting.")
             clamped = field.kind == "seconds" and checked != value
             if field.kind == fields.LOCAL_BRANCH:
@@ -262,10 +262,10 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
                                                  origin_client_id=origin_client_id, node_keys=[node_key])
         stored = repository.values(flow_id, node_key)
         if changed and name == fields.MERGE_TARGET_BRANCH.name:
-            legacy.invalidate_merge_targets(group)
+            flow_access.invalidate_merge_targets(group)
         return {**_payload(flow_id, node, stored, user_id, group.get("project_id")), "clamped": clamped}
 
-    return _with_merge_targets(group, legacy.with_flow_guard(flow_id, body),
+    return _with_merge_targets(group, flow_access.with_flow_guard(flow_id, body),
                                keep=keep_merge_targets and name != fields.MERGE_TARGET_BRANCH.name)
 
 
@@ -273,12 +273,12 @@ def _check_merge_target(group: dict, node_key: str, branch: str) -> None:
     """The repository check of a new ``merge_target_branch``: the authenticated group's own project,
     judged now (never the candidate cache). A refusal is raised as its own API error, nothing written."""
     try:
-        legacy.judge_merge_target(group, branch)
-    except legacy.GitServiceError as exc:
+        flow_access.judge_merge_target(group, branch)
+    except flow_access.GitServiceError as exc:
         raise _merge_target_refusal(group["group_id"], node_key, branch, exc) from exc
 
 
-def _merge_target_refusal(flow_id: str, node_key: str, branch: str, exc: Exception) -> legacy.GraphApiError:
+def _merge_target_refusal(flow_id: str, node_key: str, branch: str, exc: Exception) -> flow_access.GraphApiError:
     """``GitServiceError`` -> the the design PATCH answer: the judgement's own status and code, the field and the target
     named, only name / count details (never a Git diagnostic, a remote URL or a worktree path). Git missing or
     unusable is 409 ``gate_git_unavailable`` with its reason; any other Git error is a Git failure, never
@@ -287,13 +287,13 @@ def _merge_target_refusal(flow_id: str, node_key: str, branch: str, exc: Excepti
     details = getattr(exc, "details", None) or {}
     params = {"flow_id": flow_id, "node_key": node_key, "field": fields.MERGE_TARGET_BRANCH.name,
               "target_branch": branch}
-    if code == legacy.MERGE_TARGET_GIT_UNAVAILABLE:
-        return legacy.GraphApiError(409, code, {**params, "reason": details.get("reason") or "unavailable"})
-    if code in legacy.MERGE_TARGET_UNFIT or code == "base_checkout_branch_mismatch":
+    if code == flow_access.MERGE_TARGET_GIT_UNAVAILABLE:
+        return flow_access.GraphApiError(409, code, {**params, "reason": details.get("reason") or "unavailable"})
+    if code in flow_access.MERGE_TARGET_UNFIT or code == "base_checkout_branch_mismatch":
         params.update({key: details[key] for key in _MERGE_TARGET_DETAILS if details.get(key) is not None})
-        return legacy.GraphApiError(int(getattr(exc, "status", 409)), code, {**params, "reason": code},
+        return flow_access.GraphApiError(int(getattr(exc, "status", 409)), code, {**params, "reason": code},
                                     message=_MERGE_TARGET_MESSAGES.get(code))
-    return legacy.GraphApiError(409, legacy.MERGE_TARGET_GIT_UNAVAILABLE,
+    return flow_access.GraphApiError(409, flow_access.MERGE_TARGET_GIT_UNAVAILABLE,
                                 {**params, "reason": "git_failed", "cause": code})
 
 
@@ -311,7 +311,7 @@ def _push_on(flow_id: str, node_key: str, user_id: Optional[str]) -> bool:
             if LEGACY_MERGE_TARGET not in stored:
                 changed = repository.put(flow_id, node_key, LEGACY_MERGE_TARGET, remote, user_id) or changed
             elif stored[LEGACY_MERGE_TARGET] != remote:
-                raise legacy.GraphApiError(409, "gate_settings_invalid", {
+                raise flow_access.GraphApiError(409, "gate_settings_invalid", {
                     "flow_id": flow_id, "node_key": node_key, "field": PUSH_FIELD,
                     "reason": "legacy_merge_target_conflict"})
         changed = repository.put(flow_id, node_key, MERGE_TARGET_FIELD, ORIGIN, user_id) or changed
@@ -324,7 +324,7 @@ def _write_hold(group: dict, node_key: str, value: Any, user_id: Optional[str]) 
     settings lock — the Graph run's rules (``hold.require_settable``): any card, also one open / in review."""
     flow_id = group["group_id"]
     if value is not None and not isinstance(value, bool):
-        raise legacy.GraphApiError(422, "invalid_request", {"errors": [
+        raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
             {"field": "value", "reason": "not_a_boolean"}]}, message="The value does not fit this setting.")
     on = value is True
     hold.require_settable(flow_id, node_key, on)
@@ -346,8 +346,8 @@ def _assigned(flow_id: str, node: dict) -> Optional[tuple]:
 
     if not node.get("node_key") or not sa.role_card(node) or not sa.enabled():
         return None
-    run_row = legacy.active_run(flow_id)
-    attempt_id = legacy.active_attempt_id(run_row["run_id"], node["node_key"]) if run_row else None
+    run_row = run_reads.active_run(flow_id)
+    attempt_id = run_reads.active_attempt_id(run_row["run_id"], node["node_key"]) if run_row else None
     plan = sa.stage_plan(attempt_id) if attempt_id else None
     return (attempt_id, plan) if plan else None
 
@@ -361,8 +361,8 @@ def uses_ai(flow_id: str, node: dict) -> bool:
     if sa.enabled() and sa.role_card(node) and node.get("node_key"):
         from flowgate.ai.roles import resolve  # noqa: PLC0415
 
-        run_row = legacy.active_run(flow_id)
-        attempt_id = legacy.active_attempt_id(run_row["run_id"], node["node_key"]) if run_row else None
+        run_row = run_reads.active_run(flow_id)
+        attempt_id = run_reads.active_attempt_id(run_row["run_id"], node["node_key"]) if run_row else None
         return resolve.card_execution_is_ai(flow_id, node, attempt_id)
     return legacy_uses_ai(flow_id, node)
 
@@ -437,7 +437,7 @@ def instruction_document(flow_id: str, node: dict) -> dict:
     line = card_lines.line_document(flow_id, node["node_key"], card_slots.preparation_slot(node.get("node_type"), node.get("doc_type")), node.get("node_type"),
                                     node.get("doc_type")) or {}
     doc = line.get("document")
-    if doc and doc["doc_id"] in legacy.invalidated_documents(flow_id, node["node_key"]):
+    if doc and doc["doc_id"] in run_reads.invalidated_documents(flow_id, node["node_key"]):
         # what an invalidated attempt of the node wrote is not this attempt's instruction: the line counts
         # as having none, so the instruction AI writes a new one (never into the old attempt's document).
         doc = None
@@ -475,7 +475,7 @@ def token_step_type(token_rec: dict) -> Optional[str]:
     """
     if not repository.available():
         return None
-    found = legacy.open_node_of_token(token_rec)
+    found = run_reads.open_node_of_token(token_rec)
     if not found:
         return None
     flow_id, node = found
@@ -490,4 +490,4 @@ def token_step_type(token_rec: dict) -> Optional[str]:
                                            repository.values(flow_id, node["node_key"]))
         if written:
             return written
-    return result_type(flow_id, node) or legacy.run_doc_type(node.get("node_type"), node.get("doc_type"))
+    return result_type(flow_id, node) or run_reads.run_doc_type(node.get("node_type"), node.get("doc_type"))

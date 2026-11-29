@@ -47,7 +47,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from flowgate.flow.card.completion import legacy_adapter as legacy
+from flowgate.flow.card.completion import run_records as legacy
 from flowgate.flow.card.completion import repository
 from flowgate.flow.card.completion.repository import APPLIED, LIVE, RECORDED, REVOKED, SUPERSEDED, TERMINAL
 

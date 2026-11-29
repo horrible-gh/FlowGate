@@ -20,6 +20,6 @@ The rules (R /, the discussion turns 7 / 13):
                     is no start (turn 15). ``flowgate.flow.graph.policies.start`` (the ``start_node`` slot) opens a
                     run from ``run_scope.run_starts``
     validator       pure: ``validate_graph(graph, policies) -> issues`` (rules 1-5)
-    legacy_adapter  the validator pieces and the port of the Graph workflow, called only
+    registration    the validator pieces and the port of the Graph workflow, called only
     integration     registration of the validator at the port
 """

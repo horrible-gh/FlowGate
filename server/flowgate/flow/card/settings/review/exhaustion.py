@@ -9,7 +9,7 @@ import json
 import logging
 
 from flowgate.flow.card.settings import fields, repository
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import flow_access, run_steps
 
 _log = logging.getLogger(__name__)
 
@@ -57,7 +57,7 @@ def remember(run_id, key, attempt_id, stage, loop, doc, seq=None):
             "loop_id": loop.get("run_id"), "doc_id": doc["doc_id"],
             "revision_no": int(doc.get("revision_no") or 0),
             "review_count": loop.get("review_count"), "stop_reason": EXHAUSTED}
-    legacy.append_run_event(run_id, DECIDED, EXHAUSTED, data)
+    run_steps.append_run_event(run_id, DECIDED, EXHAUSTED, data)
     return data
 
 
@@ -68,10 +68,10 @@ def approved(flow_id, run_id, data):
         if any((r.get("stage"), r.get("seq"), r.get("loop_id")) ==
                (data.get("stage"), data.get("seq"), data.get("loop_id")) for r in rows):
             return
-        legacy.append_run_event(run_id, APPROVED, EXHAUSTED,
+        run_steps.append_run_event(run_id, APPROVED, EXHAUSTED,
                                 {k: data.get(k) for k in ("node_key", "attempt_id", "stage", "seq", "loop_id",
                                                          "doc_id", "revision_no", "review_count", "stop_reason")})
-    legacy.with_flow_guard(flow_id, write)
+    flow_access.with_flow_guard(flow_id, write)
 
 
 def wire(row, attempt_id):
@@ -104,10 +104,10 @@ def upstream(run_id, node_key):
     review_count}]``. The evidence is the run read's own (``wire``: the node's current attempt)."""
     from flowgate.flow.graph.store import run_store  # noqa: PLC0415
 
-    run = legacy.run_by_id(run_id)
+    run = run_steps.run_by_id(run_id)
     if run is None:
         return []
-    graph = legacy.load_context(run).revision
+    graph = run_steps.load_context(run).revision
     parents: dict = {}
     for edge in graph.live_edges():
         parents.setdefault(edge.target, []).append(edge.source)

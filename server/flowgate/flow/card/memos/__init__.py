@@ -11,6 +11,6 @@ card through the ``card_memo_hooks`` port of the v0.1 code.
     repository      the ``graph_node_memos`` table (migration 149)
     routes          GET / POST /api/v1/flows/{flow_id}/nodes/{node_key}/memos,
                     PATCH / DELETE /api/v1/flows/{flow_id}/nodes/{node_key}/memos/{memo_id}
-    legacy_adapter  the Graph envelope, RBAC, the Flow load / disposal check and Flow guard, called only
+    access          the Graph envelope, RBAC, the Flow load / disposal check and Flow guard, called only
     integration     port handler registration (``card_memo_hooks.memo_section``)
 """

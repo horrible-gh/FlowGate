@@ -1,5 +1,5 @@
 """L-1 §2.2: account selection and card execution availability; public views only."""
-from flowgate.ai.roles.legacy_adapter import ai_providers, workspace_service, isolated_read
+from flowgate.ai.roles.role_reads import ai_providers, workspace_service, isolated_read
 
 ACCOUNT, CARD = "account", "card"
 

@@ -15,7 +15,7 @@ from flowgate.ai.roles import availability, role_store
 from flowgate.ai.roles.account import valid_value, same_value
 from flowgate.ai.roles.resolve import applicable_roles
 from flowgate.flow.card.settings import fields, repository
-from flowgate.ai.roles.legacy_adapter import (
+from flowgate.ai.roles.role_reads import (
     get_store, in_transaction, held_guard, isolated_read, creation_group_profiles,
     effective_review_count, stored_review_count, card_review_count_choices,
 )

@@ -2,7 +2,7 @@
 import logging
 from flowgate.workspace.document.repository import documents
 from flowgate.infra.db.connection import in_transaction, after_commit
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.document_edit.rules import boundary, guards, common_checks, type_rules
 from flowgate.flow.card.document_edit import target
 from flowgate.flow.card.document_edit.write import idempotency, store

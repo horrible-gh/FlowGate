@@ -53,7 +53,7 @@ import json
 import secrets
 from typing import Optional
 
-from flowgate.delivery.gate.decisions import history, legacy_adapter as legacy, repository as repo
+from flowgate.delivery.gate.decisions import history, engine_access as legacy, repository as repo
 from flowgate.delivery.gate.decisions.intake import preflight
 from flowgate.delivery.gate.decisions.intake import settings_lock
 

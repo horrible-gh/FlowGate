@@ -3,7 +3,7 @@ from flowgate.workspace.document.repository import documents
 from flowgate.delivery.verify.repository import ts_runs as test_runs
 from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 from flowgate.flow.graph.engine.run.apply import load_context
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import run_reads, run_steps, question_reads
 from flowgate.flow.card.settings.stages import assignment as stages
 
 
@@ -23,29 +23,29 @@ def finish(work):
             or work.get("stop_code") not in (None, "report_server_generated", "question_pending")):
         return False
     flow_id = work.get("group_id")
-    attempt = legacy.attempt_of_ai_run(work)
+    attempt = run_reads.attempt_of_ai_run(work)
     if not attempt:
         return False
-    nodes = [n for n in legacy.nodes_of_ai_run(flow_id, work.get("run_id"))
+    nodes = [n for n in run_reads.nodes_of_ai_run(flow_id, work.get("run_id"))
              if n.get("doc_type") == "TS" or n.get("node_type") == "test"]
     if not nodes:
         return False
     # A real unresolved user question is not a report-write refusal.
-    if legacy.open_questions_of_ai_run(flow_id, work.get("run_id")):
+    if question_reads.open_questions_of_ai_run(flow_id, work.get("run_id")):
         return False
     jobs = []
     handled = False
 
     def commit():
         nonlocal handled
-        active = legacy.active_run(flow_id)
+        active = run_reads.active_run(flow_id)
         if not active:
             return
         for node in nodes:
             key = node["node_key"]
-            row = legacy.node_run(active["run_id"], key)
+            row = run_reads.node_run(active["run_id"], key)
             if (not row or row.get("status") != "open" or row.get("stage") != "result"
-                    or not legacy.attempt_owns(active["run_id"], key, attempt, "test_execution_finish")):
+                    or not run_reads.attempt_owns(active["run_id"], key, attempt, "test_execution_finish")):
                 continue
             from flowgate.infra.db.connection import get_store
             latest_work = get_store()._fetch_one(
@@ -81,7 +81,7 @@ def finish(work):
                             reason = "test_case_results_missing"
                 if reason:
                     stages.fail(assignment, reason)
-                    legacy.set_dispatch_error(active["run_id"], key, reason)
+                    run_steps.set_dispatch_error(active["run_id"], key, reason)
                     continue
                 ctx = load_context(active, ts.get("project_id"), work.get("issued_to"), jobs)
                 plan = stages.stage_plan(attempt) or {"instruction_type": "TS", "result_type": "TSR"}
@@ -89,15 +89,15 @@ def finish(work):
                     author={"author": "ai", "provider_id": assignment.get("provider_id")})
                 if error:
                     stages.fail(assignment, error)
-                    legacy.set_dispatch_error(active["run_id"], key, error)
+                    run_steps.set_dispatch_error(active["run_id"], key, error)
             except Exception:
                 stages.fail(assignment, reason or "test_report_completion_failed")
-                legacy.set_dispatch_error(active["run_id"], key, reason or "test_report_completion_failed")
+                run_steps.set_dispatch_error(active["run_id"], key, reason or "test_report_completion_failed")
                 import logging
                 logging.getLogger(__name__).exception("TS report completion failed for %s", key)
     with_flow_guard(flow_id, commit)
     for job in jobs:
         job()
     if handled:
-        legacy.settle_graph_run(flow_id)
+        run_reads.settle_graph_run(flow_id)
     return handled

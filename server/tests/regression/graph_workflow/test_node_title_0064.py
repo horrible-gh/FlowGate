@@ -539,14 +539,14 @@ def test_a_running_card_refuses_its_title_and_a_done_card_takes_one(env, decided
     from flowgate.workspace.document.repository import documents as db_documents
     from flowgate.flow.graph.http import v01_contact
 
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = _run_one_card(env, HUMAN)
     opened = put_title(env, FA, key, {"title": "입력 연 제목"})            # the edit was opened before the start
     _start(env)
-    assert legacy_adapter.node_running(FA, key) is False                   # 0113 T#1: open alone is not running
-    monkeypatch.setattr(legacy_adapter, "node_ai_run_active", lambda flow_id, node_key: node_key == key)
-    assert legacy_adapter.node_running(FA, key) is True                    # an AI execution of it works now
+    assert run_reads.node_running(FA, key) is False                   # 0113 T#1: open alone is not running
+    monkeypatch.setattr(run_reads, "node_ai_run_active", lambda flow_id, node_key: node_key == key)
+    assert run_reads.node_running(FA, key) is True                    # an AI execution of it works now
     env["events"].clear()
     err = put_title(env, FA, key, {"title": "실행 중 저장"}, expect=409)["error"]
     assert (err["code"], err["params"]) == ("node_title_locked", {"node_key": key})
@@ -557,7 +557,7 @@ def test_a_running_card_refuses_its_title_and_a_done_card_takes_one(env, decided
     # the card settings keep their own lock (no regression: still shown locked and still refused)
     assert get_settings(env, FA, key)["locked"] is True
     setting(env, FA, key, "restart", 1, expect=409)
-    monkeypatch.setattr(legacy_adapter, "node_ai_run_active", lambda flow_id, node_key: False)
+    monkeypatch.setattr(run_reads, "node_ai_run_active", lambda flow_id, node_key: False)
 
     result = _doc(FA, 90, "T")
     v01_contact.after_inbox_registered(FA, result, "T", _token_of(env, key))
@@ -574,17 +574,17 @@ def test_a_running_card_refuses_its_title_and_a_done_card_takes_one(env, decided
 def test_a_card_whose_ai_review_works_is_locked_until_it_ends(env, decided, monkeypatch):
     from flowgate.flow.graph.http import v01_contact
 
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = _run_one_card(env, HUMAN)
     _start(env)
     result = _doc(FA, 91, "T")
     v01_contact.after_inbox_registered(FA, result, "T", _token_of(env, key))
     assert _sql(env["db"], "SELECT status FROM graph_node_runs WHERE node_key = ?", (key,))[0]["status"] == "review"
-    monkeypatch.setattr(legacy_adapter, "review_loop_active", lambda doc_id: doc_id == result)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc_id: doc_id == result)
     assert put_title(env, FA, key, {"title": "검수 중"}, expect=409)["error"]["code"] == "node_title_locked"
     assert title_rows(env, FA) == []
-    monkeypatch.setattr(legacy_adapter, "review_loop_active", lambda doc_id: False)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc_id: False)
     assert put_title(env, FA, key, {"title": "검수 대기"})["title_state"]["title"] == "검수 대기"
 
 
@@ -606,9 +606,9 @@ def test_without_the_card_settings_port_no_card_is_running():
 def test_startup_wires_the_card_settings_lock_into_the_title_port(env):
     from flowgate.flow.graph.ports import card_settings_ports as ports
 
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
-    assert ports._handler(ports.NODE_RUNNING) is legacy_adapter.node_running
+    assert ports._handler(ports.NODE_RUNNING) is run_reads.node_running
 
 
 # ── text rules and default names (L0006 2.1 / 2.2 / V-13 / V-17, L0005 2.17-1) ─

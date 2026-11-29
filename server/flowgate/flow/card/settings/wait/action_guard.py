@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import run_reads, question_reads
 
 _log = logging.getLogger(__name__)
 
@@ -31,7 +31,7 @@ def requirement(asker_ai_run_id: Optional[str]) -> Optional[str]:
     if not asker_ai_run_id:
         return None
     try:
-        found = legacy.answered_requirements(asker_ai_run_id)
+        found = question_reads.answered_requirements(asker_ai_run_id)
     except Exception:  # noqa: BLE001 — an unreadable answer holds nothing (the step goes on as before)
         _log.warning("card action requirement read failed asker=%s", asker_ai_run_id, exc_info=True)
         return None
@@ -46,7 +46,7 @@ def reason_for(run_id: Optional[str], node_key: Optional[str], asker_ai_run_id: 
     need = requirement(asker_ai_run_id)
     if need is None or not run_id or not node_key or not attempt_id:
         return None
-    if legacy.active_attempt_id(run_id, node_key) != attempt_id:
+    if run_reads.active_attempt_id(run_id, node_key) != attempt_id:
         return None
     return REASON_PREFIX + need
 
@@ -56,8 +56,8 @@ def blocks(flow_id: str, run: dict, node_key: Optional[str], phase: str) -> bool
     False lets the existing stage continue when retry is unavailable/exhausted."""
     if phase not in PHASES or not node_key or requirement(run.get("run_id")) is None:
         return False                            # nothing required: no other read (the common case)
-    run_id = legacy.active_run_id(flow_id)
-    attempt_id = legacy.attempt_of_ai_run(run)
+    run_id = run_reads.active_run_id(flow_id)
+    attempt_id = run_reads.attempt_of_ai_run(run)
     reason = reason_for(run_id, node_key, run.get("run_id"), attempt_id)
     if reason is None:
         return False
@@ -75,7 +75,7 @@ def _automatic_retry(flow_id, run, node_key, run_id, attempt_id):
     from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     from flowgate.flow.graph.store import run_store
 
-    if not legacy.wake_graph_run(flow_id):
+    if not question_reads.wake_graph_run(flow_id):
         return True                             # never advance a paused/stopped run
     jobs = []
 
@@ -97,7 +97,7 @@ def _automatic_retry(flow_id, run, node_key, run_id, attempt_id):
         row = next((r for r in run_store.node_runs(run_id) if r["node_key"] == node_key), None)
         if row is None or row["status"] != "open":
             return False
-        ctx = run_apply.load_context(active, legacy.project_of(flow_id), run.get("issued_to"), jobs)
+        ctx = run_apply.load_context(active, run_reads.project_of(flow_id), run.get("issued_to"), jobs)
         execution.reopen_attempt(ctx, row, automatic=True)
         return run_store.active_attempt_id(run_id, node_key) != attempt_id
 

@@ -13,7 +13,7 @@ from flowgate.flow.graph.engine.run import apply as run_apply, result_binder, se
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.store import run_store
 from flowgate.flow.card.documents import decision_context, decision_repository, lines, slots
-from flowgate.flow.card.completion import completion, gates, legacy_adapter as legacy, outputs, own_effects, repository
+from flowgate.flow.card.completion import completion, gates, run_records as legacy, outputs, own_effects, repository
 
 
 def _document(flow_id, node, slot):

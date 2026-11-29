@@ -86,7 +86,7 @@ def test_the_retry_limit_is_the_packages():
 
 def test_a_reworked_result_whose_completion_keeps_failing_is_tried_only_up_to_the_limit_of_its_own_submission(
         env, decided, monkeypatch, starts):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads, auto_approval
     from flowgate.flow.card.settings.stages import assignment as sa
     from flowgate.workspace.document.repository import documents as db_documents
 
@@ -94,12 +94,12 @@ def test_a_reworked_result_whose_completion_keeps_failing_is_tried_only_up_to_th
     basis = {"doc_id": result, "revision_no": int(rr["basis_revision_no"]),
              "rejection_count": int(rr["basis_rejection_count"])}
     for _ in range(2):                          # an earlier submission's failures: never this submission's
-        legacy_adapter.record_submission_wait(FA, key, result, "approval_refused", basis, attempt_id=rr["attempt_id"])
+        auto_approval.record_submission_wait(FA, key, result, "approval_refused", basis, attempt_id=rr["attempt_id"])
     db_documents.update(result, {"revision_no": int(rr["basis_revision_no"]) + 1})   # the loop's automatic rework
     current = sa.mark(db_documents.get_by_id(result))
     assert current != basis
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
-    monkeypatch.setattr(legacy_adapter, "completion_gates", _refused)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(auto_approval, "completion_gates", _refused)
     _review_end(env, rr, "review_passed")       # the pass of the reworked revision; its completion refused
     assert one(env, key, "result_review", 1)["verdict"] == "passed"
     for _ in range(LIMIT + 3):
@@ -113,16 +113,16 @@ def test_a_reworked_result_whose_completion_keeps_failing_is_tried_only_up_to_th
 
 
 def test_a_reworked_result_whose_completion_failed_once_completes_on_the_next_read(env, decided, monkeypatch, starts):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads, auto_approval
     from flowgate.workspace.document.repository import documents as db_documents
 
     key, result, rr = _reviewed_ai_result(env, monkeypatch, starts)
     db_documents.update(result, {"revision_no": int(rr["basis_revision_no"]) + 1})
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
-    monkeypatch.setattr(legacy_adapter, "completion_gates", _refused)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(auto_approval, "completion_gates", _refused)
     _review_end(env, rr, "review_passed")
     assert [r for _d, r, _m in b1(env)] == ["approval_refused"]
-    monkeypatch.setattr(legacy_adapter, "completion_gates", lambda doc: None)    # the cause is gone
+    monkeypatch.setattr(auto_approval, "completion_gates", lambda doc: None)    # the cause is gone
     _read(env)
     assert node_run(env, key)["status"] == "done" and _review_status(result) == "approved"
     assert [r for _d, r, _m in b1(env)] == ["approval_refused"]       # nothing recorded by the successful retry
@@ -158,7 +158,7 @@ def test_an_unreadable_instruction_review_setting_fixed_since_is_read_again_and_
 # ── review P2: the instruction stage's system error, shown and retried ───────
 
 def _instruction_reviewed(env, monkeypatch, starts):
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = flow(env, extra_settings=(("instruction_review_count", 1), ("instruction_review_ai", B)))
     roles(key, "not_used", "not_used", "not_used")
@@ -166,7 +166,7 @@ def _instruction_reviewed(env, monkeypatch, starts):
     instruction = save_instruction(env, key)
     ir = one(env, key, "instruction_review", 1)
     assert (ir["actor"], ir["intent_kind"]) == ("ai", "execution")
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
     return key, instruction, ir
 
 
@@ -274,7 +274,7 @@ def fork_join(decided):
 def memo_routes(env, monkeypatch):
     """The card memo port and route, as ``startup`` / ``main`` wire them (their RBAC answer: every permission)."""
     from flowgate.flow.card.memos import integration as memos
-    from flowgate.flow.card.memos import legacy_adapter as memo_adapter
+    from flowgate.flow.card.memos import access as memo_adapter
     from flowgate.flow.card.memos import routes as memo_route
 
     monkeypatch.setattr(memo_adapter, "has_permission", lambda u, p, perm: True)

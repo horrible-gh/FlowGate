@@ -141,14 +141,14 @@ def test_mode_on_a_report_is_rejected(api):
 
 
 def test_started_or_unreadable_execution_history_blocks_reconfiguration(api, monkeypatch):
-    from flowgate.flow.workplan.deploy import legacy_adapter
+    from flowgate.flow.workplan.deploy import deploy_store
     from flowgate.flow.card.settings import repository
     _, doc, _ = _flow(api)
     _write_plan(doc, {"T": 1})
     first = _preview(api, doc, "first", 0)
     [key] = _execute(api, doc, "first", first["baseline"])["created_node_keys"]
     saved = _mode(api, doc, "omit")
-    monkeypatch.setattr(legacy_adapter, "node_started", lambda *_: True)
+    monkeypatch.setattr(deploy_store, "node_started", lambda *_: True)
     preview = _preview(api, doc, "add", saved["revision_no"])
     assert not preview["executable"]
     assert {"code": "instruction_mode_locked", "node_key": key} in preview["blockers"]
@@ -218,7 +218,7 @@ def test_a_card_that_ran_in_the_graph_is_started_after_the_run_lock_and_keeps_it
 
 
 def test_unreadable_graph_run_facts_mark_the_card_started_and_refuse_its_mode_change(api, monkeypatch):
-    from flowgate.flow.workplan.deploy import legacy_adapter
+    from flowgate.flow.workplan.deploy import deploy_store
 
     _, doc, _ = _flow(api)
     _write_plan(doc, {"N": 1})
@@ -228,7 +228,7 @@ def test_unreadable_graph_run_facts_mark_the_card_started_and_refuse_its_mode_ch
     def unreadable(*_):
         raise RuntimeError("run facts unreadable")
 
-    monkeypatch.setattr(legacy_adapter, "node_started", unreadable)
+    monkeypatch.setattr(deploy_store, "node_started", unreadable)
     view = _read(api, doc)
     card = view["body"]["steps"][0]["card_id"]
     assert _started(view) == {card: True}

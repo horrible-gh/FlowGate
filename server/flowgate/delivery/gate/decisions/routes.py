@@ -33,7 +33,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Body, Request
 
 from flowgate.delivery.gate.decisions import history
-from flowgate.delivery.gate.decisions import legacy_adapter as legacy
+from flowgate.delivery.gate.decisions import engine_access as legacy
 from flowgate.delivery.gate.decisions import recovery, repository
 
 router = APIRouter(prefix="/api/v1", tags=["GateDecisions"])

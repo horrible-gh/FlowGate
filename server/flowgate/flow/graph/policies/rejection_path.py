@@ -11,7 +11,7 @@ There is no backward route: cycles are forbidden by graph_validation.
 """
 from __future__ import annotations
 
-from flowgate.flow.graph.policies.legacy_adapter import issue
+from flowgate.flow.graph.policies.registry import issue
 
 STOP_PATH = "stop_path"
 IMPL_VERSION = "1"

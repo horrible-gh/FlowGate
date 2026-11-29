@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import run_reads, auto_approval
 from flowgate.flow.card.settings.stages import assignment as sa
 
 store = sa.store                                   # reads raise ``AssignmentUnreadable`` (L-2 §2.14)
@@ -101,13 +101,13 @@ def _wire(flow_id: str, row: dict, attempt_id: Optional[str], approval_wait_reas
 
 
 def approval_wait_submission(row: dict, attempt_id: Optional[str]) -> Optional[dict]:
-    """The mark of the latest B-1 row of the node run's current document (``legacy.stage_document``: its instruction in
+    """The mark of the latest B-1 row of the node run's current document (``auto_approval.stage_document``: its instruction in
     its instruction stage, else its result) — the very row ``approval_wait_reason`` reads."""
-    doc_id = legacy.stage_document(row)
+    doc_id = auto_approval.stage_document(row)
     if not doc_id:
         return None
-    active = legacy.active_attempt_id(row["run_id"], row["node_key"]) or attempt_id
-    found = [r for r in legacy.approval_wait_rows(row["run_id"], row["node_key"], active)
+    active = run_reads.active_attempt_id(row["run_id"], row["node_key"]) or attempt_id
+    found = [r for r in auto_approval.approval_wait_rows(row["run_id"], row["node_key"], active)
              if r.get("doc_id") == doc_id and isinstance(r.get("reason"), str) and r["reason"]]
     latest = found[-1] if found else None
     mark = (latest or {}).get("submission_mark")
@@ -124,7 +124,7 @@ def _unjudged_instruction(flow_id: str, row: dict) -> bool:
     if row.get("stage") != sa.INSTRUCTION or not row.get("instruction_doc_id"):
         return False
     try:
-        from flowgate.flow.card.completion import legacy_adapter as completion_records  # noqa: PLC0415 — T-3: moved from
+        from flowgate.flow.card.completion import run_records as completion_records  # noqa: PLC0415 — T-3: moved from
         from flowgate.flow.card.documents import lines as card_lines  # noqa: PLC0415     # the removed card approval
         from flowgate.flow.card.settings.review import stage as review_stage  # noqa: PLC0415 — review_stage imports this package
 
@@ -145,7 +145,7 @@ def waits_on_person(flow_id: str, row: dict):
     try:
         if not sa.enabled():
             return None
-        attempt_id = legacy.active_attempt_id(row["run_id"], row["node_key"])
+        attempt_id = run_reads.active_attempt_id(row["run_id"], row["node_key"])
         a = sa.current_stage_assignment(attempt_id, row)
     except Exception:  # noqa: BLE001
         _log.warning("stage assignment wait read failed flow=%s node=%s", flow_id, row.get("node_key"), exc_info=True)

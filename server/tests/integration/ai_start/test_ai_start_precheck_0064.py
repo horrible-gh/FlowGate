@@ -55,7 +55,7 @@ REASONS = {
 def card_memos(env, monkeypatch, legacy_cards):
     """The card memo port and its routes, as ``startup`` / ``main`` wire them."""
     from flowgate.flow.card.memos import integration
-    from flowgate.flow.card.memos import legacy_adapter as memos
+    from flowgate.flow.card.memos import access as memos
     from flowgate.flow.card.memos import routes
 
     monkeypatch.setattr(memos, "has_permission", lambda u, p, perm: True)

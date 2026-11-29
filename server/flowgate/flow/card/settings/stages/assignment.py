@@ -23,7 +23,7 @@ and every later step reads that record instead of the card settings:
   report baseline) asks no writer — no AI, no manual write — and goes to this attempt's result review
   (``take_written_result``) whatever the report's own review state: a report approved before the attempt took it is
   reviewed again by the attempt's review assignment (an AI's review, the automatic approval, or its wait) and the
-  binder holds the old approval back until that review passed (``legacy.taken_judged``);
+  binder holds the old approval back until that review passed (``run_steps.taken_judged``);
 - an attempt that opens with its instruction not written records the report of that moment as its baseline
   (``report_baseline``): the result stage takes only a report saved after it; a baseline that cannot be recorded fails
   the opening, one that cannot be read lets no report be taken;
@@ -48,7 +48,7 @@ from flowgate.flow.card.documents import lines as card_lines
 from flowgate.flow.card.documents import slots as card_slots
 from flowgate.flow.card.settings import fields, repository
 from flowgate.flow.card.settings.review import report_baseline
-from flowgate.flow.card.settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import flow_access, run_reads, run_steps
 
 _log = logging.getLogger(__name__)
 
@@ -152,7 +152,7 @@ def stage_plan_of(kind: Optional[str], node: dict, stored) -> dict:
         return {"instruction_type": None, "result_type": "WP"}
     nt, dt = node.get("node_type"), node.get("doc_type")
     return {"instruction_type": fields.instruction_stage(nt, dt, stored),
-            "result_type": fields.result_doc_type(nt, dt, stored, one_stage=False) or legacy.run_doc_type(nt, dt)}
+            "result_type": fields.result_doc_type(nt, dt, stored, one_stage=False) or run_reads.run_doc_type(nt, dt)}
 
 
 def first_assignment(attempt_id: Optional[str]) -> Optional[dict]:
@@ -179,7 +179,7 @@ def mark(doc: Optional[dict]) -> Optional[dict]:
     if not doc:
         return None
     return {"doc_id": doc["doc_id"], "revision_no": int(doc.get("revision_no") or 0),
-            "rejection_count": int(legacy.rejection_count(doc) or 0)}
+            "rejection_count": int(run_steps.rejection_count(doc) or 0)}
 
 
 def basis_of(a: dict) -> Optional[dict]:
@@ -202,7 +202,7 @@ def needs_new_submission(a: Optional[dict], doc: Optional[dict]) -> bool:
         return True
     if int(doc.get("revision_no") or 0) > int(b.get("revision_no") or 0):
         return True
-    return int(legacy.rejection_count(doc) or 0) > int(b.get("rejection_count") or 0) \
+    return int(run_steps.rejection_count(doc) or 0) > int(b.get("rejection_count") or 0) \
         and doc.get("doc_review_status") != "rejected"
 
 
@@ -218,14 +218,14 @@ def current_stage_assignment(attempt_id: Optional[str], row: dict):
     if status == "open" and stage == INSTRUCTION:
         ir = current_review_assignment(attempt_id, INSTRUCTION_REVIEW)
         if ir is not None and row.get("instruction_doc_id") == ir.get("basis_doc_id") \
-                and not needs_new_submission(ir, legacy.document_row(row.get("instruction_doc_id"))):
+                and not needs_new_submission(ir, run_steps.document_row(row.get("instruction_doc_id"))):
             return ir
         return store.read(attempt_id, INSTRUCTION, 0)
     if status == "open" and stage == RESULT:
         return store.read(attempt_id, RESULT, 0)
     if status == "review":
         rr = current_review_assignment(attempt_id, RESULT_REVIEW)
-        if rr is not None and not needs_new_submission(rr, legacy.document_row(row.get("result_doc_id"))):
+        if rr is not None and not needs_new_submission(rr, run_steps.document_row(row.get("result_doc_id"))):
             return rr
         return store.read(attempt_id, RESULT, 0)
     return None
@@ -263,12 +263,12 @@ def _assigned_keys(a: dict) -> dict:
 
 
 def _event(a: dict, cause: str, reason: Optional[str], extra: dict, ctx=None) -> None:
-    legacy.append_run_event(a["run_id"], cause, reason, extra, ctx)
+    run_steps.append_run_event(a["run_id"], cause, reason, extra, ctx)
 
 
 def token_failed(run_id: str, node_key: str, attempt_id: str, stage: str, seq: int, kind: str, recipient: str,
                  ctx=None) -> None:
-    legacy.append_run_event(run_id, EV_TOKEN_FAILED, kind,
+    run_steps.append_run_event(run_id, EV_TOKEN_FAILED, kind,
                             {"node_key": node_key, "attempt_id": attempt_id, "stage": stage, "seq": seq,
                              "token_kind": kind, "recipient": recipient or None}, ctx)
 
@@ -328,12 +328,12 @@ def _review_count(value) -> Optional[int]:
 def _rounds(count: Optional[int]) -> Optional[int]:
     """The review rounds of a stored count the card takes today, else None (no rounds of its own).
 
-    A non-zero value of the card's own choices (``legacy.repeat_choices``: -1, 1..the configured max) — the same set
+    A non-zero value of the card's own choices (``flow_access.repeat_choices``: -1, 1..the configured max) — the same set
     the card PATCH and the creation copy of the group's default count accept, never a
     frozen (1, 2, 3, -1): a count the policy allows is run as stored. 0 and a value outside today's choices are None."""
     if count is None or count == 0:
         return None
-    return count if count in legacy.repeat_choices() else None
+    return count if count in flow_access.repeat_choices() else None
 
 
 def with_result_review_plan(a: dict, attempt_id: str, author: str, r, stored: dict) -> dict:
@@ -424,7 +424,7 @@ def instruction_reviewer_assignment(flow_id: str, node: dict, attempt_id: str, a
 
 def _slot_value(flow_id: str, node_key: str, role: str) -> tuple[Optional[str], Optional[str]]:
     try:
-        slot = legacy.isolated(lambda: role_store.slots(flow_id, node_key).get(role), "fg_stage_slot_read")
+        slot = run_steps.isolated(lambda: role_store.slots(flow_id, node_key).get(role), "fg_stage_slot_read")
     except Exception:  # noqa: BLE001 — a snapshot is a record only
         return None, None
     value = getattr(slot, "value", None)
@@ -441,7 +441,7 @@ def _initialize_pending(flow_id: str, node_key: str, kind: Optional[str]) -> Non
     """L-2 §2.2.1 / T §4.1: the card's one pending fill right before a resolution, the whole call under its own
     savepoint — a failure rolls back to it (``pending_init``, slots and version unchanged) and the stage goes on."""
     try:
-        legacy.isolated(lambda: card_init.initialize_pending_card(flow_id, node_key, kind), "fg_stage_pending_init")
+        run_steps.isolated(lambda: card_init.initialize_pending_card(flow_id, node_key, kind), "fg_stage_pending_init")
     except Exception:  # noqa: BLE001 — L-1 E-23
         _log.warning("card pending init failed at a stage start flow=%s node=%s", flow_id, node_key, exc_info=True)
 
@@ -454,7 +454,7 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
                 insertion: Optional[list] = None):
     """L-2 §2.2.1 / §4.1. Inside the caller's Flow guard. Returns the stored row (this call's or the winner's) or
     ``LEGACY``. Read errors propagate (the caller's guard rolls back, E-03)."""
-    legacy.require_guard(flow_id)
+    run_steps.require_guard(flow_id)
     if not enabled():
         return LEGACY
     found = store.read(attempt_id, stage, seq)
@@ -467,7 +467,7 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
     kind = kind_of(node)
     key = node["node_key"]
     _initialize_pending(flow_id, key, kind)
-    project_id = project_id if project_id is not None else legacy.project_of(flow_id)
+    project_id = project_id if project_id is not None else run_reads.project_of(flow_id)
     starter = run.get("started_by")
     inputs = resolve.read_card_role_inputs(flow_id, node)
     if stage == INSTRUCTION_REVIEW:
@@ -533,15 +533,15 @@ def restart_review_stage(flow_id: str, cur: dict, basis: Optional[dict], ctx=Non
     The Flow guard serializes settings writes, seq selection and the intent insertion.
     The event records the settings version and effective review tuple in that transaction.
     """
-    legacy.require_guard(flow_id)
+    run_steps.require_guard(flow_id)
     if cur.get("stage") not in REVIEW_STAGES:
         raise ValueError("only a review assignment is requested again")
     seq = int(cur["seq"]) + 1
     found = store.read(cur["attempt_id"], cur["stage"], seq)
     if found is not None:
         return found, False
-    run = legacy.run_by_id(cur["run_id"])
-    node = legacy.run_node_row(flow_id, run, cur["node_key"]) if run else None
+    run = run_steps.run_by_id(cur["run_id"])
+    node = run_steps.run_node_row(flow_id, run, cur["node_key"]) if run else None
     if run is None or node is None:
         raise AssignmentUnreadable("command stage context missing")
     insertion: list = []
@@ -614,7 +614,7 @@ def _write_job(ctx, node: dict, a: dict, purpose: str, issued_to: str, token: di
     target = target_provider(a, purpose)
     if not isinstance(target, str) or target == NONE:
         return None
-    job = legacy.ai_job(ctx, node, target, issued_to, token, stage, ref_doc_ids)
+    job = run_steps.ai_job(ctx, node, target, issued_to, token, stage, ref_doc_ids)
     job.update(result_doc_type=result_doc_type, assignment_ref=ref_of(a),
                invocation_origin=origin(a, purpose, ctx.flow_id))
     if stage == INSTRUCTION:
@@ -625,7 +625,7 @@ def _write_job(ctx, node: dict, a: dict, purpose: str, issued_to: str, token: di
 def _request(a: dict, job: dict) -> None:
     """The write's ledger request in the same guard as its assignment, recorded as the assignment's intent once
     (L-2 §2.2.2 / §3.2: ``active``, ``intent = exec``). A refusal propagates: the whole guard rolls back."""
-    exec_id = legacy.request_write(job)
+    exec_id = run_steps.request_write(job)
     if exec_id:
         store.set_intent(a["attempt_id"], a["stage"], a["seq"], store.INTENT_EXECUTION, exec_id)
 
@@ -640,7 +640,7 @@ def instruction_line_document(flow_id: str, node: dict, plan: dict) -> dict:
     line = card_lines.line_document(flow_id, node["node_key"], card_slots.preparation_slot(node.get("node_type"), node.get("doc_type")), node.get("node_type"),
                                     node.get("doc_type")) or {}
     doc = line.get("document")
-    if doc and doc["doc_id"] in legacy.invalidated_documents(flow_id, node["node_key"]):
+    if doc and doc["doc_id"] in run_reads.invalidated_documents(flow_id, node["node_key"]):
         doc = None
     return {"doc_id": doc["doc_id"] if doc else None,
             "written": bool(doc and doc.get('doc_review_status') != 'rejected' and card_lines.has_body(doc))}
@@ -651,7 +651,7 @@ def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
     if not role_card(node) or not enabled():
         return None
     key, flow_id = node["node_key"], ctx.flow_id
-    attempt_id = legacy.active_attempt_id(ctx.run_id, key)
+    attempt_id = run_reads.active_attempt_id(ctx.run_id, key)
     if attempt_id is None:
         return None
     kind = kind_of(node)
@@ -659,7 +659,7 @@ def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
     if store.has_any(attempt_id):
         return _redispatch(ctx, node, attempt_id, issued_to)          # the same attempt again (L-2 §2.10 retry)
     try:
-        stored = legacy.isolated(lambda: repository.values(flow_id, key), "fg_stage_plan_read")
+        stored = run_steps.isolated(lambda: repository.values(flow_id, key), "fg_stage_plan_read")
     except Exception:  # noqa: BLE001 — E-05: the plan takes the defaults, the resolution reads store_error
         stored = {}
     plan = stage_plan_of(kind, node, stored)
@@ -678,18 +678,18 @@ def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
         report_baseline.record_at_opening(attempt_id, ctx.run_id, flow_id, key, bool(reuse),
                                           report_line(flow_id, node, plan)[1], reuse)
     taken = written_result(flow_id, node, plan, attempt_id) if first == RESULT else None
-    legacy.set_stage(ctx.run_id, key, first, reuse)
+    run_steps.set_stage(ctx.run_id, key, first, reuse)
     if reuse:
-        legacy.fill_line(ctx, key, reuse)
+        run_steps.fill_line(ctx, key, reuse)
     provider = a["provider_id"] if a["actor"] == AI and not reuse and taken is None else None
     shown = provider or issued_to
-    token = legacy.issue_node_token(flow_id, ctx.project_id, legacy.root_doc_id(ctx), issued_to, provider,
+    token = run_steps.issue_node_token(flow_id, ctx.project_id, run_steps.root_doc_id(ctx), issued_to, provider,
                                     run_id=ctx.run_id, node=node, stage=first)   # T-1
     if token is None:
         fail(a, TOKEN_ISSUE_FAILED, ctx)
         token_failed(ctx.run_id, key, attempt_id, first, 0, TOKEN_NODE, issued_to, ctx)
         return {"token_issued": False, "mention_id": None, "issued_to": shown, "error_code": TOKEN_ISSUE_FAILED}
-    legacy.map_token(token["token_id"], ctx.run_id, key)
+    run_steps.map_token(token["token_id"], ctx.run_id, key)
     if first == INSTRUCTION:
         error = act_instruction_stage(ctx, node, a, issued_to, token, found, plan)
     else:
@@ -720,7 +720,7 @@ def act_instruction_stage(ctx, node: dict, a: dict, issued_to: str, token: dict,
                 manual_stage.proceed_written_instruction(flow_id, run_id, key, attempt_id, doc_id, None,
                                                          assigned_review.HELD)
             finally:
-                legacy.settle_graph_run(flow_id)
+                run_reads.settle_graph_run(flow_id)
 
         ctx.jobs.append(proceed)
         return None
@@ -730,16 +730,16 @@ def act_instruction_stage(ctx, node: dict, a: dict, issued_to: str, token: dict,
             fail(a, NO_PROVIDER, ctx)
             return "ai_unavailable:" + NO_PROVIDER
         if found.get("doc_id"):
-            legacy.set_stage(run_id, key, INSTRUCTION, found["doc_id"])
+            run_steps.set_stage(run_id, key, INSTRUCTION, found["doc_id"])
         _request(a, job)
-        ctx.jobs.append(lambda: legacy.start_ai(job))
+        ctx.jobs.append(lambda: run_steps.start_ai(job))
         return None
     if a["actor"] == PERSON:
-        t2 = legacy.issue_node_token(flow_id, ctx.project_id, legacy.root_doc_id(ctx), issued_to, None)     # T-2
+        t2 = run_steps.issue_node_token(flow_id, ctx.project_id, run_steps.root_doc_id(ctx), issued_to, None)     # T-2
         if t2 is None:
             token_failed(run_id, key, a["attempt_id"], INSTRUCTION, 0, TOKEN_INSTRUCTION, issued_to, ctx)
         else:
-            legacy.map_token(t2["token_id"], run_id, key, INSTRUCTION)
+            run_steps.map_token(t2["token_id"], run_id, key, INSTRUCTION)
         return None
     if a["actor"] == WAIT_UNAVAILABLE:
         return "ai_unavailable:" + str(a.get("cause"))
@@ -754,7 +754,7 @@ def report_line(flow_id: str, node: dict, plan: dict) -> tuple[Optional[dict], O
     if not line:
         return None, None
     doc = line.get("document")
-    if doc and doc["doc_id"] in legacy.invalidated_documents(flow_id, node["node_key"]):
+    if doc and doc["doc_id"] in run_reads.invalidated_documents(flow_id, node["node_key"]):
         doc = None
     return line, doc
 
@@ -763,7 +763,7 @@ def result_has_body(kind: Optional[str], doc: Optional[dict]) -> bool:
     if not doc:
         return False
     if kind == fields.PLAN:
-        return legacy.work_sets(doc) >= 1
+        return run_steps.work_sets(doc) >= 1
     return card_lines.has_body(doc)
 
 
@@ -790,7 +790,7 @@ def written_result(flow_id: str, node: dict, plan: dict, attempt_id: Optional[st
             return None  # queued/running reports have a body but are not finished results
     if plan.get("instruction_type") and report_baseline.is_baseline(attempt_id, doc):
         return None
-    if legacy.earlier_result(attempt_id, node["node_key"], doc["doc_id"]):
+    if run_steps.earlier_result(attempt_id, node["node_key"], doc["doc_id"]):
         return None
     return doc
 
@@ -804,35 +804,35 @@ def take_written_result(ctx, node: dict, a: dict, issued_to: str, doc: dict, pla
     finished result (``after_result_work``, its author from the records).
 
     A report approved before (an earlier attempt's or run's judgement) is no judgement of this attempt: it is recorded
-    as taken judged (``legacy.record_taken_judged``) and reviewed as any other — an AI review, the automatic approval
+    as taken judged (``run_steps.record_taken_judged``) and reviewed as any other — an AI review, the automatic approval
     or the review's wait — and the binder completes the node only once this attempt's review passed or approved it
     automatically. Returns the dispatch error to record, or None."""
     from flowgate.flow.card.settings.review import assigned as assigned_review  # noqa: PLC0415 — the stages orchestrate on use
 
     key, flow_id, run_id = node["node_key"], ctx.flow_id, ctx.run_id
-    token_id = legacy.live_dispatch_token(run_id, key)
+    token_id = run_steps.live_dispatch_token(run_id, key)
     if token_id is None:                                                  # T-3
-        fresh = legacy.issue_node_token(flow_id, ctx.project_id, legacy.root_doc_id(ctx), issued_to, None,
+        fresh = run_steps.issue_node_token(flow_id, ctx.project_id, run_steps.root_doc_id(ctx), issued_to, None,
                                             run_id=run_id, node=node, stage=RESULT)
         if fresh is None:
             fail(a, TOKEN_ISSUE_FAILED, ctx)
             token_failed(run_id, key, a["attempt_id"], RESULT, 0, TOKEN_RESULT, issued_to, ctx)
             return TOKEN_ISSUE_FAILED
-        legacy.map_token(fresh["token_id"], run_id, key)
+        run_steps.map_token(fresh["token_id"], run_id, key)
         token_id = fresh["token_id"]
     person = a["actor"] == PERSON
     if not person and a["stage_state"] in (ACTIVE, WAITING):
         move(a, DONE)                                                     # nobody writes: the stage is over
-    if not legacy.register_result(doc["doc_id"], token_id, issued_to):
+    if not run_steps.register_result(doc["doc_id"], token_id, issued_to):
         return None
     doc_id, doc_type, attempt_id = doc["doc_id"], plan["result_type"], a["attempt_id"]
     if doc.get("doc_review_status") in assigned_review.APPROVED:
-        legacy.record_taken_judged(run_id, key, attempt_id, doc, mark(doc), ctx)
+        run_steps.record_taken_judged(run_id, key, attempt_id, doc, mark(doc), ctx)
 
     def follow() -> None:
-        legacy.tell_graph(flow_id, doc_id, doc_type, token_id)
+        run_steps.tell_graph(flow_id, doc_id, doc_type, token_id)
         if not person:
-            assigned_review.after_result_work(flow_id, run_id, node, doc_id, attempt_id, author or legacy.written_by(doc_id),
+            assigned_review.after_result_work(flow_id, run_id, node, doc_id, attempt_id, author or run_steps.written_by(doc_id),
                                               assigned_review.HELD)
 
     ctx.jobs.append(follow)
@@ -848,25 +848,25 @@ def act_result_stage(ctx, node: dict, a: dict, issued_to: str, instruction_doc_i
     if written is not None:
         return take_written_result(ctx, node, a, issued_to, written, plan)
     if a["actor"] == AI:
-        tokens = legacy.live_dispatch_token(run_id, key)
+        tokens = run_steps.live_dispatch_token(run_id, key)
         job = _write_job(ctx, node, a, RESULT_WRITE, issued_to, token or {"token_id": tokens}, RESULT,
                          plan["result_type"], [instruction_doc_id] if instruction_doc_id else None)
         if job is None:
             fail(a, NO_PROVIDER, ctx)
             return "ai_unavailable:" + NO_PROVIDER
         _request(a, job)
-        ctx.jobs.append(lambda: legacy.start_ai(job))
+        ctx.jobs.append(lambda: run_steps.start_ai(job))
         return None
     if a["actor"] == PERSON:
-        token_id = legacy.live_dispatch_token(run_id, key)
+        token_id = run_steps.live_dispatch_token(run_id, key)
         if token_id is None:                                              # T-3
-            fresh = legacy.issue_node_token(flow_id, ctx.project_id, legacy.root_doc_id(ctx), issued_to, None,
+            fresh = run_steps.issue_node_token(flow_id, ctx.project_id, run_steps.root_doc_id(ctx), issued_to, None,
                                             run_id=run_id, node=node, stage=RESULT)
             if fresh is None:
                 fail(a, TOKEN_ISSUE_FAILED, ctx)
                 token_failed(run_id, key, a["attempt_id"], RESULT, 0, TOKEN_RESULT, issued_to, ctx)
                 return TOKEN_ISSUE_FAILED
-            legacy.map_token(fresh["token_id"], run_id, key)
+            run_steps.map_token(fresh["token_id"], run_id, key)
         return None                                                       # the manual write wait
     if a["actor"] == WAIT_UNAVAILABLE:
         return "ai_unavailable:" + str(a.get("cause"))
@@ -879,20 +879,20 @@ def result_stage_start(ctx, node: dict, row: dict, instruction_doc_id: Optional[
     if not role_card(node) or not enabled():
         return False
     key = node["node_key"]
-    attempt = attempt_id or legacy.active_attempt_id(ctx.run_id, key)
+    attempt = attempt_id or run_reads.active_attempt_id(ctx.run_id, key)
     if is_legacy_attempt(attempt):
         return False
     a = start_stage(ctx.flow_id, ctx.run, node, attempt, RESULT, 0, project_id=ctx.project_id, ctx=ctx)
     if a == LEGACY:
         return False
-    legacy.set_stage(ctx.run_id, key, RESULT, instruction_doc_id)
-    legacy.mark_result_floor(ctx.run_id, key)
+    run_steps.set_stage(ctx.run_id, key, RESULT, instruction_doc_id)
+    run_steps.mark_result_floor(ctx.run_id, key)
     if instruction_doc_id:
-        legacy.fill_line(ctx, key, instruction_doc_id)
+        run_steps.fill_line(ctx, key, instruction_doc_id)
     plan = stage_plan(attempt) or stage_plan_of(kind_of(node), node, {})
     error = act_result_stage(ctx, node, a, issued_to_of(node, ctx.run, ctx.actor), instruction_doc_id, plan)
     if error:
-        legacy.set_dispatch_error(ctx.run_id, key, error)
+        run_steps.set_dispatch_error(ctx.run_id, key, error)
     return True
 
 
@@ -909,9 +909,9 @@ def needs_dispatch(ctx, row: dict) -> str:
     node = ctx.node_rows.get(key) or {}
     if not role_card(node) or not enabled():
         return LEGACY
-    if key in legacy.held_nodes(ctx.flow_id):
+    if key in run_steps.held_nodes(ctx.flow_id):
         return NONE
-    attempt_id = legacy.active_attempt_id(ctx.run_id, key)
+    attempt_id = run_reads.active_attempt_id(ctx.run_id, key)
     a = current_stage_assignment(attempt_id, row)
     if a == LEGACY:
         return LEGACY
@@ -920,7 +920,7 @@ def needs_dispatch(ctx, row: dict) -> str:
     if a is None or row["status"] != "open":
         return NONE
     if a["stage"] == RESULT and a["actor"] == AI:
-        failure = legacy.write_failure(row)
+        failure = run_reads.write_failure(row)
         if failure and failure != "question_pending":
             # (B-1) + 0121: an explicit command after a failed write never leaves the card stuck. A writer that ended
             # with no result or a provider failure, whose write role still resolves to the recorded assignment, is
@@ -950,7 +950,7 @@ def _same_attempt_retry_due(ctx, node: dict, row: dict, a: dict, failure: str) -
     card's write role still resolves to the recorded assignment (same actor and AI). A role that changed, became
     unavailable, or cannot be read now is a new assignment (a new attempt) instead — never the old AI by default."""
     retryable = failure == "no_result" or (failure == "ai_invoke_failed" and a["stage_state"] == ACTIVE
-                                           and legacy.provider_failure_retry_due(row))
+                                           and run_steps.provider_failure_retry_due(row))
     if not retryable:
         return False
     try:
@@ -1015,7 +1015,7 @@ def reinterpret_due(ctx, node: dict, row: dict, a: dict) -> bool:
 def stage_provider(run_id: str, node_key: str, attempt_id: Optional[str], stage: str):
     """L-2 §2.9 retry rows: the same attempt's stage assignment AI (``LEGACY``: the current provider choice; None:
     the stage is no AI's, nothing is written again)."""
-    attempt = attempt_id or legacy.active_attempt_id(run_id, node_key)
+    attempt = attempt_id or run_reads.active_attempt_id(run_id, node_key)
     if is_legacy_attempt(attempt):
         return LEGACY
     a = store.read(attempt, stage, 0)
@@ -1037,18 +1037,18 @@ def _redispatch(ctx, node: dict, attempt_id: str, issued_to: str) -> dict:
     """An explicit command's dispatch of an assigned attempt's open node: only ``RETRY_SAME_ATTEMPT`` writes (the same
     result assignment's AI, the node token reused or issued again); anything else keeps the node's dispatch."""
     key = node["node_key"]
-    row = legacy.node_run(ctx.run_id, key)
+    row = run_reads.node_run(ctx.run_id, key)
     a = current_stage_assignment(attempt_id, row or {})
     if not isinstance(a, dict) or a["stage"] != RESULT or a["actor"] != AI or row is None:
         return _row_dispatch(row)
-    token_id = legacy.live_dispatch_token(ctx.run_id, key)
+    token_id = run_steps.live_dispatch_token(ctx.run_id, key)
     if token_id is None:
-        fresh = legacy.issue_node_token(ctx.flow_id, ctx.project_id, legacy.root_doc_id(ctx), issued_to, a["provider_id"],
+        fresh = run_steps.issue_node_token(ctx.flow_id, ctx.project_id, run_steps.root_doc_id(ctx), issued_to, a["provider_id"],
                                         run_id=ctx.run_id, node=node, stage=a["stage"])
         if fresh is None:
             token_failed(ctx.run_id, key, attempt_id, RESULT, 0, TOKEN_NODE, issued_to, ctx)
             return {**_row_dispatch(row), "token_issued": False, "error_code": TOKEN_ISSUE_FAILED}
-        legacy.map_token(fresh["token_id"], ctx.run_id, key)
+        run_steps.map_token(fresh["token_id"], ctx.run_id, key)
         token_id = fresh["token_id"]
     plan = stage_plan(attempt_id) or {}
     instruction_doc_id = row.get("instruction_doc_id")
@@ -1057,8 +1057,8 @@ def _redispatch(ctx, node: dict, attempt_id: str, issued_to: str) -> dict:
                      [instruction_doc_id] if instruction_doc_id else None)
     if job is None:
         return _row_dispatch(row)
-    legacy.request_write(job)
-    ctx.jobs.append(lambda: legacy.start_ai(job))
+    run_steps.request_write(job)
+    ctx.jobs.append(lambda: run_steps.start_ai(job))
     return {"token_issued": True, "mention_id": None, "issued_to": a["provider_id"]}
 
 

@@ -125,9 +125,9 @@
   "server/flowgate/delivery/verify/runs/asset.py": {
     "_replace_bytes": "PORT"
   },
-  "server/flowgate/flow/card/documents/legacy_adapter.py": {},
+  "server/flowgate/flow/card/documents/document_access.py": {},
   "server/flowgate/flow/workplan/deploy/service.py": {},
-  "server/flowgate/flow/workplan/deploy/legacy_adapter.py": {},
+  "server/flowgate/flow/workplan/deploy/deploy_store.py": {},
   "server/flowgate/interaction/chat/session/chats.py": {
     "create_chat": "PORT"
   },

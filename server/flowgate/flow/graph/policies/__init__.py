@@ -15,6 +15,6 @@ itself is not moved here. Nothing is registered on import.
                     every predecessor is approved
     gate            the confirm card: ``gate_node`` = ``human_confirm_v1`` - a person's confirm / reject; its
                     ``intake`` is ``flowgate.delivery.gate.decisions.intake.service``
-    legacy_adapter  the slot registries and the validator's issue shape of the Graph workflow, called only
+    registry        the slot registries and the validator's issue shape of the Graph workflow, called only
     integration     registration of every decided slot
 """

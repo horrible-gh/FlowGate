@@ -54,21 +54,21 @@ def card_outputs_port():
 @pytest.fixture()
 def questions(monkeypatch):
     """The questions each AI run asked, still unanswered (``{ai run id: [item]}``); the responder starts recorded."""
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import question_reads
     from flowgate.ai.invoke.engine import finalize
 
     asked: dict[str, list[dict]] = {}
     state = {"asked": asked, "responders": [], "answered_by": {}, "answered_as_author": {}}
     monkeypatch.setattr(finalize, "open_questions_raised_by_run",
                         lambda group_id, run_id: [dict(i) for i in asked.get(run_id, [])])
-    monkeypatch.setattr(legacy, "independent_question_responder",
+    monkeypatch.setattr(question_reads, "independent_question_responder",
                         lambda project_id, asker, candidates: ("aip_review", "card_review_ai"))
-    monkeypatch.setattr(legacy, "ask_responder",
+    monkeypatch.setattr(question_reads, "ask_responder",
                         lambda doc_id, item_id, issued_to, provider, source, **kw:
                         state["responders"].append((item_id, provider)) or {"run_id": RESPONDER_RUN})
-    monkeypatch.setattr(legacy, "askers_answered_by", lambda run_id: set(state["answered_by"].get(run_id, ())))
+    monkeypatch.setattr(question_reads, "askers_answered_by", lambda run_id: set(state["answered_by"].get(run_id, ())))
     # the questions a chat run answered itself (its answer rows' author_ai_run_id)
-    monkeypatch.setattr(legacy, "askers_answered_as_author",
+    monkeypatch.setattr(question_reads, "askers_answered_as_author",
                         lambda run_id: set(state["answered_as_author"].get(run_id, ())))
     return state
 
@@ -108,7 +108,7 @@ def _ended(env, run_id, exec_id, **fields):
     """The run-end port after the AI run released its lease (``ai_run_end_hooks``), inside its execution's run-end
     hand-off as an owned end has it (``execution.finish`` -> ``begin_handoff``; ``handoff_end``, then the finalize's
     settle)."""
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads
     from flowgate.flow.graph.run.execution import store as ledger
     from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
@@ -120,7 +120,7 @@ def _ended(env, run_id, exec_id, **fields):
                                     "graph_exec_id": exec_id, **fields})
     finally:
         ledger.end_handoff(exec_id)
-    legacy.settle_graph_run(FA)
+    run_reads.settle_graph_run(FA)
 
 
 def _asked_instruction(env, monkeypatch, questions, *, stop_code="question_pending", body=None, ask=True, settings=()):
@@ -195,14 +195,14 @@ def _answer(questions, asker, how):
 
 def _after_answers(env, key, before_execs, attempts):
     """Exactly one execution requested and one AI start; no new attempt; a settle brings no ``error`` back."""
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads
 
     [job] = env["jobs"]
     execs = _executions(env)
     assert len(execs) == before_execs + 1
     assert execs[-1]["status"] == "requested" and execs[-1]["exec_id"] == job["graph_exec_id"]
     assert _attempts(env, key) == attempts
-    legacy.settle_graph_run(FA)
+    run_reads.settle_graph_run(FA)
     run = _current(env)
     assert run["status"] == "running" and run["idle_reason"] is None
     assert _row(env, key)["dispatch_error_code"] is None
@@ -264,20 +264,20 @@ def test_a_written_instruction_answered_while_the_run_is_judged_idle_still_start
         env, decided, monkeypatch, questions):
     """The A-2 race at the new path: the run settles idle between the wake and the step — ``person_hold`` + ``idle_ok``
     still take the step (the result stage's request takes the run back to running)."""
-    from flowgate.flow.card.settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads, question_reads
 
     key, line_doc, _exec = _asked_instruction(env, monkeypatch, questions, stop_code=None,
                                               body="## 작업\n\n지시서\n")
     attempts, execs = _attempts(env, key), len(_executions(env))
-    woken = legacy.wake_graph_run
+    woken = question_reads.wake_graph_run
 
     def wake_then_settle(flow_id):
         ok = woken(flow_id)
-        legacy.settle_graph_run(flow_id)            # a run read's settle in between: nothing works -> idle
+        run_reads.settle_graph_run(flow_id)            # a run read's settle in between: nothing works -> idle
         assert _sql(env["db"], "SELECT status FROM graph_runs WHERE group_id = ?", (FA,))[0]["status"] == "idle"
         return ok
 
-    monkeypatch.setattr(legacy, "wake_graph_run", wake_then_settle)
+    monkeypatch.setattr(question_reads, "wake_graph_run", wake_then_settle)
     _answer(questions, INSTRUCTION_RUN, "human")
     job = _after_answers(env, key, execs, attempts)
     assert job["stage"] == "result" and _review_status(line_doc) == "approved"

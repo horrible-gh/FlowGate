@@ -11,10 +11,8 @@ from flowgate.flow.graph.engine import engine_router, graph_service
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.store import definition_store, run_store
 from flowgate.flow.card.documents import lines, slots
-from flowgate.flow.card.settings import (
-    legacy_adapter as settings_legacy,
-    repository as settings_store,
-)
+from flowgate.flow.card.settings import repository as settings_store
+from flowgate.flow.card.settings.runtime import run_reads
 from flowgate.flow.card.settings.review import stage as review_stage
 from flowgate.flow.card.settings.review.report_baseline import fingerprint
 from flowgate.flow.graph.run import editing
@@ -90,7 +88,7 @@ def require_editable(flow_id, node_key, docs, *, recovery_operation=None):
         "JOIN graph_node_attempts a ON a.attempt_id = x.attempt_id "
         "WHERE r.group_id = ? AND a.node_key = ? AND x.status IN ('requested','running') LIMIT 1",
         [flow_id, node_key])
-    if busy or settings_legacy.node_running(flow_id, node_key) or any(
+    if busy or run_reads.node_running(flow_id, node_key) or any(
             review_stage.ai_working(flow_id, node_key, doc["doc_id"]) for doc in docs.values() if doc):
         refuse("document_decision_locked", flow_id=flow_id, node_key=node_key, reason="card_ai_working")
 

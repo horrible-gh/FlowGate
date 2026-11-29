@@ -190,7 +190,7 @@ def spend(world, token_id):
 
 
 def make_builder(foreign_group=None, foreign_doc=None):
-    """The two mints legacy_adapter.start_review_loop._issue performs (graph hooks omitted).
+    """The two mints auto_approval.start_review_loop._issue performs (graph hooks omitted).
 
     ``foreign_group`` makes the NEXT mint carry another group -- a token the run must refuse
     to adopt (project/group are immutable for the life of a run). ``foreign_doc`` makes it name
@@ -228,7 +228,7 @@ def make_builder(foreign_group=None, foreign_doc=None):
 
 
 def start_loop(world, *, rejected, builder=None):
-    """Real admission.start_run exactly as legacy_adapter.start_review_loop calls it."""
+    """Real admission.start_run exactly as auto_approval.start_review_loop calls it."""
     if rejected:
         world.env.db._execute("UPDATE documents SET doc_review_status='rejected' WHERE doc_id=?", [D])
     else:

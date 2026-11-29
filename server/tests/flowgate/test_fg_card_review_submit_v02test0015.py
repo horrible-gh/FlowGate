@@ -119,9 +119,9 @@ def test_an_issues_review_of_an_earlier_revision_is_reviewed_again(env, decided,
 
 
 def test_a_submitted_document_is_left_as_it_is():
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
-    assert legacy_adapter.submit_for_card_review(None, "u_kim") is None
+    assert auto_approval.submit_for_card_review(None, "u_kim") is None
 
 
 @pytest.mark.parametrize("data,expected", [

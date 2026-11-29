@@ -37,14 +37,14 @@ from flowgate.interaction.chat.session import chat_errors
 from flowgate.interaction.chat.session import chats
 from flowgate.interaction.chat.session import commands
 from flowgate.interaction.chat.session import contracts as c
-from flowgate.interaction.chat.session import legacy_adapter
+from flowgate.interaction.chat.session import backends
 from flowgate.interaction.chat.session import run_changes
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Conversation"])
 
-get_current_user = legacy_adapter.current_user_dependency()
+get_current_user = backends.current_user_dependency()
 
 
 def _error(exc: c.ConversationError) -> JSONResponse:
@@ -57,10 +57,10 @@ def _worker_run(request: Request) -> tuple[dict, dict]:
     if not raw:
         raise c.ConversationError(403, c.ERR_FORBIDDEN, "a live AI chat run token is required")
     try:
-        token = legacy_adapter.verify_token(raw)
+        token = backends.verify_token(raw)
     except Exception as exc:
         raise c.ConversationError(403, c.ERR_FORBIDDEN, "a live AI chat run token is required") from exc
-    run = legacy_adapter.get_run_record(str(token.get("ai_run_id") or ""))
+    run = backends.get_run_record(str(token.get("ai_run_id") or ""))
     commands.authorize_token(token, run)
     return token, run
 

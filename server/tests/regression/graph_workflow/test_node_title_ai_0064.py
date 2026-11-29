@@ -643,7 +643,7 @@ def test_one_insert_and_three_callers_write_the_token_map():
         "flowgate/flow/graph/engine/nodes/dispatch.py": ["MAP_DISPATCH"],
         "flowgate/flow/graph/engine/nodes/ai_node_starter.py": ["MAP_AI_START"],
         "flowgate/flow/graph/run/execution/service.py": ["MAP_ATTEMPT"],
-        "flowgate/flow/card/settings/legacy_adapter.py": ["MAP_DISPATCH"],
+        "flowgate/flow/card/settings/runtime/run_steps.py": ["MAP_DISPATCH"],
     }
     src = (_SERVER_DIR / "flowgate" / "flow" / "graph" / "store" / "run_store.py").read_text(
         encoding="utf-8")

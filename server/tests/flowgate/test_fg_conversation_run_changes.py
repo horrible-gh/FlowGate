@@ -20,7 +20,7 @@ from _fg_conversation_support import (  # noqa: E402
 )
 
 from flowgate.interaction.chat.session import contracts as c  # noqa: E402
-from flowgate.interaction.chat.session import legacy_adapter  # noqa: E402
+from flowgate.interaction.chat.session import backends  # noqa: E402
 from flowgate.interaction.chat.session import repository as repo  # noqa: E402
 from flowgate.interaction.chat.session import run_changes  # noqa: E402
 from flowgate.ai.invoke import run_source_ledger as ledger  # noqa: E402
@@ -38,7 +38,7 @@ def env(fg_store, tmp_path, monkeypatch, clean_commands_state, clean_runs):
     root = init_worktree(tmp_path / "wt")
     bind_worktree(monkeypatch, root)
     events = []
-    monkeypatch.setattr(legacy_adapter, "emit_event",
+    monkeypatch.setattr(backends, "emit_event",
                         lambda event, project, group, payload: events.append((event, payload)))
     ledger.reset()
     yield {"root": root, "events": events}

@@ -1,7 +1,7 @@
 """after review follow approves a TR2 through the TR2 approval itself.
 
 Both follow paths of the card's review stage (no review, and a passed review) approve with
-``flowgate.flow.card.settings.legacy_adapter.approve``. On the TR2 connected harness of
+``flowgate.flow.card.settings.runtime.auto_approval.approve``. On the TR2 connected harness of
 ``tests.e2e.tr2.test_tr2_connected_e2e_0565`` (real DB, real Git worktree, real inbox submission, real TR2 approval:
 precheck, source lock, apply, validation, commit) it approves as the unmanned chain does: the issuer's own
 permissions, the issuer as the server-owned completion principal (``tr2_principal_required`` no longer
@@ -115,13 +115,13 @@ def test_follow_approves_a_tr2_through_its_own_approval_with_the_issuer_authorit
     from flowgate.workspace.document.repository import documents as db_docs
     from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
 
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     repo = env["repo"]
     group, tr2 = _pending_tr2("0201")
     (repo / "gate.ok").write_bytes(b"ok")
     before = git_head(repo)
-    assert legacy_adapter.approve(group["group_id"], tr2, USER) is True
+    assert auto_approval.approve(group["group_id"], tr2, USER) is True
     assert db_docs.get_by_id(tr2)["doc_review_status"] == "approved"
     assert git(repo, "rev-parse", "HEAD^").strip() == before                # the proposal was committed
     assert (repo / "src" / "app.txt").read_bytes() == b"greeting = 'hi'\ncount = 1\n"
@@ -134,7 +134,7 @@ def test_follow_leaves_a_tr2_to_a_person_when_the_issuer_cannot_approve(env):
     from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
     from flowgate.account.identity.repository import users
 
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     users.create({"user_id": WORKER, "username": "cardworker", "email": "worker@test.com",
                   "password": "hashed", "is_admin": 0})
@@ -142,7 +142,7 @@ def test_follow_leaves_a_tr2_to_a_person_when_the_issuer_cannot_approve(env):
     group, tr2 = _pending_tr2("0202")
     (repo / "gate.ok").write_bytes(b"ok")
     before = git_head(repo)
-    assert legacy_adapter.approve(group["group_id"], tr2, WORKER) is False
+    assert auto_approval.approve(group["group_id"], tr2, WORKER) is False
     assert db_docs.get_by_id(tr2)["doc_review_status"] == "pending_review"
     assert db_attempts.list_by_doc(tr2) == [] and git_head(repo) == before
     assert (repo / "src" / "app.txt").read_bytes() == BASE
@@ -153,7 +153,7 @@ def test_the_automation_authority_approves_the_tr2_of_an_issuer_without_document
     from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
     from flowgate.account.identity.repository import users
 
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     users.create({"user_id": WORKER, "username": "cardworker", "email": "worker@test.com",
                   "password": "hashed", "is_admin": 0})
@@ -161,8 +161,8 @@ def test_the_automation_authority_approves_the_tr2_of_an_issuer_without_document
     group, tr2 = _pending_tr2("0204")
     (repo / "gate.ok").write_bytes(b"ok")
     before = git_head(repo)
-    assert legacy_adapter.approve(group["group_id"], tr2, WORKER) is False          # the issuer path: unchanged
-    assert legacy_adapter.approve(group["group_id"], tr2, WORKER, legacy_adapter.AUTOMATION) is True
+    assert auto_approval.approve(group["group_id"], tr2, WORKER) is False          # the issuer path: unchanged
+    assert auto_approval.approve(group["group_id"], tr2, WORKER, auto_approval.AUTOMATION) is True
     assert db_docs.get_by_id(tr2)["doc_review_status"] == "approved"
     assert git(repo, "rev-parse", "HEAD^").strip() == before                        # the proposal was committed
     assert (repo / "src" / "app.txt").read_bytes() == b"greeting = 'hi'\ncount = 1\n"
@@ -174,12 +174,12 @@ def test_the_automation_authority_with_no_issuer_approves_nothing(env):
     from flowgate.workspace.document.repository import documents as db_docs
     from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
 
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     repo = env["repo"]
     group, tr2 = _pending_tr2("0205")
     (repo / "gate.ok").write_bytes(b"ok")
-    assert legacy_adapter.approve(group["group_id"], tr2, "", legacy_adapter.AUTOMATION) is False
+    assert auto_approval.approve(group["group_id"], tr2, "", auto_approval.AUTOMATION) is False
     assert db_docs.get_by_id(tr2)["doc_review_status"] == "pending_review" and db_attempts.list_by_doc(tr2) == []
 
 
@@ -187,12 +187,12 @@ def test_a_refused_tr2_approval_is_rolled_back_and_left_to_a_person(env):
     from flowgate.workspace.document.repository import documents as db_docs
     from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
 
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     repo = env["repo"]
     group, tr2 = _pending_tr2("0203")
     before = git_head(repo)                                                  # gate.ok absent: validation fails
-    assert legacy_adapter.approve(group["group_id"], tr2, USER) is False
+    assert auto_approval.approve(group["group_id"], tr2, USER) is False
     attempts = db_attempts.list_by_doc(tr2)
     assert [(a["state"], a["error_code"]) for a in attempts] == [("failed", "tr2_validation_failed")] * 2
     assert all(a["request_key"].startswith("card:") for a in attempts)

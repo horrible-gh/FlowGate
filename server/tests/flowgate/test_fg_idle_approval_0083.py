@@ -32,7 +32,7 @@ them) whose result is a real commit on its own branch, merged by the real ``resu
 (T-2): no person approves a card any more — the card approval route answers 409
 ``needs_intervention`` and the run waits ``needs_intervention`` (no longer ``waiting_approval``). The decision these cases
 make on the idle run is now the card's automatic completion after its intervention — a re-review requested after a memo
-that passed (``card_settings.legacy_adapter.approve``, the T-1 completion; local ``_approve``) — whose propagation the
+that passed (``card_settings.runtime.auto_approval.approve``, the T-1 completion; local ``_approve``) — whose propagation the
 idle run takes exactly as it took a person's approval (``frontier.defers``, ``command.wake_approval``). The test names
 keep their 0083 wording. The ``reported`` wait is a run idle before T-2 too: its stored ``waiting_approval`` is read as
 ``needs_intervention`` (``settle.reason_as_read``), never converted.
@@ -84,19 +84,19 @@ def _begin(env, cards, mode=None):
 def no_document_gates(monkeypatch):
     """The automatic completion's read-only document gates (body / test gate) pass: the person's results here have no
     file."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
-    monkeypatch.setattr(legacy_adapter, "completion_gates", lambda doc: None)
+    monkeypatch.setattr(auto_approval, "completion_gates", lambda doc: None)
 
 
 def _approve(env, key, body=None):
     """(T-2): the card's automatic completion of its result on the idle run (a re-review requested
     after a memo that passed), as the card stage makes it (T-1) — no person's card approval. -> ``{"run": …}`` read
     after it."""
-    from flowgate.flow.card.settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     result = (body or {}).get("result_doc_id") or _node(env, key)[1]
-    assert legacy_adapter.approve(FA, result, "u_kim", legacy_adapter.AUTOMATION, node_key=key) is True
+    assert auto_approval.approve(FA, result, "u_kim", auto_approval.AUTOMATION, node_key=key) is True
     return {"run": _current(env)}
 
 

@@ -17,12 +17,12 @@ root (``startup.py``) calls :func:`register` once at startup.
     on_question_answered   a question was answered: the card whose AI asked it goes on after its last answer
                      (``question_wait``, the earlier change)
     token_step_type  the source tools' step type of a node token (``settings.token_step_type``)
-    node_running     a card title save: the card is running (``legacy_adapter.node_running``, the card settings lock;
+    node_running     a card title save: the card is running (``run_reads.node_running``, the card settings lock;
                      T-B4b; the earlier change the earlier implementation: actually running — an AI execution or its AI review, never open alone)
-    node_running_cause   run read: the cause of the running lock (``legacy_adapter``)
+    node_running_cause   run read: the cause of the running lock (``run_reads``)
     person_result    result binding: a person's work plan result takes its card's review or automatic approval
                      (``review_stage``, the earlier change WP-4)
-    approval_wait_reason   a run read: why the automatic approval of a node's result was not made (``legacy_adapter``,
+    approval_wait_reason   a run read: why the automatic approval of a node's result was not made (``auto_approval``,
                      B-2)
     reconcile_stage a run read / Resume: a lost run-end stage followed once (``review_stage``, the earlier change the earlier implementation B-3)
     intervention     the node judgement: ``needs_intervention`` / ``system_error`` of a card in review nothing completes
@@ -42,7 +42,8 @@ from flowgate.flow.graph.canvas import node_title_ai
 from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks, worker_step_type_hooks
 from flowgate.flow.card.identity import node_title_hooks
 
-from flowgate.flow.card.settings import legacy_adapter, settings
+from flowgate.flow.card.settings import settings
+from flowgate.flow.card.settings.runtime import run_reads, run_steps, auto_approval
 from flowgate.flow.card.settings.wait import question as question_wait
 from flowgate.flow.card.settings.review import stage as review_stage
 
@@ -57,10 +58,10 @@ def register() -> None:
     ports.register(ports.INSTRUCTION_DOCUMENT, settings.instruction_document)
     ports.register(ports.APPROVE_INSTRUCTION, review_stage.approve_instruction)
     ports.register(ports.REVIEW_INSTRUCTION, review_stage.review_instruction)
-    ports.register(ports.NODE_RUNNING, legacy_adapter.node_running)
-    ports.register(ports.NODE_RUNNING_CAUSE, legacy_adapter.node_running_cause)
+    ports.register(ports.NODE_RUNNING, run_reads.node_running)
+    ports.register(ports.NODE_RUNNING_CAUSE, run_reads.node_running_cause)
     ports.register(ports.PERSON_RESULT, review_stage.person_result)          # WP-4
-    ports.register(ports.APPROVAL_WAIT_REASON, legacy_adapter.approval_wait_reason)   # B-2
+    ports.register(ports.APPROVAL_WAIT_REASON, auto_approval.approval_wait_reason)   # B-2
     ports.register(ports.RECONCILE_STAGE, review_stage.reconcile)            # B-3
     from flowgate.flow.card.intervention import judge as intervention_judge      # (T-2)
     ports.register(ports.INTERVENTION, intervention_judge.intervention)
@@ -101,7 +102,7 @@ def _needs_dispatch(ctx, row):
     from flowgate.flow.card.settings.stages import assignment as stage_assignment  # noqa: PLC0415
 
     verdict = stage_assignment.needs_dispatch(ctx, row)
-    if row.get("status") == "open" and row.get("node_key") not in legacy_adapter.held_nodes(ctx.flow_id) \
+    if row.get("status") == "open" and row.get("node_key") not in run_steps.held_nodes(ctx.flow_id) \
             and action_guard.node_reason(ctx.flow_id, row) is not None:
         return stage_assignment.REOPEN_NEW_ATTEMPT
     return None if verdict == stage_assignment.LEGACY else verdict

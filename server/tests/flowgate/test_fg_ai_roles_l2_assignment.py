@@ -29,7 +29,7 @@ def wired(env, monkeypatch):
     """The card's required outputs port (0119 T-3: it replaced the card approval port) and the card documents routes, as
     ``startup`` / ``main`` wire them (their RBAC answer: every permission)."""
     from flowgate.flow.card.completion import outputs
-    from flowgate.flow.card.documents import legacy_adapter as documents
+    from flowgate.flow.card.documents import document_access as documents
     from flowgate.flow.card.documents import routes as document_routes
     from flowgate.flow.graph.ports import card_completion_ports as ports
 

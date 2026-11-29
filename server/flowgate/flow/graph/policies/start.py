@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from flowgate.flow.graph.policies.legacy_adapter import Graph, PolicyUndecided, issue
+from flowgate.flow.graph.policies.registry import Graph, PolicyUndecided, issue
 from flowgate.flow.graph.validation.run_scope import run_starts
 
 ROOT_START = "root_start"

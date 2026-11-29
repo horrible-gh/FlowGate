@@ -95,7 +95,7 @@ def test_tests_root_has_no_flat_flowgate_module_or_package_initializer():
 def test_flowgate_has_no_version_namespace_and_the_designed_modules():
     assert not (FLOWGATE_DIR / "v02").exists()
     expected = {"__init__", "contracts", "routes", "chats", "commands", "command_policy", "activity",
-                "run_changes", "repository", "integration", "legacy_adapter"}
+                "run_changes", "repository", "integration", "backends"}
     present = {p.stem for p in CHAT_SESSION_DIR.glob("*.py")}
     assert expected <= present
 

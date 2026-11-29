@@ -3,7 +3,7 @@ import time
 from flowgate.workspace.document.repository import documents
 from flowgate.infra.db.connection import get_store, in_transaction
 from flowgate.flow.graph.canvas.flow_guard import lock_document_row
-from flowgate.flow.card.documents import legacy_adapter as legacy
+from flowgate.flow.card.documents import document_access as legacy
 from flowgate.flow.card.document_edit import target
 from flowgate.flow.card.document_edit.rules import guards
 from flowgate.flow.card.document_edit.write.body import read_body_bytes, keep_sibling_exists

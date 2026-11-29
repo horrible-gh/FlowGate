@@ -1,6 +1,6 @@
 """The read-only gates of a v0.2 completion (T-3; the discussion seq 9 T-3, seq 11 replacement 3).
 
-Before a node's result is completed (``card_settings.legacy_adapter.approve``) or a card's instruction is approved
+Before a node's result is completed (``card_settings.runtime.auto_approval.approve``) or a card's instruction is approved
 (``instruction.approve``), the document passes the gates the v0.1 approval asked — never the v0.1 approval itself:
 
     require_body       a readable, non-blank body after the front matter
@@ -12,14 +12,14 @@ Before a node's result is completed (``card_settings.legacy_adapter.approve``) o
     text_complete    the same judgement of a body text already read (the card line read)
     fileless         a type the body gate never asked a file of
 
-The rules themselves are the v0.1 ones, called through ``legacy_adapter`` (never changed); what judges a card document
-"approvable" in v0.2 is this module (T-3: ``card_documents.legacy_adapter``'s approvability judgement is replaced by it).
+The rules themselves are the v0.1 ones, called through ``run_records`` (never changed); what judges a card document
+"approvable" in v0.2 is this module (T-3: ``card_documents.document_access``'s approvability judgement is replaced by it).
 """
 from __future__ import annotations
 
 from typing import Optional
 
-from flowgate.flow.card.completion import legacy_adapter as legacy
+from flowgate.flow.card.completion import run_records as legacy
 
 GateRefused = legacy.GateRefused
 LOCALE = "ko"

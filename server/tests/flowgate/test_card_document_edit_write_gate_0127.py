@@ -226,7 +226,7 @@ def test_agent_author_uses_only_event_token_and_corruption_never_falls_back():
 
 
 def test_new_author_evidence_wins_over_later_console_and_token_events(env, monkeypatch):
-    from flowgate.flow.card.settings import legacy_adapter as settings
+    from flowgate.flow.card.settings.runtime import run_steps, auto_approval
     doc = documents.get_by_id(D)
     meta = json.loads(event('chat','person_delegated',revision_no=0)['metadata'])
     env.db._execute('INSERT INTO workflow_events (event_type,project_id,group_id,document_id,actor_user_id,metadata,created_at) VALUES (?,?,?,?,?,?,?)',
@@ -235,12 +235,13 @@ def test_new_author_evidence_wins_over_later_console_and_token_events(env, monke
     insert_event(D, 'doc_body_saved', note=json.dumps({'source':'console_save'}))
     env.db._execute('INSERT INTO workflow_events (event_type,project_id,group_id,document_id,actor_user_id,metadata,created_at) VALUES (?,?,?,?,?,?,?)',
                     ['token_consumed','flowgate',F,doc['id'],'user',json.dumps({'doc_id':D,'token_id':'stale-author-token'}),'2026-11-04T00:00:00+09:00'])
-    monkeypatch.setattr(settings,'_token_author',lambda _: {'author':'person','provider_id':None})
-    monkeypatch.setattr(settings,'document_row',lambda _:documents.get_by_id(D))
-    assert settings._written_by(D,None)['author'] == 'unknown'
-    assert settings._written_by(D,'trusted-contact-token')['author'] == 'person'
+    monkeypatch.setattr(run_steps,'_token_author',lambda _: {'author':'person','provider_id':None})
+    for _module in (run_steps, auto_approval):
+        monkeypatch.setattr(_module,'document_row',lambda _:documents.get_by_id(D))
+    assert run_steps._written_by(D,None)['author'] == 'unknown'
+    assert run_steps._written_by(D,'trusted-contact-token')['author'] == 'person'
     ports.unregister(ports.DOCUMENT_AUTHOR_EVIDENCE)
-    assert settings._written_by(D,None)['author'] == 'unknown'
+    assert run_steps._written_by(D,None)['author'] == 'unknown'
 
 @pytest.mark.parametrize('entry', ['remote_patch','remote_write','transfer','wp_primitive','tr2_primitive','source_apply','git_resolve','git_restore'])
 def test_source_and_generated_primitive_entries_cannot_write_card(env, entry, tmp_path, monkeypatch):
