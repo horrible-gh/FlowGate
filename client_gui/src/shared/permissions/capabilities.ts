@@ -116,8 +116,22 @@ export function setSystemCapabilities(block: CapabilityBlock | null, read?: Capa
   } else {
     systemSeq = ++readSeq
   }
-  systemBlock.value = block
+  // 0090 (designer request loop): the same block again (a permission refresh that found nothing new) keeps the held
+  // object, so the screens that read it do not re-compute for nothing. A changed block is taken at once.
+  if (!sameCapabilityValue(systemBlock.value, block)) systemBlock.value = block
   return true
+}
+
+/** Structural equality of two parsed capability values (blocks, sources, decisions). */
+function sameCapabilityValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  return keysA.every((key) => Object.prototype.hasOwnProperty.call(b, key)
+    && sameCapabilityValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]))
 }
 
 /**
