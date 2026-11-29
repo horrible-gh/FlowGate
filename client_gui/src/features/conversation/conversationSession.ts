@@ -332,7 +332,6 @@ export interface ConversationSession {
    * way its [다시 시도] does (selectChat of the same chat), so a reconnect, online or a return to the panel brings it
    * back without a page reload.
    */
-  dismissHistoryWarning(): void
   recover(parts?: ChatRefresh): Promise<void>
   /**
    * the AI of the message is pinned when it is sent: `target.providerId` when given (the first
@@ -1225,12 +1224,13 @@ export function createConversationSession(options: ConversationSessionOptions = 
     })
   }
 
-  function showHistoryUnconfirmed(chatId: string, unconfirmed: boolean, failedRuns: string[] = []): void {
-    const id = `local-status-history:${encodeURIComponent(chatId)}`
-    state.activities = state.activities.filter((a) => a.id !== id)
-    if (unconfirmed) state.activities = upsertActivity(state.activities, {
-      kind: 'status', id, chatId, createdAt: null, tone: 'warning', code: 'run_history_unconfirmed', text: failedRuns.length ? failedRuns.join(', ') : null,
-    })
+  /**
+   * part of the run history could not be confirmed (a list read failed or was cut short, or a run could not be read
+   * or proven to belong to this chat). The user can do nothing about it, so it is not shown in the timeline (CH 0002
+   * 101·106); it goes to the developer console once per history restore, with the chat and the unconfirmed runs.
+   */
+  function logHistoryUnconfirmed(chatId: string, failedRuns: string[]): void {
+    console.warn(`[conversation] run history incomplete for ${chatId}; unconfirmed runs: ${failedRuns.length ? failedRuns.join(', ') : '(run list incomplete)'}`)
   }
 
   function clearChat(): void {
@@ -2035,7 +2035,7 @@ export function createConversationSession(options: ConversationSessionOptions = 
         if (run.runId !== state.runId && terminalRuns.get(run.runId) === run) renderTerminal(chatId, run, result)
       }
     }
-    if (current()) showHistoryUnconfirmed(chatId, uncertain, failedRuns)
+    if (current() && uncertain) logHistoryUnconfirmed(chatId, failedRuns)
   }
 
   async function renameActiveChat(title: string): Promise<boolean> {
@@ -3297,9 +3297,6 @@ export function createConversationSession(options: ConversationSessionOptions = 
     setChatTitle,
     loadOlder,
     catchUp,
-    dismissHistoryWarning: () => {
-      state.activities = state.activities.filter(a => a.kind !== 'status' || a.code !== 'run_history_unconfirmed')
-    },
     recover,
     send,
     retry,
