@@ -1106,7 +1106,7 @@ class TestResumeRoute:
         assert denied.status_code == 403
         assert denied.json() == {
             "code": "permission_denied",
-            "message": "project.document.read required",
+            "message": "project.run required",
         }
 
     def test_existing_404_and_409_contracts_remain_verbatim(
