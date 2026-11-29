@@ -391,3 +391,99 @@ def test_scenario_save_commits_when_report_regeneration_fails(env, monkeypatch, 
     assert spec.parse_spec(path.read_text(encoding="utf-8"))["cases"][0]["title"] == "Saved"
     assert "TSR regeneration deferred after scenario save" in caplog.text
     assert "report storage unavailable" in caplog.text
+
+
+
+@pytest.fixture
+def human_result_scenario(env, monkeypatch):
+    from modules.flow_gate.services import test_basis_service as basis
+    doc, previous, rid = setup(env, monkeypatch)
+    cases, errors = spec.validate_cases_payload([
+        {**case(), "check": "code", "checker": None, "run_command": "python --version"},
+        case("TC-002", "Manual"),
+    ])
+    assert not errors
+    env.path.write_text(spec.render_spec_document(cases, title="Self-check"), encoding="utf-8")
+    monkeypatch.setattr(basis, "live_state", lambda *a, **kw: {
+        "live": None, "no_worktree": True, "state": "unverifiable", "reasons": []})
+    return doc, rid
+
+
+@pytest.mark.parametrize("has_worktree", [False, True])
+def test_human_pass_without_execution_or_evidence_updates_report(human_result_scenario, monkeypatch, has_worktree):
+    from starlette.requests import Request
+    from modules.flow_gate.api.v1 import test_run_routes as routes
+    from modules.flow_gate.services import test_basis_service as basis, test_evidence_service as evidence
+    doc, rid = human_result_scenario
+    if has_worktree:
+        live = {"basis_id": "measured-source", "basis_version": basis.BASIS_VERSION,
+                "source": {"kind": basis.SOURCE_KIND}}
+        monkeypatch.setattr(basis, "live_state", lambda *a, **kw: {
+            "live": live, "no_worktree": False, "state": None, "reasons": []})
+    monkeypatch.setattr(routes, "verify_bearer", lambda req: {
+        "_is_user_jwt": True, "issued_to": "user", "is_admin": True})
+    request = Request({"type": "http", "method": "POST", "path": "/", "headers": []})
+    response = routes.post_test_results(routes.TestResultsBody(doc_id=D, results=[
+        {"case_id": cid, "status": "PASS", "result_by": {"kind": "ai", "name": "spoof"},
+         "checked_by": "spoof"} for cid in ("TC-001", "TC-002")]), request)
+    assert response.status_code == 201, response.body
+    data = json.loads(response.body)
+    assert data["overall"] == "PASS" and data["gate_passed"]
+    assert data["summary"]["counts"]["pass"] == 2
+    assert data["tsr_doc_id"] == rid
+    run = test_runs.get_run(data["run_id"])
+    meta = spec.load_result_meta(run["result_meta"])
+    assert bool(meta["test_basis"]) == has_worktree
+    for stored in test_runs.list_cases(data["run_id"]):
+        row = spec.stored_case_to_row(stored)
+        assert row["status"] == "PASS"
+        assert row["result_by"] == {"kind": "human", "name": "user"}
+        assert row["result_origin"] == "manual"
+        assert stored["exit_code"] is None
+    for cid in ("TC-001", "TC-002"):
+        assert "PASS" in next(line for line in body(rid).splitlines() if f"| {cid} |" in line)
+    assert "Keep this comment" in body(rid)
+    # The advisory evidence response retains the original requirements.
+    listing = evidence.listing(doc)
+    assert listing["attachments"] == []
+    assert listing["cases"]["TC-001"]["pass_reason"] == "exit_zero_required"
+    assert listing["cases"]["TC-002"]["pass_reason"] == "output_evidence_required"
+
+
+@pytest.mark.parametrize("channel", ["token", "ui_execution"])
+@pytest.mark.parametrize("cid,reason", [("TC-001", "exit_zero_required"), ("TC-002", "output_evidence_required")])
+def test_non_human_entries_still_validate_pass(human_result_scenario, channel, cid, reason):
+    before = test_runs.list_by_doc(D)
+    kwargs = {"execution_basis": {}} if channel == "ui_execution" else {}
+    with pytest.raises(HTTPException) as error:
+        runs.record_spec_results(doc_id=D, runner_id="user",
+            triggered_via="ui" if channel == "ui_execution" else "token",
+            results=[{"case_id": cid, "status": "PASS"}], **kwargs)
+    assert error.value.status_code == 422
+    assert error.value.detail["error"] == reason
+    assert test_runs.list_by_doc(D) == before
+
+
+@pytest.mark.parametrize("payload,status", [
+    ({"status": "FAIL"}, "FAIL"), ({"status": "BLOCKED"}, "BLOCKED"),
+    ({"status": "NOT_RUN"}, "NOT_RUN"),
+    ({"result": "skip", "skip_reason": "Not applicable"}, "BLOCKED"),
+])
+def test_human_non_pass_for_code_and_manual(human_result_scenario, payload, status):
+    recorded = runs.record_spec_results(doc_id=D, runner_id="user", triggered_via="ui",
+        results=[{"case_id": cid, **payload} for cid in ("TC-001", "TC-002")])
+    for stored in test_runs.list_cases(recorded["run"]["run_id"]):
+        row = spec.stored_case_to_row(stored)
+        assert row["status"] == status
+        assert row["result_by"] == {"kind": "human", "name": "user"}
+        assert row["result_origin"] == "manual"
+        if payload.get("result") == "skip":
+            assert row["skip_reason"] == "Not applicable"
+
+
+def test_human_skip_still_requires_reason(human_result_scenario):
+    with pytest.raises(HTTPException) as error:
+        runs.record_spec_results(doc_id=D, runner_id="user", triggered_via="ui",
+            results=[{"case_id": "TC-001", "result": "skip"}])
+    assert error.value.status_code == 422
+    assert "skip_reason_required" in str(error.value.detail)

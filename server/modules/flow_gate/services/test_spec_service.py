@@ -840,7 +840,37 @@ def normalize_result_by(raw: Any, *, default_kind: Optional[str] = None,
     kind = str(row.get("kind") or default_kind or "").strip().lower()
     if kind not in RESULT_ACTOR_KINDS:
         return None
-    return {"kind": kind, "name": _clip(row.get("name") or default_name or "", 200)}
+    name = _clip(row.get("name") or default_name or "", 200).strip() or None
+    result = {"kind": kind, "name": name,
+              **{key: row[key] for key in ("id", "at") if key in row}}
+    if kind == "human":
+        from uuid import UUID
+        try:
+            UUID(name or "")
+            legacy_id = name
+        except (ValueError, TypeError):
+            legacy_id = None
+        if legacy_id or (not name and row.get("id")):
+            result["id"] = row.get("id") or legacy_id
+            result["name"] = human_result_by(result["id"]).get("name")
+    return result
+
+
+def human_result_by(user_id: str, *, at: Optional[str] = None) -> dict:
+    """Resolve a recorder from the authenticated user, never from a claimed label."""
+    from modules.flow_gate.db import users
+    user = users.get_by_id(user_id) or {}
+    name = str(user.get("display_name") or user.get("username") or "").strip() or None
+    from uuid import UUID
+    try:
+        UUID(name or "")
+        name = None
+    except (ValueError, TypeError):
+        pass
+    result = {"kind": "human", "id": user_id, "name": name}
+    if at is not None:
+        result["at"] = at
+    return result
 
 
 def parse_junit_xml(xml_text: str, *, submitted_by: str, now: str,
@@ -1156,6 +1186,7 @@ def stored_case_to_row(stored: dict) -> dict:
         row["content"] = merged_content(row)
     row["skip_reason"] = row.get("skip_reason") or ""
     row["result"] = case_result_of(row["status"])
+    row["result_by"] = normalize_result_by(row.get("result_by"))
     return row
 
 
