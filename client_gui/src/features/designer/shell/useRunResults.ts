@@ -1,7 +1,7 @@
 // The run result windows of the Designer Shell.
-import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { createRunResultWatch, type runWaitText } from '@/features/ai'
+import { createRunResultWatch, type RunResultWatch, type runWaitText } from '@/features/ai'
 import { useProjectStore } from '@/features/project'
 import type { DesignerCenterSession } from '../center/designerCenterSession'
 import type { ShellToast } from './useShellToasts'
@@ -13,7 +13,11 @@ export interface RunResultDeps {
   tellRunWait(result: Parameters<typeof runWaitText>[0]): void
 }
 
-export function useRunResults(deps: RunResultDeps) {
+export function useRunResults(deps: RunResultDeps): {
+  runResult: RunResultWatch
+  runResultFlowName: ComputedRef<string | null>
+  discardCorruptRunCommand: () => void
+} {
   const { center, projectId, toasts, tellRunWait } = deps
   const projectStore = useProjectStore()
   const { t } = useI18n()
