@@ -21,6 +21,12 @@ from flowgate.delivery.gate.repository import git_integration as db_git
 from flowgate.infra.db.connection import now_iso
 from flowgate.infra.process import process_runner
 from flowgate.account.settings.ai import service as ai_settings_service
+from flowgate.workspace.project.settings.command_template import (
+    UnresolvedVariableError,
+    no_mask,
+    output_mask,
+    resolve_for_run,
+)
 
 # Not a transport of `worker.py` itself (the review: transport must not import the
 # orchestration it is transport FOR). The watchdog primitives this module used to reach
@@ -592,6 +598,17 @@ def _cli_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
     cmd = (provider.get("cli_command") or "").strip()
     if not cmd:
         return "spawn_failed", "cli_command not set"
+    # ${NAME} substitution before anything runs; an unknown variable stops the launch.
+    # FLOWGATE_SCRATCH resolves to the same value the process env below exports.
+    try:
+        resolved_cmd, variable_mask = resolve_for_run(
+            cmd, {"FLOWGATE_SCRATCH": run.get("token_scratch_dir") or ""})
+    except UnresolvedVariableError as exc:
+        return "spawn_failed", str(exc)
+    # a registered variable may carry a secret: every recorded output of this run is masked
+    # with the secret values captured at resolution plus those current when masking
+    mask = output_mask(variable_mask)
+    cmd = resolved_cmd
     kind = provider.get("kind") or ""
     scratch = Path(run["scratch_dir"])
     last_message_file = scratch / "last_message.txt"
@@ -655,7 +672,7 @@ def _cli_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
         elapsed = time.monotonic() - launched
         if (elapsed < _svc().FAST_FAIL_WINDOW_SEC and not oracle._work_landed(run)
                 and run.get("watchdog_kill") is None):
-            return "spawn_failed", str(error)[:500]
+            return "spawn_failed", mask(str(error))[:500]
 
     # a watchdog kill ends `communicate()` NORMALLY — the child is
     # already gone, so there is no TimeoutExpired to catch and the local flag above is
@@ -665,12 +682,14 @@ def _cli_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
     # — is the source here, because it is re-armed per attempt by the watchdog itself.
     timed_out = timed_out or run.get("watchdog_kill") is not None
     elapsed = time.monotonic() - launched
-    out_text = process_runner.safe_decode(stdout)
-    err_text = process_runner.safe_decode(stderr)
+    out_text = mask(process_runner.safe_decode(stdout))
+    err_text = mask(process_runner.safe_decode(stderr))
     cancelled = run["cancel_event"].is_set()
     exit_code = proc.returncode
     if kind == "gemini" and not timed_out and not cancelled:
         exit_code, err_text = _agy_exit(out_text, err_text, exit_code)
+        # _agy_exit appends the error decoded from the JSON: mask the decoded text again
+        err_text = mask(err_text)
     run["stdout_tail"] = out_text[-OUTPUT_TAIL_BYTES:]
     run["stderr_tail"] = err_text[-OUTPUT_TAIL_BYTES:]
     run["exit_code"] = exit_code if not timed_out else None
@@ -692,7 +711,7 @@ def _cli_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
         detail = (err_text or out_text).strip()[-500:] or f"exit {exit_code} within {int(elapsed)}s"
         return "fast_fail", detail
 
-    _recover_cli_last_message(run, kind, out_text, last_message_file)
+    _recover_cli_last_message(run, kind, out_text, last_message_file, mask)
     return "started_ok", None
 
 
@@ -740,6 +759,11 @@ def probe_cli_completion(*, project_id: str, kind: str, command: Optional[str], 
                "execution_nonce": execution_nonce}
         last_message_file = (scratch / "last_message.txt" if owned else
                              scratch / "tmp" / f"last_message_{time.monotonic_ns()}.txt")
+        try:
+            command, variable_mask = resolve_for_run(command, {"FLOWGATE_SCRATCH": str(scratch)})
+        except UnresolvedVariableError as exc:
+            return ProbeOutcome(PROBE_LAUNCH_FAILED, str(exc))
+        mask = output_mask(variable_mask)
         decision, reason = _resolve_cli_launch(
             provider, run, _prepare_cli_command(kind, command, last_message_file))
         if decision is None:
@@ -775,7 +799,7 @@ def probe_cli_completion(*, project_id: str, kind: str, command: Optional[str], 
         out_text = process_runner.safe_decode(stdout)
         if kind == "gemini" and _agy_result(out_text)[1]:
             return ProbeOutcome(PROBE_EXECUTION_FAILED)
-        return ProbeOutcome(PROBE_OK, _cli_last_message(kind, out_text, last_message_file) or "")
+        return ProbeOutcome(PROBE_OK, mask(_cli_last_message(kind, out_text, last_message_file) or ""))
     finally:
         if owned:
             _mark_scratch_completed(project_id, run_id, scratch, now_iso(), execution_nonce)
@@ -818,9 +842,15 @@ def _copilot_last_message(stdout_text: str) -> Optional[str]:
     return message
 
 
-def _recover_cli_last_message(run: dict, kind: str, stdout_text: str, last_message_file: Path) -> None:
-    """A run keeps the tail of its last message (front truncated to LAST_MESSAGE_MAX_BYTES)."""
+def _recover_cli_last_message(run: dict, kind: str, stdout_text: str, last_message_file: Path,
+                              mask=no_mask) -> None:
+    """A run keeps the tail of its last message (front truncated to LAST_MESSAGE_MAX_BYTES).
+
+    ``mask`` is applied to the recovered message too: codex's last_message.txt is read
+    here, apart from the already-masked stdout."""
     message = _cli_last_message(kind, stdout_text, last_message_file)
+    if message:
+        message = mask(message)
     run["last_message"] = oracle._truncate_front(message)
     run["last_message_received"] = bool(message)
 

@@ -402,7 +402,12 @@ def resolve_command(command_id: str, user=Depends(_require_admin)):
     cmd = _cmd_db.get_by_id(command_id)
     if cmd is None:
         raise HTTPException(status_code=404, detail="Command not found.")
-    return resolve_template(cmd["template"])
+    from flowgate.workspace.project.settings.command_template import resolve_detail
+    detail = resolve_detail(cmd["template"])
+    # a substituted registered variable may be secret: the response never carries its value
+    # (no_mask when no registered variable was substituted)
+    resolved = detail["mask"](detail["resolved"])
+    return {"resolved": resolved, "unresolved": detail["unresolved"]}
 
 
 @router.post("/commands/{command_id}/execute")
@@ -414,7 +419,21 @@ def execute_command(
     cmd = _cmd_db.get_by_id(command_id)
     if cmd is None:
         raise HTTPException(status_code=404, detail="Command not found.")
-    resolved = resolve_template(cmd["template"])["resolved"]
+    from flowgate.workspace.project.settings.command_template import resolve_detail
+    result = resolve_detail(cmd["template"])
+    if result["unresolved"]:
+        # an unknown ${NAME}: nothing runs
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "unknown_variable", "names": list(result["unresolved"])},
+        )
+    resolved = result["resolved"]
+    # masked only when a registered variable was substituted: a command with no FlowGate
+    # variable (shell syntax such as ${VAR:-x} included) reads no secret and keeps its output.
+    # The mask holds the secret values read with the substitution, so a value changed while
+    # the command runs is still hidden.
+    mask = result["mask"]
+    shown = mask(resolved)
     executed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     # Merge env_overrides (e.g. FLOWGATE_TOKEN, FLOWGATE_SCRATCH) into the subprocess env.
@@ -435,18 +454,18 @@ def execute_command(
     except subprocess.TimeoutExpired:
         raise HTTPException(
             status_code=504,
-            detail={"detail": "command timed out after 60s", "resolved": resolved},
+            detail={"detail": "command timed out after 60s", "resolved": shown},
         )
     except Exception as exc:
         raise HTTPException(
             status_code=500,
-            detail={"detail": str(exc), "resolved": resolved},
+            detail={"detail": mask(str(exc)), "resolved": shown},
         )
     return {
         "command_id": command_id,
-        "resolved": resolved,
-        "stdout": _safe_decode(result.stdout),
-        "stderr": _safe_decode(result.stderr),
+        "resolved": shown,
+        "stdout": mask(_safe_decode(result.stdout)),
+        "stderr": mask(_safe_decode(result.stderr)),
         "return_code": result.returncode,
         "executed_at": executed_at,
     }
