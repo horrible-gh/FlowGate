@@ -87,7 +87,7 @@ class _DB:
 @pytest.fixture
 def store(migrated_sqlite_db):
     """Install a fully migrated SQLite store as the live STORE."""
-    from modules.flow_gate.db import connection
+    from flowgate.infra.db import connection
 
     db_path = migrated_sqlite_db("conversation_full_body_edit_0432.db")
     conn = sqlite3.connect(db_path)
@@ -102,7 +102,8 @@ def store(migrated_sqlite_db):
     old = connection.STORE
     connection.STORE = _Store()
     try:
-        from modules.flow_gate.db import groups as db_groups, projects, users
+        from flowgate.workspace.project.repository import groups as db_groups, projects
+        from flowgate.account.identity.repository import users
         if projects.get_by_id(_PROJECT) is None:
             projects.create({"project_id": _PROJECT, "project_name": "Full-body edit"})
         if users.get_by_id(_OWNER) is None:
@@ -126,7 +127,7 @@ def store(migrated_sqlite_db):
 
 
 def _seed_doc(doc_id: str, stored_path: Path, *, type_code: str = "CH") -> dict:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     stored_path.parent.mkdir(parents=True, exist_ok=True)
     stored_path.write_text("# Original body", encoding="utf-8")
@@ -154,7 +155,7 @@ def _seed_doc(doc_id: str, stored_path: Path, *, type_code: str = "CH") -> dict:
 
 
 def _mark_migrated(doc_id: str) -> None:
-    from modules.flow_gate.db import conversation_turns
+    from flowgate.workspace.conversation.repository import conversation_turns
 
     assert conversation_turns.acquire_migration_lock(doc_id, "test-owner")
     conversation_turns.mark_migrated(doc_id, "test-owner", "intro", 0)
@@ -164,7 +165,7 @@ def _mark_migrated(doc_id: str) -> None:
 def _save(monkeypatch, doc: dict, content: str = "wholesale rewrite"):
     """Call the router directly, as test_document_content_editability.py does.
     The conversation decision still reads the real database in the store fixture."""
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
 
     monkeypatch.setattr(routes.document_service, "get_document", lambda _doc_id: doc)
     monkeypatch.setattr(
@@ -195,7 +196,7 @@ def test_migrated_conversation_rejects_a_full_body_save(store, monkeypatch, tmp_
 def test_the_rpc_wrapper_takes_the_same_block(store, monkeypatch, tmp_path):
     """The RPC PATCH documents/content path uses the same guard and returns the same 409.
     Old bookmarks and direct callers still reach it even if the UI button disappears."""
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
 
     doc = _seed_doc("testfbe-__ALL__-0001-CH0002", tmp_path / "ch2.md")
     _mark_migrated(doc["doc_id"])
@@ -216,7 +217,7 @@ def test_the_rpc_wrapper_takes_the_same_block(store, monkeypatch, tmp_path):
 
 def test_legacy_conversation_still_saves(store, monkeypatch, tmp_path):
     """Without a conversation_docs row, the conversation is pending and its canonical file remains writable."""
-    from modules.flow_gate.db import conversation_turns
+    from flowgate.workspace.conversation.repository import conversation_turns
 
     doc = _seed_doc("testfbe-__ALL__-0001-CH0003", tmp_path / "ch3.md")
     assert conversation_turns.migration_state(doc["doc_id"]) == "pending"
@@ -229,7 +230,7 @@ def test_legacy_conversation_still_saves(store, monkeypatch, tmp_path):
 
 def test_failed_migration_conversation_still_saves(store, monkeypatch, tmp_path):
     """Failed migration is not migrated: retain writes to the still-canonical file."""
-    from modules.flow_gate.db import conversation_turns
+    from flowgate.workspace.conversation.repository import conversation_turns
 
     doc = _seed_doc("testfbe-__ALL__-0001-CH0004", tmp_path / "ch4.md")
     assert conversation_turns.acquire_migration_lock(doc["doc_id"], "test-owner")

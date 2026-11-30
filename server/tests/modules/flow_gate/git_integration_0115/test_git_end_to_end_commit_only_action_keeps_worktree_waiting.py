@@ -73,9 +73,9 @@ class TestGitEndToEnd(_Scenario):
         # locally without pushing or merging, and — unlike merge/push — must NOT
         # tear the slot down, since the group can still be merged/pushed/archived
         # later.
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0108"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"

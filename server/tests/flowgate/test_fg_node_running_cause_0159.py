@@ -19,14 +19,18 @@ from test_fg_command_rerequest_0124 import _first_hops
 from test_fg_card_settings import _doc, _h, node, edge, put_draft
 from test_fg_restart_orphan_sweep_0159 import active_loop, end_record, OLD, BEFORE, FUTURE, RID
 from test_fg_review_loop_sweeper_0159 import sweep, NOW
-from flowgate.card_settings import legacy_adapter as legacy, review_stage
-from flowgate.graph_run import execution_store as ledger
-from modules.flow_gate.db import ai_invoke_document_review_loops as loops
-from modules.flow_gate.db import documents, ai_invoke_runs as runs, group_ai_leases, connection
-from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services import ai_invoke_service as service
-from modules.flow_gate.services.ai_invoke import admission, remote_supervisor as remote
+from flowgate.flow.card.settings.runtime import run_reads
+from flowgate.flow.card.settings.review import stage as review_stage
+from flowgate.flow.graph.run.execution import store as ledger
+from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as loops
+from flowgate.workspace.document.repository import documents
+from flowgate.ai.invoke.repository import ai_invoke_runs as runs, group_ai_leases
+from flowgate.infra.db import connection
+from flowgate.flow.graph.ports import card_settings_ports as ports
+from flowgate.flow.graph.store import run_store
+from flowgate.ai.invoke import service
+from flowgate.ai.invoke.engine import admission
+from flowgate.ai.invoke.engine.providers import remote_supervisor as remote
 
 
 @pytest.fixture
@@ -42,8 +46,8 @@ def clock(sweep, monkeypatch):
 @pytest.fixture
 def gate_policy(fork_join, monkeypatch):
     """The production human-confirm policy, with the shared harness's decided slots."""
-    from flowgate.graph_policies import gate
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    from flowgate.flow.graph.policies import gate
+    from flowgate.flow.graph.model import policies, run_policies
     old = {}
     for key, value, version, impl in gate.SLOTS:
         run_policies.register(key, value, version, impl)
@@ -100,8 +104,8 @@ def test_verification_5_current_attempt_ended_ignores_unowned_old_loop(
         "SELECT doc_id FROM graph_node_documents WHERE group_id=? AND node_key=?", (FA, key)))
     before = loops.get(RID)
     assert before["current_stage"] == "rework" and before["stop_reason"] is None
-    assert not legacy.node_running(FA, key)
-    assert legacy.node_running_cause(FA, key) is None
+    assert not run_reads.node_running(FA, key)
+    assert run_reads.node_running_cause(FA, key) is None
     assert not ports.ai_working(FA, key, doc)
     wire = _wire(clock, key)
     assert wire["attempt_id"] == a2
@@ -141,8 +145,8 @@ def test_old_loop_owner_evidence_fails_closed(clock, decided, starts, fork_join,
         monkeypatch.setattr(admission.ai_run_identity, "foreign_run_id", lambda r: r == rid)
     if owner == "exception": monkeypatch.setattr(service, "review_loop_owner", Mock(side_effect=RuntimeError("owner unreadable")))
     before = loops.get(rid)
-    assert legacy.node_running_cause(FA, key) == "review_loop:" + rid
-    assert legacy.node_running(FA, key) and ports.ai_working(FA, key, doc)
+    assert run_reads.node_running_cause(FA, key) == "review_loop:" + rid
+    assert run_reads.node_running(FA, key) and ports.ai_working(FA, key, doc)
     assert loops.get(rid) == before
 
 
@@ -159,6 +163,6 @@ def test_latest_current_or_unknown_attempt_keeps_running(clock, decided, starts,
     if unknown == "loop_attempt":
         _sql(clock["db"], "UPDATE graph_attempt_runs SET ai_run_id=NULL WHERE exec_id=?", (rr["intent_exec_id"],))
     if unknown == "ended_attempt": run_store.end_attempt(rr["run_id"], key)
-    assert legacy.node_running(FA, key)
-    assert legacy.node_running_cause(FA, key) == "review_loop:" + RID
+    assert run_reads.node_running(FA, key)
+    assert run_reads.node_running_cause(FA, key) == "review_loop:" + RID
     assert ports.ai_working(FA, key, doc)

@@ -10,12 +10,12 @@ from unittest.mock import Mock
 
 import pytest
 
-from flowgate.card_merge import auto_resolve as auto
-from flowgate.card_merge import service
-from flowgate.graph_run import result_merge as rm
-from modules.flow_gate.db import group_ai_leases, ai_invoke_runs
-from modules.flow_gate.services import ai_invoke_service as ai
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.flow.card.merge import auto_resolve as auto
+from flowgate.flow.card.merge import service
+from flowgate.flow.graph.run.result import merge as rm
+from flowgate.ai.invoke.repository import group_ai_leases, ai_invoke_runs
+from flowgate.ai.invoke import service as ai
+from flowgate.infra.git.credentials import GitServiceError
 
 
 REAL_PROVIDERS = auto.providers
@@ -262,8 +262,8 @@ def test_card_view_uses_catching_up(env, monkeypatch):
 def test_real_launch_adapter_pins_provider_budget_and_prior_failures(env, monkeypatch):
     # Exercise the actual launch adapter rather than the provider boundary double.
     import importlib
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
+    from flowgate.delivery.gate import git_routes
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
     auto.tick(7); auto.tick(7); auto.tick(7); auto.tick(7)
     row = auto.get(7)
     row["data"]["attempt"] = 3
@@ -377,7 +377,7 @@ def test_paused_count_and_resume_notification(env):
 
 
 def test_idle_merge_conflict_with_auto_work_is_running(env, monkeypatch):
-    from flowgate.graph_run import settle, execution_store
+    from flowgate.flow.graph.run.execution import settle, store as execution_store
     ctx = SimpleNamespace(run_id="graph", run={"status": "idle", "idle_reason": "merge_conflict"})
     monkeypatch.setattr(execution_store, "working", lambda rid: False)
     assert settle.working(ctx, [])
@@ -386,13 +386,13 @@ def test_idle_merge_conflict_with_auto_work_is_running(env, monkeypatch):
     ctx.run.update(status="paused", idle_reason="merge_conflict")
     monkeypatch.setattr(execution_store, "handing_off", lambda rid: False)
     monkeypatch.setattr(rm, "in_progress", lambda rid: False)
-    from flowgate.gate_decisions import run_hold
+    from flowgate.delivery.gate.decisions.intake import run_hold
     monkeypatch.setattr(run_hold, "gate_live", lambda rid: False)
     assert not settle.working(ctx, [])
 
 
 def test_exhausted_hunks_use_session_root(env, monkeypatch, tmp_path):
-    from modules.flow_gate.services.git import conflict
+    from flowgate.delivery.gate.merge import conflict
     actual_root = tmp_path / "session"
     actual_root.mkdir()
     (actual_root / "a.py").write_text("common\n<<<<<<< ours\na\n||||||| base\nb\n=======\nc\n>>>>>>> theirs\n", encoding="utf-8")
@@ -408,7 +408,7 @@ def test_exhausted_hunks_use_session_root(env, monkeypatch, tmp_path):
 
 
 def test_settle_plan_wakes_resumed_auto_merge(env, monkeypatch):
-    from flowgate.graph_run import settle
+    from flowgate.flow.graph.run.execution import settle
     ctx = SimpleNamespace(run_id="graph", flow_id="flow", run={"status": "idle", "idle_reason": "merge_conflict"})
     monkeypatch.setattr(settle.engine, "node_runs", lambda rid: [])
     monkeypatch.setattr(settle.engine, "read_run_state", lambda ctx: object())
@@ -416,8 +416,8 @@ def test_settle_plan_wakes_resumed_auto_merge(env, monkeypatch):
 
 
 def test_conflict_session_ai_error_response(env, monkeypatch):
-    from modules.flow_gate.services.git import conflict
-    from modules.flow_gate.services import git_service as git
+    from flowgate.delivery.gate.merge import conflict
+    from flowgate.delivery.gate.merge import review as git
     session = {"status": "open", "context": "{}", "group_id": "flow"}
     monkeypatch.setattr(git.db_git, "get_session", lambda mid: session)
     saved = {}
@@ -433,7 +433,7 @@ def test_conflict_session_ai_error_response(env, monkeypatch):
 def test_busy_admission_preserves_budget_and_resumes_same_attempt(env, monkeypatch, attempt, real_providers):
     from fastapi import HTTPException
     if real_providers:
-        from modules.flow_gate.db import groups
+        from flowgate.workspace.project.repository import groups
         monkeypatch.setattr(auto, "providers", REAL_PROVIDERS)
         monkeypatch.setattr(groups, "get_by_id", lambda gid: {"project_id": "p", "owner_id": "user"})
         monkeypatch.setattr(service, "_default_provider", lambda *args: {"id": "first"})
@@ -513,7 +513,7 @@ def test_other_admission_409_is_not_wait(env, monkeypatch):
 
 
 def test_provider_null_name_recovers_and_actual_run_name_wins(env, monkeypatch):
-    from modules.flow_gate.db import ai_providers
+    from flowgate.ai.providers.repository import ai_providers
     monkeypatch.setattr(ai_providers, "get_name_any", lambda pid: "Selected AI" if pid == "other" else None)
     assert auto.provider_identity({"id": "other", "name": "None"}) == {"id": "other", "name": "Selected AI"}
     assert auto.provider_identity({"id": "missing", "name": "None"}) == {"id": "missing", "name": None}

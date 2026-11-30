@@ -72,7 +72,7 @@ def test_untracked_merge_blockers_parsing():
     the dedicated 409 on a positive identification, so unrelated git errors keep
     their honest 500 instead of being mislabelled as an untracked collision.
     """
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     stderr = (
         "error: The following untracked working tree files would be "

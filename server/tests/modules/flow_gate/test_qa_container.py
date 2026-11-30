@@ -104,7 +104,7 @@ def store():
             pass
     mock_db._conn.commit()
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     original = conn_mod.STORE
 
     class _PatchedStore(conn_mod.FlowGateStore):
@@ -118,7 +118,9 @@ def store():
     conn_mod.STORE = _PatchedStore()
 
     # minimal fixtures: project, user, group, doc
-    from modules.flow_gate.db import projects, users, groups, documents as db_docs
+    from flowgate.workspace.project.repository import projects, groups
+    from flowgate.account.identity.repository import users
+    from flowgate.workspace.document.repository import documents as db_docs
     projects.create({"project_id": "p", "project_name": "P"})
     users.create({"user_id": "u1", "username": "u1", "email": "u1@e", "password": "x"})
     groups.create({"group_id": "p.none.0001", "project_id": "p", "module": "none", "title": "G"})
@@ -145,7 +147,7 @@ DOC = "p.none.0001.0001-D"
 
 
 def test_ensure_container_lazy_and_idempotent(store):
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     c1 = q_service.ensure_container(DOC, created_by="u1")
     assert c1["doc_id"] == DOC
     assert c1["q_id"] == DOC          # DB0006 §3.2: q_id := doc_id
@@ -156,7 +158,7 @@ def test_ensure_container_lazy_and_idempotent(store):
 
 
 def test_add_questions_human_then_answer_transitions_done(store):
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     res = q_service.add_questions(DOC, [{"title": "팔레트", "body": "A or B?"}],
                                   asker_kind="human", created_by="u1")
     item_id = res["added_item_ids"][0]
@@ -172,7 +174,7 @@ def test_add_questions_human_then_answer_transitions_done(store):
 
 
 def test_ai_question_uses_system_user_and_ai_answer_nulls_author(store):
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     res = q_service.add_questions(DOC, [{"title": "범위", "body": "scope?"}], asker_kind="ai")
     container = store.fetch_one("SELECT created_by FROM questions WHERE doc_id=?", [DOC])
     assert container["created_by"] == "u-system"     # §3.1 reserved system user
@@ -186,7 +188,8 @@ def test_ai_question_uses_system_user_and_ai_answer_nulls_author(store):
 
 
 def test_open_q_doc_ids_uses_real_unanswered_container_items(store):
-    from modules.flow_gate.services import ai_invoke_service, q_service
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.workspace.question import q as q_service
 
     added = q_service.add_questions(
         DOC,
@@ -210,9 +213,11 @@ def test_open_q_doc_ids_uses_real_unanswered_container_items(store):
 
 
 def test_open_q_doc_ids_batch_preserves_groups_documents_and_answer_state(store):
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.db import documents as db_docs, groups
-    from modules.flow_gate.services import ai_invoke_service, q_service
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.workspace.question import q as q_service
 
     groups.create({"group_id": "p.none.0002", "project_id": "p", "module": "none", "title": "G2"})
 

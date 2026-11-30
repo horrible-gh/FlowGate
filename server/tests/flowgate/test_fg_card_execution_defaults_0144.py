@@ -3,7 +3,7 @@ from copy import deepcopy
 
 import pytest
 
-from flowgate.card_settings import fields as f
+from flowgate.flow.card.settings import fields as f
 
 
 @pytest.mark.parametrize("node_type,doc_type", [
@@ -46,7 +46,7 @@ def test_each_missing_field_uses_its_own_default(stored, expected):
 
 
 def test_settings_port_reads_current_choices_without_persisting_defaults(monkeypatch):
-    from flowgate.card_settings import settings
+    from flowgate.flow.card.settings import settings
 
     stored = {}
     monkeypatch.setattr(settings.repository, 'available', lambda: True)
@@ -65,7 +65,7 @@ def test_settings_port_reads_current_choices_without_persisting_defaults(monkeyp
 
 
 def test_engine_receives_card_defaults_as_explicit_overrides(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import admission
+    from flowgate.ai.invoke.engine import admission
 
     monkeypatch.setattr(admission.ai_execution_policy_service, 'repeat_count_choices',
                         lambda **_: (-1, 0, 1, 2, 3))

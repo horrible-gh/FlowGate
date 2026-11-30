@@ -13,8 +13,8 @@ from approval_job_fakes import install
 def isolate_instance_and_imported_store_getters():
     """Do not leave a stopped instance or a lazily imported fixture DB behind."""
     import sys
-    from modules.flow_gate.db import connection
-    from modules.flow_gate.services.git import instance_registry as registry
+    from flowgate.infra.db import connection
+    from flowgate.infra.git.locks import instance_registry as registry
     live_get_store = connection.get_store
     registry.shutdown()
     try:
@@ -25,16 +25,16 @@ def isolate_instance_and_imported_store_getters():
         # its scope can retain that lambda without an undo entry of their own.
         for name, module in list(sys.modules.items()):
             getter = getattr(module, "get_store", None)
-            if (name.startswith("modules.flow_gate.")
+            if (name.startswith("flowgate.")
                     and getattr(getter, "__module__", None) == "group_lock_stub"):
                 setattr(module, "get_store", live_get_store)
 
 
 @pytest.fixture
 def frozen(group_store, monkeypatch):
-    from modules.flow_gate.services.git import approval_freeze as af, approval_publish as ap
-    from modules.flow_gate.services.git import job_store as jobs
-    from modules.flow_gate.db import operation_job as db
+    from flowgate.delivery.gate.publish import approval_freeze as af, approval as ap
+    from flowgate.delivery.gate.jobs import store as jobs
+    from flowgate.infra.db import operation_job as db
     doc = {"doc_id": "flowgate.default.0134.0002-AC", "group_id": "flowgate.default.0134",
            "project_id": "flowgate", "type_code": "AC", "revision_no": 0,
            "doc_review_status": "pending_review"}
@@ -66,7 +66,7 @@ def due(f):
 
 
 def execute_release(f):
-    from modules.flow_gate.services.git import job_runner as runner
+    from flowgate.delivery.gate.jobs import runner
     due(f)
     cr = runner.try_claim(f.job_id)
     assert cr is not None and cr.phase_entry == f.jobs.RELEASE
@@ -74,7 +74,7 @@ def execute_release(f):
 
 
 def assert_locked(f):
-    from modules.flow_gate.services import git_service as gs
+    from flowgate.delivery.gate.merge import review as gs
     assert gs.approval_git_in_flight(f.doc["group_id"]) is True
     assert f.db.get_group_freeze_claim(f.doc["group_id"])["job_id"] == f.job_id
     assert f.ap.active_job_of_group(f.doc["group_id"])["job_id"] == f.job_id
@@ -88,7 +88,7 @@ def test_cleared_is_the_only_cancel_terminal_and_claim_clear(frozen):
     execute_release(f)
     assert row(f)["status"] == "cancelled"
     assert f.db.get_group_freeze_claim(f.doc["group_id"]) is None
-    from modules.flow_gate.services import git_service as gs
+    from flowgate.delivery.gate.merge import review as gs
     assert gs.approval_git_in_flight(f.doc["group_id"]) is False
     assert f.fx.git_actions == [] and f.fx.commits == []
 
@@ -115,7 +115,7 @@ def test_exhausted_publish_has_independent_bounded_release_budget(frozen, result
 
 @pytest.mark.parametrize("result", ["mismatch", "unverified"])
 def test_uncertain_pin_keeps_claim_and_automatic_window_is_not_renewed(frozen, result):
-    from modules.flow_gate.services.git import job_runner as runner, job_sweeper as sweeper
+    from flowgate.delivery.gate.jobs import runner, sweeper
     f = frozen
     f.monkeypatch.setattr(f.af, "release_pin", lambda ctx: (result, "pin_points_elsewhere"))
     assert f.jobs.request_cancel(f.job_id) == f.jobs.CANCEL_PENDING
@@ -173,7 +173,7 @@ def test_g_and_m_busy_preserve_lock_until_same_release_finishes(frozen):
 
 
 # Capture before the fixture installs its no-repository stand-in.
-from modules.flow_gate.services.git.approval_freeze import release_pin as REAL_RELEASE_PIN
+from flowgate.delivery.gate.publish.approval_freeze import release_pin as REAL_RELEASE_PIN
 
 
 def test_running_and_any_retained_lease_cannot_be_cancelled(frozen):
@@ -236,7 +236,7 @@ def test_unsettled_git_and_busy_publish_locks_never_drop_claim(frozen):
 
 
 def test_release_intent_survives_restart_and_only_release_is_claimable(frozen):
-    from modules.flow_gate.services.git import job_runner as runner
+    from flowgate.delivery.gate.jobs import runner
     f = frozen
     assert f.jobs.request_cancel(f.job_id) == f.jobs.CANCEL_PENDING
     due(f)
@@ -260,9 +260,9 @@ def test_release_intent_survives_restart_and_only_release_is_claimable(frozen):
 def test_manual_routes_require_permission_document_binding_and_idle_recovery(frozen):
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.workflow.routers import workflow
-    from modules.flow_gate.services.git import job_sweeper as sweeper
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workflow.pipeline import routes as workflow
+    from flowgate.delivery.gate.jobs import sweeper
     f = frozen
     app = FastAPI()
     app.include_router(workflow.router)
@@ -293,7 +293,7 @@ def test_manual_routes_require_permission_document_binding_and_idle_recovery(fro
 
 @pytest.mark.parametrize("uncertainty", ["foreign_session", "push_started"])
 def test_release_without_proof_stays_in_recovery(frozen, uncertainty):
-    from modules.flow_gate.services import git_service as gs
+    from flowgate.delivery.gate.merge import review as gs
     f = frozen
     assert f.jobs.request_cancel(f.job_id) == f.jobs.CANCEL_PENDING
     if uncertainty == "foreign_session":
@@ -334,9 +334,9 @@ def test_rejudge_preserves_phase_evidence_and_fences_expired_recovery_writer(fro
 def test_prefreeze_recovery_discard_uses_release_without_a_freeze_record(frozen):
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.workflow.routers import workflow
-    from modules.flow_gate.services import git_service as gs
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workflow.pipeline import routes as workflow
+    from flowgate.delivery.gate.merge import review as gs
     f = frozen
     # G admission can require recovery before F1 writes a freeze record or claim.
     f.db.clear_group_freeze_claim(f.doc["group_id"], f.job_id)
@@ -363,7 +363,7 @@ def test_prefreeze_recovery_discard_uses_release_without_a_freeze_record(frozen)
 
 @pytest.mark.parametrize("phase", ["F3", "fetched"])
 def test_new_release_opens_own_window_after_old_freeze_or_publish_recovery(frozen, phase):
-    from modules.flow_gate.services.git import job_sweeper as sweeper
+    from flowgate.delivery.gate.jobs import sweeper
     f = frozen
     due(f)
     cr = f.jobs.claim(f.job_id, f.jobs.PUBLISH)
@@ -399,8 +399,8 @@ def test_new_release_opens_own_window_after_old_freeze_or_publish_recovery(froze
 def test_expired_recovery_lease_is_rejudgeable_and_http_accepts(frozen):
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workflow.pipeline import routes as workflow
     f = frozen
     f.s._execute("UPDATE operation_job SET status = 'recovery_required', recovery_since = ?, "
                  "lease_owner = 'stopped', lease_token = 'stale', lease_until = ? WHERE job_id = ?",
@@ -424,7 +424,7 @@ def test_expired_recovery_lease_is_rejudgeable_and_http_accepts(frozen):
 
 @pytest.mark.parametrize("offset,allowed", [(-1, True), (0, False), (1, False)])
 def test_rejudge_view_and_cas_share_strict_skew_boundary(frozen, offset, allowed):
-    from modules.flow_gate.services.git import instance_registry as registry
+    from flowgate.infra.git.locks import instance_registry as registry
     f = frozen
     now = f.jobs.now_iso()
     threshold = registry.add_seconds(now, -registry.clock_skew_margin_sec())
@@ -442,8 +442,8 @@ def test_rejudge_view_and_cas_share_strict_skew_boundary(frozen, offset, allowed
 def test_discard_outside_safe_phases_returns_409_and_keeps_claim(frozen, phase):
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workflow.pipeline import routes as workflow
     f = frozen
     f.s._execute("UPDATE operation_job SET status = 'recovery_required', phase = ?, "
                  "last_error_code = 'approval_attempt_unsettled' WHERE job_id = ?", [phase, f.job_id])

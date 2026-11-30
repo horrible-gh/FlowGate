@@ -134,7 +134,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -162,7 +162,7 @@ def isolated_env(monkeypatch, storage_root):
     re-read once per slot — a shape that never happens in production and would
     hide which table this test is actually measuring.
     """
-    from modules.flow_gate.db import meta_cache
+    from flowgate.infra.db import meta_cache
 
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(storage_root))
     monkeypatch.setenv("FLOWGATE_META_CACHE_TTL", "5")
@@ -194,8 +194,9 @@ def _make_project(
     the loop that runs just before the writable probe.
     Returns the group ids in slot order.
     """
-    from modules.flow_gate.db import documents, git_integration as db_git
-    from modules.flow_gate.db import groups, projects
+    from flowgate.workspace.document.repository import documents
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.workspace.project.repository import groups, projects
 
     live = slots if live is None else live
     projects.create({"project_id": project_id, "project_name": _pname(project_id)})
@@ -238,7 +239,7 @@ def _make_project(
 
 
 def _status(project_id: str) -> dict:
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     return svc.project_git_status(project_id)["status"]
 
@@ -294,7 +295,7 @@ class TestSlotQueryBudget:
         asserts the counter records exactly one `WHERE group_id = ?` read per
         slot. If this fails, the assertions above prove nothing.
         """
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         groups_ = _make_project("qslotctl", 5, storage_root, live=3)
 
@@ -303,7 +304,7 @@ class TestSlotQueryBudget:
         assert len(per_group_state_reads()) == 5
 
         SQL_STATEMENTS.clear()
-        from modules.flow_gate.db import git_integration as db_git
+        from flowgate.delivery.gate.repository import git_integration as db_git
 
         rows = {r["group_id"]: r for r in db_git.list_states_of_project_any("qslotctl")}
         SQL_STATEMENTS.clear()
@@ -327,7 +328,7 @@ class TestSlotQueryBudget:
         columns come out of the same `project_git_status` on the same fixture —
         the only difference is whether the already-read row is handed down.
         """
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         project_id = f"qslotcmp{slots}"
         _make_project(project_id, slots, storage_root, live=max(slots - 1, 1))
@@ -378,7 +379,7 @@ class TestSlotQueryBudget:
         every time — not a cache hit. This is that exact shape: four groups whose
         roots are wf_done, so every slot is written before its writable probe.
         """
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         _make_project("qslotwrite", 4, storage_root, live=2, wf_done=True)
 
@@ -407,7 +408,7 @@ class TestWritableMeaningIsUnchanged:
     def test_status_response_matches_a_recomputation_through_the_reading_path(
         self, tmp_db, storage_root
     ):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         _make_project("qslotsame", 6, storage_root, live=4)
 
@@ -426,7 +427,7 @@ class TestWritableMeaningIsUnchanged:
 
     def test_supplied_row_reproduces_every_fallback_reason(self, tmp_db, storage_root):
         """Each SRC_ROOT_* outcome, resolved twice: from the DB, and from the row."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         _make_project("qslotedge", 1, storage_root, live=0)
         group_id = "qslotedge.default.0001"
@@ -462,8 +463,8 @@ class TestWritableMeaningIsUnchanged:
         fallback `effective_src_root_ex` distinguishes (SRC_ROOT_NO_BRANCH), and
         it must survive the row hand-off exactly like every other reason in
         `test_supplied_row_reproduces_every_fallback_reason` above."""
-        from modules.flow_gate.db.connection import get_store
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.infra.db.connection import get_store
+        from flowgate.delivery.gate.merge import review as svc
 
         _make_project("qslotnobranch", 1, storage_root, live=1)
         group_id = "qslotnobranch.default.0001"
@@ -488,7 +489,7 @@ class TestWritableMeaningIsUnchanged:
 
     def test_no_state_row_still_falls_back_to_the_lookup(self, tmp_db, storage_root):
         """`state=None` means "not supplied", never "there is no row"."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         _make_project("qslotnostate", 1, storage_root, live=1)
         group_id = "qslotnostate.default.0001"
@@ -513,7 +514,7 @@ class TestWritableMeaningIsUnchanged:
         A row that claims a registered worktree does NOT make a vanished
         directory writable — reuse removes a query, not a check.
         """
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         _make_project("qslotdisk", 1, storage_root, live=1)
         group_id = "qslotdisk.default.0001"
@@ -534,7 +535,7 @@ class TestWritableMeaningIsUnchanged:
         rewritten in memory (the lazy transition / stale-pending repair). That
         must be irrelevant here — only worktree_registered and branch decide.
         """
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         _make_project("qslotstale", 1, storage_root, live=1)
         group_id = "qslotstale.default.0001"
@@ -551,7 +552,7 @@ class TestWritableMeaningIsUnchanged:
         handed over with no normalisation. Pinned so a future column added to
         only one of them is caught here instead of silently changing a verdict.
         """
-        from modules.flow_gate.db import git_integration as db_git
+        from flowgate.delivery.gate.repository import git_integration as db_git
 
         _make_project("qslotshape", 2, storage_root, live=1)
         scanned = {r["group_id"]: r for r in db_git.list_states_of_project_any("qslotshape")}
@@ -566,7 +567,7 @@ class TestExistingCallersUnaffected:
     def test_signatures_keep_their_original_arity(self):
         import inspect
 
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         for fn in (svc.effective_src_root_ex, svc.group_worktree_writable):
             params = list(inspect.signature(fn).parameters.values())
@@ -578,7 +579,7 @@ class TestExistingCallersUnaffected:
             assert params[2].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
 
     def test_effective_src_root_wrapper_still_two_arguments(self, tmp_db, storage_root):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         _make_project("qslotwrap", 1, storage_root, live=1)
         group_id = "qslotwrap.default.0001"

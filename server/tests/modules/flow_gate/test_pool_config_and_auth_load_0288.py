@@ -114,7 +114,7 @@ def tmp_db():
 
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -131,7 +131,9 @@ def patch_store(tmp_db):
 @pytest.fixture(scope="module", autouse=True)
 def seed(patch_store):
     """Project / group / documents / user the tokens and questions rows point at."""
-    from modules.flow_gate.db import connection, documents, groups, projects
+    from flowgate.infra.db import connection
+    from flowgate.workspace.document.repository import documents
+    from flowgate.workspace.project.repository import groups, projects
 
     # tokens.issued_to and questions.created_by both REFERENCE users(user_id).
     connection.get_store()._execute(
@@ -162,7 +164,7 @@ def seed(patch_store):
 @pytest.fixture(autouse=True)
 def clean_token_cache(tmp_db):
     """Every test starts and ends with an empty token cache and read log."""
-    from modules.flow_gate.auth import auth_cache
+    from flowgate.account.identity.auth import cache as auth_cache
 
     auth_cache.invalidate_tokens()
     tmp_db.reads.clear()
@@ -276,7 +278,7 @@ class TestPoolSettingsForwarding:
 # ── recommendation 3 / finding 5a: the worker-token lookup is cached ──────────────────────
 
 def _issue_token(token_id: str, token_hash: str) -> None:
-    from modules.flow_gate.db import tokens as db_tokens
+    from flowgate.account.identity.repository import tokens as db_tokens
 
     now = datetime.now(timezone.utc)
     db_tokens.create({
@@ -300,7 +302,7 @@ def _hash_reads(mock_db) -> int:
 
 class TestTokenCachePolicy:
     def test_disabled_by_default_under_testing(self):
-        from modules.flow_gate.auth import auth_cache
+        from flowgate.account.identity.auth import cache as auth_cache
 
         assert os.environ.get("TESTING") == "1"
         assert os.environ.get("FLOWGATE_TOKEN_CACHE_TTL") is None
@@ -308,7 +310,7 @@ class TestTokenCachePolicy:
         assert auth_cache._token_ttl() == 0.0
 
     def test_env_override_enables(self, monkeypatch):
-        from modules.flow_gate.auth import auth_cache
+        from flowgate.account.identity.auth import cache as auth_cache
 
         monkeypatch.setenv("FLOWGATE_TOKEN_CACHE_TTL", "300")
         assert auth_cache._token_ttl() == 300.0
@@ -318,7 +320,7 @@ class TestTokenCachePolicy:
 
 class TestTokenLookupCache:
     def test_repeat_lookups_hit_the_db_once(self, monkeypatch, tmp_db):
-        from modules.flow_gate.db import tokens as db_tokens
+        from flowgate.account.identity.repository import tokens as db_tokens
 
         monkeypatch.setenv("FLOWGATE_TOKEN_CACHE_TTL", "300")
         _issue_token("tok_cache_0001", "h-cache-0001")
@@ -329,7 +331,7 @@ class TestTokenLookupCache:
         assert _hash_reads(tmp_db) == 1
 
     def test_disabled_ttl_reads_through_every_time(self, tmp_db):
-        from modules.flow_gate.db import tokens as db_tokens
+        from flowgate.account.identity.repository import tokens as db_tokens
 
         _issue_token("tok_cache_0002", "h-cache-0002")
         tmp_db.reads.clear()
@@ -340,7 +342,7 @@ class TestTokenLookupCache:
 
     def test_consume_invalidates_immediately(self, monkeypatch, tmp_db):
         """The single-use guarantee must not be weakened by the cache."""
-        from modules.flow_gate.db import tokens as db_tokens
+        from flowgate.account.identity.repository import tokens as db_tokens
 
         monkeypatch.setenv("FLOWGATE_TOKEN_CACHE_TTL", "300")
         _issue_token("tok_cache_0003", "h-cache-0003")
@@ -351,7 +353,7 @@ class TestTokenLookupCache:
         assert db_tokens.get_by_hash("h-cache-0003")["consumed_at"] is not None
 
     def test_revoke_invalidates_immediately(self, monkeypatch):
-        from modules.flow_gate.db import tokens as db_tokens
+        from flowgate.account.identity.repository import tokens as db_tokens
 
         monkeypatch.setenv("FLOWGATE_TOKEN_CACHE_TTL", "300")
         _issue_token("tok_cache_0004", "h-cache-0004")
@@ -361,7 +363,7 @@ class TestTokenLookupCache:
         assert db_tokens.get_by_hash("h-cache-0004")["revoked_at"] is not None
 
     def test_issue_invalidates_a_cached_miss(self, monkeypatch):
-        from modules.flow_gate.db import tokens as db_tokens
+        from flowgate.account.identity.repository import tokens as db_tokens
 
         monkeypatch.setenv("FLOWGATE_TOKEN_CACHE_TTL", "300")
         assert db_tokens.get_by_hash("h-cache-0005") is None
@@ -371,7 +373,7 @@ class TestTokenLookupCache:
 
     def test_copy_out_prevents_cache_poisoning(self, monkeypatch):
         """token_service.verify() rewrites scratch_dir on the record it returns."""
-        from modules.flow_gate.db import tokens as db_tokens
+        from flowgate.account.identity.repository import tokens as db_tokens
 
         monkeypatch.setenv("FLOWGATE_TOKEN_CACHE_TTL", "300")
         _issue_token("tok_cache_0006", "h-cache-0006")
@@ -388,7 +390,7 @@ class TestTokenLookupCache:
 
 class TestAnswersForDocumentBatching:
     def _seed_doc(self, doc_id: str, questions: list[tuple[str, list[str]]]) -> None:
-        from modules.flow_gate.db import (
+        from flowgate.workspace.question.repository import (
             answers as db_answers,
             question_items as db_question_items,
             questions as db_questions,
@@ -408,7 +410,7 @@ class TestAnswersForDocumentBatching:
                 db_answers.insert(question_item_id=item["id"], body=a_body)
 
     def test_matches_the_per_item_loop_and_runs_one_query(self, tmp_db):
-        from modules.flow_gate.services.q_service import get_answers_for_document
+        from flowgate.workspace.question.q import get_answers_for_document
 
         doc_id = "poolprj.default.0001.0001-B"
         self._seed_doc(doc_id, [
@@ -429,7 +431,7 @@ class TestAnswersForDocumentBatching:
         assert len(tmp_db.reads) == 1
 
     def test_document_without_questions_is_empty(self, tmp_db):
-        from modules.flow_gate.services.q_service import get_answers_for_document
+        from flowgate.workspace.question.q import get_answers_for_document
 
         assert get_answers_for_document("poolprj.default.0001.0009-B") == []
         assert len(tmp_db.reads) == 1

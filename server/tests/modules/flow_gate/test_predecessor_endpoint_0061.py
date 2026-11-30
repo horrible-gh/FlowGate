@@ -9,8 +9,8 @@ the token-path computation (same sequence, same effective head, same helper).
 """
 import json
 
-from modules.flow_gate.api.v1 import module_routes
-from modules.flow_gate.db import workflow_sequences as db_wfseq
+from flowgate.workspace.project.modules import routes as module_routes
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
 
 class _FakeRequest:

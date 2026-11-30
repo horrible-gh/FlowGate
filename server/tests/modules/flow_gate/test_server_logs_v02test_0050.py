@@ -36,7 +36,7 @@ if str(_TESTS_DIR) not in sys.path:
 
 from _fg_conversation_support import apply_migrations, fg_store  # noqa: E402,F401
 
-from modules.flow_gate.services import server_logs  # noqa: E402
+from flowgate.infra.process import server_logs  # noqa: E402
 
 SERVER_DIR = _TESTS_DIR.parent
 MIGRATIONS = SERVER_DIR / "sql" / "migrations"
@@ -77,10 +77,10 @@ def _next_line() -> int:
 
 def test_a_plain_module_warning_is_stored_with_its_location(logs):
     line = _next_line()
-    logging.getLogger("modules.flow_gate.some_module").warning("disk %s is low", "C:")
+    logging.getLogger("flowgate.some_module").warning("disk %s is low", "C:")
     [row] = _rows(logs)
     assert row["level"] == "WARNING"
-    assert row["logger_name"] == "modules.flow_gate.some_module"
+    assert row["logger_name"] == "flowgate.some_module"
     assert row["message"] == "disk C: is low"
     assert row["location"].endswith(f"{THIS_FILE}:{line}")
     assert "/" in row["location"] and not os.path.isabs(row["location"])
@@ -92,7 +92,7 @@ def test_a_plain_module_warning_is_stored_with_its_location(logs):
 
 
 def test_error_and_critical_are_stored_info_and_debug_are_not(logs):
-    log = logging.getLogger("modules.flow_gate.levels")
+    log = logging.getLogger("flowgate.levels")
     log.setLevel(logging.DEBUG)
     try:
         log.debug("debug line")
@@ -107,7 +107,7 @@ def test_error_and_critical_are_stored_info_and_debug_are_not(logs):
 
 def test_info_alone_writes_nothing(logs):
     logging.getLogger("uvicorn.error").info("Started server process")
-    logging.getLogger("modules.flow_gate.quiet").info("nothing to see")
+    logging.getLogger("flowgate.quiet").info("nothing to see")
     assert _rows(logs) == []
 
 
@@ -171,18 +171,18 @@ def test_a_record_during_a_request_carries_its_request_id(logs):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.request_observability import RequestIdMiddleware
+    from flowgate.infra.observability import RequestIdMiddleware
 
     app = FastAPI()
 
     @app.get("/sync")
     def sync_route():  # runs on the thread pool: the contextvar must follow
-        logging.getLogger("modules.flow_gate.sync_route").warning("sync route warned")
+        logging.getLogger("flowgate.sync_route").warning("sync route warned")
         return {"ok": True}
 
     @app.get("/async")
     async def async_route():
-        logging.getLogger("modules.flow_gate.async_route").warning("async route warned")
+        logging.getLogger("flowgate.async_route").warning("async route warned")
         return {"ok": True}
 
     app.add_middleware(RequestIdMiddleware)
@@ -190,11 +190,11 @@ def test_a_record_during_a_request_carries_its_request_id(logs):
     assert client.get("/sync", headers={"X-Request-ID": "req-0050-sync"}).headers["x-request-id"] == "req-0050-sync"
     answered = client.get("/async").headers["x-request-id"]
     rows = {r["logger_name"]: r for r in _rows(logs)}
-    assert rows["modules.flow_gate.sync_route"]["request_id"] == "req-0050-sync"
-    assert rows["modules.flow_gate.async_route"]["request_id"] == answered
+    assert rows["flowgate.sync_route"]["request_id"] == "req-0050-sync"
+    assert rows["flowgate.async_route"]["request_id"] == answered
     # Outside a request there is none.
-    logging.getLogger("modules.flow_gate.outside").warning("no request here")
-    [outside] = _rows(logs, "logger_name = ?", ["modules.flow_gate.outside"])
+    logging.getLogger("flowgate.outside").warning("no request here")
+    [outside] = _rows(logs, "logger_name = ?", ["flowgate.outside"])
     assert outside["request_id"] is None
 
 
@@ -208,7 +208,7 @@ def test_an_unhandled_request_exception_row_carries_its_request_id(logs, uvicorn
     import uvicorn
     from fastapi import FastAPI
 
-    from modules.flow_gate.api.request_observability import RequestIdMiddleware, current_request_id
+    from flowgate.infra.observability import RequestIdMiddleware, current_request_id
 
     if uvicorn_configured:
         uv = logging.getLogger("uvicorn")
@@ -225,7 +225,7 @@ def test_an_unhandled_request_exception_row_carries_its_request_id(logs, uvicorn
     def fine():
         return {"ok": True}
 
-    from modules.flow_gate.api.request_observability import unhandled_error_response
+    from flowgate.infra.observability import unhandled_error_response
     app.add_exception_handler(Exception, unhandled_error_response)
     app.add_middleware(RequestIdMiddleware)
     # log_config=None: uvicorn must not re-configure (and strip) the process loggers under test.
@@ -276,7 +276,7 @@ def test_an_unhandled_request_exception_row_carries_its_request_id(logs, uvicorn
 
 
 def test_the_request_id_tag_follows_chained_and_grouped_exceptions():
-    from modules.flow_gate.api.request_observability import _tag_exception, request_id_of_exception
+    from flowgate.infra.observability import _tag_exception, request_id_of_exception
 
     inner = ValueError("inner")
     _tag_exception(inner, "req-inner")
@@ -298,7 +298,7 @@ def test_the_request_id_tag_follows_chained_and_grouped_exceptions():
 # ── (d) redaction ────────────────────────────────────────────────────────────────────────────
 
 def test_credentials_are_stored_masked(logs):
-    logging.getLogger("modules.flow_gate.auth").warning("refresh failed: Bearer abc token=xyz password: p end")
+    logging.getLogger("flowgate.account.identity.auth").warning("refresh failed: Bearer abc token=xyz password: p end")
     [row] = _rows(logs)
     assert row["message"] == "refresh failed: Bearer *** token=*** password: *** end"
     for raw in ("abc", "xyz", ": p "):
@@ -306,7 +306,7 @@ def test_credentials_are_stored_masked(logs):
 
 
 def test_the_shared_rule_is_the_chat_error_rule():
-    from flowgate.conversation import chat_errors
+    from flowgate.interaction.chat.session import chat_errors
     from util.credential_redaction import redact_text
 
     raw = "401 Authorization: Bearer abc.def-ghi token=s3cr3t FLOWGATE_TOKEN=q MY_API_KEY: k password=p rest"
@@ -318,7 +318,7 @@ def test_the_shared_rule_is_the_chat_error_rule():
 # ── (e) repeats ──────────────────────────────────────────────────────────────────────────────
 
 def test_one_message_a_hundred_times_is_one_row_counted_100(logs):
-    log = logging.getLogger("modules.flow_gate.retry")
+    log = logging.getLogger("flowgate.retry")
     for attempt in range(100):
         log.warning("retry %d failed", attempt)  # the template folds, whatever the arguments
     rows = _rows(logs)
@@ -329,25 +329,25 @@ def test_one_message_a_hundred_times_is_one_row_counted_100(logs):
 
 
 def test_repeats_fold_across_batches_and_split_after_the_window(logs):
-    log = logging.getLogger("modules.flow_gate.window")
+    log = logging.getLogger("flowgate.window")
     for _ in range(3):
         log.warning("same words")
         assert server_logs.flush(10.0)
     [row] = _rows(logs)
     assert row["repeat_count"] == 3
     # The same record eleven minutes after the row's first occurrence opens a new row.
-    later = logging.LogRecord("modules.flow_gate.window", logging.WARNING, row_path(row), row_line(row),
+    later = logging.LogRecord("flowgate.window", logging.WARNING, row_path(row), row_line(row),
                               "same words", None, None, func="test_repeats_fold_across_batches_and_split_after_the_window")
     later.created = time.time() + server_logs.REPEAT_WINDOW_SECONDS + 60
     entry = server_logs._entry_from_record(later)
     assert entry["fingerprint"] == row["fingerprint"]
     server_logs._enqueue(entry)
-    rows = _rows(logs, "logger_name = ?", ["modules.flow_gate.window"])
+    rows = _rows(logs, "logger_name = ?", ["flowgate.window"])
     assert [r["repeat_count"] for r in rows] == [3, 1]
 
 
 def test_a_deleted_row_is_not_counted_into_the_void(logs):
-    log = logging.getLogger("modules.flow_gate.gone")
+    log = logging.getLogger("flowgate.gone")
     log.warning("gone words")
     [first] = _rows(logs)
     logs._execute("DELETE FROM server_logs WHERE id = ?", [first["id"]])
@@ -367,7 +367,7 @@ class _BrokenDB:
     def _fail(self, *args, **kwargs):
         self.calls += 1
         # The DB layer logging while it fails: this runs in the writer thread and must not be queued again.
-        logging.getLogger("modules.flow_gate.db.connection").warning("driver says no")
+        logging.getLogger("flowgate.infra.db.connection").warning("driver says no")
         raise sqlite3.OperationalError("disk I/O error password=hunter2")
 
     execute = fetch_one = fetch_all = _fail
@@ -377,14 +377,14 @@ class _BrokenDB:
 
 
 def test_a_failing_write_raises_nothing_and_does_not_recurse(logs, monkeypatch, capfd):
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     broken_store = conn_mod.FlowGateStore.__new__(conn_mod.FlowGateStore)
     broken = _BrokenDB()
     broken_store._db, broken_store._sq = broken, None
     monkeypatch.setattr(conn_mod, "STORE", broken_store)
 
-    log = logging.getLogger("modules.flow_gate.caller")
+    log = logging.getLogger("flowgate.caller")
     log.warning("first")
     log.error("second %s", "x")
     assert server_logs.flush(10.0)
@@ -405,7 +405,7 @@ def test_a_failing_write_raises_nothing_and_does_not_recurse(logs, monkeypatch, 
 
 
 def test_a_record_with_a_broken_format_still_becomes_a_row():
-    record = logging.LogRecord("modules.flow_gate.caller", logging.WARNING, __file__, 1, "bad format %d",
+    record = logging.LogRecord("flowgate.caller", logging.WARNING, __file__, 1, "bad format %d",
                                ("not a number",), None)
     entry = server_logs._entry_from_record(record)
     assert entry["message"].startswith("'bad format %d' % ")
@@ -417,7 +417,7 @@ def test_emit_never_raises_even_when_building_the_row_fails(logs, monkeypatch):
         raise RuntimeError("row builder broke")
 
     monkeypatch.setattr(server_logs, "_entry_from_record", explode)
-    logging.getLogger("modules.flow_gate.caller").warning("still fine")  # no exception here
+    logging.getLogger("flowgate.caller").warning("still fine")  # no exception here
     assert _rows(logs) == []
 
 
@@ -430,7 +430,7 @@ def test_a_rolled_back_request_transaction_keeps_the_row(logs):
                 "INSERT INTO server_logs (first_seen_at, last_seen_at, level, logger_name, location, message, "
                 "fingerprint) VALUES ('2026-11-19T00:00:00+09:00', '2026-11-19T00:00:00+09:00', 'WARNING', "
                 "'probe', 'probe', 'rolled back probe', 'probe')", [])
-            logging.getLogger("modules.flow_gate.request").warning("logged inside the request transaction")
+            logging.getLogger("flowgate.request").warning("logged inside the request transaction")
             raise RuntimeError("the request fails")
     rows = _rows(logs)
     assert [r["message"] for r in rows] == ["logged inside the request transaction"]
@@ -470,7 +470,7 @@ def test_install_is_idempotent_on_root_and_uvicorn_error(logs):
         mine = [h for h in target.handlers if isinstance(h, server_logs.ServerLogHandler)]
         assert len(mine) == 1
         assert mine[0].level == logging.WARNING
-    logging.getLogger("modules.flow_gate.once").warning("only once")
+    logging.getLogger("flowgate.once").warning("only once")
     assert len(_rows(logs)) == 1
 
 
@@ -512,7 +512,7 @@ def test_record_masks_the_values_of_credential_keys_nested_too(logs):
 
 
 def test_the_key_rule_leaves_the_text_rule_and_chat_errors_alone():
-    from flowgate.conversation import chat_errors
+    from flowgate.interaction.chat.session import chat_errors
     from util import credential_redaction as rule
 
     text = "Bearer abc token=xyz password: p"

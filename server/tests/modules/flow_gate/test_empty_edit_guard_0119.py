@@ -20,7 +20,7 @@ import pytest
 
 os.environ.setdefault("TESTING", "1")
 
-from modules.flow_gate.services import workflow_decision_service as svc
+from flowgate.flow.workflow.decision import service as svc
 
 
 def _seq(_id):  # get_sequence_by_doc_id stub
@@ -124,7 +124,7 @@ def test_nonempty_edit_recovers_an_empty_sequence(monkeypatch):
 
 def test_patch_route_maps_empty_guard_to_400(monkeypatch):
     """End-to-end mapping: the service ValueError surfaces as HTTP 400 with the error code."""
-    from modules.flow_gate.api.v1 import workflow_decision_routes as routes
+    from flowgate.flow.workflow.decision import routes
 
     monkeypatch.setattr(routes, "verify_bearer", lambda _request: {
         "token_id": "tok-1", "project": "flowgate", "issued_to": "user-1",
@@ -155,9 +155,9 @@ def test_patch_route_maps_empty_guard_to_400(monkeypatch):
 
 def test_patch_route_broadcasts_group_refresh_after_success(monkeypatch):
     """AI-driven sequence edits must notify open clients to refetch workflow steps."""
-    from modules.flow_gate.api.v1 import workflow_decision_routes as routes
-    from modules.flow_gate.api.v1.events import publisher
-    from modules.flow_gate.api.v1.events.event_types import EventType
+    from flowgate.flow.workflow.decision import routes
+    from flowgate.infra.events import publisher
+    from flowgate.infra.events.event_types import EventType
 
     monkeypatch.setattr(routes, "verify_bearer", lambda _request: {
         "token_id": "tok-1",

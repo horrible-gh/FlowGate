@@ -1,5 +1,5 @@
 // (CH contract D) — auto-layout: the server's auto placement
-// (server/modules/flow_gate/graph_workflow/domain/auto_layout.py, L0009 §1.3 / §2.7) ported as it is —
+// (server/flowgate/flow/graph/model/auto_layout.py, L0009 §1.3 / §2.7) ported as it is —
 // the same constants, layering by depth, collision rule and projections — so the same input gives the
 // same coordinates. No new rule: the one addition is `scale` (1 = the server's spacing), which multiplies
 // every spacing — column step, stack step, row offsets and collision step; the collision box is the card's

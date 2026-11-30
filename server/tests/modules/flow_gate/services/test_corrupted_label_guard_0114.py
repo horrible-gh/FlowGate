@@ -19,7 +19,7 @@ import pytest
 
 os.environ.setdefault("TESTING", "1")
 
-from modules.flow_gate.services import workflow_decision_service as svc
+from flowgate.flow.workflow.decision import service as svc
 
 
 # ── detector ───────────────────────────────────────────────────────────────────

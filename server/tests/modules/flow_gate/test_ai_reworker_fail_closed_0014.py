@@ -28,8 +28,8 @@ os.environ.setdefault("ALLOWED_ORIGIN", "")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services.ai_invoke import chain, finalize, review, runtime  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.invoke.engine import chain, finalize, review, runtime  # noqa: E402
 
 GROUP = "flowgate.v02.0014"
 ROOT = "flowgate.v02.0014.0001-R"
@@ -58,7 +58,7 @@ def spawned(monkeypatch):
 
 
 def _stored(monkeypatch, row=None, error=None):
-    from modules.flow_gate.db import ai_providers
+    from flowgate.ai.providers.repository import ai_providers
 
     def _get_row(_project, _provider_id):
         if error:

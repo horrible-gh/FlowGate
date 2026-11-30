@@ -6,9 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.documents import tr2_approval_service as approval
-from modules.flow_gate.documents import tr2_history, tr2_service
-from modules.flow_gate.services import git_service, tr_commit_service
+from flowgate.delivery.report.tr2 import approval_service as approval
+from flowgate.delivery.report.tr2 import history as tr2_history, service as tr2_service
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.delivery.report.commit import commit as tr_commit_service
 
 
 def _spec():

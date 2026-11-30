@@ -22,7 +22,7 @@ from settings_retry_support_0126 import (history, new_settings, _submitted_ai_in
 
 def test_same_assignment_automatic_retry_keeps_its_provider_after_settings_change(
         env,decided,monkeypatch,starts):
-    from flowgate.card_settings import stage_assignment as sa
+    from flowgate.flow.card.settings.stages import assignment as sa
     key,_,_,_ = _spent(env,monkeypatch,starts,'step',follow=False)
     writer=one(env,key,'result')
     new_settings(env,key)

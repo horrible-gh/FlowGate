@@ -38,9 +38,9 @@ from tests.regression.group_git.test_group_work_base_scope_0665 import (
 )
 
 def test_E_conflict_resolution_audit_failure_keeps_the_previous_floor(proj, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.review import GitServiceError
     gid = proj.group(31, work_base="v0.2")
     proj.commit(gid, "shared.txt", "group version\n")
     fork = _state(gid)["work_base_sha"]
@@ -67,9 +67,9 @@ def test_E_conflict_resolution_audit_failure_keeps_the_previous_floor(proj, monk
     resolved = svc.resolve_conflicts(gid, second["merge_id"], resolution, True)["result"]
     assert resolved["status"] == "updated" and _state(gid)["work_base_sync_sha"] == tip
 def test_backfill_leaves_a_group_unapplied_when_its_work_base_ref_pin_fails(proj, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.delivery.gate.merge import review as svc
     gid = proj.group(32)                                     # NULL work_base_ref
     proj.commit(gid, "p.txt", "p\n")
     _forget_floor(gid)
@@ -98,9 +98,9 @@ def test_backfill_leaves_a_group_unapplied_when_its_work_base_ref_pin_fails(proj
     assert _state(gid)["work_base_state"] == "verified"
     assert _scope(proj.pid, gid) == {"p.txt"}
 def test_G_default_target_is_the_work_base_and_non_base_merge_is_recorded(proj):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.review import GitServiceError
     main_before = proj.base_git("rev-parse", "main")
     gid = proj.group(18, work_base="v0.2")
     proj.commit(gid, "feature.txt", "f\n")
@@ -121,7 +121,7 @@ def test_G_default_target_is_the_work_base_and_non_base_merge_is_recorded(proj):
     assert exc.value.code == "unmerge_unsupported_target"
     assert "revert_merge_on_target" in exc.value.details["recovery_options"]
 def test_G_prime_preview_counts_work_base_commits_flowing_into_main(proj):
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     gid = proj.group(19, work_base="v0.2")
     proj.commit(gid, "p.txt", "p\n")
     default = merge_target.preview_target(gid)

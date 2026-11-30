@@ -133,7 +133,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -149,7 +149,7 @@ def patch_store(tmp_db):
 
 @pytest.fixture(autouse=True)
 def clean_meta_cache():
-    from modules.flow_gate.db import meta_cache
+    from flowgate.infra.db import meta_cache
 
     meta_cache.clear_all()
     yield
@@ -182,7 +182,7 @@ def _add_project_module(mock_db, project_id: str, name: str, title: str) -> None
 
 @pytest.fixture(scope="module")
 def seed(tmp_db):
-    from modules.flow_gate.db import groups, projects
+    from flowgate.workspace.project.repository import groups, projects
 
     mock_db, _ = tmp_db
 
@@ -224,8 +224,8 @@ def warm_pm_probe(seed):
     lifetime (0282), so leaving it cold would put a one-off probe into whichever
     measurement happened to run first.
     """
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.workspace.project.repository import projects
+    from flowgate.infra.db.connection import get_store
 
     assert projects._project_modules_table_exists(get_store()) is True
     yield
@@ -241,12 +241,12 @@ class TestProjectsEndpointQueryBudget:
     """One screen load's query count must not follow the project count."""
 
     def _call_endpoint(self):
-        from modules.flow_gate.settings.routers import project_settings as mod
+        from flowgate.workspace.project.settings import routes as mod
 
         return mod.list_projects_endpoint(status="active", user={"user_id": "tester", "is_admin": True})
 
     def _seed_active_projects(self, tmp_db, count: int) -> list[str]:
-        from modules.flow_gate.db import groups, projects
+        from flowgate.workspace.project.repository import groups, projects
 
         mock_db, _ = tmp_db
         ids = []
@@ -271,7 +271,7 @@ class TestProjectsEndpointQueryBudget:
         mock_db.raw_execute("UPDATE projects SET is_active = 0")
 
     def test_query_count_is_flat_across_project_counts(self, tmp_db, warm_pm_probe):
-        from modules.flow_gate.db import meta_cache
+        from flowgate.infra.db import meta_cache
 
         mock_db, _ = tmp_db
         self._deactivate_all(tmp_db)
@@ -309,7 +309,7 @@ class TestProjectsEndpointQueryBudget:
 
     def test_endpoint_payload_matches_the_per_project_path(self, tmp_db, warm_pm_probe):
         """Same rows as before: every project's modules equal list_modules()."""
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         mock_db, _ = tmp_db
         self._deactivate_all(tmp_db)
@@ -333,7 +333,7 @@ class TestProjectsEndpointQueryBudget:
 
     def test_single_project_response_path_still_batches(self, tmp_db, warm_pm_probe):
         """_project_state_response() passes a 1-element list — still one pair."""
-        from modules.flow_gate.settings.routers import project_settings as mod
+        from flowgate.workspace.project.settings import routes as mod
 
         mock_db, _ = tmp_db
         with mock_db.counting() as calls:
@@ -348,7 +348,7 @@ class TestProjectsEndpointQueryBudget:
 
 class TestChunkBoundary:
     def test_over_900_ids_are_chunked_and_merged(self, tmp_db, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         mock_db, _ = tmp_db
         # Two real projects placed on opposite sides of the 900 boundary, padded
@@ -374,7 +374,7 @@ class TestChunkBoundary:
         assert all(result[pid] == [] for pid in pad)
 
     def test_exactly_900_ids_use_a_single_chunk(self, tmp_db, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         mock_db, _ = tmp_db
         ids = [P_MOD] + [f"edgeprj{i:04d}" for i in range(899)]
@@ -387,7 +387,7 @@ class TestChunkBoundary:
         assert [m["name"] for m in result[P_MOD]] == ["none", "alpha", "server", "zeta"]
 
     def test_duplicates_are_collapsed_but_still_keyed(self, tmp_db, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         mock_db, _ = tmp_db
         with mock_db.counting() as calls:
@@ -397,7 +397,7 @@ class TestChunkBoundary:
         assert [len(p) for _, p in _sql_of(calls, "groups")] == [2]
 
     def test_empty_input_short_circuits(self, tmp_db, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         mock_db, _ = tmp_db
         with mock_db.counting() as calls:
@@ -410,18 +410,18 @@ class TestChunkBoundary:
 class TestSingleCallCompatibility:
     @pytest.mark.parametrize("pid", [P_MOD, P_BLANK, P_EMPTY, P_GHOST])
     def test_single_call_equals_batch_entry(self, pid, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         assert projects.list_modules(pid) == projects.list_modules_bulk([pid])[pid]
 
     def test_unknown_project_returns_empty_list(self, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         assert projects.list_modules(P_GHOST) == []
         assert projects.list_modules_bulk([P_GHOST]) == {P_GHOST: []}
 
     def test_return_shape_is_unchanged(self, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         modules = projects.list_modules(P_MOD)
         assert isinstance(modules, list)
@@ -430,7 +430,7 @@ class TestSingleCallCompatibility:
 
 class TestOrderingAndTitleRules:
     def test_none_first_then_alphabetical(self, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         names = [m["name"] for m in projects.list_modules_bulk([P_MOD])[P_MOD]]
         assert names[0] == "none"
@@ -438,14 +438,14 @@ class TestOrderingAndTitleRules:
         assert names == ["none", "alpha", "server", "zeta"]
 
     def test_none_is_titled_all_even_with_a_project_modules_title(self, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         titles = {m["name"]: m["title"] for m in projects.list_modules_bulk([P_MOD])[P_MOD]}
         # project_modules row for 'none' says "Nope"; "All" still wins (TR556).
         assert titles["none"] == "All"
 
     def test_project_modules_title_wins_and_label_is_the_fallback(self, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         titles = {m["name"]: m["title"] for m in projects.list_modules_bulk([P_MOD])[P_MOD]}
         assert titles["server"] == "Server Side"   # title present
@@ -453,7 +453,7 @@ class TestOrderingAndTitleRules:
         assert titles["alpha"] == "alpha"          # groups-only label
 
     def test_blank_module_label_normalises_to_none(self, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         assert projects.list_modules_bulk([P_BLANK])[P_BLANK] == [
             {"name": "none", "title": "All"}
@@ -462,7 +462,7 @@ class TestOrderingAndTitleRules:
     def test_special_project_ids_are_not_filtered_out(self, warm_pm_probe):
         """__SYSTEM__ stays in the batch — discarding it is the client's job
         (client/src/main/stores/project.ts), not this query layer's."""
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         batch = projects.list_modules_bulk([P_SYSTEM, P_MOD])
         assert P_SYSTEM in batch
@@ -470,7 +470,7 @@ class TestOrderingAndTitleRules:
         assert batch[P_SYSTEM] == projects.list_modules(P_SYSTEM)
 
     def test_projects_never_borrow_each_others_modules(self, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         batch = projects.list_modules_bulk([P_MOD, P_BLANK, P_EMPTY, P_GHOST])
         assert [m["name"] for m in batch[P_MOD]] == ["none", "alpha", "server", "zeta"]
@@ -485,7 +485,7 @@ class TestProjectModulesTableGuard:
     def test_missing_table_skips_the_project_modules_query(
         self, tmp_db, monkeypatch, warm_pm_probe
     ):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         mock_db, _ = tmp_db
         monkeypatch.setattr(
@@ -506,7 +506,7 @@ class TestProjectModulesTableGuard:
         assert result[P_BLANK] == [{"name": "none", "title": "All"}]
 
     def test_single_call_keeps_the_same_guard(self, tmp_db, monkeypatch, warm_pm_probe):
-        from modules.flow_gate.db import projects
+        from flowgate.workspace.project.repository import projects
 
         monkeypatch.setattr(
             projects, "_project_modules_table_exists", lambda store: False

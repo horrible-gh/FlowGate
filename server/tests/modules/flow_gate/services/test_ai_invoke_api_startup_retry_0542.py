@@ -7,8 +7,8 @@ import urllib.error
 import pytest
 
 from test_glm_diagnosis_paths_0505 import _api_run, _glm_provider
-from modules.flow_gate.services import ai_invoke_service as svc
-from modules.flow_gate.services.ai_invoke import worker as worker_module
+from flowgate.ai.invoke import service as svc
+from flowgate.ai.invoke.engine import worker as worker_module
 
 
 @pytest.fixture(autouse=True)

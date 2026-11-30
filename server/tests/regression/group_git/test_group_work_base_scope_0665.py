@@ -128,7 +128,7 @@ def patch_store(storage_dir):
         except Exception:
             pass
     mock_db._conn.commit()
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -164,8 +164,8 @@ class Proj:
     """bare origin with main + v0.2 (v0.2 = main + 3 files), base checkout provisioned."""
 
     def __init__(self, tmp: Path):
-        from modules.flow_gate.db import projects
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.workspace.project.repository import projects
+        from flowgate.delivery.gate.merge import review as svc
 
         n = next(_COUNTER)
         self.pid = f"wb{n:02d}"
@@ -200,15 +200,15 @@ class Proj:
     # ── helpers ─────────────────────────────────────────────────────────────
     @property
     def base(self) -> Path:
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.infra.storage.paths import src_root
         return src_root(self.name, "main")
 
     def base_git(self, *args: str) -> str:
         return _git(list(args), cwd=self.base).strip()
 
     def group(self, seq: int, work_base: str | None = None) -> str:
-        from modules.flow_gate.db import groups as db_groups
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.workspace.project.repository import groups as db_groups
+        from flowgate.delivery.gate.merge import review as svc
         gid = f"{self.pid}.default.{seq:04d}"
         db_groups.create({
             "group_id": gid, "project_id": self.pid, "module": "default", "title": "t",
@@ -218,7 +218,7 @@ class Proj:
         return gid
 
     def wt(self, gid: str) -> Path:
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.infra.storage.paths import src_root
         return src_root(self.name, gid.replace(".", "_"))
 
     def wt_git(self, gid: str, *args: str) -> str:
@@ -242,13 +242,13 @@ class Proj:
         return sha
 
     def ready(self, gid: str) -> None:
-        from modules.flow_gate.db import git_integration as db_git
+        from flowgate.delivery.gate.repository import git_integration as db_git
         _seed_wf_done_root(gid, self.pid)
         db_git.set_status(gid, "awaiting_choice")
 
 
 def _seed_wf_done_root(group_id: str, project_id: str) -> None:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     doc_id = f"{group_id}.0001-R"
     if db_docs.get_by_id(doc_id) is None:
         db_docs.create({
@@ -260,9 +260,9 @@ def _seed_wf_done_root(group_id: str, project_id: str) -> None:
 
 
 def _ledger_commit(group_id: str, project_id: str, seq: int, sha: str, created_at: str | None = None) -> None:
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import tr_commit_ledger as db_ledger
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
+    from flowgate.infra.db.connection import get_store
     doc_id = f"{group_id}.{seq:04d}-TR"
     if db_docs.get_by_id(doc_id) is None:
         db_docs.create({
@@ -279,7 +279,7 @@ def _ledger_commit(group_id: str, project_id: str, seq: int, sha: str, created_a
 
 def _forget_floor(group_id: str) -> None:
     """Simulate a group created before migration 129."""
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     get_store()._execute(
         "UPDATE group_git_state SET work_base_sha = NULL, work_base_sync_sha = NULL, "
         "work_base_state = NULL, work_base_evidence = NULL WHERE group_id = ?",
@@ -288,7 +288,7 @@ def _forget_floor(group_id: str) -> None:
 
 
 def _set_marker(group_id: str, sha: str | None, at: str) -> None:
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     get_store()._execute(
         "UPDATE group_git_state SET initial_source_sync_sha = ?, initial_source_sync_at = ? "
         "WHERE group_id = ?",
@@ -297,12 +297,12 @@ def _set_marker(group_id: str, sha: str | None, at: str) -> None:
 
 
 def _state(gid: str) -> dict:
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     return db_git.get_state(gid)
 
 
 def _scope(pid: str, gid: str) -> set[str]:
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     result = svc.collect_scope_changes(pid, gid)
     assert result["available"], result
     return set(result["paths"])
@@ -310,7 +310,7 @@ def _scope(pid: str, gid: str) -> set[str]:
 
 @pytest.fixture
 def proj(tmp_path, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     monkeypatch.setattr(svc, "_sweep_daemon_started", True)
     for key, value in (("GIT_COMMITTER_NAME", "T"), ("GIT_COMMITTER_EMAIL", "t@t")):
         monkeypatch.setenv(key, value)
@@ -334,9 +334,9 @@ def test_A_main_group_keeps_its_result(proj):
 def test_B_v02_group_reports_only_its_two_files_everywhere(proj, monkeypatch):
     import io
     import zipfile
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services import review_package_service as rps
-    from modules.flow_gate.services import tr_scope_service as trs
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.report.review import review_package as rps
+    from flowgate.delivery.report.commit import scope as trs
 
     gid = proj.group(2, work_base="v0.2")
     assert _state(gid)["work_base_sha"] == proj.base_git("rev-parse", "v0.2")
@@ -387,7 +387,7 @@ def test_B_v02_group_reports_only_its_two_files_everywhere(proj, monkeypatch):
 # ── C / C' ───────────────────────────────────────────────────────────────────
 
 def test_C_local_only_work_base_records_its_tip(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     svc.create_branch(proj.pid, "local-only", "main")
     proj.base_git("commit", "--allow-empty", "-m", "unused")   # base moves, local-only does not
     tip = proj.base_git("rev-parse", "local-only")
@@ -437,7 +437,7 @@ def test_C_local_only_work_base_records_its_tip(proj):
 # ── record failures never leave a stale or mutable floor ────────────────────
 
 def _fail_audit_log(monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
 
     def boom(*_args, **_kwargs):
         raise RuntimeError("audit insert failed")

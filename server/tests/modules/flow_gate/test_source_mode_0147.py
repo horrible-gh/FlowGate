@@ -10,10 +10,10 @@ from fastapi.testclient import TestClient
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.services import mention_service
-from modules.flow_gate.settings import source_mode_service
-from modules.flow_gate.settings.routers import project_settings
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.ai.prompt.mention import service as mention_service
+from flowgate.account.settings.system import source_mode as source_mode_service
+from flowgate.workspace.project.settings import routes as project_settings
 
 
 def _mention_kwargs(**over):

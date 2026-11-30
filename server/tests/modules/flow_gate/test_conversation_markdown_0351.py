@@ -16,11 +16,11 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from modules.flow_gate.db import connection
-from modules.flow_gate.db import conversation_turns as turns
-from modules.flow_gate.services import conversation_markdown_service as markdown_service
-from modules.flow_gate.services import conversation_query_service as query
-from modules.flow_gate.services import conversation_turn_service as append_service
+from flowgate.infra.db import connection
+from flowgate.workspace.conversation.repository import conversation_turns as turns
+from flowgate.workspace.conversation.turns import markdown as markdown_service
+from flowgate.workspace.conversation.turns import query
+from flowgate.workspace.conversation.turns import turn as append_service
 
 DOC_ID = "flowgate.default.0351.0002-CH"
 
@@ -187,7 +187,7 @@ def test_ordering_is_seq_ascending_regardless_of_created_at(store, doc):
 # ── Round trip with legacy files (acceptance criterion 1) ──
 
 def test_migrate_then_render_round_trips_a_legacy_markdown_body(store, monkeypatch):
-    from modules.flow_gate import conversation as legacy_conversation
+    from flowgate.workspace.conversation.turns import wire_format as legacy_conversation
 
     legacy_content = (
         "---\ntitle: 대화\n---\n\n"
@@ -233,8 +233,8 @@ def test_render_rejects_missing_and_non_conversation_documents(store, monkeypatc
 # ── GET .../conversation/markdown (compatibility mode / failed documents) ──
 
 def _markdown_client() -> TestClient:
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers import conversation_turns as routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.conversation.turns import document_routes as routes
 
     app = FastAPI()
     app.include_router(routes.router)
@@ -283,8 +283,8 @@ def test_markdown_route_404_and_400(store, monkeypatch):
 # ── GET .../content compatibility mode (scenario 15) ──
 
 def _content_client() -> TestClient:
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.core import routes
 
     app = FastAPI()
     app.include_router(routes.router)
@@ -308,7 +308,7 @@ def test_content_route_projects_migrated_ch_with_conversation_block(store, doc):
 
 
 def test_content_route_keeps_raw_file_for_a_failed_conversation(store, monkeypatch, tmp_path):
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.core import routes as doc_routes
 
     legacy_file = tmp_path / "legacy.md"
     legacy_file.write_text("frozen legacy body\n", encoding="utf-8")
@@ -342,7 +342,7 @@ def test_content_route_missing_file_no_longer_404s_a_migrated_ch(store, monkeypa
 
 
 def test_content_route_shape_is_unchanged_for_non_conversation_documents(store, monkeypatch, tmp_path):
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.core import routes as doc_routes
 
     other_file = tmp_path / "other.md"
     other_file.write_text("plain document body\n", encoding="utf-8")

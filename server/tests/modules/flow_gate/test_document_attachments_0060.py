@@ -127,7 +127,7 @@ def env(attachments_db, tmp_path, monkeypatch):
     The body file has to exist: `resolve_attach_dir` prefers where the body ACTUALLY is
     (①) and only falls back to the calculated path when it cannot resolve.
     """
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     storage_root = tmp_path / "storage"
     group_dir = storage_root / "documents" / PROJECT_ID / "main" / "default" / "0060"
@@ -174,7 +174,7 @@ ACTOR = {"user_id": "usr_admin"}
 
 
 def upload(parts, doc_id: str = DOC_ID, content_length=None):
-    from modules.flow_gate.documents.attachments import upload_attachments
+    from flowgate.workspace.document.attachments import upload_attachments
 
     return asyncio.run(upload_attachments(doc_id, parts, ACTOR, content_length))
 
@@ -267,8 +267,8 @@ def test_backslash_path_is_not_smuggled_through_as_one_filename(env):
 
 def test_upload_over_the_size_limit_is_cut_and_leaves_nothing_behind(env):
     """U2 + A9 — 413, and the rollback removes the partial file."""
-    from modules.flow_gate.documents.attachments import AttachmentError
-    from modules.flow_gate.documents.attachments.constants import ATTACH_MAX_UPLOAD_BYTES
+    from flowgate.workspace.document.attachments import AttachmentError
+    from flowgate.workspace.document.attachments.constants import ATTACH_MAX_UPLOAD_BYTES
 
     with pytest.raises(AttachmentError) as excinfo:
         upload([FakePart("big.bin", b"x" * (ATTACH_MAX_UPLOAD_BYTES + 1))])
@@ -290,7 +290,7 @@ def test_no_extension_is_refused_any_more(env):
     lands on disk with a row, and the mixed request that used to be killed by its one "bad"
     part now succeeds whole.
     """
-    from modules.flow_gate.documents.attachments.constants import (
+    from flowgate.workspace.document.attachments.constants import (
         ATTACH_EXECUTABLE_EXTENSIONS,
         ATTACH_MAX_FILES_PER_REQUEST,
     )
@@ -320,7 +320,7 @@ def test_no_extension_is_refused_any_more(env):
 
 def test_an_executable_is_served_as_bytes_rather_than_refused(env):
     """§1-3 — the table decides how a file is *served*, not whether it is *accepted*."""
-    from modules.flow_gate.documents.attachments import resolve_download
+    from flowgate.workspace.document.attachments import resolve_download
 
     upload([FakePart("build.js", b"alert(1)")])          # guesses as text/javascript
 
@@ -338,7 +338,7 @@ def test_a_row_that_still_claims_a_runnable_type_is_forced_back_to_bytes(env):
     written before rev3, and rows the legacy migration wrote from files that never went
     through an upload check at all.
     """
-    from modules.flow_gate.documents.attachments import resolve_download
+    from flowgate.workspace.document.attachments import resolve_download
 
     upload([FakePart("old.js", b"x")])
     env["store"]._execute(
@@ -356,7 +356,7 @@ def test_read_no_longer_refuses_a_script_it_just_accepted(env):
     ``.ps1``, answering 415 when the same screen asks to read it back is the same wall one
     door further in — and ``auto`` already has the right answer for real binaries (R6).
     """
-    from modules.flow_gate.documents.attachments import read_attachment
+    from flowgate.workspace.document.attachments import read_attachment
 
     upload([FakePart("setup.ps1", "Write-Host '첨부'".encode()), FakePart("tool.exe", b"MZ\x00\x01")])
 
@@ -383,7 +383,7 @@ def test_trailing_dot_is_stripped_before_the_extension_is_read(env):
 
 def test_empty_multipart_is_422(env):
     """P0011 §2 [엣지 — 빈 multipart]."""
-    from modules.flow_gate.documents.attachments import AttachmentError
+    from flowgate.workspace.document.attachments import AttachmentError
 
     with pytest.raises(AttachmentError) as excinfo:
         upload([])
@@ -393,7 +393,7 @@ def test_empty_multipart_is_422(env):
 
 def test_a_missing_document_is_404_across_all_six_paths(env):
     """every attachment path rejects an unknown document consistently."""
-    from modules.flow_gate.documents.attachments import (
+    from flowgate.workspace.document.attachments import (
         AttachmentError,
         copy_to_source,
         delete_attachment,
@@ -427,7 +427,7 @@ def test_a_missing_document_is_404_across_all_six_paths(env):
 
 def test_list_of_a_document_with_no_attachments_is_200_and_empty(env):
     """P0011 §3 [엣지 — 빈 목록]. Not a 404; the card's empty state is drawn from this."""
-    from modules.flow_gate.documents.attachments import list_attachments
+    from flowgate.workspace.document.attachments import list_attachments
 
     result = list_attachments(OTHER_DOC_ID)
     assert result == {"doc_id": OTHER_DOC_ID, "attachments": [], "count": 0}
@@ -435,7 +435,7 @@ def test_list_of_a_document_with_no_attachments_is_200_and_empty(env):
 
 def test_list_is_ordered_by_uploaded_at_then_filename(env):
     """ idx_attachments_doc_uploaded."""
-    from modules.flow_gate.documents.attachments import list_attachments
+    from flowgate.workspace.document.attachments import list_attachments
 
     upload([FakePart("b.txt", b"b"), FakePart("a.txt", b"a")])
     env["store"]._execute(
@@ -451,7 +451,7 @@ def test_list_is_ordered_by_uploaded_at_then_filename(env):
 
 def test_a_dotdot_name_never_reaches_the_filesystem(env):
     """J1 — the URL segment must be a bare name; it is a lookup key, not a path."""
-    from modules.flow_gate.documents.attachments import AttachmentError, resolve_download
+    from flowgate.workspace.document.attachments import AttachmentError, resolve_download
 
     for hostile in ("..", "../secret.txt", r"..\secret.txt", "a/b.txt"):
         with pytest.raises(AttachmentError) as excinfo:
@@ -465,7 +465,7 @@ def test_a_registry_row_pointing_at_another_documents_room_is_refused(env):
     This is the poisoned-row case: the path is perfectly legal storage, just not THIS
     document's. 403, not 404 — the row exists, it is the location that is wrong.
     """
-    from modules.flow_gate.documents.attachments import AttachmentError, resolve_download
+    from flowgate.workspace.document.attachments import AttachmentError, resolve_download
 
     upload([FakePart("notes.txt", b"x")], doc_id=OTHER_DOC_ID)
     env["store"]._execute(
@@ -479,7 +479,7 @@ def test_a_registry_row_pointing_at_another_documents_room_is_refused(env):
 
 def test_an_absolute_registry_path_is_refused(env):
     """J3 — corrupted rows are caught before anything is opened."""
-    from modules.flow_gate.documents.attachments import AttachmentError, resolve_download
+    from flowgate.workspace.document.attachments import AttachmentError, resolve_download
 
     upload([FakePart("notes.txt", b"x")])
     env["store"]._execute(
@@ -499,7 +499,7 @@ def test_a_symlinked_component_inside_the_room_is_refused(env):
     fine (Windows Developer Mode), and a blanket skipif would have reported green here
     without ever running the check.
     """
-    from modules.flow_gate.documents.attachments import AttachmentError, resolve_download
+    from flowgate.workspace.document.attachments import AttachmentError, resolve_download
 
     upload([FakePart("notes.txt", b"x")])
     room = room_of(env)
@@ -518,7 +518,7 @@ def test_a_symlinked_component_inside_the_room_is_refused(env):
 
 def test_a_row_whose_file_vanished_reads_as_404(env):
     """J7 / ghost_row — externally indistinguishable from "no such row"."""
-    from modules.flow_gate.documents.attachments import AttachmentError, resolve_download
+    from flowgate.workspace.document.attachments import AttachmentError, resolve_download
 
     upload([FakePart("notes.txt", b"x")])
     (room_of(env) / "notes.txt").unlink()
@@ -532,7 +532,7 @@ def test_a_row_whose_file_vanished_reads_as_404(env):
 
 def test_download_headers_carry_rfc5987_and_an_etag(env):
     """`filename*` always; ASCII `filename` only when it is ASCII."""
-    from modules.flow_gate.documents.attachments import resolve_download
+    from flowgate.workspace.document.attachments import resolve_download
 
     upload([FakePart("요구사항.xlsx", b"x"), FakePart("plain.txt", b"y")])
 
@@ -549,7 +549,7 @@ def test_download_headers_carry_rfc5987_and_an_etag(env):
 
 def test_html_is_downloaded_as_octet_stream(env):
     """attach_download_forced_octet_types — never render an attachment inline."""
-    from modules.flow_gate.documents.attachments import resolve_download
+    from flowgate.workspace.document.attachments import resolve_download
 
     upload([FakePart("page.html", b"<b>hi</b>")])
     _, meta = resolve_download(DOC_ID, "page.html")
@@ -560,7 +560,7 @@ def test_html_is_downloaded_as_octet_stream(env):
 
 def test_delete_removes_both_the_file_and_the_row(env):
     """a 200 means the next identical delete is a 404."""
-    from modules.flow_gate.documents.attachments import AttachmentError, delete_attachment
+    from flowgate.workspace.document.attachments import AttachmentError, delete_attachment
 
     upload([FakePart("notes.txt", b"x")])
 
@@ -581,7 +581,7 @@ def test_a_ghost_row_heals_itself_on_the_next_identical_delete(env):
     outside removed the file) must not be a permanent 500. Repeating the same delete finds
     the row, sees no file, treats that as the target state, and clears the row.
     """
-    from modules.flow_gate.documents.attachments import delete_attachment
+    from flowgate.workspace.document.attachments import delete_attachment
 
     upload([FakePart("notes.txt", b"x")])
     (room_of(env) / "notes.txt").unlink()          # ghost_row
@@ -595,7 +595,7 @@ def test_a_ghost_row_heals_itself_on_the_next_identical_delete(env):
 
 def test_read_auto_returns_text_for_text_and_base64_for_binary(env):
     """R8 / — `auto` never answers 415; failing to decode IS the answer."""
-    from modules.flow_gate.documents.attachments import read_attachment
+    from flowgate.workspace.document.attachments import read_attachment
 
     upload([FakePart("notes.txt", "FlowGate 첨부".encode()), FakePart("pixel.bin", b"\x00\x01\x02")])
 
@@ -609,7 +609,7 @@ def test_read_auto_returns_text_for_text_and_base64_for_binary(env):
 
 def test_read_text_mode_refuses_undecodable_bytes(env):
     """R7 — 415 only when the caller forced `text`."""
-    from modules.flow_gate.documents.attachments import AttachmentError, read_attachment
+    from flowgate.workspace.document.attachments import AttachmentError, read_attachment
 
     upload([FakePart("pixel.bin", b"\xff\xfe\x00\x9c")])
 
@@ -624,8 +624,8 @@ def test_read_over_the_limit_refuses_the_whole_file_instead_of_truncating(env):
     Cutting the content and answering 200 would let the caller treat a fragment as the whole
     file, which is why `truncated` is in the contract but always false.
     """
-    from modules.flow_gate.documents.attachments import AttachmentError, read_attachment
-    from modules.flow_gate.documents.attachments.constants import ATTACH_READ_MAX_BYTES
+    from flowgate.workspace.document.attachments import AttachmentError, read_attachment
+    from flowgate.workspace.document.attachments.constants import ATTACH_READ_MAX_BYTES
 
     upload([FakePart("big.txt", b"x" * (ATTACH_READ_MAX_BYTES + 1))])
 
@@ -637,8 +637,8 @@ def test_read_over_the_limit_refuses_the_whole_file_instead_of_truncating(env):
 
 def test_read_at_exactly_the_limit_is_allowed(env):
     """the comparison is `>`, so the boundary itself passes."""
-    from modules.flow_gate.documents.attachments import read_attachment
-    from modules.flow_gate.documents.attachments.constants import ATTACH_READ_MAX_BYTES
+    from flowgate.workspace.document.attachments import read_attachment
+    from flowgate.workspace.document.attachments.constants import ATTACH_READ_MAX_BYTES
 
     upload([FakePart("exact.txt", b"x" * ATTACH_READ_MAX_BYTES)])
     assert read_attachment(DOC_ID, "exact.txt", mode="base64")["kind"] == "binary"
@@ -650,8 +650,8 @@ def test_read_at_exactly_the_limit_is_allowed(env):
 @pytest.fixture
 def read_limit_mb(env):
     """Set attach_read_max_mb in the real system_settings table; the row is removed afterwards."""
-    from modules.flow_gate.db import system_settings as db_settings
-    from modules.flow_gate.settings.attach_read_limit import SETTING_KEY
+    from flowgate.account.settings.repository import system_settings as db_settings
+    from flowgate.workspace.document.attachments.read_limit import SETTING_KEY
 
     def _set(value):
         db_settings.set_value(SETTING_KEY, str(value), "integer")
@@ -661,7 +661,7 @@ def read_limit_mb(env):
 
 
 def test_read_ceiling_follows_the_system_setting_without_a_restart(env, read_limit_mb):
-    from modules.flow_gate.documents.attachments import AttachmentError, read_attachment
+    from flowgate.workspace.document.attachments import AttachmentError, read_attachment
 
     mib = 1048576
     upload([FakePart("demo.mp4", b"\x00\x00\x00\x18ftypmp42" + b"\x01" * (4 * mib))])
@@ -680,14 +680,14 @@ def test_read_ceiling_follows_the_system_setting_without_a_restart(env, read_lim
 
 @pytest.mark.parametrize("stored", ["", "abc", "0", "65", "-3", "2.5"])
 def test_a_bad_stored_read_ceiling_means_the_1_mb_default(env, read_limit_mb, stored):
-    from modules.flow_gate.settings import attach_read_limit
+    from flowgate.workspace.document.attachments import read_limit as attach_read_limit
 
     read_limit_mb(stored)
     assert attach_read_limit.get_max_bytes() == 1048576
 
 
 def test_read_ceiling_save_range_is_1_to_64_mb(env, read_limit_mb):
-    from modules.flow_gate.settings import system_settings_service as svc
+    from flowgate.account.settings.system import service as svc
 
     for bad in ["0", "65", "", "abc", "1.5", None]:
         with pytest.raises(ValueError, match="attach_read_max_mb must be an integer between 1 and 64"):
@@ -699,8 +699,8 @@ def test_read_ceiling_save_range_is_1_to_64_mb(env, read_limit_mb):
 
 
 def test_settings_list_always_carries_the_read_ceiling_row(env, read_limit_mb):
-    from modules.flow_gate.db import system_settings as db_settings
-    from modules.flow_gate.settings import system_settings_service as svc
+    from flowgate.account.settings.repository import system_settings as db_settings
+    from flowgate.account.settings.system import service as svc
 
     db_settings.delete("attach_read_max_mb")
     rows = {r["setting_key"]: r["setting_value"] for r in svc.get_all()}
@@ -712,7 +712,7 @@ def test_settings_list_always_carries_the_read_ceiling_row(env, read_limit_mb):
 
 def test_an_unknown_encoding_is_422_not_500(env):
     """codec lookup failure is a bad request, not a crash."""
-    from modules.flow_gate.documents.attachments import AttachmentError, read_attachment
+    from flowgate.workspace.document.attachments import AttachmentError, read_attachment
 
     upload([FakePart("notes.txt", b"hi")])
     with pytest.raises(AttachmentError) as excinfo:
@@ -725,9 +725,9 @@ def test_an_unknown_encoding_is_422_not_500(env):
 @pytest.fixture
 def src_root(tmp_path, monkeypatch):
     """A stand-in for the group worktree. There is no git repo in a unit test."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
-    from modules.flow_gate.services import tr2_file_policy
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
 
     root = tmp_path / "worktree"
     root.mkdir()
@@ -744,7 +744,7 @@ def src_root(tmp_path, monkeypatch):
 
 def test_copy_into_the_group_worktree(env, src_root):
     """P0011 §7 [정상 — 그룹 작업본으로 복사]."""
-    from modules.flow_gate.documents.attachments import copy_to_source
+    from flowgate.workspace.document.attachments import copy_to_source
 
     upload([FakePart("요구사항.xlsx", b"payload")])
 
@@ -759,7 +759,7 @@ def test_copy_into_the_group_worktree(env, src_root):
 
 def test_copy_into_the_base_checkout(env, src_root):
     """P0011 §7 [정상 — 기준 체크아웃으로 복사]. `group_id: null` is an explicit choice."""
-    from modules.flow_gate.documents.attachments import copy_to_source
+    from flowgate.workspace.document.attachments import copy_to_source
 
     upload([FakePart("notes.txt", b"base")])
     result = copy_to_source(DOC_ID, "notes.txt", "imports/0060/notes.txt", None, ACTOR)
@@ -775,7 +775,7 @@ def test_copy_refuses_to_overwrite(env, src_root):
     from a file and the result is visible in the list; here the path came from the caller and
     later edits/tests/commits key off it.
     """
-    from modules.flow_gate.documents.attachments import AttachmentError, copy_to_source
+    from flowgate.workspace.document.attachments import AttachmentError, copy_to_source
 
     upload([FakePart("notes.txt", b"new")])
     target = src_root / "imports" / "notes.txt"
@@ -791,7 +791,7 @@ def test_copy_refuses_to_overwrite(env, src_root):
 
 def test_copy_refuses_a_case_only_collision_on_every_platform(env, src_root):
     """C8 — otherwise the same request overwrites on Windows and coexists on Linux."""
-    from modules.flow_gate.documents.attachments import AttachmentError, copy_to_source
+    from flowgate.workspace.document.attachments import AttachmentError, copy_to_source
 
     upload([FakePart("Notes.txt", b"new")])
     target = src_root / "imports" / "notes.txt"
@@ -813,7 +813,7 @@ def test_copy_refuses_a_case_only_collision_on_every_platform(env, src_root):
 )
 def test_copy_refuses_a_malformed_target_path(env, src_root, target_path):
     """L0012 §2-10 C2 / P0011 §7 [실패 — 대상 경로 이탈]. Pure string checks, before any I/O."""
-    from modules.flow_gate.documents.attachments import AttachmentError, copy_to_source
+    from flowgate.workspace.document.attachments import AttachmentError, copy_to_source
 
     upload([FakePart("notes.txt", b"x")])
     with pytest.raises(AttachmentError) as excinfo:
@@ -828,7 +828,7 @@ def test_copy_does_not_apply_the_upload_extension_denylist_to_its_target(env, sr
     never goes to a browser. Blocking it here would make "put the script I was sent into the
     source" impossible.
     """
-    from modules.flow_gate.documents.attachments import copy_to_source
+    from flowgate.workspace.document.attachments import copy_to_source
 
     upload([FakePart("script.txt", b"Write-Host hi")])
     result = copy_to_source(DOC_ID, "script.txt", "tools/deploy.ps1", GROUP_ID, ACTOR)
@@ -844,8 +844,8 @@ def test_copy_refuses_when_the_group_worktree_cannot_be_resolved(env, monkeypatc
     would dirty it under a group tab and jam every other group's finalize — the same reason
     `file_transfer_routes.py:37-43` went fail-closed.
     """
-    from modules.flow_gate.documents.attachments import AttachmentError, copy_to_source
-    from modules.flow_gate.services import git_service
+    from flowgate.workspace.document.attachments import AttachmentError, copy_to_source
+    from flowgate.delivery.gate.merge import review as git_service
 
     upload([FakePart("notes.txt", b"x")])
     monkeypatch.setattr(
@@ -861,7 +861,7 @@ def test_copy_refuses_when_the_group_worktree_cannot_be_resolved(env, monkeypatc
 
 def test_copy_refuses_an_unknown_group(env, src_root):
     """TARGET_GROUP_NOT_FOUND — the group must belong to the document's project."""
-    from modules.flow_gate.documents.attachments import AttachmentError, copy_to_source
+    from flowgate.workspace.document.attachments import AttachmentError, copy_to_source
 
     upload([FakePart("notes.txt", b"x")])
     with pytest.raises(AttachmentError) as excinfo:
@@ -878,7 +878,7 @@ def test_the_rpc_wrapper_and_the_rest_route_produce_the_same_result(env):
     `upload_attachments`, so the two cannot drift; this pins that they agree field for field
     (only the generated filename differs, because the second upload dedupes).
     """
-    from modules.flow_gate.documents.routers import documents as documents_router
+    from flowgate.workspace.document.core import routes as documents_router
 
     rest = upload([FakePart("shared.txt", b"same-bytes")])["attachments"][0]
 
@@ -921,7 +921,7 @@ def test_the_numbering_check_stays_green_after_an_attachment_room_appears(env):
     flipped `ok` to False if there was even one. The attachment room lives at
     {module}/{group}/{doc_code}/, which the old top-level-only exclusion list could not reach.
     """
-    from modules.flow_gate.numbering.verify import verify_id_widths
+    from flowgate.workspace.project.numbering.verify import verify_id_widths
 
     upload([FakePart("요구사항.xlsx", b"x")])
 
@@ -933,7 +933,7 @@ def test_the_numbering_check_stays_green_after_an_attachment_room_appears(env):
 
 def test_a_file_in_a_room_with_no_registry_row_is_reported_without_failing_the_check(env):
     """W3 — the safety net for mid-migration files. Reported, but `ok` stays true."""
-    from modules.flow_gate.numbering.verify import verify_id_widths
+    from flowgate.workspace.project.numbering.verify import verify_id_widths
 
     upload([FakePart("registered.txt", b"x")])
     stray = room_of(env) / "stray.txt"
@@ -947,7 +947,7 @@ def test_a_file_in_a_room_with_no_registry_row_is_reported_without_failing_the_c
 
 def test_a_real_orphan_outside_any_room_still_fails_the_check(env):
     """W4 — the exclusion must not become a blanket amnesty."""
-    from modules.flow_gate.numbering.verify import verify_id_widths
+    from flowgate.workspace.project.numbering.verify import verify_id_widths
 
     (env["group_dir"] / "who_put_this_here.txt").write_text("?", encoding="utf-8")
 
@@ -970,8 +970,8 @@ def test_an_unexpected_failure_in_the_preamble_answers_the_envelope_not_a_bare_5
     """A1~A6 crash → 500 ATTACHMENT_STORE_FAILED with reason='storage', traceback logged."""
     import logging
 
-    from modules.flow_gate.documents.attachments import AttachmentError
-    from modules.flow_gate.documents.attachments import service as svc
+    from flowgate.workspace.document.attachments import AttachmentError
+    from flowgate.workspace.document.attachments import service as svc
 
     def boom(_doc_id):
         raise sqlite3.OperationalError("no such table: attachments")
@@ -1002,8 +1002,8 @@ def test_a_registry_commit_failure_is_logged_and_leaves_no_file_behind(env, capl
     """A8/A9 — metadata failure keeps its own code, still logs, still rolls the file back."""
     import logging
 
-    from modules.flow_gate.documents.attachments import AttachmentError
-    from modules.flow_gate.documents.attachments import service as svc
+    from flowgate.workspace.document.attachments import AttachmentError
+    from flowgate.workspace.document.attachments import service as svc
 
     def boom(**kwargs):
         raise sqlite3.IntegrityError("UNIQUE constraint failed: attachments.filename")
@@ -1031,8 +1031,8 @@ def test_a_group_lock_is_never_swallowed_into_the_500_branch(env):
     """The 423 the mutability guard raises must survive the new catch-all."""
     from fastapi import HTTPException
 
-    from modules.flow_gate.documents.attachments import AttachmentError
-    from modules.flow_gate.documents.attachments import service as svc
+    from flowgate.workspace.document.attachments import AttachmentError
+    from flowgate.workspace.document.attachments import service as svc
 
     def locked(doc, actor, operation):
         raise HTTPException(status_code=423, detail={"error": {"code": "GROUP_AI_RUN_LOCKED"}})
@@ -1053,7 +1053,7 @@ def test_the_route_turns_an_unexpected_crash_into_the_envelope(env):
     """Route shell — a service that raises something else still answers the plan, and logs."""
     import json
 
-    from modules.flow_gate.documents.attachments import unexpected
+    from flowgate.workspace.document.attachments import unexpected
 
     error = unexpected(RuntimeError("boom"), operation="route:list", doc_id=DOC_ID)
     body = json.loads(error.response().body.decode("utf-8"))
@@ -1091,7 +1091,7 @@ def test_every_hostile_filename_that_crashed_the_old_upload_now_lands(env):
 # `storage/paths.py`, while the running deployment carried this (new) package next to an
 # OLDER copy of that shared file. Every upload then died inside A1~A6 with
 #
-#   AttributeError: module 'modules.flow_gate.storage.paths'
+#   AttributeError: module 'flowgate.infra.storage.paths'
 #                   has no attribute 'within_allowed_roots'
 #
 # (dev preview, 2026-08-15 19:43:00 and 19:43:11, server/logs/default.log). The whole package
@@ -1100,7 +1100,7 @@ def test_every_hostile_filename_that_crashed_the_old_upload_now_lands(env):
 
 def test_upload_survives_a_paths_module_without_the_new_public_wrapper(env, monkeypatch):
     """The reproduced rejection: an older `paths.py` must not turn every upload into a 500."""
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
 
     monkeypatch.delattr(storage_paths, "within_allowed_roots")
     assert not hasattr(storage_paths, "within_allowed_roots")   # the deployed shape
@@ -1109,7 +1109,7 @@ def test_upload_survives_a_paths_module_without_the_new_public_wrapper(env, monk
 
     assert (room_of(env) / item["filename"]).is_file()
     # and the jail is still a jail — the download path resolves through the same helper.
-    from modules.flow_gate.documents.attachments import resolve_download
+    from flowgate.workspace.document.attachments import resolve_download
 
     path, _row = resolve_download(DOC_ID, item["filename"])
     assert path.read_bytes() == b"x"
@@ -1124,9 +1124,9 @@ def test_a_jail_that_cannot_be_resolved_at_all_denies_instead_of_waving_it_throu
     older `paths.py` — rather than by deleting the attribute from the real module, which would
     only break `paths.py`'s own internal callers before this check is ever reached.
     """
-    from modules.flow_gate.documents.attachments import AttachmentError
-    from modules.flow_gate.documents.attachments import locator
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.attachments import AttachmentError
+    from flowgate.workspace.document.attachments import locator
+    from flowgate.infra.storage import paths as storage_paths
 
     class _PathsWithoutAnyJail:
         """Everything the real module has, minus both spellings of the check."""
@@ -1153,7 +1153,7 @@ def test_a_jail_that_cannot_be_resolved_at_all_denies_instead_of_waving_it_throu
 # ── the earlier change the earlier implementation — reserved WorkPlan attachment lifecycle ─────
 
 def test_general_attachment_list_hides_reserved_work_plan_files(monkeypatch):
-    from modules.flow_gate.documents.attachments import service
+    from flowgate.workspace.document.attachments import service
 
     monkeypatch.setattr(service, "load_document", lambda doc_id: {"doc_id": doc_id})
     monkeypatch.setattr(service, "registry_list", lambda doc_id: [
@@ -1180,7 +1180,7 @@ def test_general_attachment_list_hides_reserved_work_plan_files(monkeypatch):
 
 
 def test_general_delete_cannot_remove_reserved_work_plan_file(monkeypatch):
-    from modules.flow_gate.documents.attachments import service
+    from flowgate.workspace.document.attachments import service
 
     monkeypatch.setattr(service, "load_document", lambda doc_id: {"doc_id": doc_id})
     monkeypatch.setattr(service, "assert_mutable", lambda *args: None)
@@ -1193,7 +1193,7 @@ def test_general_delete_cannot_remove_reserved_work_plan_file(monkeypatch):
 
 
 def test_work_plan_cleanup_deletes_only_unreferenced_reserved_rows(tmp_path, monkeypatch):
-    from modules.flow_gate.services import work_plan_attachment_service as lifecycle
+    from flowgate.flow.workplan.plan import attachment as lifecycle
 
     keep_path = tmp_path / "__wp_pre_instruction__T-1__keep.txt"
     orphan_path = tmp_path / "__wp_pre_instruction__T-2__orphan.txt"
@@ -1237,7 +1237,7 @@ def test_work_plan_cleanup_deletes_only_unreferenced_reserved_rows(tmp_path, mon
 
 
 def test_attachment_reference_codes_distinguish_scope_name_and_missing_row(monkeypatch):
-    from modules.flow_gate.services import work_plan_attachment_service as lifecycle
+    from flowgate.flow.workplan.plan import attachment as lifecycle
 
     reference = {
         "doc_id": "doc",
@@ -1279,9 +1279,9 @@ def test_reserved_attachment_saved_for_real_is_read_back_through_the_real_worker
     from fastapi import FastAPI
     from starlette.testclient import TestClient
 
-    from modules.flow_gate.api.v1.document_routes import router
-    from modules.flow_gate.services import auth_outbound
-    from modules.flow_gate.services import work_plan_attachment_service as wpa
+    from flowgate.workspace.document.core.v1_routes import router
+    from flowgate.ai.source import auth_outbound
+    from flowgate.flow.workplan.plan import attachment as wpa
 
     wp_doc_id = "flowgate.default.0060.0003-WP"
     env["store"]._execute(

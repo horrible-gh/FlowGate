@@ -1,6 +1,6 @@
-from modules.flow_gate.documents.constants import WORK_PLAN_PAIR_MAP, WORK_PLAN_SET_TYPES
-from modules.flow_gate.services import workflow_decision_service as decisions
-from modules.flow_gate.documents.type_code import parse_step_key
+from flowgate.workspace.document.core.constants import WORK_PLAN_PAIR_MAP, WORK_PLAN_SET_TYPES
+from flowgate.flow.workflow.decision import service as decisions
+from flowgate.workspace.document.core.type_code import parse_step_key
 
 def test_t2_pair_is_identical_across_registries():
     assert decisions.AUTO_REPORT_MAP["T2"] == WORK_PLAN_PAIR_MAP["T2"] == "TR2"

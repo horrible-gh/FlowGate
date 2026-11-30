@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import pytest
-from modules.flow_gate.services.voice_runtime import Runtime, convert
+from flowgate.workspace.voice.runtime import Runtime, convert
 
 
 def test_local_bundle_transcribes_recording(tmp_path):

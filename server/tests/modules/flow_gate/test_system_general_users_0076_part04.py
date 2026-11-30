@@ -25,7 +25,7 @@ from tests.modules.flow_gate.test_system_general_users_0076 import (
 )
 
 def test_v14_lowering_the_ceiling_keeps_stored_picks_and_reads_keep_them(env):
-    from modules.flow_gate.services.ai_invoke import admission, review
+    from flowgate.ai.invoke.engine import admission, review
 
     a = env.h("A")
     assert env.client.patch(f"{API}/system/settings", json={"updates": {"ai_repeat_count_max": "10"}}, headers=a).status_code == 200

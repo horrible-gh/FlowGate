@@ -157,7 +157,7 @@ def patch_store(storage_dir):
         except Exception:
             pass
     mock_db._conn.commit()
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -192,8 +192,8 @@ class Proj:
     """One isolated project: bare origin (main + develop), seed clone, enabled config."""
 
     def __init__(self, tmp: Path):
-        from modules.flow_gate.db import projects
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.workspace.project.repository import projects
+        from flowgate.delivery.gate.merge import review as svc
 
         n = next(_COUNTER)
         self._local: set[str] = set()
@@ -222,28 +222,28 @@ class Proj:
         })
 
     def group(self, seq: int) -> str:
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         gid = f"{self.pid}.default.{seq:04d}"
         assert svc.ensure_worktree(self.pid, "default", gid) == "ok"
         return gid
 
     def ready(self, gid: str) -> None:
-        from modules.flow_gate.db import git_integration as db_git
+        from flowgate.delivery.gate.repository import git_integration as db_git
         _seed_wf_done_root(gid, self.pid)
         db_git.set_status(gid, "awaiting_choice")
 
     def wt(self, gid: str) -> Path:
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.infra.storage.paths import src_root
         return src_root(self.name, gid.replace(".", "_"))
 
     @property
     def base(self) -> Path:
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.infra.storage.paths import src_root
         return src_root(self.name, "main")
 
     def local_branch(self, name: str) -> None:
         """A local target branch in the base checkout (a remote-only one is refused)."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         if name != "main" and name not in self._local:
             svc.create_branch(self.pid, name, "main")
             self._local.add(name)
@@ -264,8 +264,8 @@ class Proj:
 
 
 def _seed_wf_done_root(group_id: str, project_id: str) -> None:
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
 
     if db_groups.get_by_id(group_id) is None:
         db_groups.create({
@@ -284,28 +284,28 @@ def _seed_wf_done_root(group_id: str, project_id: str) -> None:
 
 @pytest.fixture
 def proj(tmp_path, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     monkeypatch.setattr(svc, "_sweep_daemon_started", True)   # never spawn the thread
     p = Proj(tmp_path)
     yield p
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
     mt.settle_check_targets(30)
     svc.delete_config(p.pid)
 
 
 def _session(merge_id: int) -> dict:
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     return db_git.get_session(merge_id)
 
 
 def _ctx(merge_id: int) -> dict:
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     return db_git.session_context(_session(merge_id))
 
 
 def _two_file_conflict(p: Proj, gid: str, branch: str = "develop") -> dict:
     """The group and ``branch`` both edit shared.txt and other.txt → two conflicted files."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     p.local_branch(branch)
     (p.wt(gid) / "shared.txt").write_bytes(f"{gid} version\n".encode())
     (p.wt(gid) / "other.txt").write_bytes(f"{gid} other\n".encode())
@@ -338,7 +338,7 @@ def _merge_head(root: Path):
 
 def _age_session(merge_id: int, hours: int = 48) -> None:
     from datetime import datetime, timedelta, timezone
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     old = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
     get_store()._execute(
         "UPDATE git_merge_session SET touched_at = ?, created_at = ? WHERE merge_id = ?",
@@ -359,7 +359,7 @@ def _hold_index_lock(root: Path) -> Path:
 
 
 def _group_branch_sha(p: Proj, gid: str) -> str:
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     branch = db_git.get_state(gid)["branch"]
     return _git(["rev-parse", f"refs/heads/{branch}"], cwd=p.base).stdout.strip()
 
@@ -367,7 +367,7 @@ def _group_branch_sha(p: Proj, gid: str) -> str:
 def _routes_client(user: dict):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import git_routes
+    from flowgate.delivery.gate import git_routes
 
     app = FastAPI()
     app.include_router(git_routes.router)
@@ -382,7 +382,7 @@ MEMBER = {"user_id": "member-1", "is_admin": False}
 # ── 1. stale index stat: user abort and TTL sweep ─────────────────────────────────────
 
 def _stale_state(p: Proj, gid: str) -> tuple[int, Path]:
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     result = _two_file_conflict(p, gid)
     merge_id = result["merge_id"]
     root = svc.resolve_conflict_src_root(gid, merge_id)
@@ -397,7 +397,7 @@ def _stale_state(p: Proj, gid: str) -> tuple[int, Path]:
 
 
 def test_raw_abort_fails_on_stale_stat_but_user_abort_succeeds(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(1)
     merge_id, root = _stale_state(proj, gid)
@@ -418,7 +418,7 @@ def test_raw_abort_fails_on_stale_stat_but_user_abort_succeeds(proj):
 
 
 def test_ttl_sweep_abort_succeeds_on_stale_stat(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(2)
     merge_id, root = _stale_state(proj, gid)
@@ -431,7 +431,7 @@ def test_ttl_sweep_abort_succeeds_on_stale_stat(proj):
 
 
 def test_common_abort_returns_reason_and_refresh_code(tmp_path):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     repo = tmp_path / "r"
     _git(["init", "-b", "main", str(repo)])
@@ -480,7 +480,7 @@ def test_common_abort_returns_reason_and_refresh_code(tmp_path):
 
 def _resolve_everything(p: Proj, gid: str) -> tuple[int, Path]:
     """A finalize merge with both files resolved: ``resolved_pending_review``."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     merge_id = _two_file_conflict(p, gid)["merge_id"]
     root = svc.resolve_conflict_src_root(gid, merge_id)
     out = svc.resolve_conflicts(gid, merge_id, [

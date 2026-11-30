@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // a new chat whose create answer was lost. On stg POST /conversations answered
 // only after ~2 minutes: the GUI gave up at 30 s ("새 채팅을 만들지 못했습니다") while the server still made the
 // chat, and the next try made a second one (NR 3.2: two CH, no turn). The panel now sends one create intent
-// (`client_request_id`) for every try of a draft; the server (flowgate/conversation/chats.py) answers the chat an
+// (`client_request_id`) for every try of a draft; the server (flowgate/interaction/chat/session/chats.py) answers the chat an
 // earlier try of that intent made. This file drives the real panel and its default HTTP source against an
 // in-memory server with that contract, in the two lost-answer orders the review reproduced:
 //   1. timeout -> the list re-read shows nothing -> the first create commits late -> the user tries again
@@ -90,7 +90,7 @@ function createServer() {
     if (method === 'GET' && path === '/api/v1/ai-invoke/active') return { active: false }
     if (method === 'GET' && /^\/api\/v1\/chat-activity\/[^/]+$/.test(path)) return { ok: true, doc_id: path.split('/').pop(), commands: [], changes: [] }
     if (method === 'POST' && path === '/api/v1/conversations') {
-      // The intent contract (server/flowgate/conversation/chats.py): the chat this intent already made is answered.
+      // The intent contract (server/flowgate/interaction/chat/session/chats.py): the chat this intent already made is answered.
       const made = body.client_request_id ? server.chats.find((c) => c.intent === body.client_request_id && c.group_id === body.group_id) : undefined
       if (made) return { ok: true, doc_id: made.doc_id, title: made.title, type_code: 'CH', status: 'approved', updated_at: made.updated_at, replayed: true }
       const mode = server.modes.shift() ?? 'answer'

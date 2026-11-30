@@ -11,7 +11,7 @@ mapped-drive roots pass through unchanged.
 These are pure unit tests of the routing decision — no real cmd.exe — so they run
 on the POSIX runner as well as on a Windows host.
 """
-from modules.flow_gate.services import process_runner
+from flowgate.infra.process import process_runner
 
 
 def test_unc_root_on_windows_wraps_with_pushd(monkeypatch):

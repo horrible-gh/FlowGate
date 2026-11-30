@@ -13,7 +13,7 @@ import hashlib
 
 import pytest
 
-from modules.flow_gate.services import conversation_turn_service as service
+from flowgate.workspace.conversation.turns import turn as service
 
 CORRUPT = "??? ?? ? 0082(??3) ?? ? ?? ??"
 CLEAN_KO = "정상적인 한글 본문입니다"
@@ -109,7 +109,7 @@ def test_encoding_violation_fingerprint_checked_against_raw_not_normalized_body(
 def test_encoding_violation_uses_line_based_check_not_whole_body_ratio():
     """Regression for the same the review dilution bug the document paths hit: a long
     chat turn with one corrupted line among clean filler must still be caught."""
-    from modules.flow_gate.services import workflow_decision_service as wf_decision
+    from flowgate.flow.workflow.decision import service as wf_decision
 
     filler = "\n".join([f"line {i}: ordinary english filler text" for i in range(20)])
     body = filler + "\n" + CORRUPT + "\n" + filler
@@ -173,7 +173,7 @@ def test_append_turn_force_encoding_reason_reaches_past_the_guard(monkeypatch):
 # ── dry_run_append: same verdict as append_turn, never inserts ──────────────────
 
 def test_dry_run_append_reports_same_verdict_as_append_turn_would_raise(monkeypatch):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     monkeypatch.setattr(service, "_validate_document_for_append", lambda _doc_id: {"doc_id": DOC_ID})
     monkeypatch.setattr(token_service, "increment_dry_run", lambda _tok: None)
@@ -191,7 +191,7 @@ def test_dry_run_append_reports_same_verdict_as_append_turn_would_raise(monkeypa
 
 
 def test_dry_run_append_clean_body_reports_not_corrupted(monkeypatch):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     monkeypatch.setattr(service, "_validate_document_for_append", lambda _doc_id: {"doc_id": DOC_ID})
     monkeypatch.setattr(token_service, "increment_dry_run", lambda _tok: None)

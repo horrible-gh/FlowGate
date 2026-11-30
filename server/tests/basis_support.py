@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from group_lock_stub import stub_group_lock
-from modules.flow_gate.db import connection
+from flowgate.infra.db import connection
 
 PROJECT = "flowgate"
 CASES = [{"case_id": "TC-001", "execution_mode": "automated",
@@ -99,13 +99,13 @@ class BasisStore(connection.FlowGateStore):
 
 class BasisEnv:
     def __init__(self, tmp_path: Path, monkeypatch):
-        from modules.flow_gate.db import connection
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.db import events as db_events
-        from modules.flow_gate.services import source_fingerprint
-        from modules.flow_gate.services import test_asset_service
-        from modules.flow_gate.services import test_basis_service as basis
-        from modules.flow_gate.services import test_run_service as runner
+        from flowgate.infra.db import connection
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.flow.workflow.repository import events as db_events
+        from flowgate.ai.source import source_fingerprint
+        from flowgate.delivery.verify.runs import asset as test_asset_service
+        from flowgate.delivery.verify.runs import basis
+        from flowgate.delivery.verify.runs import service as runner
 
         self.tmp_path = tmp_path
         self.store = BasisStore()
@@ -153,7 +153,7 @@ class BasisEnv:
 
     def run_basis(self, doc: dict, run_id: str = "run-1") -> tuple[dict, Path, Path]:
         """A run's preparing phase: copy + fingerprint -> (Basis, run root, scratch)."""
-        from modules.flow_gate.services import spec_execution_service as execution
+        from flowgate.ai.invoke import spec_execution as execution
         return execution.ExecutionRootResolver.prepare(
             doc, {"run_id": run_id, "revision_no": doc.get("revision_no") or 0}, self.cases)
 

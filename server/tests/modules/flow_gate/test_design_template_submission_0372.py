@@ -6,8 +6,8 @@ import os
 
 os.environ.setdefault("TESTING", "1")
 
-from modules.flow_gate import template_provision as tp
-from modules.flow_gate.api import inbox_routes
+from flowgate.workspace.project.templates import provision as tp
+from flowgate.workspace.document.inbox import routes as inbox_routes
 
 
 _TEMPLATE = """# Template instructions

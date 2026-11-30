@@ -15,8 +15,8 @@ import pytest
 from fastapi import HTTPException
 
 from basis_support import CASES, BasisEnv
-from modules.flow_gate.services import test_asset_service as assets
-from modules.flow_gate.services import test_basis_service as basis
+from flowgate.delivery.verify.runs import asset as assets
+from flowgate.delivery.verify.runs import basis
 
 
 @pytest.fixture
@@ -152,8 +152,8 @@ def test_product_defect_cannot_use_test_asset_editor(env, repo, monkeypatch):
 
 
 def test_tr_completion_has_no_formal_test_gate():
-    from modules.flow_gate.workflow import pipeline_service
-    from modules.flow_gate.services import help_catalog
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
+    from flowgate.interaction.help import help_catalog
     pipeline_service._require_test_gate_for_approval({"type_code": "TR"})
     guide = help_catalog._authoring_guide_body("TR", "en")
     assert "no formal PASS" in guide
@@ -180,7 +180,7 @@ def test_execution_copy_is_the_live_worktree_copy_not_head_plus_overlay(env, rep
 def test_asset_http_routes_bind_manifest_content_and_cas(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import test_run_routes as routes
+    from flowgate.delivery.verify.runs import routes
 
     ts_id = "flowgate.default.0632.0010-TS"
     calls = []

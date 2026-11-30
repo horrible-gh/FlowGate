@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, ".")
 os.environ.setdefault("TESTING", "0")
 
-from modules.flow_gate import db
+from flowgate.infra import db
 
 # ── Path constants ───────────────────────────────────────────────────
 

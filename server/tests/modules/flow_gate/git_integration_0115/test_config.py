@@ -69,14 +69,14 @@ from test_git_integration_0115 import TestConfig as _Scenario
 
 class TestConfig(_Scenario):
     def test_unconfigured_view(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         view = svc.get_config_view("plainprj")
         assert view == {"ok": True, "configured": False, "config": None}
 
 
     def test_save_and_mask(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         out = svc.save_config("gitprj", {
             "repo_url": "https://example.com/team/repo.git",
@@ -95,8 +95,8 @@ class TestConfig(_Scenario):
 
 
     def test_secret_keep_and_clear(self, seed):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         before = db_git.get_config("gitprj")["secret_enc"]
         out = svc.save_config("gitprj", {
@@ -116,7 +116,7 @@ class TestConfig(_Scenario):
 
 
     def test_author_unset_by_default(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         out = svc.save_config("gitprj", {"repo_url": "https://example.com/team/repo.git"})
         assert out["config"]["author_name"] is None
@@ -126,8 +126,8 @@ class TestConfig(_Scenario):
 
 
     def test_author_save_keep_and_clear(self, seed):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         out = svc.save_config("gitprj", {
             "repo_url": "https://example.com/team/repo.git",
@@ -155,7 +155,7 @@ class TestConfig(_Scenario):
 
 
     def test_author_must_be_set_as_a_pair(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         for half in ({"author_name": "Shin"}, {"author_email": "shin@example.com"}):
             with pytest.raises(svc.GitServiceError) as exc:
@@ -166,7 +166,7 @@ class TestConfig(_Scenario):
 
 
     def test_author_value_validation(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         bad = [
             {"author_name": "Bad <hack>", "author_email": "a@b.com"},   # git would mangle
@@ -187,7 +187,7 @@ class TestConfig(_Scenario):
 
     def test_author_partial_db_row_falls_back(self, seed):
         """A hand-edited/legacy half-set row must still commit, not crash."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         assert svc._author_env_from_cfg({"author_name": "Shin"}) is None
         assert svc._author_env_from_cfg({"author_email": "shin@example.com"}) is None
@@ -196,7 +196,7 @@ class TestConfig(_Scenario):
 
 
     def test_url_validation(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         for bad in ("not-a-url", "ftp://x/y", "https://user:pw@host/repo.git"):
             with pytest.raises(svc.GitServiceError) as exc:
@@ -208,7 +208,7 @@ class TestConfig(_Scenario):
 
 
     def test_enum_validation(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         with pytest.raises(svc.GitServiceError):
             svc.save_config("gitprj", {"repo_url": "https://x/y.git", "provider": "svn"})
@@ -219,7 +219,7 @@ class TestConfig(_Scenario):
 
 
     def test_delete(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         assert svc.delete_config("gitprj")["deleted"] is True
         assert svc.delete_config("gitprj")["deleted"] is False

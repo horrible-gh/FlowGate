@@ -22,7 +22,7 @@ pytestmark = pytest.mark.usefixtures("legacy_cards")
 
 
 def test_the_merge_target_branch_is_saved_only_for_a_target_the_judgement_allows(env, git_flow):
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
     work_base_before = db_groups.get_by_id(FB).get("work_base_ref")
     g = _gate_key(env)

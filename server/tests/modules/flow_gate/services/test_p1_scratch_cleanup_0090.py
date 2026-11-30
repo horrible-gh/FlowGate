@@ -8,8 +8,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from modules.flow_gate.services import spec_execution_service as execution
-from modules.flow_gate.services import test_run_service as runner
+from flowgate.ai.invoke import spec_execution as execution
+from flowgate.delivery.verify.runs import service as runner
 
 
 @pytest.fixture

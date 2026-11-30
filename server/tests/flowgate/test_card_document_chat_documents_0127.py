@@ -14,9 +14,11 @@ from test_card_document_edit_0127 import env, F, D, HEADER  # noqa: F401
 from test_card_document_chat_adapter_0127 import chat, error  # noqa: F401
 from test_card_document_chat_0127 import RUN_ID
 from test_card_document_edit_composition_0127 import composition  # noqa: F401
-from flowgate.card_document_edit import chat_authz, chat_documents, chat_tools, call_ledger, target
-from flowgate.card_documents import repository
-from modules.flow_gate.db import documents, document_revisions
+from flowgate.flow.card.document_edit.chat import authz as chat_authz, documents as chat_documents, tools as chat_tools
+from flowgate.flow.card.document_edit.write import call_ledger
+from flowgate.flow.card.document_edit import target
+from flowgate.flow.card.documents import repository
+from flowgate.workspace.document.repository import documents, document_revisions
 
 DOC_URL = "/flowgate/api/v2/chat/documents/"
 H = {"Authorization": "Bearer chat"}
@@ -148,14 +150,14 @@ def test_unknown_fields_and_card_coordinates_are_rejected(chat):
 
 
 def test_create_new_document_registers_once_and_is_separate_from_edit(chat, monkeypatch):
-    from modules.flow_gate import process_service
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.account.identity.rbac import permission as permission_service
     monkeypatch.setattr(permission_service, "has_permission", lambda *a: True)
     calls = []
 
     def create_workflow_root(**kw):
         calls.append(kw)
-        from modules.flow_gate.db import groups
+        from flowgate.workspace.project.repository import groups
         group_id = "flowgate.v02.%04d" % (199 + len(calls))
         groups.create({"group_id": group_id, "project_id": kw["project"], "module": kw["module"],
                        "title": kw["title"], "status": "OPEN"})
@@ -186,10 +188,11 @@ def test_create_new_document_registers_once_and_is_separate_from_edit(chat, monk
 
 
 def test_chat_edit_passes_only_its_own_runs_group_lease(chat, monkeypatch):
-    from flowgate.card_document_edit import guards
-    from modules.flow_gate.db import group_ai_leases, tokens
-    from modules.flow_gate.services import mutation_policy
-    from flowgate.card_document_edit.contracts import Origin, Actor
+    from flowgate.flow.card.document_edit.rules import guards
+    from flowgate.ai.invoke.repository import group_ai_leases
+    from flowgate.account.identity.repository import tokens
+    from flowgate.workspace.document.core import mutation_policy
+    from flowgate.flow.card.document_edit.contracts import Origin, Actor
     from types import SimpleNamespace
     token = tokens.get_by_id(chat.token["token_id"])
     lease = {"group_id": F, "run_id": RUN_ID, "token_id": token["token_id"], "action_scope": "chat"}

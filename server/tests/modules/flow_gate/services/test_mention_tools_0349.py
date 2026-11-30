@@ -23,10 +23,10 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import mention_service  # noqa: E402
-from modules.flow_gate.services import q_answer_invoke_service  # noqa: E402
-from modules.flow_gate.services import remote_tool_service  # noqa: E402
-from modules.flow_gate.services import tool_registry  # noqa: E402
+from flowgate.ai.prompt.mention import service as mention_service  # noqa: E402
+from flowgate.ai.invoke import q_answer_invoke as q_answer_invoke_service  # noqa: E402
+from flowgate.ai.source.tools import remote_tool as remote_tool_service  # noqa: E402
+from flowgate.ai.source.tools import registry as tool_registry  # noqa: E402
 
 _HEADER = "## Remote project source CRUD"
 _TARGET_DOC = {"doc_id": "p.default.0349.0009-TR", "type_code": "TR", "seq": 9, "title": "t"}

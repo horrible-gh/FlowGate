@@ -101,7 +101,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     original_store = conn_mod.STORE
 
     class _PatchedStore(conn_mod.FlowGateStore):
@@ -121,7 +121,7 @@ def patch_store(tmp_db):
 
 @pytest.fixture(scope="module")
 def seed(tmp_db):
-    from modules.flow_gate.db import projects
+    from flowgate.workspace.project.repository import projects
     projects.create({"project_id": "tcprj", "project_name": "Test Command Project"})
     projects.create({"project_id": "tcother", "project_name": "Other Project"})
     yield
@@ -131,11 +131,11 @@ def seed(tmp_db):
 
 class TestNormalize:
     def test_trim_and_collapse(self):
-        from modules.flow_gate.services import test_command_service as svc
+        from flowgate.delivery.verify.runs import command as svc
         assert svc.normalize_command("  cd client   &&   npm   test \n") == "cd client && npm test"
 
     def test_case_sensitive(self):
-        from modules.flow_gate.services import test_command_service as svc
+        from flowgate.delivery.verify.runs import command as svc
         assert svc.normalize_command("NPM Test") != svc.normalize_command("npm test")
 
 
@@ -143,7 +143,7 @@ class TestNormalize:
 
 class TestServiceManual:
     def test_create_and_list(self, seed):
-        from modules.flow_gate.services import test_command_service as svc
+        from flowgate.delivery.verify.runs import command as svc
         row = svc.create_manual("tcprj", "  cd server &&  python -m pytest -q ", "server pytest")
         assert row["id"] > 0
         assert row["project_id"] == "tcprj"
@@ -154,18 +154,18 @@ class TestServiceManual:
         assert any(r["command"] == "cd server && python -m pytest -q" for r in listed)
 
     def test_empty_command_422(self, seed):
-        from modules.flow_gate.services import test_command_service as svc
+        from flowgate.delivery.verify.runs import command as svc
         with pytest.raises(svc.TestCommandValidationError):
             svc.create_manual("tcprj", "   ", "")
 
     def test_duplicate_active_409(self, seed):
-        from modules.flow_gate.services import test_command_service as svc
+        from flowgate.delivery.verify.runs import command as svc
         svc.create_manual("tcprj", "npm run e2e", "e2e")
         with pytest.raises(svc.TestCommandConflictError):
             svc.create_manual("tcprj", "npm   run   e2e", "dup")   # same after normalize
 
     def test_delete_suppresses_then_revive(self, seed):
-        from modules.flow_gate.services import test_command_service as svc
+        from flowgate.delivery.verify.runs import command as svc
         created = svc.create_manual("tcprj", "go test ./...", "go suite")
         cid = created["id"]
         assert svc.delete("tcprj", cid) is True
@@ -180,7 +180,7 @@ class TestServiceManual:
         assert any(r["id"] == cid for r in svc.list_for_view("tcprj"))
 
     def test_patch_and_404(self, seed):
-        from modules.flow_gate.services import test_command_service as svc
+        from flowgate.delivery.verify.runs import command as svc
         created = svc.create_manual("tcprj", "cargo test", "rust")
         updated = svc.patch("tcprj", created["id"], {"description": "rust unit suite"})
         assert updated["description"] == "rust unit suite"
@@ -192,7 +192,7 @@ class TestServiceManual:
 
 class TestServiceReflect:
     def test_reflect_collects_setup_and_case_only(self, seed):
-        from modules.flow_gate.services import test_command_service as svc
+        from flowgate.delivery.verify.runs import command as svc
         doc = {"project_id": "tcother", "doc_id": "flowgate.default.0152.0005-TS"}
         items = [
             {"kind": "setup", "cmd": "cd client && npm install", "case_no": "SETUP-1", "case_title": ""},
@@ -217,7 +217,7 @@ class TestServiceReflect:
                 assert r["last_success_at"] is not None
 
     def test_reflect_updates_existing_and_respects_tombstone(self, seed):
-        from modules.flow_gate.services import test_command_service as svc
+        from flowgate.delivery.verify.runs import command as svc
         # pre-existing manual row gets last_success_at bumped but keeps origin=manual
         manual = svc.create_manual("tcother", "make check", "manual make")
         assert manual["last_success_at"] is None
@@ -240,13 +240,13 @@ class TestServiceReflect:
 
 class TestMentionBlock:
     def test_empty_project_returns_blank(self, seed):
-        from modules.flow_gate.services import test_command_service as svc
-        from modules.flow_gate.db import projects
+        from flowgate.delivery.verify.runs import command as svc
+        from flowgate.workspace.project.repository import projects
         projects.create({"project_id": "tcempty", "project_name": "Empty"})
         assert svc.build_verified_commands_block("tcempty") == ""
 
     def test_block_lists_commands(self, seed):
-        from modules.flow_gate.services import test_command_service as svc
+        from flowgate.delivery.verify.runs import command as svc
         block = svc.build_verified_commands_block("tcprj")
         assert block != ""
         assert "- cd server && python -m pytest -q" in block
@@ -260,8 +260,8 @@ class TestMentionBlock:
 def _make_client():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.settings.routers import project_settings
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.project.settings import routes as project_settings
     app = FastAPI()
     app.include_router(project_settings.router, prefix="/api/v1")
     app.dependency_overrides[get_current_user] = lambda: {"user_id": "usr_admin", "is_admin": True}

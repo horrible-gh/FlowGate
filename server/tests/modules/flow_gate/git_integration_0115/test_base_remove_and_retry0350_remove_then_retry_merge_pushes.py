@@ -72,9 +72,9 @@ class TestBaseRemoveAndRetry0350(_Scenario):
         """NR §7 item 5: delete the blocking file → the parked finalize retries
         and `merge` still pushes (the action contract is unaffected by how the
         conflict was cleared)."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         base = untracked_remove_origin["base"]
         group = "utcrmprj.default.0350f"

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from modules.flow_gate.services.ai_invoke import worker
+from flowgate.ai.invoke.engine import worker
 
 
 DOC = "flowgate.default.0545.0009-TR"

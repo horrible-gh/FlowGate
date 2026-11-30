@@ -2,8 +2,8 @@ import json
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from modules.flow_gate.api.v1.client_report_routes import router, get_current_user
-from modules.flow_gate.services import server_logs
+from flowgate.app.http.client_report_routes import router, get_current_user
+from flowgate.infra.process import server_logs
 from test_server_logs_v02test_0050 import logs, fg_store
 
 @pytest.fixture

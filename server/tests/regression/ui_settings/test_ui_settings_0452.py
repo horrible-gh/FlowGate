@@ -25,10 +25,10 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from modules.flow_gate.api.v1 import ui_settings_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.db import user_ui_settings as store
-from modules.flow_gate.services import ui_settings_service as uss
+from flowgate.account.settings.ui import routes as ui_settings_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.account.settings.repository import user_ui_settings as store
+from flowgate.account.settings.ui import service as uss
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "sql" / "migrations"
 MIGRATION_NAME = "089_user_ui_settings.sql"
@@ -340,7 +340,7 @@ class TestUiSettingsEndpoint:
 def test_the_patch_is_classified_as_personal_state():
     # Otherwise the group/project gate would judge a per-user preference, and the 0378
     # inventory guard would have to invent a group for a URL that names none.
-    from modules.flow_gate.services import mutation_policy as policy
+    from flowgate.workspace.document.core import mutation_policy as policy
 
     resource, reason = policy.classify_mutation_route(
         "/flowgate/api/v1/me/ui-settings", {"PATCH"}

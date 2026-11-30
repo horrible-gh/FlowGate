@@ -85,9 +85,9 @@ from test_fg_integration_persistence_0156 import (
 )
 
 def test_s_d3c_3_a_session_closed_inside_a_transaction(env, decided, repo, tap, record):
-    from flowgate.graph_run import result_merge
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.infra.db.connection import get_store
     sc = scene(env, repo, conflict=True)
     rec = record("S-D3c-3", sc)
     approve(sc)

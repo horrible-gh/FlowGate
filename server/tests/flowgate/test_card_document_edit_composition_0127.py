@@ -43,8 +43,9 @@ def composition(env, monkeypatch):
     monkeypatch.setenv("CONTEXT", "/flowgate")
     monkeypatch.setenv("DB_TYPE", "sqlite")
     from config import settings
-    from flowgate.card_document_edit import routes as edit_routes, chat_routes
-    from modules.flow_gate.services import mutation_policy
+    from flowgate.flow.card.document_edit import routes as edit_routes
+    from flowgate.flow.card.document_edit.chat import routes as chat_routes
+    from flowgate.workspace.document.core import mutation_policy
 
     monkeypatch.setattr(settings, "CONTEXT", "/flowgate")
     monkeypatch.setattr(settings, "ALLOWED_ORIGIN", "http://localhost")
@@ -74,7 +75,8 @@ def composition(env, monkeypatch):
 
 def test_main_keeps_legacy_routes_dependencies_and_middleware(composition):
     reference, current, _ = composition
-    from flowgate.card_document_edit import routes as edit_routes, chat_routes
+    from flowgate.flow.card.document_edit import routes as edit_routes
+    from flowgate.flow.card.document_edit.chat import routes as chat_routes
 
     endpoints = (edit_routes.get_document, edit_routes.post_revision,
                  # (L#2): the structured TS projection reads and revisions, still /api/v2.
@@ -155,8 +157,8 @@ def test_main_routes_require_auth(composition, method, path):
 
 def test_main_dispatches_v1_create_and_v2_read_revise_through_shared_stack(env, composition, monkeypatch):
     reference, current, checks = composition
-    from flowgate.card_documents import compose, legacy_adapter
-    from modules.flow_gate.api import request_scope_middleware
+    from flowgate.flow.card.documents import compose, document_access
+    from flowgate.app.http import request_scope_middleware
 
     observed = []
     scope = request_scope_middleware.request_cache.request_scope
@@ -168,7 +170,7 @@ def test_main_dispatches_v1_create_and_v2_read_revise_through_shared_stack(env, 
             yield value
 
     monkeypatch.setattr(request_scope_middleware.request_cache, "request_scope", record_scope)
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda *args: True)
+    monkeypatch.setattr(document_access, "has_permission", lambda *args: True)
     calls = []
 
     def create(group, node_key, slot, content, user_id, locale):
@@ -201,7 +203,7 @@ def test_main_dispatches_v1_create_and_v2_read_revise_through_shared_stack(env, 
 @pytest.mark.parametrize("version", ["v1", "v2"])
 def test_main_shared_mutation_middleware_still_blocks_writes(env, composition, monkeypatch, version):
     reference, current, _ = composition
-    from modules.flow_gate.services import mutation_policy
+    from flowgate.workspace.document.core import mutation_policy
     from test_card_document_edit_0127 import business_state
 
     def denied(group, principal, operation):
@@ -224,7 +226,7 @@ def test_main_shared_mutation_middleware_still_blocks_writes(env, composition, m
 
 def test_main_v2_service_enforces_policy_without_middleware_group_hint(env, composition, monkeypatch):
     _, current, _ = composition
-    from modules.flow_gate.services import mutation_policy
+    from flowgate.workspace.document.core import mutation_policy
     from test_card_document_edit_0127 import business_state, ensure_guard
 
     def denied(group, principal, operation):

@@ -12,10 +12,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from flowgate.card_documents import decision_repository, lines, repository
-from modules.flow_gate.graph_workflow.projection.flow_snapshot import FlowSnapshot
-from modules.flow_gate.graph_workflow.projection.graph_projector import GraphView, project_graph
-from modules.flow_gate.graph_workflow.services import canvas_service as canvas
+from flowgate.flow.card.documents import decision_repository, lines, repository
+from flowgate.flow.graph.projection.flow_snapshot import FlowSnapshot
+from flowgate.flow.graph.projection.graph_projector import GraphView, project_graph
+from flowgate.flow.graph.canvas import canvas
 
 FLOW = "test2.default.0084"
 KEY = "gn_xjk6ezy8ss4g"

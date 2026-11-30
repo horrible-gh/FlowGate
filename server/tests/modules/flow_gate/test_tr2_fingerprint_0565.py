@@ -1,6 +1,6 @@
 import hashlib
 import pytest
-from modules.flow_gate.documents import tr2_service as tr2
+from flowgate.delivery.report.tr2 import service as tr2
 
 def _spec(order=False):
     edits=[{"id":"a","file":"a.txt","kind":"edit"},{"id":"b","file":"b.txt","kind":"create_file"}]
@@ -28,7 +28,7 @@ def test_empty_target_set_hash():
         "sha256:"+hashlib.sha256(b"").hexdigest())
 
 def test_malformed_baseline_is_invariant_error(monkeypatch,tmp_path):
-    from modules.flow_gate.db import tr_commit_ledger
+    from flowgate.delivery.report.repository import tr_commit_ledger
     monkeypatch.setattr(tr2,"resolve_source_root",lambda *_:tmp_path)
     monkeypatch.setattr(tr_commit_ledger,"list_by_group",lambda *_:[])
     body={"edit_spec":{"edits":[]},"baseline_fingerprint":"bad"}

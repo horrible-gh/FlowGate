@@ -98,7 +98,7 @@ def test_s1_4_unassigned_canvas_shows_documents_and_editable_draft(env):
                             headers=_h())
     assert res.json()["saved_positions"] == 1
 def test_v01_canvas_reports_a_leftover_draft_as_not_confirmable(env):
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     linear_draft(env)
     ws.insert_sequence(f"{F51}.0001-R")                     # v0.1 decide won meanwhile

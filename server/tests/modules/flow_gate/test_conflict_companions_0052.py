@@ -14,12 +14,12 @@ from test_git_integration_0115 import (
     tmp_db, patch_store, seed, origin_repo, needs_git, _git,
     _seed_wf_done_root, TestGitEndToEnd as _ExistingE2E,
 )
-from modules.flow_gate.services import git_service as svc
-from modules.flow_gate.services.git import conflict_companions
-from modules.flow_gate.db import git_integration as db_git
-from modules.flow_gate.storage.paths import src_root
-from modules.flow_gate.api import token_routes
-from modules.flow_gate.services.ai_invoke import runtime, worker
+from flowgate.delivery.gate.merge import review as svc
+from flowgate.delivery.gate.merge import conflict_companions
+from flowgate.delivery.gate.repository import git_integration as db_git
+from flowgate.infra.storage.paths import src_root
+from flowgate.account.identity.tokens import routes as token_routes
+from flowgate.ai.invoke.engine import runtime, worker
 
 BASE = "// original comment\n// second comment\n" + "".join(f"export const v{i} = {i};\n" for i in range(10))
 INCOMING = BASE.replace("original comment", "updated group comment").replace("second comment", "group second comment")
@@ -156,7 +156,7 @@ def test_relation_rechecked_under_lock(portable_move, monkeypatch):
 
 
 def test_worker_forwards_nested_companions(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import provider_api
+    from flowgate.ai.invoke.engine.providers import api as provider_api
     sent = []
     class Reply:
         status = 200
@@ -169,7 +169,7 @@ def test_worker_forwards_nested_companions(monkeypatch):
     data = {"files": submission(), "complete": True}
     status, _ = worker._resolve_conflict({"group_id": "g", "merge_id": 1, "transport_api_base": "http://localhost"}, "token", data)
     assert status == 200 and sent == [data]
-    from modules.flow_gate.api.v1.git_routes import ResolveBody
+    from flowgate.delivery.gate.git_routes import ResolveBody
     assert ResolveBody(**data).model_dump(exclude_none=True) == data
     assert "companion_files" in runtime._RESOLVE_TOOL_SCHEMA["properties"]["files"]["items"]["properties"]
 
@@ -180,7 +180,7 @@ def portable_move(tmp_path, monkeypatch):
     Only DB identity and workspace-lock acquisition are mocked; validation,
     working files, index and merge commit all use the production resolver.
     """
-    from modules.flow_gate.services.git import branch_merge_publish
+    from flowgate.delivery.gate.publish import branch_merge as branch_merge_publish
     root = tmp_path
     _git(["init", "-b", "main"], cwd=root)
     _git(["config", "merge.conflictStyle", "diff3"], cwd=root)
@@ -253,7 +253,7 @@ def test_portable_bad_companion_writes_nothing(portable_move, fault):
 
 def test_portable_companion_content_rechecked(portable_move, monkeypatch):
     root, context, resolved = portable_move
-    from modules.flow_gate.services.git import branch_merge_publish
+    from flowgate.delivery.gate.publish import branch_merge as branch_merge_publish
     def lock(*args, **kwargs):
         (root / "resources/F.ts").write_text("concurrent edit\n", encoding="utf-8")
         return None, None

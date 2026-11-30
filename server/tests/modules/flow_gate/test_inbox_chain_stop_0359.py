@@ -34,9 +34,9 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api import inbox_routes  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as wds  # noqa: E402
+from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.flow.workflow.decision import service as wds  # noqa: E402
 
 GROUP = "flowgate.default.0359"
 SPINE = "flowgate.default.0359.0001-B"
@@ -69,10 +69,10 @@ def _token_rec(**over) -> dict:
 @pytest.fixture
 def env(monkeypatch):
     """One rig for both self-chaining paths: every outbound effect captured, none real."""
-    from modules.flow_gate.db import workflow_sequences as wfseq
-    from modules.flow_gate.workflow import event_logger
-    from modules.flow_gate.workflow import pipeline_service
-    from modules.flow_gate.db import ai_invoke_paused_chains as db_paused
+    from flowgate.flow.workflow.repository import workflow_sequences as wfseq
+    from flowgate.flow.workflow.pipeline import event_logger
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
 
     class Rig:
         def __init__(self):
@@ -101,10 +101,10 @@ def env(monkeypatch):
     monkeypatch.setattr(wds, "advance_workflow", rig.advance)
     # An admin approver: the permission branch is 0086's, not this bundle's.
     monkeypatch.setattr(
-        "modules.flow_gate.workflow.routers.workflow._get_user_permissions",
+        "flowgate.flow.workflow.pipeline.routes._get_user_permissions",
         lambda _u: {"document.approve"},
     )
-    monkeypatch.setattr("modules.flow_gate.db.users.get_by_id",
+    monkeypatch.setattr("flowgate.account.identity.repository.users.get_by_id",
                         lambda _u: {"user_id": "pm", "is_admin": 1})
     monkeypatch.setattr(db_paused, "get_by_group", lambda _g: rig.user_paused_row)
     monkeypatch.setattr(db_paused, "delete_by_group", lambda _g: None)
@@ -144,7 +144,7 @@ def env(monkeypatch):
     # the inbox asks whether the submitting hop left a question of its own open, and
     # a probe that cannot read the questions keeps the document unapproved. This rig has no questions table;
     # its hops ask nothing.
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.ai.invoke.engine import finalize
     monkeypatch.setattr(finalize, "open_questions_raised_by_run", lambda _g, _r: [])
     return rig
 
@@ -197,7 +197,7 @@ class TestStopCodeOnEveryBranch:
 
     def test_approve_denied(self, env, monkeypatch):
         monkeypatch.setattr(
-            "modules.flow_gate.workflow.routers.workflow._get_user_permissions",
+            "flowgate.flow.workflow.pipeline.routes._get_user_permissions",
             lambda _u: set(),
         )
         e = _chain()
@@ -348,7 +348,7 @@ class TestHumanSignal:
             _chain(doc_type="M")
         elif code == "approve_denied":
             monkeypatch.setattr(
-                "modules.flow_gate.workflow.routers.workflow._get_user_permissions",
+                "flowgate.flow.workflow.pipeline.routes._get_user_permissions",
                 lambda _u: set(),
             )
             _chain()
@@ -415,7 +415,7 @@ class TestHumanSignal:
         }
 
     def test_a_failed_notification_never_breaks_the_submission(self, env, monkeypatch):
-        from modules.flow_gate.workflow import event_logger
+        from flowgate.flow.workflow.pipeline import event_logger
         monkeypatch.setattr(event_logger, "log_continuous_work_failed",
                             MagicMock(side_effect=RuntimeError("feed down")))
         env.completed_seq = None

@@ -36,7 +36,7 @@ from tests.modules.flow_gate.test_graph_definition_api_0045 import (
 )
 
 def test_s4_6_confirmation_loses_to_an_earlier_v01_decide(env):
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     linear_draft(env)
     ws.insert_sequence(f"{F51}.0001-R")
@@ -52,7 +52,7 @@ def test_s4_7_base_revision_and_conflict_and_order(env):
     assert again.status_code == 409 and again.json()["error"]["code"] == "revision_conflict"
     assert again.json()["error"]["params"] == {"flow_id": F51, "base_revision_no": None, "latest_revision_no": 1}
     assert confirm(env, F51, 1, base=1).json()["error"]["code"] == "draft_not_found"
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
     ws.insert_sequence(f"{F51}.0001-R")                     # abnormal: both records -> conflict
     res = confirm(env, F51, 1, base=1)
     assert res.json()["error"]["code"] == "flow_ownership_conflict"

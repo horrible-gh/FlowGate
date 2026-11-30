@@ -7,9 +7,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.services import tr_self_check_card as service
-from modules.flow_gate.api.v1 import self_check_card_routes as routes
-from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+from flowgate.delivery.report.self_check import card as service
+from flowgate.delivery.report.self_check import card_routes as routes
+from flowgate.flow.graph.engine.errors import GraphApiError
 
 NOW = datetime(2026, 11, 19, 12, tzinfo=timezone.utc)
 

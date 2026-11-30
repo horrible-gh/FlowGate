@@ -87,7 +87,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original = conn_mod.STORE
 
@@ -106,8 +106,9 @@ def patch_store(tmp_db):
 
 @pytest.fixture(scope="module")
 def seed_docs(tmp_db):
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.documents import document_service
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.workspace.document.core import service as document_service
 
     projects.create({"project_id": "MCTEST", "project_name": "Mention Copy Test"})
     users.create({
@@ -137,13 +138,13 @@ def seed_docs(tmp_db):
 
 
 def test_get_returns_none_before_any_copy(seed_docs):
-    from modules.flow_gate.db import mention_copies as db_mc
+    from flowgate.workspace.conversation.repository import mention_copies as db_mc
 
     assert db_mc.get("usr_mc_001", "MCTEST-T-0001") is None
 
 
 def test_upsert_records_and_get_reads_back(seed_docs):
-    from modules.flow_gate.db import mention_copies as db_mc
+    from flowgate.workspace.conversation.repository import mention_copies as db_mc
 
     row = db_mc.upsert("usr_mc_001", "MCTEST-T-0001", "edit")
     assert row["mention_kind"] == "edit"
@@ -156,7 +157,7 @@ def test_upsert_records_and_get_reads_back(seed_docs):
 
 def test_upsert_overwrites_previous_so_only_latest_remains(seed_docs):
     """The badge shows only the last copied mention — a second copy overwrites the first."""
-    from modules.flow_gate.db import mention_copies as db_mc
+    from flowgate.workspace.conversation.repository import mention_copies as db_mc
 
     db_mc.upsert("usr_mc_001", "MCTEST-T-0002", "review")
     db_mc.upsert("usr_mc_001", "MCTEST-T-0002", "next_step")
@@ -174,7 +175,7 @@ def test_upsert_overwrites_previous_so_only_latest_remains(seed_docs):
 
 def test_state_is_per_user(seed_docs):
     """Copy state is the caller's own — one user's copy is invisible to another."""
-    from modules.flow_gate.db import mention_copies as db_mc
+    from flowgate.workspace.conversation.repository import mention_copies as db_mc
 
     db_mc.upsert("usr_mc_001", "MCTEST-T-0001", "edit")
     assert db_mc.get("usr_mc_002", "MCTEST-T-0001") is None

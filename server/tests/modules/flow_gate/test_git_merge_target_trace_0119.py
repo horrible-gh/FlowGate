@@ -39,9 +39,9 @@ REFS = {"develop": ("b" * 40, "commit"), "main": ("a" * 40, "commit"), "release"
 
 @pytest.fixture
 def mt(monkeypatch):
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.services.git import group_work_base
-    from modules.flow_gate.services.git import merge_target as module
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.infra.git.base import group_work as group_work_base
+    from flowgate.delivery.gate.merge.finalize import target as module
 
     basis = module.CheckTargetBasis(project_id="p1", group_id="g1", cfg={}, base_root=Path("."),
                                     base_branch="main", work_base_ref="main", source_branch="g1_branch")
@@ -93,7 +93,7 @@ def test_0119_a_listing_view_writes_no_line_and_keeps_no_trace(mt, caplog):
 def test_0119_a_shared_read_git_error_is_one_line_naming_the_read(mt, monkeypatch, caplog):
     """H2: the GitServiceError path (``_compute_snapshot`` :1267-1273) writes no other warning.
     the list's shared reads are the slot ledger and the branch names (``refs``)."""
-    from modules.flow_gate.services.git import group_work_base
+    from flowgate.infra.git.base import group_work as group_work_base
     caplog.set_level(logging.WARNING, logger=mt.__name__)
 
     def refs(_root):
@@ -439,7 +439,7 @@ def test_0148_invalidation_during_timeout_prevents_late_cache_repopulation(mt, m
 def _blocked_refs(mt, monkeypatch, refs=None):
     """The branch name read (a shared read) waits for ``release``: the computation stays in flight as long as a test
     needs. It then answers ``refs`` (default: REFS)."""
-    from modules.flow_gate.services.git import group_work_base
+    from flowgate.infra.git.base import group_work as group_work_base
     entered, release = threading.Event(), threading.Event()
 
     def listed(_root):
@@ -523,8 +523,9 @@ def test_0020_a_result_after_an_invalidation_is_not_cached(mt, monkeypatch):
 
 def test_0020_the_background_computation_runs_outside_the_request_context(mt, monkeypatch):
     """The request's DB read scope (``request_cache``) and Git budget never reach the computation's thread."""
-    from modules.flow_gate.db import request_cache
-    from modules.flow_gate.services.git import command, group_work_base
+    from flowgate.infra.db import request_cache
+    from flowgate.infra.git import command
+    from flowgate.infra.git.base import group_work as group_work_base
 
     monkeypatch.setattr(mt, "CHECK_TARGET_BUDGET_SEC", 1.0)
     seen = []
@@ -573,7 +574,7 @@ def test_0148_failed_refresh_does_not_leave_an_old_timeout(mt, monkeypatch):
 def test_0020_rev2_the_list_reads_no_checkout_floor_or_tracked_changes_but_a_save_still_does(mt, monkeypatch):
     """The list reads the branch names and the slot ledger only. The base checkout's branch, its tracked changes and
     the work base history a target lacks (the scope floor) are left to the single judgement, which refuses them."""
-    from modules.flow_gate.services.git import lock
+    from flowgate.infra.git.locks import mutex as lock
 
     monkeypatch.setattr(mt, "_raise_if_base_slot_unavailable", mt._real_base_slot)   # the real base slot check
     monkeypatch.setattr(lock, "guard_base_free", lambda _pid: None)
@@ -637,7 +638,7 @@ def test_0020_rev2_an_old_list_is_served_and_revalidated_until_it_expires(mt, mo
 
 
 def test_0020_rev2_a_failed_revalidation_keeps_the_stale_list_and_writes_its_line(mt, monkeypatch, caplog):
-    from modules.flow_gate.services.git import group_work_base
+    from flowgate.infra.git.base import group_work as group_work_base
     caplog.set_level(logging.WARNING, logger=mt.__name__)
     first = _view(mt, refresh=False)
     snap = mt._check_cache[("p1", "g1")]

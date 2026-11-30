@@ -63,25 +63,25 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.db import ai_invoke_runs as db_runs  # noqa: E402
-from modules.flow_gate.db import workflow_sequences as db_wfseq  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import q_service  # noqa: E402
-from modules.flow_gate.services.ai_invoke import chain as chain_module  # noqa: E402
-from modules.flow_gate.services.ai_invoke import finalize  # noqa: E402
-from modules.flow_gate.services.ai_invoke import review  # noqa: E402
-from modules.flow_gate.services.ai_invoke.review import (  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs  # noqa: E402
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.workspace.question import q as q_service  # noqa: E402
+from flowgate.ai.invoke.engine import chain as chain_module  # noqa: E402
+from flowgate.ai.invoke.engine import finalize  # noqa: E402
+from flowgate.ai.invoke.engine import review  # noqa: E402
+from flowgate.ai.invoke.engine.review import (  # noqa: E402
     REVIEW_HISTORY_UNREADABLE_STOP_CODE,
     AnswerRecordsUnreadable,
 )
-from modules.flow_gate.services.ai_invoke.runtime import (  # noqa: E402
+from flowgate.ai.invoke.engine.runtime import (  # noqa: E402
     QUESTION_ANSWER_UNVERIFIED_STOP_CODE,
     REVIEW_HOP_KIND,
     REWORK_HOP_KIND,
     WORK_HOP_KIND,
 )
-from modules.flow_gate.workflow import event_logger  # noqa: E402
+from flowgate.flow.workflow.pipeline import event_logger  # noqa: E402
 
 from test_q_handoff_park_0688 import (  # noqa: E402,F401  (fixtures are used by name)
     API,
@@ -402,7 +402,7 @@ class TestAnswerCheckGate:
         elif broken == "runs":
             monkeypatch.setattr(db_runs, "get", _down)
         elif broken == "containers":
-            from modules.flow_gate.db import questions as db_questions
+            from flowgate.workspace.question.repository import questions as db_questions
             monkeypatch.setattr(db_questions, "get_container_by_doc", _down)
         elif broken == "ledger":
             world["ledger"]["fail_read"] = RuntimeError("ledger unavailable")
@@ -491,7 +491,7 @@ class TestAnswerCheckGate:
 
 
 def review_answers_module():
-    from modules.flow_gate.db import answers as db_answers
+    from flowgate.workspace.question.repository import answers as db_answers
     return db_answers
 
 
@@ -737,7 +737,8 @@ class TestAnsweredQuestionMention:
         assert "round 1 of 2" in ordinary and "LAST round" not in ordinary
 
     def test_spawned_review_and_rework_hops_carry_the_clause(self, world, monkeypatch):
-        from modules.flow_gate.services import invoke_mention_service, workflow_decision_service
+        from flowgate.ai.prompt import invoke_mention as invoke_mention_service
+        from flowgate.flow.workflow.decision import service as workflow_decision_service
 
         pk = _ask(world)
         started: list = []
@@ -775,7 +776,8 @@ class TestUndeliveredAnswersAreNotLaunched:
 
     @pytest.fixture
     def launch(self, world, monkeypatch):
-        from modules.flow_gate.services import invoke_mention_service, workflow_decision_service
+        from flowgate.ai.prompt import invoke_mention as invoke_mention_service
+        from flowgate.flow.workflow.decision import service as workflow_decision_service
 
         state = {"launched": [], "parked": [], "settled": [], "next_hops": [],
                  "rejected": []}
@@ -902,8 +904,8 @@ class TestUndeliveredAnswersAreNotLaunched:
 
 class TestDeliveryLedger:
     def test_a_delivery_is_written_and_read_back_by_document_only(self, monkeypatch):
-        from modules.flow_gate.db import connection
-        from modules.flow_gate.db import workflow_events as db_events
+        from flowgate.infra.db import connection
+        from flowgate.flow.workflow.repository import workflow_events as db_events
 
         created: list = []
         monkeypatch.setattr(db_events, "create", lambda data: created.append(data) or {"id": 1})
@@ -933,7 +935,7 @@ class TestDeliveryLedger:
         assert params[1] == f'%"doc_id": "{TR_DOC}"%'
 
     def test_a_ledger_that_cannot_be_read_raises(self, monkeypatch):
-        from modules.flow_gate.db import connection
+        from flowgate.infra.db import connection
 
         class _Down:
             def _fetch_all(self, sql, params):
@@ -1189,7 +1191,7 @@ class TestHandoffProbeToGate:
         # review: count=0, the work hop submitted TR on an assumption its
         # own unanswered question states; only the group's open-container listing fails --
         # containers and items read fine.
-        from modules.flow_gate.db import questions as db_questions
+        from flowgate.workspace.question.repository import questions as db_questions
 
         gate_chain["count"] = 0
         gate_chain["doc"].update(doc_review_status="pending_review", revision_no=0)
@@ -1334,8 +1336,8 @@ def _inbox_submit(monkeypatch, open_items=_REAL_PROBE):
     real lookup in the gate_chain harness) runs. Every approval -- the inbox's and, since
     `_settle_gate_pass` calls the same helper, the gate's -- lands in the returned list.
     """
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.api.v1.events import publisher
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.infra.events import publisher
 
     queued: list = []
     settled: list = []

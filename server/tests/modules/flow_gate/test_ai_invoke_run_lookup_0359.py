@@ -37,8 +37,8 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import ai_invoke_routes  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+from flowgate.ai.invoke import routes as ai_invoke_routes  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
 
 GROUP = "flowgate.default.0359"
 PROJECT = "flowgate"
@@ -113,7 +113,7 @@ class FakeRunsStore:
 
 @pytest.fixture
 def fake_runs(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs as db_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 
     store = FakeRunsStore()
     for name in ("get", "list_by_group", "list_by_project", "count_by_group", "count_by_project"):

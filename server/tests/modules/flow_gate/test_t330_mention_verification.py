@@ -64,7 +64,7 @@ class _TestStore:
         self._db.commit()
 
     def _sql(self, key: str) -> str:
-        from modules.flow_gate.db.connection import FlowGateStore
+        from flowgate.infra.db.connection import FlowGateStore
         return FlowGateStore._sql(self, key)
 
 
@@ -205,8 +205,8 @@ def t330_db(all_migrations_db):
 @pytest.fixture(scope="module")
 def t330_store(t330_db):
     """Replace the store backed by the real DB."""
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.account.identity.rbac import permission as permission_service
 
     original_store = conn_mod.STORE
     conn_mod.STORE = _TestStore(t330_db)
@@ -224,8 +224,8 @@ def t330_store(t330_db):
 @pytest.fixture(scope="module")
 def t330_app():
     """T330-specific test app."""
-    from modules.flow_gate.api.token_routes import router as token_router
-    from modules.flow_gate.api.v1.help_routes import router as help_router
+    from flowgate.account.identity.tokens.routes import router as token_router
+    from flowgate.interaction.help.routes import router as help_router
 
     app = FastAPI()
     app.include_router(token_router)
@@ -241,7 +241,7 @@ def t330_client(t330_app, t330_store):
 
 def make_jwt(user_id: str, roles: list[str] | None = None) -> str:
     """Create a real JWT."""
-    from modules.flow_gate.auth.jwt_service import create_access_token
+    from flowgate.account.identity.auth.jwt_service import create_access_token
 
     token, _ = create_access_token(
         user_id=user_id,

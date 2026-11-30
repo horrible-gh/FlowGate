@@ -67,7 +67,7 @@ def test_with_no_instruction_document_the_instruction_ai_writes_a_new_one(env, d
     """No document on the instruction line: the instruction AI writes the instruction type as a new document
     (registered with its token); it takes the line, binds nothing and moves no node — also when the
     registration's contact was lost (found by the node's tokens when the run ends)."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     _admin_and_reviewer(env)
     key = _card(env, "T")

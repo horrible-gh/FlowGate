@@ -26,10 +26,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 import approval_job_fakes as fakes  # noqa: E402
 from group_lock_stub import group_store, held_locks, hold_lock  # noqa: E402,F401
-from modules.flow_gate.services import git_service  # noqa: E402
-from modules.flow_gate.services.git import approval_freeze  # noqa: E402
-from modules.flow_gate.services.git import approval_publish as ap  # noqa: E402
-from modules.flow_gate.services.git import job_runner  # noqa: E402
+from flowgate.delivery.gate.merge import review as git_service  # noqa: E402
+from flowgate.delivery.gate.publish import approval_freeze  # noqa: E402
+from flowgate.delivery.gate.publish import approval as ap  # noqa: E402
+from flowgate.delivery.gate.jobs import runner as job_runner  # noqa: E402
 
 PROJECT = "demo"
 DOC = {

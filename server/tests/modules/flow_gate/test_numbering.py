@@ -79,7 +79,7 @@ def db_conn() -> Generator[sqlite3.Connection, None, None]:
 @pytest.fixture
 def patched_store(db_conn, monkeypatch):
     """Replace FlowGateStore with in-memory SQLite."""
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     class _TxCtx:
         def __init__(self, c):
@@ -123,7 +123,7 @@ def patched_store(db_conn, monkeypatch):
 @pytest.fixture
 def seed_project(patched_store, db_conn):
     """Seed test project/project_settings."""
-    from modules.flow_gate.db.connection import now_iso
+    from flowgate.infra.db.connection import now_iso
     now = now_iso()
     db_conn.execute(
         "INSERT INTO projects (project_id, project_name, is_active, created_at, updated_at) "
@@ -146,58 +146,58 @@ def seed_project(patched_store, db_conn):
 
 class TestIdFormatter:
     def test_format_group_code(self):
-        from modules.flow_gate.numbering.id_formatter import format_group_code
+        from flowgate.workspace.project.numbering.id_formatter import format_group_code
         assert format_group_code(1, 4) == "0001"
         assert format_group_code(99, 4) == "0099"
         assert format_group_code(1000, 4) == "1000"
 
     def test_format_subgroup_code(self):
-        from modules.flow_gate.numbering.id_formatter import format_subgroup_code
+        from flowgate.workspace.project.numbering.id_formatter import format_subgroup_code
         assert format_subgroup_code(1, 3) == "001"
         assert format_subgroup_code(10, 3) == "010"
 
     def test_format_doc_code(self):
-        from modules.flow_gate.numbering.id_formatter import format_doc_code
+        from flowgate.workspace.project.numbering.id_formatter import format_doc_code
         assert format_doc_code("R", 1, 4) == "0001-R"
         assert format_doc_code("DS", 12, 4) == "0012-DS"
         assert format_doc_code("T", 999, 4) == "0999-T"
 
     def test_parse_group_code(self):
-        from modules.flow_gate.numbering.id_formatter import parse_group_code
+        from flowgate.workspace.project.numbering.id_formatter import parse_group_code
         assert parse_group_code("0001") == 1
         assert parse_group_code("0099") == 99
 
     def test_parse_subgroup_code(self):
-        from modules.flow_gate.numbering.id_formatter import parse_subgroup_code
+        from flowgate.workspace.project.numbering.id_formatter import parse_subgroup_code
         assert parse_subgroup_code("001") == 1
         assert parse_subgroup_code("010") == 10
 
     def test_parse_doc_code(self):
-        from modules.flow_gate.numbering.id_formatter import parse_doc_code
+        from flowgate.workspace.project.numbering.id_formatter import parse_doc_code
         assert parse_doc_code("0001-R") == ("R", 1)
         assert parse_doc_code("0012-DS") == ("DS", 12)
 
     def test_parse_doc_code_invalid(self):
-        from modules.flow_gate.numbering.id_formatter import parse_doc_code
+        from flowgate.workspace.project.numbering.id_formatter import parse_doc_code
         with pytest.raises(ValueError):
             parse_doc_code("12345")
 
     def test_reformat_group(self):
-        from modules.flow_gate.numbering.id_formatter import reformat_code
+        from flowgate.workspace.project.numbering.id_formatter import reformat_code
         assert reformat_code("0001", 5, "group") == "00001"
         assert reformat_code("0010", 3, "group") == "010"
 
     def test_reformat_subgroup(self):
-        from modules.flow_gate.numbering.id_formatter import reformat_code
+        from flowgate.workspace.project.numbering.id_formatter import reformat_code
         assert reformat_code("001", 4, "subgroup") == "0001"
 
     def test_reformat_document(self):
-        from modules.flow_gate.numbering.id_formatter import reformat_code
+        from flowgate.workspace.project.numbering.id_formatter import reformat_code
         assert reformat_code("0001-R", 5, "document") == "00001-R"
         assert reformat_code("0012-DS", 3, "document") == "012-DS"
 
     def test_reformat_unknown_kind(self):
-        from modules.flow_gate.numbering.id_formatter import reformat_code
+        from flowgate.workspace.project.numbering.id_formatter import reformat_code
         with pytest.raises(ValueError):
             reformat_code("0001", 4, "unknown")
 
@@ -208,7 +208,7 @@ class TestIdFormatter:
 
 class TestReserve:
     def test_reserve_group_sequential(self, patched_store, seed_project):
-        from modules.flow_gate.numbering.numbering_service import reserve_group
+        from flowgate.workspace.project.numbering.service import reserve_group
         a = reserve_group("PRJ01")
         b = reserve_group("PRJ01")
         assert a == "0001"
@@ -216,17 +216,17 @@ class TestReserve:
 
     def test_reserve_group_width(self, patched_store, seed_project, db_conn):
         """When project_settings digits_group=3."""
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.infra.db.connection import now_iso
         db_conn.execute(
             "UPDATE project_settings SET digits_group=3 WHERE project_id='PRJ01'"
         )
         db_conn.commit()
-        from modules.flow_gate.numbering.numbering_service import reserve_group
+        from flowgate.workspace.project.numbering.service import reserve_group
         code = reserve_group("PRJ01")
         assert re.fullmatch(r'\d{3}', code), f"Expected 3 digits, actual: {code}"
 
     def test_reserve_subgroup(self, patched_store, seed_project, db_conn):
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.infra.db.connection import now_iso
         now = now_iso()
         db_conn.execute(
             "INSERT INTO groups (group_id, project_id, module, title, status, created_at, updated_at) "
@@ -234,12 +234,12 @@ class TestReserve:
             ["GRP1", now, now],
         )
         db_conn.commit()
-        from modules.flow_gate.numbering.numbering_service import reserve_subgroup
+        from flowgate.workspace.project.numbering.service import reserve_subgroup
         code = reserve_subgroup("GRP1")
         assert re.fullmatch(r'\d{3}', code), f"Expected 3 digits, actual: {code}"
 
     def test_reserve_document(self, patched_store, seed_project, db_conn):
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.infra.db.connection import now_iso
         now = now_iso()
         db_conn.execute(
             "INSERT INTO groups (group_id, project_id, module, title, status, created_at, updated_at) "
@@ -247,12 +247,12 @@ class TestReserve:
             [now, now],
         )
         db_conn.commit()
-        from modules.flow_gate.numbering.numbering_service import reserve_document
+        from flowgate.workspace.project.numbering.service import reserve_document
         code = reserve_document("GRP1", "R")
         assert re.fullmatch(r'\d{4}-R', code), f"Expected format 0001-R, actual: {code}"
 
     def test_reserve_group_not_found(self, patched_store, seed_project):
-        from modules.flow_gate.numbering.numbering_service import reserve_subgroup
+        from flowgate.workspace.project.numbering.service import reserve_subgroup
         with pytest.raises(ValueError, match="Group not found"):
             reserve_subgroup("NO_SUCH_GROUP")
 
@@ -264,7 +264,7 @@ class TestReserve:
 class TestReserveConcurrency:
     def test_concurrent_group_reserve(self, patched_store, seed_project):
         """Calling reserve_group from multiple threads assigns numbers without duplicates."""
-        from modules.flow_gate.numbering.numbering_service import reserve_group
+        from flowgate.workspace.project.numbering.service import reserve_group
         results: list[str] = []
         errors: list[Exception] = []
         lock = threading.Lock()
@@ -295,7 +295,7 @@ class TestReserveConcurrency:
 
 class TestVerifyIdWidths:
     def _insert_group(self, db_conn, project_id: str, group_id: str) -> None:
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.infra.db.connection import now_iso
         now = now_iso()
         db_conn.execute(
             "INSERT OR IGNORE INTO groups "
@@ -307,21 +307,21 @@ class TestVerifyIdWidths:
 
     def test_ok_no_data(self, patched_store, seed_project):
         """OK when there is no data."""
-        from modules.flow_gate.numbering.verify import verify_id_widths
+        from flowgate.workspace.project.numbering.verify import verify_id_widths
         report = verify_id_widths("PRJ01")
         assert report.ok
 
     def test_width_mismatch(self, patched_store, seed_project, db_conn):
         """Detect group code width mismatch."""
         self._insert_group(db_conn, "PRJ01", "001")  # 3 digits (setting: 4)
-        from modules.flow_gate.numbering.verify import verify_id_widths
+        from flowgate.workspace.project.numbering.verify import verify_id_widths
         report = verify_id_widths("PRJ01")
         assert not report.ok
         assert any(m[0] == "group" for m in report.width_mismatches)
 
     def test_missing_file(self, patched_store, seed_project, db_conn):
         """Detect missing files when file_path exists in DB but the file does not."""
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.infra.db.connection import now_iso
         now = now_iso()
         self._insert_group(db_conn, "PRJ01", "0001")
         db_conn.execute(
@@ -332,7 +332,7 @@ class TestVerifyIdWidths:
             ["R0001", "/nonexistent/path/R0001.md", now, now],
         )
         db_conn.commit()
-        from modules.flow_gate.numbering.verify import verify_id_widths
+        from flowgate.workspace.project.numbering.verify import verify_id_widths
         report = verify_id_widths("PRJ01")
         assert not report.ok
         assert any(d == "R0001" for d, _ in report.missing_files)
@@ -349,7 +349,7 @@ class TestVerifyIdWidths:
         orphan.write_text("test", encoding="utf-8")
 
         try:
-            from modules.flow_gate.numbering.verify import verify_id_widths
+            from flowgate.workspace.project.numbering.verify import verify_id_widths
             report = verify_id_widths("PRJ01")
             assert not report.ok
             assert any("orphan.md" in p for p in report.orphan_files)
@@ -366,7 +366,7 @@ class TestStoragePaths:
         import os
         os.environ["FLOWGATE_STORAGE_DIR"] = str(tmp_path)
         try:
-            from modules.flow_gate.storage.paths import project_root
+            from flowgate.infra.storage.paths import project_root
             assert project_root("PRJ01") == tmp_path / "documents" / "PRJ01" / "main"
         finally:
             del os.environ["FLOWGATE_STORAGE_DIR"]
@@ -375,7 +375,7 @@ class TestStoragePaths:
         import os
         os.environ["FLOWGATE_STORAGE_DIR"] = str(tmp_path)
         try:
-            from modules.flow_gate.storage.paths import group_path
+            from flowgate.infra.storage.paths import group_path
             p = group_path("PRJ01", "0001", module="__ALL__")
             assert p == tmp_path / "documents" / "PRJ01" / "main" / "__ALL__" / "0001"
         finally:
@@ -385,7 +385,7 @@ class TestStoragePaths:
         import os
         os.environ["FLOWGATE_STORAGE_DIR"] = str(tmp_path)
         try:
-            from modules.flow_gate.storage.paths import subgroup_path
+            from flowgate.infra.storage.paths import subgroup_path
             p = subgroup_path("PRJ01", "0001", "001", module="__ALL__")
             assert p == tmp_path / "documents" / "PRJ01" / "main" / "__ALL__" / "0001" / "001"
         finally:
@@ -395,7 +395,7 @@ class TestStoragePaths:
         import os
         os.environ["FLOWGATE_STORAGE_DIR"] = str(tmp_path)
         try:
-            from modules.flow_gate.storage.paths import document_path
+            from flowgate.infra.storage.paths import document_path
             p = document_path("PRJ01", "0001", "0001-R", "req.md", subgroup_code="001", module="__ALL__")
             assert p == tmp_path / "documents" / "PRJ01" / "main" / "__ALL__" / "0001" / "001" / "0001-R_req.md"
         finally:
@@ -405,7 +405,7 @@ class TestStoragePaths:
         import os
         os.environ["FLOWGATE_STORAGE_DIR"] = str(tmp_path)
         try:
-            from modules.flow_gate.storage.paths import document_path
+            from flowgate.infra.storage.paths import document_path
             p = document_path("PRJ01", "0001", "0001-R", "req.md", module="__ALL__")
             assert p == tmp_path / "documents" / "PRJ01" / "main" / "__ALL__" / "0001" / "0001-R_req.md"
         finally:
@@ -422,7 +422,7 @@ class TestMigrationService:
         import os
         os.environ["FLOWGATE_STORAGE_DIR"] = str(tmp_path)
 
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.infra.db.connection import now_iso
         now = now_iso()
 
         # Project
@@ -455,7 +455,7 @@ class TestMigrationService:
 
     def test_enqueue_reformat(self, patched_store, seed_project, db_conn):
         """enqueue_reformat creates a queued job."""
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.infra.db.connection import now_iso
         now = now_iso()
         db_conn.execute(
             "INSERT OR IGNORE INTO users "
@@ -463,25 +463,25 @@ class TestMigrationService:
             "VALUES ('u1','user1','u@t.com','x',1,?,?)", [now, now]
         )
         db_conn.commit()
-        from modules.flow_gate.numbering.migration_service import enqueue_reformat
+        from flowgate.workspace.project.numbering.migration_service import enqueue_reformat
         job = enqueue_reformat("PRJ01", "u1", "group", 3, 4)
         assert job["status"] == "queued"
         assert job["target"] == "group"
 
     def test_enqueue_invalid_target(self, patched_store, seed_project):
-        from modules.flow_gate.numbering.migration_service import enqueue_reformat
+        from flowgate.workspace.project.numbering.migration_service import enqueue_reformat
         with pytest.raises(ValueError, match="target"):
             enqueue_reformat("PRJ01", "u1", "invalid", 3, 4)
 
     def test_enqueue_same_width(self, patched_store, seed_project):
-        from modules.flow_gate.numbering.migration_service import enqueue_reformat
+        from flowgate.workspace.project.numbering.migration_service import enqueue_reformat
         with pytest.raises(ValueError, match="are the same"):
             enqueue_reformat("PRJ01", "u1", "group", 4, 4)
 
     def test_process_job_group_reformat(self, patched_store, db_conn, tmp_path):
         """End-to-end group code 3->4 reformat."""
         self._setup_project_data(db_conn, "MPRJ", tmp_path)
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.infra.db.connection import now_iso
         now = now_iso()
         db_conn.execute(
             "INSERT INTO numbering_jobs "
@@ -496,7 +496,7 @@ class TestMigrationService:
         import os
         os.environ["FLOWGATE_STORAGE_DIR"] = str(tmp_path)
         try:
-            from modules.flow_gate.numbering.migration_service import process_job
+            from flowgate.workspace.project.numbering.migration_service import process_job
             result = process_job(job_id, backup_dir=tmp_path / "_backup")
             # succeeded or failed (orphan files may be detected during validation)
             assert result["status"] in ("succeeded", "failed")
@@ -519,7 +519,7 @@ class TestT266CanonicalFormat:
     """T266: verify canonical ID format after create_group/reserve_document."""
 
     def _insert_project(self, db_conn, project_id: str = "PRJ01") -> None:
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.infra.db.connection import now_iso
         now = now_iso()
         db_conn.execute(
             "INSERT OR IGNORE INTO projects "
@@ -539,7 +539,7 @@ class TestT266CanonicalFormat:
         """Canonical format {project}-{module}-{GGGG} after reserve_group."""
         import re
         self._insert_project(db_conn, "PROJ1")
-        from modules.flow_gate.numbering.numbering_service import reserve_group
+        from flowgate.workspace.project.numbering.service import reserve_group
         code = reserve_group("PROJ1", "__ALL__")
         group_id = f"PROJ1-__ALL__-{code}"
         assert re.fullmatch(r'PROJ1-__ALL__-\d{4}', group_id), \
@@ -548,10 +548,10 @@ class TestT266CanonicalFormat:
     def test_doc_id_canonical_format(self, patched_store, db_conn):
         """Canonical format {group_id}-{type}{TTTT} after reserve_document."""
         import re
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.infra.db.connection import now_iso
         self._insert_project(db_conn, "PROJ2")
         now = now_iso()
-        from modules.flow_gate.numbering.numbering_service import reserve_group, reserve_document
+        from flowgate.workspace.project.numbering.service import reserve_group, reserve_document
         code = reserve_group("PROJ2", "__ALL__")
         group_id = f"PROJ2-__ALL__-{code}"
         db_conn.execute(
@@ -568,10 +568,10 @@ class TestT266CanonicalFormat:
 
     def test_doc_id_no_double_hyphen(self, patched_store, db_conn):
         """No '--' (double hyphen) in canonical doc_id."""
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.infra.db.connection import now_iso
         self._insert_project(db_conn, "PROJ3")
         now = now_iso()
-        from modules.flow_gate.numbering.numbering_service import reserve_group, reserve_document
+        from flowgate.workspace.project.numbering.service import reserve_group, reserve_document
         code = reserve_group("PROJ3", "__ALL__")
         group_id = f"PROJ3-__ALL__-{code}"
         db_conn.execute(
@@ -589,7 +589,7 @@ class TestT266CanonicalFormat:
         """Group code is zero-padded to 4 digits."""
         import re
         self._insert_project(db_conn, "PROJ4")
-        from modules.flow_gate.numbering.numbering_service import reserve_group
+        from flowgate.workspace.project.numbering.service import reserve_group
         code = reserve_group("PROJ4", "__ALL__")
         assert re.fullmatch(r'\d{4}', code), f"Expected 4-digit group code, actual: {code}"
         assert code == "0001"
@@ -597,10 +597,10 @@ class TestT266CanonicalFormat:
     def test_doc_code_4digit_zero_padded(self, patched_store, db_conn):
         """Document code is type + zero-padded 4 digits."""
         import re
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.infra.db.connection import now_iso
         self._insert_project(db_conn, "PROJ5")
         now = now_iso()
-        from modules.flow_gate.numbering.numbering_service import reserve_group, reserve_document
+        from flowgate.workspace.project.numbering.service import reserve_group, reserve_document
         code = reserve_group("PROJ5", "__ALL__")
         group_id = f"PROJ5-__ALL__-{code}"
         db_conn.execute(

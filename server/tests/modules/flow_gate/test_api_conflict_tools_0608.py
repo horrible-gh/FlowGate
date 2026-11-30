@@ -46,16 +46,17 @@ os.environ.setdefault("FLOWGATE_STORAGE_DIR", tempfile.mkdtemp(prefix="fg-apicon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.api import token_routes  # noqa: E402
-from modules.flow_gate.api.v1 import git_routes  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as ai_svc  # noqa: E402
-from modules.flow_gate.services import api_server_tools  # noqa: E402
-from modules.flow_gate.services import git_service  # noqa: E402
-from modules.flow_gate.services import remote_tool_service as remote  # noqa: E402
-from modules.flow_gate.services import tool_registry  # noqa: E402
-from modules.flow_gate.services.ai_invoke import provider_api, runtime, worker  # noqa: E402
-from modules.flow_gate.services.git import conflict  # noqa: E402
-from modules.flow_gate.services.git.credentials import GitServiceError  # noqa: E402
+from flowgate.account.identity.tokens import routes as token_routes  # noqa: E402
+from flowgate.delivery.gate import git_routes  # noqa: E402
+from flowgate.ai.invoke import service as ai_svc  # noqa: E402
+from flowgate.ai.source.tools import api_server as api_server_tools  # noqa: E402
+from flowgate.delivery.gate.merge import review as git_service  # noqa: E402
+from flowgate.ai.source.tools import remote_tool as remote  # noqa: E402
+from flowgate.ai.source.tools import registry as tool_registry  # noqa: E402
+from flowgate.ai.invoke.engine.providers import api as provider_api
+from flowgate.ai.invoke.engine import runtime, worker  # noqa: E402
+from flowgate.delivery.gate.merge import conflict  # noqa: E402
+from flowgate.infra.git.credentials import GitServiceError  # noqa: E402
 
 _API = "http://127.0.0.1:8089/flowgate/api/v1"
 _CONFLICT = (

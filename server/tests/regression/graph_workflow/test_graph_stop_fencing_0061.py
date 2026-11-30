@@ -12,9 +12,10 @@ import threading
 import pytest
 
 from test_graph_attempt_runs_0061 import db, ai_run, request  # noqa: F401 — the shared the earlier implementation fixture
-from flowgate.graph_run import execution, execution_store as ledger, fencing, settle, stop, workspace
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services import graph_source_hooks
+from flowgate.flow.graph.run.execution import service as execution, store as ledger, fencing, settle, workspace
+from flowgate.flow.graph.run import stop
+from flowgate.flow.graph.store import run_store
+from flowgate.flow.graph.ports import graph_source_hooks
 
 _RECOVER_STOP = stop.recover
 
@@ -45,7 +46,7 @@ def stopping(fenced, monkeypatch):
             return body()
     monkeypatch.setattr(stop, "with_flow_guard", guard)
     monkeypatch.setattr(stop, "_context", lambda run, actor: SimpleNamespace(run=dict(run, last_event_seq=0)))
-    from modules.flow_gate.graph_workflow.services import run_apply
+    from flowgate.flow.graph.engine.run import apply as run_apply
     events = []
     monkeypatch.setattr(run_apply, "emit_run_status", lambda ctx, frm, to, cause, reason=None:
                         events.append(("run", frm, to, cause, reason)))
@@ -54,7 +55,7 @@ def stopping(fenced, monkeypatch):
     monkeypatch.setattr(stop, "_kill", Mock())
     monkeypatch.setattr(stop, "_revoke", lambda tokens, cause=None: fenced.revoked.extend(tokens))
     monkeypatch.setattr(stop, "KILL_WAIT_SEC", 0)
-    from modules.flow_gate.graph_workflow.services import run_service
+    from flowgate.flow.graph.engine.run import service as run_service
     monkeypatch.setattr(run_service, "run_payload", lambda run_id, with_nodes: run_store.run_by_id(run_id))
     fenced.events, fenced.revoked, fenced.cleaned = events, [], []
     monkeypatch.setattr(workspace, "cleanup_for_stop", lambda attempt_id: fenced.cleaned.append(
@@ -116,7 +117,7 @@ def test_unmapped_v01_token_is_never_fenced(fenced, monkeypatch):
 def test_review_verdict_needs_running_execution_with_current_lease(fenced, monkeypatch):
     eid, token = running(fenced, "reviewer")
     live = {"graph_exec_id": eid, "graph_lease_token": token}
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
     monkeypatch.setattr(ai_invoke_service, "get_run_record", lambda run_id: live)
     monkeypatch.setattr(graph_source_hooks, "binding", lambda tok: fenced.attempt)
     fencing.require_token({"token_id": "t", "ai_run_id": "reviewer"}, "inbox_review", report=True)
@@ -127,7 +128,7 @@ def test_review_verdict_needs_running_execution_with_current_lease(fenced, monke
 
 @pytest.mark.parametrize("live,why", [(None, "execution_not_live"), ({"status": "running"}, "execution_missing")])
 def test_review_verdict_without_a_live_execution_is_refused(fenced, monkeypatch, live, why):
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
     monkeypatch.setattr(ai_invoke_service, "get_run_record", lambda run_id: live)
     monkeypatch.setattr(graph_source_hooks, "binding", lambda tok: fenced.attempt)
     with pytest.raises(graph_source_hooks.GraphAttemptInactive) as refused:
@@ -269,7 +270,7 @@ def test_failed_worktree_removal_keeps_the_run_stopping_until_a_retry(stopping, 
 def test_repeated_stop_and_non_running_refusal(stopping, monkeypatch):
     process_state(monkeypatch, True)
     stop.stop_run({"group_id": "flow"}, "run", None, "u1")
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.flow.graph.engine.errors import GraphApiError
     with pytest.raises(GraphApiError) as refused:
         stop.stop_run({"group_id": "flow"}, "run", None, "u1")
     assert refused.value.status == 409 and refused.value.code == "run_not_running"
@@ -279,7 +280,7 @@ def test_late_end_after_stop_settles_nothing(stopping, monkeypatch):
     eid, token = running(stopping)
     process_state(monkeypatch, True)
     stop.stop_run({"group_id": "flow"}, "run", None, "u1")
-    monkeypatch.setattr("modules.flow_gate.services.ai_invoke.terminal.provider_stopped", lambda run: True)
+    monkeypatch.setattr("flowgate.ai.invoke.engine.providers.terminal.provider_stopped", lambda run: True)
     settle_mock = Mock()
     monkeypatch.setattr(execution, "settle", settle_mock)
     run = {**ai_run(eid), "graph_lease_token": token}
@@ -320,7 +321,7 @@ def test_last_process_end_finishes_a_waiting_stop(stopping, monkeypatch):
     process_state(monkeypatch, False)
     stop.stop_run({"group_id": "flow"}, "run", None, "u1")
     assert run_store.run_by_id("run")["status"] == "stopping"
-    monkeypatch.setattr("modules.flow_gate.services.ai_invoke.terminal.provider_stopped", lambda run: True)
+    monkeypatch.setattr("flowgate.ai.invoke.engine.providers.terminal.provider_stopped", lambda run: True)
     monkeypatch.setattr(stop, "_process_ended", lambda row: row["exec_id"] != eid or
                         ledger.get(eid)["status"] != "running")
     run = {**ai_run(eid), "graph_lease_token": token}
@@ -385,11 +386,11 @@ def test_hop_request_refused_while_stopping(fenced, monkeypatch):
 
 
 def test_pause_route_keeps_t2_behaviour_and_stop_route_is_stop():
-    from modules.flow_gate.graph_workflow.api import run_routes
+    from flowgate.flow.graph.http import run_routes
     paths = {route.path: route.endpoint.__name__ for route in run_routes.router.routes}
     assert paths["/api/v1/runs/{run_id}/pause"] == "post_run_pause"
     assert paths["/api/v1/runs/{run_id}/stop"] == "post_run_stop"
-    from modules.flow_gate.graph_workflow.services import run_service
+    from flowgate.flow.graph.engine.run import service as run_service
     assert run_service.pause_run.__doc__ and "Pause" in run_service.pause_run.__doc__
     assert threading.Event  # the run fixtures' cancel events
 
@@ -421,15 +422,15 @@ def test_idle_takes_a_persons_own_token_registration_only(fenced, monkeypatch):
 
 
 def test_explicit_review_hop_on_an_idle_run_and_automatic_refused(fenced, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import run_apply
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    from flowgate.flow.graph.ports import graph_execution_hooks
     fenced._execute("UPDATE graph_runs SET status='idle', idle_reason='waiting_approval'")
     _guard_in(fenced, monkeypatch, fencing)
     monkeypatch.setattr(execution, "_attempt_for_document", lambda flow, doc: {
         "attempt_id": fenced.attempt, "run_id": "run", "node_key": "node", "status": "active"})
     monkeypatch.setattr(run_apply, "load_context", lambda run, project, actor: SimpleNamespace(run=run))
     monkeypatch.setattr(execution.db_groups, "get_by_id", lambda flow: {"project_id": "proj"})
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
     monkeypatch.setattr(documents, "get_by_id", lambda did: {"doc_id": did, "revision_no": 1})
     promoted = Mock()
     monkeypatch.setattr(run_apply, "settle_run", promoted)
@@ -467,7 +468,7 @@ def test_run_end_handoff_keeps_a_running_run_working_only(fenced):
 
 def test_owned_end_handed_on_settles_after_the_stage(fenced, monkeypatch):
     eid, token = running(fenced)
-    monkeypatch.setattr("modules.flow_gate.services.ai_invoke.terminal.provider_stopped", lambda run: True)
+    monkeypatch.setattr("flowgate.ai.invoke.engine.providers.terminal.provider_stopped", lambda run: True)
     settle_mock = Mock()
     monkeypatch.setattr(execution, "settle", settle_mock)
     run = {**ai_run(eid), "graph_lease_token": token, "graph_run_end_pending": True}
@@ -512,7 +513,7 @@ def test_runtime_invalidation_tolerates_its_own_shared_hold():
 
 def test_an_ended_attempts_line_document_is_no_output():
     # T-3: the line reads moved from the removed card approval to the completion's outputs
-    from flowgate.card_completion import outputs
+    from flowgate.flow.card.completion import outputs
     stale = {"slot": "instruction", "doc_id": "old_t", "doc_review_status": "pending_review", "stale": True}
     assert not outputs.is_target(stale)
     assert outputs.is_target({**stale, "stale": False})

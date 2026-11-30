@@ -13,12 +13,14 @@ from test_fg_ai_roles_l2_assignment import (
 )
 from test_fg_revision_adoption_precheck_0010 import document_write_ports
 from test_fg_command_review_0125 import completions, fork_join, _pass
-from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-from modules.flow_gate.graph_workflow.store import run_store, definition_store
-from modules.flow_gate.services import graph_execution_hooks
-from flowgate.card_settings import result_recovery, legacy_adapter as legacy, stage_assignment as sa
-from flowgate.graph_run import execution, execution_store
-from modules.flow_gate.services.graph_source_hooks import GraphAttemptInactive
+from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+from flowgate.flow.graph.store import run_store, definition_store
+from flowgate.flow.graph.ports import graph_execution_hooks
+from flowgate.flow.card.settings.review import result_recovery
+from flowgate.flow.card.settings.runtime import run_reads
+from flowgate.flow.card.settings.stages import assignment as sa
+from flowgate.flow.graph.run.execution import service as execution, store as execution_store
+from flowgate.flow.graph.ports.graph_source_hooks import GraphAttemptInactive
 
 pytestmark = pytest.mark.usefixtures('fork_join', 'completions')
 ORIGIN = 'aiv_20261103_003467'
@@ -26,13 +28,13 @@ ORIGIN = 'aiv_20261103_003467'
 
 @pytest.fixture
 def orphan(env, decided, monkeypatch, starts):
-    from modules.flow_gate.db import ai_invoke_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs
     key = flow(env, extra_settings=(('instruction', 'omit'), ('review_count', 1)))
     roles(key, execution=X, review=B)
     run = start(env)
     writer = one(env, key, 'result')
     doc_id = line_doc(env, key, 'report')
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.infra.storage.paths import get_storage_root
     path = get_storage_root('flowgate', create=True) / 'docs' / f'{doc_id}.md'
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('---\ntitle: Legacy\n---\n## Legacy result\n\nOriginal body.\n', encoding='utf-8')
@@ -79,11 +81,11 @@ def frozen(env):
 def test_original_attribution_ignores_foreign_run_and_explicit_review_completes_normally(orphan, monkeypatch):
     env,key,doc_id,writer,token=orphan
     foreign=_sql(env['db'],'SELECT * FROM ai_invoke_runs')
-    assert legacy.result_ai_run(FA,writer['run_id'],key,doc_id) is None
+    assert run_reads.result_ai_run(FA,writer['run_id'],key,doc_id) is None
     assert sa.current_review_assignment(writer['attempt_id'],sa.RESULT_REVIEW) is None
     before=frozen(env)
     # Reads and reconciliation cannot fabricate the missing author outcome or review.
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
     review_stage.reconcile(FA)
     assert frozen(env)==before
     # Confirm a newer definition while the old execution remains pinned and in review.
@@ -142,7 +144,7 @@ def test_unverified_or_unreviewed_recovery_is_refused_and_rolls_back(orphan, dam
     elif damage=='invalid_attempt': _sql(env['db'],"UPDATE graph_node_attempts SET status='invalidated', active_node_key=NULL WHERE attempt_id=?",(writer['attempt_id'],))
     elif damage=='slot': _sql(env['db'],"UPDATE graph_node_documents SET doc_id=? WHERE node_key=? AND slot='report'",(FA+'.0001-R',key))
     elif damage=='existing_review':
-        from modules.flow_gate.db import document_reviews
+        from flowgate.workspace.document.repository import document_reviews
         document_reviews.insert_review(doc_id,0,B,'issues','[]',None,'t',review_run_id='old_review')
     elif damage=='review_disabled': roles(key,execution=X,review='not_used')
     elif damage=='reviewer_mismatch': roles(key,execution=X,review=X)
@@ -183,7 +185,7 @@ def test_a_real_review_failure_leaves_attempt_active_and_has_no_completion(orpha
 def explicit_api(env, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import ai_invoke_routes
+    from flowgate.ai.invoke import routes as ai_invoke_routes
     monkeypatch.setattr(ai_invoke_routes,'verify_bearer',
         lambda request: {'_is_user_jwt':True,'issued_to':'u_kim','is_admin':True})
     calls=[]

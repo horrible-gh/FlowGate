@@ -130,11 +130,11 @@ class _SqliteStore:
 
 @pytest.fixture
 def store(tmp_path):
-    import modules.flow_gate.db.connection as conn_mod
-    from modules.flow_gate.db import meta_cache
-    from modules.flow_gate.auth import auth_cache
-    from modules.flow_gate.rbac import permission_service
-    from modules.flow_gate.settings import security_policy_service
+    import flowgate.infra.db.connection as conn_mod
+    from flowgate.infra.db import meta_cache
+    from flowgate.account.identity.auth import cache as auth_cache
+    from flowgate.account.identity.rbac import permission as permission_service
+    from flowgate.account.settings.system import security_policy as security_policy_service
 
     db = _SqliteStore(_build_db(tmp_path / "ws.db"))
     previous = conn_mod.STORE
@@ -146,7 +146,7 @@ def store(tmp_path):
         if callable(fn):
             fn()
     # an upgraded install: the server's start runs the one-time grant migration
-    from modules.flow_gate.rbac import migration_0090
+    from flowgate.account.identity.rbac import migration_0090
 
     assert migration_0090.run()["status"] == "completed"
     try:
@@ -168,7 +168,7 @@ def _user(uid):
 def _role(store, uid, pid):
     """The person's effective project role (direct, team and workspace value); the stored row on
     __SYSTEM__ (which no judgment reads)."""
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.account.identity.rbac import permission as permission_service
 
     if pid == "__SYSTEM__":
         row = store._fetch_one("SELECT role_id FROM user_project_roles WHERE user_id=? AND project_id=?", [uid, pid])
@@ -197,7 +197,7 @@ class TestMigration:
         assert exc == {("alpha", "u_dev"): "dev", ("alpha", "u_view"): "review", ("beta", "u_admin2"): "admin"}
 
     def test_a_sync_after_migration_changes_no_existing_role(self, store):
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.identity.workspaces import service as ws
 
         ws.sync("ws_default")
         assert _role(store, "u_dev", "alpha") == "role_developer"
@@ -210,7 +210,7 @@ class TestMigration:
 
 class TestWorkspaces:
     def test_list_shows_counts_owner_and_visibility(self, store):
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.identity.workspaces import service as ws
 
         result = ws.list_workspaces(ADMIN)
         assert result["can_create"] is True
@@ -221,7 +221,7 @@ class TestWorkspaces:
         assert [w["workspace_id"] for w in ws.list_workspaces(_user("u_dev"))["workspaces"]] == ["ws_default"]
 
     def test_only_a_system_admin_creates_and_names_are_unique(self, store):
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.identity.workspaces import service as ws
 
         with pytest.raises(ws.WorkspaceError) as denied:
             ws.create_workspace(_user("u_dev"), "Lab", None)
@@ -234,7 +234,7 @@ class TestWorkspaces:
         assert dup.value.code == "duplicate_name"
 
     def test_member_role_default_access_and_exception_materialise_roles(self, store):
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.identity.workspaces import service as ws
 
         ws.add_member(ADMIN, "ws_default", "u_free", "member")
         assert _role(store, "u_free", "alpha") is None  # member default: none
@@ -261,8 +261,8 @@ class TestWorkspaces:
 def _rbac_client(user):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.rbac.routers.rbac_admin import router as rbac_router
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.rbac.admin_routes import router as rbac_router
 
     app = FastAPI()
     app.include_router(rbac_router, prefix="/rbac")
@@ -287,10 +287,10 @@ def _rbac_client(user):
 def _client(user):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.auth.auth_api import router as auth_router
-    from modules.flow_gate.settings.routers.system_users import router as system_router
-    from modules.flow_gate.settings.routers.workspaces import router as ws_router
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.auth.routes import router as auth_router
+    from flowgate.account.identity.users.system_users_routes import router as system_router
+    from flowgate.account.identity.workspaces.routes import router as ws_router
 
     app = FastAPI()
     app.include_router(ws_router, prefix="/api/v1")

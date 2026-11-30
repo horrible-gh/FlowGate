@@ -41,8 +41,8 @@ TEST_VALUE, TEST_VERSION = "s5_api_test", "1"
 
 @pytest.fixture()
 def db_path():
-    from modules.flow_gate.db import _SqliteDbAdapter
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import _SqliteDbAdapter
+    from flowgate.infra.db import connection as conn_mod
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         path = f.name
@@ -69,9 +69,11 @@ def db_path():
 
 @pytest.fixture()
 def env(db_path, monkeypatch, tmp_path):
-    from modules.flow_gate.db import _SqliteTxnAdapter
-    from modules.flow_gate.graph_workflow.api import canvas_routes, envelope, graph_routes, run_routes
-    from modules.flow_gate.graph_workflow.services import canvas_events, node_dispatch, run_events
+    from flowgate.infra.db import _SqliteTxnAdapter
+    from flowgate.flow.graph.http import canvas_routes, envelope, graph_routes, run_routes
+    from flowgate.flow.graph.canvas import canvas_events
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
+    from flowgate.flow.graph.engine.run import events as run_events
 
     monkeypatch.setattr(_SqliteTxnAdapter, "cursor", property(lambda self: self._cur), raising=False)
     state = {"events": [], "db": db_path}
@@ -91,16 +93,16 @@ def env(db_path, monkeypatch, tmp_path):
     monkeypatch.setenv("FLOWGATE_TOKEN_PEPPER_ACTIVE_ID", "s5test")
     monkeypatch.setenv("FLOWGATE_TOKEN_PEPPER_s5test", "s5-test-pepper")
     # Wire startup's required run ports while preserving the caller's registries.
-    from flowgate.graph_run import integration as graph_run
-    from modules.flow_gate.graph_workflow.services import run_state_ports
-    from modules.flow_gate.services import graph_execution_hooks, graph_source_hooks
+    from flowgate.flow.graph.run import integration as graph_run
+    from flowgate.flow.graph.ports import run_state_ports
+    from flowgate.flow.graph.ports import graph_execution_hooks, graph_source_hooks
     monkeypatch.setattr(run_state_ports, "_handlers", dict(run_state_ports._handlers))
     monkeypatch.setattr(graph_execution_hooks, "_handler", graph_execution_hooks._handler)
     for attr in ("_handler", "_mutation_handler", "_fence_handler"):
         monkeypatch.setattr(graph_source_hooks, attr, getattr(graph_source_hooks, attr))
     graph_run.register()
-    from flowgate.graph_validation.run_scope import run_scope
-    from modules.flow_gate.graph_workflow.domain import run_scope_ports
+    from flowgate.flow.graph.validation.run_scope import run_scope
+    from flowgate.flow.graph.model import run_scope_ports
     monkeypatch.setattr(run_scope_ports, "_handler", run_scope)
     old_starter = node_dispatch.set_ai_starter(None)
     app = FastAPI()
@@ -137,7 +139,7 @@ _POLICY = _TestPolicy()
 
 @pytest.fixture()
 def decided():
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    from flowgate.flow.graph.model import policies, run_policies
 
     old = {}
     for key in policies.POLICY_KEYS:
@@ -160,7 +162,7 @@ def _sql(db, sql, params=()):
 
 
 def _doc(flow, seq, typ, review=None, status="open", **extra):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     doc_id = f"{flow}.{seq:04d}-{typ}"
     db_documents.create({"doc_id": doc_id, "project_id": "flowgate", "module": "v02", "group_id": flow,
@@ -180,9 +182,9 @@ def _edge(eid, s, t):
 
 
 def _confirm(flow, nodes, edges):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.services import confirm_service
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.engine.nodes import confirm as confirm_service
+    from flowgate.flow.graph.store import definition_store
 
     with get_store().transaction():
         definition_store.create_draft(flow, None, "u_kim")
@@ -192,9 +194,9 @@ def _confirm(flow, nodes, edges):
 
 def _confirm_next(flow, nodes, edges):
     """Confirm the next revision on top of the latest one."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.services import confirm_service
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.engine.nodes import confirm as confirm_service
+    from flowgate.flow.graph.store import definition_store
 
     latest = definition_store.latest_revision_no(flow)
     with get_store().transaction():
@@ -205,9 +207,9 @@ def _confirm_next(flow, nodes, edges):
 
 
 def _seed(db):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     db_projects.create({"project_id": "flowgate", "project_name": "flowgate"})
     for uid in ("u_kim", "u_lee"):
@@ -263,14 +265,14 @@ def token_of(env, node="gn_d"):
 
 
 def submit(flow, doc_id, typ, token_id):
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     v01_contact.after_inbox_registered(flow, doc_id, typ, token_id)
 
 
 def decide_review(flow, doc_id, action, review):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.http import v01_contact
 
     db_documents.update(doc_id, {"doc_review_status": review})
     v01_contact.after_review_decided(flow, doc_id, action)
@@ -316,7 +318,7 @@ def test_start_refusals_follow_the_l0009_order(env, decided):
 
 
 def test_a_deleted_root_document_refuses_the_start(env, decided):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     db_documents.update(f"{FG}.0001-R", {"status": "cancelled"})
     res = start(env)
@@ -404,8 +406,8 @@ def _fake_ai_invoke(monkeypatch, refuse=None):
     """The v0.1 AI invoke admission as far as Graph sees it: mint through issue_builder, then launch."""
     from fastapi import HTTPException
 
-    from modules.flow_gate.graph_workflow.services import node_dispatch
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     calls = []
 

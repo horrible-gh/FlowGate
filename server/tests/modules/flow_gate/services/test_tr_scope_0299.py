@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.services import tr_scope_service as trs
+from flowgate.delivery.report.commit import scope as trs
 
 
 # ── Reported-file list parser ──
@@ -173,7 +173,7 @@ def test_excluded_paths(path):
 
 
 @pytest.mark.parametrize("path", [
-    "server/modules/flow_gate/api/inbox_routes.py",
+    "server/flowgate/workspace/document/inbox/routes.py",
     "client/src/main/components/MainPanel.vue",
     # Keep non-root dotfiles: genuinely changed configuration files must not disappear.
     "client/src/.eslintrc.json",
@@ -254,7 +254,7 @@ def test_tr_instructions_use_a_path_placeholder_instead_of_project_files():
     })
     placeholder = "<저장소 루트 기준 상대경로. 바뀐 파일마다 한 줄씩 추가>"
     old_examples = (
-        "server/modules/flow_gate/api/inbox_routes.py",
+        "server/flowgate/workspace/document/inbox/routes.py",
         "client/src/main/components/MainPanel.vue",
     )
 
@@ -392,8 +392,8 @@ def _git(repo: Path, *args: str) -> str:
 
 def _pin_recorded_floor(monkeypatch, repo: Path, floor_ref: str = "main") -> None:
     """collect_scope_changes measures from the group's RECORDED floor."""
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.services.git import scope_base
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.infra.git.base import scope as scope_base
 
     floor = _git(repo, "rev-parse", floor_ref).strip()
     monkeypatch.setattr(git_service.db_git, "get_state", lambda gid: {
@@ -435,7 +435,7 @@ def work_repo(tmp_path: Path) -> Path:
 
 def test_collect_scope_changes_unions_every_source(work_repo, monkeypatch):
     """Combine committed, staged, unstaged, untracked, deleted, and renamed paths."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     monkeypatch.setattr(
         git_service, "effective_src_root_ex",
@@ -455,7 +455,7 @@ def test_collect_scope_changes_unions_every_source(work_repo, monkeypatch):
 
 def test_collect_scope_changes_never_falls_back_to_the_base_tree(monkeypatch):
     """A missing worktree means unavailable validation, never measuring main instead."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     monkeypatch.setattr(
         git_service, "effective_src_root_ex",
@@ -468,7 +468,7 @@ def test_collect_scope_changes_never_falls_back_to_the_base_tree(monkeypatch):
 
 
 def test_parse_name_status_z_stays_in_sync_across_renames():
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     stdout = "M\0a.py\0R100\0old.py\0new.py\0A\0b.py\0"
     assert git_service._parse_name_status_z(stdout) == ["a.py", "new.py", "b.py"]
@@ -583,7 +583,7 @@ def test_missing_section_is_only_a_warning_below_enforce(monkeypatch):
 
 def test_meta_slice_keeps_the_true_count_after_trimming():
     """Retain the true count after trimming so the UI can report it accurately."""
-    from modules.flow_gate.api.inbox_routes import _TR_SCOPE_META_MAX_PATHS, _tr_scope_meta
+    from flowgate.workspace.document.inbox.routes import _TR_SCOPE_META_MAX_PATHS, _tr_scope_meta
 
     detected = [f"server/f{i}.py" for i in range(_TR_SCOPE_META_MAX_PATHS + 30)]
     meta = _tr_scope_meta({
@@ -601,7 +601,7 @@ def test_meta_slice_keeps_the_true_count_after_trimming():
 def test_reported_meta_keeps_more_than_display_limit_and_round_trips():
     import json as _json
 
-    from modules.flow_gate.api.inbox_routes import (
+    from flowgate.workspace.document.inbox.routes import (
         _TR_SCOPE_META_MAX_PATHS,
         _tr_scope_meta,
     )
@@ -622,7 +622,7 @@ def test_reported_meta_keeps_more_than_display_limit_and_round_trips():
 
 
 def test_prior_tr_declared_unions_group_meta_and_excludes_current_document(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     documents = [
         {
@@ -666,7 +666,7 @@ def test_prior_tr_declared_includes_other_mutating_types_like_ts(monkeypatch):
     submission touching the same path come back flagged "unconfirmed" even though a
     TS in the same group had already reported it. NR (non-mutating) must stay excluded.
     """
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     documents = [
         {
@@ -697,7 +697,7 @@ def test_prior_tr_declared_includes_other_mutating_types_like_ts(monkeypatch):
 def test_meta_round_trips_through_verdict_from_meta():
     import json as _json
 
-    from modules.flow_gate.api.inbox_routes import _tr_scope_meta
+    from flowgate.workspace.document.inbox.routes import _tr_scope_meta
 
     meta = _tr_scope_meta({"verdict": trs.VERDICT_PASS, "stage": trs.STAGE_ENFORCE, "codes": []})
     restored = trs.verdict_from_meta(_json.dumps({"tr_scope": meta}))
@@ -828,7 +828,7 @@ def _stub_document_detail(monkeypatch, documents_router, row: dict, body: str, t
 
 def test_document_detail_serves_the_unevaluated_verdict_when_meta_has_none(monkeypatch, tmp_path):
     """Verify at the route that document-detail GET sends the sidebar verdict."""
-    from modules.flow_gate.documents.routers import documents as documents_router
+    from flowgate.workspace.document.core import routes as documents_router
 
     row = {
         "doc_id": "flowgate.default.0390.0006-TS",
@@ -850,7 +850,7 @@ def test_document_detail_serves_a_card_for_a_ts_document_with_no_section(monkeyp
     rev2 omitted tr_scope from this response, so v-if="trScope" hid the entire
     [작업범위 검증] area: the exact reason for rejection.
     """
-    from modules.flow_gate.documents.routers import documents as documents_router
+    from flowgate.workspace.document.core import routes as documents_router
 
     row = {
         "doc_id": "test.test.0002.0002-TS",
@@ -870,7 +870,7 @@ def test_document_detail_serves_a_card_for_a_ts_document_with_no_section(monkeyp
 
 def test_document_detail_still_prefers_the_stored_verdict(monkeypatch, tmp_path):
     """Prefer the verdict calculated on submission; body parsing must not replace it."""
-    from modules.flow_gate.documents.routers import documents as documents_router
+    from flowgate.workspace.document.core import routes as documents_router
 
     stored = {"verdict": "pass", "stage": "observe", "reported": {"count": 0, "items": []}}
     row = {
@@ -891,7 +891,7 @@ def test_document_detail_still_prefers_the_stored_verdict(monkeypatch, tmp_path)
 
 def test_collect_scope_changes_entries_carry_status_and_rename_old_path(work_repo, monkeypatch):
     """Reviewers need per-file status, not just a bare path list."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     monkeypatch.setattr(
         git_service, "effective_src_root_ex",
@@ -961,7 +961,7 @@ def test_evaluate_file_manifest_marks_reported_prior_reported_and_unreported_exc
 
 def _forbid_group_measurement(monkeypatch):
     """An attempt basis must never read the group worktree or its recorded floor."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     def _refuse(*_a, **_k):
         raise AssertionError("group worktree must not be measured for a Graph attempt")
@@ -979,7 +979,7 @@ def _raise(exc):
 
 def test_collect_scope_changes_at_measures_explicit_root_from_explicit_floor(work_repo, monkeypatch):
     """Modified / new / rename on an explicit tree from an explicit floor, no group lookup."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     _forbid_group_measurement(monkeypatch)
     floor = _git(work_repo, "rev-parse", "main").strip()
@@ -1003,7 +1003,7 @@ def test_collect_scope_changes_at_measures_explicit_root_from_explicit_floor(wor
 
 def test_collect_scope_changes_at_floor_is_the_given_commit_not_the_group_floor(work_repo, monkeypatch):
     """A later floor (the attempt's input_commit) leaves the earlier commit out."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     _forbid_group_measurement(monkeypatch)
     head = _git(work_repo, "rev-parse", "HEAD").strip()
@@ -1015,7 +1015,7 @@ def test_collect_scope_changes_at_floor_is_the_given_commit_not_the_group_floor(
 
 @pytest.mark.parametrize("case", ["no_root", "no_floor", "missing_dir", "unknown_floor"])
 def test_collect_scope_changes_at_is_unavailable_never_a_partial_answer(work_repo, tmp_path, monkeypatch, case):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     _forbid_group_measurement(monkeypatch)
     root, floor = work_repo, _git(work_repo, "rev-parse", "main").strip()
@@ -1091,7 +1091,7 @@ def test_evaluate_without_attempt_scope_keeps_group_basis(monkeypatch):
 
 
 def test_resolve_attempt_scope_unmapped_mapped_and_failures(monkeypatch):
-    from modules.flow_gate.services import graph_source_hooks as hooks
+    from flowgate.flow.graph.ports import graph_source_hooks as hooks
 
     token = {"token_id": "t", "project": "p", "group_id": "g"}
     monkeypatch.setattr(hooks, "binding", lambda tok: None)
@@ -1126,7 +1126,7 @@ def test_resolve_attempt_scope_unmapped_mapped_and_failures(monkeypatch):
 
 
 def test_meta_carries_scope_source_attempt_and_input_commit():
-    from modules.flow_gate.api.inbox_routes import _tr_scope_meta
+    from flowgate.workspace.document.inbox.routes import _tr_scope_meta
 
     meta = _tr_scope_meta({
         "verdict": trs.VERDICT_PASS, "stage": trs.STAGE_OBSERVE, "codes": [],

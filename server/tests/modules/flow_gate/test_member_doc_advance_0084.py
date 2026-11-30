@@ -14,12 +14,12 @@ the sequence now resolves. The FE A-fix sends the parent R, so this is the defen
 """
 import pytest
 
-from modules.flow_gate.api import token_routes
-from modules.flow_gate.db import documents as db_documents
-from modules.flow_gate.db import tokens as db_tokens
-from modules.flow_gate.db import workflow_sequences as db_wfseq
-from modules.flow_gate.services import mention_service
-from modules.flow_gate.services import workflow_decision_service as svc
+from flowgate.account.identity.tokens import routes as token_routes
+from flowgate.workspace.document.repository import documents as db_documents
+from flowgate.account.identity.repository import tokens as db_tokens
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.ai.prompt.mention import service as mention_service
+from flowgate.flow.workflow.decision import service as svc
 
 
 CHILD = "flowgate.default.0084.0001-CH"  # a produced child (result_doc_id), not a root R

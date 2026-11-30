@@ -9,12 +9,12 @@ from types import SimpleNamespace
 
 from group_lock_stub import stub_group_lock  # noqa: E402
 
-from modules.flow_gate.api.v1 import git_routes
-from modules.flow_gate.db import tr_history_recovery as recovery
-from modules.flow_gate.documents import tr2_approval_service as approval
-from modules.flow_gate.documents import tr2_service as tr2
-from modules.flow_gate.services import tr2_file_policy as policy
-from modules.flow_gate.services import tr_commit_service as trc
+from flowgate.delivery.gate import git_routes
+from flowgate.delivery.report.repository import tr_history_recovery as recovery
+from flowgate.delivery.report.tr2 import approval_service as approval
+from flowgate.delivery.report.tr2 import service as tr2
+from flowgate.delivery.report.tr2 import file_policy as policy
+from flowgate.delivery.report.commit import commit as trc
 
 
 def test_recovery_migrations_define_durable_state_machine():

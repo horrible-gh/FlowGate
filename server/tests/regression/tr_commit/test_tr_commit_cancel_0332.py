@@ -44,13 +44,13 @@ os.environ.setdefault(
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import git_integration as db_git  # noqa: E402
-from modules.flow_gate.db import tr_commit_ledger as db_ledger  # noqa: E402
-from modules.flow_gate.services import git_service as svc  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.delivery.gate.repository import git_integration as db_git  # noqa: E402
+from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger  # noqa: E402
+from flowgate.delivery.gate.merge import review as svc  # noqa: E402
 from group_lock_stub import stub_group_lock  # noqa: E402
-from modules.flow_gate.services import tr_commit_service as trc  # noqa: E402
-from modules.flow_gate.services import workflow_rework_service as rework  # noqa: E402
+from flowgate.delivery.report.commit import commit as trc  # noqa: E402
+from flowgate.flow.workflow.decision import rework  # noqa: E402
 
 _GIT = shutil.which("git") is not None
 needs_git = pytest.mark.skipif(not _GIT, reason="git binary unavailable")
@@ -781,7 +781,7 @@ def test_a_retry_without_a_return_point_is_a_quiet_no_op(real_store):
 
 def test_the_return_point_read_carries_the_preview(real_store, git_active):
     """Preview extends the query the dialog already makes, rather than adding an endpoint (introduction)."""
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.core import routes as doc_routes
 
     _ledger_commit(_GROUP, _TR_A, "a" * 40, "0009-TR: a")
 
@@ -798,7 +798,7 @@ def test_a_broken_preview_is_omitted_and_the_read_still_answers(
     real_store, git_active, monkeypatch,
 ):
     """Preview failure must not break the return-point body. Preserve HTTP 200."""
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.core import routes as doc_routes
 
     def _boom(group_id):
         raise RuntimeError("ledger table missing")
@@ -812,7 +812,7 @@ def test_a_broken_preview_is_omitted_and_the_read_still_answers(
 
 
 def test_the_retry_route_answers_with_the_same_cancel_object(real_store, monkeypatch):
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.core import routes as doc_routes
 
     monkeypatch.setattr(
         trc, "cancel_retry",
@@ -830,7 +830,7 @@ def test_the_retry_route_answers_with_the_same_cancel_object(real_store, monkeyp
 def test_the_retry_route_404s_on_an_unknown_document(real_store):
     from fastapi import HTTPException
 
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.core import routes as doc_routes
 
     with pytest.raises(HTTPException) as excinfo:
         doc_routes.retry_cancel_tr_commits("flowgate.default.0332.9999-TR", {"user_id": "u"})
@@ -839,7 +839,7 @@ def test_the_retry_route_404s_on_an_unknown_document(real_store):
 
 
 def test_a_retry_that_blows_up_reports_nothing_attempted_not_a_500(real_store, monkeypatch):
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.core import routes as doc_routes
 
     def _boom(group_id):
         raise RuntimeError("ledger exploded")

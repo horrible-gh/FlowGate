@@ -32,15 +32,15 @@ import pytest
 from tests.e2e.self_check.test_tr_self_check_draft_e2e_0638 import DRAFT_RUNS, G, P, RAW, _as, _row, _wait, flow  # noqa: F401 -- fixture
 from tests.regression.self_check.test_tr_self_check_recover_proof_0080 import _assert_not_released, _g, _lookup_fails, world  # noqa: F401 -- fixture
 
-from modules.flow_gate.api.v1 import self_check_routes as routes
-from modules.flow_gate.db import tr_self_check_runs as db_runs
-from modules.flow_gate.db.connection import now_iso
-from modules.flow_gate.services import help_catalog
-from modules.flow_gate.services import tr_self_check_gate as gate
-from modules.flow_gate.services import tr_self_check_proof as proof
-from modules.flow_gate.services.git import instance_registry as registry
-from modules.flow_gate.services.git import job_sweeper
-from modules.flow_gate.services.git import lock_manager
+from flowgate.delivery.report.self_check import routes
+from flowgate.delivery.report.repository import tr_self_check_runs as db_runs
+from flowgate.infra.db.connection import now_iso
+from flowgate.interaction.help import help_catalog
+from flowgate.delivery.report.self_check import gate
+from flowgate.delivery.report.self_check import proof
+from flowgate.infra.git.locks import instance_registry as registry
+from flowgate.delivery.gate.jobs import sweeper as job_sweeper
+from flowgate.infra.git.locks import manager as lock_manager
 
 
 def _take_g(path: str):

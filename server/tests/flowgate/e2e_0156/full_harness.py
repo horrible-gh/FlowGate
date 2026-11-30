@@ -45,8 +45,8 @@ class Front(w7.Front):
         return await super().__call__(scope,receive,send)
 
 def setup(front,work,variant,db):
-    from modules.flow_gate.db import documents as docs
-    from modules.flow_gate.storage import paths
+    from flowgate.workspace.document.repository import documents as docs
+    from flowgate.infra.storage import paths
     seeded=w7.seed(db,front.base)
     s,login=w7.http('POST',front.base+'/flowgate/auth/login',{'username':w7.USER,'password':w7.PASSWORD,'locale':'ko'});assert s==200
     front.token=login['access_token']

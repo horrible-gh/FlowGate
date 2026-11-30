@@ -96,14 +96,14 @@ def env(tmp_path, monkeypatch, migrated_sqlite_db):
     # Independent DB copy; --fg-db-mode=direct keeps migration replay available.
     db_path = migrated_sqlite_db("remote-tools.db")
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     store = conn_mod.FlowGateStore()
     store._db = _MockDB(db_path)
     conn_mod.STORE = store
 
     # seed project + settings(branch=main)
-    from modules.flow_gate.db import projects as db_projects
-    from modules.flow_gate.db.connection import now_iso
+    from flowgate.workspace.project.repository import projects as db_projects
+    from flowgate.infra.db.connection import now_iso
     store._execute(
         "INSERT INTO projects(project_id,project_name,is_active,created_at,updated_at) "
         "VALUES (?,?,1,?,?)",
@@ -123,8 +123,8 @@ def env(tmp_path, monkeypatch, migrated_sqlite_db):
             self.db_path = db_path
 
         def make_grant(self, scopes, *, report_doc_id=None, status="active", expires_at=None):
-            from modules.flow_gate.db import remote_tool_grants as db_grants
-            from modules.flow_gate.services import token_service
+            from flowgate.ai.source.repository import remote_tool_grants as db_grants
+            from flowgate.account.identity.tokens import service as token_service
             _pid, pepper = token_service._active_pepper()
             token_hash = token_service._hash_token(RAW_TOKEN, pepper)
             db_grants.create(
@@ -143,7 +143,7 @@ def env(tmp_path, monkeypatch, migrated_sqlite_db):
 
         def make_worker_token(self, token: str, *, token_id="tok_worker_1", action_scope="edit"):
             from datetime import datetime, timezone, timedelta
-            from modules.flow_gate.services import token_service
+            from flowgate.account.identity.tokens import service as token_service
             _pid, pepper = token_service._active_pepper()
             token_hash = token_service._hash_token(token, pepper)
             now = datetime.now(timezone.utc)
@@ -181,7 +181,7 @@ def env(tmp_path, monkeypatch, migrated_sqlite_db):
 
 
 def _call(operation, body, token=RAW_TOKEN):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     return remote_tool_service.handle(operation, token, body)
 
 
@@ -205,7 +205,7 @@ def test_invalid_token_401(env):
 
 
 def test_worker_token_lazily_gets_remote_grant(env, monkeypatch):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     monkeypatch.setattr(remote_tool_service, "_worker_token_step_type_result", lambda _rec: ("TR", False))
     worker_token = "raw-worker-token-0136"
     env.make_worker_token(worker_token, action_scope="edit")
@@ -240,7 +240,7 @@ def test_worker_remote_grant_expires_when_backing_token_consumed(env):
     status, _ = _call("read", {"path": "app/main.py"}, token=worker_token)
     assert status == 200
 
-    from modules.flow_gate.db import tokens as db_tokens
+    from flowgate.account.identity.repository import tokens as db_tokens
     db_tokens.consume(token_id)
 
     status, payload = _call("read", {"path": "app/main.py"}, token=worker_token)
@@ -249,7 +249,7 @@ def test_worker_remote_grant_expires_when_backing_token_consumed(env):
 
 
 def test_next_step_worker_token_gets_crud_for_task_report_head(env, monkeypatch):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     monkeypatch.setattr(remote_tool_service, "_worker_token_step_type_result", lambda _rec: ("TR", False))
     worker_token = "raw-next-token-0136"
     env.make_worker_token(worker_token, token_id="tok_next_tr", action_scope="new")
@@ -265,7 +265,7 @@ def test_next_step_worker_token_gets_crud_for_task_report_head(env, monkeypatch)
 
 
 def test_next_step_worker_token_is_read_only_for_investigation_head(env, monkeypatch):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     monkeypatch.setattr(remote_tool_service, "_worker_token_step_type_result", lambda _rec: ("NR", False))
     worker_token = "raw-next-token-readonly-0136"
     env.make_worker_token(worker_token, token_id="tok_next_nr", action_scope="new")
@@ -281,7 +281,7 @@ def test_next_step_worker_token_is_read_only_for_investigation_head(env, monkeyp
 
 
 def test_edit_worker_token_is_read_only_for_non_task_head(env, monkeypatch):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     monkeypatch.setattr(remote_tool_service, "_worker_token_step_type_result", lambda _rec: ("CH", False))
     worker_token = "raw-edit-token-readonly-0179"
     env.make_worker_token(worker_token, token_id="tok_edit_ch", action_scope="edit")
@@ -316,8 +316,9 @@ def test_edit_worker_token_is_read_only_for_non_task_head(env, monkeypatch):
 
 
 def test_existing_worker_grant_scopes_are_reconciled_for_non_task_edit(env, monkeypatch):
-    from modules.flow_gate.db import remote_tool_grants as db_grants
-    from modules.flow_gate.services import remote_tool_service, token_service
+    from flowgate.ai.source.repository import remote_tool_grants as db_grants
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
+    from flowgate.account.identity.tokens import service as token_service
 
     monkeypatch.setattr(remote_tool_service, "_worker_token_step_type_result", lambda _rec: ("CH", False))
     worker_token = "raw-existing-edit-token-0179"
@@ -497,7 +498,7 @@ def test_read_truncation(env):
 # ── ⑤ 413 too_large (limit injection) ────────────────────────────────────────────────
 
 def test_read_too_large_413(env, monkeypatch):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     # max_bytes unset + file exceeds _MAX_READ_BYTES → 413 (unbounded-read guard)
     monkeypatch.setattr(remote_tool_service, "_MAX_READ_BYTES", 5)
     env.make_grant(["read"])
@@ -509,7 +510,7 @@ def test_read_too_large_413(env, monkeypatch):
 
 
 def test_write_too_large_413(env, monkeypatch):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     # encoded payload exceeds _MAX_WRITE_BYTES → 413
     monkeypatch.setattr(remote_tool_service, "_MAX_WRITE_BYTES", 3)
     env.make_grant(["write"])
@@ -747,7 +748,7 @@ def _worker_example(step_type: str, operation: str) -> dict:
     accepted verbatim by the live API, not merely look plausible.
     """
     import json as _json_mod
-    from modules.flow_gate.services import tool_registry
+    from flowgate.ai.source.tools import registry as tool_registry
 
     kind, _reason = tool_registry.kind_for_step("new", step_type)
     assert operation in tool_registry.tool_names(kind), (
@@ -774,7 +775,7 @@ def test_help_example_body_is_accepted_verbatim(env, step_type, operation):
 def test_router_envelope_and_status(env):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1.remote_routes import router
+    from flowgate.ai.source.tools.routes import router
 
     env.make_grant(["read"])
     app = FastAPI()
@@ -800,9 +801,9 @@ def test_router_envelope_and_status(env):
 
 def _step_type_for(monkeypatch, *, doc_type, head_type):
     """Resolve a doc_ref's step type against a stubbed sequence + document store."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
 
     monkeypatch.setattr(
         db_documents, "get_by_id", lambda _d: {"type_code": doc_type} if doc_type else None)
@@ -821,7 +822,7 @@ def test_chat_doc_keeps_its_own_type_over_the_sequence_head(monkeypatch):
     # promises read/search only — the worker acts on the mention it was handed.
     assert _step_type_for(monkeypatch, doc_type="CH", head_type="T") == "CH"
 
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     assert remote_tool_service._scopes_for_worker_token(
         {"action_scope": "edit", "doc_ref": "d1"}) == ["read", "grep"]
 
@@ -841,7 +842,7 @@ def test_unknown_doc_resolves_to_no_step_type(monkeypatch):
 
 @pytest.mark.parametrize("action_scope", ["new", "edit"])
 def test_next_step_worker_token_gets_crud_for_tsr_head(monkeypatch, action_scope):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
 
     monkeypatch.setattr(remote_tool_service, "_worker_token_step_type_result", lambda _rec: ("TSR", False))
     assert remote_tool_service._scopes_for_worker_token({
@@ -851,7 +852,7 @@ def test_next_step_worker_token_gets_crud_for_tsr_head(monkeypatch, action_scope
 
 
 def test_test_run_token_still_gets_no_remote_grant(monkeypatch):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
 
     def unexpected(_rec):
         raise AssertionError("test_run scope must not resolve or receive a source grant")
@@ -869,8 +870,8 @@ def test_existing_chat_worker_grant_with_empty_scopes_is_reconciled_to_read_grep
     rows at all. The backing token is still valid, so the next authenticated call
     must reconcile the stored scope set to exactly {read, grep} -- no separate
     migration or grant-issuing code path is involved."""
-    from modules.flow_gate.db import remote_tool_grants as db_grants
-    from modules.flow_gate.services import token_service
+    from flowgate.ai.source.repository import remote_tool_grants as db_grants
+    from flowgate.account.identity.tokens import service as token_service
 
     worker_token = "raw-chat-worker-token-stale-scopes-0431"
     env.make_worker_token(worker_token, token_id="tok_chat_stale", action_scope="chat")

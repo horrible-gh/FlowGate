@@ -1,6 +1,6 @@
 """F86 R3 corpus. Legacy values are frozen, never depend on Unidecode."""
 import pytest
-from modules.flow_gate.utils.slug import romanize_to_slug
+from flowgate.shared.slug import romanize_to_slug
 
 # input, Unidecode 1.x baseline, AnyAscii 0.3.3 expectation
 CORPUS = [
@@ -29,8 +29,8 @@ def test_invalid(text):
 @pytest.mark.parametrize("active", [0, 1])
 def test_changed_suggestion_collision_and_explicit_suffix(monkeypatch, text, legacy, current, active):
     from fastapi import HTTPException
-    from modules.flow_gate.settings.routers import project_settings as api
-    from modules.flow_gate.settings import workspace_service
+    from flowgate.workspace.project.settings import routes as api
+    from flowgate.account.identity.workspaces import service as workspace_service
     from unittest.mock import Mock
 
     # Store boundary fake, exercising the real create handler and conflict rules.
@@ -63,7 +63,7 @@ def test_changed_suggestion_collision_and_explicit_suffix(monkeypatch, text, leg
 
 
 def test_existing_legacy_id_is_not_regenerated(monkeypatch):
-    from modules.flow_gate.settings.routers import project_settings as api
+    from flowgate.workspace.project.settings import routes as api
     row = {"project_id": "ri-ben-yu", "project_name": "日本語", "is_active": 1}
     monkeypatch.setattr(api.projects_db, "get_by_id", lambda key: dict(row) if key == row["project_id"] else None)
     monkeypatch.setattr(api.projects_db, "list_modules_bulk", lambda ids: {})

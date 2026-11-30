@@ -15,11 +15,11 @@ from fastapi import HTTPException
 
 from test_graph_attempt_runs_0061 import db  # noqa: F401 — shared SQLite execution fixture
 from tests.regression.graph_attempt.test_graph_attempt_results_0061 import result_db  # noqa: F401 — the earlier implementation result fixture (migration 153a)
-from flowgate.graph_run import execution, execution_store as ledger, fencing, scheduling
-from flowgate.graph_time_machine import operation
-from modules.flow_gate.graph_workflow.services import run_apply
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services import graph_execution_hooks, graph_source_hooks
+from flowgate.flow.graph.run.execution import service as execution, store as ledger, fencing, scheduling
+from flowgate.flow.graph.time_machine import operation
+from flowgate.flow.graph.engine.run import apply as run_apply
+from flowgate.flow.graph.store import run_store
+from flowgate.flow.graph.ports import graph_execution_hooks, graph_source_hooks
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ def fenced(result_db, monkeypatch):
     if "last_event_seq" not in {r["name"] for r in db._fetch_all("PRAGMA table_info(graph_runs)")}:
         db.db.execute("ALTER TABLE graph_runs ADD COLUMN last_event_seq INTEGER DEFAULT 0")
     # This fixture models a legacy execution, without stage-assignment recovery.
-    from flowgate.card_settings import result_recovery
+    from flowgate.flow.card.settings.review import result_recovery
     monkeypatch.setattr(result_recovery, "prepare_explicit_review", lambda *args: None)
     unfinished = {"busy": True}
     monkeypatch.setattr(operation, "busy", lambda flow_id: unfinished["busy"])

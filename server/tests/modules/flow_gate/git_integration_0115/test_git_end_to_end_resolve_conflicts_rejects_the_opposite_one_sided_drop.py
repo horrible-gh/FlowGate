@@ -72,9 +72,9 @@ class TestGitEndToEnd(_Scenario):
         # C2 — same check, opposite direction: dropping THEIRS (the group
         # side) and keeping only ours must reject too, not just the direction the
         # neighboring regression above happens to cover.
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0148"
         seedwt = origin_repo["seedwt"]

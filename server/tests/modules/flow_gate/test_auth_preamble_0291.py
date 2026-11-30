@@ -35,11 +35,11 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.utils.ttl_cache import MISS, SingleFlight, TTLCache  # noqa: E402
-from modules.flow_gate.auth import auth_cache, auth_preamble  # noqa: E402
-from modules.flow_gate.db import connection as _connection  # noqa: E402
-from modules.flow_gate.db import users as _db_users  # noqa: E402
-from modules.flow_gate.db.connection import FlowGateStore  # noqa: E402
+from flowgate.shared.ttl_cache import MISS, SingleFlight, TTLCache  # noqa: E402
+from flowgate.account.identity.auth import cache as auth_cache, preamble as auth_preamble  # noqa: E402
+from flowgate.infra.db import connection as _connection  # noqa: E402
+from flowgate.account.identity.repository import users as _db_users  # noqa: E402
+from flowgate.infra.db.connection import FlowGateStore  # noqa: E402
 
 
 def _ttl(seconds: float):
@@ -276,9 +276,9 @@ class TestPreamblePrefetch:
 
     def test_prefetched_caches_serve_the_real_call_sites(self, backend):
         """Verdict functions reuse prefetched values with zero additional round trips."""
-        from modules.flow_gate.auth.session_store import is_session_active
-        from modules.flow_gate.auth.token_store import is_blacklisted
-        from modules.flow_gate.db import users as db_users
+        from flowgate.account.identity.auth.session_store import is_session_active
+        from flowgate.account.identity.auth.token_store import is_blacklisted
+        from flowgate.account.identity.repository import users as db_users
 
         _seed(backend)
         auth_preamble.prefetch("j1", "s1", "u1")

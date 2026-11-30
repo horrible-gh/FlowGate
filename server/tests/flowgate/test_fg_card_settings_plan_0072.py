@@ -65,7 +65,7 @@ def _files(root: Path) -> dict[str, str]:
 
 def test_a_work_plan_card_has_the_plan_settings_and_its_run_takes_the_run_block_revised_0072_t3():
     """revised: the plan settings are as before; the run block now reaches the run."""
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     assert f.card_kind("document", "WP") == f.PLAN and f.card_kind("document", "wp") == f.PLAN
     assert f.PLAN in f.CARD_KINDS
@@ -88,7 +88,7 @@ def test_a_work_plan_card_has_the_plan_settings_and_its_run_takes_the_run_block_
 
 
 def test_the_switch_takes_a_boolean_only():
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     switch = f.field_of(f.PLAN, "pre_instruction_auto")
     kw = {"repeat_choices": (-1, 0, 1), "team_exists": lambda _: True, "ai_exists": lambda _: True}
@@ -170,7 +170,7 @@ def test_a_work_plan_node_with_its_work_ai_hands_it_to_a_run_revised_0072_t3(env
     """revised (formerly ``test_a_work_plan_node_hands_nothing_to_a_run``): a plan card
     with its work AI stored is an AI node and its run takes the work AI, time limit and restarts; it still has no
     result type of its own and no instruction stage. With nothing stored it stays a person's card."""
-    from flowgate.card_settings import settings
+    from flowgate.flow.card.settings import settings
 
     key = _plan_card(env)
     row = {"node_key": key, "node_type": "document", "doc_type": "WP", "assignee_kind": None}

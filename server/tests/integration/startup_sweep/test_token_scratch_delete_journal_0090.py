@@ -26,10 +26,10 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.services import ai_invoke_service as ai
-from modules.flow_gate.services import token_scratch
-from modules.flow_gate.settings import scratch_retention
-from modules.flow_gate.storage import filesystem as storage_fs
+from flowgate.ai.invoke import service as ai
+from flowgate.account.identity.tokens import scratch as token_scratch
+from flowgate.account.settings.system import scratch_retention
+from flowgate.infra.storage import filesystem as storage_fs
 
 PROJECT = "project-0090"
 OLD = "2000-01-01T00:00:00+00:00"

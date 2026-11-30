@@ -34,9 +34,9 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 _SCHEMA_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import work_plan_apply_service as wpa  # noqa: E402
-from modules.flow_gate.services import work_plan_sequence_service as wpseq  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as wds  # noqa: E402
+from flowgate.flow.workplan.plan import apply as wpa  # noqa: E402
+from flowgate.flow.workplan.plan import sequence as wpseq  # noqa: E402
+from flowgate.flow.workflow.decision import service as wds  # noqa: E402
 
 PROJECT = "wp403prj"
 GROUP = "wp403prj-__ALL__-0403"
@@ -122,7 +122,7 @@ def wired(monkeypatch, tmp_path):
     plan_path = tmp_path / "0009-WP_document.json"
     plan_path.write_text("{}", encoding="utf-8")
     monkeypatch.setattr(
-        "modules.flow_gate.services.work_plan_service.plan_path_for_doc",
+        "flowgate.flow.workplan.plan.service.plan_path_for_doc",
         lambda doc: plan_path,
     )
     return {"inserted": inserted, "stored": stored, "plan_doc": plan_doc,
@@ -132,7 +132,7 @@ def wired(monkeypatch, tmp_path):
 def _write_plan(wired: dict, counts: dict) -> None:
     """a pouring save is checked against the plan's card order, so
     the plan file holds a real (legacy, fixed-order) body with these quantities."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     quantities = {c: {"unit": wp.WORK_PLAN_TYPE_UNITS[c], "count": n} for c, n in counts.items()}
     steps = wp.expand_steps(list(counts), quantities)
@@ -364,7 +364,7 @@ def tmp_db():
 def patch_store(tmp_db):
     """Replace STORE, not get_store. Patching the function leaks into later imports,
     causing tests to pass alone but fail together."""
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original = conn_mod.STORE
     prev_pepper = os.environ.get("FLOWGATE_TOKEN_PEPPER_ACTIVE_ID")
@@ -401,11 +401,12 @@ def storage_root(tmp_path_factory, patch_store):
 
 @pytest.fixture(scope="module")
 def seed(tmp_db, patch_store):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import get_store, now_iso
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
+    from flowgate.account.identity.rbac import permission as permission_service
 
     projects.create({"project_id": PROJECT, "project_name": "WP 0403 Test"})
     users.create({
@@ -450,8 +451,8 @@ def _client():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
 
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers.work_plan import router
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workplan.plan.routes import router
 
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
@@ -461,7 +462,7 @@ def _client():
 
 def _create_plan(client, doc_code: str, title: str = "0403 작업계획"):
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value=doc_code,
     ):
         resp = client.post("/api/v1/documents/work-plan", json={
@@ -483,9 +484,9 @@ def test_f1_the_request_that_loses_the_revision_never_writes_the_canonical_file(
     Previously B overwrote the canonical file before losing the DB race with 409:
     the UI reported "저장 실패" while the disk held B's body.
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents.routers import work_plan as route
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workplan.plan import routes as route
+    from flowgate.flow.workplan.plan import service as wp
 
     client = _client()
     created = _create_plan(client, "0002-WP")
@@ -516,7 +517,7 @@ def test_f1_the_request_that_loses_the_revision_never_writes_the_canonical_file(
     monkeypatch.setattr(route.db_docs, "get_by_id", _stale_first)
 
     writes: list = []
-    from modules.flow_gate.storage import files
+    from flowgate.infra.storage import files
     real_write = files.replace_restorably
 
     def _recording_write(path, plan_body, **kwargs):
@@ -562,7 +563,7 @@ def test_f6_a_suggestion_asked_against_a_stale_revision_is_refused(seed):
 
 def test_f7_the_read_view_states_whether_the_plan_can_be_edited(seed):
     """replace client-only approval-state locking with the server decision."""
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     client = _client()
     created = _create_plan(client, "0004-WP")
@@ -593,8 +594,8 @@ def test_f7_the_read_view_states_whether_the_plan_can_be_edited(seed):
 
 def test_f7_the_read_view_reports_where_a_plan_was_last_applied(seed, storage_root):
     """The UI half of F3: include the latest application-history entry in the read response."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workplan.plan import service as wp
 
     client = _client()
     created = _create_plan(client, "0005-WP")
@@ -622,7 +623,7 @@ def test_f8_legacy_request_title_is_ignored_and_canonical_totals_own_the_title(s
         return "0006-WP"
 
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         side_effect=_reserve,
     ):
         resp = client.post("/api/v1/documents/work-plan", json={
@@ -640,7 +641,7 @@ def test_f8_legacy_request_title_is_ignored_and_canonical_totals_own_the_title(s
 @pytest.fixture(autouse=True)
 def dedicated_document_write_ports_0127(monkeypatch):
     # Direct service/route fixtures reproduce the composition root's required ports.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration as document_edit
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration as document_edit
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     document_edit.register()

@@ -127,7 +127,7 @@ def mock_db(storage_dir):
         except Exception:
             pass
     db._conn.commit()
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -162,8 +162,8 @@ class Proj:
     """One isolated project: bare origin, seed clone, enabled git config, base checkout."""
 
     def __init__(self, tmp: Path):
-        from modules.flow_gate.db import projects
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.workspace.project.repository import projects
+        from flowgate.delivery.gate.merge import review as svc
 
         n = next(_COUNTER)
         self.tmp = tmp
@@ -195,11 +195,11 @@ class Proj:
 
     @property
     def base(self) -> Path:
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.infra.storage.paths import src_root
         return src_root(self.name, "main")
 
     def branch(self, name: str, source: str = "main") -> None:
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         svc.create_branch(self.pid, name, source)
 
     def commit_on(self, branch: str, files: dict, message: str = "change") -> str:
@@ -240,12 +240,12 @@ class Proj:
         return out[0] if out else ""
 
     def workspace(self, branch: str) -> Path:
-        from modules.flow_gate.services.git import merge_target
+        from flowgate.delivery.gate.merge.finalize import target as merge_target
         return merge_target.workspace_dir(self.pid, branch)
 
     def conflict(self, *, target="develop", push=False, files=("same.txt",), publish=False):
         """source and target both change ``files`` → a real content conflict."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         if target != "main":
             self.branch(target)
         self.branch("feature")
@@ -260,7 +260,7 @@ class Proj:
 
 @pytest.fixture
 def proj(tmp_path, monkeypatch, mock_db):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     monkeypatch.setattr(svc, "_sweep_daemon_started", True)   # never spawn the thread
     p = Proj(tmp_path)
     yield p
@@ -268,22 +268,22 @@ def proj(tmp_path, monkeypatch, mock_db):
 
 
 def _session(merge_id: int) -> dict:
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     return db_git.get_session(merge_id)
 
 
 def _ctx(merge_id: int) -> dict:
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     return db_git.session_context(_session(merge_id))
 
 
 def _view(p: Proj, merge_id: int) -> dict:
-    from modules.flow_gate.services.git import branch_merge
+    from flowgate.delivery.gate.merge.branches import merge as branch_merge
     return branch_merge.get_attempt(p.pid, merge_id)["result"]
 
 
 def _resolve_all(p: Proj, merge_id: int, *, run_id=None, content="merged\n"):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     files = [row["path"] for row in svc.db_git.session_files(merge_id)]
     return svc.resolve_conflicts(
         None, merge_id, [{"path": f, "content": f"{f} {content}"} for f in files], True,
@@ -292,7 +292,7 @@ def _resolve_all(p: Proj, merge_id: int, *, run_id=None, content="merged\n"):
 
 
 def _approve(p: Proj, merge_id: int, attempt_id=None, fingerprint=None):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     fp = fingerprint or _ctx(merge_id)["review_fingerprint"]
     return svc.approve_merge_review(
         None, merge_id, attempt_id=attempt_id or str(uuid.uuid4()),
@@ -318,7 +318,7 @@ def test_migration_123_relaxes_group_and_adds_owner_columns(mock_db):
 # ── 1/2 clean merges ─────────────────────────────────────────────────────────
 
 def test_01_clean_merge_push_false_completes_attempt_local_only(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     p = proj
     p.branch("develop")
     p.branch("feature")
@@ -337,7 +337,7 @@ def test_01_clean_merge_push_false_completes_attempt_local_only(proj):
 
 
 def test_02_clean_merge_push_true_publishes_and_completes(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     p = proj
     p.branch("develop")
     p.branch("feature")
@@ -351,7 +351,7 @@ def test_02_clean_merge_push_true_publishes_and_completes(proj):
 
 
 def test_02b_clean_merge_into_base_push_false_applies_base_checkout(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     p = proj
     p.branch("feature")
     p.commit_on("feature", {"feature.txt": "feature\n"})
@@ -378,8 +378,8 @@ def test_02b_clean_merge_into_base_push_false_applies_base_checkout(proj):
 def _client(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.delivery.gate import git_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
 
     app = FastAPI()
     app.include_router(git_routes.router)
@@ -478,13 +478,13 @@ _OTHER_GROUP = "bmx.default.0001"
 
 def _plan_finalize(p: Proj, target: str):
     """A new group finalize planned onto ``target`` (what an approval precheck runs)."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     return merge_target.plan_finalize_target(_OTHER_GROUP, p.pid, db_git.get_config(p.pid), target)
 
 
 def _busy(p: Proj, target: str = "develop"):
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.infra.git.credentials import GitServiceError
     with pytest.raises(GitServiceError) as caught:
         _plan_finalize(p, target)
     assert caught.value.code == "merge_target_busy"
@@ -493,7 +493,7 @@ def _busy(p: Proj, target: str = "develop"):
 
 def _review_pending(p: Proj):
     """conflict → AI resolver started → AI resolves every file → resolved_pending_review."""
-    from modules.flow_gate.services.git import branch_merge
+    from flowgate.delivery.gate.merge.branches import merge as branch_merge
     out, before = p.conflict()
     merge_id = out["merge_id"]
     branch_merge.start_resolver(p.pid, merge_id, start_run=lambda prov, msgs: "run-0683")
@@ -519,9 +519,9 @@ def _review_pending(p: Proj):
 def _crashed_branch_merge(p: Proj, monkeypatch) -> dict:
     """A branch merge whose process died after the attempt + workspace were written and
     before ``git merge`` ran: an open attempt with no conflict, its job still 'running'."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     p.branch("develop")
     p.branch("feature")
     p.commit_on("feature", {"feature.txt": "feature\n"})
@@ -548,8 +548,8 @@ def _crashed_branch_merge(p: Proj, monkeypatch) -> dict:
 
 
 def _end_attempt_job(session: dict) -> None:
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     job_id = merge_target.target_record(session)["lock_holder"][len(merge_target.JOB_HOLDER_PREFIX):]
     with get_store().transaction():
         get_store()._execute(

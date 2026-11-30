@@ -4,9 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.services import ai_invoke_service, git_service
-from modules.flow_gate.services.git import finalize
-from modules.flow_gate.db import group_ai_leases
+from flowgate.ai.invoke import service as ai_invoke_service
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.delivery.gate.merge.finalize import service as finalize
+from flowgate.ai.invoke.repository import group_ai_leases
 
 
 GROUP = "demo.default.0001"

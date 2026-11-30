@@ -12,10 +12,12 @@ import pytest
 from manual_merge_0066_support import work, rev, _git, held_locks, needs_git
 from test_fg_gate_intake_0085 import product, env, db_path, FA  # noqa: F401
 from test_fg_gate_publish_0085 import git_env, PROJECT  # noqa: F401
-from modules.flow_gate.db import operation_job as jobs
-from modules.flow_gate.db.connection import get_store
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import execution as ex, job_store, job_runner, conflict
+from flowgate.infra.db import operation_job as jobs
+from flowgate.infra.db.connection import get_store
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.infra.git import execution as ex
+from flowgate.delivery.gate.jobs import store as job_store, runner as job_runner
+from flowgate.delivery.gate.merge import conflict
 
 
 @pytest.fixture
@@ -114,7 +116,7 @@ def test_update_conflict_abort_stops_the_run(proj):
 
 
 def test_update_conflict_sessions_picks_open_group_updates_of_listed_slots(monkeypatch):
-    from modules.flow_gate.services.git import status
+    from flowgate.infra.git import status
     open_sessions = [
         {"merge_id": 3, "group_id": "g1", "kind": gs.db_git.SESSION_KIND_GROUP_UPDATE},
         {"merge_id": 4, "group_id": "g2", "kind": gs.db_git.SESSION_KIND_MERGE},

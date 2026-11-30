@@ -41,7 +41,59 @@ from pathlib import Path
 import pytest
 
 _SERVER_DIR = Path(__file__).resolve().parents[2]
-_API_DIR = _SERVER_DIR / "modules" / "flow_gate" / "api"
+_FLOWGATE_ROOT = _SERVER_DIR / "flowgate"
+# The former api/ layer (routers, middleware and SSE plumbing), now spread over the
+# domain packages. Scanned whole, as before, whether or not a file names APIRouter.
+_API_FILES = (
+    "flowgate/account/identity/tokens/routes.py",
+    "flowgate/account/settings/ui/routes.py",
+    "flowgate/ai/agents/job_routes.py",
+    "flowgate/ai/agents/routes.py",
+    "flowgate/ai/evaluation/routes.py",
+    "flowgate/ai/groups/routes.py",
+    "flowgate/ai/invoke/routes.py",
+    "flowgate/ai/providers/connection_test_routes.py",
+    "flowgate/ai/providers/engine_recipe_routes.py",
+    "flowgate/ai/source/snapshot/routes.py",
+    "flowgate/ai/source/tools/routes.py",
+    "flowgate/app/http/client_report_routes.py",
+    "flowgate/app/http/input_validation.py",
+    "flowgate/app/http/legacy_misc_routes.py",
+    "flowgate/app/http/request_scope_middleware.py",
+    "flowgate/delivery/gate/git_routes.py",
+    "flowgate/delivery/report/self_check/card_routes.py",
+    "flowgate/delivery/report/self_check/routes.py",
+    "flowgate/delivery/verify/runs/routes.py",
+    "flowgate/flow/workflow/decision/routes.py",
+    "flowgate/flow/workflow/head_routes.py",
+    "flowgate/infra/events/event_types.py",
+    "flowgate/infra/events/publisher.py",
+    "flowgate/infra/events/sse_routes.py",
+    "flowgate/infra/observability.py",
+    "flowgate/interaction/chat/runtime/command_routes.py",
+    "flowgate/interaction/chat/runtime/settings_routes.py",
+    "flowgate/interaction/help/routes.py",
+    "flowgate/workspace/conversation/media/audio_routes.py",
+    "flowgate/workspace/conversation/media/image_routes.py",
+    "flowgate/workspace/conversation/turns/routes.py",
+    "flowgate/workspace/document/attachments/requests/routes.py",
+    "flowgate/workspace/document/core/v1_routes.py",
+    "flowgate/workspace/document/inbox/routes.py",
+    "flowgate/workspace/project/dashboard/ai_overview_routes.py",
+    "flowgate/workspace/project/dashboard/routes.py",
+    "flowgate/workspace/project/flows/routes.py",
+    "flowgate/workspace/project/listing/routes.py",
+    "flowgate/workspace/project/modules/routes.py",
+    "flowgate/workspace/project/projects/routes.py",
+    "flowgate/workspace/project/projects/slug_routes.py",
+    "flowgate/workspace/project/tree/file_transfer_routes.py",
+    "flowgate/workspace/project/tree/routes.py",
+    "flowgate/workspace/question/qa_routes.py",
+    "flowgate/workspace/question/tapi_routes.py",
+    "flowgate/workspace/terminal/routes.py",
+    "flowgate/workspace/voice/routes.py",
+    "flowgate/workspace/voice/stream_routes.py",
+)
 
 # Module-level names whose attribute calls mean "synchronous DB / filesystem work".
 #
@@ -68,7 +120,7 @@ _SYNC_MODULE_NAMES = {
     "db",
 }
 _SYNC_MODULE_SUFFIXES = ("_service", "_store")
-# `from modules.flow_gate.db import documents as db_documents` — the db package is always
+# `from flowgate.workspace.document.repository import documents as db_documents` — the db package is always
 # aliased with this prefix in this codebase, and every call on it is a synchronous query.
 _SYNC_MODULE_PREFIXES = ("db_",)
 
@@ -278,9 +330,30 @@ def find_blocking_calls(source: str, filename: str = "<src>") -> list[str]:
     return findings
 
 
-_MODULE_ROOT = _SERVER_DIR / "modules" / "flow_gate"
-# (rule 4): new route/middleware code lives in server/flowgate.
-_FLOWGATE_ROOT = _SERVER_DIR / "flowgate"
+# Routers of the former tree that lived outside its api/ layer. That tree was scanned
+# for middleware only, so these were never part of this guard; they stay outside it
+# here too (the move changes no scope). Only shrinks.
+_NOT_SCANNED_FORMER_ROUTERS = frozenset((
+    "flowgate/account/identity/auth/routes.py",
+    "flowgate/account/identity/rbac/__init__.py",
+    "flowgate/account/identity/rbac/admin_routes.py",
+    "flowgate/account/identity/users/routes.py",
+    "flowgate/account/identity/users/system_users_routes.py",
+    "flowgate/account/identity/workspaces/routes.py",
+    "flowgate/account/settings/ai/routes.py",
+    "flowgate/account/settings/system/routes.py",
+    "flowgate/delivery/report/tr2/routes.py",
+    "flowgate/flow/graph/http/canvas_routes.py",
+    "flowgate/flow/graph/http/graph_routes.py",
+    "flowgate/flow/graph/http/run_routes.py",
+    "flowgate/flow/workflow/pipeline/routes.py",
+    "flowgate/flow/workplan/plan/routes.py",
+    "flowgate/workspace/conversation/turns/document_routes.py",
+    "flowgate/workspace/document/attachments/flow_routes.py",
+    "flowgate/workspace/document/core/routes.py",
+    "flowgate/workspace/project/settings/env_vars_routes.py",
+    "flowgate/workspace/project/settings/routes.py",
+))
 
 
 def _router_sources() -> list[Path]:
@@ -290,22 +363,19 @@ def _router_sources() -> list[Path]:
     GroupMutationPolicyMiddleware lives in services/, outside the previous api/
     scope, so its dispatch handling all mutations was never checked.
     """
-    files = {p for p in _API_DIR.rglob("*.py") if p.name != "__init__.py"}
-    for path in _MODULE_ROOT.rglob("*.py"):
-        if "__pycache__" in path.parts:
-            continue
-        if "BaseHTTPMiddleware" in path.read_text(encoding="utf-8-sig"):
-            files.add(path)
+    files = {_SERVER_DIR / rel for rel in _API_FILES}
     for path in _FLOWGATE_ROOT.rglob("*.py"):
         if "__pycache__" in path.parts:
             continue
         text = path.read_text(encoding="utf-8-sig")
-        if "APIRouter" in text or "BaseHTTPMiddleware" in text:
+        if "BaseHTTPMiddleware" in text:
+            files.add(path)
+        elif "APIRouter" in text and path.relative_to(_SERVER_DIR).as_posix() not in _NOT_SCANNED_FORMER_ROUTERS:
             files.add(path)
     return sorted(files)
 
 
-@pytest.mark.skipif(not _API_DIR.is_dir(), reason="api source tree not present")
+@pytest.mark.skipif(not _FLOWGATE_ROOT.is_dir(), reason="flowgate source tree not present")
 def test_no_blocking_calls_in_async_route_handlers():
     """No `async def` route handler may reach synchronous DB/filesystem work.
 
@@ -326,7 +396,7 @@ def test_no_blocking_calls_in_async_route_handlers():
     )
 
 
-@pytest.mark.skipif(not _API_DIR.is_dir(), reason="api source tree not present")
+@pytest.mark.skipif(not _FLOWGATE_ROOT.is_dir(), reason="flowgate source tree not present")
 def test_known_unfixed_entries_are_still_accurate():
     """Every _KNOWN_UNFIXED entry must exist AND still be blocking.
 

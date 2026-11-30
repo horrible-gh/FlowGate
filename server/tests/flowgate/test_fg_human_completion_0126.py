@@ -127,7 +127,7 @@ def test_b7_pause_stop_keep_intent_after_approval(decisions_env,decided,control)
 
 
 def test_b10_lost_postcommit_repaired_on_read_without_duplicates(decisions_env,decided,monkeypatch):
-    from flowgate.card_completion import human
+    from flowgate.flow.card.completion import human
     e=decisions_env; k=graph(e)
     report=_get(e,k['a'])['documents']['report']['doc_id']; _body(report,'')
     confirm(e); _command(e)
@@ -155,7 +155,7 @@ def test_b12_changed_approved_body_never_skips_ai(decisions_env,decided):
 
 
 def test_b10_precommit_binding_and_completion_fault_roll_back_together(decisions_env,decided,monkeypatch):
-    from flowgate.card_completion import human,repository
+    from flowgate.flow.card.completion import human,repository
     e=decisions_env; k=graph(e,names=('a',)); key=k['a']
     report=_get(e,key)['documents']['report']['doc_id']; _body(report,'')
     confirm(e); _command(e); _body(report)
@@ -170,21 +170,21 @@ def test_b10_precommit_binding_and_completion_fault_roll_back_together(decisions
 
 
 def test_b9_new_approval_key_of_same_body_keeps_original_completion(decisions_env,decided):
-    from flowgate.card_completion import completion
-    from modules.flow_gate.graph_workflow.store import run_store
-    from modules.flow_gate.db import documents
+    from flowgate.flow.card.completion import completion
+    from flowgate.flow.graph.store import run_store
+    from flowgate.workspace.document.repository import documents
     e=decisions_env; k=graph(e,names=('a',)); key=k['a']; approve(e,key); confirm(e); run=_command(e)
     rec=proof(e,key)
     approve(e,key,request_key='same-body-new-decision')
     assert proof(e,key)['completion_id']==rec['completion_id']
-    from flowgate.card_completion import human,repository
+    from flowgate.flow.card.completion import human,repository
     assert human.record_valid(repository.by_id(rec['completion_id']))
 
 
 def test_b7_no_live_command_cannot_open_successor(decisions_env,decided):
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.graph_workflow.services import run_apply
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    from flowgate.flow.graph.store import run_store
     e=decisions_env; k=graph(e); report=_get(e,k['a'])['documents']['report']['doc_id']; _body(report,'')
     confirm(e); run=_command(e)
     def expire():
@@ -201,12 +201,12 @@ def test_b7_no_live_command_cannot_open_successor(decisions_env,decided):
 
 @pytest.mark.parametrize('paused',[False,True])
 def test_b2_instruction_approval_of_open_attempt_skips_its_review(decisions_env,decided,paused):
-    from flowgate.card_settings import repository
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     e=decisions_env; k=graph(e,names=('a',),ai=True); key=k['a']
     docs=_get(e,key)['documents']; _body(docs['instruction']['doc_id'],''); _body(docs['report']['doc_id'],'')
     # A person's instruction wait, then an AI report. No instruction worker exists.
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
     from test_fg_ai_roles_l2_assignment import roles
     roles(key,instruction='not_used',execution='aip_card',review='not_used')
     confirm(e); run=_command(e)

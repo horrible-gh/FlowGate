@@ -1,6 +1,6 @@
 """(M, the design revised table replaced · added) — a card that actually runs vs one that waits.
 
-One judgement, ``card_settings.legacy_adapter.node_running``, is the card's *actual running*: an AI execution of the node
+One judgement, ``card_settings.runtime.run_reads.node_running``, is the card's *actual running*: an AI execution of the node
 is requested or running, or an AI review loop works on its result (also a result taken as written and sent straight to
 review). The card settings lock (``locked``, 409 ``node_settings_locked`` — its AI roles included), the title save lock
 (409 ``node_title_locked``) and the run read's ``node_running`` all follow it. A node merely open — a person's writing
@@ -46,9 +46,9 @@ def put_title(env, key, title, expect):
 
 def _lock(env, key):
     """(the card lock itself, the settings read's ``locked``) — no run read, so nothing is reconciled or settled."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
-    return legacy_adapter.node_running(FA, key), get_settings(env, FA, key)["locked"]
+    return run_reads.node_running(FA, key), get_settings(env, FA, key)["locked"]
 
 
 def _takes_changes(env, key, title):
@@ -108,7 +108,7 @@ def test_a_running_run_alone_locks_no_waiting_card(env, decided, starts, run_sta
 
 @pytest.mark.parametrize("status", ["requested", "running"])
 def test_a_card_whose_ai_execution_is_requested_or_running_is_running_and_locked(env, decided, starts, status):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = flow(env)
     roles(key, X, "not_used", "not_used")                                  # its instruction AI starts at once
@@ -122,7 +122,7 @@ def test_a_card_whose_ai_execution_is_requested_or_running_is_running_and_locked
     _refuses_changes(env, key)
     _sql(env["db"], "UPDATE graph_attempt_runs SET status = 'requested' WHERE exec_id = ?", (row["exec_id"],))
     _executions_ended()                                                     # the execution is over: nothing works on it
-    assert legacy_adapter.node_running(FA, key) is False
+    assert run_reads.node_running(FA, key) is False
     assert get_settings(env, FA, key)["locked"] is False
 
 
@@ -130,16 +130,16 @@ def test_a_card_whose_ai_execution_is_requested_or_running_is_running_and_locked
 def test_a_card_whose_ai_review_loop_works_on_its_result_is_running_until_the_loop_ends(
         env, decided, starts, monkeypatch, node_status):
     """``open`` with a result: the card took a document already written and sent it straight to its review."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = _person_wait(env)
     result = _result(71, "TR")
     _sql(env["db"], "UPDATE graph_node_runs SET status = ?, result_doc_id = ? WHERE node_key = ?",
          (node_status, result, key))
-    monkeypatch.setattr(legacy_adapter, "review_loop_active", lambda doc_id: doc_id == result)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc_id: doc_id == result)
     assert _lock(env, key) == (True, True)
     _refuses_changes(env, key)
-    monkeypatch.setattr(legacy_adapter, "review_loop_active", lambda doc_id: False)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc_id: False)
     assert _lock(env, key) == (False, False)
     _takes_changes(env, key, "검수 끝")
 
@@ -164,7 +164,7 @@ def _unavailable(env, monkeypatch):
 
 
 def _question(env, monkeypatch):
-    from modules.flow_gate.db import questions as db_questions
+    from flowgate.workspace.question.repository import questions as db_questions
 
     key = _person_wait(env)
     instruction = line_doc(env, key, "instruction")
@@ -175,12 +175,12 @@ def _question(env, monkeypatch):
 
 
 def _awaiting_approval(env, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = _person_wait(env)
     _sql(env["db"], "UPDATE graph_node_runs SET status = 'review', result_doc_id = ? WHERE node_key = ?",
          (_result(72, "TR"), key))
-    monkeypatch.setattr(legacy_adapter, "review_loop_active", lambda doc_id: False)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc_id: False)
     return key
 
 

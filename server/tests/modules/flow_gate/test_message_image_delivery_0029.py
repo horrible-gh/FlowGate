@@ -6,10 +6,10 @@ import pytest
 
 from test_message_images_0029 import env, upload, append, PNG, restore_lazy_agent_environment
 from _fg_conversation_support import fg_store, CHAT_DOC
-from modules.flow_gate.services import message_image_delivery as delivery
-from modules.flow_gate.services import invoke_mention_service as mentions
-from modules.flow_gate.services.ai_invoke import worker, finalize
-from modules.flow_gate.db import ai_invoke_runs
+from flowgate.workspace.conversation.media import image_delivery as delivery
+from flowgate.ai.prompt import invoke_mention as mentions
+from flowgate.ai.invoke.engine import worker, finalize
+from flowgate.ai.invoke.repository import ai_invoke_runs
 
 CLAUDE = dict(id="claude", exec_type="cli", kind="claude", exec_location="local")
 
@@ -159,7 +159,7 @@ def test_image_failure_history_keeps_last_connection_under_caps(env, tmp_path, m
 
 def test_codex_images_reach_launch_and_are_cleared(env, tmp_path, monkeypatch):
     import shlex
-    from modules.flow_gate.services.ai_invoke import provider_cli
+    from flowgate.ai.invoke.engine.providers import cli as provider_cli
     add_images(2)
     run = run_for(tmp_path)
     run.update(scratch_dir=str(tmp_path), raw_token="test", run_id="r")

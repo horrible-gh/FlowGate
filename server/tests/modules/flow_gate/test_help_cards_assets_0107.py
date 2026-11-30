@@ -1,9 +1,10 @@
 """Verify the card, tool and question help assets through the shared loader."""
 import pytest
 
-from modules.flow_gate.services import question_policy, tool_registry
-from modules.flow_gate.services.help import loader, render
-from modules.flow_gate.services.help.tree import GUIDE_TYPES
+from flowgate.workspace.question import policy as question_policy
+from flowgate.ai.source.tools import registry as tool_registry
+from flowgate.interaction.help import loader, render
+from flowgate.interaction.help.tree import GUIDE_TYPES
 
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
@@ -42,7 +43,7 @@ def test_user_policy_appears_only_in_its_guide(locale, monkeypatch):
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
 def test_submission_help_preserves_test_context_and_worker_routes(locale, monkeypatch):
-    from modules.flow_gate.services import test_command_service
+    from flowgate.delivery.verify.runs import command as test_command_service
 
     command = "python3 -m pytest {{literal}}"
     monkeypatch.setattr(test_command_service, "build_verified_commands_block", lambda project: command)
@@ -75,7 +76,7 @@ def test_submission_help_preserves_test_context_and_worker_routes(locale, monkey
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
 def test_question_registration_route_matches_legacy_contract(locale):
-    from modules.flow_gate.services import help_catalog
+    from flowgate.interaction.help import help_catalog
 
     ctx = {
         "principal_kind": "worker",
@@ -95,7 +96,7 @@ def test_question_registration_route_matches_legacy_contract(locale):
     ("cards/questions", "chat_questions"),
 ])
 def test_card_help_primary_route_matches_legacy_contract(locale, name, legacy_name):
-    from modules.flow_gate.services import chat_help_content
+    from flowgate.ai.prompt import chat_help_content
 
     ctx = {
         "principal_kind": "worker",

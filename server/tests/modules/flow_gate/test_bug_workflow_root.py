@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 
 def test_create_bug_root_uses_b_numbering_and_frontmatter(monkeypatch, tmp_path):
-    from modules.flow_gate import process_service
+    from flowgate.workspace.document.workflow import process as process_service
 
     storage_file = tmp_path / "documents" / "0001-bug.md"
     inserted: dict = {}
@@ -68,7 +68,7 @@ def test_create_bug_root_uses_b_numbering_and_frontmatter(monkeypatch, tmp_path)
 
 def test_create_bug_root_localizes_template_body(monkeypatch, tmp_path):
     """The default B template body must follow the request locale, not always Korean."""
-    from modules.flow_gate import process_service
+    from flowgate.workspace.document.workflow import process as process_service
 
     def _run(locale: str) -> str:
         storage_file = tmp_path / "documents" / f"0001-bug-{locale}.md"
@@ -133,7 +133,7 @@ def test_create_bug_root_localizes_template_body(monkeypatch, tmp_path):
 
 
 def test_create_bug_root_rejects_group_with_requirement(monkeypatch):
-    from modules.flow_gate import process_service
+    from flowgate.workspace.document.workflow import process as process_service
 
     monkeypatch.setattr(
         process_service.db,
@@ -170,7 +170,7 @@ def test_create_bug_root_rejects_group_with_requirement(monkeypatch):
 
 
 def test_request_workflow_decision_accepts_bug_root(monkeypatch):
-    from modules.flow_gate.services import workflow_decision_service as service
+    from flowgate.flow.workflow.decision import service
 
     doc_id = "flowgate.default.0001.0001-B"
     monkeypatch.setattr(
@@ -207,9 +207,9 @@ def test_request_workflow_decision_accepts_bug_root(monkeypatch):
 
 
 def test_parse_child_document_uses_bug_root_sequence(monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import workflow_sequences as db_sequences
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.workflow.repository import workflow_sequences as db_sequences
+    from flowgate.workspace.document.core import routes
 
     bug_id = "flowgate.default.0001.0001-B"
     child_id = "flowgate.default.0001.0002-T"
@@ -266,7 +266,7 @@ def test_parse_child_document_uses_bug_root_sequence(monkeypatch):
 
 
 def test_final_approval_marks_bug_root_done(monkeypatch):
-    from modules.flow_gate.workflow.routers import workflow as routes
+    from flowgate.flow.workflow.pipeline import routes
 
     bug_id = "flowgate.default.0001.0001-B"
     docs = {

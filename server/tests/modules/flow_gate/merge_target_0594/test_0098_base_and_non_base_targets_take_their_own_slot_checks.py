@@ -52,7 +52,7 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_0098_base_and_non_base_targets_take_their_own_slot_checks(proj, check_budget):
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
     gid = _feature_group(proj, 4)
     _git(["merge", "--ff-only", "feature/v0.2.0"], cwd=proj.base)

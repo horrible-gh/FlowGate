@@ -30,8 +30,8 @@ from test_fg_question_pending_0111 import card_outputs_port, questions  # noqa: 
 from test_fg_provider_failure_retry_0121 import _to_result_stage
 from test_fg_ai_roles_l3_records import CLI, launch, origin, run
 
-from flowgate.ai_roles import invocation_view as view, invocations as inv, record_store as store
-from flowgate.graph_run import execution_store as ledger, scheduling
+from flowgate.ai.roles import invocation_view as view, invocations as inv, record_store as store
+from flowgate.flow.graph.run.execution import store as ledger, scheduling
 
 pytestmark = pytest.mark.usefixtures("legacy_cards")
 
@@ -47,8 +47,10 @@ class _Starter:
     order. Each start takes the next run id; ``admitted`` lists the starts that claimed their execution."""
 
     def __init__(self, monkeypatch, run_ids):
-        from modules.flow_gate.graph_workflow.services import ai_node_starter, node_dispatch
-        from modules.flow_gate.services import ai_invoke_service, graph_execution_hooks, mention_service
+        from flowgate.flow.graph.engine.nodes import ai_node_starter, dispatch as node_dispatch
+        from flowgate.ai.invoke import service as ai_invoke_service
+        from flowgate.flow.graph.ports import graph_execution_hooks
+        from flowgate.ai.prompt.mention import service as mention_service
 
         self.run_ids, self.admitted, self.failures = list(run_ids), [], []
         starter = self
@@ -158,7 +160,7 @@ def test_a_duplicate_start_runs_the_execution_once_records_no_refusal_and_the_re
 @pytest.mark.parametrize("cause", ["another_execution_lease", "no_free_slot", "time_machine_operation"])
 def test_a_real_refusal_is_recorded_and_its_durable_request_is_replayed_later(env, decided, monkeypatch, questions,
                                                                               cause):
-    from flowgate.graph_time_machine import operation
+    from flowgate.flow.graph.time_machine import operation
 
     _first, _second, job = _to_result_stage(env, monkeypatch)
     exec_id = job["graph_exec_id"]
@@ -243,7 +245,7 @@ def test_duplicate_start_is_read_from_the_ledger_state_only(env, decided, monkey
     assert inv.duplicate_start(busy, None) is False
     assert inv.duplicate_start(HTTPException(409, {**BUSY, "code": "inactive"}), exec_id) is False
     assert inv.duplicate_start(RuntimeError("no detail"), exec_id) is False
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
     monkeypatch.setattr(graph_execution_hooks, "_handler", None)                # no Graph port: recorded as before
     assert inv.duplicate_start(busy, exec_id) is False
 
@@ -309,7 +311,7 @@ def test_a_review_stored_naming_a_refused_rework_is_shown_with_its_ai_writer(env
     """A review stored before the earlier implementation named a refused rework of its own unit, and no rework of that unit launched: it is
     shown with the AI writer's launch — the previous call ``_links`` picks on the same records (rework first, else the
     AI writer's write, ``invocations.writer_unit_hash``). The stored row and ``recorded_prev_inv_id`` keep the refusal."""
-    from flowgate.ai_roles import assignment_store
+    from flowgate.ai.roles import assignment_store
     w = run("w", origin("result_write"))
     w1 = launch(w)
     inv.finalize(w)

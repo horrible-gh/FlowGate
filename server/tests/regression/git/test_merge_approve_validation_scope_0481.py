@@ -37,7 +37,7 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
 from group_lock_stub import group_store  # noqa: E402,F401
-from modules.flow_gate.services import git_service  # noqa: E402
+from flowgate.delivery.gate.merge import review as git_service  # noqa: E402
 
 _GIT = shutil.which("git") is not None
 needs_git = pytest.mark.skipif(not _GIT, reason="git binary unavailable")

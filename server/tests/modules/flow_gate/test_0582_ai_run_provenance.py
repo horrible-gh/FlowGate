@@ -68,10 +68,10 @@ def _fake_run(**overrides):
 
 def test_fallback_snapshot_names_only_the_effective_provider():
     """8.1: fallback landed -> the snapshot and its public payload show GOOD only."""
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
 
     run = _fake_run()
-    with patch("modules.flow_gate.services.ai_invoke.runtime.get_run_record", return_value=run):
+    with patch("flowgate.ai.invoke.engine.runtime.get_run_record", return_value=run):
         snap = prov.resolve_run_provenance("aiv_1", allowed_action_scopes=("edit",))
 
     assert snap["actual_provider_id"] == GOOD_EFFECTIVE_PROVIDER
@@ -89,43 +89,43 @@ def test_fallback_snapshot_names_only_the_effective_provider():
 
 
 def test_no_fallback_still_names_the_single_provider():
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
     run = _fake_run(requested_provider_id=GOOD_EFFECTIVE_PROVIDER)
-    with patch("modules.flow_gate.services.ai_invoke.runtime.get_run_record", return_value=run):
+    with patch("flowgate.ai.invoke.engine.runtime.get_run_record", return_value=run):
         snap = prov.resolve_run_provenance("aiv_2", allowed_action_scopes=("edit",))
     assert snap["fallback_used"] is False
     assert snap["provider_source"] == "request"
 
 
 def test_action_scope_mismatch_returns_no_evidence():
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
     run = _fake_run(action_scope="review")
-    with patch("modules.flow_gate.services.ai_invoke.runtime.get_run_record", return_value=run):
+    with patch("flowgate.ai.invoke.engine.runtime.get_run_record", return_value=run):
         snap = prov.resolve_run_provenance("aiv_1", allowed_action_scopes=("edit",))
     assert snap == {}
 
 
 def test_doc_id_mismatch_returns_no_evidence():
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
     run = _fake_run(doc_ref="some.other.doc")
-    with patch("modules.flow_gate.services.ai_invoke.runtime.get_run_record", return_value=run):
+    with patch("flowgate.ai.invoke.engine.runtime.get_run_record", return_value=run):
         snap = prov.resolve_run_provenance("aiv_1", doc_id="flowgate.default.0582.0001-T")
     assert snap == {}
 
 
 def test_missing_run_id_or_run_record_returns_no_evidence():
     """8.3: no run id / no run found degrades to {} — a legacy or non-AI token."""
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
     assert prov.resolve_run_provenance(None) == {}
-    with patch("modules.flow_gate.services.ai_invoke.runtime.get_run_record", return_value=None):
+    with patch("flowgate.ai.invoke.engine.runtime.get_run_record", return_value=None):
         assert prov.resolve_run_provenance("aiv_missing") == {}
 
 
 def test_missing_provider_id_returns_no_evidence_not_false():
     """Half evidence must not collapse into fallback_used=False (see module docstring)."""
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
     run = _fake_run(provider_id=None)
-    with patch("modules.flow_gate.services.ai_invoke.runtime.get_run_record", return_value=run):
+    with patch("flowgate.ai.invoke.engine.runtime.get_run_record", return_value=run):
         assert prov.resolve_run_provenance("aiv_1") == {}
 
 
@@ -133,16 +133,16 @@ def test_prefetched_run_is_not_looked_up_again():
     """The run= shortcut is what keeps a caller's own get_run_record call count at one
     (test_review_atomicity_0535 asserts inbox_routes._review_provenance calls it exactly
     once per submission)."""
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
     run = _fake_run()
-    with patch("modules.flow_gate.services.ai_invoke.runtime.get_run_record") as get_run:
+    with patch("flowgate.ai.invoke.engine.runtime.get_run_record") as get_run:
         snap = prov.resolve_run_provenance("aiv_1", run=run)
     get_run.assert_not_called()
     assert snap["actual_provider_id"] == GOOD_EFFECTIVE_PROVIDER
 
 
 def test_to_api_payload_is_none_for_empty_or_missing_snapshot():
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
     assert prov.to_api_payload({}) is None
     assert prov.to_api_payload(None) is None
 
@@ -155,7 +155,7 @@ def test_to_api_payload_is_none_for_empty_or_missing_snapshot():
 # live hop_kind instead, in BOTH loop directions.
 
 def test_effective_action_scope_follows_hop_kind_over_a_stale_action_scope():
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
 
     # A loop that started admitted as "review" (starts_with_rework=False) but whose
     # SAME run has since moved on to its rework hop -- action_scope never moves.
@@ -180,10 +180,10 @@ def test_review_provenance_survives_a_review_started_loops_rework_stage():
     SAME run is now on its rework hop must still resolve for allowed_action_scopes=
     ("edit",) -- this is the rework-response snapshot inbox_routes._handle_edit takes
     (2611-2678 / 4746-4752), which used to come back {} for this exact case."""
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
 
     run = _fake_run(action_scope="review", hop_kind="rework")
-    with patch("modules.flow_gate.services.ai_invoke.runtime.get_run_record", return_value=run):
+    with patch("flowgate.ai.invoke.engine.runtime.get_run_record", return_value=run):
         snap = prov.resolve_run_provenance("aiv_loop_1", allowed_action_scopes=("edit",))
     assert snap != {}
     assert snap["actual_provider_id"] == GOOD_EFFECTIVE_PROVIDER
@@ -195,10 +195,10 @@ def test_review_provenance_survives_a_rework_started_loops_review_stage():
     allowed_action_scopes=("review",) -- this is _review_provenance's own snapshot,
     which used to come back {} for this exact case, losing document_reviews'
     provider and the review_id-joined automatic rejection's provider with it."""
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
 
     run = _fake_run(action_scope="edit", hop_kind="review")
-    with patch("modules.flow_gate.services.ai_invoke.runtime.get_run_record", return_value=run):
+    with patch("flowgate.ai.invoke.engine.runtime.get_run_record", return_value=run):
         snap = prov.resolve_run_provenance("aiv_loop_2", allowed_action_scopes=("review",))
     assert snap != {}
     assert snap["actual_provider_id"] == GOOD_EFFECTIVE_PROVIDER
@@ -209,12 +209,12 @@ def test_inbox_review_provenance_helper_uses_effective_action_scope():
     resolve_run_provenance's internal one) must use the same hop_kind-aware scope --
     it is what gates review_intent/superseded_review_id too, ahead of the
     resolve_run_provenance call."""
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     run = _fake_run(
         action_scope="edit", hop_kind="review", doc_ref="flowgate.default.0582.0006-TR",
     )
-    with patch("modules.flow_gate.services.ai_invoke.runtime.get_run_record", return_value=run):
+    with patch("flowgate.ai.invoke.engine.runtime.get_run_record", return_value=run):
         provenance = inbox_routes._review_provenance(
             {"ai_run_id": "aiv_loop_3"}, "flowgate.default.0582.0006-TR",
         )
@@ -226,13 +226,13 @@ def test_inbox_review_provenance_helper_uses_effective_action_scope():
 def test_rejection_provenance_view_resolves_review_id_to_the_reviews_own_provider():
     """8.5: an AUTOMATIC rejection's provider is the review's, never rejected_by (the
     chain-issuer actor the server executed the transition as)."""
-    from modules.flow_gate.workflow import pipeline_service as ps
+    from flowgate.flow.workflow.pipeline import service as ps
     item = {"review_id": 42, "rejected_by": "u-chain-issuer", "reason": "x"}
     fake_row = {
         "review_run_id": "aiv_r1", "actual_provider_id": "aip_x",
         "actual_provider_name": "Claude Opus 5",
     }
-    with patch("modules.flow_gate.db.document_reviews.get_by_id", return_value=fake_row) as get_by_id:
+    with patch("flowgate.workspace.document.repository.document_reviews.get_by_id", return_value=fake_row) as get_by_id:
         view = ps.rejection_provenance_view(item)
     get_by_id.assert_called_once_with(42)
     assert view["rejection_provider"] == {
@@ -244,7 +244,7 @@ def test_rejection_provenance_view_resolves_review_id_to_the_reviews_own_provide
 
 
 def test_rejection_provenance_view_human_rejection_has_no_provider():
-    from modules.flow_gate.workflow import pipeline_service as ps
+    from flowgate.flow.workflow.pipeline import service as ps
     item = {"rejected_by": "u-human", "reason": "x"}
     view = ps.rejection_provenance_view(item)
     assert view["rejection_provider"] is None
@@ -253,7 +253,7 @@ def test_rejection_provenance_view_human_rejection_has_no_provider():
 
 def test_rejection_provenance_view_response_provider_independent_of_review():
     """8.6: review=A, rework response=B -> the response's own provider must show B."""
-    from modules.flow_gate.workflow import pipeline_service as ps
+    from flowgate.flow.workflow.pipeline import service as ps
     item = {
         "review_id": 7,
         "reason": "x",
@@ -265,7 +265,7 @@ def test_rejection_provenance_view_response_provider_independent_of_review():
         "review_run_id": "aiv_review", "actual_provider_id": "aip_reviewer_A",
         "actual_provider_name": "Claude Opus 5",
     }
-    with patch("modules.flow_gate.db.document_reviews.get_by_id", return_value=fake_review_row):
+    with patch("flowgate.workspace.document.repository.document_reviews.get_by_id", return_value=fake_review_row):
         view = ps.rejection_provenance_view(item)
     assert view["rejection_provider"]["ai_provider_id"] == "aip_reviewer_A"
     assert view["response_provider"]["ai_provider_id"] == "aip_reworker_B"
@@ -274,16 +274,16 @@ def test_rejection_provenance_view_response_provider_independent_of_review():
 
 def test_rejection_provenance_view_legacy_review_row_missing_is_safe():
     """8.3: a review_id naming a deleted/unknown row degrades to null, never raises."""
-    from modules.flow_gate.workflow import pipeline_service as ps
+    from flowgate.flow.workflow.pipeline import service as ps
     item = {"review_id": 9999, "reason": "x"}
-    with patch("modules.flow_gate.db.document_reviews.get_by_id", return_value=None):
+    with patch("flowgate.workspace.document.repository.document_reviews.get_by_id", return_value=None):
         view = ps.rejection_provenance_view(item)
     assert view["rejection_provider"] is None
 
 
 def test_rejection_provenance_view_legacy_item_with_no_new_columns_at_all():
     """8.3: a pre-0582 rejection_history item has none of the new keys — must not raise."""
-    from modules.flow_gate.workflow import pipeline_service as ps
+    from flowgate.flow.workflow.pipeline import service as ps
     item = {"reason": "x", "rejected_at": "2026-01-01T00:00:00Z", "rejected_by": "u1"}
     view = ps.rejection_provenance_view(item)
     assert view["rejection_provider"] is None
@@ -291,9 +291,9 @@ def test_rejection_provenance_view_legacy_item_with_no_new_columns_at_all():
 
 
 def test_enrich_rejection_history_provenance_maps_every_item_and_skips_non_dicts():
-    from modules.flow_gate.workflow import pipeline_service as ps
+    from flowgate.flow.workflow.pipeline import service as ps
     history = [{"reason": "a"}, "not-a-dict", {"reason": "b", "review_id": 5}]
-    with patch("modules.flow_gate.db.document_reviews.get_by_id", return_value=None):
+    with patch("flowgate.workspace.document.repository.document_reviews.get_by_id", return_value=None):
         out = ps.enrich_rejection_history_provenance(history)
     assert len(out) == 2
     assert all("rejection_provider" in item and "response_provider" in item for item in out)
@@ -368,7 +368,7 @@ def store():
             pass
     mock_db._conn.commit()
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     original = conn_mod.STORE
 
     class _PatchedStore(conn_mod.FlowGateStore):
@@ -381,7 +381,9 @@ def store():
 
     conn_mod.STORE = _PatchedStore()
 
-    from modules.flow_gate.db import projects, users, groups, documents as db_docs
+    from flowgate.workspace.project.repository import projects, groups
+    from flowgate.account.identity.repository import users
+    from flowgate.workspace.document.repository import documents as db_docs
     projects.create({"project_id": "p582", "project_name": "P582"})
     users.create({"user_id": "u1", "username": "u1", "email": "u1@e", "password": "x"})
     groups.create({"group_id": "p582.none.0001", "project_id": "p582", "module": "none", "title": "G"})
@@ -409,7 +411,7 @@ DOC = "p582.none.0001.0001-D"
 
 def test_ai_question_persists_and_exposes_asker_provider(store):
     """8.7: an AI-registered question's run/provider survives the round trip."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     res = q_service.add_questions(
         DOC, [{"title": "범위", "body": "scope?"}], asker_kind="ai",
@@ -432,7 +434,7 @@ def test_ai_question_persists_and_exposes_asker_provider(store):
 def test_ai_answer_persists_and_exposes_author_provider_independent_of_asker(store):
     """8.6/8.7 analogue for Q&A: the answering AI's provider is independent of the
     question's asker provider, and both survive the round trip."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     res = q_service.add_questions(
         DOC, [{"title": "범위", "body": "scope?"}], asker_kind="ai",
@@ -463,7 +465,7 @@ def test_ai_answer_persists_and_exposes_author_provider_independent_of_asker(sto
 def test_human_question_and_answer_are_unaffected_by_the_new_columns(store):
     """A human [+query]/answer never resolves an AI provenance, and the new columns
     existing must not change any pre-existing human-path behaviour."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     res = q_service.add_questions(DOC, [{"title": "t", "body": "b?"}], asker_kind="human", created_by="u1")
     item_id = res["added_item_ids"][0]
@@ -480,7 +482,7 @@ def test_ai_item_with_no_resolvable_run_is_null_not_fabricated(store):
     or the [Copy Mention] hand-off which starts none by design) must show no provider,
     never a guessed one -- add_questions/register_answer are called exactly as the AI
     call sites do when resolve_run_provenance found nothing (asker_provenance={})."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     res = q_service.add_questions(DOC, [{"title": "t2", "body": "b2?"}], asker_kind="ai", asker_provenance={})
     item_id = res["added_item_ids"][0]
@@ -499,7 +501,7 @@ def test_provider_rename_does_not_alter_an_already_stored_snapshot(store):
     """8.2: two AI questions registered under what were, at the time, two different
     provider names -- each keeps its OWN snapshot regardless of what the "current"
     provider registry says later (there is no live join back to it)."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     res1 = q_service.add_questions(
         DOC, [{"title": "before rename", "body": "b1?"}], asker_kind="ai",
@@ -527,8 +529,8 @@ def test_provider_rename_does_not_alter_an_already_stored_snapshot(store):
 # ── Part C: the earlier implementation failure-origin persistence and API shaping ─────────
 
 def test_failure_origin_snapshot_is_atomic_and_shape_run_exposes_it(store):
-    from modules.flow_gate.db import test_runs
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.repository import ts_runs as test_runs
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     run = test_runs.insert_run(
         doc_id=DOC, revision_no=1, triggered_via="ui", runner_id="u1",
@@ -553,7 +555,7 @@ def test_failure_origin_snapshot_is_atomic_and_shape_run_exposes_it(store):
 
 
 def test_legacy_failure_origin_shape_has_null_provider(store):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     shaped = test_run_service.shape_run({
         "run_id": "legacy", "doc_id": DOC, "failure_origin": "test_defect",
@@ -570,11 +572,12 @@ def _route_client(*routers):
 
 def test_inbox_failure_origin_route_persists_and_document_api_exposes_provider(store, tmp_path):
     """real failure_origin_review inbox POST, DB write, and detail API."""
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.api.v1 import document_routes
-    from modules.flow_gate.db import test_runs
-    from modules.flow_gate.services import test_run_service, token_service
-    from modules.flow_gate.services.ai_invoke import runtime
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.workspace.document.core import v1_routes as document_routes
+    from flowgate.delivery.verify.repository import ts_runs as test_runs
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.account.identity.tokens import service as token_service
+    from flowgate.ai.invoke.engine import runtime
 
     test_run = test_runs.insert_run(
         doc_id=DOC, revision_no=2, triggered_via="ui", runner_id="u1",

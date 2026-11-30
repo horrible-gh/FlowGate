@@ -11,10 +11,10 @@ from test_rbac_roles_migration_v02test_0090 import (
 @pytest.mark.parametrize("person", PEOPLE, ids=lambda p: p["user_id"])
 @pytest.mark.parametrize("project_id", ["pr1", "pr2"])
 def test_create_matches_capabilities(fresh, person, project_id):
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.rbac import capabilities
-    from modules.flow_gate.workflow.routers import workflow
-    from modules.flow_gate.db import groups
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.rbac import capabilities
+    from flowgate.flow.workflow.pipeline import routes as workflow
+    from flowgate.workspace.project.repository import groups
 
     expected = person is SYSADMIN or (person is P_ADMIN and project_id == "pr1")
     assert capabilities.project(person, {"project_id": project_id})["actions"][
@@ -33,10 +33,10 @@ def test_create_matches_capabilities(fresh, person, project_id):
 @pytest.mark.parametrize("person", PEOPLE, ids=lambda p: p["user_id"])
 @pytest.mark.parametrize("project_id", ["pr1", "pr2"])
 def test_existing_group_writes_use_stored_project(fresh, person, project_id):
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.workflow.routers import workflow
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import groups
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workflow.pipeline import routes as workflow
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.project.repository import groups
 
     created = process_service.create_group(project_id, "Before", module="none")
     gid = created["group_id"]
@@ -56,11 +56,11 @@ def test_existing_group_writes_use_stored_project(fresh, person, project_id):
 @pytest.mark.parametrize("person", PEOPLE, ids=lambda p: p["user_id"])
 @pytest.mark.parametrize("project_id", ["pr1", "pr2"])
 def test_work_base_authorization_matches_capabilities(fresh, monkeypatch, person, project_id):
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.rbac import capabilities, access
-    from modules.flow_gate.workflow.routers import workflow
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import groups
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.rbac import capabilities, access
+    from flowgate.flow.workflow.pipeline import routes as workflow
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.project.repository import groups
 
     gid = process_service.create_group(project_id, "Work base RBAC", module="none")["group_id"]
     before = groups.get_by_id(gid).get("work_base_ref")
@@ -101,11 +101,11 @@ def test_work_base_authorization_matches_capabilities(fresh, monkeypatch, person
 @pytest.mark.parametrize("person", PEOPLE, ids=lambda p: p["user_id"])
 @pytest.mark.parametrize("project_id", ["pr1", "pr2"])
 def test_close_matches_group_management(fresh, person, project_id):
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.rbac import capabilities
-    from modules.flow_gate.workflow.routers import workflow
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import groups
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.rbac import capabilities
+    from flowgate.flow.workflow.pipeline import routes as workflow
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.project.repository import groups
 
     gid = process_service.create_group(project_id, "Close RBAC", module="none")["group_id"]
     groups.update(gid, {"status": "approved"})
@@ -124,7 +124,7 @@ def test_close_matches_group_management(fresh, person, project_id):
 
 
 def test_group_close_does_not_grant_document_approval():
-    from modules.flow_gate.workflow.transition_rules import get_group_rule, get_doc_rule, check_permission
+    from flowgate.flow.workflow.pipeline.transition_rules import get_group_rule, get_doc_rule, check_permission
     permissions = {"project.group.manage"}
     assert check_permission(permissions, get_group_rule("approved", "close").required_permissions)
     assert not check_permission(permissions, get_doc_rule("approved", "close").required_permissions)

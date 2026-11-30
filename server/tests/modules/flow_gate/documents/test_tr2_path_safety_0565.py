@@ -1,5 +1,5 @@
 import pytest
-from modules.flow_gate.documents import tr2_service as tr2
+from flowgate.delivery.report.tr2 import service as tr2
 
 @pytest.mark.parametrize("path", ["/etc/passwd","../escape","C:\\escape",
                                   "a/../b","", "a\\..\\b"])

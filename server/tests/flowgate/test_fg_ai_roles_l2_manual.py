@@ -25,7 +25,7 @@ def _person_card(env, doc_type="T", **settings):
 # ── C1 ~ C5 and the required contents (L-2 §2.7.2 / §2.7.3, §4.4) ────────────
 
 def test_e17_a_blank_or_unsaved_instruction_is_not_judged(env, decided):
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
+    from flowgate.flow.graph.ports import card_settings_ports
 
     key = _person_card(env)
     doc_id = line_doc(env, key, "instruction")
@@ -37,13 +37,13 @@ def test_e17_a_blank_or_unsaved_instruction_is_not_judged(env, decided):
 
 
 def test_c4_an_open_question_comes_first_and_the_save_is_judged_after_it(env, decided, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_steps
 
     key = _person_card(env)
-    monkeypatch.setattr(legacy_adapter, "open_questions", lambda f, r, k: True)
+    monkeypatch.setattr(run_steps, "open_questions", lambda f, r, k: True)
     doc_id = save_instruction(env, key)
     assert one(env, key, "instruction_review", 1) is None and _review_status(doc_id) != "approved"
-    monkeypatch.setattr(legacy_adapter, "open_questions", lambda f, r, k: False)
+    monkeypatch.setattr(run_steps, "open_questions", lambda f, r, k: False)
     save_instruction(env, key)
     assert _review_status(doc_id) == "approved"
 
@@ -54,14 +54,14 @@ def test_c1_a_stopped_run_or_a_time_machine_operation_judges_nothing(env, decide
     if closed == "stopped":
         _sql(env["db"], "UPDATE graph_runs SET status = 'idle', idle_reason = 'stopped'")
     else:
-        from flowgate.graph_time_machine import operation
+        from flowgate.flow.graph.time_machine import operation
         monkeypatch.setattr(operation, "busy", lambda flow_id: True)
     doc_id = save_instruction(env, key)
     assert one(env, key, "instruction_review", 1) is None and _review_status(doc_id) != "approved"
 
 
 def test_c2_an_old_attempt_s_judgement_takes_nothing(env, decided):
-    from flowgate.card_settings import manual_stage
+    from flowgate.flow.card.settings.stages import manual as manual_stage
 
     key = _person_card(env)
     doc_id = line_doc(env, key, "instruction")
@@ -88,7 +88,7 @@ def test_an_instruction_whose_automatic_approval_is_refused_stays_in_its_stage_u
     unapproved instruction (it was left to a card approval that no longer exists). The instruction's approval is the
     v0.2 completion's own (``card_completion.instruction``, by the system); once the cause is gone the next run read
     retries it and the result stage opens."""
-    from flowgate.card_completion import instruction as card_instruction
+    from flowgate.flow.card.completion import instruction as card_instruction
 
     key = _person_card(env)
     real = card_instruction.approve
@@ -132,7 +132,7 @@ def test_g13_a_test_card_with_its_instruction_omitted_judges_its_tsr_alone(env, 
 
 
 def test_k2_the_token_step_type_and_the_result_type_follow_the_plan(env, decided):
-    from flowgate.card_settings import settings
+    from flowgate.flow.card.settings import settings
 
     key = _person_card(env, "TS")
     [node_token] = [t["token_id"] for t in tokens(env, key) if t["stage"] is None]
@@ -147,7 +147,8 @@ def test_k2_the_token_step_type_and_the_result_type_follow_the_plan(env, decided
 def test_g14_a_pre_feature_test_attempt_keeps_ts_as_its_result_to_its_end(env, decided, monkeypatch):
     """G-14 / E-37: an attempt opened with the feature off has no assignment; after the feature is on it still binds TS as
     its result and no assignment is made for it."""
-    from flowgate.card_settings import settings, stage_assignment
+    from flowgate.flow.card.settings import settings
+    from flowgate.flow.card.settings.stages import assignment as stage_assignment
 
     feature = {"on": False}
     monkeypatch.setattr(stage_assignment, "enabled", lambda: feature["on"])
@@ -169,8 +170,8 @@ def test_g10_a_former_plan_card_with_nothing_set_is_a_person_s_and_its_wp_is_app
         env, decided, monkeypatch):
     """G-10: a PLAN card from before the role feature (no init row, nothing stored): result E-7 person, review R-1 no
     review; the saved WP (work sets >= 1) is approved under the system's authority (AUTOMATION), not its author's."""
-    from flowgate.card_documents import legacy_adapter as documents
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.documents import document_access as documents
+    from flowgate.flow.card.settings.runtime import run_steps, auto_approval
 
     key = flow(env, "WP")
     roles(key, init="legacy")
@@ -179,17 +180,17 @@ def test_g10_a_former_plan_card_with_nothing_set_is_a_person_s_and_its_wp_is_app
     assert (ra["actor"], ra["actor_reason"], ra["source"], ra["plan_result_type"]) == \
         ("person", "legacy_person", "legacy_fields", "WP")
     monkeypatch.setattr(documents, "work_sets", lambda doc: 1)
-    monkeypatch.setattr(legacy_adapter, "work_sets", lambda doc: 1)
+    monkeypatch.setattr(run_steps, "work_sets", lambda doc: 1)
     calls = []
-    real = legacy_adapter.approve
-    monkeypatch.setattr(legacy_adapter, "approve",
+    real = auto_approval.approve
+    monkeypatch.setattr(auto_approval, "approve",
                         lambda *a, **k: calls.append((a, k)) or real(*a, **k))
     plan = line_doc(env, key, "plan")
     _write_written(plan, "{\"steps\": []}")
     write_line(env, key, "plan", None)
     rr = one(env, key, "result_review", 1)
     assert (rr["actor"], rr["actor_reason"]) == ("no_review", "legacy_no_review")
-    assert calls and calls[0][0][3] == legacy_adapter.AUTOMATION
+    assert calls and calls[0][0][3] == auto_approval.AUTOMATION
     assert not [r for _d, r, _m in b1(env) if r == "issuer_lacks_approve"]
 
 
@@ -198,10 +199,10 @@ def test_g10_a_former_plan_card_with_nothing_set_is_a_person_s_and_its_wp_is_app
 def test_content_saved_a_body_save_tells_the_instruction_stage_after_its_commit(env, decided, monkeypatch):
     """``stage_body_save`` (the content PATCH and its RPC alias) queues the contact after the save's commit; a rolled
     back save tells nothing."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.documents.routers import documents
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.document.core import routes as documents
+    from flowgate.flow.graph.ports import card_settings_ports
 
     told = []
     monkeypatch.setattr(card_settings_ports, "instruction_saved", lambda f, d, *a: told.append((f, d)))
@@ -224,9 +225,10 @@ def test_uses_ai_keeps_its_handler_and_delegates_to_the_attempt_s_judgement_when
                                                                                                     monkeypatch):
     """T §4.1 / L-1 §2.9: the registered USES_AI handler is still ``settings.uses_ai``; with the feature on it is
     ``card_execution_is_ai`` of the node's active attempt, with it off the function before."""
-    from flowgate.ai_roles import resolve
-    from flowgate.card_settings import settings, stage_assignment
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
+    from flowgate.ai.roles import resolve
+    from flowgate.flow.card.settings import settings
+    from flowgate.flow.card.settings.stages import assignment as stage_assignment
+    from flowgate.flow.graph.ports import card_settings_ports
 
     assert card_settings_ports._handler(card_settings_ports.USES_AI) is settings.uses_ai
     key = _person_card(env)

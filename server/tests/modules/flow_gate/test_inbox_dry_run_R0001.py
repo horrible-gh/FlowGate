@@ -40,8 +40,8 @@ def _body(content: dict) -> dict:
 @pytest.fixture(autouse=True)
 def _edit_port_composition(monkeypatch):
     # requests exercise the same registered edit service as startup.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     integration.register()
 
@@ -64,7 +64,7 @@ def _token_rec(scope: str, doc_ref: str, dry_run_count: int = 0) -> dict:
 
 
 def _patch_increment(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     inc = MagicMock()
     monkeypatch.setattr(inbox_routes.token_service, "increment_dry_run", inc)
     return inc
@@ -88,7 +88,7 @@ def _new_body(**over) -> dict:
 
 
 def _patch_new_validation(monkeypatch, token_rec):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     monkeypatch.setattr(inbox_routes, "_normalize_group_name", lambda p, m, g: g)
     monkeypatch.setattr(inbox_routes, "_normalize_doc_id", lambda g, d: d)
     monkeypatch.setattr(inbox_routes.token_service, "verify", lambda _raw: token_rec)
@@ -102,7 +102,7 @@ def _patch_new_validation(monkeypatch, token_rec):
 
 
 def test_new_dry_run_success(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     _patch_new_validation(monkeypatch, _token_rec("new", "flowgate.default.0050.0001-R"))
     reserve = MagicMock()
     consume = MagicMock()
@@ -128,7 +128,7 @@ def test_new_dry_run_success(monkeypatch):
 
 
 def test_new_design_dry_run_rejects_template_mismatch_before_counting(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     _patch_new_validation(monkeypatch, _token_rec("new", "flowgate.default.0050.0001-R"))
     monkeypatch.setattr(inbox_routes.template_provision, "is_design_type", lambda code: code == "P")
     monkeypatch.setattr(
@@ -150,7 +150,7 @@ def test_new_design_dry_run_rejects_template_mismatch_before_counting(monkeypatc
 
 
 def test_new_design_dry_run_passes_after_template_structure_match(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     _patch_new_validation(monkeypatch, _token_rec("new", "flowgate.default.0050.0001-R"))
     monkeypatch.setattr(inbox_routes.template_provision, "is_design_type", lambda code: code == "P")
     monkeypatch.setattr(
@@ -171,7 +171,7 @@ def test_new_design_dry_run_passes_after_template_structure_match(monkeypatch):
 
 def test_new_dry_run_backward_compat_real_path(monkeypatch):
     """No dry_run flag → real path is reached (reserve_document runs), counter untouched."""
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     _patch_new_validation(monkeypatch, _token_rec("new", "flowgate.default.0050.0001-R"))
     reserve = MagicMock(side_effect=RuntimeError("boom"))  # blow up just past the branch
     monkeypatch.setattr(inbox_routes.numbering_service, "reserve_document", reserve)
@@ -185,7 +185,7 @@ def test_new_dry_run_backward_compat_real_path(monkeypatch):
 
 def test_new_dry_run_validation_failure_not_counted(monkeypatch):
     """A failing dry-run returns the real path's status and does NOT bump the counter."""
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     # Wrong scope → Step 3 fails with 403 before the dry-run branch.
     _patch_new_validation(monkeypatch, _token_rec("edit", "flowgate.default.0050.0001-R"))
     inc = _patch_increment(monkeypatch)
@@ -200,7 +200,7 @@ def test_new_dry_run_message_follows_x_locale_header_without_continuation_locale
     """a token with no continuation_locale still gets the request's
     X-Locale in the dry-run message, not the ko fallback _maybe_dry_run used before it
     received the caller-resolved locale as an argument."""
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     _patch_new_validation(monkeypatch, _token_rec("new", "flowgate.default.0050.0001-R"))
     _patch_increment(monkeypatch)
 
@@ -212,7 +212,7 @@ def test_new_dry_run_message_follows_x_locale_header_without_continuation_locale
 
 
 def test_new_dry_run_message_follows_x_locale_header_en(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     _patch_new_validation(monkeypatch, _token_rec("new", "flowgate.default.0050.0001-R"))
     _patch_increment(monkeypatch)
 
@@ -224,7 +224,7 @@ def test_new_dry_run_message_follows_x_locale_header_en(monkeypatch):
 
 
 def test_new_dry_run_continuation_locale_outranks_the_header(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     token_rec = _token_rec("new", "flowgate.default.0050.0001-R")
     token_rec["continuation_locale"] = "ja"
     _patch_new_validation(monkeypatch, token_rec)
@@ -238,7 +238,7 @@ def test_new_dry_run_continuation_locale_outranks_the_header(monkeypatch):
 
 
 def test_new_dry_run_unsupported_locale_folds_to_ko(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     _patch_new_validation(monkeypatch, _token_rec("new", "flowgate.default.0050.0001-R"))
     _patch_increment(monkeypatch)
 
@@ -250,7 +250,7 @@ def test_new_dry_run_unsupported_locale_folds_to_ko(monkeypatch):
 
 
 def test_new_dry_run_limit_message_follows_x_locale_header(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     monkeypatch.setenv("FLOWGATE_INBOX_DRYRUN_MAX", "5")
     _patch_new_validation(
         monkeypatch, _token_rec("new", "flowgate.default.0050.0001-R", dry_run_count=5)
@@ -265,7 +265,7 @@ def test_new_dry_run_limit_message_follows_x_locale_header(monkeypatch):
 
 
 def test_new_dry_run_limit_exceeded(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     monkeypatch.setenv("FLOWGATE_INBOX_DRYRUN_MAX", "5")
     _patch_new_validation(
         monkeypatch, _token_rec("new", "flowgate.default.0050.0001-R", dry_run_count=5)
@@ -300,10 +300,13 @@ def _edit_body(**over) -> dict:
 
 
 def _patch_edit_validation(monkeypatch, token_rec):
-    from modules.flow_gate.api import inbox_routes
-    from flowgate.card_document_edit import target, legacy_edit, legacy_store, agent_rules, guards
-    from flowgate.card_document_edit.contracts import Body
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.flow.card.document_edit import target
+    from flowgate.flow.card.document_edit.legacy import edit as legacy_edit, store as legacy_store
+    from flowgate.flow.card.document_edit.agent import rules as agent_rules
+    from flowgate.flow.card.document_edit.rules import guards
+    from flowgate.flow.card.document_edit.contracts import Body
+    from flowgate.flow.graph.store import run_store
     monkeypatch.setattr(run_store, "available", lambda: True)
     monkeypatch.setattr(run_store, "node_run_by_token", lambda token_id: None)
     # These counter/locale unit tests isolate the persistence boundary. The real store,
@@ -339,7 +342,7 @@ def _patch_edit_validation(monkeypatch, token_rec):
 
 
 def test_edit_dry_run_success(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     _patch_edit_validation(monkeypatch, _token_rec("edit", "flowgate.default.0050.0003-NR"))
     consume = MagicMock()
     copy2 = MagicMock()
@@ -363,7 +366,7 @@ def test_edit_dry_run_success(monkeypatch):
 
 def test_edit_dry_run_message_follows_x_locale_header_without_continuation_locale(monkeypatch):
     """same caller-resolved-locale contract as new, through edit."""
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     _patch_edit_validation(monkeypatch, _token_rec("edit", "flowgate.default.0050.0003-NR"))
     monkeypatch.setattr(inbox_routes.token_service, "consume", MagicMock())
     monkeypatch.setattr(inbox_routes.shutil, "copy2", MagicMock())
@@ -377,7 +380,7 @@ def test_edit_dry_run_message_follows_x_locale_header_without_continuation_local
 
 
 def test_edit_dry_run_continuation_locale_outranks_the_header(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     token_rec = _token_rec("edit", "flowgate.default.0050.0003-NR")
     token_rec["continuation_locale"] = "en"
     _patch_edit_validation(monkeypatch, token_rec)
@@ -408,8 +411,8 @@ def _review_body(**over) -> dict:
 
 
 def test_review_dry_run_success(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
     monkeypatch.setattr(
         inbox_routes.token_service, "verify",
         lambda _raw: _token_rec("review", "flowgate.default.0050.0005-D"),
@@ -423,7 +426,7 @@ def test_review_dry_run_success(monkeypatch):
     monkeypatch.setattr(db_reviews, "insert_review", insert)
     monkeypatch.setattr(inbox_routes.token_service, "consume", consume)
     inc = _patch_increment(monkeypatch)
-    from modules.flow_gate.services import review_receipt_service
+    from flowgate.delivery.report.review import review_receipt as review_receipt_service
     monkeypatch.setattr(review_receipt_service, "issue", lambda **_k: (
         inc("tok-1") or {
             "receipt": "receipt-r0001", "payload_identity": "a" * 64,
@@ -448,7 +451,7 @@ def test_review_dry_run_success(monkeypatch):
 # ───────────────────────────── helpers ─────────────────────────────
 
 def test_truthy_normalization():
-    from modules.flow_gate.api.inbox_routes import _truthy
+    from flowgate.workspace.document.inbox.routes import _truthy
     assert _truthy(True) is True
     assert _truthy(1) is True
     assert _truthy("true") is True and _truthy("YES") is True and _truthy("1") is True
@@ -459,7 +462,7 @@ def test_truthy_normalization():
 
 
 def test_dryrun_max_env(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     monkeypatch.delenv("FLOWGATE_INBOX_DRYRUN_MAX", raising=False)
     assert inbox_routes._dryrun_max() == 5
     monkeypatch.setenv("FLOWGATE_INBOX_DRYRUN_MAX", "12")
@@ -501,7 +504,7 @@ def test_migration_043_adds_dry_run_count(all_migrations_db):
 
 def test_db_increment_dry_run_issues_atomic_update(monkeypatch):
     """db_tokens.increment_dry_run runs a single atomic +1 UPDATE keyed by token_id."""
-    from modules.flow_gate.db import tokens as db_tokens
+    from flowgate.account.identity.repository import tokens as db_tokens
 
     calls = []
 
@@ -521,7 +524,7 @@ def test_db_increment_dry_run_issues_atomic_update(monkeypatch):
 
 def test_token_service_increment_delegates(monkeypatch):
     """token_service.increment_dry_run delegates to db_tokens (dependency boundary)."""
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     spy = MagicMock()
     monkeypatch.setattr(token_service.db_tokens, "increment_dry_run", spy)
     token_service.increment_dry_run("tok-abc")
@@ -531,12 +534,12 @@ def test_token_service_increment_delegates(monkeypatch):
 # #47-2: TR commit messages must be validated before registration/dry-run.
 @pytest.fixture
 def tr_message_submission(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     _patch_new_validation(monkeypatch, _token_rec("new", "flowgate.default.0050.0001-R"))
-    from modules.flow_gate.services import graph_source_hooks
+    from flowgate.flow.graph.ports import graph_source_hooks
     monkeypatch.setattr(graph_source_hooks, "require_writable", lambda *a, **k: None)
-    from modules.flow_gate.graph_workflow.services import result_slot_binding
-    from modules.flow_gate.db import module_identifiers
+    from flowgate.flow.graph.engine.run import result_slot_binding
+    from flowgate.workspace.project.repository import module_identifiers
     monkeypatch.setattr(result_slot_binding, "reject_legacy_new", lambda *a: None)
     monkeypatch.setattr(inbox_routes, "_disposed_group_fail", lambda *a: None)
     monkeypatch.setattr(module_identifiers, "canonical_group_module", lambda p, g, m: m)
