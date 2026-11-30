@@ -405,6 +405,11 @@ _ERROR_COPY: dict[str, dict[str, str]] = {
         "en": "provider_display_name must be null whenever provider_id is null.",
         "ja": "provider_id が空なら provider_display_name も null でなければなりません。",
     },
+    "type_retired": {
+        "ko": "{code} 카드는 더 이상 만들 수 없습니다(TR2 반영 제안은 은퇴했고 기존 TR2는 열람만 됩니다). 수량을 0으로 두십시오.",
+        "en": "{code} cards can no longer be created (TR2 apply proposals are retired; existing TR2 documents are read-only). Keep the count at 0.",
+        "ja": "{code} カードはもう作成できません(TR2 反映提案は廃止され、既存の TR2 は閲覧のみです)。数量を 0 にしてください。",
+    },
     "review_count_invalid": {
         "ko": "검수 횟수가 현재 허용 목록에 없습니다.",
         "en": "The review count is not in the current allowed choices.",
@@ -595,6 +600,12 @@ def _copy(table: dict, locale: str, key: str) -> str:
 
 def _error(code: str, loc: str, key: Optional[str] = None, **params) -> dict:
     return {"loc": loc, "key": key, "code": code, "params": params}
+
+
+def _is_retired_type(code: Any) -> bool:
+    """F99-5: a T2 (→ TR2) card is retired; see ``delivery.report.tr2.retirement``."""
+    from flowgate.delivery.report.tr2 import retirement  # noqa: PLC0415
+    return retirement.is_retired_type(code)
 
 
 def empty_selection_error(field: str) -> dict:
@@ -1112,7 +1123,8 @@ def auto_plan_body(
     """
     counts = workflow_type_counts(workflow_items)
     ordered = [entry["code"] for entry in list_countable_types(project_id)]
-    quantities = {code: counts.get(code, 0) for code in ordered}
+    # F99-5: a retired T2 (→ TR2) slot of the sequence is not carried into a new plan.
+    quantities = {code: (0 if _is_retired_type(code) else counts.get(code, 0)) for code in ordered}
 
     chain = _effective_chain(project_id)
     providers = [p for p in (chain.get("providers") or []) if p.get("id")]
@@ -1571,6 +1583,10 @@ def validate(
         elif count < COUNT_MIN or count > COUNT_MAX:
             errors.append(_error("count_out_of_range", f"{loc}.count",
                                  min=COUNT_MIN, max=COUNT_MAX))
+        elif count > 0 and enforce_provider_scope and _is_retired_type(code):
+            # F99-5: a write (create / save / inbox) never expands a new T2 (→ TR2) card.
+            # A plan already on disk (load_body, enforce_provider_scope=False) still opens.
+            errors.append(_error("type_retired", f"{loc}.count", code=code))
     if errors:
         fail(errors)
 

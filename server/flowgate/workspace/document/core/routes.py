@@ -877,6 +877,10 @@ def create_document(
     data = body.model_dump()
     if str(data.get("type_code") or "").upper() == WORK_PLAN_TYPE:
         raise HTTPException(status_code=410, detail={"code": "work_plan_retired"})
+    from flowgate.delivery.report.tr2 import retirement
+    if retirement.is_retired_type(data.get("type_code")):
+        # F99-5: a new T2 instruction (or TR2 proposal) would open a TR2 apply proposal.
+        raise retirement.http_exception("document_create")
     _reject_if_group_ai_running(data)
     if str(data.get("type_code") or "").upper() == "TR2":
         raise HTTPException(
@@ -1847,6 +1851,11 @@ def create_next_approved_core(
     # a test-scenario directive is token-issued (AI authors it), never auto-approved.
     if type_code not in {"N", "T", "T2"}:
         raise NextApprovedError(422, f"Auto-approved document not allowed for type: {type_code}")
+    from flowgate.delivery.report.tr2 import retirement
+    if retirement.is_retired_type(type_code):
+        # F99-5: a new T2 instruction would open a TR2 apply proposal; TR2 is retired.
+        raise NextApprovedError(retirement.http_status(),
+                                f"{retirement.RETIRED_CODE}: T2 instructions are retired (TR2 is read-only)")
 
     # (G2) Shared guards — replicated from next-empty (documents.py next-empty path)
     # for behavior parity and next-empty regression = 0.
@@ -2165,6 +2174,10 @@ def create_next_approved_document(
             status_code=422,
             detail=f"Auto-approved document not allowed for type: {requested_type}",
         )
+    from flowgate.delivery.report.tr2 import retirement
+    if retirement.is_retired_type(requested_type):
+        # F99-5: a new T2 instruction would open a TR2 apply proposal; TR2 is retired.
+        raise HTTPException(status_code=retirement.http_status(), detail=retirement.payload("next_document"))
     prev_doc = document_service.get_document(body.prev_doc_id)
     if prev_doc is None:
         raise HTTPException(status_code=404, detail=f"Previous document not found: {body.prev_doc_id}")
@@ -3723,6 +3736,10 @@ def update_document(
     doc = document_service.get_document(doc_id)
     if doc is None:
         raise HTTPException(status_code=404, detail=f"Document not found: {doc_id}")
+    from flowgate.delivery.report.tr2 import retirement
+    if retirement.is_retired_report(doc):
+        # F99-5: an existing TR2 is read-only (this route and its RPC alias).
+        raise retirement.http_exception("document_update")
     _reject_if_group_disposed(doc)
     _reject_if_group_ai_running(doc)
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
@@ -3741,6 +3758,10 @@ def delete_document(
     doc = document_service.get_document(doc_id)
     if doc is None:
         raise HTTPException(status_code=404, detail=f"Document not found: {doc_id}")
+    from flowgate.delivery.report.tr2 import retirement
+    if retirement.is_retired_report(doc):
+        # F99-5: an existing TR2 is kept read-only (the service refuses it as well).
+        raise retirement.http_exception("document_delete")
     _reject_if_group_disposed(doc)
     _reject_if_group_ai_running(doc)
     if str(doc.get("type_code") or "").upper() == WORK_PLAN_TYPE:
@@ -3771,6 +3792,10 @@ def transition_document(
     doc = document_service.get_document(doc_id)
     if doc is None:
         raise HTTPException(status_code=404, detail=f"Document not found: {doc_id}")
+    from flowgate.delivery.report.tr2 import retirement
+    if retirement.is_retired_report(doc):
+        # F99-5: an existing TR2 is read-only (this route and its RPC alias).
+        raise retirement.http_exception("document_transition")
     _reject_if_group_disposed(doc)
     _reject_if_group_ai_running(doc)
     return document_service.transition_state(

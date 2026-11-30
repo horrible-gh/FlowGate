@@ -1523,6 +1523,14 @@ def apply(*, doc: dict, owner_doc: dict, plan: dict, plan_path: Path, providers:
             "rows": unresolved, "acknowledge_code": "legacy_card_unresolved",
         })
     steps = list(plan.get("steps") or [])
+    # F99-5: a plan saved before the retirement may still hold T2 (→ TR2) cards. Applying it
+    # would pour new T2 instructions onto the sequence, so it is refused before anything is written.
+    from flowgate.delivery.report.tr2 import retirement  # noqa: PLC0415
+    retired_keys = [s.get("key") for s in steps if retirement.is_retired_type(s.get("type"))]
+    if retired_keys:
+        raise ApplyConflict(retirement.RETIRED_CODE, {
+            "code": retirement.RETIRED_CODE, "wp_doc_id": doc.get("doc_id"), "keys": retired_keys,
+        })
     if sequence is not None and _card_mode(doc, current):
         return _card_apply(
             doc=doc, owner_doc=owner_doc, plan=plan, plan_path=plan_path, providers=providers,
