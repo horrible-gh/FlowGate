@@ -6,6 +6,17 @@ export interface TestCardLineFacts {
   readonly slot: string
   readonly docId: string | null
   readonly docType?: string | null
+  readonly hasBody?: boolean
+  readonly instructionOmitted?: boolean
+}
+
+/** The TS card's 지시서 line (slot `brief`, F81-22); never the old instruction line, which carries the 시나리오. */
+export const TEST_BRIEF_SLOT = 'brief'
+
+/** The 지시서 has text: a document whose body is not known empty. Omitted or blank, it shows as 생략. */
+export function testBriefWritten(line: TestCardLineFacts | null | undefined): boolean {
+  if (!line?.docId || line.hasBody === false) return false
+  return line.instructionOmitted !== true || line.hasBody === true
 }
 
 const TEST_TYPES = ['TS', 'TSR']
