@@ -1,3 +1,10 @@
+import startup_env as _startup_env
+
+# Before Settings() below reads the environment: a launcher that does not go through stg.py
+# (the container's uvicorn command, dev scripts) still gets the values saved on the
+# System > Server start settings screen. No-op when stg.py already applied them.
+_startup_env.apply()
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import field_validator, model_validator
 from typing import Optional

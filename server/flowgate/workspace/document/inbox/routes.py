@@ -32,6 +32,7 @@ from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.workspace.document.repository import document_revisions as db_revisions
 from flowgate.account.settings.repository import system_settings as db_settings
+from flowgate.account.settings.system import runtime_values as _runtime_values
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.project.numbering import service as numbering_service
 from flowgate.workspace.project.numbering.id_formatter import parse_doc_code
@@ -79,17 +80,23 @@ _DRYRUN_MAX_DEFAULT = 5  # max dry-run attempts per token (dry-run, the earlier 
 
 
 def _content_max() -> int:
+    """Largest document an AI may submit, in bytes (System > AI run; the environment until saved)."""
+    saved = _runtime_values.stored_int("inbox_content_max_bytes")
+    if saved is not None:
+        return saved
     try:
-        return int(os.environ.get("FLOWGATE_INBOX_CONTENT_MAX", _CONTENT_MAX_DEFAULT))
+        return int(os.environ.get("FLOWGATE_INBOX_CONTENT_MAX") or _CONTENT_MAX_DEFAULT)
     except (ValueError, TypeError):
         return _CONTENT_MAX_DEFAULT
 
 
 def _dryrun_max() -> int:
-    """Per-token dry-run attempt limit (L0007 §6.1). Env-tunable, default 5.
-
-    Mirrors _content_max(): a policy value lives in config, not the DB schema (DB0008 §7).
+    """Per-token dry-run attempt limit (L0007 §6.1), default 5. The one place it is read:
+    conversation turns ask this function too (System > AI run; the environment until saved).
     """
+    saved = _runtime_values.stored_int("inbox_dryrun_max")
+    if saved is not None:
+        return saved
     try:
         return int(os.environ.get("FLOWGATE_INBOX_DRYRUN_MAX", _DRYRUN_MAX_DEFAULT))
     except (ValueError, TypeError):

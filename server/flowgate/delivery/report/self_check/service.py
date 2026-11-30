@@ -446,7 +446,8 @@ def _settle_tree(run_id: str, row: dict | None, ownership: dict) -> bool:
 
 def _cancel_poll_sec() -> float:
     try:
-        value = float(os.environ.get("FLOWGATE_SELFCHECK_CANCEL_POLL_SEC") or 2.0)
+        from flowgate.shared import fixed_tuning
+        value = float(fixed_tuning.override("FLOWGATE_SELFCHECK_CANCEL_POLL_SEC") or 2.0)
     except ValueError:
         value = 2.0
     return max(0.2, min(30.0, value))
