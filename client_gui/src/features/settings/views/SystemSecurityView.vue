@@ -51,7 +51,7 @@
                     </div>
                     <div class="lbl">{{ missingLabel }}</div>
                   </div>
-                  <RouterLink v-if="people.some((p) => !p.tfa_enabled)" to="/settings/system/users#2fa=none" class="fgs-btn sm" data-testid="tfa-users-link">
+                  <RouterLink v-if="people.some((p) => !p.tfa_enabled)" to="/settings/manage/users#2fa=none" class="fgs-btn sm" data-testid="tfa-users-link">
                     <SettingsIcon name="users" size="sm" />{{ t('gui.settings.security.see_users') }}
                   </RouterLink>
                 </div>

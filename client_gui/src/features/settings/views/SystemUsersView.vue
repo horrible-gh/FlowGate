@@ -1,7 +1,7 @@
 <template>
-  <SettingsShell scope="system">
+  <SettingsShell scope="manage">
     <template #nav>
-      <SettingsSubnav :items="systemNav" active="users" />
+      <SettingsSubnav :items="manageNav" active="users" />
     </template>
 
     <section class="fgs-panel" data-panel="users">
@@ -382,7 +382,7 @@ import SettingsIcon from '../SettingsIcon.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useSettingsToasts } from '../components/useSettingsToasts'
-import { useSystemNav } from '../components/systemNav'
+import { useManageNav } from '../components/manageNav'
 import { usePagedList } from '../components/usePagedList'
 import type { SettingsIconName } from '../icons'
 import {
@@ -405,7 +405,8 @@ const isOsUser = (row: SystemUser | null | undefined) => row?.auth_source === 'o
 
 const { t, te, locale } = useI18n()
 const route = useRoute()
-const systemNav = useSystemNav()
+// Shown under Manage > Users (/settings/manage/users); the old system address redirects here.
+const manageNav = useManageNav()
 const { user: me } = useCurrentUser()
 const accessLists = useAccessLists()
 

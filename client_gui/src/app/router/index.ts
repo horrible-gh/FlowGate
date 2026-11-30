@@ -46,6 +46,11 @@ const placeholderRoutes: RouteRecordRaw[] = PLACEHOLDER_NAV_KEYS.map((key) => ({
 // settings) and 프로젝트 › 멤버 (project/:projectId/members) are new; the Workspace screens are open
 // only on a server that reports capabilities (an older one keeps them retired, so they land on the
 // overview), and 프로젝트 / 시스템 screens open for whoever the server allows, not only administrators.
+//
+// Menu move: Users lives at manage/users (same view, same system.user.read requirement). The old
+// system/users address redirects there keeping its query and hash (?create=1, #2fa=none), and the old
+// system/projects address redirects to the project selection, which now carries the all-projects table
+// for people with system.settings.read. The access guard judges the final, redirected address.
 const ProjectSelectionBody = defineComponent({ name: 'ProjectSelectionBody', render: () => null })
 
 const settingsRoute: RouteRecordRaw = {
@@ -73,6 +78,12 @@ const settingsRoute: RouteRecordRaw = {
       path: 'me/security',
       name: 'settings-me-security',
       component: () => import('@/features/settings/views/MeSecuritySettingsView.vue'),
+    },
+    {
+      path: 'manage/users',
+      name: 'settings-manage-users',
+      component: () => import('@/features/settings/views/SystemUsersView.vue'),
+      meta: { settingsAccess: 'admin' },
     },
     {
       path: 'manage/teams',
@@ -108,18 +119,8 @@ const settingsRoute: RouteRecordRaw = {
       component: () => import('@/features/settings/views/SystemVoiceSettingsView.vue'),
       meta: { settingsAccess: 'admin' },
     },
-    {
-      path: 'system/users',
-      name: 'settings-system-users',
-      component: () => import('@/features/settings/views/SystemUsersView.vue'),
-      meta: { settingsAccess: 'admin' },
-    },
-    {
-      path: 'system/projects',
-      name: 'settings-system-projects',
-      component: () => import('@/features/settings/views/SystemProjectsReadView.vue'),
-      meta: { settingsAccess: 'admin' },
-    },
+    { path: 'system/users', redirect: (to) => ({ path: '/settings/manage/users', query: to.query, hash: to.hash }) },
+    { path: 'system/projects', redirect: '/settings/project' },
     {
       path: 'project',
       component: () => import('@/features/settings/views/ProjectSettingsLayout.vue'),

@@ -75,13 +75,16 @@ const SETTINGS_PATH = /^\/settings(\/|$)/i
 const RETIRED_PATHS = [/^\/settings\/system\/security(\/|$)/i]
 const WORKSPACE_PATH = /^\/settings\/workspaces(\/|$)/i
 // Screens that need the new server API (teams, workspace changes, project members): an older server has none.
-const MODERN_ONLY_PATHS = [WORKSPACE_PATH, /^\/settings\/manage(\/|$)/i, /^\/settings\/project\/[^/]+\/members(\/|$)/i]
+// Only the teams screen under /settings/manage is listed: Manage > Users uses the /system/users API that an
+// older server already has, so an administrator there keeps it exactly as before the move.
+const MODERN_ONLY_PATHS = [WORKSPACE_PATH, /^\/settings\/manage\/teams(\/|$)/i, /^\/settings\/project\/[^/]+\/members(\/|$)/i]
 
 // Which screens need which permission (first match). A route record marked `meta.settingsAccess: 'admin'`
 // that no row names needs `system.settings.manage`. Cards that add screens add their own rows here.
 const PROJECT_ACTIONS = ['project.settings.read', 'project.member.read'] as const
 const REQUIREMENTS: ReadonlyArray<readonly [RegExp, SettingsRequirement]> = [
-  [/^\/settings\/system\/users(\/|$)/i, { system: ['system.user.read'] }],
+  // Users moved to /settings/manage/users; the old /settings/system/users only redirects there.
+  [/^\/settings\/(manage|system)\/users(\/|$)/i, { system: ['system.user.read'] }],
   [/^\/settings\/system\/(agents|voice)(\/|$)/i, { system: ['system.settings.manage'] }],
   [/^\/settings\/system(\/|$)/i, { system: ['system.settings.read'] }],
   [/^\/settings\/manage\/teams(\/|$)/i, { system: [], workspace: ['workspace.team.manage'] }],
