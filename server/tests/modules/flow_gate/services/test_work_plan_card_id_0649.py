@@ -33,7 +33,7 @@ from tests.modules.flow_gate.test_work_plan_0395 import (  # noqa: F401 — fixt
 
 
 def _wp():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     return wp
 
@@ -302,7 +302,7 @@ def test_creation_keeps_sent_ids_and_fills_missing_ones():
 
 def _create(client, quantities: dict[str, int], seq: str) -> dict:
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value=seq,
     ):
         resp = client.post("/api/v1/documents/work-plan", json={

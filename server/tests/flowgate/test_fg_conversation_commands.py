@@ -18,9 +18,9 @@ from _fg_conversation_support import (  # noqa: E402
     set_policy, set_token, unregister_run, use_executor, wait_until,
 )
 
-from flowgate.conversation import commands  # noqa: E402
-from flowgate.conversation import contracts as c  # noqa: E402
-from flowgate.conversation import repository as repo  # noqa: E402
+from flowgate.interaction.chat.session import commands  # noqa: E402
+from flowgate.interaction.chat.session import contracts as c  # noqa: E402
+from flowgate.interaction.chat.session import repository as repo  # noqa: E402
 
 
 @pytest.fixture()
@@ -54,7 +54,7 @@ def test_contract_names_match_the_design():
 
 
 def test_ai_result_cap_is_the_runtime_constant_not_a_copy():
-    from modules.flow_gate.services.ai_invoke import runtime
+    from flowgate.ai.invoke.engine import runtime
 
     assert c.AI_RESULT_MAX_CHARS is runtime.API_TOOL_RESULT_MAX_CHARS or c.AI_RESULT_MAX_CHARS == runtime.API_TOOL_RESULT_MAX_CHARS
     source = (Path(c.__file__)).read_text(encoding="utf-8")
@@ -62,7 +62,7 @@ def test_ai_result_cap_is_the_runtime_constant_not_a_copy():
 
 
 def test_command_policy_domain_matches_chat_settings():
-    from modules.flow_gate.services import chat_settings_service
+    from flowgate.interaction.chat.runtime import settings as chat_settings_service
 
     assert tuple(chat_settings_service.COMMAND_POLICY_DOMAIN) == c.COMMAND_POLICIES
     assert chat_settings_service.COMMAND_POLICY_DEFAULT == c.POLICY_USER_APPROVAL
@@ -566,8 +566,8 @@ def test_missing_or_mismatched_token_rows_fail_closed(env):
 def test_edit_once_token_keeps_running_after_the_setting_fell_back_to_read_only(env, monkeypatch):
     """A won edit_once claim fixed read_write on the token at issue; admission then left the
     stored mode read_only. Commands follow the token, not the setting."""
-    from modules.flow_gate.db import user_chat_source_access
-    from modules.flow_gate.db.connection import now_iso
+    from flowgate.interaction.chat.repository import user_chat_source_access
+    from flowgate.infra.db.connection import now_iso
 
     user_chat_source_access.upsert(USER, PROJECT, GROUP, "read_only", now_iso())
     assert user_chat_source_access.resolve_source_access_mode(USER, PROJECT, GROUP) == "read_only"
@@ -743,7 +743,7 @@ def test_execute_mode_refusal_on_the_cli_transport(env, monkeypatch):
 def test_execute_mode_rejudges_the_stored_command_at_approval_and_spawn(env, monkeypatch):
     """The stored row is classified again (never its stored category): a row that now
     names a writing command is closed, and no process is created."""
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
 
     run = _execute_run(env)
     row = commands.create_request(run, _payload())
@@ -769,10 +769,10 @@ def test_execute_mode_rejudges_the_stored_command_at_approval_and_spawn(env, mon
 
 def test_switching_the_mode_never_lifts_an_issued_token(env, monkeypatch):
     """The setting moves; the token that was issued does not."""
-    from modules.flow_gate.db import tokens as db_tokens
-    from modules.flow_gate.db import user_chat_source_access
-    from modules.flow_gate.db.connection import now_iso
-    from modules.flow_gate.services import tool_registry
+    from flowgate.account.identity.repository import tokens as db_tokens
+    from flowgate.interaction.chat.repository import user_chat_source_access
+    from flowgate.infra.db.connection import now_iso
+    from flowgate.ai.source.tools import registry as tool_registry
 
     set_policy(monkeypatch, c.POLICY_ALWAYS_APPROVE)
     reader = _read_only_run(env)
@@ -791,9 +791,10 @@ def test_switching_the_mode_never_lifts_an_issued_token(env, monkeypatch):
 
 
 def test_execute_token_never_gets_source_or_document_write(env):
-    from modules.flow_gate.db import tokens as db_tokens
-    from modules.flow_gate.services import chat_commit_service, tool_registry
-    from flowgate.card_document_edit import chat_authz
+    from flowgate.account.identity.repository import tokens as db_tokens
+    from flowgate.interaction.chat.runtime import commit as chat_commit_service
+    from flowgate.ai.source.tools import registry as tool_registry
+    from flowgate.flow.card.document_edit.chat import authz as chat_authz
 
     run = _execute_run(env)
     rec = db_tokens.get_by_id(run["current_token_id"])
@@ -822,7 +823,7 @@ def test_command_access_offer(env):
     ("python", ["-m", "pytest", "-q"]), ("find", [".", "-name", "*.py"]),
 ])
 def test_execute_mode_policy_allows_reading_and_test_commands(program, args):
-    from flowgate.conversation import command_policy as policy
+    from flowgate.interaction.chat.session import command_policy as policy
 
     command = policy.validate_request({"program": program, "args": args})
     assert policy.execute_mode_refusal(command) is None, (program, args)
@@ -835,7 +836,7 @@ def test_execute_mode_policy_allows_reading_and_test_commands(program, args):
     ("cp", ["a", "b"]), ("mkdir", ["x"]), ("python", ["-m", "black", "server"]),
 ])
 def test_execute_mode_policy_refuses_writing_variants(program, args):
-    from flowgate.conversation import command_policy as policy
+    from flowgate.interaction.chat.session import command_policy as policy
 
     command = policy.validate_request({"program": program, "args": args})
     assert policy.execute_mode_refusal(command), (program, args)

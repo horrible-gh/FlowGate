@@ -25,7 +25,7 @@ def preserve_generated_environment():
 
 
 def test_seconds_write_read_legacy_and_clamp(env):
-    from flowgate.card_settings import fields, verify_limits
+    from flowgate.flow.card.settings import fields, verify_limits
     key = put_draft(env, FB, 0, [node("tmp_work", "T")])["key_map"]["tmp_work"]
     shown = get_settings(env, FB, key)["fields"]
     assert shown["time_limit_sec"]["value"] == 14400
@@ -45,7 +45,7 @@ def test_seconds_write_read_legacy_and_clamp(env):
 
 @pytest.mark.parametrize("value", [True, 1.5, "120"])
 def test_seconds_reject_non_integer(value):
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
     with pytest.raises(f.InvalidValue):
         f.check_value(f.field_of(f.TEST, "auto_case_timeout_sec"), value,
                       repeat_choices=(), team_exists=lambda _: True, ai_exists=lambda _: True)
@@ -63,7 +63,7 @@ def test_ts_defaults_and_mode_preserves_count(env):
 
 
 def test_chat_placement_patch_and_audit(env, decided, guard):
-    from flowgate.chat_control import card_roles
+    from flowgate.interaction.chat.control import card_roles
     cards = _place([{"label": "work", "settings": {"time_limit": 240, "verify_run_minutes": 1}},
                     {"label": "test", "doc_type": "TS", "settings": {"auto_case_timeout_sec": 5,
                      "ai_judge_mode": "fixed", "ai_judge_run_sec": 150, "ai_judge_runs": 7}}])["cards"]
@@ -112,9 +112,9 @@ def test_migration_converts_rows_and_audit_without_double_conversion():
 
 
 def test_execution_budget_counts_only_non_automatic_cases(monkeypatch):
-    from modules.flow_gate.services import test_run_service as runner
-    from flowgate.card_documents import repository as docs
-    from flowgate.card_settings import repository
+    from flowgate.delivery.verify.runs import service as runner
+    from flowgate.flow.card.documents import repository as docs
+    from flowgate.flow.card.settings import repository
     doc = {'group_id':'g','doc_id':'ts'}
     stored = {}
     monkeypatch.setattr(docs, 'rows', lambda _: [{'node_key':'n','doc_id':'ts','slot':'scenario'}])
@@ -132,7 +132,8 @@ def test_execution_budget_counts_only_non_automatic_cases(monkeypatch):
 
 
 def test_automatic_adapter_uses_card_timeout(monkeypatch):
-    from modules.flow_gate.services import test_run_service as runner, spec_execution_service as spec
+    from flowgate.delivery.verify.runs import service as runner
+    from flowgate.ai.invoke import spec_execution as spec
     monkeypatch.setattr(spec.db_test_runs, 'get_run', lambda _: {'doc_id':'ts'})
     monkeypatch.setattr(spec.db_docs, 'get_by_id', lambda _: {'doc_id':'ts'})
     monkeypatch.setattr(runner, 'automatic_case_timeout', lambda doc: 150)
@@ -142,8 +143,9 @@ def test_automatic_adapter_uses_card_timeout(monkeypatch):
 
 def test_automatic_timeout_reaches_spawn_and_wait(monkeypatch, tmp_path):
     import threading
-    from modules.flow_gate.services import spec_execution_service as spec
-    from modules.flow_gate.services import test_run_service as runner, tr_self_check_executor as executor
+    from flowgate.ai.invoke import spec_execution as spec
+    from flowgate.delivery.verify.runs import service as runner
+    from flowgate.delivery.report.self_check import executor
     observed = []
     monkeypatch.setattr(spec, '_automatic_timeout', lambda active: 150)
     monkeypatch.setattr(spec, '_python', lambda env: 'python')

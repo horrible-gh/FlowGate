@@ -204,8 +204,8 @@ def setup_t330_db() -> _TestDB:
 
 def setup_t330_app() -> FastAPI:
     """Test app dedicated to T330."""
-    from modules.flow_gate.api.token_routes import router as token_router
-    from modules.flow_gate.api.v1.help_routes import router as help_router
+    from flowgate.account.identity.tokens.routes import router as token_router
+    from flowgate.interaction.help.routes import router as help_router
 
     app = FastAPI()
     app.include_router(token_router)
@@ -215,7 +215,7 @@ def setup_t330_app() -> FastAPI:
 
 def make_jwt(user_id: str, roles: list[str] | None = None) -> str:
     """Create a real JWT."""
-    from modules.flow_gate.auth.jwt_service import create_access_token
+    from flowgate.account.identity.auth.jwt_service import create_access_token
     token, _ = create_access_token(
         user_id=user_id,
         username=user_id,
@@ -236,8 +236,8 @@ def main():
 
     # Swap store
     print("[2] Replacing store...")
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.account.identity.rbac import permission as permission_service
 
     class _TestStore(conn_mod.FlowGateStore):
         def __init__(self):
@@ -247,7 +247,7 @@ def main():
     original_store = conn_mod.STORE
     conn_mod.STORE = _TestStore()
     
-    with permission_service._cache_lock:
+    with permission_service._lock:
         permission_service._cache.clear()
 
     try:
@@ -382,7 +382,7 @@ def main():
 
     finally:
         conn_mod.STORE = original_store
-        with permission_service._cache_lock:
+        with permission_service._lock:
             permission_service._cache.clear()
         db.close()
 

@@ -25,20 +25,20 @@ import pytest
 def _text_only_message_images(monkeypatch):
     # This suite's chat fixtures predate message images and contain no images.
     # Actual linked images are covered by test_message_image_delivery_0029.
-    from modules.flow_gate.services import message_image_delivery
+    from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
     monkeypatch.setattr(message_image_delivery, "image_count", lambda *args, **kwargs: 0)
-    from modules.flow_gate.services import question_policy
+    from flowgate.workspace.question import policy as question_policy
     monkeypatch.setattr(question_policy, "text", lambda *args, **kwargs: "")
 
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from modules.flow_gate.api.v1 import chat_settings_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.db import user_chat_settings as store
-from modules.flow_gate.services import chat_settings_service as css
-from modules.flow_gate.services import conversation_query_service
-from modules.flow_gate.services import invoke_mention_service as ims
+from flowgate.interaction.chat.runtime import settings_routes as chat_settings_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.interaction.chat.repository import user_chat_settings as store
+from flowgate.interaction.chat.runtime import settings as css
+from flowgate.workspace.conversation.turns import query as conversation_query_service
+from flowgate.ai.prompt import invoke_mention as ims
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "sql" / "migrations"
 MIGRATION_NAME = "076_user_chat_settings.sql"
@@ -601,8 +601,8 @@ class TestSavedTurnCountReachesTheInvocation:
         return int(text.split(marker)[1].split("&")[0]), text
 
     def _api_window(self, monkeypatch, head_seq):
-        from modules.flow_gate.api.v1 import conversation_routes
-        from modules.flow_gate.services.ai_invoke import worker as ai_worker
+        from flowgate.workspace.conversation.turns import routes as conversation_routes
+        from flowgate.ai.invoke.engine import worker as ai_worker
 
         route = _WindowRoute(head_seq)
         monkeypatch.setattr(conversation_routes, "_authenticate", lambda *_a: ({}, None))

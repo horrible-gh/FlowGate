@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.api.v1.git_routes import GitConfigPut
+from flowgate.delivery.gate.git_routes import GitConfigPut
 
 PROJECT = "connect0065"
 REPO = "https://example.com/team/repo.git"
@@ -87,8 +87,8 @@ _SCHEMA_DIR = Path(__file__).resolve().parents[3] / "sql" / "migrations" / "sqli
 @pytest.fixture
 def store(tmp_path, monkeypatch):
     monkeypatch.setenv("FLOWGATE_GIT_ENCRYPT_KEY", base64.b64encode(b"K" * 32).decode())
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.db import projects
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.workspace.project.repository import projects
 
     # The same schema build as test_git_integration_0115 (a migration that does not replay
     # cleanly on sqlite is skipped there too).
@@ -112,7 +112,7 @@ def store(tmp_path, monkeypatch):
 
 
 def _stored_with_git_off(action: str) -> None:
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     svc.save_config(PROJECT, {
         "repo_url": REPO,
@@ -147,8 +147,8 @@ def test_the_route_passes_only_the_six_fields_on():
 
 @pytest.mark.parametrize("action", ["merge", "push", "wait"])
 def test_connect_keeps_the_omitted_settings_but_stores_wait_as_finalize_action(store, action):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
 
     _stored_with_git_off(action)
     before = db_git.get_config(PROJECT)

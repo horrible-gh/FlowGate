@@ -10,8 +10,8 @@ import pytest
 
 from test_remote_tool_0003_T0012 import RAW_TOKEN, _call, env  # noqa: F401
 from test_remote_tool_group_worktree_routing_0671 import env as managed_env  # noqa: F401
-from modules.flow_gate.services import remote_tool_service as svc
-from modules.flow_gate.storage import safe_file_move as fs
+from flowgate.ai.source.tools import remote_tool as svc
+from flowgate.infra.storage import safe_file_move as fs
 
 
 def move(source='app/main.py', target='new/deep/renamed.py'):
@@ -173,8 +173,8 @@ def test_windows_parent_cannot_be_swapped_during_rename(env, monkeypatch):
 
 @pytest.mark.parametrize('field', ['source_path', 'target_path'])
 def test_tr2_ownership_checks_both_paths(env, monkeypatch, field):
-    from modules.flow_gate.services import tr2_file_policy as policy
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.report.tr2 import file_policy as policy
+    from flowgate.delivery.gate.repository import git_integration as db_git
     env.make_grant(['write'])
     grant = svc._authenticate(RAW_TOKEN)
     grant['group_id'] = 'test-group'
@@ -221,7 +221,7 @@ def test_real_managed_worktree_and_git_index(managed_env, target):
 
 @pytest.mark.parametrize('locale', ['ko', 'ja', 'en'])
 def test_help_catalog_and_api_tool_schema(locale, monkeypatch):
-    from modules.flow_gate.services import tool_registry as registry, api_server_tools as api
+    from flowgate.ai.source.tools import registry, api_server as api
     detail = registry.build_tool_detail('move', locale, '/flowgate/api/v1')
     assert detail['path'] == '/remote/move' and detail['scope'] == 'write'
     assert [f['name'] for f in detail['request_fields']] == ['source_path', 'target_path']
@@ -237,7 +237,7 @@ def test_help_catalog_and_api_tool_schema(locale, monkeypatch):
 
 @pytest.mark.parametrize('field', ['source_path', 'target_path'])
 def test_api_snapshot_promotion_guard_checks_both_paths(field):
-    from modules.flow_gate.services import source_common
+    from flowgate.ai.source import source_common
     body = {'source_path': 'a', 'target_path': 'b'}
     body[field] = 'source-snapshots/snap_123/copy.py'
     with pytest.raises(source_common.PromotionBlocked):

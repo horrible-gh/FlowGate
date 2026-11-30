@@ -24,7 +24,7 @@ from settings_retry_support_0126 import (history, new_settings, _submitted_ai_in
 @pytest.mark.parametrize('evidence', ['asked'])
 def test_pre_t5_assignment_without_version_keeps_q544_revision_guard(
         env, decided, monkeypatch, starts, mode, evidence):
-    from flowgate.card_settings import stage_assignment as sa
+    from flowgate.flow.card.settings.stages import assignment as sa
     from test_fg_command_review_0125 import _loop_row, _loop_end, _review_row, _revised
 
     key, _, result, revision = _spent(env, monkeypatch, starts, mode, follow=False)

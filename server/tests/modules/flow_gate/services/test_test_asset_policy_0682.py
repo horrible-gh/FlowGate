@@ -25,10 +25,10 @@ import pytest
 from fastapi import HTTPException
 
 from basis_support import CASES, BasisEnv, git
-from modules.flow_gate.services import spec_execution_service as execution
-from modules.flow_gate.services import test_asset_service as assets
-from modules.flow_gate.services import test_basis_service as basis
-from modules.flow_gate.services import test_run_service as runner
+from flowgate.ai.invoke import spec_execution as execution
+from flowgate.delivery.verify.runs import asset as assets
+from flowgate.delivery.verify.runs import basis
+from flowgate.delivery.verify.runs import service as runner
 
 SERVER_TEST = "server/tests/test_srv_0682.py"
 SERVER_TEST_NEW = "server/tests/test_url_import_0647.py"
@@ -145,7 +145,7 @@ def test_policy_accepts_the_real_layout(path, kind):
 @pytest.mark.parametrize("path", [
     # product source, wrong root or co-located file outside __tests__
     "server/app.py", "client/src/main/App.vue", "src/widgets/widget.ts",
-    "client/src/main/x.spec.ts", "server/modules/tests/test_x.py", "src/__tests__",
+    "client/src/main/x.spec.ts", "server/flowgate/tests/test_x.py", "src/__tests__",
     "Tests/test_a.py", "tests", "client/tests", "a/b/tests/test_x.py", "src/main/java/A.java",
     "client_gui/src/x.spec.ts",
     # extensions without a kind (also case-exact)
@@ -530,7 +530,7 @@ EXECUTABLES = {"client/run.bat": b"@echo off\r\n", "server/run-dev.bat": b"@echo
 
 
 def test_scan_and_lstat_of_executable_extensions_compare_as_the_same_file(tmp_path):
-    from modules.flow_gate.services import source_fingerprint as fingerprint
+    from flowgate.ai.source import source_fingerprint as fingerprint
     for name in ("run.bat", "run.cmd", "tool.exe", "notes.txt"):
         (tmp_path / name).write_bytes(b"x")
     for entry in os.scandir(tmp_path):
@@ -561,7 +561,7 @@ def exe_env(env):
 
 def test_worktree_with_executable_extensions_is_captured(exe_env):
     import time
-    from modules.flow_gate.services import source_fingerprint as fingerprint
+    from flowgate.ai.source import source_fingerprint as fingerprint
     root = exe_env.roots["g1"]
     inspected = fingerprint.inspect_source(root.resolve(), time.monotonic() + 60)
     hashed = {entry["path"]: entry["sha256"] for entry in inspected["entries"]}
@@ -602,7 +602,7 @@ def test_this_repository_worktree_executables_are_captured():
     # repeated here: other suites in the same run write server/logs while it is measured.
     import time
     from pathlib import Path
-    from modules.flow_gate.services import source_fingerprint as fingerprint
+    from flowgate.ai.source import source_fingerprint as fingerprint
     root = Path(__file__).resolve().parents[5]
     if not (root / ".git").exists() or not (root / "server" / "run-dev.bat").is_file():
         pytest.skip("not running inside the FlowGate repository worktree")

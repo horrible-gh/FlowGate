@@ -83,8 +83,8 @@ def test_v12_scratch_pair_saved_in_one_patch_and_invalid_input_is_422_with_both_
 def test_v13_deployment_store_has_a_real_transaction(env):
     from sqloader.sqlite3 import SQLiteWrapper
 
-    from modules.flow_gate.db import connection
-    from modules.flow_gate.settings import system_settings_service
+    from flowgate.infra.db import connection
+    from flowgate.account.settings.system import service as system_settings_service
 
     store = system_settings_service._connection.get_store()
     assert store is env.store and type(store) is connection.FlowGateStore

@@ -356,6 +356,7 @@ export default {
     notifications_aria: '通知 (準備中)',
     user_role_admin: '管理者',
     user_role_member: 'ユーザー',
+    user_menu_aria: 'アカウントメニュー: {name}',
   },
   nav: {
     aria: '主要画面',
@@ -1465,7 +1466,6 @@ export default {
       run_query_unconfirmed: 'AI 呼び出しは終了しましたが、保存された返信の照会を確認できませんでした',
       run_attribution_unconfirmed: '保存された返信の実行への帰属を確認できませんでした',
       run_result_unconfirmed: 'AI 呼び出しの終了結果を確認できませんでした',
-      run_history_unconfirmed: '実行履歴の照会が不完全なため、過去の結果をすべて確認できませんでした',
       run_failed: 'AI 呼び出しが失敗しました。保存された返信は保持されます',
       remote_workdir_unset: 'リモート作業ディレクトリが設定されていません。Agent を編集で設定してください',
       remote_permission_denied: 'Agent に作業ディレクトリの権限がありません。Agent を実行するアカウントの権限を確認してください',
@@ -3040,14 +3040,12 @@ export default {
     system_groups: {
       ops: '運用',
       resources: '実行リソース',
-      accounts: 'アカウント · プロジェクト',
     },
     page_sub: {
       me_account: 'ログイン情報とこのアカウントの画面表示',
       me_security: 'ログイン中の端末とパスワード',
       system_general: 'サーバー全体の保存場所、Scratch の保持、AI 添付',
       system_users: 'システム全体のアカウント · 管理者権限 · 2 段階認証',
-      system_projects: 'インストールされたすべてのプロジェクト',
       project_select: '設定を見るプロジェクトを選んでください。',
       project_general: 'プロジェクト名と状態',
       project_paths: 'ドキュメント · 添付ファイルの保存場所',
@@ -3554,7 +3552,6 @@ export default {
       info: 'システム情報',
       general: '一般',
       agents: 'システム Agent',
-      projects: '全プロジェクト',
       voice: '音声入力',
     },
     me_nav: {

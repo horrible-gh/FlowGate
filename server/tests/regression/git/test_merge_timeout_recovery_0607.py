@@ -50,7 +50,7 @@ PROJECT_NAME = "MtProj"
 
 @pytest.fixture(scope="module")
 def project(patch_store, tmp_db):
-    from modules.flow_gate.db import projects
+    from flowgate.workspace.project.repository import projects
 
     projects.create({"project_id": PROJECT, "project_name": PROJECT_NAME})
     yield
@@ -58,7 +58,7 @@ def project(patch_store, tmp_db):
 
 @pytest.fixture(scope="module")
 def origin_repo(project):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     tmp = Path(tempfile.mkdtemp(prefix="fg-mt-origin-"))
     bare = tmp / "origin.git"
@@ -88,10 +88,10 @@ def origin_repo(project):
 
 def _seed_final_approval_group(group_id: str) -> tuple[str, str]:
     """R root in progress + one pending AC pointing at it (same shape as 0555)."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db.connection import get_store, now_iso
 
     store = get_store()
     if store._fetch_one("SELECT 1 AS ok FROM users WHERE user_id = ?", [USER["user_id"]]) is None:
@@ -130,7 +130,7 @@ def _seed_final_approval_group(group_id: str) -> tuple[str, str]:
 
 def _final_approve(doc_id: str, git_action: str | None = "merge") -> tuple[int, dict]:
     """Drive the real final-approval orchestrator (the only public entry point)."""
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     response = asyncio.run(workflow.document_review_transition_rpc(
         "approve",
@@ -145,9 +145,10 @@ def _drive_jobs(group_id: str, limit: int = 6) -> int:
     """What the Job Runner's workers do between two requests (0669 unit 5b): claim each waiting
     job of the Group -- the approval's retry, the slot's worktree_cleanup -- and run it. The
     retry backoff is let elapse first. Returns how many jobs ran."""
-    from modules.flow_gate.db import operation_job as db_jobs
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_runner, worktree_cleanup
+    from flowgate.infra.db import operation_job as db_jobs
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import runner as job_runner
+    from flowgate.infra.git.worktree import cleanup as worktree_cleanup
 
     worktree_cleanup.install()
     ran = 0
@@ -168,7 +169,7 @@ def _drive_jobs(group_id: str, limit: int = 6) -> int:
 
 
 def _review_status(doc_id: str) -> str:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     return (db_docs.get_by_id(doc_id) or {}).get("doc_review_status")
 
@@ -178,13 +179,13 @@ def _branch(group_id: str) -> str:
 
 
 def _base() -> Path:
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.infra.storage.paths import src_root
 
     return src_root(PROJECT_NAME, "main")
 
 
 def _worktree(group_id: str) -> Path:
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.infra.storage.paths import src_root
 
     return src_root(PROJECT_NAME, _branch(group_id))
 
@@ -213,14 +214,14 @@ def _job(group_id: str) -> dict:
 
 
 def _git_state(group_id: str) -> dict:
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
 
     return db_git.get_state(group_id) or {}
 
 
 def _group_with_work(group_id: str, path: str, content: str) -> tuple[str, str]:
     """A final-approval group whose worktree carries one committed change."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     root_id, ac_id = _seed_final_approval_group(group_id)
     assert svc.ensure_worktree(PROJECT, "default", group_id) == "ok"
@@ -234,7 +235,7 @@ def _group_with_work(group_id: str, path: str, content: str) -> tuple[str, str]:
 def _lost_result(match):
     """Wrap `_run_git`: really run git, then lose the verdict for matching calls
     the way the 30s kill did (returncode -1, stderr "timeout_expired")."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     original = svc._run_git
 
@@ -256,7 +257,7 @@ def _is_push_base(args) -> bool:
 
 
 def _reject_push(match):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     original = svc._run_git
 
@@ -304,7 +305,7 @@ def _repo_that_auto_packs(root: Path) -> Path:
 
 @needs_git
 def test_request_path_git_suppresses_auto_gc_on_a_repo_that_really_auto_packs():
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     root = Path(tempfile.mkdtemp(prefix="fg-mt-gc-"))
     try:
@@ -337,7 +338,7 @@ def test_request_path_git_suppresses_auto_gc_on_a_repo_that_really_auto_packs():
 
 @needs_git
 def test_request_path_overrides_win_over_repo_config_and_keep_caller_env_config():
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     root = Path(tempfile.mkdtemp(prefix="fg-mt-gccfg-"))
     try:
@@ -366,7 +367,7 @@ def test_request_path_overrides_win_over_repo_config_and_keep_caller_env_config(
 
 @needs_git
 def test_merge_commit_landed_needs_both_parents_not_just_a_moved_head():
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     root = Path(tempfile.mkdtemp(prefix="fg-mt-landed-"))
     try:
@@ -434,7 +435,7 @@ class TestMergeTimeoutRecovery0607:
     def test_b_merge_commit_made_but_command_timed_out_is_a_successful_merge(
         self, origin_repo, monkeypatch,
     ):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0702"
         root_id, ac_id = _group_with_work(group, "b.py", "b = 1\n")
@@ -474,7 +475,7 @@ class TestMergeTimeoutRecovery0607:
         self, origin_repo, monkeypatch,
     ):
         """The other half of §3.2: a timeout is never assumed to be a success."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0703"
         _root_id, ac_id = _group_with_work(group, "b2.py", "b2 = 1\n")
@@ -508,7 +509,7 @@ class TestMergeTimeoutRecovery0607:
 
     # ── Case D — merged locally, never pushed ────────────────────────────────
     def test_d_already_merged_but_unpushed_is_pushed_not_discarded(self, origin_repo):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0704"
         root_id, ac_id = _group_with_work(group, "d.py", "d = 1\n")
@@ -550,7 +551,7 @@ class TestMergeTimeoutRecovery0607:
     def test_e_push_failure_keeps_branch_worktree_and_stays_retryable(
         self, origin_repo, monkeypatch,
     ):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0705"
         _root_id, ac_id = _group_with_work(group, "e.py", "e = 1\n")
@@ -586,7 +587,7 @@ class TestMergeTimeoutRecovery0607:
     def test_e_push_failure_of_an_already_merged_branch_never_rewinds_it(
         self, origin_repo, monkeypatch,
     ):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0706"
         _root_id, ac_id = _group_with_work(group, "e2.py", "e2 = 1\n")
@@ -619,7 +620,7 @@ class TestMergeTimeoutRecovery0607:
 
     # ── Case F — real no-work keeps its discarded meaning ────────────────────
     def test_f_real_no_work_is_still_discarded_without_touching_origin(self, origin_repo):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0707"
         root_id, ac_id = _seed_final_approval_group(group)
@@ -648,7 +649,7 @@ class TestMergeTimeoutRecovery0607:
         """Safety of the §3.3 detector: another group's unpushed merge sitting in
         local main (0600's 2a766c9d today) must never make an EMPTY branch cut from
         it look "merged but unpushed" — that would push someone else's commit."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         other = f"{PROJECT}.default.0708"
         _group_with_work(other, "f_other.py", "other = 1\n")
@@ -678,7 +679,7 @@ class TestMergeTimeoutRecovery0607:
 
     # ── §3.6 server truth: is this group's approval still running Git? ───────
     def test_finalize_state_reports_an_approval_still_in_flight(self, origin_repo):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         from group_lock_stub import hold_lock
 
         group = f"{PROJECT}.default.0710"
@@ -705,8 +706,8 @@ class TestMergeTimeoutRecovery0607:
         `approval_in_flight: False` -- the caller cannot tell "confirmed no approval
         running" from "could not ask", so a probe failure has to say `None`/`null`,
         distinct from both `True` and a genuinely confirmed `False`."""
-        from modules.flow_gate.db import operation_job as db_jobs
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.infra.db import operation_job as db_jobs
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0711"
         _group_with_work(group, "g2.py", "g = 2\n")
@@ -727,7 +728,7 @@ class TestMergeTimeoutRecovery0607:
     def test_c_real_conflict_is_never_judged_a_success_even_when_timed_out(
         self, origin_repo, monkeypatch,
     ):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0711"
         root_id, ac_id = _seed_final_approval_group(group)

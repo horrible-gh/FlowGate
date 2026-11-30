@@ -1,7 +1,7 @@
 """L-3 M-1~M-26: model evidence is independent of provider labels and execution policy."""
 import json
 import pytest
-from flowgate.ai_roles import model_evidence as m
+from flowgate.ai.roles import model_evidence as m
 
 
 @pytest.mark.parametrize("kind,command,shell,state,value,reason", [

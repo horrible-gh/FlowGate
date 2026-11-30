@@ -1,4 +1,4 @@
-from modules.flow_gate.services import help_catalog
+from flowgate.interaction.help import help_catalog
 
 def _ctx(code, locale):
     return {"doc_type":code,"locale":locale,

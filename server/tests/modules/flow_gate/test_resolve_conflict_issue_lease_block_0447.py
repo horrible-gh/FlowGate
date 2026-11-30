@@ -6,8 +6,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
-from modules.flow_gate.auth.middleware import get_current_user  # noqa: E402
-from modules.flow_gate.api import token_routes  # noqa: E402
+from flowgate.account.identity.auth.middleware import get_current_user  # noqa: E402
+from flowgate.account.identity.tokens import routes as token_routes  # noqa: E402
 
 _OPEN_CONFLICTS = {"branch": "grp/0447", "base_branch": "main", "files": [{"path": "app/x.py", "conflict_count": 1, "content": "<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\n"}]}
 

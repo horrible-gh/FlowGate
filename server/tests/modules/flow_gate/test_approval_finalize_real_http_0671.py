@@ -44,7 +44,7 @@ PROJECT_NAME = "HttpFPrj"
 
 @pytest.fixture(scope="module")
 def project(patch_store, tmp_db):
-    from modules.flow_gate.db import projects
+    from flowgate.workspace.project.repository import projects
 
     projects.create({"project_id": PROJECT, "project_name": PROJECT_NAME})
     yield
@@ -54,7 +54,7 @@ def project(patch_store, tmp_db):
 def origin_repo(project):
     import shutil
     import tempfile
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     tmp = Path(tempfile.mkdtemp(prefix="fg-httpf-origin-"))
     bare = tmp / "origin.git"
@@ -80,10 +80,10 @@ def origin_repo(project):
 
 
 def _seed_final_approval_group(group_id: str) -> tuple[str, str]:
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db.connection import get_store, now_iso
 
     store = get_store()
     if store._fetch_one("SELECT 1 AS ok FROM users WHERE user_id = ?", [USER["user_id"]]) is None:
@@ -121,9 +121,10 @@ def _seed_final_approval_group(group_id: str) -> tuple[str, str]:
 
 
 def _drive_jobs(group_id: str, limit: int = 6) -> int:
-    from modules.flow_gate.db import operation_job as db_jobs
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_runner, worktree_cleanup
+    from flowgate.infra.db import operation_job as db_jobs
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import runner as job_runner
+    from flowgate.infra.git.worktree import cleanup as worktree_cleanup
 
     worktree_cleanup.install()
     ran = 0
@@ -146,7 +147,7 @@ def _drive_jobs(group_id: str, limit: int = 6) -> int:
 
 
 def _review_status(doc_id: str) -> str:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     return (db_docs.get_by_id(doc_id) or {}).get("doc_review_status")
 
@@ -162,13 +163,13 @@ def _branch(group_id: str) -> str:
 
 
 def _base() -> Path:
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.infra.storage.paths import src_root
 
     return src_root(PROJECT_NAME, "main")
 
 
 def _worktree(group_id: str) -> Path:
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.infra.storage.paths import src_root
 
     return src_root(PROJECT_NAME, _branch(group_id))
 
@@ -186,7 +187,7 @@ def _is_push_base(args) -> bool:
 
 
 def _reject_push(match):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     original = svc._run_git
 
@@ -202,8 +203,8 @@ def api():
     """The real HTTP surface: the generic review-transition route, nothing stubbed."""
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.workflow.routers import workflow as workflow_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workflow.pipeline import routes as workflow_routes
 
     app = FastAPI()
     app.include_router(workflow_routes.router)
@@ -222,8 +223,8 @@ def approve_http(client, doc_id: str, git_action: str = "merge"):
 @needs_git
 class TestApprovalFinalizeRealHttp0671:
     def test_http_approve_real_merge_absorbs_uncommitted_edit_and_pushes(self, origin_repo):
-        from modules.flow_gate.db import git_concurrency as gc
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_concurrency as gc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0801"
         _root_id, ac_id = _seed_final_approval_group(group)

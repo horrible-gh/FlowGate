@@ -25,8 +25,8 @@ an AI run holds it. Auth, RBAC and SSE delivery are stubbed as in the card setti
 The T-2 contract itself is ``test_fg_card_intervention_0119`` / ``test_fg_auto_approval_0105``.
 
 (T-3, the discussion seq 9 T-3 · seq 11 replacement 3): the card approval is removed — its package
-(``flowgate.card_approval``), its Graph port (``card_approval_ports``) and its route (``POST /runs/{run}/nodes/{node}/approval``,
-now 404). What was not a person's approval moved to the v0.2 completion (``flowgate.card_completion``):
+(``flowgate.flow.card.approval``), its Graph port (``card_approval_ports``) and its route (``POST /runs/{run}/nodes/{node}/approval``,
+now 404). What was not a person's approval moved to the v0.2 completion (``flowgate.flow.card.completion``):
 
 - a card's completion looks at its required outputs only (``card_completion_ports.pending_outputs``): the result's
   completion and, when the card uses an instruction, that instruction approved. A line document beside them — the
@@ -68,8 +68,8 @@ def card_outputs_port():
     """(T-3): the card's required outputs port (``card_completion_ports.pending_outputs``),
     registered as ``startup`` registers it (``card_completion.integration``) — alone, so the engine suites' completion
     stand-in (``tests/conftest.py``) keeps answering ``completion_of``. It replaced the removed card approval port."""
-    from flowgate.card_completion import outputs
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
+    from flowgate.flow.card.completion import outputs
+    from flowgate.flow.graph.ports import card_completion_ports as ports
 
     ports.register(ports.PENDING_OUTPUTS, outputs.pending_outputs)
     yield
@@ -109,7 +109,7 @@ def _lease(monkeypatch, run_id):
     """An AI run ``run_id`` holds the Flow's group AI lease (read only and active reads); None: released."""
     from datetime import datetime, timedelta, timezone
 
-    from modules.flow_gate.db import group_ai_leases
+    from flowgate.ai.invoke.repository import group_ai_leases
 
     row = {"group_id": FA, "run_id": run_id, "state": "active", "action_scope": "new",
            "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")}
@@ -125,8 +125,8 @@ def _line_doc(env, key, slot):
 
 def _submit_written(doc_id):
     """A person wrote and submitted a card line's document: a body, waiting for review."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.infra.storage.paths import get_storage_root
 
     path = get_storage_root("flowgate", create=True) / "docs" / f"{doc_id}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -138,8 +138,8 @@ def _submit_written(doc_id):
 def _write_body(doc_id, body):
     """The editor's save (PATCH /documents/content): the file is written, only ``file_path`` changes — the
     document keeps its state and no review status (``document_service`` / ``documents`` route)."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.infra.storage.paths import get_storage_root
 
     path = get_storage_root("flowgate", create=True) / "docs" / f"{doc_id}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -150,8 +150,8 @@ def _write_body(doc_id, body):
 def _v01_approve(doc_id, contact=True):
     """A person's v0.1 approval of one document (the ``review_transitions/approve`` route and its contact). On a Graph
     Flow it completes nothing by itself (0119 T-1); here the engine suites' completion stand-in reads it."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     transition_document_review(doc_id=doc_id, action="approve", actor_user_id="u_kim",
                                user_permissions={"document.approve"})
@@ -168,7 +168,7 @@ def _human_result(env, key, seq=81, typ="T", state="review"):
     """A person's card (``LEE``) registers its result with the node's token. the earlier change the earlier implementation rework
     (rej_01M6DQW6YF0SCQ5D P1): a pre-feature person card follows its card's review setting — with review 'none' its result
     completes at once (``state`` done), with a review set it stays in review while its review works."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     token = _sql(env["db"], "SELECT token_id FROM graph_run_token_map WHERE node_key = ? ORDER BY rowid",
                  (key,))[0]["token_id"]
@@ -205,7 +205,7 @@ def _resume(env):
 
 def _reopened(doc_id):
     """The card's instruction is back in review (a person put it back / a new submission): not approved any more."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     db_documents.update(doc_id, {"doc_review_status": "pending_review"})
 
@@ -213,9 +213,9 @@ def _reopened(doc_id):
 @pytest.fixture()
 def no_v01_path(monkeypatch):
     """Any v0.1 approval step reached by the v0.2 completion fails the test."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import tr_commit_service
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.delivery.report.commit import commit as tr_commit_service
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     def refuse(*_a, **_k):
         raise AssertionError("the v0.1 approval path was taken")
@@ -244,7 +244,7 @@ def test_an_ai_result_is_in_intervention_only_when_no_ai_works_on_it(env, decide
 
 
 def test_the_node_approval_judgement_by_state():
-    from modules.flow_gate.graph_workflow.services import node_approval as na
+    from flowgate.flow.graph.engine.nodes import approval as na
 
     review = {"node_key": "gn_x", "status": "review", "result_doc_id": "d"}
     # T-2: a card in review nothing completes is in intervention, never awaiting a person's approval
@@ -263,7 +263,7 @@ def test_the_node_approval_judgement_by_state():
 def test_an_instruction_approval_is_the_systems_and_makes_no_node_event(env, decided, monkeypatch, no_v01_path):
     """T-3: ``card_completion.instruction.approve`` writes the instruction's approved display by the system — no
     v0.1 review transition, no TR approval hook, no Graph contact — and binds nothing (no node event)."""
-    from flowgate.card_completion import instruction as card_instruction
+    from flowgate.flow.card.completion import instruction as card_instruction
 
     key, result, _token = _in_review(env, monkeypatch, (("instruction", "omit"),), "TR")
     instruction = _line_doc(env, key, "instruction")
@@ -280,8 +280,8 @@ def test_an_instruction_approval_is_the_systems_and_makes_no_node_event(env, dec
 
 
 def test_an_instruction_approval_refuses_an_empty_body_and_a_moved_revision(env, decided, monkeypatch, no_v01_path):
-    from flowgate.card_completion import instruction as card_instruction
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.card.completion import instruction as card_instruction
+    from flowgate.workspace.document.repository import documents as db_documents
 
     key, _result_doc, _token = _in_review(env, monkeypatch, (("instruction", "omit"),), "TR")
     instruction = _line_doc(env, key, "instruction")                     # the card's untouched empty draft
@@ -299,7 +299,7 @@ def test_a_complete_result_waits_for_the_instruction_its_card_uses_and_follows_i
     approved result as complete) waits in review while the instruction is not approved; once the instruction is
     approved — by the completion's own approval, which tells the Graph nothing — the next read's reconciliation makes
     the node done once (no contact is needed)."""
-    from flowgate.card_completion import instruction as card_instruction
+    from flowgate.flow.card.completion import instruction as card_instruction
 
     key, result, _token = _in_review(env, monkeypatch, (), "TR")          # through its instruction stage
     instruction = _line_doc(env, key, "instruction")
@@ -371,7 +371,7 @@ class _GatePolicy:
 
 @pytest.fixture()
 def gate_decided(monkeypatch):
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    from flowgate.flow.graph.model import policies, run_policies
 
     monkeypatch.setitem(policies._registered, "gate_node", object())
     gate = _GatePolicy()
@@ -449,8 +449,8 @@ def ts_admission(monkeypatch, tmp_path):
     """The real TS admission (``spec_execution_service.admit_on_approval``: its run row queued, its asset check) on the
     suite's real DB; the Group worktree is ``tmp_path`` (``source_root``), the report it opens and the run's start notice
     are recorded instead of written / broadcast."""
-    from modules.flow_gate.services import test_basis_service
-    from modules.flow_gate.services import test_run_service as runner
+    from flowgate.delivery.verify.runs import basis as test_basis_service
+    from flowgate.delivery.verify.runs import service as runner
 
     opened, told = [], []
     monkeypatch.setattr(test_basis_service, "source_root", lambda doc: tmp_path)
@@ -464,8 +464,8 @@ def ts_admission(monkeypatch, tmp_path):
 def _ts_instruction(seq, body, asset_root=None):
     """A TS a test card uses as its instruction, written and submitted (``body``: its specification); ``asset_root``: its
     automated Case's test file exists there."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.infra.storage.paths import get_storage_root
 
     doc_id = _result(seq, "TS")
     (get_storage_root("flowgate", create=True) / "docs" / f"{doc_id}.md").write_text(body, encoding="utf-8")

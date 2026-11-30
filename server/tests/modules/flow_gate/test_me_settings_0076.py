@@ -91,11 +91,11 @@ def client(migrated_sqlite_db, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    import modules.flow_gate.db.connection as conn_mod
-    from modules.flow_gate.api.v1.ui_settings_routes import router as ui_settings_router
-    from modules.flow_gate.auth.auth_api import router as auth_router
-    from modules.flow_gate.auth.password import hash_password
-    from modules.flow_gate.db.connection import now_iso
+    import flowgate.infra.db.connection as conn_mod
+    from flowgate.account.settings.ui.routes import router as ui_settings_router
+    from flowgate.account.identity.auth.routes import router as auth_router
+    from flowgate.account.identity.auth.password import hash_password
+    from flowgate.infra.db.connection import now_iso
 
     store = _SqliteStore(migrated_sqlite_db("test_me_settings_0076.db"))
     monkeypatch.setattr(conn_mod, "STORE", store)
@@ -105,7 +105,7 @@ def client(migrated_sqlite_db, monkeypatch):
         ["usr_me0076", "me0076", "me0076@example.com", hash_password(OLD_PASSWORD), 1, 0, 0, now_iso(), now_iso()],
     )
     # The in-process auth caches belong to the process, not to this file's store.
-    from modules.flow_gate.auth import auth_cache
+    from flowgate.account.identity.auth import cache as auth_cache
 
     auth_cache.invalidate_everything()
 

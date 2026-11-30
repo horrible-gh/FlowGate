@@ -52,7 +52,7 @@ def evidence(e, data):
 
 @pytest.fixture
 def branch(tmp_path,monkeypatch):
-    from flowgate.graph_time_machine import git_revert
+    from flowgate.flow.graph.time_machine import git_revert
     repo=tmp_path/'isolated-git'; repo.mkdir()
     def g(*args):
         return subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',*args],
@@ -77,8 +77,8 @@ def integrated(e,k,branch):
         _sql(e['db'],"UPDATE graph_node_attempts SET input_source='predecessors',input_attempt_ids='[]',"
              "input_commit=?,result_commit=?,integrated_commit=?,integration_status='integrated' WHERE attempt_id=?",
              (c['input_commit'],c['result_commit'],c['integrated_commit'],a['attempt_id']))
-        from modules.flow_gate.db import tr_commit_ledger
-        from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+        from flowgate.delivery.report.repository import tr_commit_ledger
+        from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
         doc_id=_get(e,key)['documents']['report']['doc_id']
         with_flow_guard(FA,lambda:tr_commit_ledger.record_commit(group_id=FA,doc_id=doc_id,
             commit_sha=c['result_commit'],commit_subject='fixture',attempt_id=a['attempt_id'],node_key=key))
@@ -103,9 +103,10 @@ def integrated(e,k,branch):
 
 
 def test_b12_tr2_plain_commit_is_reverted_and_success_history_is_not_reused(decisions_env,decided,fork_join,branch):
-    from modules.flow_gate.db import documents,tr2_approval_attempts,tr_commit_ledger
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from flowgate.card_completion import own_effects
+    from flowgate.workspace.document.repository import documents
+    from flowgate.delivery.report.repository import tr2_approval_attempts, tr_commit_ledger
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.card.completion import own_effects
     e=decisions_env; k,run=completed(e); doc_id=_get(e,k['a'])['documents']['report']['doc_id']
     parent=branch.g('rev-parse','HEAD'); (branch.repo/'own.txt').write_bytes(b'TR2 change\n')
     branch.g('add','own.txt'); branch.g('commit','-qm','TR2 apply'); commit=branch.g('rev-parse','HEAD')

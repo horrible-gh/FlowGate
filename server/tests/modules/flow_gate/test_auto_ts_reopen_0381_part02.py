@@ -41,9 +41,9 @@ from tests.modules.flow_gate.test_auto_ts_reopen_0381 import (
 )
 
 def test_7_prior_tsr_is_preserved_and_revised_in_place(auto_store, monkeypatch):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.workflow.decision import rework
 
     ids = _seed_group(auto_store, "tsr", with_tsr=True)
     run = _create_run(ids["TS"], ids["user_id"])
@@ -60,8 +60,8 @@ def test_7_prior_tsr_is_preserved_and_revised_in_place(auto_store, monkeypatch):
     assert revised_id == ids["TSR"]
     assert db_docs.get_by_id(ids["TSR"])["revision_no"] == 1
 def test_8_done_root_preserves_ac_and_rearms_git(auto_store, monkeypatch):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.decision import rework
 
     ids = _seed_group(auto_store, "done", root_done=True, with_ac=True, with_tsr=True)
     run = _create_run(ids["TS"], ids["user_id"])
@@ -77,7 +77,7 @@ def test_8_done_root_preserves_ac_and_rearms_git(auto_store, monkeypatch):
 
     # Once the real sequence documents are approved again, the archived historical AC
     # must not make the workflow look final-approved; a fresh AC gate is pending.
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.core import routes as doc_routes
     for type_code in ("TS", "TSR", "TR"):
         db_docs.update(ids[type_code], {"doc_review_status": "approved"})
     parsed = doc_routes._parse_doc_workflow(db_docs.get_by_id(ids["R"]))
@@ -85,10 +85,10 @@ def test_8_done_root_preserves_ac_and_rearms_git(auto_store, monkeypatch):
     assert parsed["workflow_head_status"] == "pending"
     reopen_git.assert_called_once_with(ids["project_id"], ids["group_id"])
 def test_9_sequence_mutation_archives_approved_ac_and_reopens_atomically(auto_store):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents.routers import documents as doc_routes
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.services import workflow_decision_service as decision
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core import routes as doc_routes
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.flow.workflow.decision import service as decision
 
     ids = _seed_group(auto_store, "seqmut", root_done=True, with_ac=True)
     result = decision.edit_workflow_pending(
@@ -108,10 +108,10 @@ def test_9_sequence_mutation_archives_approved_ac_and_reopens_atomically(auto_st
     assert parsed["workflow_head_status"] == "pending"
 def test_10_empty_pending_tail_mutation_archives_approved_ac(auto_store):
     """Removing the final pending row is a definition change even when no rows replace it."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.services import workflow_decision_service as decision
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.flow.workflow.decision import service as decision
 
     # Without TSR, the seeded sequence has locked realised rows plus one pending TSR tail.
     ids = _seed_group(auto_store, "seqempty", root_done=True, with_ac=True)
@@ -138,9 +138,9 @@ def test_10_empty_pending_tail_mutation_archives_approved_ac(auto_store):
     assert json.loads(old_ac["meta"])["workflow_invalidated_reason"] == "workflow_sequence_changed"
     assert git_service._group_ac_doc_id(ids["group_id"]) is None
 def test_11_identical_final_sequence_save_preserves_current_approval(auto_store):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.services import workflow_decision_service as decision
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.flow.workflow.decision import service as decision
 
     ids = _seed_group(
         auto_store, "seqnoop", root_done=True, with_ac=True, with_tsr=True
@@ -152,8 +152,8 @@ def test_11_identical_final_sequence_save_preserves_current_approval(auto_store)
     assert db_docs.get_by_id(ids["AC"])["status"] != "archived"
     assert git_service._group_ac_doc_id(ids["group_id"]) == ids["AC"]
 def test_11_phantom_document_is_not_reopened(auto_store, monkeypatch):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.decision import rework
 
     ids = _seed_group(auto_store, "phantom", with_phantom=True)
     run = _create_run(ids["TS"], ids["user_id"])
@@ -169,12 +169,12 @@ def test_10_full_worker_pipeline_real_code_red_reopens_ts_end_to_end(auto_store,
     execution is stubbed (as test_5 does for the passed-run case) so this proves the
     real wiring — not a spy on it — is what flips the TS back to "승인이전" (pending_review).
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import test_runs as db_runs
-    from modules.flow_gate.db import workflow_return_points as db_rp
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.verify.repository import ts_runs as db_runs
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.workflow.decision import rework
 
     ids = _seed_group(auto_store, "e2e")
     monkeypatch.setattr(rework.git_service, "reopen_group_git", MagicMock())
@@ -238,8 +238,8 @@ def test_12_production_group_shape_red_sends_the_ts_back(auto_store, monkeypatch
     """A live group's real shape — B root at wf_done, an approved TSR behind the TS, and a
     file-less AC — must still put the test-scenario instruction back to its pre-approval state.
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_return_points as db_rp
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
 
     ids = _seed_production_group(auto_store, "shape")
     finished = _run_production_red(monkeypatch, tmp_path, ids, [

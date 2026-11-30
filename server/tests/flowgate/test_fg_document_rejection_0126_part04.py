@@ -52,7 +52,7 @@ def evidence(e, data):
 
 @pytest.fixture
 def branch(tmp_path,monkeypatch):
-    from flowgate.graph_time_machine import git_revert
+    from flowgate.flow.graph.time_machine import git_revert
     repo=tmp_path/'isolated-git'; repo.mkdir()
     def g(*args):
         return subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',*args],
@@ -77,8 +77,8 @@ def integrated(e,k,branch):
         _sql(e['db'],"UPDATE graph_node_attempts SET input_source='predecessors',input_attempt_ids='[]',"
              "input_commit=?,result_commit=?,integrated_commit=?,integration_status='integrated' WHERE attempt_id=?",
              (c['input_commit'],c['result_commit'],c['integrated_commit'],a['attempt_id']))
-        from modules.flow_gate.db import tr_commit_ledger
-        from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+        from flowgate.delivery.report.repository import tr_commit_ledger
+        from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
         doc_id=_get(e,key)['documents']['report']['doc_id']
         with_flow_guard(FA,lambda:tr_commit_ledger.record_commit(group_id=FA,doc_id=doc_id,
             commit_sha=c['result_commit'],commit_subject='fixture',attempt_id=a['attempt_id'],node_key=key))
@@ -93,7 +93,7 @@ def integrated(e,k,branch):
 
 
 def test_b9_same_rejection_concurrent_has_one_generation(decisions_env,decided,fork_join,monkeypatch):
-    from flowgate.graph_time_machine import git_revert
+    from flowgate.flow.graph.time_machine import git_revert
     e=decisions_env; k,run=completed(e); body=_request(e,k['a'],action='reject')
     entered=threading.Event(); release=threading.Event(); real=git_revert.apply
     def delayed(*a,**kw):
@@ -111,9 +111,9 @@ def test_b9_same_rejection_concurrent_has_one_generation(decisions_env,decided,f
 
 
 def test_b10_real_git_crash_before_commit_resumes_from_marker(decisions_env,decided,fork_join,branch,monkeypatch):
-    from flowgate.graph_time_machine import git_revert,operation
-    from flowgate.card_documents import decisions
-    from modules.flow_gate.db import groups
+    from flowgate.flow.graph.time_machine import git_revert,operation
+    from flowgate.flow.card.documents import decisions
+    from flowgate.workspace.project.repository import groups
     e=decisions_env; k,run=completed(e); integrated(e,k,branch)
     body=_request(e,k['a'],action='reject'); original=git_revert.git.revert_tr_commit
     class Crash(BaseException): pass

@@ -47,7 +47,7 @@ def test_managed_path_under_an_exclusion_rule_still_blocks_and_pure_excluded_doe
     """Rework P1: the excluded exemption follows the final policy class. A new untracked
     ``*.log`` the TR2 ledger owns is managed and blocks (E8 shows it, E9 is 409); a plain
     excluded ``*.log`` next to it does not."""
-    from modules.flow_gate.services import tr2_file_policy
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
     gid = group(proj, 1)
     tip = work(proj, gid, "a.txt", "a\n")
     monkeypatch.setattr(tr2_file_policy, "managed_paths", lambda _: {"generated.log"})
@@ -91,7 +91,7 @@ def test_work_base_already_containing_the_commits_is_nothing_to_merge(proj):
     assert error.code == "nothing_to_merge" and not merge_sessions(gid)
 @needs_git
 def test_job_rejudges_under_its_locks_and_never_cleans_the_slot(proj, monkeypatch):
-    from modules.flow_gate.services.git import finalize_publish
+    from flowgate.delivery.gate.publish import finalize as finalize_publish
     svc = _svc()
     gid = group(proj, 1)
     tip = work(proj, gid, "a.txt", "a\n")

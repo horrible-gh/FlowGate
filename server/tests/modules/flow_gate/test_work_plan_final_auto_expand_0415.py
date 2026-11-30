@@ -10,13 +10,13 @@ from contextlib import contextmanager
 
 import pytest
 
-from modules.flow_gate.db import connection as db_connection
-from modules.flow_gate.db import workflow_sequences as db_wfseq
-from modules.flow_gate.services import work_plan_attachment_service as wpa_svc
-from modules.flow_gate.services import work_plan_sequence_service as wpseq
-from modules.flow_gate.services.ai_invoke import admission
-from modules.flow_gate.services import workflow_decision_service as wds
-from modules.flow_gate.workflow import pipeline_service as pipeline
+from flowgate.infra.db import connection as db_connection
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.flow.workplan.plan import attachment as wpa_svc
+from flowgate.flow.workplan.plan import sequence as wpseq
+from flowgate.ai.invoke.engine import admission
+from flowgate.flow.workflow.decision import service as wds
+from flowgate.flow.workflow.pipeline import service as pipeline
 
 WP_ID = "flowgate.default.0415.0004-WP"
 OWNER_ID = "flowgate.default.0415.0001-R"
@@ -180,10 +180,10 @@ def test_approval_hook_returns_success_when_final_expansion_fails(monkeypatch):
     monkeypatch.setattr(pipeline, "log_state_changed", lambda **_kwargs: None)
     # Make the canonical-body reload succeed so the test reaches expand_final_work_plan.
     monkeypatch.setattr(
-        "modules.flow_gate.services.work_plan_service.plan_path_for_doc", lambda _doc: "ignored.json"
+        "flowgate.flow.workplan.plan.service.plan_path_for_doc", lambda _doc: "ignored.json"
     )
     monkeypatch.setattr(
-        "modules.flow_gate.services.work_plan_service.load_body", lambda _path, **_kwargs: plan_body
+        "flowgate.flow.workplan.plan.service.load_body", lambda _path, **_kwargs: plan_body
     )
     monkeypatch.setattr(wpseq, "expand_final_work_plan", raise_sequence_changed)
 

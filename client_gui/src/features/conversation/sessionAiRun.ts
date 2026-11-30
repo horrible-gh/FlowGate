@@ -1,0 +1,419 @@
+// Conversation session: polling a run, starting the AI call and adopting a run already going.
+import { ConversationRequestError } from './api'
+import { draftUserId } from './drafts'
+import { flowCalled, readFollowUps } from './followUps'
+import { runBelongsToChat } from './runAssessment'
+import type { AdoptedFor, LivePoll, LiveStart, SessionAiRunMembers, SessionContext, StartOutcome } from './sessionContext'
+import { FINAL_TURN_READ_ATTEMPTS, RUN_ADOPT_GRACE_MS, RUN_POLL_MAX, RUN_POLL_MS, START_RECOVERY_MS, START_RESEND_MAX } from './sessionContract'
+import { isNoResponse, isSourceLocked, isStartCancelled, isStartPending, newStartRequest } from './sessionHelpers'
+import type { ProviderOrigin } from './types'
+
+export function createSessionAiRun(ctx: SessionContext): SessionAiRunMembers {
+  const { accessOfMode, bodyState, currentPoll, enterFlowWait, finalTurnRead, hasProviders, isCurrentChat,
+    loadActivities, loadFinalActivities, noteRunEnd, notify, notifyIfCurrent, providerName, queueFollowUp,
+    readTurnPages, recordChatError, renderTerminal, runChecks, runEndOf, running, showRunDetail, showRunUnconfirmed,
+    sleep, source, state, storeFollowUps, terminalRuns } = ctx
+
+  /**
+   * T-A2 (NR): whether the server still lists `runId` as the chat's active run (`GET
+   * /ai-invoke/active`) — true / false, or null when that query did not answer.
+   */
+  async function serverStillRuns(chatId: string, runId: string): Promise<boolean | null> {
+    try {
+      return (await source.fetchActiveChatRun(chatId)) === runId
+    } catch {
+      return null
+    }
+  }
+
+  async function pollRun(chatId: string, runId: string, gen: number, adopted?: AdoptedFor): Promise<void> {
+    if (!isCurrentChat(chatId, gen)) return
+    // the run is polled already (an adoption racing a start's answer): one poll per run.
+    if (currentPoll(chatId, gen)?.runId === runId) return
+    const poll: LivePoll = { chatId, gen, runId, due: false, wake: null }
+    ctx.livePoll = poll
+    try {
+      await trackRun(chatId, runId, gen, poll, adopted)
+    } finally {
+      if (ctx.livePoll === poll) ctx.livePoll = null
+    }
+  }
+
+  async function trackRun(chatId: string, runId: string, gen: number, poll: LivePoll, adopted?: AdoptedFor): Promise<void> {
+    state.runId = runId
+    // D: an adopted run (another tab, F5, a 409 run_in_progress) shows its line at once; the
+    // AI name and the access come with its first detail read.
+    if (!state.runDisplay) state.runDisplay = { providerName: null, access: null }
+    ctx.trackedRunId = runId
+    runChecks.set(runId, (runChecks.get(runId) ?? 0) + 1)
+    const current = () => isCurrentChat(chatId, gen) && state.runId === runId
+    // 0067 #2: the run a 409 run_in_progress named is not this chat's (a card's run, or another chat's edit holds the
+    // group's AI slot): it is not followed here. The call waits for the Flow instead, with no error and no run line.
+    const leaveForFlow = () => {
+      state.runId = null
+      state.runDisplay = null
+      ctx.trackedRunId = null
+      state.cancelling = false
+      if (adopted) enterFlowWait(chatId, gen, adopted.providerId, adopted.providerOrigin, adopted.forSeq, false)
+    }
+    // RUN_POLL_MS between ticks, cut short by a signal (wakePoll); a signal during a tick skips the next wait.
+    const wait = async (): Promise<void> => {
+      if (!poll.due) {
+        await new Promise<void>((resolve) => {
+          poll.wake = resolve
+          void sleep(RUN_POLL_MS).then(resolve)
+        })
+      }
+      poll.wake = null
+      poll.due = false
+    }
+    // 0084 registration grace remains independent of response / completion evidence.
+    let seen = false
+    // The server's running detail has group/action scope but no doc_ref. Only its
+    // active endpoint can prove the exact CH/run binding until finished detail arrives.
+    let liveMembershipConfirmed = false
+    let unseenGone = 0
+    const unseenGoneMax = Math.ceil(RUN_ADOPT_GRACE_MS / RUN_POLL_MS)
+    // T-A2 (NR): running out of polls (RUN_POLL_MAX), a 404/410 for a run already read (or
+    // never registered within the grace) and a detail that does not prove this chat no longer end the run by
+    // themselves. The server's active run of the chat is asked first: while it is this run the lock stays and the
+    // polling goes on, the budget growing by RUN_POLL_MAX; an unanswered active query is asked again on the next
+    // poll, FINAL_TURN_READ_ATTEMPTS times at most. When the budget ran out and the server no longer lists the run,
+    // one more detail read decides — normally the finish, judged like any other — and only a run still not terminal
+    // then is given up (run_result_unconfirmed).
+    let startedAt: string | null = null
+    let polls = 0
+    let budget = RUN_POLL_MAX
+    let unanswered = 0
+    let lastRead = false
+    const stillActive = async (): Promise<boolean> => {
+      const active = await serverStillRuns(chatId, runId)
+      if (active === true) {
+        unanswered = 0
+        lastRead = false
+        budget = Math.max(budget, polls + RUN_POLL_MAX)
+        return true
+      }
+      if (active === null && ++unanswered < FINAL_TURN_READ_ATTEMPTS) {
+        budget = Math.max(budget, polls + 1)
+        return true
+      }
+      return false
+    }
+    for (;;) {
+      if (!current()) return
+      if (polls >= budget) {
+        if (lastRead) break
+        const active = await stillActive()
+        if (!current()) return
+        if (!active) {
+          lastRead = true
+          budget = polls + 1
+        }
+      }
+      polls += 1
+      await wait()
+      if (!current()) return
+      let run
+      try {
+        run = await source.fetchRun(runId)
+      } catch (error) {
+        if (!current()) return
+        const status = error instanceof ConversationRequestError ? error.status : null
+        if (status === 404 || status === 410) {
+          unseenGone += 1
+          if (seen || unseenGone >= unseenGoneMax) {
+            const active = await stillActive()
+            if (!current()) return
+            if (!active) break
+          }
+          continue
+        }
+        await loadActivities(chatId, gen)
+        if (!current()) return
+        continue
+      }
+      if (!current()) return
+      seen = true
+      startedAt = run.startedAt ?? startedAt
+      if (adopted && ((run.actionScope != null && run.actionScope !== 'chat') || (run.docRef != null && run.docRef !== chatId))) {
+        leaveForFlow()
+        return
+      }
+      if (!runBelongsToChat(run, runId, chatId)) {
+        const liveWithoutDoc = run.status === 'running' && run.runId === runId && run.docRef == null &&
+          run.actionScope === 'chat' && run.groupId === chatId.split('.').slice(0, 3).join('.')
+        if (!liveWithoutDoc) {
+          // The detail is not applied; the run ends here only when the server no longer lists it as active either.
+          const active = await stillActive()
+          if (!current()) return
+          if (!active) break
+          continue
+        }
+        if (!liveMembershipConfirmed) {
+          let active: string | null
+          try {
+            active = await source.fetchActiveChatRun(chatId)
+          } catch {
+            if (!current()) return
+            continue
+          }
+          if (!current()) return
+          // A null answer can mean it finished between the two reads. Do not apply an
+          // unowned detail; the next poll verifies the finished payload's own doc_ref.
+          // 0067 #2: an adopted run still running that is not the chat's active run is another chat's: wait for the slot.
+          if (active !== runId && adopted && run.status === 'running') {
+            leaveForFlow()
+            return
+          }
+          if (active !== runId) continue
+          liveMembershipConfirmed = true
+        }
+      }
+      if (run.status === 'running') {
+        showRunDetail(run)
+        await readTurnPages(chatId, state.turns.at(-1)?.seq ?? 0, current)
+        if (!current()) return
+        await loadActivities(chatId, gen)
+        if (!current()) return
+        continue
+      }
+      const afterSeq = bodyState(runId, 'failed') === 'present' ? state.turns.at(-1)?.seq ?? 0 : 0
+      const result = await finalTurnRead(chatId, current, afterSeq)
+      if (!current() || result.status === 'discarded') return
+      terminalRuns.set(runId, run)
+      renderTerminal(chatId, run, result)
+      noteRunEnd(chatId, gen, runEndOf(run))
+      state.runId = null
+      state.cancelling = false
+      await loadFinalActivities(chatId, gen)
+      return
+    }
+    if (current()) {
+      showRunUnconfirmed(chatId, runId, startedAt)
+      // an end that could not be confirmed is not answered again automatically (it may have failed).
+      noteRunEnd(chatId, gen, 'failed')
+      state.runId = null
+      state.cancelling = false
+      await loadFinalActivities(chatId, gen)
+    }
+  }
+
+  /** The [AI 호출] button: the AI selected at the moment of the press. */
+  async function invokeAi(): Promise<void> {
+    // not before the open chat's AI is known.
+    if (state.chatProviderStatus !== 'ready') return
+    // 0067 #46: a bare press names no message; when another tab's run already answers the chat (409), following that
+    // run is the answer to this press (no follow-up after it).
+    await startAiRun(state.selectedProviderId, state.providerOrigin, null)
+  }
+
+  /**
+   * starts the chat AI run on `providerId` and on nothing else — it is not read from the
+   * selection again here, and an empty / unknown / unlisted id never falls back to the server default or to another
+   * connection: the run ends with the `no_provider` notice and no /start request.
+   *
+   * 0067 #46: `forSeq` is the sent message this call answers (null: the button, or a follow-up). When another tab's run already
+   * owns the chat (409 run_in_progress) that run is followed and the message is marked to be answered after it; a
+   * follow-up call itself passes null (its marks are already called for).
+   */
+  async function startAiRun(providerId: string, providerOrigin?: ProviderOrigin, forSeq: number | null = null,
+    flowRetry = false): Promise<StartOutcome> {
+    const chatId = state.activeChatId
+    if (!chatId || running.value) return 'skipped'
+    if (!providerId || !hasProviders.value || !state.providers.some((p) => p.id === providerId)) {
+      notify('warning', 'no_provider')
+      return 'failed'
+    }
+    const gen = ctx.chatGen
+    const stale = () => ctx.disposed || gen !== ctx.chatGen
+    state.runId = 'starting'
+    // D: from the press on — the AI this call is pinned to and the access the user's mode gives
+    // it; the run detail later replaces both with what the server applied.
+    state.runDisplay = { providerName: providerName(providerId), access: accessOfMode(state.settings.sourceAccessMode) }
+    // this press, named once. Every /start it sends carries the same id, so the server can answer
+    // a resend with the run the first request admitted — running or already finished — instead of a second run.
+    const requestId = newStartRequest()
+    // B: until /start names the run, this press is stopped by its request id (stopStarting).
+    const press: LiveStart = { chatId, requestId, stopRequested: false, stopped: false }
+    ctx.liveStart = press
+    const endStopped = () => {
+      noteRunEnd(chatId, gen, 'stopped')
+      state.runId = null
+      state.cancelling = false
+      notifyIfCurrent(gen, 'info', 'start_stopped')
+    }
+    const recoveryStarted = Date.now()
+    let resends = 0
+    try {
+      for (;;) {
+        try {
+          const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin)
+          if (press.stopped) {
+            // The server said nothing would start; a run named anyway (a restarted server) is stopped too.
+            if (runId) void source.cancelRun(runId).catch(() => undefined)
+            return 'stopped'
+          }
+          if (stale()) return 'skipped'
+          if (!runId) {
+            state.runId = null
+            if (press.stopRequested) endStopped()
+            return press.stopRequested ? 'stopped' : 'failed'
+          }
+          // 0067 #2: the Flow let the waiting call through — its messages are called for now (once).
+          if (flowRetry) storeFollowUps(chatId, flowCalled(readFollowUps(draftUserId(), chatId)))
+          // A stop sent meanwhile was applied to this run by the server; pollRun shows it stopping and ending.
+          void pollRun(chatId, runId, gen)
+          return 'started'
+        } catch (error) {
+          if (press.stopped || stale()) return press.stopped ? 'stopped' : 'skipped'
+          if (isStartCancelled(error)) {
+            endStopped()
+            return 'stopped'
+          }
+          // 409 run_in_progress: adopt the run that already owns the group (L0008 §5) -- unless this press was
+          // stopped: it started nothing, and the run that owns the group is not the one the user stopped.
+          if (error instanceof ConversationRequestError && error.code === 'run_in_progress' && error.runId) {
+            if (press.stopRequested) {
+              endStopped()
+              return 'stopped'
+            }
+            if (forSeq !== null) queueFollowUp(chatId, forSeq, providerId, providerOrigin)
+            // 0067 #2: when the run turns out to be a card's (not this chat's), the call waits for the Flow instead.
+            void pollRun(chatId, error.runId, gen, { providerId, providerOrigin, forSeq })
+            return 'adopted'
+          }
+          // no answer (the first call of a chat used to run past the 30s wait while the server went
+          // on to run the AI), or the server still admitting this press: send the same press again. state.runId stays
+          // 'starting' meanwhile, so another click cannot start a second press.
+          if ((isNoResponse(error) || isStartPending(error))
+            && resends < START_RESEND_MAX && Date.now() - recoveryStarted < START_RECOVERY_MS) {
+            resends += 1
+            await sleep(RUN_POLL_MS)
+            if (press.stopped || stale()) return press.stopped ? 'stopped' : 'skipped'
+            continue
+          }
+          // recovery ran out without an answer naming a run — adopt the chat's active run if
+          // there is one.
+          if (isNoResponse(error) || isStartPending(error)) {
+            const adopted = await findActiveRun(chatId)
+            if (press.stopped || stale()) return press.stopped ? 'stopped' : 'skipped'
+            if (adopted) {
+              void pollRun(chatId, adopted, gen)
+              return 'adopted'
+            }
+          }
+          state.runId = null
+          // B: the user stopped this press and it ended without a run: that is the stop's result.
+          if (press.stopRequested) {
+            endStopped()
+            return 'stopped'
+          }
+          // an edit / edit-once / execute call while the Flow's Graph run is locked (WP answer 2): 0067 #2 — no error,
+          // the call waits for the Flow and answers once its run is over.
+          if (isSourceLocked(error)) {
+            enterFlowWait(chatId, gen, providerId, providerOrigin, forSeq, true)
+            return 'flow'
+          }
+          recordChatError(chatId, gen, 'invoke_failed', error)
+          return 'failed'
+        }
+      }
+    } finally {
+      if (ctx.liveStart === press) ctx.liveStart = null
+    }
+  }
+
+  /**
+   * the AI run of a message whose screen moved on before its send action ran. It asks the server
+   * to run `providerId` on `chatId` — the chat the message went to, named explicitly; nothing of the screen open now
+   * is read or written (no run line, no notice, no running state there). The same press rules as startAiRun hold: one
+   * request id for every resend, a lost answer is resent and then looked up, and an empty AI never falls back to the
+   * server default. A refusal is recorded for that chat (shown when it is open again, kept over F5). When that chat is
+   * open again by the time the server names the run, the run is shown there; otherwise opening it adopts the run.
+   */
+  async function startAiRunOffScreen(chatId: string, gen: number, providerId: string, providerOrigin?: ProviderOrigin, forSeq: number | null = null): Promise<void> {
+    const userId = draftUserId()
+    const ended = () => ctx.disposed || userId !== draftUserId()
+    if (!providerId) {
+      recordChatError(chatId, gen, 'invoke_failed', null, false, true)
+      return
+    }
+    const requestId = newStartRequest()
+    const recoveryStarted = Date.now()
+    let resends = 0
+    for (;;) {
+      try {
+        const runId = await source.startChatRun(chatId, providerId, requestId, providerOrigin)
+        if (runId && !ended()) showRunIfOpen(chatId, runId)
+        return
+      } catch (error) {
+        if (ended()) return
+        if (error instanceof ConversationRequestError && error.code === 'run_in_progress' && error.runId) {
+          // 0067 #46: the chat's run (another tab's, or the one this message was sent during) answers first; the
+          // message is marked for the chat, so ending that run — watched here, or judged when the chat opens — calls once.
+          if (forSeq !== null) queueFollowUp(chatId, forSeq, providerId, providerOrigin)
+          showRunIfOpen(chatId, error.runId, { providerId, providerOrigin, forSeq })
+          return
+        }
+        if ((isNoResponse(error) || isStartPending(error))
+          && resends < START_RESEND_MAX && Date.now() - recoveryStarted < START_RECOVERY_MS) {
+          resends += 1
+          await sleep(RUN_POLL_MS)
+          if (ended()) return
+          continue
+        }
+        if (isNoResponse(error) || isStartPending(error)) {
+          const adopted = await findActiveRun(chatId)
+          if (ended()) return
+          if (adopted) {
+            showRunIfOpen(chatId, adopted)
+            return
+          }
+        }
+        // 0067 #2: refused for the Flow — the message waits for it (the wait goes on when that chat is open again).
+        if (isSourceLocked(error)) enterFlowWait(chatId, gen, providerId, providerOrigin, forSeq, true)
+        else recordChatError(chatId, gen, 'invoke_failed', error, true, true)
+        return
+      }
+    }
+  }
+
+  /** an off-screen run is polled only once its chat is the open, loaded one again. */
+  function showRunIfOpen(chatId: string, runId: string, adopted?: AdoptedFor): void {
+    if (ctx.disposed || state.activeChatId !== chatId || state.turnsStatus !== 'ready' || running.value) return
+    void pollRun(chatId, runId, ctx.chatGen, adopted)
+  }
+
+  async function findActiveRun(chatId: string): Promise<string | null> {
+    try {
+      return await source.fetchActiveChatRun(chatId)
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Polls the chat's active run, if the server has one. the earlier change: a failed query is asked again up to
+   * `attempts` times, RUN_POLL_MS apart (the chat opening: a run missed there showed no progress until its end). A
+   * recovery asks once — the next signal asks again. A manual [AI 호출] still adopts the run through 409.
+   */
+  async function adoptActiveRun(chatId: string, gen: number, attempts = 1): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      if (!isCurrentChat(chatId, gen) || running.value) return
+      try {
+        const runId = await source.fetchActiveChatRun(chatId)
+        if (!runId || !isCurrentChat(chatId, gen) || running.value) return
+        void pollRun(chatId, runId, gen)
+        return
+      } catch {
+        if (attempt >= attempts) return
+      }
+      await sleep(RUN_POLL_MS)
+    }
+  }
+
+  return {
+    invokeAi, startAiRun, startAiRunOffScreen, adoptActiveRun,
+  }
+}

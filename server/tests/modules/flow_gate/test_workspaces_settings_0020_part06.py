@@ -78,8 +78,8 @@ class TestLoginEnrolment:
     def test_due_user_must_enrol_then_verifies_with_the_enrolment_token(self, store, monkeypatch):
         import base64
         import pyotp
-        from modules.flow_gate.auth.password import hash_password
-        from modules.flow_gate.settings import security_policy_service as sec
+        from flowgate.account.identity.auth.password import hash_password
+        from flowgate.account.settings.system import security_policy as sec
 
         monkeypatch.setenv("FLOWGATE_TOTP_ENCRYPT_KEY", base64.b64encode(b"k" * 32).decode())
         store._execute("UPDATE users SET password=? WHERE user_id='u_dev'", [hash_password("TestP@ssw0rd123")])
@@ -103,10 +103,10 @@ class TestLoginEnrolment:
     def test_interrupted_enrolment_saves_nothing_and_restarts_on_next_sign_in(self, store, monkeypatch):
         import base64
         import pyotp
-        from modules.flow_gate.auth.backup_codes import count_unused
-        from modules.flow_gate.auth.password import hash_password
-        from modules.flow_gate.settings import security_policy_service as sec
-        from modules.flow_gate.settings.system_user_service import get_user_view
+        from flowgate.account.identity.auth.backup_codes import count_unused
+        from flowgate.account.identity.auth.password import hash_password
+        from flowgate.account.settings.system import security_policy as sec
+        from flowgate.account.identity.users.system_users import get_user_view
 
         monkeypatch.setenv("FLOWGATE_TOTP_ENCRYPT_KEY", base64.b64encode(b"k" * 32).decode())
         store._execute("UPDATE users SET password=? WHERE user_id='u_dev'", [hash_password("TestP@ssw0rd123")])
@@ -160,8 +160,8 @@ class TestLoginEnrolment:
         assert "access_token" in client.post("/auth/totp/backup", json={"temp_token": step["temp_token"], "backup_code": second["backup_codes"][0]}).json()
 
     def test_lockout_follows_the_policy(self, store):
-        from modules.flow_gate.auth.password import hash_password
-        from modules.flow_gate.settings import security_policy_service as sec
+        from flowgate.account.identity.auth.password import hash_password
+        from flowgate.account.settings.system import security_policy as sec
 
         store._execute("UPDATE users SET password=? WHERE user_id='u_view'", [hash_password("TestP@ssw0rd123")])
         sec.update_policy({"lock_attempts": 3, "lock_minutes": 5})
@@ -174,8 +174,8 @@ class TestLoginEnrolment:
         assert timedelta(minutes=3) < delta <= timedelta(minutes=5)
 
     def test_idle_session_is_signed_out_on_refresh(self, store):
-        from modules.flow_gate.auth.auth_api import _session_idle
-        from modules.flow_gate.settings import security_policy_service as sec
+        from flowgate.account.identity.auth.routes import _session_idle
+        from flowgate.account.settings.system import security_policy as sec
 
         sec.update_policy({"idle_timeout": "30m"})
         old = (datetime.now(timezone.utc) - timedelta(minutes=45)).isoformat(timespec="seconds")

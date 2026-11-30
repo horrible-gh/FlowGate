@@ -24,8 +24,8 @@ from contextlib import contextmanager
 
 import pytest
 
-from modules.flow_gate.services import dashboard_service
-from modules.flow_gate.workflow import event_logger
+from flowgate.workspace.project.dashboard import service as dashboard_service
+from flowgate.flow.workflow.pipeline import event_logger
 
 
 class _Store:

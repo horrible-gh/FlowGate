@@ -17,11 +17,11 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops  # noqa: E402
-from modules.flow_gate.db import ai_invoke_runs as db_runs  # noqa: E402
-from modules.flow_gate.db import tokens as db_tokens  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as service  # noqa: E402
-from modules.flow_gate.services.ai_invoke import chain  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs  # noqa: E402
+from flowgate.account.identity.repository import tokens as db_tokens  # noqa: E402
+from flowgate.ai.invoke import service  # noqa: E402
+from flowgate.ai.invoke.engine import chain  # noqa: E402
 
 MIGRATIONS = _SERVER_DIR / "sql" / "migrations"
 GROUP = "flowgate.default.0486"
@@ -103,8 +103,8 @@ def _no_identity_owner(monkeypatch):
     died on `None.execute` before reaching what it asserts. A run with no owner row is the
     legacy shape these orphan leases have; the guard's own behaviour is covered by
     integration/ai_run_identity/0138."""
-    from flowgate.ai_roles import invocations
-    from modules.flow_gate.db import ai_run_identity
+    from flowgate.ai.roles import invocations
+    from flowgate.ai.invoke.repository import ai_run_identity
 
     class _NoOwners:
         def _fetch_one(self, *_a, **_k):

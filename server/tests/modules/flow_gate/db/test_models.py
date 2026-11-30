@@ -103,7 +103,7 @@ def patch_store(tmp_db):
     os.environ.setdefault("TESTING", "1")
     sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -123,7 +123,7 @@ def patch_store(tmp_db):
 # ── Tests ──────────────────────────────────────────────────────────────────
 
 def test_project_crud():
-    from modules.flow_gate.db import projects
+    from flowgate.workspace.project.repository import projects
 
     p = projects.create({
         "project_id": "TESTPRJ",
@@ -148,7 +148,8 @@ def test_project_crud():
 
 
 def test_user_crud():
-    from modules.flow_gate.db import projects, users
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
 
     projects.create({"project_id": "USRPRJ", "project_name": "User Test"})
 
@@ -176,7 +177,7 @@ def test_user_crud():
 
 
 def test_group_crud():
-    from modules.flow_gate.db import projects, groups
+    from flowgate.workspace.project.repository import projects, groups
 
     projects.create({"project_id": "GRPPRJ", "project_name": "Group Test"})
 
@@ -201,7 +202,8 @@ def test_group_crud():
 
 
 def test_document_crud():
-    from modules.flow_gate.db import projects, documents
+    from flowgate.workspace.project.repository import projects
+    from flowgate.workspace.document.repository import documents
 
     projects.create({"project_id": "docprj", "project_name": "Doc Test"})
 
@@ -230,7 +232,7 @@ def test_document_crud():
 
 
 def test_system_settings_crud():
-    from modules.flow_gate.db import system_settings
+    from flowgate.account.settings.repository import system_settings
 
     row = system_settings.get("storage_root")
     assert row is not None  # Seed-created entry
@@ -247,7 +249,7 @@ def test_system_settings_crud():
 
 
 def test_roles_crud():
-    from modules.flow_gate.db import roles
+    from flowgate.account.identity.repository import roles
 
     lst = roles.list_roles()
     assert any(r["role_id"] == "role_admin" for r in lst)

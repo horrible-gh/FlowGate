@@ -78,8 +78,8 @@ def _token_rec(env, key):
 def _binder_type(key):
     """What the result binder binds a result of the open node as (``result_binder.result_type``), from the run's
     revision node and its node run row (its card run stage)."""
-    from modules.flow_gate.graph_workflow.services import result_binder
-    from modules.flow_gate.graph_workflow.store import definition_store, run_store
+    from flowgate.flow.graph.engine.run import result_binder
+    from flowgate.flow.graph.store import definition_store, run_store
 
     run = run_store.active_run(FA)
     revision = definition_store.revision(FA, int(run["revision_no"])) or {}
@@ -90,10 +90,10 @@ def _binder_type(key):
 
 def _before_this_fix(token_rec):
     """``settings.token_step_type`` as it was (its last return ``result_type`` alone)."""
-    from flowgate.card_settings import fields, repository, settings
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings import fields, repository, settings
+    from flowgate.flow.card.settings.runtime import run_reads
 
-    flow_id, card = legacy.open_node_of_token(token_rec)
+    flow_id, card = run_reads.open_node_of_token(token_rec)
     if card.get("run_stage") == fields.INSTRUCTION_STAGE and settings.uses_ai(flow_id, card):
         written = fields.instruction_stage(card.get("node_type"), card.get("doc_type"),
                                            repository.values(flow_id, card["node_key"]))
@@ -143,8 +143,8 @@ def test_a_node_token_writes_what_the_result_binder_binds(request, env, decided,
                                                           was_none):
     if was_none:
         request.getfixturevalue("pre_feature_attempts")
-    from flowgate.card_settings import fields, settings
-    from modules.flow_gate.services import worker_step_type_hooks
+    from flowgate.flow.card.settings import fields, settings
+    from flowgate.ai.invoke import worker_step_type_hooks
 
     _opus(env)
     key = _flow(env, kind, assignee, values)
@@ -170,16 +170,16 @@ def test_a_node_token_writes_what_the_result_binder_binds(request, env, decided,
 def test_an_omitted_t2_card_answers_t2_as_its_binder_binds(env, monkeypatch):
     """T2 is no Palette type yet (a Graph with it is not confirmed: ``rule_undecided/non_palette_doc_type``), so no
     run opens one today. Its card is judged on the open node row the source tools would read."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import settings
-    from modules.flow_gate.graph_workflow.services import result_binder
+    from flowgate.flow.card.settings.runtime import run_reads
+    from flowgate.flow.card.settings import settings
+    from flowgate.flow.graph.engine.run import result_binder
 
     body = put_draft(env, FA, 0, [node("tmp_r", "R"), node("tmp_c", "T2", assignee=AI)],
                      [edge("tmp_e", "tmp_r", "tmp_c")])
     key = body["key_map"]["tmp_c"]
     setting(env, FA, key, "instruction", "omit")
     card = {"node_key": key, "node_type": "document", "doc_type": "T2", "assignee_kind": "ai"}
-    monkeypatch.setattr(legacy, "open_node_of_token", lambda _rec: (FA, {**card, "run_stage": "result"}))
+    monkeypatch.setattr(run_reads, "open_node_of_token", lambda _rec: (FA, {**card, "run_stage": "result"}))
     assert settings.result_type(FA, {**card, "run_stage": "result"}) is None          # the None path, before
     assert settings.token_step_type({"token_id": "tok_t2", "group_id": FA}) == "T2"
     assert result_binder.result_type(SimpleNamespace(flow_id=FA), card, {"stage": "result"}) == "T2"
@@ -187,10 +187,10 @@ def test_an_omitted_t2_card_answers_t2_as_its_binder_binds(env, monkeypatch):
 
 def test_a_gate_token_and_a_token_of_no_open_node_have_no_type(env, decided):
     """A gate hands nothing out (``run_doc_type`` None); a token no open node of the active run holds is unrecorded."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import settings
+    from flowgate.flow.card.settings.runtime import run_reads
+    from flowgate.flow.card.settings import settings
 
-    assert legacy.run_doc_type("gate", None) is None
+    assert run_reads.run_doc_type("gate", None) is None
     key = _flow(env, "T", LEE)
     _start(env)
     rec = _token_rec(env, key)
@@ -200,7 +200,7 @@ def test_a_gate_token_and_a_token_of_no_open_node_have_no_type(env, decided):
 
 def test_the_source_tools_judge_a_wp_card_token_a_wp_writer_not_its_root(env, decided):
     """``_worker_token_step_type_result``: the recorded type before the token's ``doc_ref`` (the root R)."""
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
 
     _opus(env)
     key = _flow(env, "WP", None, (("run_ai", OPUS),))
@@ -216,7 +216,7 @@ def _submit(raw_token, doc_type, content, dry_run=False):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     app = FastAPI()
     app.include_router(inbox_routes.router)
@@ -304,7 +304,7 @@ def test_an_omitted_work_card_token_registers_its_report_and_not_the_instruction
 
 def test_a_token_mapped_to_no_open_node_is_not_checked(env, decided, monkeypatch):
     """Not a node's token any more (its run settled idle): the node type check gives way to the existing ones."""
-    from modules.flow_gate.services import worker_step_type_hooks
+    from flowgate.ai.invoke import worker_step_type_hooks
 
     key, issued = _ai_token(env, monkeypatch, "WP", (("run_ai", OPUS),))
     rec = _sql(env["db"], "SELECT * FROM tokens WHERE token_id = ?", (issued["token_id"],))[0]
@@ -319,7 +319,7 @@ def test_a_wp_card_token_reads_the_wp_template_and_its_help_context_is_wp(env, d
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import help_routes
+    from flowgate.interaction.help import routes as help_routes
 
     _key, issued = _ai_token(env, monkeypatch, "WP", (("run_ai", OPUS),))
     app = FastAPI()

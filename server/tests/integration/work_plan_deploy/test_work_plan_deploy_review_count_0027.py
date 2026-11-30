@@ -6,8 +6,8 @@ from test_fg_ai_roles_l1_card_init import group_defaults
 
 
 def group_count(value, type_key="common"):
-    from modules.flow_gate.db import ai_group_role_profiles as profiles
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.ai.groups.repository import ai_group_role_profiles as profiles
+    from flowgate.infra.db.connection import get_store
     group_defaults({}, type_key)
     with get_store().transaction():
         profiles.set_review_count("roles", type_key, value)
@@ -15,7 +15,7 @@ def group_count(value, type_key="common"):
 
 def deployed_count(dep, doc):
     from test_work_plan_deploy_0074 import _execute
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
     [key] = _execute(dep, doc, "first")["created_node_keys"]
     return repository.stored(FA, key, "review_count")
 
@@ -36,7 +36,7 @@ def test_first_deploy_explicit_count_wins_over_group_default(dep):
 
 
 def test_initial_settings_keep_explicit_zero_and_leave_missing_count_out():
-    from flowgate.work_plan_deploy import plan as deploy_plan
+    from flowgate.flow.workplan.deploy import plan as deploy_plan
     def target(count):
         result = {"pair_role": "result", "provider_id": "aip_x"}
         if count is not None:

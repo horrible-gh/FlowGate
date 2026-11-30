@@ -34,13 +34,13 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import group_ai_leases as db_group_ai_leases  # noqa: E402
-from modules.flow_gate.db import question_items as db_question_items  # noqa: E402
-from modules.flow_gate.db import questions as db_questions  # noqa: E402
-from modules.flow_gate.services import q_answer_invoke_service  # noqa: E402
-from modules.flow_gate.services import q_service  # noqa: E402
-from modules.flow_gate.services.ai_invoke import finalize  # noqa: E402
-from modules.flow_gate.services.ai_invoke import review  # noqa: E402
+from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases  # noqa: E402
+from flowgate.workspace.question.repository import question_items as db_question_items  # noqa: E402
+from flowgate.workspace.question.repository import questions as db_questions  # noqa: E402
+from flowgate.ai.invoke import q_answer_invoke as q_answer_invoke_service  # noqa: E402
+from flowgate.workspace.question import q as q_service  # noqa: E402
+from flowgate.ai.invoke.engine import finalize  # noqa: E402
+from flowgate.ai.invoke.engine import review  # noqa: E402
 
 import tests.modules.flow_gate.test_ai_invoke_no_output_retry_0359 as base  # noqa: E402
 from tests.modules.flow_gate.test_q_responder_startup_0111 import env  # noqa: E402,F401  (pytest fixture)

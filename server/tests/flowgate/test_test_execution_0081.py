@@ -12,9 +12,9 @@ pytestmark = pytest.mark.usefixtures("legacy_cards")
 
 
 def start_test(env, monkeypatch, code_root=None, mixed=False):
-    from flowgate.card_document_edit import integration
-    from modules.flow_gate.services import test_spec_service as spec, test_run_service as runner, test_basis_service as basis
-    from flowgate.card_documents import lines
+    from flowgate.flow.card.document_edit import integration
+    from flowgate.delivery.verify.runs import spec, service as runner, basis
+    from flowgate.flow.card.documents import lines
     integration.register()
     import os
     monkeypatch.setenv("FLOWGATE_AGENT_PEPPER_ID", os.environ.get("FLOWGATE_AGENT_PEPPER_ID", "primary"))
@@ -40,8 +40,8 @@ def start_test(env, monkeypatch, code_root=None, mixed=False):
         manual = cases[1:] if mixed else []
         cases = [{**cases[0], "check": "code", "checker": None,
                   "automation_ref": "tests/generated.py", "run_command": "python tests/generated.py"}] + manual
-    from flowgate.card_document_edit import dedicated_bridge
-    from flowgate.card_document_edit.contracts import Actor, Built, DedicatedRequest, Origin
+    from flowgate.flow.card.document_edit.bridges import dedicated as dedicated_bridge
+    from flowgate.flow.card.document_edit.contracts import Actor, Built, DedicatedRequest, Origin
     class Rule:
         needs_current = True
         def precheck(self, doc): pass
@@ -58,16 +58,16 @@ def start_test(env, monkeypatch, code_root=None, mixed=False):
     ts_id = job["target_doc_id"]
     report_id = lines.line_document(FA, key, "report", "document", "TS")["doc_id"]
     _, token = _start_ai(monkeypatch, work, WORK_RUN)
-    from modules.flow_gate.db import tokens
+    from flowgate.account.identity.repository import tokens
     auth = tokens.get_by_id(token)
     assert auth["action_scope"] == "test_run" and auth["doc_ref"] == ts_id
     return key, work, ts_id, report_id, auth
 
 
 def record(monkeypatch, ts_id, auth, statuses):
-    from modules.flow_gate.api.v1 import test_run_routes as routes
-    from modules.flow_gate.db import documents
-    from modules.flow_gate.services import test_evidence_service as evidence
+    from flowgate.delivery.verify.runs import routes
+    from flowgate.workspace.document.repository import documents
+    from flowgate.delivery.verify.runs import evidence
     monkeypatch.setattr(routes, "verify_bearer", lambda r: auth)
     for i, status in enumerate(statuses, 1):
         cid = f"TC-{i:03d}"
@@ -84,11 +84,11 @@ def record(monkeypatch, ts_id, auth, statuses):
 
 @pytest.mark.parametrize("stop", [None, "report_server_generated", "question_pending"])
 def test_ai_two_stages_complete_with_slot_report_and_rejected_upload(env, decided, monkeypatch, stop):
-    from modules.flow_gate.db import documents
-    from modules.flow_gate.services import test_run_service as runs
-    from flowgate.card_document_edit import type_rules
-    from flowgate.card_document_edit.errors import GraphApiError
-    from flowgate.card_documents import lines
+    from flowgate.workspace.document.repository import documents
+    from flowgate.delivery.verify.runs import service as runs
+    from flowgate.flow.card.document_edit.rules import type_rules
+    from flowgate.flow.card.document_edit.errors import GraphApiError
+    from flowgate.flow.card.documents import lines
     key, work, ts_id, report_id, auth = start_test(env, monkeypatch)
     data = record(monkeypatch, ts_id, auth, ["PASS", "PASS"])
     assert data["tsr_doc_id"] == report_id
@@ -119,7 +119,7 @@ def test_terminal_nonpass_fails_instead_of_waiting(env, decided, monkeypatch, st
 
 
 def test_report_assembly_error_is_explicit_failure(env, decided, monkeypatch):
-    from modules.flow_gate.services import test_run_service as runs
+    from flowgate.delivery.verify.runs import service as runs
     key, work, ts_id, report_id, auth = start_test(env, monkeypatch)
     record(monkeypatch, ts_id, auth, ["PASS", "PASS"])
     def fail(*args, **kw):
@@ -136,11 +136,13 @@ def test_report_assembly_error_is_explicit_failure(env, decided, monkeypatch):
 def test_code_attempt_basis_completes_or_reports_source_change(env, decided, monkeypatch, tmp_path, change):
     from basis_support import make_repo
     from group_lock_stub import stub_group_lock
-    from modules.flow_gate.db import documents, test_runs
-    from modules.flow_gate.services import (test_basis_service as basis,
-        test_run_service as runner, spec_execution_service as execution,
-        source_fingerprint, graph_source_hooks)
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.workspace.document.repository import documents
+    from flowgate.delivery.verify.repository import ts_runs as test_runs
+    from flowgate.delivery.verify.runs import basis, service as runner
+    from flowgate.ai.invoke import spec_execution as execution
+    from flowgate.ai.source import source_fingerprint
+    from flowgate.flow.graph.ports import graph_source_hooks
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
     group = make_repo(tmp_path / "group-source")
     attempt = make_repo(tmp_path / "attempt-source")
     monkeypatch.setattr(source_fingerprint, "resolve_worktree", lambda *a: group)
@@ -157,7 +159,7 @@ def test_code_attempt_basis_completes_or_reports_source_change(env, decided, mon
             raise source_fingerprint.SourceFingerprintError("group_worktree_unavailable", "missing group")
         monkeypatch.setattr(source_fingerprint, "resolve_worktree", unavailable)
     elif change == "binding_changed":
-        from modules.flow_gate.db import tokens
+        from flowgate.account.identity.repository import tokens
         original_get = tokens.get_by_id
         monkeypatch.setattr(tokens, "get_by_id", lambda tid:
             {**auth, "doc_ref": "another-ts"} if tid == auth["token_id"] else original_get(tid))
@@ -178,8 +180,8 @@ def test_code_attempt_basis_completes_or_reports_source_change(env, decided, mon
         assert execution.attach_chain(documents.get_by_id(ts_id), {}) is None
         return
     if change == "mixed":
-        from modules.flow_gate.api.v1 import test_run_routes as routes
-        from modules.flow_gate.services import test_evidence_service as evidence
+        from flowgate.delivery.verify.runs import routes
+        from flowgate.delivery.verify.runs import evidence
         monkeypatch.setattr(routes, "verify_bearer", lambda r: auth)
         evidence.upload(documents.get_by_id(ts_id), "TC-002", "output",
                         UploadFile(filename="observed.txt", file=io.BytesIO(b"ok")),

@@ -52,8 +52,8 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_0098_main_is_a_target_only_when_it_holds_the_work_base_history(proj, check_budget, monkeypatch):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid = _feature_group(proj, 3)
     view = _check_view(proj, gid)
@@ -78,7 +78,7 @@ def test_0098_main_is_a_target_only_when_it_holds_the_work_base_history(proj, ch
     assert _refused(proj, gid, "main").code == "merge_target_preview_unavailable"
     monkeypatch.setattr(mt, "preview_target", real_preview)
     # the list never asks Git which tips hold the floor (nor for the floor): a broken answer leaves it as it is
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     real_run = svc._run_git
     monkeypatch.setattr(svc, "_run_git", lambda args, **kw: (
         subprocess.CompletedProcess(["git", *args], 128, "", "fatal: broken")

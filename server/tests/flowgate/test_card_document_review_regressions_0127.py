@@ -16,13 +16,20 @@ from starlette.datastructures import FormData, UploadFile
 
 from test_card_document_edit_0127 import env, F, D, HEADER
 from test_card_document_edit_write_gate_0127 import denied
-from modules.flow_gate.db import documents, connection, document_revisions, tokens, projects
-from modules.flow_gate.graph_workflow.services import flow_guard, card_document_ports as ports
-from modules.flow_gate.storage import files, paths
-from flowgate.card_document_edit import write_gate as gate, target, legacy_snapshots, inventory_gate, boundary, dedicated_windows
-from modules.flow_gate.documents import tr2_service as tr2
-from modules.flow_gate.documents.routers import documents as routes
-from flowgate.card_settings import legacy_adapter as settings
+from flowgate.workspace.document.repository import documents, document_revisions
+from flowgate.infra.db import connection
+from flowgate.account.identity.repository import tokens
+from flowgate.workspace.project.repository import projects
+from flowgate.flow.graph.canvas import flow_guard
+from flowgate.flow.graph.ports import card_document_ports as ports
+from flowgate.infra.storage import files, paths
+from flowgate.flow.card.document_edit.rules import write_gate as gate, inventory_gate, boundary
+from flowgate.flow.card.document_edit import target
+from flowgate.flow.card.document_edit.legacy import snapshots as legacy_snapshots
+from flowgate.flow.card.document_edit.bridges import dedicated_windows
+from flowgate.delivery.report.tr2 import service as tr2
+from flowgate.workspace.document.core import routes
+from flowgate.flow.card.settings.runtime import run_steps, auto_approval
 
 
 @pytest.mark.parametrize('alias', ['content', 'rpc'])
@@ -203,8 +210,8 @@ def test_backfill_exclusive_create_and_owned_rollback(env,monkeypatch,failure):
 
 @pytest.mark.parametrize('group', [None,F])
 def test_upload_preflights_late_card_before_first_overwrite(env,monkeypatch,group):
-    from modules.flow_gate.api.v1 import file_transfer_routes as transfer
-    from modules.flow_gate.services import tr2_file_policy
+    from flowgate.workspace.project.tree import file_transfer_routes as transfer
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
     first = env.path.with_name('first.txt');first.write_bytes(b'first')
     form = FormData([('group_id',group or ''),('files[]',UploadFile(io.BytesIO(b'changed'),filename=first.name)),
                      ('files[]',UploadFile(io.BytesIO(b'bad'),filename=env.path.name))])
@@ -226,7 +233,7 @@ def test_upload_preflights_late_card_before_first_overwrite(env,monkeypatch,grou
 @pytest.mark.parametrize('op', ['write','patch','move','remove'])
 @pytest.mark.parametrize('cause', ['card','internal'])
 def test_remote_tool_preserves_card_gate_and_other_error_mapping(env,monkeypatch,op,cause):
-    from modules.flow_gate.services import remote_tool_service as remote
+    from flowgate.ai.source.tools import remote_tool as remote
     grant = {'grant_id':'g','project':'flowgate'}
     monkeypatch.setattr(remote,'_authenticate',lambda _:grant)
     monkeypatch.setattr(remote,'_locale_for_grant',lambda _:'en')
@@ -248,7 +255,7 @@ def test_remote_tool_preserves_card_gate_and_other_error_mapping(env,monkeypatch
 
 @pytest.mark.parametrize('kind', ['batch','dc'])
 def test_rollback_move_failure_is_collected_and_status_always_restored(env,tmp_path,monkeypatch,kind):
-    from modules.flow_gate import process_service as old
+    from flowgate.workspace.document.workflow import process as old
     source=tmp_path/'source';source.mkdir()
     first,second = source/'one',source/'two'; first.write_bytes(b'one');second.write_bytes(b'two')
     destination=tmp_path/'destination'
@@ -272,7 +279,7 @@ def test_rollback_move_failure_is_collected_and_status_always_restored(env,tmp_p
 
 @pytest.mark.parametrize('blocked',[True,False])
 def test_cancel_reserves_duplicate_basenames_and_checks_actual_second_destination(env,tmp_path,monkeypatch,blocked):
-    from modules.flow_gate import process_service as old
+    from flowgate.workspace.document.workflow import process as old
     first,second=tmp_path/'t'/'same.md',tmp_path/'tr'/'same.md'
     first.parent.mkdir();second.parent.mkdir();first.write_bytes(b't');second.write_bytes(b'tr')
     cancelled=tmp_path/'cancelled';cancelled.mkdir()
@@ -304,7 +311,7 @@ def test_cancel_reserves_duplicate_basenames_and_checks_actual_second_destinatio
 
 
 def test_numbering_preflight_includes_card_references_from_other_projects(env,monkeypatch):
-    from modules.flow_gate.numbering import migration_service as migration
+    from flowgate.workspace.project.numbering import migration_service as migration
     projects.create({'project_id':'other','project_name':'other'})
     monkeypatch.setattr(paths,'project_root',lambda project:env.path.parent)
     before=env.db._fetch_all('SELECT * FROM groups')
@@ -316,17 +323,18 @@ def test_numbering_preflight_includes_card_references_from_other_projects(env,mo
 def test_legacy_malformed_events_keep_real_token_author_and_console_fallback(env,monkeypatch,port_available):
     token = issue_token(env)
     doc=documents.get_by_id(D)
-    monkeypatch.setattr(settings,'document_row',lambda _:documents.get_by_id(D))
+    for _module in (run_steps, auto_approval):
+        monkeypatch.setattr(_module,'document_row',lambda _:documents.get_by_id(D))
     if not port_available:ports.unregister(ports.DOCUMENT_AUTHOR_EVIDENCE)
     for meta in ['broken',json.dumps({'doc_id':D,'revision_no':99})]:
         env.db._execute('INSERT INTO workflow_events (event_type,project_id,group_id,document_id,actor_user_id,metadata,created_at) VALUES (?,?,?,?,?,?,?)',
                         ['doc_edited','flowgate',F,doc['id'],'user',meta,'2026-01-01'])
     env.db._execute('INSERT INTO workflow_events (event_type,project_id,group_id,document_id,actor_user_id,metadata,created_at) VALUES (?,?,?,?,?,?,?)',
                    ['token_consumed','flowgate',F,doc['id'],'user',json.dumps({'doc_id':D,'token_id':token['token_id']}),'2026-01-02'])
-    assert settings._written_by(D,None)=={'author':'ai','provider_id':'provider-test'}
-    from modules.flow_gate.db.events import insert_event
+    assert run_steps._written_by(D,None)=={'author':'ai','provider_id':'provider-test'}
+    from flowgate.flow.workflow.repository.events import insert_event
     insert_event(D,'doc_body_saved',note=json.dumps({'source':'console_save'}))
-    assert settings._written_by(D,None)=={'author':'person','provider_id':None}
+    assert run_steps._written_by(D,None)=={'author':'person','provider_id':None}
 
 
 def issue_token(env,action='edit',doc_id=D):
@@ -354,8 +362,9 @@ def test_tr2_verified_ai_token_is_recorded_as_agent_and_resolved_by_real_token_r
     metadata=json.loads(env.db._fetch_one("SELECT metadata FROM workflow_events WHERE event_type='doc_edited'")['metadata'])
     assert metadata['origin']=='agent' and metadata['actor_kind']=='worker'
     assert metadata['token_id']==token['token_id'] and metadata['revision_no']==1
-    monkeypatch.setattr(settings,'document_row',lambda _:documents.get_by_id(D))
-    assert settings._written_by(D,None)=={'author':'ai','provider_id':'provider-test'}
+    for _module in (run_steps, auto_approval):
+        monkeypatch.setattr(_module,'document_row',lambda _:documents.get_by_id(D))
+    assert run_steps._written_by(D,None)=={'author':'ai','provider_id':'provider-test'}
 
 
 @pytest.mark.parametrize('field,value',[('project_id','other'),('branch','other')])
@@ -389,9 +398,10 @@ def test_concurrent_backfills_create_one_exclusive_snapshot(env,monkeypatch):
 
 @pytest.mark.parametrize('operation',['remote_file','remote_tree','managed_tree','asset','journal','marker','storage_delete'])
 def test_expanded_inventory_delete_and_replace_entries_refuse_card_before_mutation(env,monkeypatch,operation):
-    from modules.flow_gate.services import remote_tool_service as remote, test_asset_service
-    from modules.flow_gate.storage import filesystem, migration
-    from flowgate.graph_time_machine import git_revert
+    from flowgate.ai.source.tools import remote_tool as remote
+    from flowgate.delivery.verify.runs import asset as test_asset_service
+    from flowgate.infra.storage import filesystem, migration
+    from flowgate.flow.graph.time_machine import git_revert
     before=env.path.read_bytes()
     if operation=='storage_delete':
         inbox=env.root/'storage'/'inbox'; inbox.mkdir()
@@ -412,8 +422,8 @@ def test_expanded_inventory_delete_and_replace_entries_refuse_card_before_mutati
 
 
 def test_store_path_attachment_serializes_with_unreferenced_raw_write(env,monkeypatch):
-    from flowgate.card_document_edit import dedicated_bridge
-    from flowgate.card_document_edit.contracts import DedicatedRequest, Actor, Origin, Built
+    from flowgate.flow.card.document_edit.bridges import dedicated as dedicated_bridge
+    from flowgate.flow.card.document_edit.contracts import DedicatedRequest, Actor, Origin, Built
     destination=env.path.with_name('common-store-race.md')
     cas_entered, release, namespace_reached = (threading.Event() for _ in range(3))
     execute, namespace = env.db._execute_affected, gate.lock_path_namespace

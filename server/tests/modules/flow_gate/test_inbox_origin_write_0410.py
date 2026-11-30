@@ -100,7 +100,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
     _orig_active_id = os.environ.get("FLOWGATE_TOKEN_PEPPER_ACTIVE_ID")
@@ -125,10 +125,11 @@ def patch_store(tmp_db):
 
 @pytest.fixture(scope="module")
 def seed_data(tmp_db):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
 
     projects.create({"project_id": "owproj", "project_name": "Origin Write Test"})
     users.create({
@@ -189,7 +190,7 @@ def seed_data(tmp_db):
 
 
 def _issue_token(tmp_path, *, ai_run_id=None):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "scratch"):
         result = token_service.issue(
@@ -207,19 +208,19 @@ def _post_new(raw_token, tmp_path, *, seq_label: str, content: str):
     from fastapi import FastAPI
     from starlette.testclient import TestClient
 
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     with patch(
-        "modules.flow_gate.api.inbox_routes.get_storage_root",
+        "flowgate.workspace.document.inbox.routes.get_storage_root",
         return_value=tmp_path,
     ), patch(
-        "modules.flow_gate.api.inbox_routes.document_path",
+        "flowgate.workspace.document.inbox.routes.document_path",
         return_value=tmp_path / "docs" / f"{seq_label}_document.md",
     ), patch(
-        "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+        "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
         return_value=seq_label,
     ), patch(
-        "modules.flow_gate.rbac.permission_service.has_permission",
+        "flowgate.account.identity.rbac.permission.has_permission",
         return_value=True,
     ):
         app = FastAPI()
@@ -243,8 +244,8 @@ def _post_new(raw_token, tmp_path, *, seq_label: str, content: str):
 class TestInboxOriginSnapshotWrite:
     def test_live_run_snapshots_provider_and_run_id(self, seed_data, tmp_path):
         """TC-1: a live run's actual provider is frozen onto the new document."""
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.services import ai_invoke_service
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.ai.invoke import service as ai_invoke_service
 
         run_id = "aiv_owtest_000001"
         raw = _issue_token(tmp_path, ai_run_id=run_id)
@@ -265,10 +266,10 @@ class TestInboxOriginSnapshotWrite:
     def test_persisted_run_row_used_when_run_no_longer_live(self, seed_data, tmp_path):
         """A run finalized in an earlier process (not in ai_invoke_service memory) falls
         back to the persisted ai_invoke_runs row — same order get_run_detail() uses."""
-        from modules.flow_gate.db import ai_invoke_runs as db_ai_invoke_runs
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.db.connection import now_iso
-        from modules.flow_gate.services import ai_invoke_service
+        from flowgate.ai.invoke.repository import ai_invoke_runs as db_ai_invoke_runs
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.infra.db.connection import now_iso
+        from flowgate.ai.invoke import service as ai_invoke_service
 
         run_id = "aiv_owtest_000002"
         db_ai_invoke_runs.upsert({
@@ -297,7 +298,7 @@ class TestInboxOriginSnapshotWrite:
 
     def test_no_ai_run_id_leaves_origin_fields_null(self, seed_data, tmp_path):
         """TC-7: a token without ai_run_id must not be guessed into an origin."""
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
 
         raw = _issue_token(tmp_path, ai_run_id=None)
 
@@ -312,21 +313,21 @@ class TestInboxOriginSnapshotWrite:
 
 class TestResolveOriginProviderName:
     def test_no_run_id_short_circuits(self):
-        from modules.flow_gate.api.inbox_routes import _resolve_origin_provider_name
+        from flowgate.workspace.document.inbox.routes import _resolve_origin_provider_name
 
         assert _resolve_origin_provider_name(None) is None
         assert _resolve_origin_provider_name("") is None
 
     def test_lookup_failure_is_swallowed_not_raised(self):
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.services import ai_invoke_service
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.ai.invoke import service as ai_invoke_service
 
         with patch.object(ai_invoke_service, "get_run_record", side_effect=RuntimeError("boom")):
             assert inbox_routes._resolve_origin_provider_name("aiv_whatever") is None
 
     def test_live_run_without_provider_name_returns_none(self):
-        from modules.flow_gate.api import inbox_routes
-        from modules.flow_gate.services import ai_invoke_service
+        from flowgate.workspace.document.inbox import routes as inbox_routes
+        from flowgate.ai.invoke import service as ai_invoke_service
 
         with patch.object(ai_invoke_service, "get_run_record", return_value={"provider": None}):
             assert inbox_routes._resolve_origin_provider_name("aiv_no_provider") is None

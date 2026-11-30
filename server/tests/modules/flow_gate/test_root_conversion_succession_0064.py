@@ -69,9 +69,9 @@ def events_of(env, event_type):
 @pytest.fixture()
 def counting(monkeypatch):
     """Calls of the number reservation, the two stages and the original-cleanup paths (V-B3-4c, V-B3-13)."""
-    from modules.flow_gate.documents import root_conversion
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
-    from modules.flow_gate.numbering import numbering_service
+    from flowgate.workspace.document.core.roots import conversion as root_conversion
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
+    from flowgate.workspace.project.numbering import service as numbering_service
 
     calls = {"reserve": 0, "stage_body": 0, "stage_attachments": 0, "copy_files": 0, "finish_room": 0,
              "cleanup_room": 0, "finish_body": 0}
@@ -137,7 +137,7 @@ NEW_EVENT_TYPES = ("doc_type_succeeded", "doc_type_converted", "doc_review_inher
 
 def references(env, doc_id):
     """Every row anywhere that stores ``doc_id`` (``_DOC_REFERENCE_COLUMNS``), the conversion's own events aside."""
-    from modules.flow_gate.documents.document_service import _DOC_REFERENCE_COLUMNS
+    from flowgate.workspace.document.core.service import _DOC_REFERENCE_COLUMNS
 
     out = {}
     for table, column in _DOC_REFERENCE_COLUMNS:
@@ -152,8 +152,8 @@ def references(env, doc_id):
 # ── succession: the original keeps everything (V-B3-1, V-B3-2, V-P-11, DB0007 §2.3 / §2.4) ───────────
 
 def test_a_root_with_children_is_succeeded_and_keeps_everything(env):
-    from modules.flow_gate.db import events as db_doc_events
-    from modules.flow_gate.documents.document_service import _DOC_REFERENCE_COLUMNS
+    from flowgate.flow.workflow.repository import events as db_doc_events
+    from flowgate.workspace.document.core.service import _DOC_REFERENCE_COLUMNS
 
     body = _body("crlf", True, True, False)
     with_children(env, body=body, status="open")
@@ -279,9 +279,9 @@ def test_succession_of_terminated_or_absent_front_matter(env, body):
 # ── attachments: copied, ghosts kept, originals untouched (V-B3-4, 4a~4f) ───────────────────────────
 
 def test_attachments_are_copied_and_ghosts_stay_ghosts(env, counting):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents.attachments import AttachmentError, delete_attachment
-    from modules.flow_gate.documents.attachments.locator import resolve_registered_attachment
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.attachments import AttachmentError, delete_attachment
+    from flowgate.workspace.document.attachments.locator import resolve_registered_attachment
 
     with_children(env)
     add_attachment(env, ROOT, "c.txt", b"gamma", uploaded_at="2026-10-01T00:00:01Z")     # listed out of name order
@@ -324,7 +324,7 @@ def test_attachments_are_copied_and_ghosts_stay_ghosts(env, counting):
 
 
 def test_a_reserved_ghost_of_the_new_document_keeps_the_delete_refusal(env):
-    from modules.flow_gate.documents.attachments import AttachmentError, delete_attachment
+    from flowgate.workspace.document.attachments import AttachmentError, delete_attachment
 
     with_children(env, n=1)
     add_attachment(env, ROOT, "__wp_pre_instruction__T-1__x.txt", None)
@@ -357,8 +357,8 @@ def test_one_unsafe_row_refuses_the_whole_succession(env, tmp_path, counting, ki
                                     "lost", "first_of_empty"])
 def test_rows_changed_after_staging_refuse_the_succession(env, monkeypatch, change):
     """V-B3-4b: any change of the source rows between staging and the first INSERT rolls everything back."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
 
     with_children(env)
     if change != "first_of_empty":
@@ -390,7 +390,7 @@ def test_rows_changed_after_staging_refuse_the_succession(env, monkeypatch, chan
 
 
 def test_an_order_only_difference_lets_the_succession_through(env, monkeypatch):
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
 
     with_children(env)
     add_attachment(env, ROOT, "a.txt", b"alpha", uploaded_at="2026-10-01T00:00:01Z")
@@ -432,10 +432,11 @@ def test_something_in_the_new_room_refuses_the_succession(env, tmp_path, what):
 def test_an_injected_failure_rolls_the_succession_back(env, monkeypatch, counting, where):
     """V-B3-4c: every failure keeps the original row, body, attachments (ghost too) and counter; the new files and
     room go; the original attachments are never unlinked nor queued for cleanup."""
-    from modules.flow_gate.db import _SqliteDbAdapter
-    from modules.flow_gate.db import workflow_events
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
-    from modules.flow_gate.graph_workflow.services import card_document_ports, root_conversion_cards
+    from flowgate.infra.db import _SqliteDbAdapter
+    from flowgate.flow.workflow.repository import workflow_events
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.graph.engine import root_conversion_cards
 
     with_children(env)
     add_attachment(env, ROOT, "a.txt", b"alpha", uploaded_at="2026-10-01T00:00:01Z")
@@ -530,8 +531,8 @@ def test_rows_on_the_reserved_target_refuse_and_restore_the_reservation(env, cou
 @pytest.mark.parametrize("inject", [True, False])
 def test_target_rows_appearing_before_the_first_insert_are_caught(env, monkeypatch, with_source, inject):
     """V-B3-4f: the target is checked again right before the copied rows are registered (empty moves too)."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
 
     with_children(env)
     if with_source:
@@ -589,8 +590,8 @@ def test_round_trips_extend_the_chain_with_the_expected_numbers(env, counting, s
         assert row(env, prev)["superseded_by"] == nxt
     for doc_id, rec in frozen.items():                                            # untouched after their step
         assert without(row(env, doc_id), "updated_at") == rec
-    from modules.flow_gate.documents import live_root
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.core.roots import live as live_root
+    from flowgate.workspace.document.repository import documents as db_docs
     assert [d["doc_id"] for d in live_root.live_roots(db_docs.get_documents_by_group_id(FLOW))] == [chain[-1]]
     assert all(row(env, c)["triggered_by"] == ROOT for c in CHILDREN[:2])
     for middle in chain[:-1]:
@@ -642,7 +643,7 @@ def test_one_conversion_reserves_and_stages_once(env, counting, case):
 
 
 def test_a_failed_succession_restores_the_counter(env, monkeypatch):
-    from modules.flow_gate.documents.attachments import conversion as attachment_conversion
+    from flowgate.workspace.document.attachments import conversion as attachment_conversion
 
     _first_succession(env)
     counter_row(env, 3)
@@ -692,8 +693,8 @@ def test_a_predecessor_by_card_line_replacement_is_no_chain(env):
     ("d_broken_json", False), ("e_one_of_many", True), ("no_predecessor", False)])
 def test_the_chain_is_read_from_the_meta_marks(env, case, expected):
     """DB0007 §4 Q8 (a)~(e): the candidates' ``meta`` is parsed in the application; no row-only test."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents import live_root
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core.roots import live as live_root
 
     succession = json.dumps({"converted_to": {"doc_id": ROOT, "mode": "succession"}})
     own = json.dumps({"converted_from": {"doc_id": f"{FLOW}.0009-B", "mode": "succession"}})
@@ -711,9 +712,9 @@ def test_the_chain_is_read_from_the_meta_marks(env, case, expected):
                                                 ("unassigned", None), ("v01", "decision_taken")])
 def test_each_ownership_takes_its_own_path(env, monkeypatch, ownership, expected):
     """V-B3-8a: graph / conflict refuse with their own code; unassigned / v01 go on to the sequence check."""
-    from modules.flow_gate.db import workflow_sequences as ws
-    from modules.flow_gate.graph_workflow.services import engine_router
-    from modules.flow_gate.graph_workflow.services.engine_router import Ownership
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
+    from flowgate.flow.graph.engine import engine_router
+    from flowgate.flow.graph.engine.engine_router import Ownership
 
     with_children(env)
     if ownership == "v01":
@@ -735,8 +736,8 @@ def test_each_ownership_takes_its_own_path(env, monkeypatch, ownership, expected
 @pytest.mark.parametrize("state", ["disposed", "ai_running"])
 def test_a_disposed_or_running_flow_is_refused_as_before(env, monkeypatch, state):
     """V-B3-8: the existing refusals stand for a root with children."""
-    from modules.flow_gate import process_service
-    from modules.flow_gate.services import mutation_policy
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.core import mutation_policy
 
     with_children(env)
     if state == "disposed":
@@ -772,7 +773,7 @@ def _chain_root(env):
 @pytest.mark.parametrize("point", ["state", "bytes", "utf8"])
 def test_a_body_read_error_refuses_both_ways_without_changes(env, monkeypatch, case, point):
     """V-B3-10: the error stays inside the judgement — ``root_body_unreadable(reason=read_error, mode)``."""
-    from modules.flow_gate.documents import root_conversion
+    from flowgate.workspace.document.core.roots import conversion as root_conversion
 
     if case == "chain":
         doc_id, to, rel = _chain_root(env)
@@ -859,8 +860,8 @@ def test_a_missing_body_keeps_the_number_swap_and_refuses_the_succession(env, st
 # ── card lines, draft cards, Canvas and the live root ───────────
 
 def _draft(nodes):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.store import definition_store
 
     with get_store().transaction():
         definition_store.create_draft(FLOW, None, USER)
@@ -868,10 +869,10 @@ def _draft(nodes):
 
 
 def test_lines_draft_cards_and_the_canvas_follow_the_new_document(env):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.graph_workflow.domain import root_binding, supersede
-    from modules.flow_gate.graph_workflow.domain.canvas_mapping import is_alive
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.graph.model import root_binding, supersede
+    from flowgate.flow.graph.model.canvas_mapping import is_alive
+    from flowgate.flow.graph.ports import card_document_ports
 
     with_children(env)
     _draft([{"node_key": "n_req", "node_type": "document", "doc_type": "R", "palette_item_id": "requirement",
@@ -901,10 +902,11 @@ def _set_review(env, doc_id, value):
 
 def test_every_live_root_point_counts_the_live_root_only(env, client):
     """L0005 2.10 P4~P10 after a succession: the original root is history, the new document is the root."""
-    from modules.flow_gate import process_service, service
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as ws
-    from modules.flow_gate.documents import document_service
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.document.inbox import legacy_service as service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
+    from flowgate.workspace.document.core import service as document_service
 
     with_children(env)
     convert()
@@ -955,8 +957,8 @@ class _Request:
 
 def test_a_succeeded_root_takes_no_decision_and_no_sequence(env, monkeypatch):
     """P10 / V-B3-6: decide and the sequence save refuse the original root with the live root's id."""
-    from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.flow.workflow.decision import routes as wdr
+    from flowgate.workspace.document.repository import documents as db_docs
 
     with_children(env)
     convert()
@@ -981,9 +983,10 @@ def test_a_succession_landing_before_the_guard_still_refuses_the_old_root(env, m
     """P10 / V-B3-6 (rework): the route reads the original before it is succeeded and passes its own check; the
     succession commits between that read and the Flow guard. The row read again inside the guard refuses — the
     original gets no sequence and keeps the row the succession left."""
-    from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
-    from modules.flow_gate.db import workflow_sequences as ws
-    from modules.flow_gate.graph_workflow.services import flow_guard, v01_contact
+    from flowgate.flow.workflow.decision import routes as wdr
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
+    from flowgate.flow.graph.canvas import flow_guard
+    from flowgate.flow.graph.engine import v01_contact
 
     with_children(env)
     seen: dict = {}
@@ -1024,8 +1027,8 @@ def test_a_succeeded_root_reads_and_writes_by_its_live_root_final_approval(env, 
     and not editable, and its title and body writes are refused the same way (no change)."""
     from fastapi import HTTPException
 
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents import document_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core import service as document_service
 
     with_children(env)
     convert()
@@ -1138,7 +1141,7 @@ def test_each_judgement_reads_as_the_protocol_says(env, client, case, expected):
 
 
 def test_a_failed_judgement_read_answers_null_not_a_guess(env, client, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import engine_router
+    from flowgate.flow.graph.engine import engine_router
 
     with_children(env)
     monkeypatch.setattr(engine_router, "read_ownership", lambda flow: (_ for _ in ()).throw(RuntimeError("db")))
@@ -1148,7 +1151,7 @@ def test_a_failed_judgement_read_answers_null_not_a_guess(env, client, monkeypat
 
 def test_the_route_refusals_keep_their_flat_shapes(env, client):
     """V-P-12: new codes are flat 409 bodies with ``error`` / ``detail``; the existing ones are unchanged."""
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     make_doc(env, body=None)
     for doc_id in CHILDREN:
@@ -1193,7 +1196,7 @@ def test_the_superseded_by_index_exists_in_every_dialect(env):
 @pytest.fixture(autouse=True)
 def dedicated_document_write_ports_0127(env, monkeypatch):
     # Direct service/route fixtures reproduce the composition root's required ports.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration as document_edit
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration as document_edit
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     document_edit.register()

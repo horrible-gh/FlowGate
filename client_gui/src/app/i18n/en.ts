@@ -356,6 +356,7 @@ export default {
     notifications_aria: 'Notifications (coming soon)',
     user_role_admin: 'Administrator',
     user_role_member: 'Member',
+    user_menu_aria: 'Account menu: {name}',
   },
   nav: {
     aria: 'Main screens',
@@ -1465,7 +1466,6 @@ export default {
       run_query_unconfirmed: 'The AI call ended, but the saved reply could not be verified',
       run_attribution_unconfirmed: 'The run associated with the saved reply could not be verified',
       run_result_unconfirmed: 'The AI call result could not be verified',
-      run_history_unconfirmed: 'Run history is incomplete; earlier results could not all be verified',
       run_failed: 'The AI call failed. Saved replies are preserved',
       remote_workdir_unset: 'No remote working directory is set. Set one in Edit Agent',
       remote_permission_denied: 'The agent has no permission on the working directory. Check the permissions of the account the agent runs as',
@@ -3039,14 +3039,12 @@ export default {
     system_groups: {
       ops: 'OPERATION',
       resources: 'RUN RESOURCES',
-      accounts: 'ACCOUNTS · PROJECTS',
     },
     page_sub: {
       me_account: 'Your sign-in details and how this account shows the screen',
       me_security: 'Signed-in devices and password',
       system_general: 'Server-wide storage location, Scratch retention and AI attachments',
       system_users: 'System-wide accounts · administrator rights · two-step verification',
-      system_projects: 'Every installed project',
       project_select: 'Choose the project whose settings you want to see.',
       project_general: 'Project name and state',
       project_paths: 'Where documents and attachments are stored',
@@ -3553,7 +3551,6 @@ export default {
       info: 'System info',
       general: 'General',
       agents: 'System agents',
-      projects: 'All projects',
       voice: 'Voice input',
     },
     me_nav: {

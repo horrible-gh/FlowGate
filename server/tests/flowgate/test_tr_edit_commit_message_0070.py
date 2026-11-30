@@ -5,12 +5,15 @@ from types import SimpleNamespace
 import pytest
 from test_card_document_edit_agent_0127 import agent, model
 from test_card_document_edit_0127 import env, F, D
-from modules.flow_gate.db import documents, tokens
-from modules.flow_gate.services import token_service, tr_commit_service, tr_scope_service
-from modules.flow_gate.services.ai_invoke import worker
-from modules.flow_gate.storage import paths
-from flowgate.card_document_edit import target, store, idempotency
-from flowgate.card_documents import repository
+from flowgate.workspace.document.repository import documents
+from flowgate.account.identity.repository import tokens
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.delivery.report.commit import commit as tr_commit_service, scope as tr_scope_service
+from flowgate.ai.invoke.engine import worker
+from flowgate.infra.storage import paths
+from flowgate.flow.card.document_edit import target
+from flowgate.flow.card.document_edit.write import store, idempotency
+from flowgate.flow.card.documents import repository
 
 TR = F + ".0003-TR"
 HEADER = "---\nproject: flowgate\nmodule: v02\ngroup: 0127\ntype: TR\ndoc_number: 0003-TR\n---\n"
@@ -130,7 +133,7 @@ def test_non_tr_field_rejected(agent, api):
 
 
 def test_replay_identity_includes_commit_message(tr):
-    from flowgate.card_document_edit import agent_adapter
+    from flowgate.flow.card.document_edit.agent import adapter as agent_adapter
     a, _, _ = agent_adapter.prepare(tr.issued["raw_token"], {**tr.body, "commit_message": MESSAGE})
     b, _, _ = agent_adapter.prepare(tr.issued["raw_token"], {**tr.body, "commit_message": "fix(inbox): other"})
     doc = documents.get_by_id(TR)
@@ -139,7 +142,7 @@ def test_replay_identity_includes_commit_message(tr):
 
 @pytest.mark.parametrize("message", [MESSAGE, "accept commit message"])
 def test_edit_message_reaches_result_commit(tr, monkeypatch, message):
-    from flowgate.graph_run import result_commit as rc
+    from flowgate.flow.graph.run.result import commit as rc
     status, response = tr.post({**tr.body, "commit_message": message})
     assert status == 200, response
     saved = documents.get_by_id(TR)

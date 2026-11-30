@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.services import tr_self_check_supervisor as supervisor
+from flowgate.delivery.report.self_check import supervisor
 
 SERVER_ROOT = Path(__file__).resolve().parents[3]
 
@@ -152,7 +152,7 @@ def test_fallback_supervisor_exits(tmp_path, failure):
     wrapper = '''
 import ctypes, sys
 from types import SimpleNamespace
-from modules.flow_gate.services import tr_self_check_supervisor as s
+from flowgate.delivery.report.self_check import supervisor as s
 if sys.argv[1] == "children":
     def unavailable():
         raise FileNotFoundError("CONFIG_PROC_CHILDREN unavailable")

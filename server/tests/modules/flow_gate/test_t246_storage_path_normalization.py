@@ -25,7 +25,7 @@ sys.path.insert(0, str(_SERVER_DIR))
 
 def _make_store(conn):
     """Patched store that wraps FlowGateStore with a sqlite3 connection."""
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     class _PStore(conn_mod.FlowGateStore):
         def __init__(self):
@@ -98,7 +98,7 @@ def db_conn():
 
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(db_conn):
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     orig = conn_mod.STORE
     conn_mod.STORE = _make_store(db_conn)
     yield
@@ -107,7 +107,7 @@ def patch_store(db_conn):
 
 @pytest.fixture(scope="module")
 def seed(db_conn):
-    from modules.flow_gate.db import projects, groups
+    from flowgate.workspace.project.repository import projects, groups
 
     projects.create({
         "project_id": "prj-t246",
@@ -142,7 +142,7 @@ def seed(db_conn):
 
 def test_group_dir_name_uses_title(seed):
     """Returns the sanitized group.title result when called with group_id."""
-    from modules.flow_gate.storage import paths
+    from flowgate.infra.storage import paths
 
     # Canonical: directory = sanitized last (group_num) segment of group_id.
     result = paths.group_dir_name("prj-t246-__ALL__-0001")
@@ -154,7 +154,7 @@ def test_group_dir_name_uses_title(seed):
 
 def test_group_dir_name_sanitizes_special_chars(seed):
     """Normalizes special characters in group.title to _."""
-    from modules.flow_gate.storage import paths
+    from flowgate.infra.storage import paths
 
     # The group_num segment "0002" has no special chars.
     result = paths.group_dir_name("prj-t246-__ALL__-0002")
@@ -169,8 +169,8 @@ def test_group_dir_name_sanitizes_special_chars(seed):
 
 def test_group_dir_name_fallback_on_db_error(seed):
     """Falls back to the group_id sequence when the DB lookup fails."""
-    from modules.flow_gate.storage import paths
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.storage import paths
+    from flowgate.infra.db import connection as conn_mod
 
     # Simulate a DB lookup failure
     orig = conn_mod.STORE
@@ -185,8 +185,8 @@ def test_group_dir_name_fallback_on_db_error(seed):
 
 def test_group_dir_name_fallback_on_empty_title(seed, db_conn):
     """Falls back to the group_id sequence when title is empty."""
-    from modules.flow_gate.db import groups
-    from modules.flow_gate.storage import paths
+    from flowgate.workspace.project.repository import groups
+    from flowgate.infra.storage import paths
 
     # Create a group with an empty title
     groups.create({
@@ -202,8 +202,8 @@ def test_group_dir_name_fallback_on_empty_title(seed, db_conn):
 
 def test_group_dir_name_fallback_on_whitespace_title(seed, db_conn):
     """Falls back to the group_id sequence when title contains only whitespace."""
-    from modules.flow_gate.db import groups
-    from modules.flow_gate.storage import paths
+    from flowgate.workspace.project.repository import groups
+    from flowgate.infra.storage import paths
 
     # Create a group whose title contains only whitespace
     groups.create({
@@ -221,7 +221,7 @@ def test_group_dir_name_fallback_on_whitespace_title(seed, db_conn):
 
 def test_project_dir_name_uses_name(seed):
     """Returns the sanitized project_name result when called with project_id."""
-    from modules.flow_gate.storage import paths
+    from flowgate.infra.storage import paths
 
     # Canonical: directory = sanitized project_id (not project_name).
     result = paths.project_dir_name("prj-t246")
@@ -233,8 +233,8 @@ def test_project_dir_name_uses_name(seed):
 
 def test_project_dir_name_sanitizes_special_chars(seed, db_conn):
     """Normalizes special characters in project_name to _."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.storage import paths
+    from flowgate.workspace.project.repository import projects
+    from flowgate.infra.storage import paths
 
     projects.create({
         "project_id": "prj-special!@#()x",
@@ -252,8 +252,8 @@ def test_project_dir_name_sanitizes_special_chars(seed, db_conn):
 
 def test_project_dir_name_fallback_on_db_error(seed):
     """Falls back to project_id when the DB lookup fails."""
-    from modules.flow_gate.storage import paths
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.storage import paths
+    from flowgate.infra.db import connection as conn_mod
 
     # Simulate a DB lookup failure
     orig = conn_mod.STORE
@@ -268,8 +268,8 @@ def test_project_dir_name_fallback_on_db_error(seed):
 
 def test_project_dir_name_fallback_on_empty_name(seed, db_conn):
     """Falls back to project_id when project_name is empty."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.storage import paths
+    from flowgate.workspace.project.repository import projects
+    from flowgate.infra.storage import paths
 
     projects.create({
         "project_id": "PRJ_EMPTY",
@@ -282,8 +282,8 @@ def test_project_dir_name_fallback_on_empty_name(seed, db_conn):
 
 def test_project_dir_name_fallback_on_whitespace_name(seed, db_conn):
     """Falls back to project_id when project_name contains only whitespace."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.storage import paths
+    from flowgate.workspace.project.repository import projects
+    from flowgate.infra.storage import paths
 
     projects.create({
         "project_id": "PRJ_SPACE",
@@ -298,7 +298,7 @@ def test_project_dir_name_fallback_on_whitespace_name(seed, db_conn):
 
 def test_document_path_uses_normalized_group_and_project(seed, tmp_path):
     """document_path() includes the normalized project_name and group.title."""
-    from modules.flow_gate.storage import paths
+    from flowgate.infra.storage import paths
 
     path = paths.document_path(
         project_id="prj-t246",
@@ -317,7 +317,7 @@ def test_document_path_uses_normalized_group_and_project(seed, tmp_path):
 
 def test_group_path_uses_normalized_title(seed):
     """group_path() includes the normalized group.title."""
-    from modules.flow_gate.storage import paths
+    from flowgate.infra.storage import paths
 
     path = paths.group_path(
         project_id="prj-t246",

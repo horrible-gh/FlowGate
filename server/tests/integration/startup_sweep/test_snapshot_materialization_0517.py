@@ -7,12 +7,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.services import snapshot_materialization_service as materialize
-from modules.flow_gate.services import snapshot_request_service
-from modules.flow_gate.services import snapshot_access_service
-from modules.flow_gate.services import api_server_tools
-from modules.flow_gate.api.v1 import snapshot_routes
-from modules.flow_gate.db import snapshot_requests as snapshot_db
+from flowgate.ai.source.snapshot import materialization as materialize
+from flowgate.ai.source.snapshot import request as snapshot_request_service
+from flowgate.ai.source.snapshot import access as snapshot_access_service
+from flowgate.ai.source.tools import api_server as api_server_tools
+from flowgate.ai.source.snapshot import routes as snapshot_routes
+from flowgate.ai.source.repository import snapshot_requests as snapshot_db
 
 
 class _Txn:
@@ -366,7 +366,7 @@ def test_cleanup_deletes_snapshot_and_internal_garbage_with_audit(snapshot_env):
 @pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
 def test_delete_failure_warns_audits_and_retry_succeeds(snapshot_env, monkeypatch, caplog):
     materialize.materialize("snap_test", "human")
-    real_rmtree = materialize.shutil.rmtree
+    real_rmtree = materialize.storage_fs.shutil.rmtree
     calls = {"count": 0}
 
     def fail_once(path, *args, **kwargs):
@@ -375,7 +375,7 @@ def test_delete_failure_warns_audits_and_retry_succeeds(snapshot_env, monkeypatc
             raise PermissionError("locked")
         return real_rmtree(path, *args, **kwargs)
 
-    monkeypatch.setattr(materialize.shutil, "rmtree", fail_once)
+    monkeypatch.setattr(materialize.storage_fs.shutil, "rmtree", fail_once)
     first = materialize.cleanup("snap_test", "human")
     assert first["status"] == "created" and first["cleanup_failed"] is True
     assert first["cleanup_attempts"] == 1
@@ -555,7 +555,7 @@ def test_sqlite_lifecycle_migration_executes_after_request_schema(tmp_path):
 @pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
 def test_cleanup_missing_namespace_stays_created_and_audits_warning(snapshot_env):
     materialize.materialize("snap_test", "human")
-    materialize.shutil.rmtree(snapshot_env.scratch)
+    materialize.storage_fs.shutil.rmtree(snapshot_env.scratch)
     result = materialize.cleanup("snap_test", "human")
     assert result["status"] == "created"
     assert result["cleanup_failed"] is True
@@ -836,7 +836,7 @@ def test_c1_to_c13_connected_request_pending_approve_read_stale_cleanup(
     # must perform decide -> materialize and return the durable created row.
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.account.identity.auth.middleware import get_current_user
     app = FastAPI()
     app.include_router(snapshot_routes.router)
     app.dependency_overrides[get_current_user] = lambda: {"user_id": "human"}
@@ -871,7 +871,7 @@ def test_c1_to_c13_connected_request_pending_approve_read_stale_cleanup(
         **token, "token_id": "token-successor", "ai_run_id": "run-successor",
     }
     monkeypatch.setattr(snapshot_routes.token_service, "verify", lambda raw: successor_token)
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
     monkeypatch.setattr(ai_invoke_service, "get_run_record", lambda run_id: access_run)
     cli_read = client.post(
         "/api/v1/snapshots/cli/snap_test/access",
@@ -943,7 +943,7 @@ def test_run_finish_closes_unmaterialized_and_late_http_approval_cannot_create(
     monkeypatch.setattr(snapshot_request_service, "_notify", lambda *args: None)
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.account.identity.auth.middleware import get_current_user
     app = FastAPI()
     app.include_router(snapshot_routes.router)
     app.dependency_overrides[get_current_user] = lambda: {"user_id": "late-human"}

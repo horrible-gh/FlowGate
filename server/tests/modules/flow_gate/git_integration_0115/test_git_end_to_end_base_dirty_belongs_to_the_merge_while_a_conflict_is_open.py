@@ -77,9 +77,9 @@ class TestGitEndToEnd(_Scenario):
         "Revert", "Commit". All three are wrong there, and the AI one could never start.
         `base_dirty.merge_in_progress` is the fact the panel needs to say so instead.
         """
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0172"
         seedwt = origin_repo["seedwt"]

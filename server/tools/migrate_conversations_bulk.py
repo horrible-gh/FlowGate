@@ -33,8 +33,8 @@ _SERVER_DIR = os.path.dirname(_THIS_DIR)
 if _SERVER_DIR not in sys.path:
     sys.path.insert(0, _SERVER_DIR)
 
-from modules.flow_gate.db import conversation_turns as turn_store  # noqa: E402
-from modules.flow_gate.services import conversation_turn_service  # noqa: E402
+from flowgate.workspace.conversation.repository import conversation_turns as turn_store  # noqa: E402
+from flowgate.workspace.conversation.turns import turn as conversation_turn_service  # noqa: E402
 
 # Documents processed per invocation. A single call intentionally does not drain an
 # unbounded backlog — this keeps one run's cost predictable and re-runnable; forward

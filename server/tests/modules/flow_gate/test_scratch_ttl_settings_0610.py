@@ -7,10 +7,10 @@ from datetime import timedelta
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.db import system_settings as db_settings
-from modules.flow_gate.settings import scratch_retention, system_settings_service
-from modules.flow_gate.settings.routers import system as system_router
-from modules.flow_gate.services import token_service
+from flowgate.account.settings.repository import system_settings as db_settings
+from flowgate.account.settings.system import scratch_retention, service as system_settings_service
+from flowgate.account.settings.system import routes as system_router
+from flowgate.account.identity.tokens import service as token_service
 
 
 @pytest.fixture

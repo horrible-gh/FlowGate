@@ -99,7 +99,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     original_store = conn_mod.STORE
 
     class _PatchedStore(conn_mod.FlowGateStore):
@@ -119,7 +119,7 @@ def patch_store(tmp_db):
 
 @pytest.fixture(scope="module")
 def seed(tmp_db):
-    from modules.flow_gate.db import projects
+    from flowgate.workspace.project.repository import projects
     projects.create({"project_id": "msgprj", "project_name": "Message Project"})
     projects.create({"project_id": "otherprj", "project_name": "Other Project"})
     yield
@@ -129,13 +129,13 @@ def seed(tmp_db):
 
 class TestMessagesDb:
     def test_empty_project_returns_empty(self, seed):
-        from modules.flow_gate.db import messages as db
+        from flowgate.workspace.conversation.repository import messages as db
         assert db.list_by_project("msgprj") == []
         # L0007 fallback signal: dialog query on an empty project -> []
         assert db.list_for_dialog("msgprj", "D") == []
 
     def test_create_returns_row_with_id(self, seed):
-        from modules.flow_gate.db import messages as db
+        from flowgate.workspace.conversation.repository import messages as db
         row = db.create("msgprj", "*", "검토 부탁드립니다.")
         assert row["id"] > 0                       # last_insert_rowid recovered in the txn
         assert row["project"] == "msgprj"
@@ -147,7 +147,7 @@ class TestMessagesDb:
         assert again["message"] == "검토 부탁드립니다."
 
     def test_dialog_union_includes_wildcard(self, seed):
-        from modules.flow_gate.db import messages as db
+        from flowgate.workspace.conversation.repository import messages as db
         db.create("msgprj", "D", "설계 검토 후 회신 바랍니다.")
         db.create("msgprj", "P", "프로토콜 확인 바랍니다.")
         rows = db.list_for_dialog("msgprj", "D")
@@ -157,14 +157,14 @@ class TestMessagesDb:
         assert all(r["project"] == "msgprj" for r in rows)
 
     def test_list_by_project_is_scoped(self, seed):
-        from modules.flow_gate.db import messages as db
+        from flowgate.workspace.conversation.repository import messages as db
         db.create("otherprj", "D", "다른 프로젝트 메세지")
         msg_rows = db.list_by_project("msgprj")
         assert all(r["project"] == "msgprj" for r in msg_rows)
         assert len(msg_rows) == 3                   # *, D, P from above
 
     def test_update_partial_and_404(self, seed):
-        from modules.flow_gate.db import messages as db
+        from flowgate.workspace.conversation.repository import messages as db
         row = db.create("msgprj", "L", "원본 문구")
         # message-only patch keeps doc_type
         updated = db.update(row["id"], {"message": "수정된 문구"})
@@ -178,7 +178,7 @@ class TestMessagesDb:
         assert db.update(999999, {"message": "x"}) is None
 
     def test_delete_and_404(self, seed):
-        from modules.flow_gate.db import messages as db
+        from flowgate.workspace.conversation.repository import messages as db
         row = db.create("msgprj", "DB", "삭제 대상")
         assert db.delete(row["id"]) is True
         assert db.get_by_id(row["id"]) is None
@@ -190,8 +190,8 @@ class TestMessagesDb:
 def _make_client():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.settings.routers import project_settings
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.project.settings import routes as project_settings
     app = FastAPI()
     app.include_router(project_settings.router, prefix="/api/v1")
     # admin bypasses _has_permission (rbac/decorators._has_permission)
@@ -311,7 +311,7 @@ class TestChatQuickMessages:
         assert self.client.delete(self.url + f'/{row["id"]}').status_code == 200
 
     def test_other_project_cannot_mutate(self, seed):
-        from modules.flow_gate.db import messages as db
+        from flowgate.workspace.conversation.repository import messages as db
         for usage in ("document", "chat"):
             row = db.create("otherprj", "*", "unchanged", usage=usage, title="제목")
             url = self.url + f'/{row["id"]}'

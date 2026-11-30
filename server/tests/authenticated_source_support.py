@@ -1,7 +1,7 @@
 """Signed sessions for source filesystem regression fixtures."""
-from modules.flow_gate.auth import auth_cache, jwt_service
-from modules.flow_gate.db import connection
-from modules.flow_gate.rbac import permission_service
+from flowgate.account.identity.auth import cache as auth_cache, jwt_service
+from flowgate.infra.db import connection
+from flowgate.account.identity.rbac import permission as permission_service
 from sqloader.sqlite3 import SQLiteWrapper
 
 

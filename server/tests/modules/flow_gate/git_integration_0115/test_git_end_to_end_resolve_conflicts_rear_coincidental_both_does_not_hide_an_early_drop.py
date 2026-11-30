@@ -76,9 +76,9 @@ class TestGitEndToEnd(_Scenario):
         # back to back, unrelated to the conflict itself. The submitted resolution drops
         # theirs at the actual chunk (keeps only the mainline "ours" line) — the rear
         # coincidence must not let that read as "both kept".
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0152"
         seedwt = origin_repo["seedwt"]

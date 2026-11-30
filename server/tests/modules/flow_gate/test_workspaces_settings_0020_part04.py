@@ -34,8 +34,8 @@ class TestAiPolicy:
         )
 
     def test_allowlist_limits_the_run_chain_and_revoke_blocks_new_runs(self, store, monkeypatch):
-        from modules.flow_gate.settings import ai_settings_service
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.settings.ai import service as ai_settings_service
+        from flowgate.account.identity.workspaces import service as ws
 
         self._seed_ai(store)
         chain = {"ok": True, "source": "system", "default_provider_id": "aip_a",
@@ -62,7 +62,7 @@ class TestAiPolicy:
             ws.allow_resource(ADMIN, "ws_default", "provider", "aip_missing")
 
     def test_resources_list_system_ai_and_agents(self, store):
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.identity.workspaces import service as ws
 
         self._seed_ai(store)
         store._execute("INSERT INTO agents(agent_id,name,enabled,location,created_at,updated_at) "
@@ -75,7 +75,7 @@ class TestAiPolicy:
         assert ws.is_agent_allowed("alpha", "ag_1") and not ws.is_agent_allowed("alpha", "ag_2")
 class TestSystemUsers:
     def test_list_summary(self, store):
-        from modules.flow_gate.settings import system_user_service as su
+        from flowgate.account.identity.users import system_users as su
 
         result = su.list_users()
         assert result["summary"]["total"] == 5 and result["summary"]["admins"] == 2
@@ -85,7 +85,7 @@ class TestSystemUsers:
         assert free["workspaces"] == [] and free["state"] == "active"
 
     def test_invite_create_accept_and_login_state(self, store):
-        from modules.flow_gate.settings import system_user_service as su
+        from flowgate.account.identity.users import system_users as su
 
         created = su.create_user(ADMIN, "Han Seojun", "han@x.io", "invite", False, "ws_default")
         assert created["user"]["state"] == "invited" and created["invite_path"].startswith("/login?invite=")
@@ -102,7 +102,7 @@ class TestSystemUsers:
         assert dup.value.code == "email_already_exists"
 
     def test_temporary_password_user_is_admin_when_asked(self, store):
-        from modules.flow_gate.settings import system_user_service as su
+        from flowgate.account.identity.users import system_users as su
 
         created = su.create_user(ADMIN, "Choi Yuna", "yuna@x.io", "password", True)
         assert created["temp_password"] and created["user"]["is_admin"] is True
@@ -110,8 +110,8 @@ class TestSystemUsers:
         assert row["first_login_required"] == 1
 
     def test_last_admin_guard_and_disable_ends_sessions(self, store):
-        from modules.flow_gate.auth.session_store import create_session, get_session
-        from modules.flow_gate.settings import system_user_service as su
+        from flowgate.account.identity.auth.session_store import create_session, get_session
+        from flowgate.account.identity.users import system_users as su
 
         su.set_admin(ADMIN, "u_admin2", False)
         with pytest.raises(su.SystemUserError) as last:

@@ -1,5 +1,5 @@
 """(CH seq 15-17) — a chat reads and changes the review count, restarts and time limit of the
-cards it placed (``flowgate.chat_control.run_settings``), with the roles or alone, and chooses them when it places.
+cards it placed (``flowgate.interaction.chat.control.run_settings``), with the roles or alone, and chooses them when it places.
 
 On the card settings harness (real SQLite DB with every migration, real Graph draft saves, real role stores):
 
@@ -25,20 +25,20 @@ from test_chat_card_roles_v02gui_0028 import (  # noqa: F401 — fixtures used b
 
 
 def _place(cards, doc=CH1):
-    from flowgate.chat_control import authz, service
+    from flowgate.interaction.chat.control import authz, service
     return service.place(_group(), "u_kim", {"cards": cards}, "ko", owner=authz.owner(_scope(), doc))
 
 
 def _setting_audit(key=None):
-    from flowgate.chat_control import card_role_store
+    from flowgate.interaction.chat.control import card_role_store
     return card_role_store.setting_audit_rows(FA, key)
 
 
 # ── read ─────────────────────────────────────────────────────────────────────
 
 def test_the_read_answers_the_run_settings_with_their_choices(env, decided, guard):
-    from flowgate.card_settings import fields
-    from flowgate.chat_control import card_roles
+    from flowgate.flow.card.settings import fields
+    from flowgate.interaction.chat.control import card_roles
 
     work, test = (c["node_key"] for c in _place([{"label": "w"}, {"label": "t", "doc_type": "TS"}])["cards"])
     answer = card_roles.view(_caller(), work)
@@ -64,9 +64,9 @@ def test_the_read_answers_the_run_settings_with_their_choices(env, decided, guar
 def test_the_two_verify_options_are_changed_audited_and_cleared_like_the_other_settings(env, decided, guard):
     """(1-A): ``verify_max_runs`` / ``verify_run_minutes`` — any whole number in range (not
     only the presets), one audit row each, null = the system default (no stored row); a TS card has neither."""
-    from flowgate.card_settings import repository
-    from flowgate.card_settings import verify_limits
-    from flowgate.chat_control import card_roles
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.card.settings import verify_limits
+    from flowgate.interaction.chat.control import card_roles
 
     mine, test = (c["node_key"] for c in _place([{"label": "w"}, {"label": "t", "doc_type": "TS"}])["cards"])
     version = _snapshot(mine)[2]
@@ -95,8 +95,8 @@ def test_the_two_verify_options_are_changed_audited_and_cleared_like_the_other_s
 
 
 def test_a_settings_change_writes_the_values_audits_each_and_touches_nothing_else(env, decided, guard):
-    from flowgate.card_settings import repository
-    from flowgate.chat_control import card_roles
+    from flowgate.flow.card.settings import repository
+    from flowgate.interaction.chat.control import card_roles
 
     mine, sibling = (c["node_key"] for c in _place([{"label": "a"}, {"label": "b"}])["cards"])
     sibling_before = _snapshot(sibling)
@@ -133,7 +133,7 @@ def test_a_settings_change_writes_the_values_audits_each_and_touches_nothing_els
 
 
 def test_roles_and_settings_in_one_request_save_once(env, decided, guard):
-    from flowgate.chat_control import card_roles
+    from flowgate.interaction.chat.control import card_roles
 
     key = _place([{"label": "a"}])["cards"][0]["node_key"]
     version = _snapshot(key)[2]
@@ -152,7 +152,7 @@ def test_roles_and_settings_in_one_request_save_once(env, decided, guard):
     ({"restart": 999999}, "settings.restart", "not_a_choice"),
 ])
 def test_a_value_the_screen_cannot_pick_is_refused_and_rolls_the_roles_back(env, decided, guard, settings, field, reason):
-    from flowgate.chat_control import card_roles
+    from flowgate.interaction.chat.control import card_roles
 
     key = _place([{"label": "a"}])["cards"][0]["node_key"]
     before = _snapshot(key)
@@ -165,7 +165,7 @@ def test_a_value_the_screen_cannot_pick_is_refused_and_rolls_the_roles_back(env,
 
 
 def test_a_setting_the_card_does_not_have_is_refused(env, decided, guard):
-    from flowgate.chat_control import card_roles
+    from flowgate.interaction.chat.control import card_roles
 
     key = _place([{"label": "t", "doc_type": "TS"}])["cards"][0]["node_key"]
     before = _snapshot(key)
@@ -188,15 +188,15 @@ def test_a_setting_the_card_does_not_have_is_refused(env, decided, guard):
     ({"settings": {}, "expected_settings_version": 0}, "settings", "required_non_empty_object"),
 ])
 def test_only_the_three_run_settings_are_accepted(body, field, reason):
-    from flowgate.chat_control import card_roles
+    from flowgate.interaction.chat.control import card_roles
 
     err = _refused(lambda: card_roles.parse_request(body), 422, "invalid_request")
     assert {"field": field, "reason": reason}.items() <= err.params["errors"][0].items(), err.params
 
 
 def test_settings_alone_need_no_roles_and_a_running_card_or_stale_version_is_refused(env, decided, guard, monkeypatch):
-    from flowgate.card_settings import settings
-    from flowgate.chat_control import card_roles
+    from flowgate.flow.card.settings import settings
+    from flowgate.interaction.chat.control import card_roles
 
     roles, chosen, version, _ctx = card_roles.parse_request({"settings": {"restart": 0}, "expected_settings_version": 3})
     assert (roles, chosen, version) == ({}, {"restart": 0}, 3)
@@ -205,7 +205,7 @@ def test_settings_alone_need_no_roles_and_a_running_card_or_stale_version_is_ref
     _refused(lambda: card_roles.change(_caller(), key, {"settings": {"review_count": 1},
                                                         "expected_settings_version": before[2] + 1}),
              409, "gate_context_changed")
-    monkeypatch.setattr(settings.legacy, "node_running", lambda *a: True)
+    monkeypatch.setattr(settings.run_reads, "node_running", lambda *a: True)
     _refused(lambda: card_roles.change(_caller(), key, {"settings": {"review_count": 1},
                                                         "expected_settings_version": before[2]}),
              409, "node_settings_locked")
@@ -213,7 +213,7 @@ def test_settings_alone_need_no_roles_and_a_running_card_or_stale_version_is_ref
 
 
 def test_without_migration_191_a_settings_change_is_409_and_roles_still_work(env, decided, guard, monkeypatch):
-    from flowgate.chat_control import card_role_store, card_roles, run_settings
+    from flowgate.interaction.chat.control import card_role_store, card_roles, run_settings
 
     key = _place([{"label": "a"}])["cards"][0]["node_key"]
     before = _snapshot(key)
@@ -229,7 +229,7 @@ def test_without_migration_191_a_settings_change_is_409_and_roles_still_work(env
 # ── placement ────────────────────────────────────────────────────────────────
 
 def test_a_placement_writes_each_cards_settings_and_answers_them(env, decided):
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
 
     placed = _place([{"label": "a", "settings": {"review_count": 2}},
                      {"label": "b", "roles": {"execution": EXEC_CARD}, "settings": {"review_count": 1, "restart": 0}},
@@ -260,8 +260,8 @@ def test_a_placement_writes_each_cards_settings_and_answers_them(env, decided):
     ({"label": "a", "settings": {"hold": True}}, "cards[0].settings.hold", "not_a_chat_setting"),
 ])
 def test_a_placement_with_a_setting_the_card_cannot_take_places_nothing(env, decided, card, field, reason):
-    from flowgate.chat_control import card_role_store
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.interaction.chat.control import card_role_store
+    from flowgate.flow.graph.store import definition_store
 
     before = definition_store.draft(FA)
     err = _refused(lambda: _place([card]), 422, "invalid_request")
@@ -271,8 +271,8 @@ def test_a_placement_with_a_setting_the_card_cannot_take_places_nothing(env, dec
 
 
 def test_a_settings_refusal_inside_the_guard_rolls_the_whole_placement_back(env, decided, monkeypatch):
-    from flowgate.chat_control import card_role_store, run_settings, service
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.interaction.chat.control import card_role_store, run_settings, service
+    from flowgate.flow.graph.store import definition_store
 
     _place([{"label": "first"}])
     before = definition_store.draft(FA)
@@ -308,7 +308,7 @@ def test_cli_route_changes_settings_and_a_reading_mode_chat_is_refused(env, deci
 
 
 def test_tools_and_cli_mention_offer_the_run_settings(monkeypatch):
-    from flowgate.chat_control import authz, card_roles, tools
+    from flowgate.interaction.chat.control import authz, card_roles, tools
 
     by_name = {t["name"]: t for t in tools.descriptors()}
     item = by_name["place_flow_cards"]["schema"]["properties"]["cards"]["items"]["properties"]
@@ -331,8 +331,8 @@ def test_tools_and_cli_mention_offer_the_run_settings(monkeypatch):
 
 
 def test_personal_repeat_ceiling_controls_chat_choices_and_writes_without_demoting_stored(env, decided, guard):
-    from modules.flow_gate.db import user_ai_preferences
-    from flowgate.chat_control import card_roles
+    from flowgate.ai.providers.repository import user_ai_preferences
+    from flowgate.interaction.chat.control import card_roles
 
     mine = _place([{"label": "personal", "settings": {"review_count": 3, "restart": 3}}])["cards"][0]["node_key"]
     user_ai_preferences.patch("u_kim", {"repeat_count_max": 1})

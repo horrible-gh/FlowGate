@@ -53,7 +53,7 @@ def test_workspace_cleanup_accepts_the_range_ends_with_cleanup_off_0019(env):
         r = env.client.patch(f"{API}/system/agents/{aid}", json={"workspace_cleanup_enabled": False, "workspace_cleanup_retention_hours": hours}, headers=a)
         assert r.status_code == 200 and r.json()["workspace_cleanup_retention_hours"] == hours
 def test_service_validation_refuses_what_the_request_model_would_have_caught_0019(env):
-    from modules.flow_gate.services.agent_registry import AgentError, AgentService
+    from flowgate.ai.agents.registry import AgentError, AgentService
     svc = AgentService(env.store, owner_user_id=None)
     aid = _create(env, REMOTE_BODY)["agent_id"]
     for body in ({"workspace_cleanup_retention_hours": True}, {"workspace_cleanup_retention_hours": 721},

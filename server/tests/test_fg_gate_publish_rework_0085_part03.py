@@ -50,7 +50,7 @@ from tests.test_fg_gate_publish_rework_0085 import (
 def test_an_archive_cut_off_after_its_ref_is_never_canceled_as_without_effect(git_env, monkeypatch):
     """hold + archive cut off between the ref and its checkpoint: the intent was stored first, so neither the common
     cancel nor a Stop releases it as "no effect" - also when no phase row tells of the ref (the ref itself is read)."""
-    from flowgate.gate_decisions import repository
+    from flowgate.delivery.gate.decisions import repository
     r = git_env
     env, g, t, run_id = _start_linear(r)
     sha = _work(r, "feature.txt")

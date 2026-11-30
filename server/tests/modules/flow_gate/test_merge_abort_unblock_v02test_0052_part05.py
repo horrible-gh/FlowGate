@@ -50,8 +50,8 @@ def test_the_merge_review_read_never_calls_touch_session(proj, monkeypatch):
     resolution can hide a call). The TR conflict review GET is covered on a real TR
     session by test_conflict_flow_simplification_0668
     ``test_opening_the_tr_review_is_not_activity``."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(12)
     merge_id, _root = _resolve_everything(proj, gid)
@@ -60,9 +60,9 @@ def test_the_merge_review_read_never_calls_touch_session(proj, monkeypatch):
     svc.get_merge_review(gid, merge_id)
     assert touched == []
 def test_hold_abort_failure_is_audited_on_the_session(proj, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import rerere_checkpoint
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.git import rerere_checkpoint
+    from flowgate.delivery.gate.merge.review import GitServiceError
 
     gid = proj.group(13)
     merge_id = _two_file_conflict(proj, gid)["merge_id"]
@@ -91,9 +91,9 @@ def test_hold_abort_failure_is_audited_on_the_session(proj, monkeypatch):
     monkeypatch.setattr(rerere_checkpoint, "_run", real_run)
     svc.abort_merge(gid, merge_id)
 def test_group_update_sweep_abort_failure_is_audited_on_the_session(proj):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import cleanup
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge import cleanup
 
     gid = proj.group(14)
     root, _side = _conflict_in_group_worktree(proj, gid)

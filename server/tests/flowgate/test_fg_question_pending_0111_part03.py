@@ -48,7 +48,7 @@ from test_fg_question_pending_0111 import (
 
 @pytest.mark.parametrize("how", ["human", "ai", "both", "chat"])
 def test_a_result_writer_that_asked_waits_without_error_and_is_retried_once(env, decided, monkeypatch, questions, how):
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
 
     key, _exec = _asked_result(env, monkeypatch, questions)
     assert questions["responders"] == [(902, "aip_review")]
@@ -64,8 +64,8 @@ def test_a_result_writer_that_asked_waits_without_error_and_is_retried_once(env,
     row = _sql(env["db"], "SELECT * FROM graph_node_runs WHERE node_key = ?", (key,))[0]
     assert graph_execution_hooks.call("write_failure", row) is None    # a new request hides the old end
 def test_a_result_writer_whose_question_read_fails_keeps_waiting(env, decided, monkeypatch, questions):
-    from modules.flow_gate.services import graph_execution_hooks
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    from flowgate.ai.invoke.engine import finalize
 
     key, _exec = _asked_result(env, monkeypatch, questions)
 

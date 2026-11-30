@@ -59,8 +59,6 @@
       @mutate="session.mutateTurn"
       @reply-now="session.replyNow"
       @cancel-wait="session.cancelFlowWait"
-      @retry-history="session.recover({ history: true })"
-      @dismiss-history="session.dismissHistoryWarning"
       @load-older="session.loadOlder"
       @reload="reloadChat"
       @retry="start.retry"

@@ -3,8 +3,9 @@ import { useI18n } from 'vue-i18n'
 import { useSettingsMenu } from '../settingsMenu'
 import type { SubnavItem } from './SettingsSubnav.vue'
 
-/** 관리 sub-navigation (v02test.0090): 팀 and 워크스페이스 (설정), each listed once the server's capabilities
- *  allow it (../settingsMenu), so a person who may do neither never sees the scope. */
+/** Manage sub-navigation: Users, Teams and Workspaces (settings), each listed once the server's capabilities
+ *  allow it (../settingsMenu), so a person who may do none of them never sees the scope. Users needs
+ *  system.user.read and, unlike the other two, is offered on an older server too (administrators). */
 export function useManageNav() {
   const { t } = useI18n()
   const menu = useSettingsMenu()

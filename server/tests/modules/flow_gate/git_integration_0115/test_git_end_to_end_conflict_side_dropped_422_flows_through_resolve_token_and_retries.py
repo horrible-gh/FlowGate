@@ -94,12 +94,12 @@ class TestGitEndToEnd(_Scenario):
         from fastapi.responses import JSONResponse
         from fastapi.testclient import TestClient
 
-        from modules.flow_gate.api.v1 import git_routes
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import ai_invoke_service as ai_svc
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.git_service import GitServiceError
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate import git_routes
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.ai.invoke import service as ai_svc
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.delivery.gate.merge.review import GitServiceError
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0114"
         seedwt = origin_repo["seedwt"]

@@ -20,7 +20,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
 
 GROUP = "flowgate.v02test.0107"
 PROJECT = "flowgate"
@@ -65,7 +65,7 @@ def _finished_live_run(run_id, **extra):
 
 @pytest.fixture
 def runs(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs as db_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 
     rows: dict[str, dict] = {}
     monkeypatch.setattr(db_runs, "get", lambda run_id: dict(rows[run_id]) if run_id in rows else None)

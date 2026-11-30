@@ -85,8 +85,8 @@ from test_fg_integration_persistence_0156 import (
 )
 
 def test_s_d2_7_a_session_just_opened_is_never_reclaimed(env, decided, repo, tap, record, monkeypatch):
-    from flowgate.graph_run import result_merge
-    from modules.flow_gate.services.git import conflict
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.delivery.gate.merge import conflict
     sc = scene(env, repo, conflict=True)
     rec = record("S-D2-7_session", sc)
     real = conflict.open_tr_conflict_session

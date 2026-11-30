@@ -3,7 +3,7 @@ from test_fg_gate_intake_0085 import (
     product, env, db_path, slot, pre_feature_attempts, _linear, _start, _current,
     _nodes, _decisions, _jobs, _sql, FA, setting,
 )
-from flowgate.gate_decisions import preflight
+from flowgate.delivery.gate.decisions.intake import preflight
 
 
 def test_legacy_archive_setting_is_history_only():
@@ -33,12 +33,12 @@ def test_hold_automatically_confirms_with_run_issuer(product):
 
 
 def test_git_failure_waits_without_repeating(product, monkeypatch):
-    from flowgate.gate_decisions import legacy_adapter
+    from flowgate.delivery.gate.decisions import engine_access
     calls = []
     def unavailable(*args):
         calls.append(args)
         return {"ok": False, "reason": "disabled"}
-    monkeypatch.setattr(legacy_adapter, "git_slot", unavailable)
+    monkeypatch.setattr(engine_access, "git_slot", unavailable)
     gate, _ = _linear(product)
     setting(product, FA, gate, "merge_mode", "commit")
     setting(product, FA, gate, "auto_approve", True)
@@ -53,8 +53,8 @@ def test_git_failure_waits_without_repeating(product, monkeypatch):
 
 
 def test_commit_uses_the_existing_publish_job(product, slot, monkeypatch):
-    from flowgate.gate_decisions import legacy_adapter
-    monkeypatch.setattr(legacy_adapter, "notify_job", lambda job: None)
+    from flowgate.delivery.gate.decisions import engine_access
+    monkeypatch.setattr(engine_access, "notify_job", lambda job: None)
     gate, _ = _linear(product)
     setting(product, FA, gate, "merge_mode", "commit")
     setting(product, FA, gate, "auto_approve", True)
@@ -66,7 +66,7 @@ def test_commit_uses_the_existing_publish_job(product, slot, monkeypatch):
 
 
 def test_creation_defaults_preserve_explicit_values(monkeypatch):
-    from flowgate.ai_roles import card_init
+    from flowgate.ai.roles import card_init
     rows={'new':{},'explicit':{'auto_approve':False,'merge_mode':'hold'}}
     bumped=[]
     monkeypatch.setattr(card_init.repository,'available',lambda:True)

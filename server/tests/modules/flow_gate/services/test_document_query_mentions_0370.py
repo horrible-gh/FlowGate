@@ -33,10 +33,10 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import help_catalog  # noqa: E402
-from modules.flow_gate.services import invoke_mention_service  # noqa: E402
-from modules.flow_gate.services import mention_service  # noqa: E402
-from modules.flow_gate.services import q_answer_invoke_service  # noqa: E402
+from flowgate.interaction.help import help_catalog  # noqa: E402
+from flowgate.ai.prompt import invoke_mention as invoke_mention_service  # noqa: E402
+from flowgate.ai.prompt.mention import service as mention_service  # noqa: E402
+from flowgate.ai.invoke import q_answer_invoke as q_answer_invoke_service  # noqa: E402
 
 BASE = "http://host/flowgate/api/v1"
 PROJECT = "flowgate"
@@ -177,7 +177,7 @@ def test_chat_and_q_answer_mentions_expose_the_same_queries(monkeypatch):
     _assert_inline_lookup(chat_text, "<doc_id>", brief=True)
 
     monkeypatch.setattr(q_answer_invoke_service.db_groups, "get_by_id", lambda _gid: None)
-    from modules.flow_gate.services import question_policy
+    from flowgate.workspace.question import policy as question_policy
     monkeypatch.setattr(question_policy, "text", lambda *args, **kwargs: "")  # the user's policy needs a DB
     answer = q_answer_invoke_service.build_answer_mention(
         doc={

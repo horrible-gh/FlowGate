@@ -17,9 +17,9 @@ os.environ.setdefault("ALLOWED_ORIGIN", "")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import workflow_decision_routes  # noqa: E402
-from modules.flow_gate.api.v1 import workflow_head_routes  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service  # noqa: E402
+from flowgate.flow.workflow.decision import routes as workflow_decision_routes  # noqa: E402
+from flowgate.flow.workflow import head_routes as workflow_head_routes  # noqa: E402
+from flowgate.flow.workflow.decision import service as workflow_decision_service  # noqa: E402
 from routers.main import app  # noqa: E402
 
 _ROOT_DOC = "flowgate.default.0406.0001-B"

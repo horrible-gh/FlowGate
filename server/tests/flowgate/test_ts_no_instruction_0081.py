@@ -10,9 +10,9 @@ pytestmark = pytest.mark.usefixtures("legacy_cards")
 
 @pytest.mark.parametrize("body", ["Legacy instruction only", "## 시험 사양\n", "---\ntest_contract_version: 2\n---\n## 시험 사양\n"])
 def test_no_cases_refused_by_human_and_automatic_approval(decisions_env, body):
-    from flowgate.card_completion import instruction, gates
-    from modules.flow_gate.db import documents
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.card.completion import instruction, gates
+    from flowgate.workspace.document.repository import documents
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
     env = decisions_env
     key = _card(env, "TS")
     doc_id = _get(env, key)["documents"]["scenario"]["doc_id"]
@@ -30,16 +30,16 @@ def test_no_cases_refused_by_human_and_automatic_approval(decisions_env, body):
 
 
 def test_legacy_instruction_row_hidden_and_document_preserved(decisions_env):
-    from flowgate.card_documents import lines, repository
-    from flowgate.card_settings import stage_assignment
-    from modules.flow_gate.db import documents
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.documents import lines, repository
+    from flowgate.flow.card.settings.stages import assignment as stage_assignment
+    from flowgate.workspace.document.repository import documents
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     env = decisions_env
     key = _card(env, "TS")
     doc_id = _get(env, key)["documents"]["scenario"]["doc_id"]
     _body(doc_id, "Historical brief, keep this text.")
     original = documents.get_by_id(doc_id)
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
     text = test_run_service._read_doc_content_or_empty(original)
     before = lines.legacy.flow_documents(FA)
     with_flow_guard(FA, lambda: repository.insert(FA, key, "instruction", "TS", doc_id, True, 0, "u_kim"))
@@ -57,10 +57,11 @@ def test_legacy_instruction_row_hidden_and_document_preserved(decisions_env):
 
 
 def test_empty_ts_starts_and_restarts(env, decided, gate_policy, monkeypatch):
-    from flowgate.chat_control import service
-    from flowgate.graph_run import recovery, recovery_basis as basis, workspace
-    from modules.flow_gate.graph_workflow.store import run_store
-    from flowgate.card_documents import lines
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.run.recovery import service as recovery, basis
+    from flowgate.flow.graph.run.execution import workspace
+    from flowgate.flow.graph.store import run_store
+    from flowgate.flow.card.documents import lines
     put_draft(env, FA, 0, [node("tmp_r", "R")])
     card = service.place(_group(), "u_kim", {"cards": [{"doc_type": "TS"}], "gate": False})["cards"][0]
     key = card["node_key"]

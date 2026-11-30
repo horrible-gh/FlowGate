@@ -20,19 +20,19 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate import process_service
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.db import groups as db_groups
-from modules.flow_gate.db.connection import in_transaction
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services.git import base_slot
-from modules.flow_gate.services.git import group_work_base
-from modules.flow_gate.services.git import job_store
-from modules.flow_gate.services.git import lock_manager
-from modules.flow_gate.services.git import worktree as worktree_service
-from modules.flow_gate.services.git import worktree_provision
-from modules.flow_gate.services.git.credentials import GitServiceError
-from modules.flow_gate.workflow.routers import workflow
+from flowgate.workspace.document.workflow import process as process_service
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.infra.db.connection import in_transaction
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.infra.git.base import slot as base_slot
+from flowgate.infra.git.base import group_work as group_work_base
+from flowgate.delivery.gate.jobs import store as job_store
+from flowgate.infra.git.locks import manager as lock_manager
+from flowgate.infra.git.worktree import service as worktree_service
+from flowgate.infra.git.worktree import provision as worktree_provision
+from flowgate.infra.git.credentials import GitServiceError
+from flowgate.flow.workflow.pipeline import routes as workflow
 
 from group_lock_stub import group_store, hold_group_lock  # noqa: F401
 

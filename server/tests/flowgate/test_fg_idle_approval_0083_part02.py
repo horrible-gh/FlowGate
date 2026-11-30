@@ -62,7 +62,7 @@ def test_with_the_0061_t2_rule_the_reported_wait_needed_a_resume(pre_feature_att
     (T-2): ``command.resume_approval`` wakes a confirm wait only (``waiting_confirm``), so a card's
     ``needs_intervention`` wait is never that command chain's either: under the old rule both waits need the resume; the
     revised ``defers`` (the cases above) moves both on at once."""
-    from modules.flow_gate.graph_workflow.domain import frontier
+    from flowgate.flow.graph.model import frontier
 
     monkeypatch.setattr(frontier, "defers", lambda s: s.status != "running")      # the rule before the revision
     (t1, t2), result = _person_waits(env, [("T", LEE), ("T", AI)], wait=wait)
@@ -87,7 +87,7 @@ def test_a_step_still_keeps_the_next_card_pending_after_a_person_s_approval(pre_
 @pytest.mark.parametrize("state", ["paused", "stopped", "time_machine"])
 def test_a_paused_stopped_or_time_machine_run_does_not_go_on_after_a_person_s_approval(pre_feature_attempts, 
         env, decided, monkeypatch, state, wait):
-    from flowgate.graph_time_machine import operation
+    from flowgate.flow.graph.time_machine import operation
 
     (t1, t2), result = _person_waits(env, [("T", LEE), ("T", AI)], wait=wait)
     if state == "paused":
@@ -114,8 +114,8 @@ def test_a_paused_stopped_or_time_machine_run_does_not_go_on_after_a_person_s_ap
 def test_the_wake_judgement_follows_wake_graph_run_s_conditions(env, monkeypatch):
     from types import SimpleNamespace
 
-    from flowgate.graph_run import command
-    from flowgate.graph_time_machine import operation
+    from flowgate.flow.graph.run import command
+    from flowgate.flow.graph.time_machine import operation
 
     monkeypatch.setattr(operation, "_unfinished", lambda flow: [])
     idle = {"status": "idle", "idle_reason": "waiting_approval", "active_group_id": FA, "run_mode": "full",

@@ -34,9 +34,9 @@ def document_write_port_0138(monkeypatch):
     the current real gate is registered explicitly, as test_fg_provider_failure_retry_0121 does, and the review harness's
     fixture writes of earlier documents bypass it (not an agent's card edit)."""
     import test_fg_card_settings_review as review_harness
-    from flowgate.card_document_edit import write_gate
-    from modules.flow_gate.db import documents
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.card.document_edit.rules import write_gate
+    from flowgate.workspace.document.repository import documents
+    from flowgate.flow.graph.ports import card_document_ports
 
     monkeypatch.setitem(card_document_ports._handlers, card_document_ports.DOCUMENT_WRITE_GATE, write_gate.dispatch)
     real_update = documents.update
@@ -62,9 +62,9 @@ def document_write_port_0138(monkeypatch):
 def reads(monkeypatch):
     """The reads ``qa_responding_nodes`` makes, as stand-ins: the run's node runs, each node's live-attempt AI runs, the
     unanswered questions each AI run asked and the live AI runs."""
-    from modules.flow_gate.graph_workflow.store import run_store
-    from modules.flow_gate.services.ai_invoke import finalize
-    from modules.flow_gate.services.ai_invoke import runtime as ai_runtime
+    from flowgate.flow.graph.store import run_store
+    from flowgate.ai.invoke.engine import finalize
+    from flowgate.ai.invoke.engine import runtime as ai_runtime
 
     state = {
         "rows": [{"run_id": "run_1", "node_key": "gn_1", "status": "open"}],
@@ -89,7 +89,7 @@ def reads(monkeypatch):
 
 
 def _nodes():
-    from modules.flow_gate.graph_workflow.services import run_service
+    from flowgate.flow.graph.engine.run import service as run_service
     return run_service.qa_responding_nodes("run_1", FA)
 
 
@@ -144,7 +144,7 @@ def test_only_the_nodes_whose_own_question_is_answered_now(reads):
 @pytest.fixture()
 def live(monkeypatch):
     """The AI runs this process tracks as live (``ai_invoke.runtime.is_run_live``)."""
-    from modules.flow_gate.services.ai_invoke import runtime as ai_runtime
+    from flowgate.ai.invoke.engine import runtime as ai_runtime
 
     runs: set[str] = set()
     monkeypatch.setattr(ai_runtime, "is_run_live", lambda run_id: run_id in runs)

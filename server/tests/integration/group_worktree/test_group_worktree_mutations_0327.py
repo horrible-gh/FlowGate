@@ -33,7 +33,7 @@ def authenticated_source_session(monkeypatch, migrated_sqlite_db):
     global _AUTH_HEADERS
     _AUTH_HEADERS = source_session(monkeypatch, migrated_sqlite_db)
     yield
-    from modules.flow_gate.auth import auth_cache
+    from flowgate.account.identity.auth import cache as auth_cache
     auth_cache.invalidate_everything()
     _AUTH_HEADERS = {}
 
@@ -80,7 +80,7 @@ class _FakeGitDb:
 
 def _worktree(monkeypatch, tmp_path: Path, *, registered: bool = True) -> Path:
     """Install a git_service whose group resolves to a real on-disk worktree."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path))
     wt = tmp_path / "src" / "FlowGate Live" / "fg-0327"
@@ -95,8 +95,8 @@ def _worktree(monkeypatch, tmp_path: Path, *, registered: bool = True) -> Path:
             {"worktree_registered": 1 if registered else 0, "branch": "fg-0327", "project_id": "flowgate"},
         ),
     )
-    from modules.flow_gate.services import tr2_file_policy
-    from modules.flow_gate.documents import tr2_service
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
+    from flowgate.delivery.report.tr2 import service as tr2_service
     monkeypatch.setattr(tr2_file_policy, "db_git", git_service.db_git)
     monkeypatch.setattr(tr2_service, "resolve_source_root", lambda _pid, _gid: wt)
     monkeypatch.setattr(git_service, "_project_name", lambda _pid: "FlowGate Live")
@@ -107,7 +107,7 @@ def _worktree(monkeypatch, tmp_path: Path, *, registered: bool = True) -> Path:
 
 
 def test_build_tree_nodes_renders_a_folder_that_holds_no_file():
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     nodes = git_service._build_tree_nodes(["docs/a.md"], ["docs/brand_new", "top_new/deep"])
     by_path = {n["path"]: n for n in nodes}
@@ -124,7 +124,7 @@ def test_build_tree_nodes_renders_a_folder_that_holds_no_file():
 
 
 def test_empty_dir_scan_lists_only_file_less_untracked_folders(repo: Path):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     (repo / "empty_new").mkdir()
     (repo / "empty_new" / "nested").mkdir()
@@ -143,7 +143,7 @@ def test_empty_dir_scan_lists_only_file_less_untracked_folders(repo: Path):
 
 
 def test_empty_dir_scan_ignores_a_folder_that_is_already_tracked(repo: Path):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     (repo / "tracked_dir").mkdir()
     (repo / "tracked_dir" / "f.txt").write_text("f", encoding="utf-8")
@@ -161,7 +161,7 @@ def test_empty_dir_scan_ignores_a_folder_that_is_already_tracked(repo: Path):
 
 
 def test_group_worktree_writable_tracks_the_live_worktree(monkeypatch, tmp_path):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     _worktree(monkeypatch, tmp_path)
     assert git_service.group_worktree_writable("flowgate", "flowgate.default.0327") is True
@@ -173,7 +173,7 @@ def test_group_worktree_writable_tracks_the_live_worktree(monkeypatch, tmp_path)
 def test_group_worktree_writable_is_false_once_the_slot_is_released(monkeypatch, tmp_path):
     """a group whose worktree was released (merge/push cleanup) stays
     fully read-only — this signal is what keeps that promise."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     _worktree(monkeypatch, tmp_path, registered=False)
 
@@ -184,8 +184,8 @@ def test_group_worktree_writable_is_false_once_the_slot_is_released(monkeypatch,
 
 
 def test_create_lands_in_the_group_worktree(monkeypatch, tmp_path):
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.project.repository import groups as db_groups
 
     wt = _worktree(monkeypatch, tmp_path)
     monkeypatch.setattr(db_groups, "get_by_id", lambda gid: {"project_id": "flowgate"})
@@ -204,9 +204,9 @@ def test_create_lands_in_the_group_worktree(monkeypatch, tmp_path):
 def test_create_refuses_rather_than_writing_into_base(monkeypatch, tmp_path):
     """The whole hazard of routing writes by group: a missing worktree must NOT
     quietly become a base-checkout write (which dirties base and blocks finalize)."""
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.services import git_service
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.delivery.gate.merge import review as git_service
 
     _worktree(monkeypatch, tmp_path, registered=False)
     monkeypatch.setattr(db_groups, "get_by_id", lambda gid: {"project_id": "flowgate"})
@@ -227,8 +227,8 @@ def test_create_refuses_rather_than_writing_into_base(monkeypatch, tmp_path):
 
 
 def test_create_rejects_a_group_from_another_project(monkeypatch, tmp_path):
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.project.repository import groups as db_groups
 
     _worktree(monkeypatch, tmp_path)
     monkeypatch.setattr(db_groups, "get_by_id", lambda gid: {"project_id": "other-project"})
@@ -242,8 +242,8 @@ def test_create_rejects_a_group_from_another_project(monkeypatch, tmp_path):
 
 
 def test_create_rejects_a_parent_path_that_escapes_the_root(monkeypatch, tmp_path):
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.project.repository import groups as db_groups
 
     _worktree(monkeypatch, tmp_path)
     monkeypatch.setattr(db_groups, "get_by_id", lambda gid: {"project_id": "flowgate"})
@@ -258,8 +258,8 @@ def test_create_rejects_a_parent_path_that_escapes_the_root(monkeypatch, tmp_pat
 
 def test_upload_root_resolution_is_fail_closed_for_a_group(monkeypatch, tmp_path):
     from fastapi import HTTPException
-    from modules.flow_gate.api.v1 import file_transfer_routes
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.tree import file_transfer_routes
+    from flowgate.workspace.project.repository import groups as db_groups
 
     wt = _worktree(monkeypatch, tmp_path)
     monkeypatch.setattr(db_groups, "get_by_id", lambda gid: {"project_id": "flowgate"})
@@ -279,8 +279,8 @@ def test_download_reads_the_group_worktree_not_the_base_checkout(monkeypatch, tm
     """download is a read and is allowed in a group view — but it has
     to return the GROUP's bytes, or the user silently gets the base version."""
     from fastapi import HTTPException
-    from modules.flow_gate.api.v1 import tree_routes
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.tree import routes as tree_routes
+    from flowgate.workspace.project.repository import groups as db_groups
 
     wt = _worktree(monkeypatch, tmp_path)
     (wt / "a.md").write_text("group copy", encoding="utf-8")
@@ -306,9 +306,9 @@ def _delete_client(monkeypatch, tmp_path, *, registered=True, can_delete=True,
     """TestClient wired to a group worktree, with a real base checkout beside it."""
     from fastapi.testclient import TestClient
     from app import app
-    from modules.flow_gate.api.v1 import tree_routes
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.services import git_service
+    from flowgate.workspace.project.tree import routes as tree_routes
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.delivery.gate.merge import review as git_service
 
     wt = _worktree(monkeypatch, tmp_path, registered=registered)
     base = tmp_path / "base_checkout"

@@ -14,9 +14,9 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from group_lock_stub import group_store, held_locks, hold_lock  # noqa: F401
-from modules.flow_gate.db import project_ai_leases
-from modules.flow_gate.services import git_service
-from modules.flow_gate.api.v1 import ai_invoke_routes
+from flowgate.ai.invoke.repository import project_ai_leases
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.ai.invoke import routes as ai_invoke_routes
 
 # The backlog sweep takes each Group's G (+R) from the real lock manager (0669): these tests
 # run on the real SQLite lock store and look at the rows it leaves behind.
@@ -165,7 +165,7 @@ def test_terminal_cleanup_busy_group_stays_pending_and_others_are_cleaned(monkey
 
 
 def test_snapshot_memory_round_trip_is_atomic_shape(monkeypatch):
-    from modules.flow_gate.db import terminal_cleanup_snapshots as snapshots
+    from flowgate.workspace.terminal.repository import terminal_cleanup_snapshots as snapshots
     monkeypatch.setattr(snapshots, "_using_memory", lambda: True)
     snapshots._memory.clear()
     assert snapshots.get("p") == snapshots.empty()

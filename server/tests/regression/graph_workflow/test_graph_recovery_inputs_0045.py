@@ -3,13 +3,14 @@ from unittest.mock import Mock
 import pytest
 from test_graph_attempt_workspaces_0061 import harness, repo, prepare, PROJECT, GROUP
 from test_graph_attempt_runs_0061 import MIGRATIONS
-from flowgate.graph_run import recovery_store, workspace
-from modules.flow_gate.graph_workflow.store import run_store
+from flowgate.flow.graph.run.recovery import store as recovery_store
+from flowgate.flow.graph.run.execution import workspace
+from flowgate.flow.graph.store import run_store
 
 
 def test_workspace_harness_does_not_cache_stubs_in_run_service(harness):
     # First import under the harness used to retain stubs even after teardown.
-    from modules.flow_gate.graph_workflow.services import run_apply, run_service
+    from flowgate.flow.graph.engine.run import apply as run_apply, service as run_service
 
     for name in ("load_context", "emit_node_state", "emit_run_status"):
         assert getattr(run_service, name) is not getattr(run_apply, name), name

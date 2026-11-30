@@ -42,10 +42,10 @@ RESULT_TYPE = {"N": "NR", "T": "TR", "D": "D", "P": "P", "L": "L", "DB": "DB"}
 @pytest.fixture()
 def api(env):
     """The routes the client calls: the WP read / save (v0.1 router, a signed-in admin) and the deploy (user JWT)."""
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers import work_plan as wp_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workplan.plan import routes as wp_routes
 
-    from flowgate.work_plan_deploy import routes as deploy_routes
+    from flowgate.flow.workplan.deploy import routes as deploy_routes
 
     app = FastAPI()
     app.include_router(wp_routes.router, prefix="/api/v1")

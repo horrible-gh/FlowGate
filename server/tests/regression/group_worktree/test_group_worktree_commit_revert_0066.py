@@ -14,8 +14,8 @@ from tests.integration.group_worktree.test_group_worktree_stage_0066 import (
     G, URL, SECRET, m, gs, git_routes, tr2_file_policy as tr2,
     REAL_ACQUIRE, REAL_RELEASE, REAL_STILL_HELD, lock_store, db_path,
 )
-from modules.flow_gate.services.git.credentials import GitServiceError
-from modules.flow_gate.storage.safe_path import MutationPathAliasError
+from flowgate.infra.git.credentials import GitServiceError
+from flowgate.infra.storage.safe_path import MutationPathAliasError
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git binary unavailable")
 

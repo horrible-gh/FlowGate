@@ -6,8 +6,8 @@ from test_fg_revision_adoption_precheck_0010 import (
     FA, _h, _sql, db_path, env, decided, candidate, document_write_ports,
     facts, assess, confirm_candidate,
 )
-from modules.flow_gate.db.connection import get_store
-from modules.flow_gate.graph_workflow.store import definition_store, layout_store, run_store
+from flowgate.infra.db.connection import get_store
+from flowgate.flow.graph.store import definition_store, layout_store, run_store
 
 RUN = "run_precheck"
 # v02test.0018: a live open/review card (review_only, active_open) no longer refuses; only an active attempt outside
@@ -38,9 +38,9 @@ def attempt(env, key, status="active"):
 
 
 def seed(candidate, monkeypatch, case):
-    from flowgate.gate_decisions import repository
-    from modules.flow_gate.services.git import job_store
-    from modules.flow_gate.graph_workflow.domain import policies
+    from flowgate.delivery.gate.decisions import repository
+    from flowgate.delivery.gate.jobs import store as job_store
+    from flowgate.flow.graph.model import policies
     env, keys, nodes, edges = candidate
     gate = keys["tmp_g"]
     expected = {}

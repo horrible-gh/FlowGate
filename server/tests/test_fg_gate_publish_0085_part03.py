@@ -69,7 +69,7 @@ from tests.test_fg_gate_publish_0085 import (
 
 @pytest.mark.parametrize("landed", [True, False], ids=["timeout_landed", "timeout_unknown"])
 def test_a_push_timeout_is_judged_by_the_remote(git_env, monkeypatch, landed):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     env, g, t, run_id = _start_linear(r)
     _work(r, "feature.txt")
@@ -118,7 +118,7 @@ def test_a_push_timeout_is_judged_by_the_remote(git_env, monkeypatch, landed):
     assert _rev(r["bare"], "refs/heads/main") == _rev(r["base"], "refs/heads/main")
     assert _merges(r["base"]) == 0 and [e["cause"] for e in _gate_events(env, g)] == ["gate_confirmed"]
 def test_a_crash_after_the_archive_ref_resumes_from_the_ref_after_the_reconcile(git_env, monkeypatch):
-    from flowgate.gate_decisions import repository
+    from flowgate.delivery.gate.decisions import repository
     r = git_env
     env, g, t, run_id = _start_linear(r)
     sha = _work(r, "feature.txt")
@@ -145,7 +145,7 @@ def test_a_crash_after_the_archive_ref_resumes_from_the_ref_after_the_reconcile(
     assert len(_sql(env["db"], "SELECT * FROM gate_archive_checkpoints WHERE decision_id = ?", (did,))) == 1
     assert _merges(r["base"]) == 0 and _states(env)[g] == "done"
 def test_a_crash_right_after_the_merge_commit_is_settled_by_the_existing_attempt_recovery(git_env, monkeypatch):
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     r = git_env
     env, g, t, run_id = _start_linear(r)
     sha = _work(r, "feature.txt")

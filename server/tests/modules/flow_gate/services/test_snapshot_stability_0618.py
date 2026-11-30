@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.services import snapshot_request_service as service
+from flowgate.ai.source.snapshot import request as service
 
 
 SQL = Path(__file__).parents[4] / "sql" / "migrations" / "sqlite"
@@ -154,7 +154,7 @@ def test_wait_does_not_return_on_intermediate_approved(monkeypatch):
 
 
 def test_cli_failed_status_exposes_public_failure_detail():
-    from modules.flow_gate.services import snapshot_access_service
+    from flowgate.ai.source.snapshot import access as snapshot_access_service
     result = snapshot_access_service._metadata({
         "snapshot_id": "snap_test", "status": "failed",
         "failure_code": "snapshot_source_changed",

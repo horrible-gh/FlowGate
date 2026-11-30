@@ -68,7 +68,7 @@ def test_R1_prepared_retry_replays_one_budget_when_reconcile_lock_was_busy(real,
     terminal(real, mid)
 @pytest.mark.parametrize('failure', ['auth', 'preserve'])
 def test_P1_initial_approve_failure_has_explicit_api_truth(real, monkeypatch, failure):
-    from modules.flow_gate.api.v1 import git_routes as routes
+    from flowgate.delivery.gate import git_routes as routes
     mid, fp = ready(real)
     if failure == 'auth':
         fail_push(real, 'auth')
@@ -87,7 +87,7 @@ def test_P1_initial_approve_failure_has_explicit_api_truth(real, monkeypatch, fa
     assert out['result']['recovery']['requires_recovery']
     pending(real, mid)
 def test_C2_mismatched_intent_does_not_guess_an_ac_or_repeat_git(real, monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
     mid, fp = ready(real)
     ctx = saved(mid)
     ctx[approval_intent.INTENT_KEY]['group_id'] = real.group + '-other'
@@ -103,7 +103,7 @@ def test_C2_mismatched_intent_does_not_guess_an_ac_or_repeat_git(real, monkeypat
     with pytest.raises(gs.GitServiceError) as exc:
         request(real, mid)
     assert exc.value.code == 'intent_group_mismatch' and not real.commands
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
     assert documents.get_by_id(real.ac_id)['doc_review_status'] == 'pending_review'
     assert documents.get_by_id(real.root_id)['doc_review_status'] == 'wf_in_progress'
     assert saved(mid)[approval_intent.INTENT_KEY] == ctx[approval_intent.INTENT_KEY]

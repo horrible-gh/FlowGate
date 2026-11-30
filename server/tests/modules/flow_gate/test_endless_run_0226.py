@@ -32,7 +32,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
 
 
 # ── §5-1: docs_target in the item_seq coordinate system ──────────────────────
@@ -256,15 +256,15 @@ class _FakeRequest:
 
 
 def test_self_chain_pauses_when_no_head_slot_matched(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.db import workflow_sequences as wfseq
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.flow.workflow.repository import workflow_sequences as wfseq
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     monkeypatch.setattr(wfseq, "get_item_by_result_doc_id", lambda _d: None)
     approve = MagicMock()
     monkeypatch.setattr(pipeline_service, "transition_document_review", approve)
     advance = MagicMock()
-    from modules.flow_gate.services import workflow_decision_service as wds
+    from flowgate.flow.workflow.decision import service as wds
     monkeypatch.setattr(wds, "advance_workflow", advance)
 
     env = inbox_routes._continuation_self_chain(
@@ -286,7 +286,7 @@ class TestTargetIdAlternates:
     EXPECTED = "flowgate.default.0226.0001-B"
 
     def _mismatch(self, declared_target):
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
         text = (
             "---\n"
             "project: flowgate\n"
@@ -325,9 +325,9 @@ class TestTargetIdAlternates:
 def _invoke_client(monkeypatch, captured):
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.api.v1 import ai_invoke_routes as air
+    from flowgate.ai.invoke import routes as air
 
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     monkeypatch.setattr(air, "verify_bearer", lambda req: {
         "_is_user_jwt": True, "issued_to": "usr_admin", "is_admin": 1,
@@ -416,7 +416,7 @@ class TestFirstHopParity:
     def test_advance_conflict_maps_to_409(self, monkeypatch):
         captured: dict = {}
         client = _invoke_client(monkeypatch, captured)
-        from modules.flow_gate.api.v1 import ai_invoke_routes as air
+        from flowgate.ai.invoke import routes as air
 
         def _blocked(**kwargs):
             raise ValueError("head_in_progress:TR:작업레포트")

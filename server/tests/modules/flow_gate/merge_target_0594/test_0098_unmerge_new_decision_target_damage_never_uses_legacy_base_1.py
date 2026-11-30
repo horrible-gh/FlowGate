@@ -53,9 +53,9 @@ from test_git_merge_target_0594 import (
 @needs_git
 @pytest.mark.parametrize('damage', ['missing'])
 def test_0098_unmerge_new_decision_target_damage_never_uses_legacy_base(proj, monkeypatch, damage):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target as mt
-    from flowgate.gate_decisions import repository as decisions
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as mt
+    from flowgate.delivery.gate.decisions import repository as decisions
     gid = proj.group(1)
     proj.local_branch("review/unmerge")
     (proj.wt(gid) / "new-target.txt").write_text("new\n", encoding="utf-8")
@@ -81,7 +81,7 @@ def test_0098_unmerge_new_decision_target_damage_never_uses_legacy_base(proj, mo
     monkeypatch.setattr(decisions, "get", lambda did: {"decision_id": did, "target_branch": "review/unmerge",
         "settings": {"shown": {"merge_target_branch": "review/unmerge"}, "target_basis": basis}})
     monkeypatch.setattr(decisions, "effect", lambda *a: {"evidence": {"merge_id": state["merge_id"]}})
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     store = get_store()
     jobs = store._fetch_all("SELECT * FROM operation_job")
     base_before = proj.base_sha()

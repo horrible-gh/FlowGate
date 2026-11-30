@@ -47,8 +47,8 @@ def _by_rowid(env, table, rowid):
 
 
 def test_every_reference_column_moves_in_one_statement_per_table_and_nothing_else_changes(env, monkeypatch):
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.documents.document_service import _DOC_REFERENCE_COLUMNS
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.workspace.document.core.service import _DOC_REFERENCE_COLUMNS
 
     make_doc(env)
     make_doc(env, doc_id=OTHER, rel="documents/flowgate/main/v02/0092/0001-R_requirement.md")
@@ -104,8 +104,8 @@ def test_every_reference_column_moves_in_one_statement_per_table_and_nothing_els
 
 
 def test_a_table_whose_statement_fails_falls_back_to_its_columns_one_by_one(env):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.documents import document_service
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.document.core import service as document_service
 
     make_doc(env)
     make_doc(env, doc_id=ROOT_B, rel="documents/flowgate/main/v02/0091/0001-B_requirement.md")

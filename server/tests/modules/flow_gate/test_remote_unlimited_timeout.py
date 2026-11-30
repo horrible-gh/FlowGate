@@ -13,10 +13,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import agent_job_routes
-from modules.flow_gate.services import agent_jobs as jobs
-from modules.flow_gate.services.agent_registry import AgentError
-from modules.flow_gate.services.ai_invoke import provider_cli
+from flowgate.ai.agents import job_routes as agent_job_routes
+from flowgate.ai.agents import jobs
+from flowgate.ai.agents.registry import AgentError
+from flowgate.ai.invoke.engine.providers import cli as provider_cli
 from test_agent_jobs_0636 import CLAIM_KEYS
 from test_remote_cli_routing_0129 import (
     MIG, FakeAgent, completes, env, jobs_rows, make_run, remote, report,

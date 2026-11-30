@@ -12,12 +12,13 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from modules.flow_gate.api.v1 import voice_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.services import voice_download as dl, voice_service as vs
-from modules.flow_gate.services import voice_preferences as prefs, ui_settings_service as ui
-from modules.flow_gate.services.voice_errors import VoiceError
-from modules.flow_gate.services.voice_lock import installation_lock
+from flowgate.workspace.voice import routes as voice_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.workspace.voice import download as dl, service as vs
+from flowgate.workspace.voice import preferences as prefs
+from flowgate.account.settings.ui import service as ui
+from flowgate.workspace.voice.errors import VoiceError
+from flowgate.workspace.voice.lock import installation_lock
 
 
 @pytest.fixture
@@ -271,7 +272,7 @@ def test_korean_archive_excludes_samples_preserves_weights_and_notices(tmp_path,
 
 
 def test_legacy_cleanup_is_scoped_and_idempotent(tmp_path):
-    from modules.flow_gate.services.voice_distribution import cleanup_legacy_samples, KOREAN_ARCHIVE
+    from flowgate.workspace.voice.distribution import cleanup_legacy_samples, KOREAN_ARCHIVE
     removed = ["services/vosk/korean-sample.wav", "downloads/vosk/korean-sample.wav.part",
                "services/sherpa-onnx/models/zipformer-ko/model/test_wavs/3.wav",
                "downloads/sherpa-onnx/" + KOREAN_ARCHIVE,
@@ -471,7 +472,7 @@ def test_worker_load_only_and_restricted_first_install(manager, monkeypatch, ser
 
 
 def test_bundle_gate_rejects_unreviewed_components_without_creating_output(tmp_path):
-    from modules.flow_gate.services.voice_distribution import export_bundle
+    from flowgate.workspace.voice.distribution import export_bundle
     for entry in vs.CATALOG["services"]:
         if entry["id"] == "whisper.cpp":
             continue  # Real approved export is covered by test_voice_distribution_real_0086.
@@ -483,7 +484,7 @@ def test_bundle_gate_rejects_unreviewed_components_without_creating_output(tmp_p
 
 
 def test_bundle_copies_only_verified_components_and_exact_notices(tmp_path):
-    from modules.flow_gate.services.voice_distribution import export_bundle
+    from flowgate.workspace.voice.distribution import export_bundle
     source, output = tmp_path / "source", tmp_path / "output"
     source.mkdir()
     (source / "licenses").mkdir()
@@ -524,7 +525,7 @@ def test_local_install_does_not_require_redistribution_notices(manager, tmp_path
 
 def test_excluded_paths_blocks_renamed_model_even_when_notices_approved(tmp_path):
     # Renaming the model or approving notices never lets a restricted original in or out.
-    from modules.flow_gate.services.voice_distribution import validate_local_install, export_bundle
+    from flowgate.workspace.voice.distribution import validate_local_install, export_bundle
     model = {"id": "renamed-model", "filename": "model.zip", "excluded_paths": ["test_wavs/"],
              "redistribution_allowed": True, "notices": [{"filename": "LICENSE"}]}
     entry = {"artifacts": []}

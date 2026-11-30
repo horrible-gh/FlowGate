@@ -12,8 +12,8 @@ import pytest
 @pytest.fixture(autouse=True)
 def document_write_ports(monkeypatch):
     # Register the same write gate as startup before the shared fixture seeds documents.
-    from flowgate.card_document_edit import integration
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.card.document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     integration.register()
 
@@ -47,16 +47,16 @@ def screen_context(answer):
 def tod(env, key):
     """The reported state: the card's report reviewed and refused, review count exhausted, an approval wait recorded
     (needs intervention) - nothing running."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     _sql(env["db"], "UPDATE graph_node_runs SET status = ? WHERE node_key = ?", ("review", key))
     report = line_doc(env, key, "report")
     _sql(env["db"], "UPDATE documents SET doc_review_status = ? WHERE doc_id = ?", ("revised", report))
-    legacy_adapter.record_approval_wait(FA, key, report, "review_count_exhausted")
+    auto_approval.record_approval_wait(FA, key, report, "review_count_exhausted")
     return report
 
 
 def draft_with_new_card(env):
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.store import definition_store
     original = definition_store.revision(FA, 1)
     version = (definition_store.draft_header(FA) or {}).get("draft_version", 0)
     kept = [{"edge_id": e["edge_id"], "client_key": None, "source": e["source"], "target": e["target"],

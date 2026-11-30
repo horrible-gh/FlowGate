@@ -20,8 +20,10 @@ from test_fg_gate_publish_0085 import git_env, PROJECT  # noqa: F401
 from test_execution_update_conflict_0068 import (  # noqa: F401
     proj, drive, tick, waiting_on_rewrite, NAMING_BASE, NAMING_THEIRS, NAMING_OURS, KEEP_OURS,
 )
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import conflict, execution as ex, scope_base
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.gate.merge import conflict
+from flowgate.infra.git import execution as ex
+from flowgate.infra.git.base import scope as scope_base
 
 FILLER = "".join(f"# stays {n}\n" for n in range(12))
 TAIL_BASE = "def tail(flow):\n    return load(flow)\n"
@@ -47,7 +49,7 @@ def parked(proj, monkeypatch):
 
 @needs_git
 def test_update_conflict_names_both_commits_and_the_mention_names_the_sides(proj, parked):
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
     gid, _job_id, merge_id, _ours_old, _merged = parked
     session = gs.db_git.get_session(merge_id)
     refs = conflict.list_conflicts(gid, merge_id)["refs"]

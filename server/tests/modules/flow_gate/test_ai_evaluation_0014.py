@@ -75,10 +75,11 @@ def test_sqlite_sequence_dedupe_and_cascade_constraints():
 
 @pytest.fixture
 def connection_store(monkeypatch, migrated_sqlite_db, tmp_path):
-    from modules.flow_gate.db import connection, ai_run_identity
+    from flowgate.infra.db import connection
+    from flowgate.ai.invoke.repository import ai_run_identity
     from tests.integration.ai_run_identity.test_ai_run_identity_0138 import open_store
-    from flowgate.card_document_edit import write_gate
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
+    from flowgate.flow.card.document_edit.rules import write_gate
+    from flowgate.flow.graph.ports import card_document_ports as ports
     store = open_store(migrated_sqlite_db("connection-probe.db"))
     monkeypatch.setattr(connection, "STORE", store)
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path / "storage"))
@@ -93,7 +94,7 @@ def connection_store(monkeypatch, migrated_sqlite_db, tmp_path):
 
 
 def test_fingerprint_stability_and_key_rotation(monkeypatch, tmp_path, connection_store):
-    from modules.flow_gate.services import ai_evaluation_fingerprint as fp
+    from flowgate.ai.evaluation import fingerprint as fp
     monkeypatch.setattr(fp, "_root", lambda: tmp_path)
     monkeypatch.setattr(fp, "_history_exists", lambda: False)
     monkeypatch.setenv(fp.KEY_ENV, base64.b64encode(b"A" * 32).decode())
@@ -109,19 +110,19 @@ def test_fingerprint_stability_and_key_rotation(monkeypatch, tmp_path, connectio
 
 
 def test_subject_is_immutable_and_diagnostic_is_redacted():
-    from modules.flow_gate.services import ai_connection_test_service as service
+    from flowgate.ai.providers import connection_test as service
     subject = service.ConnectionSubject("p", "a", "project", "name", "api", "openai",
         None, "https://example.test/v1", "m", "secret-value", "a" * 64, 1)
     with pytest.raises(FrozenInstanceError):
         subject.api_model = "changed"
-    from modules.flow_gate.db.ai_evaluations import redact
+    from flowgate.ai.evaluation.repository.ai_evaluations import redact
     text = redact("Authorization: Bearer xyz API key: abc API key: secret-value " + "x" * 2500, 2000)
     assert len(text) == 2000
     assert "xyz" not in text and "abc" not in text and "secret-value" not in text
 
 
 def test_current_prefers_newer_active_run_even_with_inverted_id(monkeypatch):
-    from modules.flow_gate.services import ai_connection_test_service as service
+    from flowgate.ai.providers import connection_test as service
     current = service.ConnectionSubject("p", "provider", "project", "name", "cli", "codex",
         "codex exec", None, None, None, "a" * 64, 1)
     older = dict(evaluation_id="z", project_id="p", provider_id="provider", project_run_seq=1,
@@ -136,7 +137,7 @@ def test_current_prefers_newer_active_run_even_with_inverted_id(monkeypatch):
 
 
 def test_safety_recheck_uses_identity_only(monkeypatch):
-    from modules.flow_gate.services import ai_connection_test_service as service
+    from flowgate.ai.providers import connection_test as service
     subject = service.ConnectionSubject("p", "a", "project", "name", "api", "openai",
         None, "https://old.example/v1", "old-model", "accepted-secret", "a" * 64, 1)
     monkeypatch.setattr(service, "_effective", lambda _: {"source": "project", "providers": [
@@ -187,7 +188,7 @@ class _SqliteStore:
 
 
 def test_repository_concurrent_creation_and_active_dedupe(monkeypatch):
-    from modules.flow_gate.db import ai_evaluation_runs as repo
+    from flowgate.ai.evaluation.repository import ai_evaluation_runs as repo
     store = _SqliteStore()
     monkeypatch.setattr(repo, "get_store", lambda: store)
     monkeypatch.setattr(repo, "now_iso", lambda: "same-timestamp")
@@ -211,7 +212,7 @@ def test_repository_concurrent_creation_and_active_dedupe(monkeypatch):
 
 
 def test_repository_terminal_cancel_and_orphan_release(monkeypatch):
-    from modules.flow_gate.db import ai_evaluation_runs as repo
+    from flowgate.ai.evaluation.repository import ai_evaluation_runs as repo
     store = _SqliteStore()
     monkeypatch.setattr(repo, "get_store", lambda: store)
     row = repo.create_pending(project_id="p", provider_id="provider", provider_name="name",
@@ -229,7 +230,7 @@ def test_repository_terminal_cancel_and_orphan_release(monkeypatch):
 
 
 def _probe_subject(**over):
-    from modules.flow_gate.services import ai_connection_test_service as service
+    from flowgate.ai.providers import connection_test as service
     fields = dict(project_id="p", provider_id="a", scope="project", name="A", exec_type="api",
                   kind="openai", cli_command=None, api_base_url=None, api_model="model",
                   credential="secret", fingerprint="a" * 64, version=1)
@@ -245,8 +246,8 @@ class _Harness:
     """
 
     def __init__(self, monkeypatch):
-        from modules.flow_gate.db import ai_evaluation_runs as repo
-        from modules.flow_gate.services import ai_connection_test_service as service
+        from flowgate.ai.evaluation.repository import ai_evaluation_runs as repo
+        from flowgate.ai.providers import connection_test as service
         self.service, self.repo = service, repo
         self.store = _SqliteStore()
         self.events: list[tuple[str, str]] = []
@@ -256,7 +257,7 @@ class _Harness:
         monkeypatch.setattr(service, "still_effective", lambda _subject: True)
 
     def create(self, subject):
-        from modules.flow_gate.services.ai_invoke import runtime as probe
+        from flowgate.ai.invoke.engine import runtime as probe
         row = self.repo.create_pending(project_id="p", provider_id="a", provider_name="A",
             fingerprint="a" * 64, version=1, created_by="u")
         state = {"handle": probe.ProbeHandle(), "subject": subject}
@@ -341,7 +342,7 @@ def test_cancel_interrupts_blocking_api_request_and_ends_cancelled(monkeypatch):
 def test_cancel_kills_the_cli_process_tree_and_ends_cancelled(monkeypatch, tmp_path, connection_store):
     import sys
     import time
-    from modules.flow_gate.services.ai_invoke import runtime as ai_runtime
+    from flowgate.ai.invoke.engine import runtime as ai_runtime
     monkeypatch.setattr(ai_runtime, "_project_scratch_root", lambda project_id: tmp_path / "scratch" / "evaluation")
     monkeypatch.setattr(ai_runtime.storage_paths, "get_storage_root", lambda *_a, **_k: tmp_path)
     harness = _Harness(monkeypatch)
@@ -378,7 +379,7 @@ def test_cancel_kills_the_cli_process_tree_and_ends_cancelled(monkeypatch, tmp_p
 
 
 def test_cancel_wins_over_a_racing_completion(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import runtime as probe
+    from flowgate.ai.invoke.engine import runtime as probe
     harness = _Harness(monkeypatch)
     service = harness.service
     gate, entered = threading.Event(), threading.Event()
@@ -398,7 +399,7 @@ def test_cancel_wins_over_a_racing_completion(monkeypatch):
 
 
 def test_completion_wins_over_a_late_cancel(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import runtime as probe
+    from flowgate.ai.invoke.engine import runtime as probe
     harness = _Harness(monkeypatch)
     service = harness.service
     _fake_execute(monkeypatch, service, probe.ProbeOutcome(probe.PROBE_OK, "fine"))
@@ -416,7 +417,7 @@ def test_completion_wins_over_a_late_cancel(monkeypatch):
 
 
 def test_cancel_wins_over_a_racing_timeout_and_a_timeout_wins_over_a_late_cancel(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import runtime as probe
+    from flowgate.ai.invoke.engine import runtime as probe
     timeout = probe.ProbeOutcome(probe.PROBE_TIMEOUT)
 
     harness = _Harness(monkeypatch)
@@ -453,7 +454,7 @@ def test_cancel_wins_over_a_racing_timeout_and_a_timeout_wins_over_a_late_cancel
 
 
 def test_adapter_cancelled_outcome_settles_cancelled_never_failed_cancelled(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import runtime as probe
+    from flowgate.ai.invoke.engine import runtime as probe
     harness = _Harness(monkeypatch)
     service = harness.service
     _fake_execute(monkeypatch, service, probe.ProbeOutcome(probe.PROBE_CANCELLED))
@@ -508,7 +509,7 @@ def test_cancel_of_an_unknown_evaluation_is_404(monkeypatch):
     ("something_new", "internal_error"),
 ])
 def test_failed_outcomes_map_to_the_public_reason_codes(monkeypatch, kind, reason):
-    from modules.flow_gate.services.ai_invoke import runtime as probe
+    from flowgate.ai.invoke.engine import runtime as probe
     harness = _Harness(monkeypatch)
     _fake_execute(monkeypatch, harness.service, probe.ProbeOutcome(kind))
     try:
@@ -522,7 +523,7 @@ def test_failed_outcomes_map_to_the_public_reason_codes(monkeypatch, kind, reaso
 
 
 def test_ok_outcomes_choose_the_verdict_and_unexpected_errors_are_internal(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import runtime as probe
+    from flowgate.ai.invoke.engine import runtime as probe
     for text, verdict, reason in (("fine", "suitable", None), ("  ", "unsuitable", "empty_response")):
         harness = _Harness(monkeypatch)
         _fake_execute(monkeypatch, harness.service, probe.ProbeOutcome(probe.PROBE_OK, text))
@@ -563,9 +564,9 @@ def test_provider_that_became_unavailable_fails_before_any_transport(monkeypatch
 
 
 def test_execute_dispatches_to_the_shared_ai_invoke_transports(monkeypatch):
-    from modules.flow_gate.services import ai_connection_test_service as service
-    from modules.flow_gate.services.ai_invoke import provider_api, provider_cli
-    from modules.flow_gate.services.ai_invoke import runtime as probe
+    from flowgate.ai.providers import connection_test as service
+    from flowgate.ai.invoke.engine.providers import api as provider_api, cli as provider_cli
+    from flowgate.ai.invoke.engine import runtime as probe
     calls = []
     monkeypatch.setattr(provider_api, "probe_api_completion",
                         lambda **kw: calls.append(("api", kw)) or probe.ProbeOutcome(probe.PROBE_OK, "a"))
@@ -589,7 +590,7 @@ def test_execute_dispatches_to_the_shared_ai_invoke_transports(monkeypatch):
 
 def test_evaluation_service_owns_no_transport_or_process_of_its_own():
     import ast
-    from modules.flow_gate.services import ai_connection_test_service as service
+    from flowgate.ai.providers import connection_test as service
     tree = ast.parse(Path(service.__file__).read_text(encoding="utf-8"))
     forbidden_modules = {"http", "socket", "subprocess", "tempfile", "urllib", "process_runner"}
     imported = set()

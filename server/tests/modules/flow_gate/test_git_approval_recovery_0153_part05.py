@@ -98,7 +98,7 @@ def test_R2_post_push_cleanup_is_explicit_and_retry_never_repushes(real, monkeyp
     view = recovery.get(real.group, mid)['result']
     assert view['requires_recovery'] is True and 'retry' in view['allowed_actions']
     assert 'retry_approval' not in view['allowed_actions']
-    from modules.flow_gate.api.v1 import git_routes as routes
+    from flowgate.delivery.gate import git_routes as routes
     monkeypatch.setattr(routes, '_has_permission', lambda *a: True)
     body = {'request_id': str(uuid.uuid4()), 'recovery_version': view['recovery_version'],
             'approval_attempt_id': attempt}
@@ -128,7 +128,7 @@ def test_R1_completed_failed_retry_receipt_survives_error_envelope_then_new_budg
     """First retry fails (auth still broken) -> completed receipt in the 409 envelope;
     a transport resend of that key replays without Git; after the cause is fixed the
     next explicit click is a new request_id with a new one-shot budget and succeeds."""
-    from modules.flow_gate.api.v1 import git_routes as routes
+    from flowgate.delivery.gate import git_routes as routes
     monkeypatch.setattr(routes, '_has_permission', lambda *a: True)
     mid, fp = ready(real)
     hook = fail_push(real, 'auth')

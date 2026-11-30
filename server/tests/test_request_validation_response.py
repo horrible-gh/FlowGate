@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, field_validator
 
-from modules.flow_gate.settings.routers import system_users
+from flowgate.account.identity.users import system_users_routes as system_users
 from routers.main import CONTEXT, app as server_app
 
 API = f"{CONTEXT}/api/v1"

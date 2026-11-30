@@ -7,10 +7,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.services import chat_settings_service as css
-from modules.flow_gate.services import chat_doc_settings_service as cds
-from modules.flow_gate.services import conversation_turn_service as turns
-from modules.flow_gate.services.ai_invoke import runtime, worker, provider_remote, provider_cli
+from flowgate.interaction.chat.runtime import settings as css
+from flowgate.interaction.chat.runtime import doc_settings as cds
+from flowgate.workspace.conversation.turns import turn as turns
+from flowgate.ai.invoke.engine import runtime, worker
+from flowgate.ai.invoke.engine.providers import remote as provider_remote, cli as provider_cli
 
 
 class Store:
@@ -41,13 +42,13 @@ class Store:
 @pytest.fixture
 def store(migrated_sqlite_db, monkeypatch):
     s = Store(migrated_sqlite_db("chat0043.db"))
-    for name in ["db.user_chat_settings", "db.user_conversation_settings", "db.conversation_turns",
-                 "services.chat_settings_service", "services.conversation_turn_service"]:
-        monkeypatch.setattr(importlib.import_module("modules.flow_gate." + name), "get_store", lambda: s)
+    for name in ["flowgate.interaction.chat.repository.user_chat_settings", "flowgate.workspace.conversation.repository.user_conversation_settings", "flowgate.workspace.conversation.repository.conversation_turns",
+                 "flowgate.interaction.chat.runtime.settings", "flowgate.workspace.conversation.turns.turn"]:
+        monkeypatch.setattr(importlib.import_module(name), "get_store", lambda: s)
     monkeypatch.setattr(css, "resolve_command_policy", lambda *_: "user_approval")
     monkeypatch.setattr(turns, "_validate_document_for_append", lambda doc: {"doc_id": doc})
     monkeypatch.setattr(turns.message_image_service, "for_turn", lambda *_: [])
-    from modules.flow_gate.services import conversation_events
+    from flowgate.workspace.conversation.turns import events as conversation_events
     monkeypatch.setattr(conversation_events, "broadcast_turn_appended", lambda *_: 0)
     return s
 
@@ -177,7 +178,7 @@ def test_api_stop_interrupts_wait(monkeypatch):
 
 
 def test_worker_page_hides_deleted_body_and_pins_upper_seq(store, monkeypatch):
-    from modules.flow_gate.services import conversation_query_service as query
+    from flowgate.workspace.conversation.turns import query
     seed_turn(store)
     seed_turn(store, 2)
     seed_turn(store, 3)
@@ -194,12 +195,12 @@ def test_worker_page_hides_deleted_body_and_pins_upper_seq(store, monkeypatch):
     session = query.list_turns(doc_id="d", actor=actor, after_seq=0, limit=10)
     assert len(session["turns"]) == 3
     assert session["turns"][0]["body"] == ""
-    from modules.flow_gate.services import conversation_markdown_service as markdown
+    from flowgate.workspace.conversation.turns import markdown
     assert markdown._row_to_legacy_turn(store._fetch_one("SELECT * FROM conversation_turns WHERE seq=1"))["body"] == "삭제된 메세지"
 
 
 def test_chat_watchdog_ignores_stall_but_enforces_finite_deadline(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import provider_cli as cli
+    from flowgate.ai.invoke.engine.providers import cli
     monkeypatch.setattr(cli, "_svc", lambda: SimpleNamespace(_now_mono=lambda: 90000))
     monkeypatch.setattr(cli, "_absolute_remaining_sec", lambda r: float("inf") if r["chat_timeout_sec"] is None else -1)
     def no_observation(*_):

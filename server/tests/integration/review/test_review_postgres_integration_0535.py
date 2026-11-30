@@ -42,11 +42,11 @@ sys.path.insert(0, str(_SERVER_DIR))
 
 from inbox_client import post_inbox  # noqa: E402
 
-from modules.flow_gate.api import inbox_routes  # noqa: E402
-from modules.flow_gate.api.v1.events import publisher as sse_publisher  # noqa: E402
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import dialect as _dialect  # noqa: E402
-from modules.flow_gate.services.ai_invoke import runtime as ai_runtime  # noqa: E402
+from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: E402
+from flowgate.infra.events import publisher as sse_publisher  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.infra.db import dialect as _dialect  # noqa: E402
+from flowgate.ai.invoke.engine import runtime as ai_runtime  # noqa: E402
 
 DSN_ENV = "FLOWGATE_PG_TEST_DSN"
 DSN = os.environ.get(DSN_ENV)
@@ -289,7 +289,7 @@ def test_a_real_review_registration_stores_the_expected_fallback_state(
     assert stored is expected, f"PostgreSQL BOOLEAN round-trip returned {stored!r}"
     assert _token(pg_env)["consumed_at"] is not None
 
-    from modules.flow_gate.api.v1.document_routes import _shape_review
+    from flowgate.workspace.document.core.v1_routes import _shape_review
     assert _shape_review(rows[0])["review_provider"]["fallback_used"] is expected
 
 

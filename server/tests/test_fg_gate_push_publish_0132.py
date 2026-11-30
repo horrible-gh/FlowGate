@@ -22,8 +22,8 @@ from test_fg_gate_publish_0085 import (  # noqa: E402,F401
     ("! [rejected] sent -> main (unspecified)", "push_rejected"),
 ])
 def test_rejection_parks_and_persists_scrubbed_evidence_without_sync(git_env, monkeypatch, reason, code, diverged):
-    from flowgate.gate_decisions import git_adapter
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.decisions.publish import git_adapter
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     env, g, _, run_id = _start_linear(r)
     frozen = _work(r, "local.txt")

@@ -49,7 +49,7 @@ def test_failed_writer_explicit_command_gets_new_attempt_and_current_provider(
     assert len(writers)==(1 if same_attempt else 2)
     second=first if same_attempt else next(r for r in writers if r['attempt_id']!=first['attempt_id'])
     assert second['provider_id']==expected_provider and first in writers
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
     new_job=next(j for j in env['jobs'] if (j.get('assignment_ref') or {}).get('attempt_id')==second['attempt_id'])
     ai_node_starter.start_ai_invoke(new_job)
     [call]=[c for c in starts[before_calls:] if not c.get('document_review_loop')]

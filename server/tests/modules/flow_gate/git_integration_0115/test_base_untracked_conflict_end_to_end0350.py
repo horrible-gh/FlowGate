@@ -69,9 +69,9 @@ from test_git_integration_0115 import TestBaseUntrackedConflictEndToEnd0350 as _
 
 class TestBaseUntrackedConflictEndToEnd0350(_Scenario):
     def test_merge_and_merge_only_both_hit_the_same_409(self, untracked_conflict_origin):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         base = untracked_conflict_origin["base"]
         for action, group in [

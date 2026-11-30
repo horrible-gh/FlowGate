@@ -30,7 +30,7 @@ sys.path.insert(0, str(_SERVER_DIR))
 
 import pytest  # noqa: E402
 
-from modules.flow_gate.linter import (  # noqa: E402
+from flowgate.workspace.document.core.header_lint import (  # noqa: E402
     frontmatter_parse_is_ambiguous,
     looks_like_frontmatter,
     normalize_submission_header,
@@ -552,7 +552,7 @@ class TestFrontmatterParseIsAmbiguous:
             "---\n"
             "body\n"
         )
-        from modules.flow_gate.linter import parse_yaml_header
+        from flowgate.workspace.document.core.header_lint import parse_yaml_header
 
         header, err = parse_yaml_header(text)
         assert err == ""
@@ -604,7 +604,7 @@ class TestFrontmatterParseIsAmbiguous:
         inside the title, so `project` never reaches the header dict and the
         identity comparison would silently compare nothing."""
         text = "---\ntitle: a --- b\nproject: mailanchor\n---\nbody\n"
-        from modules.flow_gate.linter import parse_yaml_header
+        from flowgate.workspace.document.core.header_lint import parse_yaml_header
 
         header, _err = parse_yaml_header(text)
         assert "project" not in (header or {})  # the truncation, demonstrated
@@ -631,7 +631,7 @@ class TestFrontmatterParseIsAmbiguous:
         """The identity comparison reads parse_yaml_header's dict, so the BOM has
         to be stripped there too — otherwise a BOM-prefixed foreign frontmatter
         reports "no YAML header" and reads as "declares nothing"."""
-        from modules.flow_gate.linter import parse_yaml_header
+        from flowgate.workspace.document.core.header_lint import parse_yaml_header
 
         header, err = parse_yaml_header(BOM + self._WELL_FORMED)
         assert err == ""

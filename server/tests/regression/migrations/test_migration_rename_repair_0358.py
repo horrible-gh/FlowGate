@@ -39,7 +39,7 @@ from migration_rename_repair import (
     migration_slug,
     reconcile_renamed_migrations,
 )
-from modules.flow_gate.db.migration_renames import RENAMES as _RENAMES
+from flowgate.infra.db.migration_renames import RENAMES as _RENAMES
 
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 _MIGRATIONS_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"

@@ -16,9 +16,11 @@ from types import SimpleNamespace
 import pytest
 
 from tests.modules.flow_gate.test_git_integration_0115 import patch_store, tmp_db  # noqa: F401
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import approval_intent, branch_merge, branch_merge_publish, preserve
-from modules.flow_gate.db import groups, projects
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.gate.publish import approval_intent, branch_merge as branch_merge_publish
+from flowgate.delivery.gate.merge.branches import merge as branch_merge
+from flowgate.infra.git import preserve
+from flowgate.workspace.project.repository import groups, projects
 
 pytestmark = pytest.mark.skipif(shutil.which('git') is None, reason='git binary unavailable')
 

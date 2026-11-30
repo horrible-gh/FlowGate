@@ -71,9 +71,9 @@ class TestBaseCommitRevert0177(_Scenario):
     def test_e3_409_then_commit_then_merge(self, base_origin):
         """The confirmed flow (§2.6-c): merge → 409 base_dirty(files) →
         base-commit → retry merge succeeds, and the base-commit rides along."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "baseprj.default.0301"
         assert svc.ensure_worktree("baseprj", "default", group) == "ok"

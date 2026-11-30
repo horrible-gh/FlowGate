@@ -32,8 +32,8 @@ from tests.modules.flow_gate.test_graph_canvas_api_0045 import (
 )
 
 def test_s1_2_sequence_projection_and_first_identity_record(env):
-    from modules.flow_gate.db import workflow_sequences as ws
-    from modules.flow_gate.services.work_plan_apply_service import build_workflow_tag
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
+    from flowgate.flow.workplan.plan.apply import build_workflow_tag
 
     seq_id, items = _seed_sequence_flow()
     before = _v01_fingerprint(env["db"])
@@ -104,7 +104,7 @@ def test_s2_3_shape_errors(env):
         {"field": "positions[0].x", "reason": "not_a_number"}, {"field": "viewport.zoom", "reason": "not_positive"}]
     assert _sql(env["db"], "SELECT * FROM graph_node_positions") == []
 def test_s2_4_rematch_after_v01_edit_keeps_positions(env):
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     seq_id, items = _seed_sequence_flow()
     slot_key = _get(env, F48).json()["nodes"][3]["node_key"]

@@ -78,7 +78,7 @@ def auto_store(tmp_path, monkeypatch):
     storage_root.mkdir()
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(storage_root))
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -102,11 +102,12 @@ def _seed_group(
     with_tsr: bool = False,
     with_phantom: bool = False,
 ) -> dict:
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.storage import paths as storage_paths
 
     project_id = f"auto0381{suffix}"
     group_id = f"auto0381.default.{suffix}"
@@ -182,8 +183,8 @@ def _seed_group(
 
 
 def _create_run(ts_doc_id: str, runner_id: str, *, result: str = "fail", finish: bool = True):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import test_runs as db_runs
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.verify.repository import ts_runs as db_runs
 
     doc = db_docs.get_by_id(ts_doc_id)
     run = db_runs.insert_run(
@@ -208,8 +209,8 @@ def _create_run(ts_doc_id: str, runner_id: str, *, result: str = "fail", finish:
 
 
 def _auto(ids: dict, run: dict, rework_instruction=None):
-    from modules.flow_gate.services import workflow_rework_service as rework
-    from modules.flow_gate.services.mutation_policy import system_principal
+    from flowgate.flow.workflow.decision import rework
+    from flowgate.workspace.document.core.mutation_policy import system_principal
 
     return rework.auto_reopen_failed_ts(
         ts_doc_id=ids["TS"],
@@ -225,12 +226,12 @@ def _auto(ids: dict, run: dict, rework_instruction=None):
 
 
 def test_1_unmanned_code_red_reopens_preserves_run_and_notifies_once(auto_store, monkeypatch):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import test_runs as db_runs
-    from modules.flow_gate.db import workflow_return_points as db_rp
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.verify.repository import ts_runs as db_runs
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.workflow.decision import rework
 
     ids = _seed_group(auto_store, "u1")
     run = _create_run(ids["TS"], ids["user_id"])
@@ -273,8 +274,8 @@ def test_1b_rework_instruction_lands_only_on_the_reopened_ts(auto_store, monkeyp
     evidence must be readable off the reopened TS document itself (rejection_reason /
     rejection_history), not just implied by a bare reason string, and must not leak onto
     sibling documents (e.g. the TR at a later seq) swept into the same rewind."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.decision import rework
 
     ids = _seed_group(auto_store, "u1b")
     run = _create_run(ids["TS"], ids["user_id"])
@@ -309,11 +310,11 @@ def _drive_code_red_broadcasts(monkeypatch, *, continuation_token, recovery="cod
     one — the classification-pending branch that "code" now takes needs its
     own DB writes stubbed out since these tests never touch a real store.
     """
-    from modules.flow_gate.db import test_runs as db_test_runs
-    from modules.flow_gate.services import engine_recipe_service
-    from modules.flow_gate.services import failure_origin_review_service
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
+    from flowgate.ai.providers import engine_recipe as engine_recipe_service
+    from flowgate.delivery.report.review import failure_origin_review as failure_origin_review_service
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.workflow.decision import rework
 
     doc = {"doc_id": "g.0003-TS", "group_id": "g", "project_id": "p", "seq": 3, "owner_id": "u"}
     run = {"run_id": "run-ui", "runner_id": "u", "status": "failed"}
@@ -372,8 +373,8 @@ def test_11_unmanned_code_red_defers_reopen_then_refreshes_once_classified(monke
     resume_failure_origin_branch performs the now-classified reopen. Both halves are checked
     here so the original guarantee (the unmanned chain never keeps a stale screen) still holds.
     """
-    from modules.flow_gate.db import test_runs as db_test_runs
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     emitted = _drive_code_red_broadcasts(
         monkeypatch,
@@ -395,9 +396,9 @@ def test_11_unmanned_code_red_defers_reopen_then_refreshes_once_classified(monke
 
 
 def test_3_unmanned_infra_repair_never_reopens(monkeypatch):
-    from modules.flow_gate.services import engine_recipe_service
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.ai.providers import engine_recipe as engine_recipe_service
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.workflow.decision import rework
 
     auto = MagicMock()
     notify = MagicMock()
@@ -414,9 +415,9 @@ def test_3_unmanned_infra_repair_never_reopens(monkeypatch):
 
 
 def test_4_ui_infra_skip_never_reopens(monkeypatch):
-    from modules.flow_gate.services import engine_recipe_service
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.ai.providers import engine_recipe as engine_recipe_service
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.workflow.decision import rework
 
     auto = MagicMock()
     notify = MagicMock()
@@ -432,8 +433,8 @@ def test_4_ui_infra_skip_never_reopens(monkeypatch):
 
 
 def test_5_report_assembly_failure_does_not_enter_rework(auto_store, monkeypatch, tmp_path):
-    from modules.flow_gate.db import test_runs as db_runs
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.repository import ts_runs as db_runs
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     ids = _seed_group(auto_store, "report")
     run = _create_run(ids["TS"], ids["user_id"], result="pass", finish=False)
@@ -468,8 +469,8 @@ def test_5_report_assembly_failure_does_not_enter_rework(auto_store, monkeypatch
 
 
 def test_6_duplicate_and_stale_completion_are_noops(auto_store, monkeypatch):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.decision import rework
 
     monkeypatch.setattr(rework.git_service, "reopen_group_git", MagicMock())
     ids = _seed_group(auto_store, "race1")
@@ -538,11 +539,12 @@ _PROD_NPM_SETUP_TAIL = (
 
 def _seed_production_group(storage_root: Path, suffix: str) -> dict:
     """Rebuild the exact document/sequence shape of a live group that went RED."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.storage import paths as storage_paths
 
     project_id = f"prod0381{suffix}"
     group_id = f"prod0381.agent.{suffix}"
@@ -592,9 +594,9 @@ def _seed_production_group(storage_root: Path, suffix: str) -> dict:
 
 def _run_production_red(monkeypatch, tmp_path, ids, cases, setup=None):
     """Drive the real worker entry point over production-shaped cases. No classifier mock."""
-    from modules.flow_gate.db import test_runs as db_runs
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.delivery.verify.repository import ts_runs as db_runs
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.workflow.decision import rework
 
     setup = setup or []
     monkeypatch.setattr(rework.git_service, "reopen_group_git", MagicMock())
@@ -662,7 +664,7 @@ def _run_production_red(monkeypatch, tmp_path, ids, cases, setup=None):
 
 
 def _sequence_head(ids: dict) -> Optional[dict]:
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     root_id = ids.get("R") or ids["B"]
     sequence = db_wfseq.get_sequence_by_doc_id(root_id)
@@ -670,7 +672,7 @@ def _sequence_head(ids: dict) -> Optional[dict]:
 
 
 def _slot_status(ids: dict, type_code: str) -> Optional[str]:
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     root_id = ids.get("R") or ids["B"]
     sequence = db_wfseq.get_sequence_by_doc_id(root_id)
@@ -682,9 +684,9 @@ def _slot_status(ids: dict, type_code: str) -> Optional[str]:
 
 def _run_red_on_seeded_group(monkeypatch, tmp_path, ids):
     """Real `_execute_run_inner` over one failing case. Only OS execution is stubbed."""
-    from modules.flow_gate.db import test_runs as db_runs
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.delivery.verify.repository import ts_runs as db_runs
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.workflow.decision import rework
 
     monkeypatch.setattr(rework.git_service, "reopen_group_git", MagicMock())
     run = db_runs.insert_run(
@@ -734,8 +736,8 @@ _UI_CONTRACT_KEYS = (
 
 def _ui_contract_payload(doc_id: str) -> dict:
     """The document-detail subset DocHeader exposes to the workflow strip / action bar."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core import routes as doc_routes
 
     doc = db_docs.get_by_id(doc_id)
     view = dict(doc_routes._parse_doc_workflow(doc))
@@ -768,9 +770,9 @@ _LIVE_SETUP_TAIL = "The system cannot find the path specified.\r\n"
 
 def _run_setup_abort(monkeypatch, tmp_path, ids, *, triggered_via="ui"):
     """Real `_execute_run_inner` whose setup phase aborts, exactly like the live rows."""
-    from modules.flow_gate.db import test_runs as db_runs
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.services import workflow_rework_service as rework
+    from flowgate.delivery.verify.repository import ts_runs as db_runs
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.workflow.decision import rework
 
     monkeypatch.setattr(rework.git_service, "reopen_group_git", MagicMock())
     run = db_runs.insert_run(
@@ -827,11 +829,12 @@ _LIVE_0042_SEQUENCE = [
 
 def _seed_live_0042(storage_root: Path, suffix: str) -> dict:
     """test.test.0042 exactly as it stands in the preview database — no TSR doc, no AC."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.storage import paths as storage_paths
 
     project_id = f"live0042{suffix}"
     group_id = f"live0042.test.{suffix}"

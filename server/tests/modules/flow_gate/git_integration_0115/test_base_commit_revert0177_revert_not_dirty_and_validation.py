@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestBaseCommitRevert0177 as _Scenario
 
 class TestBaseCommitRevert0177(_Scenario):
     def test_revert_not_dirty_and_validation(self, base_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         # not-dirty target is an idempotent success item (§5)
         rev = svc.base_revert("baseprj", ["a.txt"])

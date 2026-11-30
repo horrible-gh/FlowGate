@@ -16,10 +16,10 @@ import pytest
 from fastapi import HTTPException
 
 from basis_support import BasisEnv
-from modules.flow_gate.services import spec_execution_service as execution
-from modules.flow_gate.services import test_basis_service as basis
-from modules.flow_gate.services import test_run_service as runner
-from modules.flow_gate.services import test_spec_service as spec
+from flowgate.ai.invoke import spec_execution as execution
+from flowgate.delivery.verify.runs import basis
+from flowgate.delivery.verify.runs import service as runner
+from flowgate.delivery.verify.runs import spec
 
 NODE_TEST = "client_gui/tests/sum.0094.test.mjs"
 NODE_SOURCE = (

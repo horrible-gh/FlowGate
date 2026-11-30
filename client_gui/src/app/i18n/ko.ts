@@ -359,6 +359,7 @@ export default {
     notifications_aria: '알림 (준비 중)',
     user_role_admin: '관리자',
     user_role_member: '사용자',
+    user_menu_aria: '계정 메뉴: {name}',
   },
   nav: {
     aria: '주요 화면',
@@ -1479,7 +1480,6 @@ export default {
       run_query_unconfirmed: 'AI 실행은 종료되었지만 저장 답변 조회를 확인하지 못했습니다',
       run_attribution_unconfirmed: '저장된 답변의 실행 귀속을 확인하지 못했습니다',
       run_result_unconfirmed: 'AI 실행의 종료 결과를 확인하지 못했습니다',
-      run_history_unconfirmed: '실행 이력 조회가 불완전하여 이전 실행 결과를 모두 확인하지 못했습니다',
       run_failed: 'AI 실행이 실패했습니다. 저장된 답변은 유지됩니다',
       remote_workdir_unset: '원격 작업 디렉터리가 설정되지 않았습니다. 에이전트 수정에서 원격 작업 디렉터리를 지정하세요',
       remote_permission_denied: '에이전트에 작업 디렉터리 권한이 없습니다. 에이전트 실행 계정의 권한을 확인하세요',
@@ -3055,14 +3055,12 @@ export default {
     system_groups: {
       ops: '운영',
       resources: '실행 자원',
-      accounts: '계정 · 프로젝트',
     },
     page_sub: {
       me_account: '로그인 정보와 이 계정의 화면 표시',
       me_security: '로그인된 기기와 비밀번호',
       system_general: '서버 전체의 저장 위치, Scratch 보존, AI 첨부',
       system_users: '시스템 전역 계정 · 관리자 권한 · 2단계 인증',
-      system_projects: '설치된 모든 프로젝트',
       project_select: '설정을 볼 프로젝트를 고르세요.',
       project_general: '프로젝트 이름과 상태',
       project_paths: '문서 · 첨부 파일이 저장되는 위치',
@@ -3569,7 +3567,6 @@ export default {
       info: '시스템 정보',
       general: '일반',
       agents: '시스템 에이전트',
-      projects: '전체 프로젝트',
       voice: '음성 입력',
     },
     me_nav: {

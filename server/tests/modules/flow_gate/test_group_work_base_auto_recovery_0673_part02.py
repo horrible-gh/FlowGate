@@ -13,8 +13,8 @@ from tests.modules.flow_gate.test_group_work_base_auto_recovery_0673 import (
 )
 
 def test_corrupt_ledger_remains_explicit_error_without_source_change(proj, monkeypatch):
-    from modules.flow_gate.db import tr_commit_ledger
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.report.repository import tr_commit_ledger
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(64, work_base="v0.2")
     _forget_floor(gid)
@@ -32,8 +32,8 @@ def test_corrupt_ledger_remains_explicit_error_without_source_change(proj, monke
 def test_tr_review_and_final_recheck_continue_after_legacy_recovery(proj, monkeypatch):
     import io
     import zipfile
-    from modules.flow_gate.services import review_package_service as rps
-    from modules.flow_gate.services import tr_scope_service as trs
+    from flowgate.delivery.report.review import review_package as rps
+    from flowgate.delivery.report.commit import scope as trs
 
     tr_gid = proj.group(65, work_base="v0.2")
     proj.commit(tr_gid, "tr.txt", "tr\n")

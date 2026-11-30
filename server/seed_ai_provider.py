@@ -113,8 +113,8 @@ def _import_services():
     which builds the DB instance and runs the migrator. That is the right behaviour when
     we are about to write a row and the wrong cost for a help screen.
     """
-    from modules.flow_gate.settings import ai_settings_service as svc
-    from modules.flow_gate.services import ai_provider_probe_service as probe
+    from flowgate.account.settings.ai import service as svc
+    from flowgate.ai.providers import provider_probe as probe
     return svc, probe
 
 
@@ -139,7 +139,7 @@ def discover_cli_kinds(svc) -> list[tuple[str, str]]:
 
 def default_cli_command(svc, kind: str) -> str:
     """The catalog example for this kind on THIS host OS ("nt" / "posix")."""
-    from modules.flow_gate.services import test_command_service as tcs
+    from flowgate.delivery.verify.runs import command as tcs
     return svc._CLI_COMMAND_EXAMPLES.get(kind, {}).get(tcs.current_os(), "")
 
 

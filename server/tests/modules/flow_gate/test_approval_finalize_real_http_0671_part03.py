@@ -52,7 +52,7 @@ class TestApprovalFinalizeRealHttp0671:
         Only the selected Git command's failure is injected. Both fetch and merge
         git_error remain retryable; ff-only timeout must not become divergence.
         """
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.{800 + case:04d}"
         _root_id, ac_id = _seed_final_approval_group(group)
@@ -97,8 +97,8 @@ class TestApprovalFinalizeRealHttp0671:
 
     def test_http_expired_retry_deadline_releases_without_another_publish_attempt(self, origin_repo, monkeypatch):
         import json
-        from modules.flow_gate.db.connection import get_store
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.infra.db.connection import get_store
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0812"
         _root_id, ac_id = _seed_final_approval_group(group)

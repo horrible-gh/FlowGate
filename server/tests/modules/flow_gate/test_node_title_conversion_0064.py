@@ -33,10 +33,10 @@ CARDS = [
 
 
 def _draft_with_titles():
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.graph_workflow.store import definition_store, title_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.store import definition_store, title_store
 
     with get_store().transaction():
         definition_store.create_draft(FLOW, None, USER)
@@ -61,10 +61,10 @@ def _draft_cards(env):
 
 
 def _check_kept(env, before):
-    from modules.flow_gate.graph_workflow.projection.graph_projector import GraphView, add_draft
-    from modules.flow_gate.graph_workflow.projection.legacy_projector import Projection
-    from modules.flow_gate.graph_workflow.services import node_title_names as names
-    from modules.flow_gate.graph_workflow.store import definition_store, title_store
+    from flowgate.flow.graph.projection.graph_projector import GraphView, add_draft
+    from flowgate.flow.graph.projection.legacy_projector import Projection
+    from flowgate.flow.graph.canvas import node_title_names as names
+    from flowgate.flow.graph.store import definition_store, title_store
 
     assert _title_rows(env) == before                                     # every column, every row
     cards = _draft_cards(env)
@@ -108,10 +108,10 @@ def test_a_succession_keeps_every_title_state(env):
 @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
 def test_default_start_kind_round_trip_preserves_body_intent(env, locale):
     """0071: body says R even after an explicit R->B swap; stored type owns the label."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from modules.flow_gate.graph_workflow.services.flow_default_names import default_title
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.graph.canvas.flow_default_names import default_title
+    from flowgate.flow.graph.store import definition_store
 
     body = "---\ntype: R\ndoc_number: 0001-R\n---\n종류: 요구사항 (R)\n".encode("utf-8")
     make_doc(env, body=body)

@@ -16,10 +16,10 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from modules.flow_gate.api.v1 import ui_settings_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.db import user_designer_layout as store
-from modules.flow_gate.services import ui_settings_service as uss
+from flowgate.account.settings.ui import routes as ui_settings_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.account.settings.repository import user_designer_layout as store
+from flowgate.account.settings.ui import service as uss
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "sql" / "migrations"
 MIGRATION_NAME = "206_user_designer_layout.sql"

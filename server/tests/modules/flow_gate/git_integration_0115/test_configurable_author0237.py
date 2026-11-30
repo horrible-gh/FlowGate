@@ -70,7 +70,7 @@ from test_git_integration_0115 import TestConfigurableAuthor0237 as _Scenario
 class TestConfigurableAuthor0237(_Scenario):
     def test_default_commits_as_flowgate(self, author_origin):
         """Unconfigured author = the pre-0237 behavior, unchanged."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         base = author_origin["base"]
         (base / "a.txt").write_text("edit 1\n", encoding="utf-8")
@@ -82,7 +82,7 @@ class TestConfigurableAuthor0237(_Scenario):
 
 
     def test_configured_author_on_commit(self, author_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         base = author_origin["base"]
         self._set_author("Shin", "shin@example.com")
@@ -98,9 +98,9 @@ class TestConfigurableAuthor0237(_Scenario):
     def test_configured_author_on_finalize_merge_commit(self, author_origin):
         """The `--author` flag does not exist for `git merge`, so the
         merge commit is the regression-prone one: pin it explicitly."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         self._set_author("Shin", "shin@example.com")
         group = "authprj.default.0300"
@@ -125,7 +125,7 @@ class TestConfigurableAuthor0237(_Scenario):
 
 
     def test_cleared_author_reverts_to_flowgate(self, author_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         base = author_origin["base"]
         self._set_author("", "")
@@ -136,7 +136,7 @@ class TestConfigurableAuthor0237(_Scenario):
 
     def test_ambient_author_env_is_not_inherited(self, author_origin, monkeypatch):
         """An operator's GIT_AUTHOR_* in the server env must never leak into a commit."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         base = author_origin["base"]
         monkeypatch.setenv("GIT_AUTHOR_NAME", "Ambient")

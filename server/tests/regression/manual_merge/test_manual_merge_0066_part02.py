@@ -50,10 +50,10 @@ from tests.regression.manual_merge.test_manual_merge_0066 import (
     ("tr_session", "invalid_state"), ("group_update", "invalid_state"),
 ])
 def test_technical_guards_refuse_without_side_effects(proj, monkeypatch, case, code):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.db import group_ai_leases
-    from modules.flow_gate.services import ai_invoke_service
-    from modules.flow_gate.services.git import approval_intent
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.ai.invoke.repository import group_ai_leases
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.delivery.gate.publish import approval_intent
     svc = _svc()
     gid = group(proj, 1)
     work(proj, gid, "a.txt", "a\n")
@@ -82,7 +82,7 @@ def test_technical_guards_refuse_without_side_effects(proj, monkeypatch, case, c
     assert held_locks(proj.pid) == []
 @needs_git
 def test_approval_freeze_claim_leaves_the_job_queued_until_it_is_released(proj, monkeypatch):
-    from modules.flow_gate.db import operation_job as db_jobs
+    from flowgate.infra.db import operation_job as db_jobs
     gid = group(proj, 1)
     work(proj, gid, "a.txt", "a\n")
     monkeypatch.setattr(db_jobs, "get_group_freeze_claim",

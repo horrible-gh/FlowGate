@@ -4,8 +4,8 @@ from test_fg_card_settings import db_path,env,FA,FB,_sql,node,placed,setting,pat
 
 
 def setup_legacy(env,typ="T",assignee=None):
-    from flowgate.card_settings import repository
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     key=placed(env,FA,typ,assignee)
     _sql(env["db"],"DELETE FROM graph_node_role_init WHERE group_id=? AND node_key=?",(FA,key))
     preserved={"instruction_ai":"aip_assignee","run_ai":"aip_card","review_ai":"aip_assignee","review_count":0,
@@ -15,16 +15,16 @@ def setup_legacy(env,typ="T",assignee=None):
 
 
 def snapshot(key):
-    from flowgate.ai_roles import role_store
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import role_store
+    from flowgate.flow.card.settings import repository
     return repository.values(FA,key),role_store.slots(FA,key),role_store.card_init(FA,key),repository.settings_version(FA,key)
 
 
 @pytest.mark.parametrize("case",["S1","S2","S3","S4","S5","S6","S7","S8","S9","S10","S11","S12","S13","S14","S15","S16","S17","S18","S19","S20"])
 def test_save_decision_table_s1_through_s20(env,case):
-    from flowgate.ai_roles import role_store as rs,resolve,card_init
-    from flowgate.card_settings import repository,settings
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import role_store as rs,resolve,card_init
+    from flowgate.flow.card.settings import repository,settings
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     human={"kind":"human","user_id":"u_kim"} if case in ("S2","S3") else None
     if case in ("S15","S16","S19"):
         # a new card stores its creation review count explicitly (no role group: 0).
@@ -167,7 +167,7 @@ def test_versions_applicability_and_general_ai_legacy_contract(env):
 
 
 def test_feature_off_new_name_refused_old_names_keep_current_contract(env,monkeypatch):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
     monkeypatch.setattr(role_store,"available",lambda:False)
     key=placed(env,FA)
     r=setting(env,FA,key,"execution_role",{"kind":"not_used"},409)
@@ -181,9 +181,9 @@ def test_feature_off_new_name_refused_old_names_keep_current_contract(env,monkey
 
 
 def test_blocks_p1_keys_preserved_selected_viewer_options_and_read_only(env,monkeypatch):
-    from flowgate.ai_roles import availability,role_store as rs
-    from flowgate.card_settings import repository,settings
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import availability,role_store as rs
+    from flowgate.flow.card.settings import repository,settings
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     key,preserved=setup_legacy(env)
     initial=get_settings(env,FA,key)["ai_roles"]
     assert initial["card_init_state"]=="legacy" and initial["has_legacy_roles"]
@@ -225,8 +225,8 @@ def test_no_roles_key_on_non_role_cards_and_patch_hold_has_block(env):
 
 
 def test_optional_registry_read_failure_does_not_undo_a_successful_role_write(env,monkeypatch):
-    from flowgate.ai_roles import availability,role_store as rs
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.ai.roles import availability,role_store as rs
+    from flowgate.infra.db.connection import get_store
     rs.save_account_roles("u_kim",{r:rs.RoleValue("assigned","aip_card","snapshot") for r in rs.ROLES})
     key=placed(env,FA); before=snapshot(key)
     store=get_store(); execute=store._execute; statements=[]
@@ -248,12 +248,12 @@ def test_optional_registry_read_failure_does_not_undo_a_successful_role_write(en
 # unfinished Time Machine operation (``editing.require_settings_editable``) remain.
 @pytest.mark.parametrize("code",["graph_time_machine_in_progress","node_settings_locked"])
 def test_role_writes_keep_existing_locks_before_value_validation(env,monkeypatch,code):
-    from flowgate.card_settings import settings
+    from flowgate.flow.card.settings import settings
     key=placed(env,FA); before=snapshot(key)
     if code=="node_settings_locked":
-        monkeypatch.setattr(settings.legacy,"node_running",lambda *a:True)
+        monkeypatch.setattr(settings.run_reads,"node_running",lambda *a:True)
     else:
-        def refuse(*a): raise settings.legacy.GraphApiError(409,code,{"flow_id":FA,"node_key":key})
+        def refuse(*a): raise settings.flow_access.GraphApiError(409,code,{"flow_id":FA,"node_key":key})
         monkeypatch.setattr(settings.editing,"require_settings_editable",refuse)
     r=setting(env,FA,key,"execution_role",None,409)
     assert r["error"]["code"]==code and snapshot(key)==before
@@ -261,7 +261,7 @@ def test_role_writes_keep_existing_locks_before_value_validation(env,monkeypatch
 
 @pytest.mark.parametrize("cause",["not_selectable","inactive","registry_unreadable"])
 def test_new_card_role_selection_rejections_keep_all_values(env,monkeypatch,cause):
-    from flowgate.ai_roles import availability
+    from flowgate.ai.roles import availability
     key=placed(env,FA); before=snapshot(key)
     monkeypatch.setattr(availability,"check_availability",lambda *a,**k:cause)
     r=setting(env,FA,key,"execution_role",{"kind":"assigned","provider_id":"aip_card"},422)
@@ -270,7 +270,7 @@ def test_new_card_role_selection_rejections_keep_all_values(env,monkeypatch,caus
 
 
 def test_p1_initialized_and_pending_test_block_examples(env):
-    from flowgate.ai_roles import role_store as rs
+    from flowgate.ai.roles import role_store as rs
     rs.save_account_roles("u_kim",{"instruction":rs.RoleValue("assigned","aip_card","snap"),
                                    "execution":rs.RoleValue("not_used"),"review":rs.RoleValue("assigned","aip_assignee","review")})
     run=placed(env,FA)

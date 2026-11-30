@@ -47,15 +47,15 @@ sys.path.insert(0, str(_SERVER_DIR))
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from modules.flow_gate.api.v1 import ai_invoke_routes as routes  # noqa: E402
-from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops  # noqa: E402
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.db import ai_invoke_runs as db_runs  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import mutation_policy  # noqa: E402
-from modules.flow_gate.services import ui_settings_service  # noqa: E402
-from modules.flow_gate.services.ai_invoke import chain  # noqa: E402
-from modules.flow_gate.services.ai_invoke import diagnostics  # noqa: E402
+from flowgate.ai.invoke import routes  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.workspace.document.core import mutation_policy  # noqa: E402
+from flowgate.account.settings.ui import service as ui_settings_service  # noqa: E402
+from flowgate.ai.invoke.engine import chain  # noqa: E402
+from flowgate.ai.invoke.engine import diagnostics  # noqa: E402
 
 MIGRATIONS = _SERVER_DIR / "sql" / "migrations"
 
@@ -595,7 +595,7 @@ class TestDismissCardRoute:
 #
 # Everything above judges one link at a time. This is the report itself: the card is
 # there, the user removes it, and the next bootstrap does not bring it back. Nothing is
-# stubbed except the bearer-token transport -- the route, the service, the SQL and the
+# stubbed except the bearer-token *** -- the route, the service, the SQL and the
 # schema (all 100-odd migrations, applied in name order by the shared builder) are the
 # production ones.
 
@@ -628,7 +628,7 @@ class TestGhostCardRoundTripOverRealRoutes:
         import importlib
         import pkgutil
 
-        from modules.flow_gate import db as db_pkg
+        from flowgate.infra import db as db_pkg
 
         # TestClient runs the route on its own thread, so the connection must not be
         # pinned to the one that seeded it.
@@ -640,10 +640,12 @@ class TestGhostCardRoundTripOverRealRoutes:
 
         # Every db module holds its own `get_store` reference (a from-import), so the
         # redirect has to be applied per module rather than once on `connection`.
-        for info in pkgutil.iter_modules(db_pkg.__path__):
-            module = importlib.import_module(f"modules.flow_gate.db.{info.name}")
-            if hasattr(module, "get_store"):
-                monkeypatch.setattr(module, "get_store", lambda _s=store: _s)
+        db_root = Path(db_pkg.__path__[0]).parents[1]
+        for pkg_dir in (Path(db_pkg.__path__[0]), *sorted(db_root.rglob("repository"))):
+            for info in pkgutil.iter_modules([str(pkg_dir)]):
+                module = importlib.import_module(".".join((*pkg_dir.relative_to(db_root.parent).parts, info.name)))
+                if hasattr(module, "get_store"):
+                    monkeypatch.setattr(module, "get_store", lambda _s=store: _s)
 
         conn.execute("INSERT INTO users(user_id, username, email, password, created_at, "
                      "updated_at) VALUES (?,?,?,?,?,?)",

@@ -48,9 +48,9 @@ def test_08b_concurrent_explicit_ai_resolve_requests_start_single_live_run(proj,
     Even when multiple requests arrive while start_run is in-flight, exactly ONE live run is created."""
     import threading
     import time
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.services.git import branch_merge as bm_mod
-    from modules.flow_gate.services.git.branch_merge import AI_RUNNING
+    from flowgate.delivery.gate import git_routes
+    from flowgate.delivery.gate.merge.branches import merge as bm_mod
+    from flowgate.delivery.gate.merge.branches.merge import AI_RUNNING
 
     p = proj
     _prepare_route_conflict(p)
@@ -120,8 +120,8 @@ def test_08b_concurrent_explicit_ai_resolve_requests_start_single_live_run(proj,
     run_ids = [res[1]["result"]["run_id"] for res in results]
     assert set(run_ids) == {"run-concurrent-1"}
 def test_08c_start_resolver_claims_ownership_through_db_cas(proj, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services.git import branch_merge as bm_mod
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge.branches import merge as bm_mod
 
     p = proj
     out, _before = p.conflict()
@@ -147,7 +147,7 @@ def test_08c_start_resolver_claims_ownership_through_db_cas(proj, monkeypatch):
     assert cas_calls[0][2]["ai"]["status"] == "starting"
     assert cas_calls[0][2]["ai"]["provider_id"] == "prov-cas"
 def test_08d_session_context_cas_rejects_stale_parallel_start_claim(proj):
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
 
     p = proj
     out, _before = p.conflict()

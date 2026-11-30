@@ -1,6 +1,6 @@
 /**
  * (CH contract D) — alignment / distribution and auto-layout, pure:
- * - the client port of server/modules/flow_gate/graph_workflow/domain/auto_layout.py: the same input gives the
+ * - the client port of server/flowgate/flow/graph/model/auto_layout.py: the same input gives the
  *   same coordinates. SERVER_CASES were made by running the server's own `layout()` / `layered_depths()` on
  *   these inputs (Python, the server file unchanged) and are compared value for value.
  * - the input a shown Graph gives (projection, Graph nodes, free documents, the sequence chain, cards that

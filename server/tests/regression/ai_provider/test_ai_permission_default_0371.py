@@ -35,8 +35,8 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_provider_probe_service  # noqa: E402
-from modules.flow_gate.settings import ai_settings_service as svc  # noqa: E402
+from flowgate.ai.providers import provider_probe as ai_provider_probe_service  # noqa: E402
+from flowgate.account.settings.ai import service as svc  # noqa: E402
 
 HOST_KEYS = ("posix", "nt")
 CLAUDE_SKIP = "--dangerously-skip-permissions"
@@ -275,7 +275,7 @@ class TestNothingReintroducesTheFlag:
         """A second place naming these flags would be a second default, invisible from the
         settings catalog — which is exactly how the old one survived four groups."""
         allowed = {
-            _SERVER_DIR / "modules" / "flow_gate" / "settings" / "ai_settings_service.py",
+            _SERVER_DIR / "flowgate" / "account" / "settings" / "ai" / "service.py",
         }
         offenders = []
         for path in sorted(_SERVER_DIR.rglob("*.py")):

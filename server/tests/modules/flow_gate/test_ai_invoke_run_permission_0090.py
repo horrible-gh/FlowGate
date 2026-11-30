@@ -14,8 +14,8 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from modules.flow_gate.api.v1 import ai_invoke_routes as routes
-from modules.flow_gate.rbac import permission_service as ps
+from flowgate.ai.invoke import routes
+from flowgate.account.identity.rbac import permission as ps
 
 GROUP = "flowgate.v02test.0090"
 DOC = GROUP + ".0001-R"
@@ -91,7 +91,7 @@ def env(monkeypatch):
     monkeypatch.setattr(routes.prompt_copy_service, "build_prompt", unexpected_dependency)
     monkeypatch.setattr(routes.token_service, "inspect_for_replay", unexpected_dependency)
     monkeypatch.setattr(routes.invoke_mention_service, "build_conversation_mention", unexpected_dependency)
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
     monkeypatch.setattr(token_routes, "_build_mention_for_token", unexpected_dependency)
     calls = []
     for name in {entry[3] for entry in MUTATIONS} - {"cancel_press"}:

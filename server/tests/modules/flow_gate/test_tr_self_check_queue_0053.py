@@ -20,11 +20,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.db import connection
-from modules.flow_gate.db import tr_self_check_runs as runs_db
-from modules.flow_gate.services import tr_self_check_policy as policy
-from modules.flow_gate.services import tr_self_check_queue as queue
-from modules.flow_gate.services import tr_self_check_service as service
+from flowgate.infra.db import connection
+from flowgate.delivery.report.repository import tr_self_check_runs as runs_db
+from flowgate.delivery.report.self_check import policy
+from flowgate.delivery.report.self_check import queue
+from flowgate.delivery.report.self_check import service
 
 P, P2 = "p_0053q", "p_0053q2"
 G, G2 = "g_0053q_1", "g_0053q2_1"
@@ -123,7 +123,7 @@ def env(store, worktree, tmp_path, monkeypatch):
                         lambda *a, **k: acquired.append((a, k)) or SimpleNamespace(ok=False, kind="busy"))
     monkeypatch.setattr(service.lock_manager, "acquire_group",
                         lambda *a, **k: acquired.append((a, k)) or (_ for _ in ()).throw(AssertionError("G")))
-    from modules.flow_gate.services.git import instance_registry
+    from flowgate.infra.git.locks import instance_registry
     monkeypatch.setattr(instance_registry, "node_key", lambda: HOST)
     monkeypatch.setattr(instance_registry, "current_instance_id", lambda: "inst_0053q")
 
@@ -209,7 +209,7 @@ def test_the_run_tests_the_snapshot_taken_at_enqueue_not_the_later_worktree(env)
 
 
 def test_the_group_lock_stays_free_while_a_queue_run_executes(env):
-    from modules.flow_gate.services.git import lock_manager
+    from flowgate.infra.git.locks import manager as lock_manager
     row = env.admit(DOCS[P][0], args=("slow.py",))
     worker = threading.Thread(target=queue.dispatch_once, daemon=True)
     worker.start()

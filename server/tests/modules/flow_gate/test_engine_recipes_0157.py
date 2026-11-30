@@ -105,7 +105,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     original_store = conn_mod.STORE
 
     class _PatchedStore(conn_mod.FlowGateStore):
@@ -127,7 +127,7 @@ def patch_store(tmp_db):
 
 class TestSeed:
     def test_seed_recipes_present(self, patch_store):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         engines = {r["engine"] for r in svc.list_help()}
         assert {"pytest", "npm"} <= engines
         pytest_recipe = svc.list_help("pytest")
@@ -140,7 +140,7 @@ class TestSeed:
 
 class TestNormalize:
     def test_trim_lower_collapse(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         assert svc.normalize_engine("  PyTest  ") == "pytest"
         assert svc.normalize_engine("Go  Test") == "go test"
 
@@ -149,7 +149,7 @@ class TestNormalize:
 
 class TestHelp:
     def test_single_and_unregistered(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         assert svc.list_help("npm")[0]["engine"] == "npm"
         assert svc.list_help("cargo-not-seeded") == []     # empty list, never 404
 
@@ -158,7 +158,7 @@ class TestHelp:
 
 class TestCrud:
     def test_create_conflict_revive_patch(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         created = svc.create("Deno", "Deno test", "deno cache main.ts", "deno test", "", "tok_x")
         assert created["engine"] == "deno"
         assert created["origin"] == "worker"
@@ -181,7 +181,7 @@ class TestCrud:
         assert svc.patch(999999, {"notes": "x"}, "tok_z") is None   # 404
 
     def test_create_empty_setup_422(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         with pytest.raises(svc.EngineRecipeValidationError):
             svc.create("elixir", "Elixir", "   ", "mix test", "", "tok_x")
 
@@ -190,12 +190,12 @@ class TestCrud:
 
 class TestDetect:
     def test_tag_takes_priority(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         doc = {"content": "some text\nengine: pytest\nmore"}
         assert svc.detect_engine(doc, [{"cmd": "npm test"}]) == "pytest"
 
     def test_command_scan_order(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         # pytest wins over an incidental npm helper step
         items = [{"cmd": "npm install"}, {"cmd": ".venv/bin/pytest -q"}]
         assert svc.detect_engine({}, items) == "pytest"
@@ -208,7 +208,7 @@ class TestDetect:
 
 class TestReflect:
     def test_create_new_origin_auto(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         doc = {"content": "engine: gotest-new", "doc_id": "p.default.0001.0005-TS", "project_id": "p"}
         run = {"run_id": "trun_x_1"}
         items = [
@@ -223,7 +223,7 @@ class TestReflect:
         assert rec[0]["last_success_run_id"] == "trun_x_1"
 
     def test_update_existing_keeps_origin(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         base = svc.create("rspec", "RSpec", "bundle install", "bundle exec rspec", "", "tok_x")
         assert base["last_success_run_id"] is None
         doc = {"content": "", "doc_id": "p.default.0001.0006-TS", "project_id": "p"}
@@ -237,7 +237,7 @@ class TestReflect:
         assert rec["run_example"] == "bundle exec rspec spec"
 
     def test_tombstone_not_revived_by_reflect(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         made = svc.create("phpunit", "PHPUnit", "composer install", "phpunit", "", "tok_x")
         assert svc.suppress(made["id"], "tok_x") is True
         doc = {"content": "engine: phpunit", "doc_id": "p.default.0001.0007-TS", "project_id": "p"}
@@ -249,23 +249,23 @@ class TestReflect:
 
 class TestClassify:
     def test_infra_by_error_code(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         assert svc.classify_failure({"error": "setup_failed"}, []) == svc.INFRA
         assert svc.classify_failure({"error": "src_root_missing"}, []) == svc.INFRA
 
     def test_infra_by_log_and_exit127(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         items = [{"kind": "setup", "output_tail": "sh: 1: npm: not found", "exit_code": 127}]
         assert svc.classify_failure({"error": None, "case_passed": 0, "case_failed": 0}, items) == svc.INFRA
 
     def test_code_when_cases_ran_and_failed(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         run = {"error": None, "case_passed": 12, "case_failed": 3}
         items = [{"kind": "case", "output_tail": "AssertionError", "exit_code": 1}]
         assert svc.classify_failure(run, items) == svc.CODE
 
     def test_permission_denied_only_infra_in_setup(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         setup_fail = [{"kind": "setup", "output_tail": "Permission denied", "exit_code": 1}]
         assert svc.classify_failure({"case_passed": 0, "case_failed": 0}, setup_fail) == svc.INFRA
         # same string from a test case is a real failure, not infra
@@ -273,7 +273,7 @@ class TestClassify:
         assert svc.classify_failure({"case_passed": 1, "case_failed": 1}, case_fail) == svc.CODE
 
     def test_nothing_ran_is_infra(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         assert svc.classify_failure({"error": None, "case_passed": 0, "case_failed": 0}, []) == svc.INFRA
 
 
@@ -281,8 +281,8 @@ class TestClassify:
 
 class TestAttempts:
     def test_consecutive_infra_since_last_pass(self, monkeypatch):
-        from modules.flow_gate.services import engine_recipe_service as svc
-        from modules.flow_gate.db import test_runs as db_test_runs
+        from flowgate.ai.providers import engine_recipe as svc
+        from flowgate.delivery.verify.repository import ts_runs as db_test_runs
         runs = [
             {"run_id": "r3", "status": "failed", "error": "setup_failed", "case_passed": 0, "case_failed": 0},
             {"run_id": "r2", "status": "failed", "error": "setup_failed", "case_passed": 0, "case_failed": 0},
@@ -294,8 +294,8 @@ class TestAttempts:
         assert svc.count_infra_attempts("p.default.0001.0005-TS") == 2   # stops at the passed run
 
     def test_code_failure_breaks_the_streak(self, monkeypatch):
-        from modules.flow_gate.services import engine_recipe_service as svc
-        from modules.flow_gate.db import test_runs as db_test_runs
+        from flowgate.ai.providers import engine_recipe as svc
+        from flowgate.delivery.verify.repository import ts_runs as db_test_runs
         runs = [
             {"run_id": "r2", "status": "failed", "error": "setup_failed", "case_passed": 0, "case_failed": 0},
             {"run_id": "r1", "status": "failed", "error": None, "case_passed": 5, "case_failed": 2},
@@ -309,7 +309,7 @@ class TestAttempts:
 
 class TestMentionBlock:
     def test_block_always_present_with_help_url(self):
-        from modules.flow_gate.services import engine_recipe_service as svc
+        from flowgate.ai.providers import engine_recipe as svc
         block = svc.build_engine_recipes_block("http://host:8089/flowgate/api/v1")
         assert "http://host:8089/flowgate/api/v1/test-commands/help" in block
         assert "?engine=" in block

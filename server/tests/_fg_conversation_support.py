@@ -139,7 +139,7 @@ class FgSqliteDB:
 @pytest.fixture()
 def fg_store(tmp_path):
     """A FlowGateStore on a fresh SQLite file with every migration applied (137/138 included)."""
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     db_path = str(tmp_path / "fg.db")
     shutil.copyfile(_template_db(), db_path)
@@ -155,10 +155,10 @@ def fg_store(tmp_path):
 
 def seed(store, *, project: str = PROJECT, group: str = GROUP, module: str = MODULE,
          chat_doc: Optional[str] = CHAT_DOC) -> None:
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
-    from modules.flow_gate.db.connection import now_iso
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
+    from flowgate.infra.db.connection import now_iso
 
     now = now_iso()
     for user_id, admin in ((USER, 0), (OTHER_USER, 0), (ADMIN, 1)):
@@ -181,8 +181,8 @@ def seed(store, *, project: str = PROJECT, group: str = GROUP, module: str = MOD
 
 
 def add_turn(doc_id: str, speaker: str, run_id: Optional[str] = None, body: str = "hello") -> int:
-    from modules.flow_gate.db import conversation_turns
-    from modules.flow_gate.db.connection import now_iso
+    from flowgate.workspace.conversation.repository import conversation_turns
+    from flowgate.infra.db.connection import now_iso
 
     marker = f"{doc_id}:{speaker}:{run_id}:{time.monotonic_ns()}"
     digest = hashlib.sha256(marker.encode()).hexdigest()
@@ -214,14 +214,14 @@ def init_worktree(root: Path) -> Path:
 
 
 def bind_worktree(monkeypatch, root: Optional[Path], reason: str = "worktree") -> None:
-    """Point legacy_adapter's worktree lookup at ``root`` (None = no managed worktree)."""
-    from flowgate.conversation import legacy_adapter
+    """Point backends' worktree lookup at ``root`` (None = no managed worktree)."""
+    from flowgate.interaction.chat.session import backends
 
     if root is None:
-        monkeypatch.setattr(legacy_adapter, "effective_src_root_ex",
+        monkeypatch.setattr(backends, "effective_src_root_ex",
                             lambda project_id, group_id: (None, "integration_off"))
     else:
-        monkeypatch.setattr(legacy_adapter, "effective_src_root_ex",
+        monkeypatch.setattr(backends, "effective_src_root_ex",
                             lambda project_id, group_id: (Path(root), reason))
 
 
@@ -238,8 +238,8 @@ def add_run_token(run_id: str = RUN_ID, *, source_access: Optional[str] = "read_
     Kept when the row already exists, so a suite may insert its own first. Only on the
     per-test SQLite store of :func:`fg_store`; anywhere else nothing is written.
     """
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.db import tokens as db_tokens
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.account.identity.repository import tokens as db_tokens
 
     if not isinstance(getattr(conn_mod.STORE, "_db", None), FgSqliteDB):
         return None
@@ -257,8 +257,8 @@ def add_run_token(run_id: str = RUN_ID, *, source_access: Optional[str] = "read_
 
 def set_token(token_id: str, **fields) -> None:
     """Change a token row in place (consumed_at, revoked_at, expires_at, source_access ...)."""
-    from modules.flow_gate.db import tokens as db_tokens
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.account.identity.repository import tokens as db_tokens
+    from flowgate.infra.db.connection import get_store
 
     sets = ", ".join(f"{name} = ?" for name in fields)
     get_store()._execute(f"UPDATE tokens SET {sets} WHERE token_id = ?", [*fields.values(), token_id])
@@ -274,7 +274,7 @@ def make_run(*, run_id: str = RUN_ID, doc_id: str = CHAT_DOC, issued_to: str = U
 
     Its token row is added too (:func:`add_run_token`, ``source_access`` as given; an
     existing row is kept): command execution is judged from that persisted token."""
-    from modules.flow_gate.services import ai_invoke_service as svc
+    from flowgate.ai.invoke import service as svc
 
     # command_access="execute" (with source_access="read") is an execute-mode token
     # ; None everywhere else, as token_service.issue leaves it.
@@ -301,7 +301,7 @@ def make_run(*, run_id: str = RUN_ID, doc_id: str = CHAT_DOC, issued_to: str = U
 
 
 def unregister_run(run_id: str) -> None:
-    from modules.flow_gate.services import ai_invoke_service as svc
+    from flowgate.ai.invoke import service as svc
 
     with svc._runs_lock:
         svc._runs.pop(run_id, None)
@@ -310,7 +310,7 @@ def unregister_run(run_id: str) -> None:
 @pytest.fixture()
 def clean_commands_state():
     """Reset the commands module's process-local tables around a test."""
-    from flowgate.conversation import commands
+    from flowgate.interaction.chat.session import commands
 
     def reset():
         with commands._lock:
@@ -328,7 +328,7 @@ def clean_commands_state():
 
 @pytest.fixture()
 def clean_runs():
-    from modules.flow_gate.services import ai_invoke_service as svc
+    from flowgate.ai.invoke import service as svc
 
     before = set(svc._runs)
     yield
@@ -339,7 +339,7 @@ def clean_runs():
 
 @pytest.fixture()
 def clean_hooks():
-    from modules.flow_gate.services import chat_run_hooks
+    from flowgate.ai.invoke import chat_run_hooks
 
     chat_run_hooks.clear()
     yield chat_run_hooks
@@ -402,15 +402,15 @@ class FakeExecutor:
 
 
 def use_executor(monkeypatch, executor) -> None:
-    from flowgate.conversation import legacy_adapter
+    from flowgate.interaction.chat.session import backends
 
-    monkeypatch.setattr(legacy_adapter, "executor", lambda: executor)
+    monkeypatch.setattr(backends, "executor", lambda: executor)
 
 
 def set_policy(monkeypatch, value: str) -> None:
-    from flowgate.conversation import legacy_adapter
+    from flowgate.interaction.chat.session import backends
 
-    monkeypatch.setattr(legacy_adapter, "resolve_command_policy", lambda user_id: value)
+    monkeypatch.setattr(backends, "resolve_command_policy", lambda user_id: value)
 
 
 def wait_until(predicate, timeout: float = 10.0, step: float = 0.02) -> bool:

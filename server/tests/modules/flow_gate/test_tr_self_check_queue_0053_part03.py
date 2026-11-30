@@ -52,7 +52,7 @@ def test_migration_201_exists_for_every_dialect(dialect):
         assert column in text, (dialect, column)
     assert "'queued', 'pending', 'running', 'completed', 'failed', 'cancelled'" in text
 def test_quota_ten_starts_then_refusal_and_timeout_clamp(env):
-    from modules.flow_gate.services import tr_self_check_quota as quota
+    from flowgate.delivery.report.self_check import quota
     for remaining in range(9, -1, -1):
         row = env.admit(DOCS[P][0], timeout_seconds=3600)
         assert row["timeout_seconds"] == 60                    # clamped to the card default of 1 minute
@@ -98,7 +98,7 @@ def test_quota_no_process_spawn_failure_refunds_once(env, monkeypatch):
     assert result["status"] == "failed" and result["verify_started_count"] == 0
     assert not runs_db.clear_spawn_started(row["self_check_run_id"])
 def test_quota_rechecked_at_spawn_after_two_requests_were_admitted(env, monkeypatch):
-    from modules.flow_gate.services import tr_self_check_quota as quota
+    from flowgate.delivery.report.self_check import quota
     original = quota.resolve
     monkeypatch.setattr(quota, "resolve", lambda token, target=None: dict(original(token, target), max_runs=1))
     first = env.admit(DOCS[P][0])
@@ -113,7 +113,7 @@ def test_quota_rechecked_at_spawn_after_two_requests_were_admitted(env, monkeypa
     assert last["status"] == "failed" and last["error_code"] == "selfcheck_quota_exhausted"
     assert last["verify_started_count"] == 0 and last["target_pid"] is None
 def test_quota_atomic_last_start_across_connections(env, thread_stores, monkeypatch):
-    from modules.flow_gate.services import tr_self_check_quota as quota
+    from flowgate.delivery.report.self_check import quota
     original = quota.resolve
     monkeypatch.setattr(quota, "resolve", lambda token, target=None: dict(original(token, target), max_runs=1))
     one = env.admit(DOCS[P][0])
@@ -135,11 +135,11 @@ def test_quota_atomic_last_start_across_connections(env, thread_stores, monkeypa
 @pytest.mark.parametrize("locale, expected", [("ko", "1회당 3분 제한, 3회 남음"),
     ("en", "3 min per run, 3 runs remaining"), ("ja", "1回あたり3分制限、残り3回")])
 def test_quota_localized_single_line(locale, expected):
-    from modules.flow_gate.services import tr_self_check_quota as quota
+    from flowgate.delivery.report.self_check import quota
     assert quota.notice({"run_timeout_sec": 180}, 3, locale) == "Self-check: " + expected
     assert quota.notice({"run_timeout_sec": 180}, 2, locale).startswith("⚠ Self-check:")
 def test_quota_stage_origin_survives_new_token_and_hop_but_rework_resets(monkeypatch):
-    from modules.flow_gate.services import tr_self_check_quota as quota
+    from flowgate.delivery.report.self_check import quota
     origin = {"target_attempt_id": "a", "target_stage": "result", "target_seq": 0,
               "inv_role": "execution", "round_no": None}
     class Store:

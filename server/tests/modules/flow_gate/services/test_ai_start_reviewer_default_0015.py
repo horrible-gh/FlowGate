@@ -1,8 +1,8 @@
 """Run-level default reviewer for a workflow_decide Start (no item_seq exists yet)."""
 import pytest
 
-from modules.flow_gate.services import workflow_decision_service as wds
-from modules.flow_gate.services.ai_invoke import review
+from flowgate.flow.workflow.decision import service as wds
+from flowgate.ai.invoke.engine import review
 
 
 def test_default_key_accepted_only_when_allowed():

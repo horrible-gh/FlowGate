@@ -186,18 +186,18 @@ def env(migrated_sqlite_db, monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
     from sqloader.sqlite3 import SQLiteWrapper
 
-    import modules.flow_gate.db.connection as connection
-    from modules.flow_gate.api.v1.git_routes import router as git_router
-    from modules.flow_gate.auth import auth_cache
-    from modules.flow_gate.auth.auth_api import router as auth_router
-    from modules.flow_gate.auth.password import hash_password
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.db import projects as projects_db
-    from modules.flow_gate.db import system_settings as system_settings_db
-    from modules.flow_gate.db.connection import now_iso
-    from modules.flow_gate.rbac import permission_service, role_service
-    from modules.flow_gate.services.git.credentials import encrypt_secret
-    from modules.flow_gate.settings.routers.project_settings import router as project_router
+    import flowgate.infra.db.connection as connection
+    from flowgate.delivery.gate.git_routes import router as git_router
+    from flowgate.account.identity.auth import cache as auth_cache
+    from flowgate.account.identity.auth.routes import router as auth_router
+    from flowgate.account.identity.auth.password import hash_password
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.workspace.project.repository import projects as projects_db
+    from flowgate.account.settings.repository import system_settings as system_settings_db
+    from flowgate.infra.db.connection import now_iso
+    from flowgate.account.identity.rbac import permission as permission_service, role as role_service
+    from flowgate.infra.git.credentials import encrypt_secret
+    from flowgate.workspace.project.settings.routes import router as project_router
 
     # FLOWGATE_STORAGE_DIR shadows p1's override (V22's fixture) and is the isolated V20 file root:
     # documents / scratch / the Git key file / p1's source repository / a linked worktree.

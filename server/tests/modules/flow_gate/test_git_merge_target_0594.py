@@ -148,7 +148,7 @@ def storage_dir(tmp_path_factory):
 def patch_store(storage_dir, migrated_sqlite_db):
     db_path = migrated_sqlite_db("merge-target.db")
     mock_db = _MockDB(db_path)
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -183,8 +183,8 @@ class Proj:
     """One isolated project: bare origin, seed clone, enabled git config."""
 
     def __init__(self, tmp: Path, git_repositories):
-        from modules.flow_gate.db import projects
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.workspace.project.repository import projects
+        from flowgate.delivery.gate.merge import review as svc
 
         n = next(_COUNTER)
         self.pid = f"mt{n:02d}"
@@ -198,27 +198,27 @@ class Proj:
 
     # ── helpers ─────────────────────────────────────────────────────────────
     def group(self, seq: int) -> str:
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         gid = f"{self.pid}.default.{seq:04d}"
         assert svc.ensure_worktree(self.pid, "default", gid) == "ok"
         return gid
 
     def ready(self, gid: str) -> None:
-        from modules.flow_gate.db import git_integration as db_git
+        from flowgate.delivery.gate.repository import git_integration as db_git
         _seed_wf_done_root(gid, self.pid)
         db_git.set_status(gid, "awaiting_choice")
 
     def wt(self, gid: str) -> Path:
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.infra.storage.paths import src_root
         return src_root(self.name, gid.replace(".", "_"))
 
     @property
     def base(self) -> Path:
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.infra.storage.paths import src_root
         return src_root(self.name, "main")
 
     def local_branch(self, name: str) -> None:
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         svc.create_branch(self.pid, name, "main")
 
     def origin_commit(self, branch: str, path: str, content: str) -> None:
@@ -246,13 +246,13 @@ class Proj:
         return _git(["status", "--porcelain"], cwd=self.base).strip() == ""
 
     def workspace(self, branch: str) -> Path:
-        from modules.flow_gate.services.git import merge_target
+        from flowgate.delivery.gate.merge.finalize import target as merge_target
         return merge_target.workspace_dir(self.pid, branch)
 
 
 def _seed_wf_done_root(group_id: str, project_id: str) -> None:
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
 
     if db_groups.get_by_id(group_id) is None:
         db_groups.create({
@@ -271,28 +271,28 @@ def _seed_wf_done_root(group_id: str, project_id: str) -> None:
 
 @pytest.fixture
 def proj(tmp_path, monkeypatch, git_repositories):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     monkeypatch.setattr(svc, "_sweep_daemon_started", True)   # never spawn the thread
     p = Proj(tmp_path, git_repositories)
     yield p
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
     mt.settle_check_targets(30)          # no background candidate computation outlives a test
     svc.delete_config(p.pid)
 
 
 def _session(merge_id: int) -> dict:
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     return db_git.get_session(merge_id)
 
 
 def _ctx(merge_id: int) -> dict:
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     return db_git.session_context(_session(merge_id))
 
 
 def _conflict_on(p: Proj, gid: str, branch: str) -> dict:
     """Group edits shared.txt while ``branch`` on origin edits the same line."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     (p.wt(gid) / "shared.txt").write_text(f"{gid} version\n", encoding="utf-8")
     p.origin_commit(branch, "shared.txt", f"{branch} version\n")
     p.ready(gid)
@@ -326,8 +326,8 @@ def _conflict_on(p: Proj, gid: str, branch: str) -> dict:
 
 
 def _open_attempt(p: Proj, gid: str, branch: str, holder: str):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     cfg = db_git.get_config(p.pid)
     target = mt.plan_finalize_target(gid, p.pid, cfg, None if branch == "main" else branch)
@@ -341,7 +341,7 @@ def _open_attempt(p: Proj, gid: str, branch: str, holder: str):
 def _live_job(project_id: str, tag: str) -> str:
     """A branch_merge_publish job that has been created and not finished (a runner still has
     it): what an attempt names as its holder while its merge is in flight."""
-    from modules.flow_gate.services.git import job_store
+    from flowgate.delivery.gate.jobs import store as job_store
 
     created = job_store.create_or_get_job(
         "branch_merge_publish", project_id, {"branch_merge_attempt_id": f"e3-{tag}:0"},
@@ -352,7 +352,7 @@ def _live_job(project_id: str, tag: str) -> str:
 
 
 def _end_job(job_id: str, status: str = "failed") -> None:
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
 
     with get_store().transaction():
         get_store()._execute(
@@ -381,7 +381,7 @@ class _Crash(BaseException):
 
 
 def _crash_finalize(proj, monkeypatch, gid: str, action: str, *, where: str):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     with pytest.MonkeyPatch.context() as crash:
         _arm_crash(crash, where)
@@ -393,9 +393,9 @@ def _recover_job_after_crash(gid: str) -> dict:
     """The process died inside the finalize job (0669 unit 9a): its lease lapses, the Sweeper
     reconciles it, and the next claim settles the attempt under the target locks. Returns the
     job after that claim."""
-    from modules.flow_gate.db import operation_job as db_jobs
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_runner, job_sweeper
+    from flowgate.infra.db import operation_job as db_jobs
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import runner as job_runner, sweeper as job_sweeper
 
     job = db_jobs.jobs_of_group(gid, "base_publish", ("running",))[-1]
     with get_store().transaction():
@@ -412,8 +412,8 @@ def _recover_job_after_crash(gid: str) -> dict:
 
 
 def _arm_crash(monkeypatch, where: str) -> None:
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     monkeypatch.setattr(mt, "fail_attempt", lambda *a, **k: None)
     armed = {"on": True}
@@ -507,7 +507,7 @@ def _arm_crash(monkeypatch, where: str) -> None:
 # ── the earlier change — base checkout off the project base branch ──
 
 def _merge_rows(gid: str) -> list[dict]:
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     return get_store()._fetch_all("SELECT * FROM git_merge_session WHERE group_id = ?", [gid])
 
 
@@ -527,17 +527,17 @@ def _assert_off_branch(exc) -> None:
 # ── the earlier change the earlier implementation: the check card's common merge target judgement ──────────────────────
 
 def _check_view(p: Proj, gid: str, selected=None, refresh=True) -> dict:
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
     return mt.check_target_view(p.pid, gid, selected, refresh=refresh)
 
 
 def _judge(p: Proj, gid: str, name: str, **kw) -> dict:
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
     return mt.judge_check_target(p.pid, gid, name, **kw)
 
 
 def _refused(p: Proj, gid: str, name: str, **kw):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     with pytest.raises(svc.GitServiceError) as caught:
         _judge(p, gid, name, **kw)
     return caught.value
@@ -546,7 +546,7 @@ def _refused(p: Proj, gid: str, name: str, **kw):
 @pytest.fixture
 def check_budget(monkeypatch):
     """What is judged, not how fast this host spawns Git (the 3 s budget has its own test below)."""
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
     monkeypatch.setattr(mt, "CHECK_TARGET_BUDGET_SEC", 60.0)
     mt.reset_check_targets()
     yield
@@ -556,8 +556,8 @@ def check_budget(monkeypatch):
 
 def _feature_group(p: Proj, seq: int, name: str = "feature/v0.2.0") -> str:
     """origin and the base checkout get ``name`` = main + 1 commit (main lacks it); a new group pins it as work base."""
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.delivery.gate.merge import review as svc
 
     if not (p.base / ".git").exists():
         assert svc.provision_base(p.pid, "test")["status"] != "failed"
@@ -591,9 +591,9 @@ def _feature_group(p: Proj, seq: int, name: str = "feature/v0.2.0") -> str:
 
 def _legacy_group(p: Proj, seq: int) -> str:
     """A group from before the work base records: ``groups.work_base_ref`` NULL and no floor record."""
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = f"{p.pid}.default.{seq:04d}"
     db_groups.create({"group_id": gid, "project_id": p.pid, "module": "default", "title": "t0098"})

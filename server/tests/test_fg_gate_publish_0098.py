@@ -28,7 +28,7 @@ pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git binary 
 
 # real local targets and a temporary bare origin.
 def _0098_target(r, name="review/selected"):
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
     _git(["branch", name, "main"], cwd=r["base"])
     mt.reset_check_targets()        # a branch made outside FlowGate: forget the list from before
     return name
@@ -37,7 +37,7 @@ def _0098_target(r, name="review/selected"):
 @pytest.mark.parametrize("diverged", [False, True])
 @pytest.mark.parametrize("push", [False, True])
 def test_0098_selected_local_target_uses_its_snapshot_and_creates_origin_only_when_on(git_env, push, diverged):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     env, g, _, run_id = _start_linear(r)
     branch = _0098_target(r)
@@ -81,7 +81,7 @@ def test_0098_selected_local_target_uses_its_snapshot_and_creates_origin_only_wh
     assert json.loads(_decision(env, did)["settings_json"])["target_basis"]["accepted_target_sha"] == before
     mid = json.loads(effects["merge"]["evidence_json"])["merge_id"]
     session = svc.db_git.get_session(mid)
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
     rec = mt.target_record(session)
     assert rec["project_base_branch"] == "main" and rec["unmerge_supported"] is False
     assert "unmerge_unsupported_for_non_base_target" in rec["warnings"]

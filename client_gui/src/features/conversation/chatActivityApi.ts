@@ -1,0 +1,282 @@
+import { getRequest, postRequest } from '@shared/api'
+import { chatErrorActivity, isChatErrorCode, type ChatErrorRecord } from './chatErrors'
+import { API, call, clientCheckFailure, nullableNumber, textOrNull } from './apiRequest'
+import type {
+  ActivityAnchor,
+  AttachmentRequestActivity,
+  CommandDecision,
+  CommandRejectedBy,
+  CommandRequestActivity,
+  CommandStatus,
+  ConversationActivity,
+  ConversationAttachmentConflict,
+  ConversationAttachmentGroup,
+  ConversationAttachmentRequest,
+  RunFileDiff,
+  RunFileDiffSide,
+  WorkChangeActivity,
+  WorkChangeFile,
+} from './types'
+
+// ── Command requests / run changes ─────────────────────────────────
+interface RawAnchor {
+  anchor_seq?: number | null
+  anchor_position?: string | null
+  anchor_state?: string | null
+}
+
+export interface RawCommand extends RawAnchor {
+  request_id: string
+  ai_run_id?: string | null
+  command?: string | null
+  program?: string | null
+  args?: string[] | null
+  cwd?: string | null
+  status?: string | null
+  error_code?: string | null
+  rejected_by?: string | null
+  exit_code?: number | null
+  timed_out?: boolean | null
+  duration_ms?: number | null
+  started_at?: string | null
+  stdout_tail?: string | null
+  stderr_tail?: string | null
+  stdout_truncated?: boolean | null
+  stderr_truncated?: boolean | null
+  created_at?: string | null
+}
+
+export interface RawRunChange extends RawAnchor {
+  run_id: string
+  files_changed?: number | null
+  insertions?: number | null
+  deletions?: number | null
+  files?: Array<{ path?: string; status?: string | null; insertions?: number | null; deletions?: number | null }> | null
+  run_finished_at?: string | null
+  created_at?: string | null
+}
+
+const COMMAND_STATUSES: readonly CommandStatus[] = [
+  'pending_approval',
+  'approved',
+  'running',
+  'succeeded',
+  'failed',
+  'timed_out',
+  'cancelled',
+  'rejected',
+]
+
+function toAnchor(raw: RawAnchor): ActivityAnchor {
+  const position = raw.anchor_position === 'before' || raw.anchor_position === 'after' ? raw.anchor_position : null
+  const state =
+    raw.anchor_state === 'reply' || raw.anchor_state === 'run_start' || raw.anchor_state === 'ambiguous' || raw.anchor_state === 'unresolved'
+      ? raw.anchor_state
+      : null
+  const seq = nullableNumber(raw.anchor_seq)
+  // A half-placed anchor is no placement: the timeline keeps it with the unplaced ones.
+  return seq != null && position ? { seq, position, state } : { seq: null, position: null, state }
+}
+
+export function toCommand(raw: RawCommand): CommandRequestActivity {
+  // An unknown status is shown as failed rather than as something the user can still act on.
+  const state = COMMAND_STATUSES.find((s) => s === raw.status) ?? 'failed'
+  const rejectedBy: CommandRejectedBy | null = raw.rejected_by === 'policy' || raw.rejected_by === 'user' ? raw.rejected_by : null
+  const command = raw.command || [raw.program, ...(raw.args ?? [])].filter(Boolean).join(' ')
+  return {
+    kind: 'command',
+    id: raw.request_id,
+    runId: raw.ai_run_id ?? null,
+    createdAt: raw.created_at ?? null,
+    command,
+    cwd: raw.cwd ?? null,
+    state,
+    errorCode: raw.error_code ?? null,
+    rejectedBy: state === 'rejected' ? rejectedBy : null,
+    exitCode: nullableNumber(raw.exit_code),
+    timedOut: Boolean(raw.timed_out),
+    durationMs: nullableNumber(raw.duration_ms),
+    startedAt: raw.started_at ?? null,
+    stdout: typeof raw.stdout_tail === 'string' ? raw.stdout_tail : null,
+    stderr: typeof raw.stderr_tail === 'string' ? raw.stderr_tail : null,
+    stdoutTruncated: Boolean(raw.stdout_truncated),
+    stderrTruncated: Boolean(raw.stderr_truncated),
+    anchor: toAnchor(raw),
+  }
+}
+
+export function toRunChange(raw: RawRunChange): WorkChangeActivity {
+  const files: WorkChangeFile[] = (raw.files ?? [])
+    .filter((f) => f && typeof f.path === 'string' && f.path)
+    .map((f) => ({
+      path: f.path as string,
+      status: f.status ?? null,
+      insertions: nullableNumber(f.insertions),
+      deletions: nullableNumber(f.deletions),
+    }))
+  return {
+    kind: 'change',
+    id: raw.run_id,
+    runId: raw.run_id,
+    createdAt: raw.created_at ?? raw.run_finished_at ?? null,
+    files,
+    filesChanged: nullableNumber(raw.files_changed) ?? files.length,
+    insertions: nullableNumber(raw.insertions),
+    deletions: nullableNumber(raw.deletions),
+    anchor: toAnchor(raw),
+  }
+}
+
+// ── the earlier change the discussion: AI attachment upload requests in the chat ──────────────
+type RawRecord = Record<string, unknown>
+const rec = (value: unknown): RawRecord => (value && typeof value === 'object' && !Array.isArray(value) ? (value as RawRecord) : {})
+const txt = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
+const nonNegative = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null)
+
+function toAttachmentConflict(raw: unknown): ConversationAttachmentConflict | null {
+  const row = rec(raw)
+  const docId = txt(row.doc_id)
+  const filename = txt(row.filename)
+  if (!docId || !filename) return null
+  return { docId, filename, caseOnly: row.case_only === true, size: nonNegative(row.size) ?? 0, sha256: txt(row.content_sha256) }
+}
+
+/** One request of `GET /chat-activity` `attachments[].requests`; null without an id or a name. */
+export function toAttachmentRequest(raw: unknown): ConversationAttachmentRequest | null {
+  const row = rec(raw)
+  const id = txt(row.request_id)
+  const filename = txt(row.filename)
+  if (!id || !filename) return null
+  const decision = txt(row.decision)
+  const preview = txt(row.preview)
+  return {
+    id,
+    origin: txt(row.origin) ?? 'chat',
+    status: txt(row.status) ?? 'pending',
+    projectId: txt(row.project_id),
+    flowId: txt(row.flow_id),
+    nodeKey: txt(row.node_key),
+    targetDocId: txt(row.target_doc_id),
+    targetTitle: txt(row.target_title),
+    runId: txt(row.ai_run_id),
+    providerName: txt(row.provider_name),
+    filename,
+    originalFilename: txt(row.original_filename),
+    size: nonNegative(row.size) ?? 0,
+    contentType: txt(row.content_type),
+    sha256: txt(row.content_sha256),
+    note: txt(row.note),
+    decision: decision === 'keep_both' || decision === 'overwrite' ? decision : null,
+    decidedBy: txt(row.decided_by),
+    decidedAt: txt(row.decided_at),
+    finalDocId: txt(row.final_doc_id),
+    finalFilename: txt(row.final_filename),
+    errorCode: txt(row.error_code),
+    expiresAt: txt(row.expires_at),
+    createdAt: txt(row.created_at),
+    preview: preview === 'image' ? 'image' : preview === 'text' ? 'text' : null,
+    conflict: toAttachmentConflict(row.conflict),
+  }
+}
+
+/** `GET /chat-activity` `attachments` -> one group per run. */
+export function toAttachmentGroups(value: unknown): ConversationAttachmentGroup[] {
+  return (Array.isArray(value) ? value : []).flatMap((raw) => {
+    const row = rec(raw)
+    const id = txt(row.id)
+    if (!id) return []
+    const position = txt(row.anchor_position)
+    const seq = row.anchor_seq
+    return [{
+      id,
+      runId: txt(row.run_id),
+      anchorSeq: typeof seq === 'number' && Number.isInteger(seq) ? seq : null,
+      anchorPosition: position === 'before' || position === 'after' ? position : null,
+      anchorState: txt(row.anchor_state),
+      createdAt: txt(row.created_at),
+      pending: nonNegative(row.pending) ?? 0,
+      requests: (Array.isArray(row.requests) ? row.requests : []).flatMap((r) => toAttachmentRequest(r) ?? []),
+    }]
+  })
+}
+
+/** one run's attachment upload requests -> one timeline block. */
+export function toAttachmentActivity(group: ConversationAttachmentGroup): AttachmentRequestActivity {
+  return {
+    kind: 'attachments',
+    id: `attachments:${group.id}`,
+    runId: group.runId,
+    createdAt: group.createdAt,
+    pending: group.pending,
+    requests: group.requests,
+    anchor: toAnchor({ anchor_seq: group.anchorSeq, anchor_position: group.anchorPosition, anchor_state: group.anchorState }),
+  }
+}
+
+/** Commands, run changes and attachment requests of one CH, each with its server anchor (reconciled server-side). */
+export async function fetchActivities(chatId: string): Promise<ConversationActivity[]> {
+  const data = await call(
+    () =>
+      getRequest<{ commands?: RawCommand[] | null; changes?: RawRunChange[] | null; attachments?: unknown; errors?: unknown }>(
+        `${API}/chat-activity/${encodeURIComponent(chatId)}`,
+      ),
+  )
+  const commands = (data?.commands ?? []).filter((c) => c && typeof c.request_id === 'string').map(toCommand)
+  const changes = (data?.changes ?? []).filter((c) => c && typeof c.run_id === 'string').map(toRunChange)
+  const attachments = toAttachmentGroups(data?.attachments).map(toAttachmentActivity)
+  const errors = toChatErrorRecords(data?.errors).map((record) => chatErrorActivity(chatId, record))
+  return [...commands, ...changes, ...attachments, ...errors]
+}
+
+/** B: the user's recorded chat errors of the activity read (an older server sends none). */
+export function toChatErrorRecords(value: unknown): ChatErrorRecord[] {
+  if (!Array.isArray(value)) return []
+  const out: ChatErrorRecord[] = []
+  for (const raw of value as Array<Record<string, unknown> | null>) {
+    const id = textOrNull(raw?.id)
+    const code = textOrNull(raw?.code)
+    const occurredAt = textOrNull(raw?.occurred_at)
+    if (!id || !code || !isChatErrorCode(code) || !occurredAt) continue
+    out.push({ id, code, occurredAt, message: typeof raw?.message === 'string' ? raw.message : '' })
+  }
+  return out
+}
+
+/** B: stores one refused request of this chat in its history (idempotent on the record id). */
+export async function recordChatError(chatId: string, record: ChatErrorRecord): Promise<void> {
+  await call(() => postRequest<unknown>(`${API}/chat-activity/${encodeURIComponent(chatId)}/errors`, {
+    id: record.id, code: record.code, message: record.message, occurred_at: record.occurredAt,
+  }))
+}
+
+/** The decision body carries the decision only — no group / doc id. */
+export async function decideCommand(_chatId: string, commandId: string, decision: CommandDecision): Promise<CommandRequestActivity> {
+  const data = await call(
+    () => postRequest<{ request?: RawCommand | null }>(`${API}/chat-commands/${encodeURIComponent(commandId)}/decision`, { decision }),
+  )
+  if (!data?.request?.request_id) throw clientCheckFailure()
+  return toCommand(data.request)
+}
+
+function toDiffSide(raw: Partial<RunFileDiffSide> | null | undefined): RunFileDiffSide {
+  return {
+    exists: Boolean(raw?.exists),
+    binary: Boolean(raw?.binary),
+    truncated: Boolean(raw?.truncated),
+    size: Number(raw?.size) || 0,
+    content: typeof raw?.content === 'string' ? raw.content : null,
+  }
+}
+
+/** Run start / run end content of one changed path, from the trees the server stored. */
+export async function fetchRunFileDiff(chatId: string, runId: string, path: string): Promise<RunFileDiff> {
+  const data = await call(
+    () =>
+      getRequest<{ data?: { path?: string; status?: string; old?: RunFileDiffSide; new?: RunFileDiffSide } | null }>(
+        `${API}/chat-activity/${encodeURIComponent(chatId)}/runs/${encodeURIComponent(runId)}/diff`,
+        { path },
+      ),
+  )
+  const body = data?.data
+  return { runId, path: body?.path || path, status: body?.status || 'M', old: toDiffSide(body?.old), new: toDiffSide(body?.new) }
+}

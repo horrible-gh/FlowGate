@@ -14,11 +14,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.db import ai_providers as db
-from modules.flow_gate.db import system_settings
-from modules.flow_gate.settings import ai_settings_service as svc
-from modules.flow_gate.settings import ai_execution_policy_service as policy
-from modules.flow_gate.settings.routers import ai_settings as routes
+from flowgate.ai.providers.repository import ai_providers as db
+from flowgate.account.settings.repository import system_settings
+from flowgate.account.settings.ai import service as svc
+from flowgate.ai.providers import execution_policy as policy
+from flowgate.account.settings.ai import routes
 
 
 class Store:
@@ -102,8 +102,8 @@ def store(monkeypatch):
     monkeypatch.setattr(policy, 'execution_policy_payload', lambda: {})
     monkeypatch.setattr(db._crypto, 'encrypt_api_key', lambda key: 'fake:' + key if key else None)
     monkeypatch.setattr(db._crypto, 'decrypt_api_key', lambda key: key[5:] if key else None)
-    from modules.flow_gate.db import ai_evaluations
-    from modules.flow_gate.services.ai_invoke import runtime
+    from flowgate.ai.evaluation.repository import ai_evaluations
+    from flowgate.ai.invoke.engine import runtime
     monkeypatch.setattr(svc._user_default_db, 'get_store', lambda: s)
     monkeypatch.setattr(ai_evaluations, 'get_store', lambda: s)
     monkeypatch.setattr(runtime._svc(), '_runs', {})

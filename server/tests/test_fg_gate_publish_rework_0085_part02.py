@@ -51,8 +51,8 @@ from tests.test_fg_gate_publish_rework_0085 import (
 def test_a_lease_lost_during_a_git_step_writes_no_evidence_and_the_next_owner_judges_it(git_env, monkeypatch, phase):
     """Every worker write is fenced by the job's lease and the decision's state: a worker that lost its lease (or whose
     decision was closed) during a Git command writes nothing; the phase stays ``unknown`` for the next owner."""
-    from flowgate.gate_decisions import git_adapter
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.delivery.gate.decisions.publish import git_adapter
+    from flowgate.infra.db.connection import get_store
     r = git_env
     env, g, t, run_id = _start_linear(r)
     sha = _work(r, "feature.txt")

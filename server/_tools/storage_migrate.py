@@ -1,6 +1,6 @@
 """FlowGate legacy DB/storage → new DB/storage migration (CLI wrapper).
 
-The real logic is in server/modules/flow_gate/storage/migration.py.
+The real logic is in server/flowgate/infra/storage/migration.py.
 
 Examples:
     py _tools/storage_migrate.py \\
@@ -27,7 +27,7 @@ import sys
 # Add server/ to sys.path to enable importing modules.*
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from modules.flow_gate.storage.migration import (  # noqa: E402
+from flowgate.infra.storage.migration import (  # noqa: E402
     migrate as do_migrate,
     verify as do_verify,
     run_full,
