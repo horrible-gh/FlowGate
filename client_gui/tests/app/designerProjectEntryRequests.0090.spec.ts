@@ -270,11 +270,13 @@ describe('/app/designer with workspace OPUS RBAC 1128 and project opa1128 open: 
     if (role === 'system_admin') expect(newProject).toBe('enabled')
     else expect(newProject.startsWith('disabled')).toBe(true)
     expect(screen.permissionNote).toBe(0)
-    // The system administrator's menu: the System card with its five pages; nobody else gets the card.
+    // The system administrator's menu: the System card with its three pages (Users moved to Manage, the
+    // all-projects table to the project selection); nobody else gets the card.
     expect(screen.settingsRoute).toBe('settings')
     if (role === 'system_admin') {
       expect(cards).toContain('system')
-      expect(systemTags).toHaveLength(5)
+      expect(cards).toContain('manage')
+      expect(systemTags).toHaveLength(3)
     } else {
       expect(cards).not.toContain('system')
     }
