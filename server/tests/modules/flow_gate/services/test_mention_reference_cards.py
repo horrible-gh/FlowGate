@@ -111,4 +111,8 @@ def test_card_prompt_help_block_carries_the_instruction_report_rule():
 
     text = service._help_index_section(BASE, "RAW", "ko")
     assert cards.DISPLAY_IDS in text
-    assert "0061-TR" in cards.DISPLAY_IDS and "F112-26(card title)'s report" in cards.DISPLAY_IDS
+    from flowgate.ai.prompt import display_names
+    # The one rule sentence (also in the chat guidance): reports and review comments, an example per language.
+    assert display_names.DOCUMENT_RULE in cards.DISPLAY_IDS
+    assert "0061-TR" in cards.DISPLAY_IDS and "review comments" in cards.DISPLAY_IDS
+    assert "F12-3(작업 B)의 지시서" in cards.DISPLAY_IDS and "F12-3(Task B)'s report" in cards.DISPLAY_IDS

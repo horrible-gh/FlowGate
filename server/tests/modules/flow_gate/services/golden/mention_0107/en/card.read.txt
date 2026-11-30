@@ -6,7 +6,7 @@ Final format: Follow the edit/expected_revision/edit_reason contract
 
 ## Read
 Read source and submit the result as a document.
-When you mention an instruction or report to the user, or point to another card's document in a report body, call it by its card number, e.g. F112-26(card title)'s report; never write document numbers such as `0061-T` or `0061-TR`. The Canvas `card_documents` tell which card holds a document.
+In replies, report bodies and review comments, call an instruction or report by its card number, e.g. F112-26(card title)'s report; the server rejects document numbers such as `0061-T` or `0061-TR` there. The Canvas `card_documents` tell which card holds a document.
 
 ## Values for this call
 Authorization: Bearer FAKE-GOLDEN-TOKEN
