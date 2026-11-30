@@ -17,7 +17,7 @@ def test_counts_pending_separately_from_running(monkeypatch):
         "p4": _status(stale=True),
     }
     monkeypatch.setattr(route.ai_evaluation_service, "current", lambda project, provider: states[provider])
-    assert route._evaluation("project", list(states)) == {
+    assert route._evaluation("project") == {
         "providers_with_current_result": 3, "running": 1, "failed": 1, "stale": 1,
     }
 
@@ -33,9 +33,9 @@ def test_invalid_group_counts_group_once(monkeypatch):
 
 def test_partial_failure_keeps_other_sections(monkeypatch):
     monkeypatch.setattr(route.projects, "get_by_id", lambda project: {"id": project})
-    monkeypatch.setattr(route, "_providers", lambda project: ({"mode": "custom", "total": 1,
-        "enabled": 1, "default_provider_id": "p1"}, ["p1"]))
-    monkeypatch.setattr(route, "_evaluation", lambda project, ids: (_ for _ in ()).throw(RuntimeError("db")))
+    monkeypatch.setattr(route, "_connections", lambda project: {"mode": "custom", "total": 1,
+        "enabled": 1, "default_provider_id": "p1"})
+    monkeypatch.setattr(route, "_evaluation", lambda project: (_ for _ in ()).throw(RuntimeError("db")))
     monkeypatch.setattr(route, "_groups", lambda project: {"total": 2, "invalid": 0})
     result = route.ai_overview("project", user={})
     assert result["providers"]["total"] == 1
