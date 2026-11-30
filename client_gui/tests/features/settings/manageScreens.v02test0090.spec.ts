@@ -444,6 +444,28 @@ describe('설정 › 팀', () => {
         expect(scrolled).toHaveLength(3)
       })
 
+      // theme.css sets `body { overflow: auto }` at 1120px or less. A browser hands that to the window, so
+      // the body must not be taken for the box that scrolls (it was: the title line went under the top bar).
+      it('a body set to scroll is the window scrolling, not a box of its own: the top bar still counts', async () => {
+        const { w, area, tail } = await openGrowing()
+        const body = document.body
+        body.appendChild(area) // under the real body, as in the app
+        body.style.overflowY = 'auto'
+        Object.defineProperty(body, 'clientHeight', { configurable: true, value: 768 })
+        Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 2000 })
+        try {
+          await w.get('[data-team="t2"]').trigger('click')
+          await flushPromises()
+          const panel = w.get('[data-panel="team-detail"]').element as HTMLElement
+          expect(panel.style.getPropertyValue('--team-cover')).toBe('84px')
+          expect(tail()).toBe(768 - 84 - 16 - (260 + 40))
+        } finally {
+          body.style.overflowY = ''
+          delete (body as unknown as Record<string, unknown>).clientHeight
+          delete (body as unknown as Record<string, unknown>).scrollHeight
+        }
+      })
+
       it('a top bar that is not stuck to the window covers nothing', async () => {
         bar.style.position = 'static'
         const { w, tail } = await openGrowing()
@@ -711,6 +733,7 @@ describe('관리 › 워크스페이스 설정 (one workspace)', () => {
   it('C-1: 팀 stays listed next to 워크스페이스 설정 when the settings screen is opened', async () => {
     await serveLists(WORKSPACE_ACTIONS, block(MEMBER_ACTIONS, MEMBER_ACTIONS))
     m.getWorkspace.mockResolvedValue(DETAIL as never)
+    m.listWorkspaceTeams.mockResolvedValue([] as never) // the screen reads the workspace's teams when it opens
     const w = await mountView(WorkspaceDetailView, { workspaceId: 'w1' })
     const keys = w.findAll('[data-subnav]').map((item) => item.attributes('data-subnav'))
     expect(keys).toEqual(expect.arrayContaining(['teams', 'workspace', 'members', 'projects']))

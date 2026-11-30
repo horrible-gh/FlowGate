@@ -294,10 +294,12 @@ function scrollsItself(box: HTMLElement): boolean {
  * Where the screen scrolls for the element: the nearest box around it that really scrolls up and down
  * (SettingsShell's `.settings-shell-view` on a wide window), or `null` for the window itself. `frame` is
  * the outermost box passed over on the way (the screen's frame whose bottom is the end of the page).
+ * Stops at the page's body: at 1120px or less theme.css sets `body { overflow: auto }`, and a browser
+ * hands the body's (or html's) overflow to the window, so the body is never a scrolling box of its own.
  */
 function scrollAreaOf(el: HTMLElement): { area: HTMLElement | null; frame: HTMLElement | null } {
   let frame: HTMLElement | null = null
-  for (let node = el.parentElement; node; node = node.parentElement) {
+  for (let node = el.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
     const y = getComputedStyle(node).overflowY
     if (y !== 'auto' && y !== 'scroll') continue
     if (scrollsItself(node)) return { area: node, frame }
