@@ -66,15 +66,14 @@ describe('AiProvidersPanel (0015 T0003, AI 목록 since 0017 CH0006)', () => {
     wrapper.unmount()
   })
 
-  it('filters by owner and by search query', async () => {
+  // F90-48: a non-administrator has no owner filter (system AI and my AI in one list); the search stays.
+  it('shows a non-administrator no owner filter and filters by search query', async () => {
     mockLists()
     const wrapper = await mountPanel()
 
-    const ownerButtons = wrapper.findAll('.segmented button')
-    await ownerButtons[2].trigger('click')
-    expect(cardNames(wrapper)).toEqual(['My Gemini', 'My Haiku'])
+    expect(wrapper.find('.segmented').exists()).toBe(false)
+    expect(cardNames(wrapper)).toEqual(['Claude Sonnet 5', 'GPT-4o', 'My Gemini', 'My Haiku'])
 
-    await ownerButtons[0].trigger('click')
     await wrapper.find('.detail-search input').setValue('sonnet')
     expect(cardNames(wrapper)).toEqual(['Claude Sonnet 5'])
     await wrapper.find('.detail-search input').setValue('sys-2')
@@ -90,8 +89,10 @@ describe('AiProvidersPanel (0015 T0003, AI 목록 since 0017 CH0006)', () => {
     const wrapper = await mountPanel()
 
     const cards = wrapper.findAll('.provider-card')
-    expect(cards[0].find('.read-only-hint').exists()).toBe(true)
-    expect(cards[0].find('.ui-toggle').attributes('disabled')).toBeDefined()
+    // F90-48: a system AI it cannot change shows neither the switch nor the lock.
+    expect(cards[0].find('.read-only-hint').exists()).toBe(false)
+    expect(cards[0].find('.ui-toggle').exists()).toBe(false)
+    expect(cards[0].find('.row-actions button').exists()).toBe(false)
     expect(cards[2].find('.read-only-hint').exists()).toBe(false)
 
     await cards[2].find('.ui-toggle').trigger('click')
