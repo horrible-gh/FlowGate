@@ -21,8 +21,10 @@ describe('features/designer/top structure (flowgate.v02.0038)', () => {
     )
   })
 
-  it('imports only vue / vue-i18n, its own files and the current-user read of core/auth', () => {
-    const allowed = [/^vue$/, /^vue-i18n$/, /^\.\/[A-Za-z]+(\.vue)?$/, /^@\/core\/auth\/currentUser$/, /^\.\/notifications\/(DesignerNotifications\.vue|useNotificationBadge)$/, /^\.\.\/projectExplorer\/projectExplorerTree$/]
+  it('imports only vue / vue-i18n, its own files and the current-user read and shared account menu of core/auth', () => {
+    // flowgate.v02test.0090 F90-40: the account menu is the core/auth component the main screen Topbar shares;
+    // logout and the router live inside it, so the Header still imports neither of them directly.
+    const allowed = [/^vue$/, /^vue-i18n$/, /^\.\/[A-Za-z]+(\.vue)?$/, /^@\/core\/auth\/currentUser$/, /^@\/core\/auth\/AccountMenu\.vue$/, /^\.\/notifications\/(DesignerNotifications\.vue|useNotificationBadge)$/, /^\.\.\/projectExplorer\/projectExplorerTree$/]
     for (const name of TOP_FILES) {
       for (const spec of importsOf(read(join(TOP, name)))) {
         expect(allowed.some((re) => re.test(spec)), `${name}: ${spec}`).toBe(true)

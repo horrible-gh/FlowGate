@@ -211,13 +211,13 @@ def t330_store(t330_db):
     original_store = conn_mod.STORE
     conn_mod.STORE = _TestStore(t330_db)
 
-    with permission_service._cache_lock:
+    with permission_service._lock:
         permission_service._cache.clear()
 
     yield conn_mod.STORE
 
     conn_mod.STORE = original_store
-    with permission_service._cache_lock:
+    with permission_service._lock:
         permission_service._cache.clear()
 
 

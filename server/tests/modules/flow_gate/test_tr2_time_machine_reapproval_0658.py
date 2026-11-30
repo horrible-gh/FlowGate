@@ -159,16 +159,20 @@ def test_l3_rewind_to_the_t2_step_then_reapprove_t2_and_tr2(env):
 # ── RC-A the cancel retry reaches every TR2 the revert_pending guard holds ────────
 
 def _hold_lock_and_rewind(group: dict, client, later: str, tr2: str, monkeypatch) -> dict:
-    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.infra.git.locks import manager as lock_manager
     from flowgate.delivery.gate.merge import review as git_service
     monkeypatch.setattr(git_service, "CANCEL_LOCK_WAIT_SEC", 0)
     monkeypatch.setattr("flowgate.infra.git.locks.mutex.LOCK_WAIT_SEC", 0)
+    # the rewind cancel takes G via lock_manager.acquire_group(mode="interactive"),
+    # whose wait budget is FLOWGATE_INTERACTIVE_WAIT_SEC (default 5 s): refuse at once.
+    monkeypatch.setenv("FLOWGATE_INTERACTIVE_WAIT_SEC", "0")
     holder = f"op:lock-fixture-{group['code']}"
-    assert db_git.try_acquire_lock(PROJECT, holder)
+    held, lock_ctx = lock_manager.acquire_group(PROJECT, group["group_id"], holder_kind="time_machine", mode=lock_manager.NO_WAIT)
+    assert held.ok
     try:
         return _rewind(client, later, tr2)
     finally:
-        db_git.release_lock(PROJECT, holder)
+        lock_manager.release(lock_ctx, held.lock_key)
 
 
 

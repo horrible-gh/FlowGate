@@ -26,11 +26,11 @@ def routing(monkeypatch):
     item = {"id": 518, "anchor_doc_id": "flowgate.v02.0110.0001-B", "answer_count": 0}
     calls, failed = [], []
     monkeypatch.setattr(wait.repository, "values", lambda *a: stored)
-    monkeypatch.setattr(wait.legacy, "project_of", lambda fid: "flowgate")
-    monkeypatch.setattr(wait.legacy, "default_reviewer", lambda pid: "worker")
-    monkeypatch.setattr(wait.legacy, "flow_ai_busy", lambda fid: False)
+    monkeypatch.setattr(wait.run_reads, "project_of", lambda fid: "flowgate")
+    monkeypatch.setattr(wait.auto_approval, "default_reviewer", lambda pid: "worker")
+    monkeypatch.setattr(wait.question_reads, "flow_ai_busy", lambda fid: False)
     monkeypatch.setattr(review.ai_settings_service, "resolve_effective", lambda pid: {"providers": chain})
-    monkeypatch.setattr(wait.legacy, "ask_responder", lambda *a, **kw: calls.append(a) or {"run_id": "answer-run"})
+    monkeypatch.setattr(wait.question_reads, "ask_responder", lambda *a, **kw: calls.append(a) or {"run_id": "answer-run"})
     monkeypatch.setattr(wait, "open_questions", lambda *a: [item])
 
     def fail(item_id, code, message, **kw):
@@ -151,19 +151,19 @@ def test_busy_admission_is_retried_after_other_run_ends(routing, monkeypatch, tr
         return {"run_id": "answer-run"}
 
     monkeypatch.setattr(answer.ai_invoke_service, "start_run", start)
-    monkeypatch.setattr(wait.legacy, "ask_responder", lambda *a, **kw: answer.dispatch_answer_run(
+    monkeypatch.setattr(wait.question_reads, "ask_responder", lambda *a, **kw: answer.dispatch_answer_run(
         doc={"doc_id": item["anchor_doc_id"], "group_id": "flow", "project_id": "flowgate"},
         item=item, issued_to="owner", api_base_url="http://localhost", provider_id="reviewer"))
-    monkeypatch.setattr(wait.legacy, "active_run_id", lambda _: "graph-run")
-    monkeypatch.setattr(wait.legacy, "open_ai_questions", lambda _: [item])
-    monkeypatch.setattr(wait.legacy, "askers_answered_by", lambda _: set())
-    monkeypatch.setattr(wait.legacy, "ai_run_record", lambda _: {**RUN, "group_id": "flow"})
+    monkeypatch.setattr(wait.run_reads, "active_run_id", lambda _: "graph-run")
+    monkeypatch.setattr(wait.question_reads, "open_ai_questions", lambda _: [item])
+    monkeypatch.setattr(wait.question_reads, "askers_answered_by", lambda _: set())
+    monkeypatch.setattr(wait.run_reads, "ai_run_record", lambda _: {**RUN, "group_id": "flow"})
     monkeypatch.setattr(wait, "_waiting", lambda *a: ("work", NODE, None))
     assert not wait._dispatch("flow", NODE, RUN, [item], False)
     assert failed == [(518, "run_in_progress")]
     assert admitted == [] and not item.get("responder_run_id")
     busy[0] = False
-    monkeypatch.setattr(wait.legacy, "graph_run_state", lambda _: ("idle", "no_targets"))
+    monkeypatch.setattr(wait.question_reads, "graph_run_state", lambda _: ("idle", "no_targets"))
     def recover():
         if trigger == "ended":
             wait.follow({"run_id": "other-run", "group_id": "flow"})
@@ -177,7 +177,7 @@ def test_busy_admission_is_retried_after_other_run_ends(routing, monkeypatch, tr
 
 @pytest.mark.parametrize("state", [None, ("paused", None), ("stopping", None), ("idle", "stopped")])
 def test_recovery_never_starts_a_paused_or_stopped_command(monkeypatch, state):
-    monkeypatch.setattr(wait.legacy, "graph_run_state", lambda _: state)
+    monkeypatch.setattr(wait.question_reads, "graph_run_state", lambda _: state)
     calls = []
     monkeypatch.setattr(wait, "_dispatch_waiting", lambda _: calls.append(True))
     wait.reconcile("flow")
@@ -188,9 +188,9 @@ def test_recovery_never_starts_a_paused_or_stopped_command(monkeypatch, state):
 def test_recovery_preserves_claims_real_failures_and_human_decisions(routing, monkeypatch, state):
     _, _, item, calls, _ = routing
     item.update(asker_ai_run_id=RUN["run_id"], responder_state=state, responder_error_code="provider_failed")
-    monkeypatch.setattr(wait.legacy, "graph_run_state", lambda _: ("idle", "no_targets"))
-    monkeypatch.setattr(wait.legacy, "active_run_id", lambda _: "graph-run")
-    monkeypatch.setattr(wait.legacy, "open_ai_questions", lambda _: [item])
+    monkeypatch.setattr(wait.question_reads, "graph_run_state", lambda _: ("idle", "no_targets"))
+    monkeypatch.setattr(wait.run_reads, "active_run_id", lambda _: "graph-run")
+    monkeypatch.setattr(wait.question_reads, "open_ai_questions", lambda _: [item])
     wait.reconcile("flow")
     assert calls == []
 
@@ -198,10 +198,10 @@ def test_recovery_preserves_claims_real_failures_and_human_decisions(routing, mo
 def test_stage_reconciliation_recovers_questions_without_a_run_end(monkeypatch):
     from flowgate.flow.card.settings.review import stage as review_stage
     monkeypatch.setattr(review_stage.repository, "available", lambda: True)
-    monkeypatch.setattr(review_stage.legacy, "graph_owned", lambda _: True)
-    monkeypatch.setattr(review_stage.legacy, "active_run", lambda _: {"run_id": "r"})
-    monkeypatch.setattr(review_stage.legacy, "person_stage_open", lambda *a: True)
-    monkeypatch.setattr(review_stage.legacy, "node_runs", lambda _: [])
+    monkeypatch.setattr(review_stage.run_reads, "graph_owned", lambda _: True)
+    monkeypatch.setattr(review_stage.run_reads, "active_run", lambda _: {"run_id": "r"})
+    monkeypatch.setattr(review_stage.run_reads, "person_stage_open", lambda *a: True)
+    monkeypatch.setattr(review_stage.run_reads, "node_runs", lambda _: [])
     calls = []
     monkeypatch.setattr(wait, "reconcile", lambda flow: calls.append(flow))
     review_stage.reconcile("flow")

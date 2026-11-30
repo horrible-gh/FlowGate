@@ -256,7 +256,7 @@ def test_evaluation_start_delete_race_both_orders(world,monkeypatch,role,first_o
                                 runtime.ProbeOutcome(runtime.PROBE_OK,'fake response'))
             state=evaluation._RUNS[row['evaluation_id']]
             for key in ['judge','target','judge']:
-                assert evaluation._call(state[key],'prompt',state['handle'],1,Path('.'),'run')=='fake response'
+                assert evaluation._call(state[key],'prompt',state['handle'],1,Path('.'),'run','nonce')=='fake response'
         else:
             original=world.store._execute
             def tombstone(sql,params=None):
@@ -384,7 +384,7 @@ def test_evaluation_control_without_shared_guard_reproduces_unavailable(world,mo
         row=evaluation.start(items[0]['id'],items[1]['id'],None)
         state=evaluation._RUNS[row['evaluation_id']]
         with pytest.raises(evaluation._StageFailed) as exc:
-            evaluation._call(state['judge'],'prompt',state['handle'],1,Path('.'),'control')
+            evaluation._call(state['judge'],'prompt',state['handle'],1,Path('.'),'control','nonce')
         assert exc.value.reason_code=='provider_became_unavailable'
 
 

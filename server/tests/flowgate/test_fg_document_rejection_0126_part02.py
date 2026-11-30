@@ -50,11 +50,11 @@ def evidence(e, data):
 
 def test_b8_scope_activity_refuses_without_half_decision(decisions_env,decided,fork_join,monkeypatch):
     from flowgate.flow.card.documents import decision_context
-    e=decisions_env; k,run=completed(e); original=decision_context.settings_legacy.node_running
-    monkeypatch.setattr(decision_context.settings_legacy,'node_running',lambda f,n:n==k['j'] or original(f,n))
+    e=decisions_env; k,run=completed(e); original=decision_context.run_reads.node_running
+    monkeypatch.setattr(decision_context.run_reads,'node_running',lambda f,n:n==k['j'] or original(f,n))
     before=_rows(e); reject(e,k['a'],status=409)
     assert _rows(e)==before and entries(e)==[] and state(e,k['a'])['status']=='done'
-    monkeypatch.setattr(decision_context.settings_legacy,'node_running',lambda f,n:n==k['b'] or original(f,n))
+    monkeypatch.setattr(decision_context.run_reads,'node_running',lambda f,n:n==k['b'] or original(f,n))
     reject(e,k['a']); assert state(e,k['b'])['status']=='done'
 
 

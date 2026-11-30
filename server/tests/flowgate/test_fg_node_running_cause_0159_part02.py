@@ -40,7 +40,7 @@ from test_fg_node_running_cause_0159 import (
     gate_policy,
     group_ai_leases,
     ledger,
-    legacy,
+    run_reads as legacy,
     loops,
     new_attempt,
     node,
