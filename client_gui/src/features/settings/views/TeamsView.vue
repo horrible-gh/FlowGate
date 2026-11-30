@@ -4,7 +4,9 @@
       <SettingsSubnav :items="manageNav" active="teams" />
     </template>
 
-    <section class="fgs-panel" data-panel="teams">
+    <!-- min-height 0: this screen lifts the settings-wide 600px first-panel height (settings.css), so the list
+         panel is only as tall as its team rows and the detail below it stays reachable on a short window. -->
+    <section class="fgs-panel" data-panel="teams" style="min-height: 0">
       <div class="fgs-phead">
         <span class="fgs-tico"><SettingsIcon name="users" size="lg" /></span>
         <div class="fgs-ptitle">
@@ -28,7 +30,13 @@
 
         <template v-else>
           <p v-if="loaded && !canManage" class="fgs-hintline" data-testid="teams-read-only">{{ t('gui.settings.teams.read_only') }}</p>
-          <div class="fgs-dtable" style="--cols: minmax(140px, 1.4fr) 80px minmax(140px, 1.6fr) minmax(180px, 2fr) 24px">
+          <div
+            ref="teamsTable"
+            class="fgs-dtable teams-table"
+            data-testid="teams-table"
+            style="--cols: minmax(140px, 1.4fr) 80px minmax(140px, 1.6fr) minmax(180px, 2fr) 24px"
+            :style="{ '--teams-bar': `${tableBar}px` }"
+          >
             <div class="fgs-dtr head">
               <div>{{ t('gui.settings.teams.col_name') }}</div>
               <div>{{ t('gui.settings.teams.col_people') }}</div>
@@ -42,14 +50,14 @@
               class="fgs-dtr row"
               :class="{ sel: selectedId === row.team_id, dim: !isActive(row) }"
               :data-team="row.team_id"
-              @click="selectedId = row.team_id"
+              @click="showDetail(row.team_id)"
             >
               <div class="fgs-who">
                 <div><b>{{ row.name }}</b><span v-if="!isActive(row)">{{ t('gui.settings.teams.disabled') }}</span></div>
               </div>
               <div data-testid="team-people">{{ row.member_count ?? details[row.team_id]?.members.length ?? 0 }}</div>
-              <div class="fgs-muted" data-testid="team-workspaces">{{ workspacesText(row.workspaces) }}</div>
-              <div class="fgs-muted" data-testid="team-roles">{{ rolesText(row.team_id) }}</div>
+              <div class="fgs-muted team-line" data-testid="team-workspaces" :title="workspacesText(row.workspaces)">{{ workspacesText(row.workspaces) }}</div>
+              <div class="fgs-muted team-line" data-testid="team-roles" :title="rolesText(row.team_id)">{{ rolesText(row.team_id) }}</div>
               <div class="fgs-chev"><SettingsIcon name="chev" /></div>
             </div>
             <div v-if="!teams.length" class="fgs-empty" data-testid="teams-empty">{{ t('gui.settings.teams.empty') }}</div>
@@ -59,7 +67,7 @@
     </section>
 
     <!-- The selected team: its people, the roles it holds, rename / turn off -->
-    <section v-if="selected" class="fgs-panel team-detail" data-panel="team-detail">
+    <section v-if="selected" ref="detailPanel" class="fgs-panel team-detail" data-panel="team-detail">
       <div class="fgs-phead">
         <span class="fgs-tico sm"><SettingsIcon name="users" /></span>
         <h2 data-testid="team-detail-name">{{ selected.name }}</h2>
@@ -125,6 +133,9 @@
         </div>
       </div>
     </section>
+    <!-- Empty room under a short team panel (few people, no workspaces, a new team) so the screen can still
+         scroll the panel's title line to the top: the panel is the last thing on the screen. -->
+    <div v-if="selected && tailHeight > 0" class="team-detail-tail" data-testid="team-detail-tail" aria-hidden="true" :style="{ height: `${tailHeight}px` }" />
 
     <!-- New team / rename -->
     <ModalShell :open="!!nameForm" size="sm" :aria-label="nameTitle" @close="nameForm = null">
@@ -160,7 +171,7 @@
 // - Every change goes preview → impact dialog → apply with the revision (./components/useChangeFlow);
 //   a 409 (someone changed access meanwhile / the last project administrator) is shown, never retried
 //   silently.
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
@@ -194,6 +205,13 @@ const loading = ref(false)
 const loaded = ref(false)
 const error = ref<string | null>(null)
 const selectedId = ref<string | null>(null)
+/** The selected team's panel; a click on a team scrolls the screen down to it. */
+const detailPanel = ref<HTMLElement | null>(null)
+/** Height of the empty room under the team panel (see fitTail). */
+const tailHeight = ref(0)
+/** The team table and the height of its sideways scrollbar (a narrow window), added to its 8-row height. */
+const teamsTable = ref<HTMLElement | null>(null)
+const tableBar = ref(0)
 let seq = 0
 
 const isActive = (team: Team) => team.is_active === true || team.is_active === 1
@@ -217,6 +235,7 @@ async function load() {
     canManage.value = answer.can_manage === true
     loaded.value = true
     if (selectedId.value && !rows.some((row) => row.team_id === selectedId.value)) selectedId.value = null
+    void nextTick(measure)
   } catch (err) {
     if (mine === seq) error.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -224,7 +243,62 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  window.addEventListener('resize', measure)
+  void load()
+})
+onBeforeUnmount(() => window.removeEventListener('resize', measure))
+
+/** The nearest box around the element that scrolls up and down (SettingsShell's `.settings-shell-view`). */
+function scrollAreaOf(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const y = getComputedStyle(node).overflowY
+    if (y === 'auto' || y === 'scroll') return node
+  }
+  return null
+}
+
+/**
+ * The team panel is the last thing on the screen, so a panel shorter than the visible area could never be
+ * scrolled up to the top: the screen would stop at its bottom end. Leave just enough empty room under it
+ * (the scroll area's height less the panel's scroll-margin-top, less what already lies from the panel's
+ * top to the end of the screen). Measured from boxes, so it does not depend on how far the screen is
+ * scrolled; 0 when the panel is tall enough or nothing is picked.
+ */
+function fitTail() {
+  const panel = detailPanel.value
+  const area = panel ? scrollAreaOf(panel) : null
+  const content = area?.lastElementChild
+  if (!panel || !area || !content) {
+    tailHeight.value = 0
+    return
+  }
+  const below =
+    content.getBoundingClientRect().bottom - tailHeight.value - panel.getBoundingClientRect().top + (parseFloat(getComputedStyle(area).paddingBottom) || 0)
+  const room = area.clientHeight - (parseFloat(getComputedStyle(panel).scrollMarginTop) || 0)
+  tailHeight.value = Math.max(0, Math.ceil(room - below))
+}
+
+/** Size the table's room for its sideways scrollbar and the room under the team panel (after a load, on resize). */
+function measure() {
+  const table = teamsTable.value
+  if (table) tableBar.value = Math.max(0, table.offsetHeight - table.clientHeight - 2 * table.clientTop)
+  fitTail()
+}
+
+/**
+ * Pick a team and, once its panel is drawn, bring the panel's title line to the top of the screen
+ * (also when the team was already picked). A short panel first gets the empty room under it that lets the
+ * screen go that far (fitTail). Opening the screen or reading the list again never scrolls.
+ * jsdom has no scrollIntoView, hence the optional call.
+ */
+async function showDetail(teamId: string) {
+  selectedId.value = teamId
+  await nextTick()
+  fitTail()
+  await nextTick()
+  detailPanel.value?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+}
 
 const selected = computed(() => teams.value.find((row) => row.team_id === selectedId.value) ?? null)
 const selectedMembers = computed(() => (selectedId.value ? details.value[selectedId.value]?.members ?? [] : []))
@@ -279,7 +353,7 @@ async function submitName() {
     await change(
       { title: t('gui.settings.teams.create_title', { name }), request: createTeam(name) },
       (team) => {
-        selectedId.value = team.team_id
+        void showDetail(team.team_id)
         pushToast(t('gui.settings.teams.created', { name }))
       },
     )
@@ -320,6 +394,36 @@ async function removeMemberOf(userId: string) {
 <style scoped>
 .team-detail {
   margin-top: 16px;
+  /* a little room above the title line when the screen scrolls down to the panel */
+  scroll-margin-top: 16px;
+}
+
+/* At most 8 team rows (border 2 + head 40 + 8 rows of 58, border-box), then the table scrolls inside
+ * itself with the head row (이름 · 사람 · 워크스페이스 · 프로젝트 역할) kept on top. --teams-bar is the
+ * height of the table's own sideways scrollbar on a narrow window (0 otherwise; set by measure()). */
+.teams-table {
+  max-height: calc(2px + 40px + 8 * 58px + var(--teams-bar, 0px));
+  overflow-y: auto;
+}
+
+/* Fixed row heights, not only the shared minimums, so the 8-row height above always holds. */
+.teams-table > .fgs-dtr.head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 40px;
+}
+
+.teams-table > .fgs-dtr.row {
+  height: 58px;
+}
+
+/* A long list of workspaces or project roles stays on one line and ends in "…"; the whole text is the
+ * cell's title. (The team name already does this through .fgs-who.) */
+.team-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .add-member {

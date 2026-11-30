@@ -206,6 +206,158 @@ describe('설정 › 팀', () => {
     expect(w.find('[data-testid="team-member-add"]').exists()).toBe(false)
     expect(w.findAll('[data-card="team-workspaces"] [data-workspace]')).toHaveLength(2)
   })
+
+  // v02test.0090 F90-46 — a short window: the list panel is only as tall as its rows, and a click on a
+  // team scrolls the screen down to the team's panel. jsdom has no scrollIntoView, so record the calls.
+  describe('on a short window', () => {
+    let scrolled: { el: Element; options: unknown }[] = []
+    beforeEach(() => {
+      scrolled = []
+      Object.defineProperty(Element.prototype, 'scrollIntoView', {
+        value: function (this: Element, options?: unknown) { scrolled.push({ el: this, options }) },
+        configurable: true,
+        writable: true,
+      })
+    })
+    afterEach(() => {
+      delete (Element.prototype as unknown as Record<string, unknown>).scrollIntoView
+    })
+
+    it('a click on a team scrolls down to its panel with the title line at the top, again on the same team', async () => {
+      const w = await open()
+      expect(scrolled).toHaveLength(0) // opening the screen never scrolls
+      await w.get('[data-team="t1"]').trigger('click')
+      await flushPromises()
+      expect(scrolled).toHaveLength(1)
+      expect(scrolled[0].el).toBe(w.get('[data-panel="team-detail"]').element)
+      expect(scrolled[0].options).toEqual({ block: 'start', behavior: 'smooth' })
+      expect(w.get('[data-testid="team-detail-name"]').text()).toBe('디자인팀')
+
+      await w.get('[data-team="t1"]').trigger('click') // already picked
+      await flushPromises()
+      expect(scrolled).toHaveLength(2)
+
+      await w.get('[data-team="t2"]').trigger('click')
+      await flushPromises()
+      expect(scrolled).toHaveLength(3)
+      expect(scrolled[2].el).toBe(w.get('[data-panel="team-detail"]').element)
+      expect(w.get('[data-testid="team-detail-name"]').text()).toBe('QA팀')
+    })
+
+    it('a new team is picked and scrolled to after the list is read again; the reading itself does not scroll', async () => {
+      const w = await open()
+      const NEW = { team_id: 't9', name: '개발팀', is_active: true, member_count: 0, workspaces: [] }
+      m.listTeams.mockResolvedValue({ teams: [...TEAMS, NEW], can_manage: true } as never)
+      m.getTeam.mockImplementation((async (id: string) => (id === 't9' ? { ...NEW, members: [], workspaces: [], project_roles: [], can_manage: true } : DETAILS[id])) as never)
+      m.createTeam.mockReturnValue(changeRequest(NEW))
+      await w.get('[data-testid="team-create"]').trigger('click')
+      await w.get('[data-testid="team-name"]').setValue('개발팀')
+      await w.get('[data-testid="team-name-confirm"]').trigger('click')
+      await flushPromises()
+      expect(m.listTeams).toHaveBeenCalledTimes(2)
+      expect(w.get('[data-testid="team-detail-name"]').text()).toBe('개발팀')
+      expect(scrolled).toHaveLength(1)
+      expect(scrolled[0].el).toBe(w.get('[data-panel="team-detail"]').element)
+    })
+
+    it('a change to the picked team reads the list again without scrolling', async () => {
+      const w = await open()
+      m.removeTeamMember.mockReturnValue(changeRequest(null))
+      await w.get('[data-team="t1"]').trigger('click')
+      await flushPromises()
+      expect(scrolled).toHaveLength(1)
+      await w.get('[data-testid="team-member-remove-u2"]').trigger('click')
+      await flushPromises()
+      expect(m.listTeams).toHaveBeenCalledTimes(2)
+      expect(scrolled).toHaveLength(1)
+    })
+
+    it('a short team panel gets just enough empty room under it for its title line to reach the top (768px high window)', async () => {
+      const w = await open()
+      // jsdom lays nothing out: give the shell's scroll area (a 768px window less the app's top bar) and the
+      // boxes their sizes. The list panel ends at 620; the screen content ends where the team panel ends.
+      const area = w.element as HTMLElement
+      area.style.overflowY = 'auto'
+      area.style.paddingBottom = '48px'
+      Object.defineProperty(area, 'clientHeight', { configurable: true, value: 700 })
+      const tail = () => {
+        const el = w.find('[data-testid="team-detail-tail"]')
+        return el.exists() ? parseFloat((el.element as HTMLElement).style.height) : 0
+      }
+      const panelHeight: Record<string, number> = { 디자인팀: 900, QA팀: 260 } // QA팀: no people, no workspaces
+      const box = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, x: 0, y: top, width: 0, height: bottom - top, toJSON: () => ({}) }) as DOMRect
+      const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const name = w.find('[data-testid="team-detail-name"]')
+        const panelBottom = 620 + (name.exists() ? panelHeight[name.text()] : 0)
+        if (this.matches('[data-panel="team-detail"]')) return box(620, panelBottom)
+        if (this === area.lastElementChild) return box(0, panelBottom + tail())
+        return box(0, 0)
+      })
+      try {
+        await w.get('[data-team="t2"]').trigger('click')
+        await flushPromises()
+        const panel = w.get('[data-panel="team-detail"]').element
+        const margin = parseFloat(getComputedStyle(panel).scrollMarginTop) || 0
+        // 700 visible, less the title's margin, less panel 260 + bottom padding 48 already under the panel's top
+        expect(tail()).toBe(700 - margin - (260 + 48))
+        expect(w.get('[data-testid="team-detail-tail"]').attributes('aria-hidden')).toBe('true')
+        expect(scrolled).toHaveLength(1)
+        expect(scrolled[0].el).toBe(panel)
+        // people and added workspaces are still shown in the short panel
+        expect(w.find('[data-testid="team-members-empty"]').exists()).toBe(true)
+        expect(w.find('[data-testid="team-workspaces-empty"]').exists()).toBe(true)
+
+        await w.get('[data-team="t1"]').trigger('click') // a panel taller than the screen needs no room
+        await flushPromises()
+        expect(w.find('[data-testid="team-detail-tail"]').exists()).toBe(false)
+        expect(w.findAll('[data-card="team-members"] [data-member]')).toHaveLength(2)
+        expect(w.findAll('[data-card="team-workspaces"] [data-workspace]')).toHaveLength(2)
+
+        await w.get('[data-team="t2"]').trigger('click') // the same room again, not added up
+        await flushPromises()
+        expect(tail()).toBe(700 - margin - (260 + 48))
+        expect(scrolled).toHaveLength(3)
+      } finally {
+        rects.mockRestore()
+      }
+    })
+
+    it('on a narrow window the table adds its sideways scrollbar to the 8-row height', async () => {
+      const w = await open()
+      const table = w.get('[data-testid="teams-table"]').element as HTMLElement
+      Object.defineProperty(table, 'offsetHeight', { configurable: true, value: 521 })
+      Object.defineProperty(table, 'clientHeight', { configurable: true, value: 504 })
+      Object.defineProperty(table, 'clientTop', { configurable: true, value: 1 })
+      window.dispatchEvent(new Event('resize'))
+      await flushPromises()
+      expect(table.style.getPropertyValue('--teams-bar')).toBe('15px')
+    })
+
+    it('a long list of workspaces or roles stays on one line with the whole text as its title', async () => {
+      const w = await open()
+      for (const id of ['team-workspaces', 'team-roles']) {
+        const cell = w.get(`[data-team="t1"] [data-testid="${id}"]`)
+        expect(cell.classes()).toContain('team-line')
+        expect(cell.attributes('title')).toBe(cell.text())
+      }
+    })
+
+    it('the list panel lifts the settings-wide 600px first-panel height; the table stops at 8 rows with the head kept on top', async () => {
+      const w = await open()
+      expect(w.get('[data-panel="teams"]').attributes('style')).toMatch(/min-height:\s*0(px)?\s*;?/)
+      expect(w.get('[data-testid="teams-table"]').classes()).toContain('teams-table')
+      // jsdom draws no stylesheet, so check the screen's own scoped style.
+      const source = readFileSync(resolve(__dirname, '../../../src/features/settings/views/TeamsView.vue'), 'utf8')
+      const style = source.slice(source.indexOf('<style scoped>')).replace(/\/\*[\s\S]*?\*\//g, '')
+      expect(style).toMatch(/\.teams-table\s*\{[^}]*max-height:\s*calc\(2px \+ 40px \+ 8 \* 58px \+ var\(--teams-bar, 0px\)\);[^}]*overflow-y:\s*auto;/)
+      expect(style).toMatch(/\.teams-table > \.fgs-dtr\.head\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*height:\s*40px;/)
+      expect(style).toMatch(/\.teams-table > \.fgs-dtr\.row\s*\{[^}]*height:\s*58px;/)
+      expect(style).toMatch(/\.team-line\s*\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/)
+      // the shared rule stays as it is for the other settings screens
+      const settingsCss = readFileSync(resolve(__dirname, '../../../src/features/settings/settings.css'), 'utf8')
+      expect(settingsCss).toContain('.fgs-content > .fgs-panel:first-child { min-height: 600px; }')
+    })
+  })
 })
 
 // ── 설정 › 프로젝트 › 멤버 ──────────────────────────────────────────────────────
