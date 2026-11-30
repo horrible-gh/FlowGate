@@ -100,11 +100,27 @@ def memberships(user_id):
     store = get_store()
     teams = []
     if ps._caps(store)["teams"]:
-        teams = store._fetch_all(
-            "SELECT t.team_id, t.name, t.workspace_id FROM teams t"
-            " JOIN team_members m ON m.team_id = t.team_id WHERE m.user_id = ? ORDER BY t.name",
-            [user_id],
-        )
+        linked: dict[str, list] = {}
+        if ps._caps(store)["workspace_teams"]:
+            for row in store._fetch_all(
+                "SELECT wt.team_id, w.workspace_id, w.name, wt.role FROM workspace_teams wt"
+                " JOIN workspaces w ON w.workspace_id = wt.workspace_id"
+                " JOIN team_members m ON m.team_id = wt.team_id WHERE m.user_id = ?"
+                " ORDER BY w.is_default DESC, w.name",
+                [user_id],
+            ):
+                linked.setdefault(row["team_id"], []).append(
+                    {"workspace_id": row["workspace_id"], "name": row["name"], "role": row["role"]})
+        # a team belongs to no workspace: `workspaces` lists every workspace it was added to
+        teams = [
+            {"team_id": row["team_id"], "name": row["name"], "is_active": bool(row.get("is_active", 1)),
+             "workspaces": linked.get(row["team_id"], [])}
+            for row in store._fetch_all(
+                "SELECT t.* FROM teams t"
+                " JOIN team_members m ON m.team_id = t.team_id WHERE m.user_id = ? ORDER BY t.name",
+                [user_id],
+            )
+        ]
     roles = ps.project_roles(user_id)
     return {"teams": teams, "projects": [
         {"project_id": project_id, **ps.role_detail(user_id, project_id)} for project_id in sorted(roles)

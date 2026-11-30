@@ -8,7 +8,8 @@ The final permission of a person on a project:
   highest of their direct role (``user_project_roles``), their teams' roles
   (``team_project_roles`` through ``team_members``) and the workspace value (the member's
   per-project exception, else the default of their workspace role; nothing in a disabled
-  workspace). Order: role_admin > role_developer > role_reviewer > role_viewer.
+  workspace). A workspace member is someone added directly or through an active team added
+  to the workspace (``workspace_memberships``). Order: role_admin > role_developer > role_reviewer > role_viewer.
   No role means not a member: nothing on that project. A ``__SYSTEM__`` row is never added to
   any project, and ``system.*`` belongs to system administrators only.
 
@@ -118,6 +119,7 @@ def _caps(store) -> dict:
             "teams": _table_exists(store, "team_project_roles"),
             "team_status": _table_exists(store, "rbac_change_audit"),
             "workspaces": _table_exists(store, "workspace_members"),
+            "workspace_teams": _table_exists(store, "workspace_teams"),
             "versions": _table_exists(store, "rbac_state"),
             "migrations": _table_exists(store, "rbac_migrations"),
         }
@@ -230,13 +232,84 @@ def _offer(grants: dict, project_id: Optional[str], role_id: Optional[str], sour
     per_project[source] = higher_role(per_project.get(source), role)
 
 
+WORKSPACE_ROLE_RANK = {"owner": 3, "admin": 2, "member": 1}
+
+
+def workspace_memberships(store=None, workspace_id: Optional[str] = None,
+                          user_id: Optional[str] = None) -> dict[tuple[str, str], dict]:
+    """The one workspace membership rule, keyed by ``(workspace_id, user_id)``.
+
+    A person is a member when they were added directly (``workspace_members``) or belong to an
+    active team that was added to the workspace (``workspace_teams``). ``role`` is the highest
+    of those; a team only carries admin/member, so owner comes from a direct row alone.
+    ``direct_role`` is None for someone who is a member through teams only, and ``teams`` lists
+    every active team that brings them in.
+    """
+    store = store or get_store()
+    caps = _caps(store)
+    if not caps["workspaces"]:
+        return {}
+
+    def where(workspace_column: str, user_column: str) -> tuple[str, list]:
+        parts, params = [], []
+        if workspace_id is not None:
+            parts.append(f"{workspace_column} = ?")
+            params.append(workspace_id)
+        if user_id is not None:
+            parts.append(f"{user_column} = ?")
+            params.append(user_id)
+        return "".join(f" AND {part}" for part in parts), params
+
+    result: dict[tuple[str, str], dict] = {}
+    cond, params = where("m.workspace_id", "m.user_id")
+    for row in store._fetch_all(
+        "SELECT m.workspace_id, m.user_id, m.role, m.created_at FROM workspace_members m WHERE 1 = 1" + cond,
+        params,
+    ):
+        result[(row["workspace_id"], row["user_id"])] = {
+            "workspace_id": row["workspace_id"], "user_id": row["user_id"], "role": row["role"],
+            "direct_role": row["role"], "teams": [], "joined_at": row.get("created_at"),
+        }
+    if caps["workspace_teams"]:
+        cond, params = where("wt.workspace_id", "tm.user_id")
+        for row in store._fetch_all(
+            "SELECT wt.workspace_id, tm.user_id, wt.role, tm.created_at, t.team_id, t.name"
+            " FROM workspace_teams wt JOIN teams t ON t.team_id = wt.team_id"
+            " JOIN team_members tm ON tm.team_id = wt.team_id WHERE t.is_active = 1" + cond
+            + " ORDER BY t.name, t.team_id",
+            params,
+        ):
+            entry = result.setdefault((row["workspace_id"], row["user_id"]), {
+                "workspace_id": row["workspace_id"], "user_id": row["user_id"], "role": None,
+                "direct_role": None, "teams": [], "joined_at": row.get("created_at"),
+            })
+            entry["teams"].append({"team_id": row["team_id"], "name": row["name"], "role": row["role"]})
+            if WORKSPACE_ROLE_RANK.get(row["role"], 0) > WORKSPACE_ROLE_RANK.get(entry["role"], 0):
+                entry["role"] = row["role"]
+    return result
+
+
+def workspace_member_role(workspace_id: Optional[str], user_id: Optional[str], store=None) -> Optional[str]:
+    """The person's final role in the workspace (direct or through a team), None for a non-member."""
+    if not workspace_id or not user_id:
+        return None
+    entry = workspace_memberships(store, workspace_id, user_id).get((workspace_id, user_id))
+    return entry["role"] if entry else None
+
+
 def _workspace_grants(store, user_id: str, grants: dict) -> None:
-    memberships = store._fetch_all(
-        "SELECT m.workspace_id, m.role, w.status, w.is_default, w.default_access_owner,"
-        " w.default_access_admin, w.default_access_member FROM workspace_members m"
-        " JOIN workspaces w ON w.workspace_id = m.workspace_id WHERE m.user_id = ?",
-        [user_id],
-    )
+    mine = {wid: entry["role"] for (wid, _uid), entry in workspace_memberships(store, user_id=user_id).items()}
+    if not mine:
+        return
+    marks = ", ".join("?" for _ in mine)
+    memberships = [
+        {**row, "role": mine[row["workspace_id"]]}
+        for row in store._fetch_all(
+            "SELECT workspace_id, status, is_default, default_access_owner, default_access_admin,"
+            f" default_access_member FROM workspaces WHERE workspace_id IN ({marks})",
+            sorted(mine),
+        )
+    ]
     active = {m["workspace_id"]: m for m in memberships if (m.get("status") or "active") == "active"}
     if not active:
         return
