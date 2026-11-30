@@ -91,53 +91,69 @@ afterEach(() => {
 
 // ── 설정 › 팀 ───────────────────────────────────────────────────────────────────
 describe('설정 › 팀', () => {
+  const WS1 = { workspace_id: 'w1', name: 'WS 1', status: 'active', role: 'member' }
+  const WS2 = { workspace_id: 'w2', name: 'WS 2', status: 'active', role: 'admin' }
   const TEAMS = [
-    { team_id: 't1', workspace_id: 'w1', name: '디자인팀', is_active: 1 },
-    { team_id: 't2', workspace_id: 'w1', name: 'QA팀', is_active: 0 },
+    { team_id: 't1', name: '디자인팀', is_active: true, member_count: 2, workspaces: [WS1, WS2] },
+    { team_id: 't2', name: 'QA팀', is_active: false, member_count: 0, workspaces: [] },
   ]
+  const U1 = { user_id: 'u1', username: '김하나', email: null, state: 'active' }
+  const U2 = { user_id: 'u2', username: '이두리', email: null, state: 'active' }
   const DETAILS: Record<string, unknown> = {
-    t1: { ...TEAMS[0], members: ['u1', 'u2'], project_roles: [{ project_id: 'p1', role_id: 'role_developer' }] },
-    t2: { ...TEAMS[1], members: [], project_roles: [] },
+    t1: { ...TEAMS[0], members: [U1, U2], workspaces: [WS1, WS2], project_roles: [{ project_id: 'p1', project_name: 'P1', workspace_id: 'w1', role_id: 'role_developer' }], can_manage: true },
+    t2: { ...TEAMS[1], members: [], workspaces: [], project_roles: [], can_manage: true },
   }
 
-  async function open() {
-    await serveLists(['workspace.view', 'workspace.team.manage'], block(MEMBER_ACTIONS, MEMBER_ACTIONS))
-    m.listTeams.mockResolvedValue(TEAMS as never)
-    m.getTeam.mockImplementation((async (_ws: string, id: string) => DETAILS[id]) as never)
-    m.getWorkspace.mockResolvedValue({
-      members: [
-        { user_id: 'u1', username: '김하나', email: null, role: 'owner', state: 'active' },
-        { user_id: 'u2', username: '이두리', email: null, role: 'member', state: 'active' },
-        { user_id: 'u3', username: '박세나', email: null, role: 'member', state: 'active' },
+  async function open(canManage = true) {
+    await serveLists(['workspace.view', 'workspace.member.manage'], block(MEMBER_ACTIONS, MEMBER_ACTIONS))
+    m.listTeams.mockResolvedValue({ teams: TEAMS, can_manage: canManage } as never)
+    m.getTeam.mockImplementation((async (id: string) => DETAILS[id]) as never)
+    m.listSystemUsers.mockResolvedValue({
+      users: [
+        { ...U1, is_admin: true },
+        { ...U2, is_admin: false },
+        { user_id: 'u3', username: '박세나', email: null, state: 'active', is_admin: false },
+        { user_id: 'u4', username: '최꺼짐', email: null, state: 'disabled', is_admin: false },
       ],
     } as never)
     return mountView(TeamsView)
   }
 
-  it('lists the teams with their people and the project roles they hold; no workspace picker for one workspace', async () => {
+  it('lists all teams with their people, added workspaces and the project roles they hold; no workspace picker', async () => {
     const w = await open()
-    expect(m.listTeams).toHaveBeenCalledWith('w1')
+    expect(m.listTeams).toHaveBeenCalledWith()
     expect(w.findAll('[data-team]').map((r) => r.attributes('data-team'))).toEqual(['t1', 't2'])
     expect(w.get('[data-team="t1"] [data-testid="team-people"]').text()).toBe('2')
+    expect(w.get('[data-team="t1"] [data-testid="team-workspaces"]').text()).toBe('WS 1 · WS 2')
     expect(w.get('[data-team="t1"] [data-testid="team-roles"]').text()).toBe('P1 개발자')
     expect(w.get('[data-team="t2"]').text()).toContain('꺼짐')
-    expect(w.find('[data-testid="team-workspace-pick"]').exists()).toBe(false) // Q1-B
+    expect(w.find('[data-testid="team-workspace-pick"]').exists()).toBe(false)
   })
 
-  it('makes a team: preview, apply with the revision, then the list is read again', async () => {
+  it('shows the workspaces a team was added to, read only, with the team role', async () => {
     const w = await open()
-    const create = changeRequest({ team_id: 't9', workspace_id: 'w1', name: '개발팀', is_active: 1 })
+    await w.get('[data-team="t1"]').trigger('click')
+    expect(w.findAll('[data-card="team-workspaces"] [data-workspace]').map((r) => r.attributes('data-workspace'))).toEqual(['w1', 'w2'])
+    expect(w.findAll('[data-testid="team-workspace-role"]').map((r) => r.text())).toEqual(['멤버', '관리자'])
+    await w.get('[data-team="t2"]').trigger('click')
+    expect(w.find('[data-testid="team-workspaces-empty"]').exists()).toBe(true)
+  })
+
+  it('makes a team with the name only: preview, apply with the revision, then the list is read again', async () => {
+    const w = await open()
+    const create = changeRequest({ team_id: 't9', name: '개발팀', is_active: true })
     m.createTeam.mockReturnValue(create)
     await w.get('[data-testid="team-create"]').trigger('click')
+    expect(w.find('[data-testid="team-workspace"]').exists()).toBe(false)
     await w.get('[data-testid="team-name"]').setValue('개발팀')
     await w.get('[data-testid="team-name-confirm"]').trigger('click')
     await flushPromises()
-    expect(m.createTeam).toHaveBeenCalledWith('w1', '개발팀')
+    expect(m.createTeam).toHaveBeenCalledWith('개발팀')
     expect(create.mock.calls).toEqual([[{ preview: true }], [{ revision: 5 }]])
     expect(m.listTeams).toHaveBeenCalledTimes(2)
   })
 
-  it('puts a workspace member in and takes one out', async () => {
+  it('puts any active user in and takes one out', async () => {
     const w = await open()
     const add = changeRequest(null)
     const remove = changeRequest(null)
@@ -148,16 +164,17 @@ describe('설정 › 팀', () => {
     const options = w.findAll('[data-testid="team-member-pick"] option').map((o) => o.text())
     expect(options).toContain('박세나')
     expect(options).not.toContain('이두리') // already in the team
+    expect(options).not.toContain('최꺼짐') // turned off
 
     await w.get('[data-testid="team-member-pick"]').setValue('u3')
     await w.get('[data-testid="team-member-add"]').trigger('click')
     await flushPromises()
-    expect(m.addTeamMember).toHaveBeenCalledWith('w1', 't1', 'u3')
+    expect(m.addTeamMember).toHaveBeenCalledWith('t1', 'u3')
     expect(add.mock.calls).toEqual([[{ preview: true }], [{ revision: 5 }]])
 
     await w.get('[data-testid="team-member-remove-u2"]').trigger('click')
     await flushPromises()
-    expect(m.removeTeamMember).toHaveBeenCalledWith('w1', 't1', 'u2')
+    expect(m.removeTeamMember).toHaveBeenCalledWith('t1', 'u2')
   })
 
   it('turning a team off asks first and shows who is affected', async () => {
@@ -167,6 +184,7 @@ describe('설정 › 팀', () => {
     await w.get('[data-team="t1"]').trigger('click')
     await w.get('[data-testid="team-disable"]').trigger('click')
     await flushPromises()
+    expect(m.disableTeam).toHaveBeenCalledWith('t1')
     expect(disable.mock.calls).toEqual([[{ preview: true }]])
     const row = w.get('[data-testid="impact-row"]')
     expect(row.text()).toContain('이두리')
@@ -176,12 +194,17 @@ describe('설정 › 팀', () => {
     expect(disable.mock.calls).toEqual([[{ preview: true }], [{ revision: 5 }]])
   })
 
-  it('offers nothing where the server does not allow team management', async () => {
-    await serveLists(['workspace.view'], block(MEMBER_ACTIONS, MEMBER_ACTIONS))
-    const w = await mountView(TeamsView)
-    expect(w.find('[data-testid="teams-no-workspace"]').exists()).toBe(true)
-    expect(m.listTeams).not.toHaveBeenCalled()
+  it('is read only for anyone but a system administrator: no change button is on, no user list is read', async () => {
+    const w = await open(false)
+    expect(w.find('[data-testid="teams-read-only"]').exists()).toBe(true)
+    expect(m.listSystemUsers).not.toHaveBeenCalled()
     expect(w.get('[data-testid="team-create"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-team="t1"]').trigger('click')
+    expect(w.get('[data-testid="team-rename"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-testid="team-disable"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-testid="team-member-remove-u1"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-testid="team-member-add"]').exists()).toBe(false)
+    expect(w.findAll('[data-card="team-workspaces"] [data-workspace]')).toHaveLength(2)
   })
 })
 
