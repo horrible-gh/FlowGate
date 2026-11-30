@@ -41,3 +41,9 @@ PyYAML==6.0.3
 # An already-installed server picks it up with `pip install -r server/requirements.txt`.
 pywinpty==3.1.2; sys_platform == "win32"
 psutil==7.2.2; sys_platform == "win32"
+# flowgate.v02test.0090 T0074: OS login (os_auth._backend) needs win32security on Windows and
+# pam on Linux, else available() is False. pywin32 311 ships CPython 3.10-3.14 wheels;
+# python-pam 2.1.x needs >=3.11, so 2.0.2 (py3-none-any) - it imports six without declaring it.
+pywin32==311; sys_platform == "win32"
+python-pam==2.0.2; sys_platform == "linux"
+six==1.17.0; sys_platform == "linux"
