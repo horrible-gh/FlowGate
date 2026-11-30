@@ -784,13 +784,19 @@ def register_answer(
         )
         if trace is not None:
             result["question_resume_trace"] = trace
-    # a Graph card whose AI asked this goes on after its last answer (no handler: nothing).
+    # a Graph card whose AI asked this goes on after its last answer (no handler: nothing). The answer route writes
+    # under the document's Flow guard, and the card's next step takes that Flow's guard itself, which refuses to run
+    # inside an open transaction: the hook waits until the guard is committed and released (``after_release``), and
+    # runs at once when no guard is held.
     from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
-    ai_run_end_hooks.question_answered({
+    from flowgate.flow.graph.canvas.flow_guard import after_release
+    answered = {
         "group_id": (db_documents.get_by_id(doc_id) or {}).get("group_id"), "doc_id": doc_id, "item_id": item_id,
         "asker_kind": item.get("asker_kind"), "asker_ai_run_id": item.get("asker_ai_run_id"),
         "author_kind": author_kind,
-    })
+    }
+    if not after_release(lambda: ai_run_end_hooks.question_answered(answered)):
+        ai_run_end_hooks.question_answered(answered)
     return result
 
 
