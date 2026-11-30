@@ -39,7 +39,7 @@ def test_n_dispatch_rechecks_designated_responder_after_adapter(env, question, m
         kind="assigned", provider_id="aip_1", provider_name=None))
     monkeypatch.setattr(resolve, "read_card_role_inputs", lambda *a: resolve.CardRoleInputs(
         slots={"review": slot}, init=None, stored={}))
-    monkeypatch.setattr(qa.legacy, "project_of", lambda *a: "flowgate")
+    monkeypatch.setattr(qa.run_reads, "project_of", lambda *a: "flowgate")
     chosen = qa.choose(base.GROUP, {"node_key": "n", "node_type": "document", "doc_type": "T"}, "aip_3")
     assert chosen == ("aip_1", "card_review_role", None, True, "qa_new")
     if race == "disabled":

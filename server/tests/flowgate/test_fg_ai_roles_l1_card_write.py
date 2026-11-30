@@ -251,9 +251,9 @@ def test_role_writes_keep_existing_locks_before_value_validation(env,monkeypatch
     from flowgate.flow.card.settings import settings
     key=placed(env,FA); before=snapshot(key)
     if code=="node_settings_locked":
-        monkeypatch.setattr(settings.legacy,"node_running",lambda *a:True)
+        monkeypatch.setattr(settings.run_reads,"node_running",lambda *a:True)
     else:
-        def refuse(*a): raise settings.legacy.GraphApiError(409,code,{"flow_id":FA,"node_key":key})
+        def refuse(*a): raise settings.flow_access.GraphApiError(409,code,{"flow_id":FA,"node_key":key})
         monkeypatch.setattr(settings.editing,"require_settings_editable",refuse)
     r=setting(env,FA,key,"execution_role",None,409)
     assert r["error"]["code"]==code and snapshot(key)==before

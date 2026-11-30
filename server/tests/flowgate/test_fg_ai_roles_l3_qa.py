@@ -14,8 +14,8 @@ def routing(monkeypatch):
     monkeypatch.setattr(resolve, "read_card_role_inputs", lambda *a: resolve.CardRoleInputs(
         slots=state["slots"], init=state["init"], stored=state["stored"], store_error=state.get("error", False)))
     monkeypatch.setattr(qa.repository, "values", lambda *a: state["stored"])
-    monkeypatch.setattr(qa.legacy, "project_of", lambda *a: "p")
-    monkeypatch.setattr(qa.legacy, "default_reviewer", lambda *a: "A")
+    monkeypatch.setattr(qa.run_reads, "project_of", lambda *a: "p")
+    monkeypatch.setattr(qa.auto_approval, "default_reviewer", lambda *a: "A")
     monkeypatch.setattr(review.ai_settings_service, "resolve_effective", lambda *a: {"providers": state["chain"]})
     return state
 
@@ -26,7 +26,7 @@ def routing(monkeypatch):
 def test_q_legacy_matches_existing_candidates(routing, stored, asker, pid, source):
     routing["stored"]["review_ai"] = stored
     result = qa.choose("f", NODE, asker)
-    expected = qa.legacy.independent_question_responder("p", asker, [(stored, "card_review_ai"), ("A", "default")])
+    expected = qa.question_reads.independent_question_responder("p", asker, [(stored, "card_review_ai"), ("A", "default")])
     assert result[:2] == expected and result[0] == pid and result[3:] == (True, "qa_legacy")
     routing["slots"]["execution"] = object()  # Q-9: only review changes the contract.
     assert qa.choose("f", NODE, asker) == result
