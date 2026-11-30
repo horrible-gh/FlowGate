@@ -48,6 +48,10 @@ export interface WorkspaceMember {
   last_login_at: string | null
   joined_at: string | null
   project_count: number
+  /** v02test.0090 F90-45: the role of the direct row; null = in only through teams (absent from an older server). */
+  direct_role?: WorkspaceRole | null
+  /** How the person is in the workspace: directly and / or through the teams added to it. */
+  sources?: WorkspaceMemberSource[]
 }
 
 export interface WorkspaceProject {
@@ -435,4 +439,60 @@ export interface ProjectTeamRole {
   name: string
   is_active: boolean | number
   role_id: string
+}
+
+// ── v02test.0090 F90-45: teams added to a workspace (/workspaces/{id}/teams, /teams) ──────────
+
+/** A team's role in a workspace; a team is never Owner. */
+export type WorkspaceTeamRole = Exclude<WorkspaceRole, 'owner'>
+
+/** One way a person is in the workspace (`members[].sources` of GET /workspaces/{id}). */
+export interface WorkspaceMemberSource {
+  kind: 'direct' | 'team'
+  role: WorkspaceRole
+  team_id?: string
+  name?: string
+}
+
+export interface WorkspaceTeamMember {
+  user_id: string
+  username: string
+  email: string | null
+  state: UserState
+  added_at?: string | null
+}
+
+/** GET /workspaces/{id}/teams: a team added to the workspace with its role and people. */
+export interface WorkspaceTeam {
+  team_id: string
+  name: string
+  is_active: boolean | number
+  role: WorkspaceTeamRole
+  added_at?: string | null
+  member_count: number
+  members: WorkspaceTeamMember[]
+}
+
+/** PUT / DELETE /workspaces/{id}/teams/{team}: `role` is null once the team was taken out. */
+export interface WorkspaceTeamLink {
+  workspace_id: string
+  team_id: string
+  role: WorkspaceTeamRole | null
+}
+
+/** GET /teams: every team (outside the workspaces) with the workspaces it was added to. */
+export interface TeamCatalogEntry {
+  team_id: string
+  name: string
+  is_active: boolean | number
+  member_count: number
+  workspaces: { workspace_id: string; name: string; status: WorkspaceStatus; role: WorkspaceTeamRole }[]
+}
+
+/** GET /teams/{team}: the team with its people (only the fields this screen reads). */
+export interface TeamCatalogDetail {
+  team_id: string
+  name: string
+  is_active: boolean | number
+  members: WorkspaceTeamMember[]
 }

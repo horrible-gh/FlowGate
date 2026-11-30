@@ -34,12 +34,17 @@ import type {
   SystemUserDetail,
   SystemUsersResponse,
   Team,
+  TeamCatalogDetail,
+  TeamCatalogEntry,
   TeamDetail,
   TeamListResponse,
   UserCredentialResult,
   WorkspaceDetail,
   WorkspaceListResponse,
   WorkspaceRole,
+  WorkspaceTeam,
+  WorkspaceTeamLink,
+  WorkspaceTeamRole,
 } from './types'
 
 const API = '/api/v1'
@@ -148,6 +153,30 @@ export const addTeamMember = (teamId: string, userId: string): ChangeRequest<unk
 
 export const removeTeamMember = (teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
   call(() => deleteRequest<ChangeAnswer<unknown>>(changePath(`${team(teamId)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
+
+// ── Teams added to a workspace (v02test.0090 F90-45) ─────────────────────────────────
+// Teams live outside the workspaces (/teams); a workspace adds a team with a role (admin | member,
+// never owner) and its people become members. Adding / changing / taking out goes through the
+// common change path like the other access changes.
+const workspaceTeam = (workspaceId: string, teamId: string) => `${ws(workspaceId)}/teams/${encodeURIComponent(teamId)}`
+
+/** The teams added to the workspace with their people (workspace.member.manage). */
+export const listWorkspaceTeams = async (workspaceId: string) =>
+  (await call(() => getRequest<{ teams: WorkspaceTeam[] }>(`${ws(workspaceId)}/teams`), 'load_failed')).teams
+
+/** Every team, to pick the one to add (system admin, or workspace.member.manage on some workspace). */
+export const listTeamCatalog = async () =>
+  (await call(() => getRequest<{ teams: TeamCatalogEntry[] }>(`${API}/teams`), 'load_failed')).teams
+
+export const getTeamCatalogDetail = (teamId: string) =>
+  call(() => getRequest<TeamCatalogDetail>(`${API}/teams/${encodeURIComponent(teamId)}`), 'load_failed')
+
+/** Add the team to the workspace, or change its role when it is already in. */
+export const setWorkspaceTeam = (workspaceId: string, teamId: string, role: WorkspaceTeamRole): ChangeRequest<WorkspaceTeamLink> => (mode) =>
+  call(() => putRequest<ChangeAnswer<WorkspaceTeamLink>>(changePath(workspaceTeam(workspaceId, teamId), mode), { role }), 'save_failed')
+
+export const removeWorkspaceTeam = (workspaceId: string, teamId: string): ChangeRequest<WorkspaceTeamLink> => (mode) =>
+  call(() => deleteRequest<ChangeAnswer<WorkspaceTeamLink>>(changePath(workspaceTeam(workspaceId, teamId), mode)), 'save_failed')
 
 // ── Project members (설정 › 프로젝트 › 멤버): the /rbac routes ───────────────────────
 const rbacProject = (projectId: string) => `/rbac/projects/${encodeURIComponent(projectId)}`
