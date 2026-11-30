@@ -35,6 +35,7 @@ import type {
   SystemUsersResponse,
   Team,
   TeamDetail,
+  TeamListResponse,
   UserCredentialResult,
   WorkspaceDetail,
   WorkspaceListResponse,
@@ -125,29 +126,28 @@ export const setProjectAccess = (id: string, projectId: string, userId: string, 
   )
 
 // ── Teams (설정 › 팀) ─────────────────────────────────────────────────────────────
-const teamsOf = (workspaceId: string) => `${ws(workspaceId)}/teams`
-const team = (workspaceId: string, teamId: string) => `${teamsOf(workspaceId)}/${encodeURIComponent(teamId)}`
+// A team belongs to no workspace: /api/v1/teams. Changing one is for system administrators only.
+const teams = `${API}/teams`
+const team = (teamId: string) => `${teams}/${encodeURIComponent(teamId)}`
 
-export const listTeams = async (workspaceId: string) =>
-  (await call(() => getRequest<{ teams: Team[] }>(teamsOf(workspaceId)), 'load_failed')).teams
+export const listTeams = () => call(() => getRequest<TeamListResponse>(teams), 'load_failed')
 
-export const getTeam = (workspaceId: string, teamId: string) =>
-  call(() => getRequest<TeamDetail>(team(workspaceId, teamId)), 'load_failed')
+export const getTeam = (teamId: string) => call(() => getRequest<TeamDetail>(team(teamId)), 'load_failed')
 
-export const createTeam = (workspaceId: string, name: string): ChangeRequest<Team> => (mode) =>
-  call(() => postRequest<ChangeAnswer<Team>>(changePath(teamsOf(workspaceId), mode), { name }), 'save_failed')
+export const createTeam = (name: string): ChangeRequest<Team> => (mode) =>
+  call(() => postRequest<ChangeAnswer<Team>>(changePath(teams, mode), { name }), 'save_failed')
 
-export const renameTeam = (workspaceId: string, teamId: string, name: string): ChangeRequest<Team> => (mode) =>
-  call(() => patchRequest<ChangeAnswer<Team>>(changePath(team(workspaceId, teamId), mode), { name }), 'save_failed')
+export const renameTeam = (teamId: string, name: string): ChangeRequest<Team> => (mode) =>
+  call(() => patchRequest<ChangeAnswer<Team>>(changePath(team(teamId), mode), { name }), 'save_failed')
 
-export const disableTeam = (workspaceId: string, teamId: string): ChangeRequest<Team> => (mode) =>
-  call(() => postRequest<ChangeAnswer<Team>>(changePath(`${team(workspaceId, teamId)}/disable`, mode), {}), 'save_failed')
+export const disableTeam = (teamId: string): ChangeRequest<Team> => (mode) =>
+  call(() => postRequest<ChangeAnswer<Team>>(changePath(`${team(teamId)}/disable`, mode), {}), 'save_failed')
 
-export const addTeamMember = (workspaceId: string, teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
-  call(() => putRequest<ChangeAnswer<unknown>>(changePath(`${team(workspaceId, teamId)}/members/${encodeURIComponent(userId)}`, mode), {}), 'save_failed')
+export const addTeamMember = (teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
+  call(() => putRequest<ChangeAnswer<unknown>>(changePath(`${team(teamId)}/members/${encodeURIComponent(userId)}`, mode), {}), 'save_failed')
 
-export const removeTeamMember = (workspaceId: string, teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
-  call(() => deleteRequest<ChangeAnswer<unknown>>(changePath(`${team(workspaceId, teamId)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
+export const removeTeamMember = (teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
+  call(() => deleteRequest<ChangeAnswer<unknown>>(changePath(`${team(teamId)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
 
 // ── Project members (설정 › 프로젝트 › 멤버): the /rbac routes ───────────────────────
 const rbacProject = (projectId: string) => `/rbac/projects/${encodeURIComponent(projectId)}`
