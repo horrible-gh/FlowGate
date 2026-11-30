@@ -3053,6 +3053,7 @@ export default {
       at_most: '{max} 이하로 입력하세요',
       at_least: '{min} 이상으로 입력하세요',
       reset: '기본값({value})으로 되돌리기',
+      empty: '비움',
       restart_needed: '재시작 필요',
       after_restart: '재시작 후 적용: {value}',
       units: {

@@ -3038,6 +3038,7 @@ export default {
       at_most: '{max} 以下で入力してください',
       at_least: '{min} 以上で入力してください',
       reset: '既定値（{value}）に戻す',
+      empty: '空',
       restart_needed: '再起動が必要',
       after_restart: '再起動後に適用: {value}',
       units: {

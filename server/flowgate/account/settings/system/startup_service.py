@@ -46,6 +46,19 @@ ITEMS: dict[str, tuple[str, str]] = {
     "dependency_pin_policy": ("FLOWGATE_DEPENDENCY_PIN_POLICY", "policy"),
     "db_log": ("DB_LOG", "bool"),
 }
+# What applies when nothing is set: the value the screen's reset button goes back to. The data
+# folder has none here -- with nothing set it follows the storage setting of System > General,
+# and saving a fixed folder over that would point the server at another place.
+DEFAULTS: dict[str, str] = {
+    "port": "8089",
+    "bind_host": "0.0.0.0",
+    "node_id": "",
+    "voice_dir": "",
+    "design_reopen_dir": "",
+    "cli_env_passthrough": "",
+    "dependency_pin_policy": "warn",
+    "db_log": "false",
+}
 # The container listens on the image's fixed port and keeps its data on the mounted volume.
 _FIXED_IN_CONTAINER = frozenset({"port", "bind_host", "storage_dir"})
 # A folder that may be saved empty (= the built-in place).
@@ -378,6 +391,7 @@ def describe() -> dict:
         items.append({
             "key": key, "kind": kind, "applied": current,
             "value": _display(key, saved[name]) if waiting else current, "pending": waiting,
+            "default": DEFAULTS.get(key),
         })
     keys = []
     for key in SECRETS:

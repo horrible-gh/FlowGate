@@ -3037,6 +3037,7 @@ export default {
       at_most: 'Enter {max} or less',
       at_least: 'Enter {min} or more',
       reset: 'Back to the default ({value})',
+      empty: 'empty',
       restart_needed: 'Restart needed',
       after_restart: 'After restart: {value}',
       units: {

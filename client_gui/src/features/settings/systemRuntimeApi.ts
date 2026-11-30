@@ -29,6 +29,8 @@ export interface StartupItem {
   /** What the input shows: the value saved for the next start, else `applied`. */
   value: string
   pending: boolean
+  /** What applies when nothing is set (the ↺ target); null = the line has no reset. */
+  default: string | null
 }
 
 export interface StartupKey {

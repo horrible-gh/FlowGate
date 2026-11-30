@@ -61,6 +61,18 @@ describe('F113 auto-saving settings line', () => {
     expect((w.get('[data-testid="setting-unit"]').element as HTMLSelectElement).value).toBe('min')
   })
 
+  it('offers ↺ on a text line whose default is empty, and on none without a default', async () => {
+    const w = row({ kind: 'text', modelValue: 'https://flowgate.example.com', defaultValue: '' })
+    const reset = w.get('[data-testid="setting-reset"]')
+    expect(reset.attributes('title')).toBe('기본값(비움)으로 되돌리기')
+    await reset.trigger('click')
+    expect(w.emitted('commit')).toEqual([['']])
+    await w.setProps({ modelValue: '' })
+    expect(w.find('[data-testid="setting-reset"]').exists()).toBe(false)
+    // the data folder has no default to go back to
+    expect(row({ kind: 'text', modelValue: '/srv/flowgate' }).find('[data-testid="setting-reset"]').exists()).toBe(false)
+  })
+
   it('stores a typed amount in its unit and limits it in that unit', async () => {
     const w = row({ modelValue: 60, units: TIME, min: 1, max: 86400 })
     await w.get('[data-testid="setting-unit"]').setValue('hour')

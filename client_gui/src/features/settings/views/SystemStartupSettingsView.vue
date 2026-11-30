@@ -47,6 +47,7 @@
                 :hint="hintOf(item.key)"
                 :note="item.pending ? t('gui.settings.auto.after_restart', { value: shown(item) }) : ''"
                 :model-value="item.value"
+                :default-value="item.default ?? undefined"
                 :options="item.kind === 'policy' ? policies : []"
                 :check="checks[item.key]"
                 :server-problem="auto.problems.value[item.key] ?? ''"

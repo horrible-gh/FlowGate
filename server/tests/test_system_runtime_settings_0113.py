@@ -174,8 +174,17 @@ def test_startup_save_validates_and_reports_what_waits_for_a_restart(startup_fil
     assert startup_env.read()["FLOWGATE_CLI_ENV_PASSTHROUGH"] == "PATH,LANG"
     view = startup_service.describe()
     items = {item["key"]: item for item in view["items"]}
-    assert items["node_id"] == {"key": "node_id", "kind": "node", "applied": "node-a", "value": "node-b", "pending": True}
+    assert items["node_id"] == {"key": "node_id", "kind": "node", "applied": "node-a", "value": "node-b",
+                                "pending": True, "default": ""}
     assert items["port"]["pending"] is False
+    # the reset button's target: every line has one except the data folder
+    assert {key: item["default"] for key, item in items.items()} == {
+        "port": "8089", "bind_host": "0.0.0.0", "node_id": "", "storage_dir": None, "voice_dir": "",
+        "design_reopen_dir": "", "cli_env_passthrough": "", "dependency_pin_policy": "warn", "db_log": "false",
+    }
+    for key, default in startup_service.DEFAULTS.items():    # a reset saves the default: it must be accepted
+        if key != "port":                                    # (the port also needs the port to be free)
+            assert startup_service._canonical(key, default, {}) == default
     startup_service.save({"node_id": "node-a"})              # back to what runs now: nothing waits
     assert {i["key"]: i["pending"] for i in startup_service.describe()["items"]}["node_id"] is False
 

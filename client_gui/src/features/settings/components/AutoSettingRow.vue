@@ -204,7 +204,7 @@ function describe(value: Value): string {
     const unit = unitFor(Number(value))
     return unit ? `${Number(value) / unit.factor}${unit.label}` : String(value)
   }
-  return String(value)
+  return value === '' ? t('gui.settings.auto.empty') : String(value)
 }
 
 const resetTitle = computed(() =>
