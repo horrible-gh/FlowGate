@@ -111,6 +111,7 @@ export interface TestSpecState {
   readonly availability: ComputedRef<TestSpecAvailability>
   readonly runDisabledReason: ComputedRef<string | null>
   readonly caseDisabledReason: ComputedRef<string | null>
+  readonly resultDisabledReason: ComputedRef<string | null>
   readonly status: Readonly<Ref<InspectorResourceStatus>>
   readonly stale: Readonly<Ref<boolean>>
   /** Message key of the failed read, or null. */
@@ -256,12 +257,14 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
     return change('cancel', () => testSpecRunCancel(runId))
   }
 
-  function testSpecRunDisabledReasonForCase(): string | null {
+  function testSpecRunDisabledReasonForCase(operation: 'rerunCase' | 'resultEntry' = 'rerunCase'): string | null {
     const input = { readOnly: target()?.readOnly ?? null, groupDisposed: guard.data.value?.groupDisposed === true,
       aiRunning: guard.data.value?.aiRunning === true, writing: writing(), denied: denied.value, busy: busy.value !== null,
       // F81 (0001-R 3-3): an approved report locks no case. A case's run, result and evidence stay possible; the
       // server sends the report approval back to working when the change alters its tally.
-      view: view.value ? { ...view.value, kind: 'TSR', tsrReviewStatus: null } : null }
+      view: view.value ? { ...view.value, kind: 'TSR', tsrReviewStatus: null,
+        // Recording a result does not execute a command or require a working folder.
+        runAvailable: operation === 'resultEntry' ? true : view.value.runAvailable } : null }
     return testSpecRunDisabledReason(input)
   }
 
@@ -276,7 +279,7 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
     },
     enterResult: async (result) => {
       const viewNow = view.value
-      if (!viewNow?.tsDocId || testSpecRunDisabledReasonForCase()) return false
+      if (!viewNow?.tsDocId || testSpecRunDisabledReasonForCase('resultEntry')) return false
       const item = viewNow.cases.find((c) => c.caseId === result.case_id)
       if (!item) return false
       return change('resultEntry', () => testSpecResultEnter(viewNow.tsDocId!, result))
@@ -288,7 +291,8 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
     history: computed(() => testSpecHistory(view.value)),
     availability,
     runDisabledReason,
-    caseDisabledReason: computed(testSpecRunDisabledReasonForCase),
+    caseDisabledReason: computed(() => testSpecRunDisabledReasonForCase()),
+    resultDisabledReason: computed(() => testSpecRunDisabledReasonForCase('resultEntry')),
     status: read.status,
     stale: read.stale,
     errorKey,
