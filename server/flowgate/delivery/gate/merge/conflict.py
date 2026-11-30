@@ -496,6 +496,14 @@ def commit_tr_conflict(
                 raise GitServiceError(500, "git_error", "Git command failed", diagnostic=_gs._last_line(proc.stderr))
             head = _gs._run_git(["rev-parse", "HEAD"], cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)
             commit = (head.stdout or "").strip() or None
+            if graph_merge and commit:
+                # F99-2: a card's conflict resolution commit gets its reflection before the session closes
+                # (the close notice records the same commit as the card's merge; the first record stays).
+                from flowgate.delivery.report.reflection import record as reflection
+                reflection.record_commit(
+                    group_id=group_id, node_key=context.get("node_key") or "", commit_sha=commit,
+                    commit_kind="conflict_resolution", root=root, project_id=project_id,
+                    doc_id=context.get("doc_id") or None, attempt_id=context.get("attempt_id"))
         # Either way the revert is over; the sequencer state is what is left of it.
         _gs._run_git(["revert", "--quit"], cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)
         if graph_merge:
