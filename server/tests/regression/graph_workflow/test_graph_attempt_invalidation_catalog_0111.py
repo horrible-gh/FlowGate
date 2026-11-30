@@ -8,11 +8,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from flowgate.graph_run import execution, fencing, stop, workspace, execution_store as ledger
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.graph_workflow.services import run_apply
-from modules.flow_gate.services.git import branches
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.flow.graph.run.execution import service as execution, fencing, workspace, store as ledger
+from flowgate.flow.graph.run import stop
+from flowgate.flow.graph.store import run_store
+from flowgate.flow.graph.engine.run import apply as run_apply
+from flowgate.delivery.gate.merge.branches import catalog as branches
+from flowgate.infra.git.credentials import GitServiceError
 from test_graph_attempt_workspaces_0061 import harness, repo, prepare, PROJECT, GROUP  # noqa: F401
 from test_graph_attempt_cleanup_preserve_0111 import (
     KEPT, _preserved, _kept, _gone, _git, _integrated, _head_of,
@@ -38,8 +39,8 @@ def _item(repo):
 
 
 def _invalidate(repo, item, mp, path):
-    from modules.flow_gate.services import ai_invoke_service
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.flow.graph.canvas import flow_guard
     guard = workspace.with_flow_guard
     mp.setattr(flow_guard, 'with_flow_guard', guard)
     mp.setattr(stop, 'with_flow_guard', guard)
@@ -117,6 +118,6 @@ def catalog(repo, monkeypatch):
     monkeypatch.setattr(workspace.git, 'open_merge_session_of_project', lambda _: None)
     monkeypatch.setattr(branches, '_open_branch_merge_summaries', lambda _: [])
     monkeypatch.setattr(branches, '_meta_lock', lambda _: nullcontext())
-    from modules.flow_gate.services.git import group_work_base
+    from flowgate.infra.git.base import group_work as group_work_base
     monkeypatch.setattr(group_work_base, 'groups_pinning_work_base', lambda *args: [])
     return repo

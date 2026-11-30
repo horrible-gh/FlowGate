@@ -69,8 +69,8 @@ from test_git_integration_0115 import TestNoWorkFinalizeSurfaces0548 as _Scenari
 
 class TestNoWorkFinalizeSurfaces0548(_Scenario):
     def test_the_whole_no_work_approval_says_nothing_about_git(self, nowork_surface_origin):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         group = "gitnowork.default.0013"
         assert svc.ensure_worktree("gitnowork", "default", group) == "ok"
@@ -109,8 +109,8 @@ class TestNoWorkFinalizeSurfaces0548(_Scenario):
 
     def test_a_group_that_really_worked_keeps_every_git_surface(self, nowork_surface_origin):
         """The other half of the contract, on the same real repo."""
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitnowork.default.0014"
         assert svc.ensure_worktree("gitnowork", "default", group) == "ok"
@@ -132,8 +132,8 @@ class TestNoWorkFinalizeSurfaces0548(_Scenario):
         """The durable form of the merge section in the document: a slot that entered the gate before
         0199's entry guard existed (or while divergence was briefly unmeasurable)
         used to sit in `awaiting_choice` forever with nothing to finalize."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         group = "gitnowork.default.0015"
         assert svc.ensure_worktree("gitnowork", "default", group) == "ok"

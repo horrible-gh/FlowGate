@@ -22,24 +22,24 @@ from tests.e2e.tr2.test_tr2_connected_e2e_0565 import (  # noqa: F401 — fixtur
 
 def full_api():
     """``api()`` plus the generic documents router (the "create next document" path)."""
-    from modules.flow_gate.documents.routers import documents as documents_routes
+    from flowgate.workspace.document.core import routes as documents_routes
     client = api()
     client.app.include_router(documents_routes.router, prefix="/api/v1")
     return client
 
 
 def doc_row(doc_id: str) -> dict:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     return db_docs.get_by_id(doc_id)
 
 
 def canonical(doc_id: str):
-    from modules.flow_gate.documents import tr2_service
+    from flowgate.delivery.report.tr2 import service as tr2_service
     return tr2_service.canonical_path_for_doc(doc_row(doc_id))
 
 
 def snapshot(doc_id: str, revision: int):
-    from modules.flow_gate.documents import tr2_service
+    from flowgate.delivery.report.tr2 import service as tr2_service
     return tr2_service.snapshot_path(doc_row(doc_id), revision)
 
 
@@ -66,7 +66,7 @@ def next_empty(client, group: dict, prev_doc_id: str, title: str = "반영안"):
 
 def test_human_next_empty_creates_the_canonical_proposal(env):
     """The route that produced ``0005-TR2_document.md`` now writes revision 1 canonically."""
-    from modules.flow_gate.documents import tr2_service
+    from flowgate.delivery.report.tr2 import service as tr2_service
     group = make_group("0101")
     client = full_api()
     t2 = auto_approved_t2(group)
@@ -106,10 +106,10 @@ def test_human_next_empty_creates_the_canonical_proposal(env):
 
 def test_legacy_markdown_tr2_is_reported_then_converted_explicitly(env):
     """A TR2 registered as a Markdown skeleton (pre-the earlier implementation next-empty) is not guessed at."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db.connection import now_iso
-    from modules.flow_gate.storage import paths as storage_paths
-    from modules.flow_gate.workflow.pipeline_service import (
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.db.connection import now_iso
+    from flowgate.infra.storage import paths as storage_paths
+    from flowgate.flow.workflow.pipeline.service import (
         register_workflow_result, transition_document_review)
 
     group = make_group("0103")
@@ -165,7 +165,7 @@ def _proposal_with_history(client, group: dict):
 
 
 def test_missing_current_file_recovers_from_an_exact_snapshot(env):
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
     group = make_group("0104")
     client = full_api()
     _t2, doc_id, base = _proposal_with_history(client, group)
@@ -235,7 +235,7 @@ def _db_path(env) -> str:
 @pytest.fixture(autouse=True)
 def dedicated_document_write_ports_0127(monkeypatch):
     # Direct service/route fixtures reproduce the composition root's required ports.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration as document_edit
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration as document_edit
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     document_edit.register()

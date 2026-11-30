@@ -18,9 +18,9 @@ sys.path.insert(0, str(_SERVER_DIR))
 
 import pytest  # noqa: E402
 
-from modules.flow_gate.db import ai_run_identity  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services.ai_invoke import review, worker  # noqa: E402
+from flowgate.ai.invoke.repository import ai_run_identity  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.invoke.engine import review, worker  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -253,7 +253,7 @@ def test_r4_recovery_closes_the_document_review_loop_before_the_lease_release(mo
     """a recovered run never checkpoints its loop again, so the row
     used to stay `current_stage='review'` (review_loop_active: True, card locked) after the
     lease was gone. Recovery now closes it -- before the release, once."""
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
 
     run = {**_run(), "document_review_loop": {"current_stage": "review", "round_no": 1}}
     released, persisted, order = [], threading.Event(), []
@@ -286,7 +286,7 @@ def test_r4_ownership_unconfirmed_keeps_records_and_lease_and_leaves_the_loop(mo
     release, the run record and the loop row -- and says so in
     `terminal_cleanup_errors.identity` instead of failing silently. That is the
     "running + locked" shape an operator must look for in such a run's record."""
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
 
     def refuse(*_a, **_k):
         raise ai_run_identity.RunIdentityConflict()

@@ -70,7 +70,7 @@ from test_git_integration_0115 import TestConflictSideDroppedAdjacentGroups0604 
 class TestConflictSideDroppedAdjacentGroups0604(_Scenario):
     @pytest.mark.parametrize("gap", [1, 2, 3])
     def test_manual_merge_unlocks_exact_side_only_through_three_common_lines(self, gap):
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         original = self._two_chunk_original(gap)
         submitted = self._two_chunk_submission("first combined\n", gap, "second theirs\n")
@@ -79,7 +79,7 @@ class TestConflictSideDroppedAdjacentGroups0604(_Scenario):
 
     @pytest.mark.parametrize("side", ["ours", "theirs"])
     def test_all_one_side_is_still_rejected_inside_a_nearby_group(self, side):
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         submitted = self._two_chunk_submission(
             f"first {side}\n", 2, f"second {side}\n",
@@ -88,21 +88,21 @@ class TestConflictSideDroppedAdjacentGroups0604(_Scenario):
 
 
     def test_alternating_ours_and_theirs_without_synthesis_is_rejected(self):
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         submitted = self._two_chunk_submission("first ours\n", 2, "second theirs\n")
         assert _conflict_side_dropped(self._two_chunk_original(2), submitted) is True
 
 
     def test_four_common_lines_break_the_group(self):
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         submitted = self._two_chunk_submission("first combined\n", 4, "second theirs\n")
         assert _conflict_side_dropped(self._two_chunk_original(4), submitted) is True
 
 
     def test_baseless_chunk_breaks_group_and_does_not_hide_adjacent_drop(self):
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         original = (
             "head\n"
@@ -116,7 +116,7 @@ class TestConflictSideDroppedAdjacentGroups0604(_Scenario):
 
 
     def test_baseless_chunk_keeps_later_manual_chunk_anchored(self):
-        from modules.flow_gate.services.git.conflict import (
+        from flowgate.delivery.gate.merge.conflict import (
             _classify_conflict_chunks,
             _conflict_side_dropped,
         )
@@ -136,7 +136,7 @@ class TestConflictSideDroppedAdjacentGroups0604(_Scenario):
 
 
     def test_one_side_changed_manual_chunk_cannot_unlock_neighbor(self):
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         original = (
             "head\n"
@@ -150,7 +150,7 @@ class TestConflictSideDroppedAdjacentGroups0604(_Scenario):
 
 
     def test_three_chunk_chain_is_one_group(self):
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         original = (
             "head\n"
@@ -169,7 +169,7 @@ class TestConflictSideDroppedAdjacentGroups0604(_Scenario):
 
 
     def test_real_work_plan_0599_reduction_passes_without_changing_labels(self):
-        from modules.flow_gate.services.git.conflict import (
+        from flowgate.delivery.gate.merge.conflict import (
             _classify_conflict_chunks,
             _conflict_side_dropped,
         )
@@ -177,7 +177,7 @@ class TestConflictSideDroppedAdjacentGroups0604(_Scenario):
         original, submissions = self._work_plan_0599_reduction()
         assert _conflict_side_dropped(original, submissions["merged"]) is False
         assert [row["selection"] for row in _classify_conflict_chunks(
-            "server/modules/flow_gate/documents/routers/work_plan.py",
+            "server/flowgate/flow/workplan/plan/routes.py",
             original,
             submissions["merged"],
         )] == ["manual", "manual", "manual", "theirs"]
@@ -185,14 +185,14 @@ class TestConflictSideDroppedAdjacentGroups0604(_Scenario):
 
     @pytest.mark.parametrize("side", ["ours", "theirs"])
     def test_real_work_plan_0599_reduction_still_rejects_all_one_side(self, side):
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         original, submissions = self._work_plan_0599_reduction()
         assert _conflict_side_dropped(original, submissions[side]) is True
 
 
     def test_existing_workplaneditor_and_i18n_syntheses_stay_accepted(self):
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         i18n = self._marker("restore old\n", "no restore\n", "restore new\n")
         assert _conflict_side_dropped(i18n, "restore combined wording\n") is False

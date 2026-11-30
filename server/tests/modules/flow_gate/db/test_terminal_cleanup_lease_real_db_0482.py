@@ -27,7 +27,9 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection, project_ai_leases, terminal_cleanup_snapshots as snapshots
+from flowgate.infra.db import connection
+from flowgate.ai.invoke.repository import project_ai_leases
+from flowgate.workspace.terminal.repository import terminal_cleanup_snapshots as snapshots
 
 _MIGRATIONS_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
 

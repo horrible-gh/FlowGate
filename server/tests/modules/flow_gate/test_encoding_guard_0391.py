@@ -17,7 +17,7 @@ import pytest
 
 from inbox_client import post_inbox
 from store_transaction_support import install_null_transaction_store
-from modules.flow_gate.services import workflow_decision_service as wf_decision
+from flowgate.flow.workflow.decision import service as wf_decision
 
 CORRUPT = "??? ?? ? 0082(??3) ?? ? ?? ??"
 CLEAN_KO = "정상적인 한글 본문입니다"
@@ -73,7 +73,7 @@ def _new_body(*, title=None, content="clean body", questions=None, dry_run=False
 
 
 def _patch_new_validation(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     token = {
         "token_id": "tok-0391-new",
@@ -115,7 +115,7 @@ def _patch_new_validation(monkeypatch):
 
 
 def test_new_corrupted_content_rejected_before_numbering(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     mocks = _patch_new_validation(monkeypatch)
     response = post_inbox(
@@ -131,7 +131,7 @@ def test_new_corrupted_content_rejected_before_numbering(monkeypatch):
 
 
 def test_new_corrupted_title_rejected(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     mocks = _patch_new_validation(monkeypatch)
     response = post_inbox(
@@ -143,7 +143,7 @@ def test_new_corrupted_title_rejected(monkeypatch):
 
 
 def test_new_corrupted_question_rejected(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     mocks = _patch_new_validation(monkeypatch)
     response = post_inbox(
@@ -156,7 +156,7 @@ def test_new_corrupted_question_rejected(monkeypatch):
 
 
 def test_new_clean_body_passes(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     mocks = _patch_new_validation(monkeypatch)
     response = post_inbox(
@@ -170,7 +170,7 @@ def test_new_clean_body_passes(monkeypatch):
 
 
 def test_new_force_encoding_reason_bypasses_corruption_reject(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _patch_new_validation(monkeypatch)
     response = post_inbox(
@@ -181,7 +181,7 @@ def test_new_force_encoding_reason_bypasses_corruption_reject(monkeypatch):
 
 
 def test_new_force_encoding_reason_too_short_still_rejects(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _patch_new_validation(monkeypatch)
     response = post_inbox(
@@ -192,7 +192,7 @@ def test_new_force_encoding_reason_too_short_still_rejects(monkeypatch):
 
 
 def test_new_fingerprint_mismatch_rejects_even_clean_looking_body(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _patch_new_validation(monkeypatch)
     # task 7: explicitly select ko because this test asserts Korean wording.
@@ -214,7 +214,7 @@ def test_new_fingerprint_match_passes_even_when_body_looks_corrupted(monkeypatch
     the guard can never know. A matching fingerprint is trusted over the heuristic."""
     import hashlib
 
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _patch_new_validation(monkeypatch)
     digest = hashlib.sha256(CORRUPT.encode("utf-8")).hexdigest()
@@ -226,7 +226,7 @@ def test_new_fingerprint_match_passes_even_when_body_looks_corrupted(monkeypatch
 
 
 def test_new_char_count_mismatch_rejects(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _patch_new_validation(monkeypatch)
     response = post_inbox(
@@ -276,8 +276,8 @@ def _edit_body(*, content="clean revised body", dry_run=False, **extra):
 
 
 def _patch_edit_validation(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.documents import document_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.workspace.document.core import service as document_service
 
     token = {
         "token_id": "tok-0391-edit",
@@ -316,9 +316,11 @@ def _patch_edit_validation(monkeypatch):
     # extracted service now reaches those validators through the legacy store port.
     from pathlib import Path
     from types import SimpleNamespace
-    from flowgate.card_document_edit import legacy_edit, legacy_store, target, guards
-    from modules.flow_gate.graph_workflow.store import run_store
-    from modules.flow_gate.db import document_revisions
+    from flowgate.flow.card.document_edit.legacy import edit as legacy_edit, store as legacy_store
+    from flowgate.flow.card.document_edit import target
+    from flowgate.flow.card.document_edit.rules import guards
+    from flowgate.flow.graph.store import run_store
+    from flowgate.workspace.document.repository import document_revisions
     monkeypatch.setattr(target, "classify_card_slot", lambda doc: target.NON_CARD)
     monkeypatch.setattr(run_store, "available", lambda: True)
     monkeypatch.setattr(run_store, "node_run_by_token", lambda token: None)
@@ -341,7 +343,7 @@ def _patch_edit_validation(monkeypatch):
 
 
 def test_edit_corrupted_content_rejected(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     mocks = _patch_edit_validation(monkeypatch)
     response = post_inbox(
@@ -355,7 +357,7 @@ def test_edit_corrupted_content_rejected(monkeypatch):
 
 
 def test_edit_corrupted_rejection_response_rejected(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _patch_edit_validation(monkeypatch)
     response = post_inbox(
@@ -366,7 +368,7 @@ def test_edit_corrupted_rejection_response_rejected(monkeypatch):
 
 
 def test_edit_clean_body_dry_run_passes(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     mocks = _patch_edit_validation(monkeypatch)
     response = post_inbox(
@@ -379,7 +381,7 @@ def test_edit_clean_body_dry_run_passes(monkeypatch):
 
 
 def test_edit_force_encoding_reason_bypasses(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _patch_edit_validation(monkeypatch)
     response = post_inbox(
@@ -427,9 +429,9 @@ def _review_body(*, comment=None, findings=None, dry_run=False, **extra):
 
 
 def _patch_review_validation(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.db import document_reviews as db_reviews
-    from modules.flow_gate.services import review_receipt_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
+    from flowgate.delivery.report.review import review_receipt as review_receipt_service
 
     token = {
         "token_id": "tok-0391-review",
@@ -459,7 +461,7 @@ def _patch_review_validation(monkeypatch):
 
 
 def test_review_corrupted_comment_rejected(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     mocks = _patch_review_validation(monkeypatch)
     response = post_inbox(
@@ -472,7 +474,7 @@ def test_review_corrupted_comment_rejected(monkeypatch):
 
 
 def test_review_corrupted_finding_note_rejected(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     mocks = _patch_review_validation(monkeypatch)
     response = post_inbox(
@@ -485,7 +487,7 @@ def test_review_corrupted_finding_note_rejected(monkeypatch):
 
 
 def test_review_clean_comment_passes(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     mocks = _patch_review_validation(monkeypatch)
     response = post_inbox(
@@ -633,7 +635,7 @@ def test_review_mixed_unicode_and_run_of_question_marks_rejected_end_to_end(monk
 # ── inbox_routes review dry-run receipt gate ──────────────────────
 
 def _patch_review_dry_run_receipt(monkeypatch):
-    from modules.flow_gate.services import review_receipt_service
+    from flowgate.delivery.report.review import review_receipt as review_receipt_service
 
     mocks = _patch_review_validation(monkeypatch)
     issue_mock = MagicMock(return_value={
@@ -679,7 +681,7 @@ def test_review_dry_run_corruption_gate_blocks_receipt_even_if_step_5_9_is_bypas
     is an INDEPENDENT layer from §1.1's Step 5.9 guard -- simulate a Step 5.9
     regression (_encoding_guard patched to always pass) and confirm §1.3 alone still
     refuses to mint a receipt for corrupted content."""
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     mocks = _patch_review_dry_run_receipt(monkeypatch)
     monkeypatch.setattr(inbox_routes, "_encoding_guard", lambda **_k: None)
@@ -695,7 +697,7 @@ def test_review_receipt_service_issue_refuses_corrupted_validation_directly():
     corrupted validation dict regardless of caller -- this is the defense that stays
     in place even if §1.1's Step 5.9 guard (and the route-level §1.3 check alongside
     it) both regress or a new caller skips them."""
-    from modules.flow_gate.services import review_receipt_service
+    from flowgate.delivery.report.review import review_receipt as review_receipt_service
 
     with pytest.raises(review_receipt_service.CorruptedReviewError):
         review_receipt_service.issue(
@@ -729,7 +731,7 @@ def test_encoding_validation_result_force_used_true_when_fingerprint_matched_and
     never show corruption_detected=True at the same time as fingerprint_matched=True."""
     import hashlib
 
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     digest = hashlib.sha256(CORRUPT.encode("utf-8")).hexdigest()
     result = inbox_routes._encoding_validation_result(
@@ -749,7 +751,7 @@ def test_encoding_validation_result_force_used_true_when_fingerprint_matched_and
 def test_encoding_validation_result_force_used_false_when_fingerprint_matched_and_clean():
     import hashlib
 
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     digest = hashlib.sha256(CLEAN_KO.encode("utf-8")).hexdigest()
     result = inbox_routes._encoding_validation_result(
@@ -1008,7 +1010,7 @@ def test_new_continuation_locale_takes_priority_over_x_locale_header(monkeypatch
     """task 2 / the review: the token's continuation_locale (unmanned worker)
     must win over the request's x-locale header, matching every other locale
     resolution in this file."""
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _patch_new_validation(monkeypatch)
     token = {
@@ -1049,7 +1051,7 @@ def test_new_ko_response_preserves_existing_meaning(monkeypatch):
 
 @pytest.mark.parametrize("locale", ["en", "ja"])
 def test_new_workflow_head_mismatch_locale_has_no_korean(monkeypatch, locale):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _patch_new_validation(monkeypatch)
     monkeypatch.setattr(
@@ -1066,7 +1068,7 @@ def test_new_workflow_head_mismatch_locale_has_no_korean(monkeypatch, locale):
 
 
 def test_new_workflow_head_mismatch_ko_default_preserves_meaning(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _patch_new_validation(monkeypatch)
     monkeypatch.setattr(
@@ -1083,8 +1085,8 @@ def test_new_workflow_head_mismatch_ko_default_preserves_meaning(monkeypatch):
 
 @pytest.mark.parametrize("locale", ["en", "ja"])
 def test_new_tr_scope_empty_notice_fallback_locale_has_no_korean(monkeypatch, locale):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import tr_scope_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.report.commit import scope as tr_scope_service
 
     _patch_new_validation(monkeypatch)
     monkeypatch.setattr(
@@ -1104,8 +1106,8 @@ def test_new_tr_scope_empty_notice_fallback_locale_has_no_korean(monkeypatch, lo
 
 
 def test_new_tr_scope_empty_notice_fallback_ko_default_preserves_meaning(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import tr_scope_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.report.commit import scope as tr_scope_service
 
     _patch_new_validation(monkeypatch)
     monkeypatch.setattr(
@@ -1123,8 +1125,8 @@ def test_new_tr_scope_empty_notice_fallback_ko_default_preserves_meaning(monkeyp
 
 @pytest.mark.parametrize("locale", ["en", "ja"])
 def test_edit_tr_scope_empty_notice_fallback_locale_has_no_korean(monkeypatch, locale):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import tr_scope_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.report.commit import scope as tr_scope_service
 
     _patch_edit_validation(monkeypatch)
     monkeypatch.setattr(
@@ -1152,8 +1154,8 @@ def test_edit_tr_scope_empty_notice_fallback_locale_has_no_korean(monkeypatch, l
 def test_edit_tr_scope_notice_from_the_service_still_wins(monkeypatch):
     """task 5: use fallback only when the service notice is empty; a nonempty
     notice takes precedence over the locale fallback, as the left operand of or."""
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import tr_scope_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.report.commit import scope as tr_scope_service
 
     _patch_edit_validation(monkeypatch)
     monkeypatch.setattr(
@@ -1181,8 +1183,8 @@ def test_edit_tr_scope_notice_from_the_service_still_wins(monkeypatch):
 
 
 def test_edit_tr_scope_empty_notice_fallback_ko_default_preserves_meaning(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import tr_scope_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.report.commit import scope as tr_scope_service
 
     _patch_edit_validation(monkeypatch)
     monkeypatch.setattr(

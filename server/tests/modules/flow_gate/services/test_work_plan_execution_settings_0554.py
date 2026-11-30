@@ -7,7 +7,7 @@ import pytest
 
 
 def _body(type_code: str = "D"):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     return wp.initial_body(
         [type_code],
@@ -21,7 +21,7 @@ def _codes(exc) -> list[str]:
 
 
 def test_v1_promotes_in_memory_and_preserves_extensions():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _body()
     body["wp_version"] = 1
@@ -48,7 +48,7 @@ def test_v1_promotes_in_memory_and_preserves_extensions():
 
 
 def test_v2_missing_execution_field_is_not_implicitly_filled():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _body()
     body["steps"][0].pop("review_count")
@@ -59,7 +59,7 @@ def test_v2_missing_execution_field_is_not_implicitly_filled():
 
 @pytest.mark.parametrize("value", [0, -1])
 def test_review_count_zero_and_unlimited(value):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _body()
     body["steps"][0]["review_count"] = value
@@ -67,7 +67,7 @@ def test_review_count_zero_and_unlimited(value):
 
 
 def test_review_count_finite_max_bool_and_out_of_range():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     finite_max = max(value for value in wp.review_count_choices() if value > 0)
     body = _body()
@@ -83,7 +83,7 @@ def test_review_count_finite_max_bool_and_out_of_range():
 
 
 def test_reviewer_must_be_enabled_and_name_is_server_snapshot(monkeypatch):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _body()
     step = body["steps"][0]
@@ -106,7 +106,7 @@ def test_reviewer_must_be_enabled_and_name_is_server_snapshot(monkeypatch):
 
 
 def test_reviewer_display_without_id_and_reviewer_when_disabled_are_rejected():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _body()
     body["steps"][0]["reviewer_provider_display_name"] = "orphan"
@@ -122,7 +122,7 @@ def test_reviewer_display_without_id_and_reviewer_when_disabled_are_rejected():
 
 
 def test_result_review_is_allowed_but_tsr_review_is_locked():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     t_body = _body("T")
     tr = next(step for step in t_body["steps"] if step["type"] == "TR")
@@ -138,7 +138,7 @@ def test_result_review_is_allowed_but_tsr_review_is_locked():
 
 
 def test_pre_instruction_text_boundary_and_control_matrix():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _body("T")
     instruction = next(step for step in body["steps"] if step["pair_role"] == "instruction")
@@ -163,7 +163,7 @@ def test_pre_instruction_text_boundary_and_control_matrix():
 
 
 def test_pre_instruction_result_forbidden_and_empty_text_canonicalizes_null():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _body("T")
     instruction, result = body["steps"]
@@ -179,8 +179,8 @@ def test_pre_instruction_result_forbidden_and_empty_text_canonicalizes_null():
 
 
 def test_attachment_reference_save_and_ai_matrix(monkeypatch):
-    from modules.flow_gate.services import work_plan_attachment_service as wp_attach
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import attachment as wp_attach
+    from flowgate.flow.workplan.plan import service as wp
 
     reference = {
         "doc_id": "p.m.g.0001-WP",
@@ -205,7 +205,7 @@ def test_attachment_reference_save_and_ai_matrix(monkeypatch):
 
 
 def test_read_mode_keeps_stale_provider_and_attachment_visible():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _body("T")
     step = body["steps"][0]
@@ -229,7 +229,7 @@ def test_read_mode_keeps_stale_provider_and_attachment_visible():
 
 
 def test_help_contract_and_ai_examples_share_v2_fields():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     payload = wp.template_payload("en")
     assert payload["contract"]["step_fields"] == list(wp.STEP_FIELD_ORDER)

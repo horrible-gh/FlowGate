@@ -68,7 +68,7 @@ def test_a_failed_token_issue_keeps_the_run_and_is_retried_on_resume(env, decide
     assert d["dispatch"] == {"token_issued": True, "mention_id": None, "issued_to": "u_ghost"}
     assert "redispatched" in [c for *_x, c in run_events(env)[seen:]]
 def test_an_ai_node_is_started_after_the_commit(env, decided):
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 
     jobs = []
     node_dispatch.set_ai_starter(lambda job: jobs.append(job))

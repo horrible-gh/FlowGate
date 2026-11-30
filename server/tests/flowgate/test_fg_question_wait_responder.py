@@ -11,14 +11,14 @@ os.environ.setdefault("ALLOWED_ORIGIN", "http://localhost")
 os.environ.setdefault("CONTEXT", "/flowgate")
 os.environ.setdefault("DB_TYPE", "sqlite")
 
-from flowgate.card_settings import question_wait as wait
-from modules.flow_gate.services import q_service
-from modules.flow_gate.services.ai_invoke import review
+from flowgate.flow.card.settings.wait import question as wait
+from flowgate.workspace.question import q as q_service
+from flowgate.ai.invoke.engine import review
 
 
 @pytest.fixture
 def routing(monkeypatch):
-    from flowgate.ai_roles import role_store, record_store
+    from flowgate.ai.roles import role_store, record_store
     monkeypatch.setattr(record_store, "available", lambda: False)
     monkeypatch.setattr(role_store, "available", lambda: False)  # explicit legacy/no-role-store fixture
     stored = {"instruction": True, "run_ai": "worker", "instruction_ai": "worker", "review_ai": "reviewer"}
@@ -107,7 +107,7 @@ def test_enabled_chain_read_failure_marks_human_wait(routing, monkeypatch):
     ("ja", ("質問者の実際のprovider", "独立した既定のAI", "人の回答")),
 ])
 def test_question_help_explains_independence_and_human_wait(locale, words):
-    from modules.flow_gate.services.help_catalog import QUESTION_HELP_COPY
+    from flowgate.interaction.help.help_catalog import QUESTION_HELP_COPY
     note = QUESTION_HELP_COPY[locale]["continue_note"]
     assert all(word in note for word in words)
 
@@ -135,7 +135,7 @@ def test_admission_contention_retries_only_an_unstarted_response(
 def test_busy_admission_is_retried_after_other_run_ends(routing, monkeypatch, trigger):
     """Real answer service records the race; Graph follow must not strand its item."""
     from fastapi import HTTPException
-    from modules.flow_gate.services import q_answer_invoke_service as answer
+    from flowgate.ai.invoke import q_answer_invoke as answer
     _, _, item, calls, failed = routing
     item["asker_ai_run_id"] = RUN["run_id"]
     busy = [True]
@@ -196,7 +196,7 @@ def test_recovery_preserves_claims_real_failures_and_human_decisions(routing, mo
 
 
 def test_stage_reconciliation_recovers_questions_without_a_run_end(monkeypatch):
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
     monkeypatch.setattr(review_stage.repository, "available", lambda: True)
     monkeypatch.setattr(review_stage.legacy, "graph_owned", lambda _: True)
     monkeypatch.setattr(review_stage.legacy, "active_run", lambda _: {"run_id": "r"})
@@ -209,10 +209,10 @@ def test_stage_reconciliation_recovers_questions_without_a_run_end(monkeypatch):
 
 
 def test_question_badge_details_include_handoff_and_cross_document_asker(monkeypatch):
-    from modules.flow_gate.graph_workflow.services import run_service
-    from modules.flow_gate.graph_workflow.store import assignment_store
-    from modules.flow_gate.db import question_items
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.flow.graph.engine.run import service as run_service
+    from flowgate.flow.graph.store import assignment_store
+    from flowgate.workspace.question.repository import question_items
+    from flowgate.ai.invoke.engine import finalize
     item = {"id": 1, "seq": 629, "answer_count": 0, "responder_state": "user_decision",
             "responder_error_code": "user_decision_required", "responder_error_message": "Choose access"}
     monkeypatch.setattr(assignment_store, "root_binding", lambda _: {})

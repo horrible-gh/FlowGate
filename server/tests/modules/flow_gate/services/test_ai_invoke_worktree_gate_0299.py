@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.services import ai_invoke_service as aiv
+from flowgate.ai.invoke import service as aiv
 
 
 @pytest.fixture()

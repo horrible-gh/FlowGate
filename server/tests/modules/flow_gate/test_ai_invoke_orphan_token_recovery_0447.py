@@ -51,11 +51,11 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import group_ai_leases as db_leases  # noqa: E402
-from modules.flow_gate.db import tokens as db_tokens  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import token_service  # noqa: E402
-from modules.flow_gate.db import workflow_events as db_events  # noqa: E402
+from flowgate.ai.invoke.repository import group_ai_leases as db_leases  # noqa: E402
+from flowgate.account.identity.repository import tokens as db_tokens  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.account.identity.tokens import service as token_service  # noqa: E402
+from flowgate.flow.workflow.repository import workflow_events as db_events  # noqa: E402
 
 GROUP = "flowgate.default.0447"
 PROJECT = "flowgate"
@@ -138,7 +138,7 @@ class FakeTokenStore:
 
 @pytest.fixture
 def fake_runs(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs as db_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 
     store = FakeRunsStore()
     monkeypatch.setattr(db_runs, "get", store.get)

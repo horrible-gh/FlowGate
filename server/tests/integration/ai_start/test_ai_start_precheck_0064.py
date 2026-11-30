@@ -38,7 +38,7 @@ NODE_MENTION, ANSWER_MENTION = "NODE MENTION", "ANSWER MENTION"
 QNA_RUN = "air_qna_answer"
 BASE, TOKEN = "http://host/flowgate/api/v1", "worker-token"
 # Consume the production policy; semantic assertions below guard its obligations.
-from modules.flow_gate.services.mention_service import (
+from flowgate.ai.prompt.mention.service import (
     BODY_UNREADABLE_RULES as RULES,
     BODY_UNREADABLE_ANSWER_REFERENCE as REFERENCE_SENTENCE,
 )
@@ -54,9 +54,9 @@ REASONS = {
 @pytest.fixture(autouse=True)
 def card_memos(env, monkeypatch, legacy_cards):
     """The card memo port and its routes, as ``startup`` / ``main`` wire them."""
-    from flowgate.card_memos import integration
-    from flowgate.card_memos import legacy_adapter as memos
-    from flowgate.card_memos import routes
+    from flowgate.flow.card.memos import integration
+    from flowgate.flow.card.memos import access as memos
+    from flowgate.flow.card.memos import routes
 
     monkeypatch.setattr(memos, "has_permission", lambda u, p, perm: True)
     integration.register()
@@ -68,7 +68,7 @@ def card_memos(env, monkeypatch, legacy_cards):
 # ── helpers ──────────────────────────────────────────────────────────────────
 
 def _row(doc_id):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     return db_documents.get_by_id(doc_id)
 
@@ -81,7 +81,7 @@ def _memo(env, flow, key):
 
 
 def _memo_section(flow, key=None, doc_id=None):
-    from modules.flow_gate.services import card_memo_hooks
+    from flowgate.flow.card.identity import card_memo_hooks
 
     section = card_memo_hooks.memo_section(flow, node_key=key, doc_id=doc_id)
     assert section.startswith("## User memos")
@@ -109,8 +109,9 @@ def _ai_card_job(env, *, memo=True):
 def _issue_node(monkeypatch, job, times=1, run_id=INSTRUCTION_RUN):
     """Start the node AI through ``ai_node_starter`` with the engine's admission replaced: its issue builder is
     called ``times`` times for the run (a retry / reissue of the same run). -> the mentions."""
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
-    from modules.flow_gate.services import ai_invoke_service, mention_service
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     issued: list[str] = []
     monkeypatch.setattr(mention_service, "build_mention_from_token_rec", lambda **kw: NODE_MENTION)
@@ -127,13 +128,13 @@ def _issue_node(monkeypatch, job, times=1, run_id=INSTRUCTION_RUN):
 
 def _before(key):
     """What ``_issue`` built before the precheck existed: the card memos in front of the mention."""
-    from modules.flow_gate.services import card_memo_hooks
+    from flowgate.flow.card.identity import card_memo_hooks
 
     return card_memo_hooks.prepend_memo_section(NODE_MENTION, FA, node_key=key)
 
 
 def _path(doc_id):
-    from modules.flow_gate.storage.paths import resolve_storage_path
+    from flowgate.infra.storage.paths import resolve_storage_path
 
     doc = _row(doc_id)
     return resolve_storage_path(doc["file_path"], doc["project_id"], branch=doc.get("branch") or "main")
@@ -191,7 +192,7 @@ def _canvas_line(env, flow, key, slot):
 
 
 def _targets(job):
-    from modules.flow_gate.services import ai_start_precheck
+    from flowgate.ai.invoke import start_precheck as ai_start_precheck
 
     return ai_start_precheck.node_targets(job)
 
@@ -233,7 +234,7 @@ def test_a_second_run_of_the_card_records_its_own_event(env, decided, monkeypatc
 
 @pytest.mark.parametrize("count", [3, 250])
 def test_an_all_readable_start_mention_is_byte_identical_to_before(env, decided, monkeypatch, count):
-    from modules.flow_gate.services import ai_start_precheck
+    from flowgate.ai.invoke import start_precheck as ai_start_precheck
 
     key, job = _ai_card_job(env)
     _write_written(ROOT, "## 요구사항\n")
@@ -255,7 +256,7 @@ def test_an_all_readable_start_mention_is_byte_identical_to_before(env, decided,
 # ── V-B1e-6: nothing is dropped for a limit ──────────────────────────────────
 
 def test_the_last_of_250_targets_unreadable_is_still_listed(env, decided, monkeypatch):
-    from modules.flow_gate.services import ai_start_precheck
+    from flowgate.ai.invoke import start_precheck as ai_start_precheck
 
     key, job = _ai_card_job(env)
     _write_written(ROOT, "## 요구사항\n")
@@ -282,7 +283,7 @@ def _boom(*_a, **_k):
 
 @pytest.mark.parametrize("where", ["precheck", "targets", "rows"])
 def test_a_failing_check_starts_the_ai_without_the_section(env, decided, monkeypatch, where):
-    from modules.flow_gate.services import ai_start_precheck
+    from flowgate.ai.invoke import start_precheck as ai_start_precheck
 
     key, job = _ai_card_job(env)                           # the root is unreadable: a working check would list it
     target = {"precheck": (ai_start_precheck, "precheck"),
@@ -297,7 +298,7 @@ def test_a_failing_check_starts_the_ai_without_the_section(env, decided, monkeyp
 
 
 def test_a_lost_event_record_keeps_the_section_and_the_start(env, decided, monkeypatch):
-    from modules.flow_gate.services import ai_start_precheck
+    from flowgate.ai.invoke import start_precheck as ai_start_precheck
 
     key, job = _ai_card_job(env, memo=False)
     monkeypatch.setattr(ai_start_precheck, "insert_event", _boom)
@@ -308,7 +309,7 @@ def test_a_lost_event_record_keeps_the_section_and_the_start(env, decided, monke
 # ── V-B1e-8: one read error is that document's, the rest are checked ─────────
 
 def test_a_read_error_is_listed_for_that_document_and_the_check_goes_on(env, decided, monkeypatch):
-    from modules.flow_gate.services import ai_start_precheck
+    from flowgate.ai.invoke import start_precheck as ai_start_precheck
 
     key, job = _ai_card_job(env, memo=False)
     _write_written(ROOT, "## 요구사항\n")
@@ -348,7 +349,7 @@ def _qna_card(env):
 
 
 def test_a_qa_answer_lists_the_unreadable_line_of_the_card_showing_its_document(env, monkeypatch):
-    from modules.flow_gate.services import q_answer_invoke_service as qa
+    from flowgate.ai.invoke import q_answer_invoke as qa
 
     monkeypatch.setattr(qa, "build_answer_mention", lambda **kw: ANSWER_MENTION)
     key, report, instruction = _qna_card(env)
@@ -373,8 +374,8 @@ def test_a_qa_answer_lists_the_unreadable_line_of_the_card_showing_its_document(
 
 
 def test_a_qa_document_without_a_card_checks_itself_and_its_target_in_the_same_group(env, monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.services import q_answer_invoke_service as qa
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.ai.invoke import q_answer_invoke as qa
 
     monkeypatch.setattr(qa, "build_answer_mention", lambda **kw: ANSWER_MENTION)
     free = _doc(FB, 60, "T")
@@ -396,8 +397,8 @@ def test_a_qa_document_without_a_card_checks_itself_and_its_target_in_the_same_g
 # ── V-B1e-4: the Q&A answer mention keeps its escalation and gains the rules ──
 
 def _answer_mention(monkeypatch, doc_id):
-    from modules.flow_gate.services import mention_service
-    from modules.flow_gate.services import q_answer_invoke_service as qa
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.ai.invoke import q_answer_invoke as qa
 
     monkeypatch.setattr(mention_service, "_include_remote_source_crud", lambda _project: False)
     monkeypatch.setattr(qa.db_groups, "get_by_id", lambda _gid: None)
@@ -444,7 +445,8 @@ def test_the_answer_mention_carries_the_rules_and_keeps_the_escalation(env, monk
 
 
 def test_the_chat_lookup_lines_carry_the_rules_too(monkeypatch):
-    from modules.flow_gate.services import invoke_mention_service, mention_service
+    from flowgate.ai.prompt import invoke_mention as invoke_mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     monkeypatch.setattr(mention_service, "_include_remote_source_crud", lambda _project: False)
     text = "\n".join(invoke_mention_service._chat_lookup_sections(
@@ -458,7 +460,7 @@ def test_the_chat_lookup_lines_carry_the_rules_too(monkeypatch):
 # ── V-B1e-5: the help item and the one rule constant ─────────────────────────
 
 def _help_document_access(monkeypatch):
-    from modules.flow_gate.services import help_catalog
+    from flowgate.interaction.help import help_catalog
 
     monkeypatch.setattr(help_catalog.tool_registry, "resolve_registry",
                         lambda *_a, **_k: {"kind": "read_only", "source_mode": "remote", "reason": None})
@@ -468,7 +470,7 @@ def _help_document_access(monkeypatch):
 
 
 def test_the_help_item_document_access_carries_the_content_states_and_the_rules(monkeypatch):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     content = _help_document_access(monkeypatch)
     assert tuple(mention_service.BODY_UNREADABLE_RULES) == RULES
@@ -483,7 +485,7 @@ def test_the_help_item_document_access_carries_the_content_states_and_the_rules(
 
 
 def test_the_rules_do_not_force_an_unconditional_read_status_report(monkeypatch):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     rules = mention_service.BODY_UNREADABLE_RULES
     text = "\n".join(rules)
@@ -515,8 +517,11 @@ def test_the_rules_do_not_force_an_unconditional_read_status_report(monkeypatch)
 
 @pytest.mark.parametrize("policy", ["", "Use the user decision policy."])
 def test_shared_rules_work_with_and_without_an_escalation_section(monkeypatch, policy):
-    from modules.flow_gate.services import ai_start_precheck, invoke_mention_service, mention_service, question_policy
-    from modules.flow_gate.services.prompt_blocks.blocks import documents as documents_block
+    from flowgate.ai.invoke import start_precheck as ai_start_precheck
+    from flowgate.ai.prompt import invoke_mention as invoke_mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.workspace.question import policy as question_policy
+    from flowgate.ai.prompt.blocks.blocks import documents as documents_block
 
     monkeypatch.setattr(question_policy, "text", lambda *_a, **_k: policy)
     monkeypatch.setattr(mention_service, "_include_remote_source_crud", lambda _project: False)
@@ -555,8 +560,9 @@ def test_shared_rules_work_with_and_without_an_escalation_section(monkeypatch, p
 
 
 def test_one_constant_feeds_the_lookup_lines_the_help_item_and_the_section(monkeypatch):
-    from modules.flow_gate.services import ai_start_precheck, mention_service
-    from modules.flow_gate.services.prompt_blocks.blocks import documents as documents_block
+    from flowgate.ai.invoke import start_precheck as ai_start_precheck
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.ai.prompt.blocks.blocks import documents as documents_block
 
     # The one constant now lives in the prompt block registry.
     # (card 7: the lookup brief quotes the named rule UNREAD_BODY_NO_QUOTE_RULE, no longer the fifth list entry, so
@@ -571,7 +577,7 @@ def test_one_constant_feeds_the_lookup_lines_the_help_item_and_the_section(monke
     assert section == "[읽을 수 없는 문서]\n- d (t): 본문 파일이 없음\n" + "\n".join(stand_in)
     assert ai_start_precheck.unreadable_section({"checked": 9, "unreadable": []}) == ""
     assert ai_start_precheck.REASON_TEXT == REASONS
-    from modules.flow_gate.services import invoke_mention_service
+    from flowgate.ai.prompt import invoke_mention as invoke_mention_service
 
     monkeypatch.setattr(mention_service, "_include_remote_source_crud", lambda _project: False)
     chat = "\n".join(invoke_mention_service._chat_lookup_sections(
@@ -586,10 +592,10 @@ def test_one_constant_feeds_the_lookup_lines_the_help_item_and_the_section(monke
 # ── the card line port and the wiring ────────────────────────────────────────
 
 def test_the_card_line_port_names_the_documents_a_card_shows(env, decided):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.ports import card_document_ports as ports
 
-    from flowgate.card_documents import integration
+    from flowgate.flow.card.documents import integration
 
     body = put_draft(env, FB, 0, [node("tmp_t", "T"), node("tmp_n", "N")])
     key, other = body["key_map"]["tmp_t"], body["key_map"]["tmp_n"]
@@ -611,7 +617,7 @@ def test_the_card_line_port_names_the_documents_a_card_shows(env, decided):
 
 
 def test_the_node_start_calls_the_check_once_before_the_memos():
-    source = (_SERVER_DIR / "modules" / "flow_gate" / "graph_workflow" / "services" / "ai_node_starter.py").read_text(
+    source = (_SERVER_DIR / "flowgate" / "flow" / "graph" / "engine" / "nodes" / "ai_node_starter.py").read_text(
         encoding="utf-8")
     issue = source[source.index("    def _issue("):source.index("    return ai_invoke_service.start_run(")]
     assert issue.count("ai_start_precheck.") == 1

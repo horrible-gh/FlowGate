@@ -55,7 +55,7 @@ class TestLiveAnchors:
         assert _anchor(db_commands.get("ccr_d1")) == (reply, "before", "reply")
 
     def test_cas_refuses_an_update_based_on_a_stale_read(self, db):
-        from modules.flow_gate.db.connection import get_store
+        from flowgate.infra.db.connection import get_store
 
         start = _turn("user")
         _command("run_e", "ccr_e1", start)

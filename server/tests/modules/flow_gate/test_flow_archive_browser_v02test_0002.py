@@ -15,7 +15,7 @@ from test_flow_archive_v02test_0002 import env, seed_run, seed_decision, sql, FL
 
 
 def test_browser_archive_restore_and_mockup(env, tmp_path):
-    from modules.flow_gate.api.v1 import tree_routes
+    from flowgate.workspace.project.tree import routes as tree_routes
     seed_run(env)
     seed_decision(env)
     preserved = {table: sql(env, f"SELECT * FROM {table}") for table in ["documents", "graph_runs", "gate_decisions"]}

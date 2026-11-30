@@ -7,7 +7,7 @@ from test_fg_revision_adoption_precheck_0010 import (
     facts, assess, confirm_candidate,
 )
 from test_fg_card_settings import node
-from modules.flow_gate.graph_workflow.store import definition_store, run_store
+from flowgate.flow.graph.store import definition_store, run_store
 
 
 def canvas(env, view=None):
@@ -83,9 +83,9 @@ def test_latest_view_never_unlocks_an_active_run(candidate, status):
                                     'gate_recovery_reset_required', 'gate_jobs_in_progress',
                                     'reservation', 'run_policy_undecided', 'protected_input'])
 def test_confirmed_latest_precheck_matches_actual_command_without_false_adoptable(candidate, monkeypatch, reason):
-    from flowgate.gate_decisions import rounds, repository
-    from modules.flow_gate.graph_workflow.domain import policies
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.delivery.gate.decisions import rounds, repository
+    from flowgate.flow.graph.model import policies
+    from flowgate.infra.db.connection import get_store
     env, keys, nodes, edges = candidate
     gate = keys['tmp_g']
     if reason == 'active_attempts':

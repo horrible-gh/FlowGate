@@ -55,8 +55,8 @@ from test_fg_gate_push_sync_0132 import (
 
 @pytest.mark.parametrize('rounds', [1], ids=['first_round'])
 def test_an_abandon_keeps_the_landed_sync_commit_its_round_never_recorded(git_env, pushes, monkeypatch, rounds):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     r = git_env
     base = r["base"]
     env, g, run_id, branch, frozen, did, jid = _accepted(r, "base", archive=False)

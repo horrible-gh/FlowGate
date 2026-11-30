@@ -1,9 +1,9 @@
 """TR-1 registry policy and localized catalog tests for the earlier change."""
 import pytest
 
-from modules.flow_gate import template_provision
-from modules.flow_gate.services import remote_tool_service, tool_registry
-from modules.flow_gate.settings import source_mode_service
+from flowgate.workspace.project.templates import provision as template_provision
+from flowgate.ai.source.tools import remote_tool as remote_tool_service, registry as tool_registry
+from flowgate.account.settings.system import source_mode as source_mode_service
 
 
 @pytest.fixture(autouse=True)

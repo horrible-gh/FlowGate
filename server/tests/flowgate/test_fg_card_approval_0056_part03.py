@@ -77,8 +77,8 @@ def test_a_gate_card_keeps_its_own_confirm(pre_feature_attempts, env, gate_decid
                                      json={"decision": "confirm"}, headers=_h())
     assert decided_run.status_code == 200 and _node(env, gate)[0] == "done"   # the gate keeps its own decision
 def test_a_person_s_rejection_is_no_node_event(pre_feature_attempts, env, decided, monkeypatch):
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
     from test_fg_card_settings import legacy_setting
 
     _admin_and_reviewer(env)
@@ -100,8 +100,8 @@ def test_a_person_s_rejection_is_no_node_event(pre_feature_attempts, env, decide
     _approval_route_gone(env, t1)
     assert (_node(env, t1)[0], _review_status(result)) == ("review", "rejected")
 def test_a_review_that_spent_its_count_leaves_the_card_in_intervention(env, decided, monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     key, result, _token = _in_review(env, monkeypatch, (("review_count", 1), ("review_ai", "aip_review"), ("after_review_exhausted", "stop")))
     _loop_row(result, "review")
@@ -119,7 +119,7 @@ def test_a_review_that_spent_its_count_leaves_the_card_in_intervention(env, deci
     assert (_node(env, key)[0], _review_status(result)) == ("review", "rejected")
 def test_0056_T1_개정_rejected_root_is_input_and_its_card_is_done(env, decided):
     """revised: Run accepts rejected root input; its document stays rejected."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     _admin_and_reviewer(env)
     (t1,) = _chain(env, [("T", LEE)])
@@ -155,7 +155,7 @@ def test_an_ai_run_stopped_after_binding_its_result_leaves_the_card_in_intervent
     _approval_route_gone(env, key)
     assert _node(env, key) == ("review", result)
 def test_only_a_run_that_ended_on_its_own_is_a_clean_end():
-    from flowgate.card_settings.review_stage import ended_cleanly
+    from flowgate.flow.card.settings.review.stage import ended_cleanly
 
     assert ended_cleanly({"end_reason": "exited", "stop_code": None, "outcome": "complete"})
     assert ended_cleanly({"end_reason": "exited"})

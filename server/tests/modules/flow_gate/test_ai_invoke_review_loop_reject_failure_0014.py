@@ -29,8 +29,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import pytest  # noqa: E402
 from fastapi import HTTPException  # noqa: E402
 
-from modules.flow_gate.services import ai_invoke_service as service  # noqa: E402
-from modules.flow_gate.services.ai_invoke import review  # noqa: E402
+from flowgate.ai.invoke import service  # noqa: E402
+from flowgate.ai.invoke.engine import review  # noqa: E402
 
 BASE = {
     "review_count": 2,
@@ -90,8 +90,8 @@ def test_a_hop_that_itself_failed_keeps_its_retry_budget(maximum, used, expected
 def test_checkpoint_with_a_refused_rejection_writes_a_terminal_stop(monkeypatch):
     """The reported shape end to end through the checkpoint: r1, status NULL, an owned
     `issues` verdict, and a rejection the transition table refuses."""
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     persisted = {
         **BASE,
@@ -171,7 +171,7 @@ def test_submitted_documents_still_start_as_before(monkeypatch, status, rework):
 
 @pytest.fixture
 def instruction(monkeypatch):
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     state = {"status": "pending_review", "judged": False, "started": [], "waits": []}
     monkeypatch.setattr(review_stage, "_assigned_attempt", lambda _attempt: False)

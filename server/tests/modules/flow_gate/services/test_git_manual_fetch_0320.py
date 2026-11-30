@@ -37,7 +37,7 @@ sys.path.insert(0, str(_SERVER_DIR))
 import pytest  # noqa: E402
 
 from group_lock_stub import group_store  # noqa: E402,F401
-from modules.flow_gate.services import git_service as svc  # noqa: E402
+from flowgate.delivery.gate.merge import review as svc  # noqa: E402
 
 # manual_fetch takes R then B from the real lock manager (0669) on a real SQLite store.
 pytestmark = pytest.mark.usefixtures("group_store")

@@ -13,7 +13,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import token_service
+from flowgate.account.identity.tokens import service as token_service
 
 
 @pytest.fixture

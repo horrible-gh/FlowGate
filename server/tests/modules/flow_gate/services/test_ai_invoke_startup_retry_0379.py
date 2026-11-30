@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from test_ai_invoke_0187 import _provider, _wait_finished, fake_env  # noqa: F401
 
-from modules.flow_gate.services import ai_invoke_service as svc
+from flowgate.ai.invoke import service as svc
 
 
 def test_continuous_step_override_start_failure_does_not_substitute(

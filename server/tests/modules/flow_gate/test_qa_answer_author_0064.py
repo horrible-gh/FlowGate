@@ -39,8 +39,8 @@ for _section, _entries in _raw.items():
             if isinstance(_sql, str):
                 _QUERIES[f"{_section}.{_key}"] = _sql.replace("%s", "?")
 
-_RUNTIME_GET = "modules.flow_gate.services.ai_invoke.runtime.get_run_record"
-_DB_GET = "modules.flow_gate.db.ai_invoke_runs.get"
+_RUNTIME_GET = "flowgate.ai.invoke.engine.runtime.get_run_record"
+_DB_GET = "flowgate.ai.invoke.repository.ai_invoke_runs.get"
 
 PERSISTED_ROW = {
     "run_id": "run_20261016_0040",
@@ -52,14 +52,14 @@ PERSISTED_ROW = {
 
 
 def _routes():
-    from modules.flow_gate.api.v1 import q_tapi_routes
+    from flowgate.workspace.question import tapi_routes as q_tapi_routes
     return q_tapi_routes
 
 
 # ── Part A: the persisted-run fallback, pure logic ─────────────────────────────────
 
 def test_persisted_row_gives_actual_provider_and_null_requested_half():
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
 
     with patch(_DB_GET, return_value=dict(PERSISTED_ROW)):
         snap = prov.resolve_persisted_run_provenance("run_20261016_0040")
@@ -76,14 +76,14 @@ def test_persisted_row_gives_actual_provider_and_null_requested_half():
 
 @pytest.mark.parametrize("row", [None, {**PERSISTED_ROW, "provider_id": None}, {**PERSISTED_ROW, "provider_id": ""}])
 def test_persisted_row_without_provider_is_no_evidence(row):
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
 
     with patch(_DB_GET, return_value=row):
         assert prov.resolve_persisted_run_provenance("run_x") == {}
 
 
 def test_persisted_lookup_failure_is_no_evidence():
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
 
     with patch(_DB_GET, side_effect=RuntimeError("db down")):
         assert prov.resolve_persisted_run_provenance("run_x") == {}
@@ -91,7 +91,7 @@ def test_persisted_lookup_failure_is_no_evidence():
 
 
 def test_persisted_row_empty_name_and_attempt_stay_null():
-    from modules.flow_gate.services.ai_invoke import provenance as prov
+    from flowgate.ai.invoke.engine import provenance as prov
 
     row = {**PERSISTED_ROW, "provider_name": "", "selected_provider_source": None, "attempt_no": 0}
     with patch(_DB_GET, return_value=row):
@@ -223,7 +223,7 @@ def store():
             pass
     mock_db._conn.commit()
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     original = conn_mod.STORE
 
     class _PatchedStore(conn_mod.FlowGateStore):
@@ -236,7 +236,9 @@ def store():
 
     conn_mod.STORE = _PatchedStore()
 
-    from modules.flow_gate.db import projects, users, groups, documents as db_docs
+    from flowgate.workspace.project.repository import projects, groups
+    from flowgate.account.identity.repository import users
+    from flowgate.workspace.document.repository import documents as db_docs
     projects.create({"project_id": "p064", "project_name": "P064"})
     users.create({"user_id": "u1", "username": "owner", "email": "u1@e", "password": "x"})
     users.create({"user_id": "u_hong", "username": "홍길동", "email": "hong@e", "password": "x"})
@@ -264,20 +266,20 @@ def store():
 
 
 def _question(text: str = "로그인 방식?") -> int:
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     res = q_service.add_questions(DOC, [{"title": "로그인 방식", "body": text}], asker_kind="human", created_by="u1")
     return res["added_item_ids"][0]
 
 
 def _answers(item_id: int) -> list[dict]:
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     detail = q_service.get_qa_detail(DOC)
     return next(it for it in detail["items"] if it["id"] == item_id)["answers"]
 
 
 def test_v_p_15_persisted_run_answer_stores_and_reads_the_provider_name(store):
     """a new AI answer whose run is only in ai_invoke_runs is stored with its provider."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     item_id = _question()
     with patch(_RUNTIME_GET, return_value=None), patch(_DB_GET, return_value=dict(PERSISTED_ROW)):
@@ -295,7 +297,7 @@ def test_v_p_15_persisted_run_answer_stores_and_reads_the_provider_name(store):
 
 
 def test_v_b5_2_run_only_answer_reads_run_id_without_provider(store):
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     item_id = _question()
     with patch(_RUNTIME_GET, return_value=None), patch(_DB_GET, return_value=None):
@@ -309,7 +311,7 @@ def test_v_b5_2_run_only_answer_reads_run_id_without_provider(store):
 
 def test_author_name_is_the_username_for_a_person_and_null_otherwise(store):
     """the four answer kinds of the example, each with its author_name."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     item_id = _question()
     q_service.register_answer(DOC, item_id, "이메일 링크 방식입니다.", author_kind="human", author_id="u_hong")
@@ -324,7 +326,7 @@ def test_author_name_is_the_username_for_a_person_and_null_otherwise(store):
 
 
 def test_author_name_is_null_for_a_removed_user(store):
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     item_id = _question()
     q_service.register_answer(DOC, item_id, "답", author_kind="human", author_id="u_hong")
@@ -339,8 +341,8 @@ def test_author_name_is_null_for_a_removed_user(store):
 
 
 def test_author_names_are_looked_up_once_for_the_whole_list(store):
-    from modules.flow_gate.db import users as db_users
-    from modules.flow_gate.services import q_service
+    from flowgate.account.identity.repository import users as db_users
+    from flowgate.workspace.question import q as q_service
 
     first = _question("첫 질문")
     second = _question("둘째 질문")
@@ -356,8 +358,8 @@ def test_author_names_are_looked_up_once_for_the_whole_list(store):
 
 
 def test_no_person_answer_skips_the_lookup(store):
-    from modules.flow_gate.db import users as db_users
-    from modules.flow_gate.services import q_service
+    from flowgate.account.identity.repository import users as db_users
+    from flowgate.workspace.question import q as q_service
 
     item_id = _question()
     q_service.register_answer(DOC, item_id, "외부", author_kind="ai", author_provenance={})
@@ -367,8 +369,8 @@ def test_no_person_answer_skips_the_lookup(store):
 
 
 def test_a_failed_name_lookup_does_not_fail_the_read(store):
-    from modules.flow_gate.db import users as db_users
-    from modules.flow_gate.services import q_service
+    from flowgate.account.identity.repository import users as db_users
+    from flowgate.workspace.question import q as q_service
 
     item_id = _question()
     q_service.register_answer(DOC, item_id, "답", author_kind="human", author_id="u_hong")
@@ -379,7 +381,7 @@ def test_a_failed_name_lookup_does_not_fail_the_read(store):
 
 
 def test_usernames_by_ids_ignores_blanks_and_unknown_ids(store):
-    from modules.flow_gate.db import users as db_users
+    from flowgate.account.identity.repository import users as db_users
 
     assert db_users.usernames_by_ids([]) == {}
     assert db_users.usernames_by_ids(["", None, "nobody"]) == {}  # type: ignore[list-item]
@@ -388,8 +390,8 @@ def test_usernames_by_ids_ignores_blanks_and_unknown_ids(store):
 
 def test_auto_responder_answer_records_a_provider_distinct_from_asker_0110(store, monkeypatch):
     """The selected independent responder survives the real Q&A answer storage/read path."""
-    from modules.flow_gate.services import q_service
-    from modules.flow_gate.services.ai_invoke import review
+    from flowgate.workspace.question import q as q_service
+    from flowgate.ai.invoke.engine import review
 
     asker = {"ai_run_id": "worker-run", "actual_provider_id": "worker", "actual_provider_name": "Worker"}
     item_id = q_service.add_questions(

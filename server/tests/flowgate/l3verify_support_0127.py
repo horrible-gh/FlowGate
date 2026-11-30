@@ -18,20 +18,31 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
-from modules.flow_gate.db import connection, documents, groups, projects, tokens, user_chat_source_access
-from modules.flow_gate.graph_workflow.api import envelope
-from modules.flow_gate.graph_workflow.services import flow_guard, card_document_ports
-from modules.flow_gate.storage import paths
-from modules.flow_gate.api import inbox_routes as inbox
-from modules.flow_gate.services import token_service, graph_source_hooks, node_title_hooks
-from modules.flow_gate.services.ai_invoke import worker
-from flowgate.card_documents import repository, legacy_adapter as card_legacy
-from flowgate.card_document_edit import (integration, target, guards, contacts, chat_adapter, chat_authz,
-    chat_gate, call_ledger, chat_tools, legacy_edit, dedicated_windows)
-from flowgate.card_document_edit.errors import GraphApiError
-from flowgate.card_document_edit.routes import router
+from flowgate.infra.db import connection
+from flowgate.workspace.document.repository import documents
+from flowgate.workspace.project.repository import groups, projects
+from flowgate.account.identity.repository import tokens
+from flowgate.interaction.chat.repository import user_chat_source_access
+from flowgate.flow.graph.http import envelope
+from flowgate.flow.graph.canvas import flow_guard
+from flowgate.flow.graph.ports import card_document_ports
+from flowgate.infra.storage import paths
+from flowgate.workspace.document.inbox import routes as inbox
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.flow.graph.ports import graph_source_hooks
+from flowgate.flow.card.identity import node_title_hooks
+from flowgate.ai.invoke.engine import worker
+from flowgate.flow.card.documents import repository, document_access as card_legacy
+from flowgate.flow.card.document_edit import integration, target
+from flowgate.flow.card.document_edit.rules import guards
+from flowgate.flow.card.document_edit.write import contacts, call_ledger
+from flowgate.flow.card.document_edit.chat import adapter as chat_adapter, authz as chat_authz, gate as chat_gate, tools as chat_tools
+from flowgate.flow.card.document_edit.legacy import edit as legacy_edit
+from flowgate.flow.card.document_edit.bridges import dedicated_windows
+from flowgate.flow.card.document_edit.errors import GraphApiError
+from flowgate.flow.card.document_edit.routes import router
 
-service = importlib.import_module('flowgate.card_document_edit.revise')
+service = importlib.import_module('flowgate.flow.card.document_edit.write.revise')
 PROJECT, FLOW, USER = 'l3verify-flowgate', 'l3verify-flowgate.v02.0127', 'l3verify-user'
 RUN, TOKEN = 'l3verify-chat-run', 'l3verify-chat-token'
 PATHS = ('C-API', 'C-CLI', 'A-CLI', 'A-API', 'D-v2', 'WP', 'TR2')
@@ -52,10 +63,10 @@ def kind():
 
 @pytest.fixture
 def l3(kind, monkeypatch, tmp_path, migrated_sqlite_db, caplog, request):
-    from modules.flow_gate.db import _SqliteDbAdapter, _SqliteTxnAdapter
-    from modules.flow_gate.documents import tr2_service as tr2
-    from modules.flow_gate.documents.routers import work_plan as wp_route
-    from modules.flow_gate.services import work_plan_service as wp, work_plan_apply_service as apply
+    from flowgate.infra.db import _SqliteDbAdapter, _SqliteTxnAdapter
+    from flowgate.delivery.report.tr2 import service as tr2
+    from flowgate.flow.workplan.plan import routes as wp_route
+    from flowgate.flow.workplan.plan import service as wp, apply
     root = tmp_path / 'l3verify-storage'
     root.mkdir()
     db_path = migrated_sqlite_db('l3verify-card-document.db')
@@ -157,7 +168,7 @@ def l3(kind, monkeypatch, tmp_path, migrated_sqlite_db, caplog, request):
         'transport_api_base':'http://testserver/flowgate/api/v1'}
     route=getattr(getattr(request.node,'callspec',None),'params',{}).get('via','')
     if route.endswith('-ai'):
-        from modules.flow_gate.services import ai_invoke_service
+        from flowgate.ai.invoke import service as ai_invoke_service
         db._execute("INSERT INTO ai_providers (provider_id,name,exec_type,kind,created_at,updated_at) VALUES ('l3verify-provider','l3verify AI','api','openai','t','t')")
         db._execute('UPDATE tokens SET provider_id=?,ai_run_id=? WHERE token_id=?',
                     ['l3verify-provider',agent_run['run_id'],issued['token_id']])
@@ -187,8 +198,8 @@ class Harness(SimpleNamespace):
                 'idempotency_key':'l3verify-save',**over}
 
     def request(self, via, *, editing=True, body=None, context=None, provider_id='call_0'):
-        from modules.flow_gate.documents.routers import work_plan as wp_route
-        from modules.flow_gate.documents import tr2_service as tr2
+        from flowgate.flow.workplan.plan import routes as wp_route
+        from flowgate.delivery.report.tr2 import service as tr2
         via=via.removesuffix('-ai')
         body = self.body() if body is None else dict(body)
         base = f'/flowgate/api/v2/flows/{FLOW}/nodes/{self.node["node_key"]}/slots/{self.slot}/document'
@@ -282,8 +293,8 @@ def emit(h, name, data):
 
 def race_process(config,barrier,queue,via):
     """X5: independent server interpreter; shared isolated DB/file, no process-local lock sharing."""
-    from modules.flow_gate.db import _SqliteDbAdapter, _SqliteTxnAdapter
-    from flowgate.card_document_edit import boundary
+    from flowgate.infra.db import _SqliteDbAdapter, _SqliteTxnAdapter
+    from flowgate.flow.card.document_edit.rules import boundary
     import os
     mp=pytest.MonkeyPatch()
     try:

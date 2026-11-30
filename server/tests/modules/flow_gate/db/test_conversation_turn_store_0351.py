@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.db import connection
-from modules.flow_gate.db import conversation_turns as turns
+from flowgate.infra.db import connection
+from flowgate.workspace.conversation.repository import conversation_turns as turns
 
 
 class _Txn:

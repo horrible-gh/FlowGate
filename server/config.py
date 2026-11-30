@@ -386,7 +386,7 @@ class DatabaseSetting:
         # that has already been carried over. Must precede database_init(), which
         # is what constructs (and runs) the migrator.
         try:
-            from modules.flow_gate.db.migration_renames import apply_migration_renames
+            from flowgate.infra.db.migration_renames import apply_migration_renames
 
             carried = apply_migration_renames(
                 settings.DB_TYPE.value,
@@ -415,7 +415,7 @@ class DatabaseSetting:
             # first, apply only what is genuinely pending second.
             boot_config = {k: v for k, v in self.config.items() if k != "migration"}
             self.db_instance, self.sqloader, _ = database_init(boot_config)
-            from modules.flow_gate.db.resilience import install_checkout_validation
+            from flowgate.infra.db.resilience import install_checkout_validation
             install_checkout_validation(self.db_instance)
             self.run_migrations(self.config.get("migration") or {})
             logger.debug(f"✅ DB initialized - type: {type(self.db_instance).__name__}, db_type: {getattr(self.db_instance, 'db_type', 'N/A')}")
@@ -429,7 +429,7 @@ class DatabaseSetting:
         # migrations (see db/backfills/). Idempotent — safe to run on every boot —
         # and must never block startup, so failures are logged, not raised.
         try:
-            from modules.flow_gate.db.backfills.rejection_id_backfill import (
+            from flowgate.infra.db.backfills.rejection_id_backfill import (
                 run_rejection_id_backfill,
             )
             n = run_rejection_id_backfill(self.db_instance)
@@ -446,7 +446,7 @@ class DatabaseSetting:
         # json_each, three spellings that do not survive each other's engine. The source
         # column is left untouched, and the transform is idempotent on (correlation_id, boundary).
         try:
-            from modules.flow_gate.db.backfills.register_context_failure_backfill import (
+            from flowgate.infra.db.backfills.register_context_failure_backfill import (
                 run_register_context_failure_backfill,
             )
             n = run_register_context_failure_backfill(self.db_instance)

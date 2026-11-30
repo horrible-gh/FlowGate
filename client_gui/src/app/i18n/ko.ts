@@ -760,6 +760,9 @@ export default {
       archived: '아카이브',
       cards: '카드',
       enter_open: 'Enter 열기',
+      // flowgate.v02test.0090 F90-33 (Q 659) — before 열기.
+      no_project: '프로젝트를 여세요',
+      open_project: '프로젝트 열기',
     },
     // flowgate.v02.0024 T0005 — Designer File Explorer.
     file_explorer: {
@@ -943,10 +946,18 @@ export default {
         restart: '재시작',
         review_ai: '검수 AI',
         review_count: '검수 횟수',
-        time_limit: '실행 제한 시간',
+        // flowgate.v02test.0081: the time settings are kept in seconds and drawn as [number][unit ▾].
+        time_limit_sec: '실행 제한 시간',
         // flowgate.v02test.0053 0003-T: the two 검증 options of a work card (실행 AI's advanced settings).
         verify_max_runs: '검증 최대 횟수',
-        verify_run_minutes: '검증 1회 최대 시간',
+        verify_run_sec: '검증 1회 시간',
+        // flowgate.v02test.0081: a test card's time settings (the test run work AI's ⚙).
+        auto_case_timeout_sec: '자동 케이스',
+        ai_judge_mode: 'AI 판정',
+        ai_judge_run_sec: '1회 시간',
+        ai_judge_runs: '횟수',
+        // flowgate.v02test.0081: the [number][unit ▾] boxes (InspectorDurationInput).
+        duration: { hour: '시간', minute: '분', second: '초', part_hour: '{n}시간', part_minute: '{n}분', part_second: '{n}초', clamped_min: '최소값 {value}에 맞췄습니다', clamped_max: '최대값 {value}에 맞췄습니다', amount: '{label} 숫자', unit: '{label} 단위' },
         review_basis: '검수 기준',
         // flowgate.v02.0053 T#7 — the 테스트 card's 시나리오 작성 block and a refused change's icon name.
         scenario_title: '시나리오 작성',
@@ -1468,7 +1479,6 @@ export default {
       run_query_unconfirmed: 'AI 실행은 종료되었지만 저장 답변 조회를 확인하지 못했습니다',
       run_attribution_unconfirmed: '저장된 답변의 실행 귀속을 확인하지 못했습니다',
       run_result_unconfirmed: 'AI 실행의 종료 결과를 확인하지 못했습니다',
-      run_history_unconfirmed: '실행 이력 조회가 불완전하여 이전 실행 결과를 모두 확인하지 못했습니다',
       run_failed: 'AI 실행이 실패했습니다. 저장된 답변은 유지됩니다',
       remote_workdir_unset: '원격 작업 디렉터리가 설정되지 않았습니다. 에이전트 수정에서 원격 작업 디렉터리를 지정하세요',
       remote_permission_denied: '에이전트에 작업 디렉터리 권한이 없습니다. 에이전트 실행 계정의 권한을 확인하세요',
@@ -1477,6 +1487,11 @@ export default {
       remote_path_invalid: '에이전트가 작업 디렉터리 경로를 사용할 수 없습니다. 원격 작업 디렉터리를 확인하세요',
       remote_agent_rejected: '에이전트가 실행을 거절했습니다',
       remote_agent_failed: '에이전트가 실행을 시작하지 못했습니다',
+      // F107-14: the last message of a run that ended without a reply turn (preview box under run_no_reply).
+      dying_title: '마지막 메세지 · 대화에 등록되지 않음',
+      dying_more: '… 외 {n}줄',
+      dying_open: '전체 보기',
+      dying_work_folder: '작업 폴더/…',
     },
     participants: {
       all: '참여자 {count}명',
@@ -1585,10 +1600,13 @@ export default {
       context_all: '전체',
       context_custom: '사용자 입력',
       context_checkpoint_recent: '체크포인트 + 최대 X턴',
-      timeout: '타임아웃',
-      timeout_none: '제한 없음',
-      timeout_minutes: '{n}분',
-      timeout_invalid: '1~10080 사이의 정수(분)를 입력하세요.',
+      // flowgate.v02test.0108 F108-6 — 명령 실행 제한 (대화 tab) / 채팅 최대 시간 (AI tab) and their [숫자][단위▾] units.
+      command_limit: '명령 실행 제한',
+      chat_limit: '채팅 최대 시간',
+      duration_unit_none: '제한 없음',
+      duration_unit_hour: '시간',
+      duration_unit_minute: '분',
+      duration_unit_second: '초',
       context_checkpoint: '체크포인트 사용',
       context_invalid: '{min}~{max} 사이의 정수를 입력하세요',
       // flowgate.v02test.0096 ④ — the ⚙ settings window (modeless, tabs 대화 / 음성 / AI) and its AI tab.
@@ -1596,15 +1614,10 @@ export default {
       tab_chat: '대화',
       tab_voice: '음성',
       tab_ai: 'AI',
-      ai_this_chat: '이 대화의 AI',
       ai_pinned: '고정한 AI',
       ai_pinned_empty: '고정한 AI가 없습니다.',
       ai_pin_add: '고정 추가',
       ai_pin_remove: '{name} 고정 해제',
-      ai_repeat: '최대 반복',
-      ai_repeat_decrease: '최대 반복 횟수 줄이기',
-      ai_repeat_increase: '최대 반복 횟수 늘리기',
-      ai_repeat_reset: '기본값으로',
       ai_title: '제목 짓기 AI',
       ai_title_effective: '적용: {name}',
       ai_title_off: '끄기',
@@ -1660,6 +1673,7 @@ export default {
       open_diff: 'diff 열기',
     },
     files_more: '외 {n}개 보기',
+    files_less: '접기',
     files_count: '{n}개 파일',
     conflict: {
       title_target: '{target} 반영 멈춤 · 충돌 해결 필요',
@@ -2281,6 +2295,8 @@ export default {
   },
   document_window: {
     untitled: '문서',
+    // F81-9 (0017-T): the role a TS document's title shows in place of a stored 「지시서」.
+    scenario_title: '시나리오',
     edit: '편집',
     editor: '문서 본문',
     save: '저장',
@@ -2361,6 +2377,7 @@ export default {
       filter_ai_review: 'AI 검수',
       empty: '이력이 없습니다.',
       tag_reject: '반려',
+      reason_graph_document_rejected: '카드 화면에서 반려함(사유 입력 없음)',
       tag_ai_review: 'AI 검수',
       verdict: {
         pass: '통과',
@@ -2672,6 +2689,11 @@ export default {
       command_auto: '조합값',
       command_edited: '직접 편집',
       command_custom: '직접 입력',
+      // v02test.0108 F108-4: 모델 구성 card and the one-line command preview.
+      group_model: '모델 구성',
+      command_preview: '커맨드 미리보기',
+      command_edit: '직접 편집',
+      command_edit_close: '편집 닫기',
       catalog_load_failed: '모델 목록을 불러오지 못했습니다. 커맨드를 직접 입력하세요.',
       compose_failed: '커맨드를 조합하지 못했습니다.',
       executable_invalid: '실행 파일은 공백 없는 경로 하나로 입력하세요.',
@@ -3252,6 +3274,15 @@ export default {
       enabled_done: '다시 활성화됨',
       refresh_failed: '사용자 목록을 다시 불러오지 못했습니다. 표시된 상태는 최신이 아닐 수 있습니다.',
       refresh_unconfirmed: '요청은 처리되었지만 목록을 다시 불러오지 못해 결과를 확인하지 못했습니다. 다시 불러와 확인하세요.',
+      auth_source: '로그인 방식',
+      auth_local: 'FlowGate 계정',
+      auth_os: 'OS 계정',
+      os_badge: 'OS',
+      os_username: 'OS 계정 이름',
+      os_username_placeholder: '예: DOMAIN\\user 또는 user',
+      os_username_hint: 'Windows는 DOMAIN\\user 또는 user, Linux는 user. 이 계정의 OS 비밀번호로 로그인합니다.',
+      email_optional: '이메일 (선택)',
+      os_no_password: 'OS 계정으로 로그인 · FlowGate 비밀번호 없음',
     },
     agents: {
       create: '에이전트 추가',
@@ -3586,6 +3617,7 @@ export default {
         password_hint: '변경하면 이 기기를 제외한 모든 세션이 로그아웃됩니다.',
         password_submit: '비밀번호 변경',
         password_open: '변경',
+        os_password: 'OS 계정으로 로그인하므로 비밀번호는 OS에서 바꿉니다.',
         col_device: '기기',
         col_ip: 'IP',
         password_changed: '비밀번호를 변경했습니다. 다른 세션은 로그아웃되었습니다.',
@@ -3598,6 +3630,7 @@ export default {
         sessions_failed: '세션 목록을 불러오지 못했습니다.',
         revoke_failed: '세션을 로그아웃하지 못했습니다.',
         password_failed: '비밀번호를 변경하지 못했습니다.',
+        os_user_no_password: 'OS 계정 사용자는 FlowGate 비밀번호가 없습니다. 비밀번호는 OS에서 바꿉니다.',
         current_password_incorrect: '현재 비밀번호가 올바르지 않습니다.',
         current_password_required: '현재 비밀번호를 입력해 주세요.',
         same_as_current: '새 비밀번호가 현재 비밀번호와 같습니다.',
@@ -3949,6 +3982,8 @@ export default {
       resource_not_found: 'AI 관리에 없는 항목입니다.',
       last_admin: '마지막 시스템 관리자는 해제하거나 비활성화할 수 없습니다.',
       cannot_disable_self: '자신의 계정은 비활성화할 수 없습니다.',
+      os_user_no_password: 'OS 계정 사용자에게는 FlowGate 비밀번호·초대가 없습니다.',
+      auth_source_invalid: '로그인 방식이 올바르지 않습니다.',
       not_invited: '초대 대기 중인 사용자가 아닙니다.',
       email_invalid: '이메일 형식이 올바르지 않습니다.',
       start_invalid: '시작 방법이 올바르지 않습니다.',

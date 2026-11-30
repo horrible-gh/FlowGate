@@ -92,7 +92,7 @@ def record(run_id, node_key, ai_run_id, launch_no, result_value="succeeded", det
     """One role invocation record (DB-1 §2.6) as the launch journal writes it, its creation order fixed now, tied to
     the ledger execution ``exec_id`` (None: a record of no execution); with ``body`` / ``stderr`` also the launch's own
     output (migration 168) as the journal stores it when the launch ends."""
-    from flowgate.ai_roles import record_store
+    from flowgate.ai.roles import record_store
 
     now = record_store._now()
     inv_id = f"{ai_run_id}#{launch_no}"
@@ -425,7 +425,7 @@ def test_each_launch_of_one_ai_run_shows_its_own_body_and_error_and_copy_keeps_t
 def test_the_launch_journal_stores_each_launch_s_own_output(env):
     """The journal (``invocations``) stores per launch only what that launch left: a later launch that wrote no message
     keeps none of the earlier one's, and each launch keeps its own stderr."""
-    from flowgate.ai_roles import invocations, record_store
+    from flowgate.ai.roles import invocations, record_store
 
     run = {"run_id": "air_journal", "cancel_event": threading.Event(),
            "invocation_origin": {"origin_kind": "card_assigned", "purpose": "result_write", "role_source": "card_explicit",

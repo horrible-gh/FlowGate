@@ -72,9 +72,9 @@ class TestGitEndToEnd(_Scenario):
         # Completion (i): a base-having chunk where BOTH sides changed
         # something over the common ancestor, but the submitted content keeps only
         # one of them (markers all gone) → 422 conflict_side_dropped, nothing written.
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0110"
         seedwt = origin_repo["seedwt"]

@@ -41,7 +41,7 @@ class TestHelpUrlResolution:
 
     def test_help_url_matches_mounted_route(self):
         from config import settings
-        from modules.flow_gate.utils.help_url import help_url, outbound_api_base
+        from flowgate.interaction.help.url import help_url, outbound_api_base
 
         # main.py mounts the outbound routers at {CONTEXT}/api/v1.
         context = settings.CONTEXT.rstrip("/")
@@ -49,12 +49,12 @@ class TestHelpUrlResolution:
         assert help_url() == f"{context}/api/v1/help"
 
     def test_help_url_has_no_placeholder_host(self):
-        from modules.flow_gate.utils.help_url import help_url
+        from flowgate.interaction.help.url import help_url
 
         assert "example.com" not in help_url()
 
     def test_help_url_survives_unimportable_config(self):
-        from modules.flow_gate.utils import help_url as mod
+        from flowgate.interaction.help import url as mod
 
         with patch.object(mod, "_context", return_value=""):
             assert mod.help_url() == "/api/v1/help"
@@ -64,12 +64,12 @@ class TestHelpPayload:
     """GET /help advertises a reachable base and warns about the plural UI API."""
 
     def _payload(self) -> dict:
-        from modules.flow_gate.api.v1.help_routes import endpoint_catalog
+        from flowgate.interaction.help.routes import endpoint_catalog
 
         return endpoint_catalog()
 
     def test_base_url_and_error_format_are_reachable(self):
-        from modules.flow_gate.utils.help_url import help_url, outbound_api_base
+        from flowgate.interaction.help.url import help_url, outbound_api_base
 
         data = self._payload()
         assert data["base_url"] == outbound_api_base()
@@ -92,10 +92,10 @@ class TestUiApiRejects:
         Kept as the positive record of the withdrawn hint: the 401 is expected, and it
         must not leak anything about the token that was presented.
         """
-        from modules.flow_gate.auth import middleware
+        from flowgate.account.identity.auth import middleware
 
         with patch(
-            "modules.flow_gate.services.token_service.verify",
+            "flowgate.account.identity.tokens.service.verify",
             return_value={"issued_to": "u1", "project": "p1"},
         ):
             with pytest.raises(HTTPException) as exc:
@@ -106,10 +106,10 @@ class TestUiApiRejects:
 
     def test_bogus_credential_keeps_generic_401(self):
         """Anything that is not a live worker token must not learn more than before."""
-        from modules.flow_gate.auth import middleware
+        from flowgate.account.identity.auth import middleware
 
         with patch(
-            "modules.flow_gate.services.token_service.verify",
+            "flowgate.account.identity.tokens.service.verify",
             side_effect=HTTPException(401, "Invalid or expired token"),
         ):
             with pytest.raises(HTTPException) as exc:
@@ -120,10 +120,10 @@ class TestUiApiRejects:
 
     def test_token_lookup_failure_still_401(self):
         """The hint is best-effort: a broken token store must not turn 401 into 500."""
-        from modules.flow_gate.auth import middleware
+        from flowgate.account.identity.auth import middleware
 
         with patch(
-            "modules.flow_gate.services.token_service.verify",
+            "flowgate.account.identity.tokens.service.verify",
             side_effect=RuntimeError("token store unavailable"),
         ):
             with pytest.raises(HTTPException) as exc:
@@ -135,7 +135,7 @@ class TestUiApiRejects:
     def test_expired_jwt_message_unchanged(self):
         """An expired session JWT is a different failure and keeps its own message."""
         import jwt as _jwt
-        from modules.flow_gate.auth import middleware
+        from flowgate.account.identity.auth import middleware
 
         with patch.object(
             middleware, "decode_token", side_effect=_jwt.ExpiredSignatureError()

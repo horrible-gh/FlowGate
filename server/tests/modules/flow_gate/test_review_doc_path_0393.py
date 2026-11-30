@@ -40,11 +40,11 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api import inbox_routes  # noqa: E402
-from modules.flow_gate.db import document_reviews as db_reviews  # noqa: E402
-from modules.flow_gate.services import help_catalog  # noqa: E402
-from modules.flow_gate.services import mention_service  # noqa: E402
-from modules.flow_gate.services.ai_invoke import runtime as ai_runtime  # noqa: E402
+from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: E402
+from flowgate.workspace.document.repository import document_reviews as db_reviews  # noqa: E402
+from flowgate.interaction.help import help_catalog  # noqa: E402
+from flowgate.ai.prompt.mention import service as mention_service  # noqa: E402
+from flowgate.ai.invoke.engine import runtime as ai_runtime  # noqa: E402
 from store_transaction_support import (  # noqa: E402
     build_live_sqlite_db,
     install_live_sqlite_store,

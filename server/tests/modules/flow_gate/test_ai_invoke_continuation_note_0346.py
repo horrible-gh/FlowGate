@@ -33,8 +33,8 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import invoke_mention_service  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.prompt import invoke_mention as invoke_mention_service  # noqa: E402
 
 PY = sys.executable
 ROOT_DOC = "flowgate.default.0346.0001-R"
@@ -381,7 +381,7 @@ class TestNotesStayInsideThePause:
     acceptance criteria 'common' originally said the feature adds no schema and no
     persistence: the notes were to live in the in-memory run dict and the start request,
     nowhere else. This class asserted that by searching all of `server/sql` and
-    `server/modules/flow_gate/db` for the two field names and demanding zero hits.
+    the db layer for the two field names and demanding zero hits.
 
     is where that had to be decided rather than repaired.
     Pause/resume arrived afterwards and cannot work without keeping them: a paused chain
@@ -413,9 +413,12 @@ class TestNotesStayInsideThePause:
     ALLOWED_DB_MODULES = {"ai_invoke_paused_chains.py"}
 
     def _hits(self, root: Path, patterns=("*.sql", "*.py")) -> list[str]:
+        return self._hits_in((root,), patterns)
+
+    def _hits_in(self, roots, patterns=("*.sql", "*.py")) -> list[str]:
         found = []
         for pattern in patterns:
-            for path in root.rglob(pattern):
+            for path in (p for root in roots for p in root.rglob(pattern)):
                 if "__pycache__" in path.parts:
                     continue
                 text = path.read_text(encoding="utf-8", errors="ignore")
@@ -435,11 +438,16 @@ class TestNotesStayInsideThePause:
         )
 
     def test_only_the_paused_chain_module_writes_the_note_fields(self):
-        db_root = _SERVER_DIR / "modules" / "flow_gate" / "db"
-        assert db_root.is_dir(), "server/modules/flow_gate/db must exist for this guard to mean anything"
+        # The former db layer: every domain's repository package plus infra/db (its
+        # backfills and migrations included).
+        flowgate_root = _SERVER_DIR / "flowgate"
+        db_roots = sorted(p for p in flowgate_root.rglob("repository") if p.is_dir())
+        db_roots.append(flowgate_root / "infra" / "db")
+        assert (flowgate_root / "infra" / "db").is_dir() and len(db_roots) > 1, (
+            "server/flowgate/**/repository and server/flowgate/infra/db must exist for this guard to mean anything")
 
         unexpected = [
-            h for h in self._hits(db_root) if Path(h).name not in self.ALLOWED_DB_MODULES
+            h for h in self._hits_in(db_roots) if Path(h).name not in self.ALLOWED_DB_MODULES
         ]
         assert unexpected == [], (
             f"전달멘트를 일시정지 스냅샷 밖에서 읽거나 쓰는 db 모듈이 있다: {unexpected}."
@@ -447,7 +455,7 @@ class TestNotesStayInsideThePause:
 
     def test_the_paused_row_is_deleted_when_the_pause_ends(self):
         """Bounded retention: the row carrying the notes has a delete path out of it."""
-        from modules.flow_gate.db import ai_invoke_paused_chains as paused
+        from flowgate.ai.invoke.repository import ai_invoke_paused_chains as paused
 
         for remover in ("delete_and_return", "delete_by_group", "delete_system_stop"):
             assert callable(getattr(paused, remover, None)), (

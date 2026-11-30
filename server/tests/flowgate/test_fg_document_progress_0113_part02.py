@@ -107,7 +107,7 @@ def test_an_ai_s_report_written_before_the_instruction_is_written_anew_by_its_ex
     assert status(env, key) == "done" and _review_status(result) == "approved" and result != docs["report"]
 def test_an_approved_report_satisfies_its_card_as_a_draft_does(env, decided, starts):
     """§3.6-0-3: a report registered or approved already is written — not refused for being no draft."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     keys = graph(env, {"c": "T"}, [("r", "c")], omit=("c",))
     key = keys["c"]
@@ -127,7 +127,7 @@ def test_a_blank_report_is_no_report(env, decided, starts):
     assert [(j["stage"], j["provider_id"]) for j in write_jobs(env)] == [("result", X)]
 def test_a_satisfied_card_with_a_review_ai_is_reviewed_once_and_a_rejection_goes_no_further(env, decided, starts,
                                                                                             monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     keys = graph(env, {"c1": "T", "c2": "T"}, [("r", "c1"), ("c1", "c2")], settings=(("c1", "review_count", 2),))
     roles(keys["c1"], X, X, B)
@@ -150,7 +150,7 @@ def test_a_satisfied_card_with_a_review_ai_is_reviewed_once_and_a_rejection_goes
     assert status(env, keys["c1"]) == "review" and status(env, keys["c2"]) == "pending"     # no further
     assert len(loops(starts)) == 1 and write_jobs(env) == []
 def test_a_satisfied_card_with_a_passing_review_ai_goes_on(env, decided, starts, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     keys = graph(env, {"c1": "T", "c2": "T"}, [("r", "c1"), ("c1", "c2")], omit=("c1",))
     roles(keys["c1"], "not_used", X, B)
@@ -158,7 +158,7 @@ def test_a_satisfied_card_with_a_passing_review_ai_goes_on(env, decided, starts,
     report = prewrite(env, keys["c1"], "report", REPORT_BODY)
     start(env)
     rr = one(env, keys["c1"], "result_review", 1)
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
     _review_end(env, rr, "review_passed")
     assert _review_status(report) == "approved" and status(env, keys["c1"]) == "done"
     assert status(env, keys["c2"]) == "open" and write_jobs(env) == []

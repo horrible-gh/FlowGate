@@ -44,7 +44,7 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
 
 GROUP = "flowgate.default.0443"
 ROOT_DOC = "flowgate.default.0443.0001-R"
@@ -168,8 +168,8 @@ _ITEMS = [
 
 @pytest.fixture
 def client(monkeypatch) -> TestClient:
-    from modules.flow_gate.api.v1 import ai_invoke_routes
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.ai.invoke import routes as ai_invoke_routes
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     app = FastAPI()
     app.include_router(ai_invoke_routes.router)
@@ -204,7 +204,7 @@ def _post_start(client, **over):
 class TestStartRouteValidation:
     @pytest.mark.parametrize("choice", [-1, 0, 1, 2, 3])
     def test_valid_choices_reach_start_run(self, client, monkeypatch, choice):
-        from modules.flow_gate.api.v1 import ai_invoke_routes
+        from flowgate.ai.invoke import routes as ai_invoke_routes
 
         captured = {}
 
@@ -220,7 +220,7 @@ class TestStartRouteValidation:
         assert captured["continuation_restart_max_attempts"] == choice
 
     def test_omitted_field_defaults_to_none_and_still_starts(self, client, monkeypatch):
-        from modules.flow_gate.api.v1 import ai_invoke_routes
+        from flowgate.ai.invoke import routes as ai_invoke_routes
 
         captured = {}
 
@@ -239,7 +239,7 @@ class TestStartRouteValidation:
     def test_out_of_choice_value_is_rejected_422_by_the_real_route(
         self, client, monkeypatch, bogus,
     ):
-        from modules.flow_gate.api.v1 import ai_invoke_routes
+        from flowgate.ai.invoke import routes as ai_invoke_routes
 
         monkeypatch.setattr(
             ai_invoke_routes.ai_invoke_service,
@@ -334,8 +334,8 @@ def test_migration_086_adds_restart_max_attempts_column(test_db):
 # test_continuous_handoff_durable_0406.py's audit round-trip does.
 
 def test_persist_run_record_with_unlimited_attempts_max_reaches_the_real_table(test_db):
-    from modules.flow_gate.db import ai_invoke_runs as db_runs
-    from modules.flow_gate.db import connection as db_connection
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
+    from flowgate.infra.db import connection as db_connection
 
     test_db.execute(
         "INSERT OR IGNORE INTO projects(project_id, project_name, is_active, created_at, updated_at) "

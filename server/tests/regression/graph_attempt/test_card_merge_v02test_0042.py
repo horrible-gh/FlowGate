@@ -20,10 +20,11 @@ from tests.regression.graph_workflow.test_graph_attempt_runs_0061 import db  # n
 from tests.regression.graph_attempt.test_graph_attempt_results_0061 import result_db, BASE, RESULT  # noqa: F401
 from tests.regression.graph_attempt.test_graph_attempt_integration_0061 import (  # noqa: F401
     git, merge_db, pending_with_result, repo, status)
-from flowgate.card_merge import service
-from flowgate.graph_run import result_merge, workspace
-from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-from modules.flow_gate.graph_workflow.store import run_store
+from flowgate.flow.card.merge import service
+from flowgate.flow.graph.run.result import merge as result_merge
+from flowgate.flow.graph.run.execution import workspace
+from flowgate.flow.graph.engine.errors import GraphApiError
+from flowgate.flow.graph.store import run_store
 
 
 # ── 1. the merge defers a conflict ────────────────────────────────────────────
@@ -313,8 +314,8 @@ def test_pick_sides_in_the_group_session(card, monkeypatch, repo):
     assert service._side_content(Path(repo.root), service.SESSION_SIDES["latest"][1], "a.txt") == "first\n"
     assert service._side_content(Path(repo.root), "HEAD", "missing.txt") is None
 
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.services.git import conflict
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.delivery.gate.merge import conflict
     monkeypatch.setattr(git_service, "_session_context", lambda flow, merge_id: ({}, {}, "proj", Path(repo.root)))
     monkeypatch.setattr(service.db_git, "session_files", lambda merge_id: [{"path": "a.txt", "resolved": 0}])
     apply = Mock()
@@ -351,7 +352,7 @@ def test_picking_every_file_by_hand_merges_at_once(card, monkeypatch):
         open_session(monkeypatch, review_state="resolved", resolved=(True,))
     monkeypatch.setattr(service, "_apply_picks", Mock(side_effect=picked))
     monkeypatch.setattr(service, "_start_ai", Mock(side_effect=AssertionError("no AI when every file is picked")))
-    from modules.flow_gate.services import tr_commit_service
+    from flowgate.delivery.report.commit import commit as tr_commit_service
     commit = Mock(return_value={"ok": True})
     monkeypatch.setattr(tr_commit_service, "commit_conflict_resolution", commit)
     service.act("flow", "node", "u", body("pick", card, files=[{"path": "f0.py", "side": "card"}]))
@@ -361,7 +362,7 @@ def test_picking_every_file_by_hand_merges_at_once(card, monkeypatch):
 def test_merge_commits_the_resolved_session(card, monkeypatch):
     set_status(card, "conflict", "merge_session:7")
     open_session(monkeypatch, review_state="resolved", resolved=(True,))
-    from modules.flow_gate.services import tr_commit_service
+    from flowgate.delivery.report.commit import commit as tr_commit_service
     commit = Mock(return_value={"ok": True})
     monkeypatch.setattr(tr_commit_service, "commit_conflict_resolution", commit)
     service.act("flow", "node", "u", body("merge", card))
@@ -371,15 +372,15 @@ def test_merge_commits_the_resolved_session(card, monkeypatch):
 def test_discard_rerun_aborts_the_session_then_retries_on_the_latest_code(card, monkeypatch):
     set_status(card, "conflict", "merge_session:7")
     open_session(monkeypatch)
-    from modules.flow_gate.services import tr_commit_service
-    from flowgate.graph_run import recovery, recovery_basis
+    from flowgate.delivery.report.commit import commit as tr_commit_service
+    from flowgate.flow.graph.run.recovery import service as recovery, basis as recovery_basis
 
     def abort(flow, merge_id):
         set_status(card, "failed", "conflict_aborted")
         monkeypatch.setattr(service, "_open_session", lambda row: None)
         return {"ok": True}
     monkeypatch.setattr(tr_commit_service, "abort_conflict_resolution", Mock(side_effect=abort))
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
     monkeypatch.setattr(db_groups, "get_by_id", lambda flow: {"group_id": "flow", "project_id": "proj"})
     monkeypatch.setattr(recovery_basis, "view", lambda group, key: {"context": {"run_id": "run"}})
     retry = Mock(return_value={"created": True})
@@ -395,7 +396,7 @@ def test_discard_rerun_aborts_the_session_then_retries_on_the_latest_code(card, 
 
 def test_merge_items_list_the_waiting_cards_of_readable_flows(card, monkeypatch):
     deferred(card)
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
     monkeypatch.setattr(db_groups, "get_by_id", lambda flow: {"group_id": flow, "project_id": "proj", "title": "편의성"})
     items = service.merge_items("u", lambda uid, project: True)
     assert items == [{"flow_id": "flow", "flow_title": "편의성", "node_key": "node", "title": "node",

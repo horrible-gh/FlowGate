@@ -11,13 +11,13 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate import process_service
-from modules.flow_gate.api import inbox_routes
-from modules.flow_gate.api.v1 import file_transfer_routes, tree_routes
-from modules.flow_gate.documents.attachments import service as attachment_service
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services import remote_tool_service
-from modules.flow_gate.services import tr2_file_policy as policy
+from flowgate.workspace.document.workflow import process as process_service
+from flowgate.workspace.document.inbox import routes as inbox_routes
+from flowgate.workspace.project.tree import file_transfer_routes, routes as tree_routes
+from flowgate.workspace.document.attachments import service as attachment_service
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.ai.source.tools import remote_tool as remote_tool_service
+from flowgate.delivery.report.tr2 import file_policy as policy
 
 
 PROJECT = "flowgate"
@@ -335,7 +335,7 @@ def _remote_common(monkeypatch, tmp_path, *, git_enabled=True):
     monkeypatch.setattr(remote_tool_service, "_resolve_root_for_mutation", lambda *_: root)
     monkeypatch.setattr(remote_tool_service, "_resolve_src_root", lambda *_: root)
 
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     monkeypatch.setattr(
         db_git, "get_config", lambda _project: {"enabled": 1} if git_enabled else {"enabled": 0}
     )

@@ -24,7 +24,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
 from tests.modules.flow_gate.test_ai_invoke_no_output_retry_0359 import (  # noqa: E402,F401 — the same harness, fixture included
     DOC_REF,
     GROUP,
@@ -45,7 +45,8 @@ def run_identity_db(migrated_sqlite_db, monkeypatch):
 
     import sqlite3
 
-    from modules.flow_gate.db import ai_run_identity, connection
+    from flowgate.ai.invoke.repository import ai_run_identity
+    from flowgate.infra.db import connection
     from tests.integration.ai_run_identity.test_ai_run_identity_0138 import open_store
 
     path = migrated_sqlite_db("restart-run-identity.db")
@@ -65,17 +66,17 @@ def run_identity_db(migrated_sqlite_db, monkeypatch):
 
 @pytest.fixture
 def engine(env, run_identity_db, monkeypatch):
-    from flowgate.card_document_edit import write_gate
-    from modules.flow_gate.db import operation_job as db_jobs
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from modules.flow_gate.services import git_service
+    from flowgate.flow.card.document_edit.rules import write_gate
+    from flowgate.infra.db import operation_job as db_jobs
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.delivery.gate.merge import review as git_service
 
     # The run scratch's journal lock goes through the document write gate, which the server startup registers; wire
     # the real one here (as 0121 / 0143 do) instead of relying on an earlier module to have left it registered.
     monkeypatch.setitem(card_document_ports._handlers, card_document_ports.DOCUMENT_WRITE_GATE, write_gate.dispatch)
     # The admission's final fence asks the providers table whether each chain provider is runnable; the 0359 harness
     # keeps its providers in memory (``env["chain"]``), so answer from there with the same enabled rule.
-    from modules.flow_gate.db import ai_providers
+    from flowgate.ai.providers.repository import ai_providers
 
     monkeypatch.setattr(ai_providers, "get_runnable_row", lambda pid, issued_to=None: next(
         (p for p in env["chain"]["providers"] if p["id"] == pid), None))
@@ -83,7 +84,7 @@ def engine(env, run_identity_db, monkeypatch):
     monkeypatch.setattr(db_jobs, "get_group_freeze_claim", lambda group_id: None)
     # This suite exercises the real identity claim; override the no-DB harness
     # allocator stub with the committed allocator backed by run_identity_db.
-    from modules.flow_gate.db import ai_run_identity
+    from flowgate.ai.invoke.repository import ai_run_identity
     monkeypatch.setattr(svc, "_next_run_id", ai_run_identity.allocate)
     return env
 

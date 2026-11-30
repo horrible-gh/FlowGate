@@ -67,7 +67,7 @@ from test_fg_next_step_wait_0113 import (
 @pytest.mark.parametrize("asked", [False, True])
 def test_an_approved_instruction_whose_result_stage_was_lost_starts_it_once_never_while_its_questions_wait(
         legacy_cards, pre_feature_attempts, env, decided, monkeypatch, questions, asked):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     if asked:
         questions["asked"][INSTRUCTION_RUN] = [dict(QUESTION, responder_state="failed")]

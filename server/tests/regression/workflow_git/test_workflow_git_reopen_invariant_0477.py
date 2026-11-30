@@ -42,11 +42,11 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 _SCHEMA_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import git_integration as db_git  # noqa: E402
-from modules.flow_gate.services import git_service as svc  # noqa: E402
-from modules.flow_gate.services.git import lock_manager  # noqa: E402
+from flowgate.delivery.gate.repository import git_integration as db_git  # noqa: E402
+from flowgate.delivery.gate.merge import review as svc  # noqa: E402
+from flowgate.infra.git.locks import manager as lock_manager  # noqa: E402
 from group_lock_stub import group_store as lock_store  # noqa: E402,F401
-from modules.flow_gate.services import workflow_rework_service as rework  # noqa: E402
+from flowgate.flow.workflow.decision import rework  # noqa: E402
 
 
 # ── Part A — git_service unit level (monkeypatched db_git, no real DB rows) ───────
@@ -225,7 +225,7 @@ def reopen_store(tmp_path, monkeypatch):
     storage_root.mkdir()
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(storage_root))
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -243,11 +243,12 @@ def reopen_store(tmp_path, monkeypatch):
 def _seed_finally_approved_group(storage_root: Path, suffix: str) -> dict:
     """A group that already reached final approval: root=wf_done, AC approved — the exact
     precondition the review walks back from wf_done to wf_in_progress."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.storage import paths as storage_paths
 
     project_id = f"reopen0477{suffix}"
     group_id = f"reopen0477.default.{suffix}"
@@ -304,7 +305,7 @@ def _seed_finally_approved_group(storage_root: Path, suffix: str) -> dict:
 
 
 def _reopen(ids: dict, target_seq: int = 2):
-    from modules.flow_gate.services.mutation_policy import human_principal
+    from flowgate.workspace.document.core.mutation_policy import human_principal
 
     return rework.reopen_to_target(
         doc_id=ids["T"], target_seq=target_seq, actor={"user_id": ids["user_id"]},
@@ -319,7 +320,7 @@ def test_7_conflict_blocks_the_reopen_and_preserves_workflow_and_git_session(reo
     merge_id = db_git.create_session(ids["group_id"], ["a.txt"], finalize_action=None)
     db_git.set_status(ids["group_id"], "conflict", merge_id=merge_id)
 
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     state_before = db_git.get_state(ids["group_id"])
     session_before = db_git.get_session(merge_id)
@@ -361,7 +362,7 @@ def test_8_merging_blocks_while_awaiting_choice_reopens_cleanly(reopen_store):
     merge_id = db_git.create_session(ids_busy["group_id"], ["b.txt"], finalize_action="merge")
     db_git.set_status(ids_busy["group_id"], "merging", merge_id=merge_id)
 
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     state_before = db_git.get_state(ids_busy["group_id"])
     session_before = db_git.get_session(merge_id)
@@ -622,8 +623,8 @@ def test_12_stale_pending_finalize_409_reaches_router_envelope(
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.delivery.gate import git_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
 
     app = FastAPI()
     app.include_router(git_routes.router)

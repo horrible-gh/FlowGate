@@ -251,9 +251,9 @@ describe('T#3 App Shell entry points open the single Project Dialog (T0010 §1/�
     await wrapper.vm.$nextTick()
 
     expect(wrapper.find('[data-test="project-explorer-tree"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="project-explorer-no-project"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('선택된 프로젝트가 없습니다')
-    expect(wrapper.text()).not.toContain('프로젝트를 열면 그룹과 플로우가')
+    // flowgate.v02test.0090 F90-33 (Q 659): the left panel shows the guide with [프로젝트 열기] instead of a tree.
+    expect(wrapper.find('[data-test="project-explorer-no-project"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="project-explorer-open-project"]').exists()).toBe(true)
     expect(wrapper.find('[data-explorer-row][aria-selected="true"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="designer-left-dock"]').attributes('data-unselected')).toBe('true')
     expect(fetchProjectGroupTree).not.toHaveBeenCalled()
@@ -284,9 +284,7 @@ describe('T#3 App Shell entry points open the single Project Dialog (T0010 §1/�
 
     expect(router.currentRoute.value.name).toBe('designer')
     expect(wrapper.find('[data-test="project-explorer-tree"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="project-explorer-no-project"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('선택된 프로젝트가 없습니다')
-    expect(wrapper.text()).not.toContain('프로젝트를 열면 그룹과 플로우가')
+    expect(wrapper.find('[data-test="project-explorer-no-project"]').exists()).toBe(true)
     expect(wrapper.get('[data-test="designer-left-dock"]').attributes('data-unselected')).toBe('true')
     expect(fetchProjectGroupTree).not.toHaveBeenCalled()
   })

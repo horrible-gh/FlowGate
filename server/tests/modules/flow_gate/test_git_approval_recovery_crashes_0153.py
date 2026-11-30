@@ -9,8 +9,10 @@ from tests.modules.flow_gate.test_git_approval_recovery_0153 import (
     real, env, project, repo, patch_store, tmp_db, ready, request, saved, approve,
     fail_push, names, git, ref_value, pending, terminal,
 )
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import recovery, approval_intent, cleanup, session_claim
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.gate.merge.finalize import recovery
+from flowgate.delivery.gate.publish import approval_intent
+from flowgate.delivery.gate.merge import cleanup, session_claim
 
 
 @pytest.mark.parametrize('failure', ['reset', 'db_after_git'])

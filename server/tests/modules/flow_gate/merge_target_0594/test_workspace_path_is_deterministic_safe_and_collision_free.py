@@ -51,7 +51,7 @@ from test_git_merge_target_0594 import (
 
 
 def test_workspace_path_is_deterministic_safe_and_collision_free(storage_dir):
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     a = mt.workspace_dir("flowgate", "feature/a")
     assert a == mt.workspace_dir("flowgate", "feature/a")            # deterministic

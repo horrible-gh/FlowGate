@@ -32,25 +32,25 @@ FIVE = ["review_count", "restart", "time_limit", "verify_max_runs", "verify_run_
 
 
 def _place(cards, doc=CH1, **more):
-    from flowgate.chat_control import authz, service
+    from flowgate.interaction.chat.control import authz, service
     return service.place(_group(), "u_kim", {"cards": cards, **more}, "ko", owner=authz.owner(_scope(), doc))
 
 
 def _draft():
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.store import definition_store
     return definition_store.draft(FA)
 
 
 def _lines(key):
-    from flowgate.card_documents import repository
+    from flowgate.flow.card.documents import repository
     return [(r["slot"], r["doc_type"]) for r in repository.rows(FA, [key])]
 
 
 # ── R1 / R2: the request ─────────────────────────────────────────────────────
 
 def test_every_palette_work_type_is_accepted_with_its_palette_item_and_default_name():
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.node_title_names import PALETTE_KEY_OF_DOC_TYPE
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.canvas.node_title_names import PALETTE_KEY_OF_DOC_TYPE
 
     # every palette type but the retired work plan card
     assert service.WORK_TYPES == ALL_TYPES and set(ALL_TYPES) == set(PALETTE_KEY_OF_DOC_TYPE) - {"WP"}
@@ -64,7 +64,7 @@ def test_every_palette_work_type_is_accepted_with_its_palette_item_and_default_n
 
 @pytest.mark.parametrize("doc_type", ["WP", "T2", "B", "CH", "NR", "n", "", None, 1])
 def test_another_type_is_refused_naming_every_allowed_type(doc_type):
-    from flowgate.chat_control import service
+    from flowgate.interaction.chat.control import service
 
     err = _refused(lambda: service.parse_place({"cards": [{"doc_type": doc_type}]}, "ko"), 422, "invalid_request")
     assert err.params["errors"] == [{"field": "cards[0].doc_type", "reason": "not_one_of:T,TS,N,D,P,L,DB,R"}]
@@ -91,9 +91,12 @@ def test_research_design_work_test_are_placed_in_one_chain_as_palette_cards(env,
     assert [_lines(k) for k in keys] == [
         [("instruction", "N"), ("report", "NR")], [("instruction", "DS"), ("report", "D")],
         [("instruction", "T"), ("report", "TR")],
-        [("instruction", "TS"), ("scenario", "TS"), ("report", "TSR")]]
+        [("scenario", "TS"), ("report", "TSR")]]
     for card in cards:
-        assert card["instruction"]["slot"] == "instruction" and card["instruction"]["doc_id"]
+        slot = "scenario" if card["doc_type"] == "TS" else "instruction"
+        assert card[slot]["slot"] == slot and card[slot]["doc_id"]
+        if slot == "scenario":
+            assert "instruction" not in card
         assert set(card["roles"]) == {"instruction", "execution", "review"}
     assert [list(c["settings"]) for c in cards] == [FIVE, FIVE, FIVE, ["review_count"]]
     assert "instruction" in placed["next"]
@@ -115,7 +118,7 @@ def test_each_design_card_has_its_instruction_and_design_document(env, decided, 
 
 
 def test_the_card_role_read_works_for_a_research_and_a_design_card(env, decided, guard):
-    from flowgate.chat_control import card_roles
+    from flowgate.interaction.chat.control import card_roles
 
     research, design = (c["node_key"] for c in _place([{"doc_type": "N"}, {"doc_type": "DB"}])["cards"])
     for key in (research, design):
@@ -132,7 +135,7 @@ def test_the_card_role_read_works_for_a_research_and_a_design_card(env, decided,
 @pytest.mark.parametrize("doc_type", ["WP"])
 def test_the_retired_work_plan_card_is_not_a_placeable_type(env, decided, doc_type):
     """A draft save refuses a new work plan card (``work_plan_retired``); the chat request is refused before it."""
-    from flowgate.chat_control import card_role_store
+    from flowgate.interaction.chat.control import card_role_store
 
     before = _draft()
     err = _refused(lambda: _place([{"doc_type": "N"}, {"doc_type": doc_type}]), 422, "invalid_request")
@@ -145,7 +148,7 @@ def test_the_retired_work_plan_card_is_not_a_placeable_type(env, decided, doc_ty
     ({"doc_type": "TS", "settings": {"verify_max_runs": 5}}, "cards[0].settings.verify_max_runs"),
 ])
 def test_a_setting_the_card_kind_has_not_places_nothing(env, decided, card, field):
-    from flowgate.chat_control import card_role_store
+    from flowgate.interaction.chat.control import card_role_store
 
     before = _draft()
     err = _refused(lambda: _place([card]), 422, "invalid_request")
@@ -162,13 +165,14 @@ def test_a_value_outside_the_choices_of_a_research_card_answers_the_choices(env,
 # ── R6: the start check ──────────────────────────────────────────────────────
 
 def test_an_empty_instruction_of_every_placed_type_refuses_the_start(env, decided):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-    from modules.flow_gate.graph_workflow.store import definition_store, run_store
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
+    from flowgate.flow.graph.store import definition_store, run_store
 
     first = _place([{"doc_type": t} for t in ("N", "D", "P", "L", "DB")])
     second = _place([{"doc_type": "T"}, {"doc_type": "TS"}])
-    placed = [c["node_key"] for c in first["cards"] + second["cards"]]
+    placed = [c["node_key"] for c in first["cards"] + second["cards"] if c["doc_type"] != "TS"]
+    assert second["cards"][1]["node_key"] not in service.missing_instructions(FA, _draft())
     assert set(placed) <= set(service.missing_instructions(FA, _draft()))
     latest = definition_store.latest_revision_no(FA)
     with pytest.raises(GraphApiError) as caught:
@@ -184,10 +188,10 @@ def test_an_empty_instruction_of_every_placed_type_refuses_the_start(env, decide
 def topology_policies(monkeypatch):
     """The fork / join / gate / start policies and the graph validator an explicit topology is judged with
     (registered at startup in production; as ``test_chat_topology_v02test_0028``)."""
-    from flowgate.graph_policies import fork, gate, join, start
-    from flowgate.graph_validation.validator import validate_graph
-    from modules.flow_gate.graph_workflow.domain import policies
-    from modules.flow_gate.graph_workflow.services import graph_validation_ports
+    from flowgate.flow.graph.policies import fork, gate, join, start
+    from flowgate.flow.graph.validation.validator import validate_graph
+    from flowgate.flow.graph.model import policies
+    from flowgate.flow.graph.ports import graph_validation_ports
 
     for module in (fork, join, gate, start):
         for key, _value, _version, impl in module.SLOTS:
@@ -208,7 +212,7 @@ def test_a_fork_of_two_design_cards_joins_in_a_work_card(env, decided, topology_
 # ── R7: tools and help ───────────────────────────────────────────────────────
 
 def test_the_tool_schema_and_the_contract_name_every_type():
-    from flowgate.chat_control import service, tools
+    from flowgate.interaction.chat.control import service, tools
 
     item = tools.PLACE_SCHEMA["properties"]["cards"]["items"]["properties"]
     assert item["doc_type"]["enum"] == list(service.WORK_TYPES) + ["R"] == list(ALL_TYPES) + ["R"]
@@ -224,7 +228,7 @@ def test_the_tool_schema_and_the_contract_name_every_type():
 @pytest.mark.parametrize("doc_type", ALL_TYPES)
 def test_omitted_instructions_skip_start_check_except_shared_ts(env, decided, doc_type):
     from test_fg_card_settings import setting
-    from flowgate.chat_control import service
+    from flowgate.interaction.chat.control import service
 
     card = _place([{"doc_type": doc_type}])["cards"][0]
     key = card["node_key"]

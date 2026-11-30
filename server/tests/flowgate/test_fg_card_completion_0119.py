@@ -1,7 +1,7 @@
 """(T-1) — the v0.2 card completion: the completion record is a Graph node's only source of done.
 
 On the same real SQLite DB and fixtures as ``test_fg_card_settings`` / ``test_fg_run_buttons_0053`` (every migration, the
-card documents and card settings registered as ``startup`` does, plus ``flowgate.card_completion``). The cards are person
+card documents and card settings registered as ``startup`` does, plus ``flowgate.flow.card.completion``). The cards are person
 cards whose result is bound when it is registered with the node's token (``pre_feature_attempts``), so each test drives
 exactly one node's completion. Fault injection happens here only (fixtures), never on an operating run:
 
@@ -14,7 +14,7 @@ exactly one node's completion. Fault injection happens here only (fixtures), nev
 - an old verdict (another attempt, a result revised in place) is ``superseded`` and moves nothing;
 - a Time Machine rewind after the completion marks the record ``revoked``; the rework's new attempt has its own record;
 - a completion and a [전체 실행] / [다음 단계] command racing open the next card once;
-- the automatic completion (``card_settings.legacy_adapter.approve``) takes no v0.1 path (no review transition, no TR
+- the automatic completion (``card_settings.runtime.auto_approval.approve``) takes no v0.1 path (no review transition, no TR
   approval hook, no Graph contact) and attributes the act: ``no_review_submitted`` by the system, ``ai_review_passed``
   by the reviewing AI provider, the issuer as ``requested_by`` only;
 - an existing run (started before the service) reads its approved result as complete;
@@ -55,8 +55,8 @@ LEE = {"kind": "human", "user_id": "u_lee", "provider_id": None}
 
 @pytest.fixture()
 def completions(env):
-    """``flowgate.card_completion`` registered as ``startup`` does (its ports and its install mark)."""
-    from flowgate.card_completion import integration
+    """``flowgate.flow.card.completion`` registered as ``startup`` does (its ports and its install mark)."""
+    from flowgate.flow.card.completion import integration
 
     integration.register()
     yield
@@ -95,7 +95,7 @@ def _token(env, key):
 
 def _submit(env, key, seq):
     """The card's result registered with its token (the inbox contact): the node goes to review."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     result = _doc(FA, seq, "T", "pending_review")
     v01_contact.after_inbox_registered(FA, result, "T", _token(env, key))
@@ -125,7 +125,7 @@ def _done_events(env, key):
 
 
 def _rev(doc_id):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     return int((db_documents.get_by_id(doc_id) or {}).get("revision_no") or 0)
 
@@ -137,7 +137,7 @@ def _command_any(env, mode):
 
 
 def _complete(key_doc, cause="human_submitted", **kw):
-    from flowgate.card_completion import completion
+    from flowgate.flow.card.completion import completion
 
     return completion.complete(FA, key_doc, cause=cause, requested_by="u_kim", **kw)
 
@@ -145,8 +145,8 @@ def _complete(key_doc, cause="human_submitted", **kw):
 # ── the hidden person's approval is closed; a completion moves the node once ──
 
 def test_a_v01_approval_completes_nothing_and_the_completion_moves_the_node_once(env, decided):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.http import v01_contact
 
     t1, t2 = _confirmed(env)
     _command(env)
@@ -186,7 +186,7 @@ def test_a_repeated_pass_and_a_retried_job_write_one_record_and_open_the_next_ca
 
 
 def test_a_record_committed_then_a_lost_application_is_applied_once_by_the_reconciliation(env, decided):
-    from flowgate.card_completion import completion
+    from flowgate.flow.card.completion import completion
 
     t1, t2 = _confirmed(env)
     run = _command(env)
@@ -208,23 +208,23 @@ def test_a_record_committed_then_a_lost_application_is_applied_once_by_the_recon
 
 
 def test_an_apply_failure_after_the_record_leaves_it_recorded_and_the_next_read_applies_it(env, decided, monkeypatch):
-    from flowgate.card_completion import completion, legacy_adapter
+    from flowgate.flow.card.completion import completion, run_records
 
     t1, t2 = _confirmed(env)
     _command(env)
     result = _submit(env, t1, 90)
-    real = legacy_adapter.reconcile_node
+    real = run_records.reconcile_node
     calls = {"n": 0}
 
     def failing(run, key, jobs):
         calls["n"] += 1
         raise RuntimeError("injected: the guard fails after the record")
 
-    monkeypatch.setattr(legacy_adapter, "reconcile_node", failing)
+    monkeypatch.setattr(run_records, "reconcile_node", failing)
     with pytest.raises(RuntimeError):
         _complete(result)
     assert calls["n"] == 1 and _records(env, t1)[0]["status"] == "recorded" and _states(env)[t1] == "review"
-    monkeypatch.setattr(legacy_adapter, "reconcile_node", real)
+    monkeypatch.setattr(run_records, "reconcile_node", real)
 
     _current(env)
     assert _states(env)[t1] == "done" and _records(env, t1)[0]["status"] == "applied"
@@ -234,11 +234,11 @@ def test_an_apply_failure_after_the_record_leaves_it_recorded_and_the_next_read_
 
 
 def test_the_same_review_approved_applied_twice_is_ignored_the_second_time(env, decided):
-    from modules.flow_gate.graph_workflow.domain.frontier import RunEvent, resolve
-    from modules.flow_gate.graph_workflow.domain.run_policies import policies_of
-    from modules.flow_gate.graph_workflow.services import run_apply
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.model.frontier import RunEvent, resolve
+    from flowgate.flow.graph.model.run_policies import policies_of
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.store import run_store
 
     t1, t2 = _confirmed(env)
     _command(env)
@@ -259,8 +259,8 @@ def test_the_same_review_approved_applied_twice_is_ignored_the_second_time(env, 
 
 
 def test_an_old_verdict_is_superseded_and_moves_nothing(env, decided):
-    from flowgate.card_completion import completion
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.card.completion import completion
+    from flowgate.workspace.document.repository import documents as db_documents
 
     t1, t2 = _confirmed(env)
     run = _command(env)
@@ -281,10 +281,10 @@ def test_an_old_verdict_is_superseded_and_moves_nothing(env, decided):
 
 
 def test_a_rewind_after_the_completion_revokes_the_record_and_the_rework_has_its_own(env, decided):
-    from flowgate.graph_time_machine import rewind
-    from modules.flow_gate.graph_workflow.services import run_apply
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.time_machine import rewind
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.store import run_store
 
     t1, t2 = _confirmed(env)
     _command(env, "step")                                               # the step stops at t1: the run goes idle
@@ -344,10 +344,10 @@ def test_a_completion_racing_a_run_command_opens_the_next_card_once(env, decided
 @pytest.fixture()
 def no_v01_path(monkeypatch):
     """Any v0.1 approval step reached by the automatic completion fails the test."""
-    from flowgate.card_settings import legacy_adapter
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import tr_commit_service
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.card.settings.runtime import auto_approval
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.delivery.report.commit import commit as tr_commit_service
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     def refuse(*_a, **_k):
         raise AssertionError("the v0.1 approval path was taken")
@@ -355,18 +355,18 @@ def no_v01_path(monkeypatch):
     monkeypatch.setattr(pipeline_service, "transition_document_review", refuse)
     monkeypatch.setattr(tr_commit_service, "on_document_approved", refuse)
     monkeypatch.setattr(v01_contact, "after_review_decided", refuse)
-    monkeypatch.setattr(legacy_adapter, "completion_gates", lambda doc: None)   # the body / test gate: no file here
+    monkeypatch.setattr(auto_approval, "completion_gates", lambda doc: None)   # the body / test gate: no file here
 
 
 def test_the_automatic_completion_without_review_is_the_systems_and_takes_no_v01_path(env, decided, no_v01_path):
-    from flowgate.card_settings import legacy_adapter
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.card.settings.runtime import auto_approval
+    from flowgate.workspace.document.repository import documents as db_documents
 
     t1, t2 = _confirmed(env)
     _command(env)
     result = _submit(env, t1, 90)
-    assert legacy_adapter.approve(FA, result, "u_kim", legacy_adapter.AUTOMATION, node_key=t1) is True
-    assert legacy_adapter.approve(FA, result, "u_kim", legacy_adapter.AUTOMATION, node_key=t1) is True   # retried
+    assert auto_approval.approve(FA, result, "u_kim", auto_approval.AUTOMATION, node_key=t1) is True
+    assert auto_approval.approve(FA, result, "u_kim", auto_approval.AUTOMATION, node_key=t1) is True   # retried
     [row] = _records(env, t1)
     assert (row["cause"], row["actor_kind"], row["actor_id"], row["requested_by"], row["status"]) == \
         ("no_review_submitted", "system", "system", "u_kim", "applied")
@@ -378,8 +378,8 @@ def test_the_automatic_completion_without_review_is_the_systems_and_takes_no_v01
 
 
 def test_a_passed_review_is_completed_by_the_reviewing_ai_provider(env, decided, no_v01_path):
-    from flowgate.card_settings import legacy_adapter
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.flow.card.settings.runtime import auto_approval
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     t1, _t2 = _confirmed(env)
     _command(env)
@@ -388,7 +388,7 @@ def test_a_passed_review_is_completed_by_the_reviewing_ai_provider(env, decided,
                                       findings_json="[]", comment=None, reviewed_at="2026-11-02T00:00:00",
                                       requested_provider_id="aip_card", actual_provider_id="aip_card",
                                       actual_provider_name="Card AI")
-    assert legacy_adapter.approve(FA, result, "u_kim", legacy_adapter.AUTOMATION, node_key=t1) is True
+    assert auto_approval.approve(FA, result, "u_kim", auto_approval.AUTOMATION, node_key=t1) is True
     [row] = _records(env, t1)
     assert (row["cause"], row["actor_kind"], row["actor_id"], row["requested_by"], row["verdict_id"]) == \
         ("ai_review_passed", "ai", "aip_card", "u_kim", str(review["id"]))
@@ -397,7 +397,7 @@ def test_a_passed_review_is_completed_by_the_reviewing_ai_provider(env, decided,
 # ── an existing run's approved result ───────────────────────────────────────
 
 def test_an_existing_run_reads_its_approved_result_as_complete(env, decided):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     t1, t2 = _confirmed(env)
     _command(env)
@@ -414,7 +414,7 @@ def test_an_existing_run_reads_its_approved_result_as_complete(env, decided):
 # ── the actors of review / rejection / response rows, read without rewriting them ──
 
 def test_existing_rows_read_their_ai_actor_and_the_issuer_as_requested_by_only():
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     old_review = {"reviewer_id": "u_kim", "actual_provider_id": "aip_rev", "actual_provider_name": "Codex"}
     assert db_reviews.review_actor(old_review) == {"actor_kind": "ai", "actor_id": "aip_rev", "actor_name": "Codex",
@@ -434,8 +434,8 @@ def test_existing_rows_read_their_ai_actor_and_the_issuer_as_requested_by_only()
 
 
 def test_an_automatic_rejection_names_the_reviewing_ai(env):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.services.ai_invoke import review
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.ai.invoke.engine import review
 
     doc = _doc(FA, 95, "T", "rejected")
     db_documents.update(doc, {"rejection_history": json.dumps([
@@ -452,14 +452,14 @@ def test_the_rewind_and_the_startup_reach_the_completion_service():
 
     server = Path(__file__).resolve().parents[2]
     assert "card_completion.revoke_rewound(run_id, keys)" in \
-        (server / "flowgate" / "graph_time_machine" / "rewind.py").read_text(encoding="utf-8")
-    startup = (server / "startup.py").read_text(encoding="utf-8")
+        (server / "flowgate" / "flow" / "graph" / "time_machine" / "rewind.py").read_text(encoding="utf-8")
+    startup = (server / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
     assert "start_card_completion_integration()" in startup
 
 
 # ── the earlier change the earlier implementation rework (review rej_01M6D564RSF8JQE7): the registered completion contract ─────────────────
 #
-# Each test below runs with ``flowgate.card_completion`` registered as the server's start registers it (``completions``),
+# Each test below runs with ``flowgate.flow.card.completion`` registered as the server's start registers it (``completions``),
 # except the unregistered one, which removes every handler (the engine suites' stand-in included) on purpose.
 
 PARK = "u_park"                                                          # the person who writes the submission
@@ -472,8 +472,8 @@ def _user(env, uid):
 
 def _written_by(env, doc_id, uid):
     """The submission's own record of its author: the creation event of revision 0 (``doc_created``)."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import workflow_events as db_events
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.workflow.repository import workflow_events as db_events
 
     _user(env, uid)
     row = db_documents.get_by_id(doc_id)
@@ -483,8 +483,8 @@ def _written_by(env, doc_id, uid):
 
 def _revise(env, doc_id, uid):
     """A person's resubmission in place (the same attempt): the next revision, its edit event naming its author."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import workflow_events as db_events
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.workflow.repository import workflow_events as db_events
 
     _user(env, uid)
     rev = _rev(doc_id) + 1
@@ -495,9 +495,9 @@ def _revise(env, doc_id, uid):
 
 
 def _approve(doc_id, key, issuer="u_lee", **kw):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
-    return legacy_adapter.approve(FA, doc_id, issuer, legacy_adapter.AUTOMATION, node_key=key, **kw)
+    return auto_approval.approve(FA, doc_id, issuer, auto_approval.AUTOMATION, node_key=key, **kw)
 
 
 # 1) an approved result is judged like any other: the revision reviewed and the submission reviewed (assigned_review)
@@ -514,7 +514,7 @@ class _Hold:
 
 
 def _assigned(author, revision):
-    from flowgate.card_settings import stage_assignment as sa
+    from flowgate.flow.card.settings.stages import assignment as sa
 
     return {"stage": sa.RESULT_REVIEW, "run_id": "run_x", "node_key": "nk_x", "attempt_id": "att_x", "author": author,
             "basis_doc_id": "doc_x", "basis_revision_no": revision, "basis_rejection_count": 0}
@@ -522,7 +522,8 @@ def _assigned(author, revision):
 
 @pytest.mark.parametrize("approved", [True, False])
 def test_an_approved_result_moved_since_its_review_is_handed_over_not_completed(monkeypatch, approved):
-    from flowgate.card_settings import assigned_review, legacy_adapter
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings.runtime import run_steps, auto_approval
 
     calls: list = []
     current = {"doc_id": "doc_x", "revision_no": 2, "doc_review_status": "approved" if approved else "pending_review"}
@@ -530,8 +531,8 @@ def test_an_approved_result_moved_since_its_review_is_handed_over_not_completed(
                                                                  {"node_key": "nk_x"}))
     monkeypatch.setattr(assigned_review, "hold_of", _Hold)
     monkeypatch.setattr(assigned_review, "_doc", lambda doc_id: dict(current))
-    monkeypatch.setattr(legacy_adapter, "rejection_count", lambda doc: 0, raising=False)
-    monkeypatch.setattr(legacy_adapter, "approve", lambda *a, **k: calls.append((a, k)) or True)
+    monkeypatch.setattr(run_steps, "rejection_count", lambda doc: 0, raising=False)
+    monkeypatch.setattr(auto_approval, "approve", lambda *a, **k: calls.append((a, k)) or True)
     # the pass answered revision 1; the document (approved before or not) is at revision 2 now
     assert assigned_review.approve_for("flow_x", _assigned("ai", 1), dict(current), assigned_review.AUTO, 1) \
         == assigned_review.MOVED
@@ -542,7 +543,8 @@ def test_an_approved_result_moved_since_its_review_is_handed_over_not_completed(
 
 
 def test_an_approved_report_handed_over_is_completed_at_the_reviewed_revision(monkeypatch):
-    from flowgate.card_settings import assigned_review, legacy_adapter
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     calls: list = []
     current = {"doc_id": "doc_x", "revision_no": 2, "doc_review_status": "approved"}
@@ -550,12 +552,12 @@ def test_an_approved_report_handed_over_is_completed_at_the_reviewed_revision(mo
                                                                  {"node_key": "nk_x"}))
     monkeypatch.setattr(assigned_review, "hold_of", _Hold)
     monkeypatch.setattr(assigned_review, "_doc", lambda doc_id: dict(current))
-    monkeypatch.setattr(legacy_adapter, "approve", lambda *a, **k: calls.append(k) or True)
+    monkeypatch.setattr(auto_approval, "approve", lambda *a, **k: calls.append(k) or True)
     assert assigned_review.approve_for("flow_x", _assigned("ai", 2), dict(current), assigned_review.AUTO, 2) is True
     [kw] = calls
     assert (kw["expected_revision"], kw["author"], kw["node_key"]) == (2, "ai", "nk_x")
     # the completion found the revision moved inside its own transaction: MOVED (the newer submission's own review)
-    monkeypatch.setattr(legacy_adapter, "approve", lambda *a, **k: legacy_adapter.REVISION_MOVED)
+    monkeypatch.setattr(auto_approval, "approve", lambda *a, **k: auto_approval.REVISION_MOVED)
     assert assigned_review.approve_for("flow_x", _assigned("ai", 2), dict(current), assigned_review.AUTO, 2) \
         == assigned_review.MOVED
 
@@ -563,7 +565,7 @@ def test_an_approved_report_handed_over_is_completed_at_the_reviewed_revision(mo
 # 2) an older verdict superseded, then the newer submission of the same attempt actually completes
 
 def test_a_resubmission_in_the_same_attempt_completes_after_its_older_record_is_superseded(env, decided, no_v01_path):
-    from flowgate.card_completion import completion
+    from flowgate.flow.card.completion import completion
 
     t1, t2 = _confirmed(env)
     run = _command(env)
@@ -584,7 +586,7 @@ def test_a_resubmission_in_the_same_attempt_completes_after_its_older_record_is_
 
 
 def test_a_recorded_older_revision_is_superseded_by_the_newer_submissions_record(env, decided, no_v01_path):
-    from flowgate.card_completion import completion
+    from flowgate.flow.card.completion import completion
 
     t1, _t2 = _confirmed(env)
     run = _command(env)
@@ -600,7 +602,7 @@ def test_a_recorded_older_revision_is_superseded_by_the_newer_submissions_record
 
 
 def test_a_superseded_or_revoked_record_is_never_reported_as_a_completion(env, decided, no_v01_path, monkeypatch):
-    from flowgate.card_completion import completion
+    from flowgate.flow.card.completion import completion
 
     t1, _t2 = _confirmed(env)
     _command(env)
@@ -623,8 +625,8 @@ def _legacy(env):
 
 @pytest.mark.parametrize("state", ["revoked", "superseded", "stale"])
 def test_an_existing_runs_approved_result_does_not_revive_a_record_of_the_node(env, decided, state):
-    from flowgate.card_completion import completion
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.card.completion import completion
+    from flowgate.workspace.document.repository import documents as db_documents
 
     t1, t2 = _confirmed(env)
     run = _command(env)
@@ -644,7 +646,7 @@ def test_an_existing_runs_approved_result_does_not_revive_a_record_of_the_node(e
 
 
 def test_an_existing_runs_rework_attempt_is_completed_by_its_record_only(env, decided):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     t1, _t2 = _confirmed(env)
     _command(env)
@@ -669,15 +671,18 @@ def _as_type(env, doc_id, typ):
 
 def test_a_ts_completion_admits_its_run_with_its_record_atomically_and_takes_no_v01_path(env, decided, no_v01_path,
                                                                                         monkeypatch):
-    from flowgate.card_completion import own_effects
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import events as db_events
-    from modules.flow_gate.services import spec_execution_service
+    from flowgate.flow.card.completion import own_effects
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.workflow.repository import events as db_events
+    from flowgate.ai.invoke import spec_execution as spec_execution_service
 
     t1, t2 = _confirmed(env)
     _command(env)
     result = _submit(env, t1, 90)
     _as_type(env, result, "TS")
+    from test_fg_card_settings_review import _write_written
+    from test_fg_card_approval_0056 import TS_AUTOMATED
+    _write_written(result, TS_AUTOMATED)
     tries = {"n": 0}
 
     def admit(doc, parsed, selected, runner_id):
@@ -706,9 +711,9 @@ def test_a_ts_completion_admits_its_run_with_its_record_atomically_and_takes_no_
 
 
 def test_a_tr2_completion_applies_under_the_system_and_records_in_its_finalize(env, decided, no_v01_path, monkeypatch):
-    from flowgate.card_completion import own_effects
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.documents import tr2_approval_service
+    from flowgate.flow.card.completion import own_effects
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.delivery.report.tr2 import approval_service as tr2_approval_service
 
     t1, t2 = _confirmed(env)
     _command(env)
@@ -733,8 +738,8 @@ def test_a_tr2_completion_applies_under_the_system_and_records_in_its_finalize(e
 
 def test_a_tr2_applied_whose_record_was_lost_is_recovered_without_applying_again(env, decided, no_v01_path,
                                                                                 monkeypatch):
-    from flowgate.card_completion import own_effects
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.card.completion import own_effects
+    from flowgate.workspace.document.repository import documents as db_documents
 
     t1, t2 = _confirmed(env)
     _command(env)
@@ -760,8 +765,8 @@ def test_a_tr2_applied_whose_record_was_lost_is_recovered_without_applying_again
 # 5) the reconciliation settles stale records with no explicit apply (run read / command)
 
 def test_a_run_read_settles_a_recorded_older_revision_and_an_older_attempt(env, decided):
-    from flowgate.card_completion import completion
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.card.completion import completion
+    from flowgate.workspace.document.repository import documents as db_documents
 
     t1, t2 = _confirmed(env)
     run = _command(env)
@@ -782,7 +787,7 @@ def test_a_run_read_settles_a_recorded_older_revision_and_an_older_attempt(env, 
 
 
 def test_a_command_settles_an_other_attempts_record_of_a_done_node_without_applying_it(env, decided):
-    from flowgate.card_completion import completion
+    from flowgate.flow.card.completion import completion
 
     t1, _t2 = _confirmed(env)
     run = _command(env, "step")
@@ -799,9 +804,9 @@ def test_a_command_settles_an_other_attempts_record_of_a_done_node_without_apply
 # 6) unregistered: nothing completes a node; a failed registration fails the start
 
 def test_with_no_registered_handler_a_document_approval_moves_no_node(env, decided, monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.flow.graph.ports import card_completion_ports as ports
 
     t1, t2 = _confirmed(env)
     _command(env)
@@ -816,8 +821,8 @@ def test_with_no_registered_handler_a_document_approval_moves_no_node(env, decid
 
 
 def test_a_failed_completion_registration_fails_the_start(monkeypatch):
-    import startup
-    from flowgate.card_completion import integration
+    from flowgate.app import lifecycle as startup
+    from flowgate.flow.card.completion import integration
 
     def broken():
         raise RuntimeError("injected: the completion service cannot register")
@@ -848,8 +853,8 @@ def test_a_persons_result_completed_under_the_systems_authority_names_its_author
 ])
 def test_a_passed_review_names_only_the_provider_it_actually_ran_on(env, decided, no_v01_path, monkeypatch,
                                                                    evidence, expected):
-    from modules.flow_gate.db import document_reviews as db_reviews
-    from modules.flow_gate.services.ai_invoke import runtime
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
+    from flowgate.ai.invoke.engine import runtime
 
     monkeypatch.setattr(runtime, "get_run_record", lambda run_id: {"provider_id": "aip_card"} if run_id == "rv_1"
                         else None)

@@ -12,9 +12,9 @@ import threading
 
 import pytest
 
-from flowgate.card_document_edit import write_gate as gate
-from modules.flow_gate.services import token_scratch
-from modules.flow_gate.storage import paths as storage_paths
+from flowgate.flow.card.document_edit.rules import write_gate as gate
+from flowgate.account.identity.tokens import scratch as token_scratch
+from flowgate.infra.storage import paths as storage_paths
 
 
 class Rows:

@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.api.v1 import self_check_routes
-from modules.flow_gate.services import tr_self_check_policy as policy
-from modules.flow_gate.services import tr_self_check_executor as executor
-from modules.flow_gate.services import api_server_tools as tools
+from flowgate.delivery.report.self_check import routes as self_check_routes
+from flowgate.delivery.report.self_check import policy
+from flowgate.delivery.report.self_check import executor
+from flowgate.ai.source.tools import api_server as tools
 
 
 @pytest.mark.parametrize("program", ["", ".", "..", "../pytest", "C:\\pytest.exe", "\\\\host\\share\\pytest", "git", "git-foo", "curl", "docker", "powershell", "npx"])

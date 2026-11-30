@@ -13,14 +13,14 @@ from tests.integration.ai_run_identity.scratch_contract_fixture import (
     identity_db, scratch_identity, nonce as _nonce, owned_nonce as _owned_nonce,
 )
 
-import startup
-from modules.flow_gate.db import ai_invoke_runs as db_runs
-from modules.flow_gate.db import group_ai_leases as db_leases
-from modules.flow_gate.db import system_settings as db_settings
-from modules.flow_gate.services import ai_invoke_service as ai
-from modules.flow_gate.services import token_scratch
-from modules.flow_gate.settings import system_settings_service
-from modules.flow_gate.storage import filesystem as storage_fs
+from flowgate.app import lifecycle as startup
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
+from flowgate.ai.invoke.repository import group_ai_leases as db_leases
+from flowgate.account.settings.repository import system_settings as db_settings
+from flowgate.ai.invoke import service as ai
+from flowgate.account.identity.tokens import scratch as token_scratch
+from flowgate.account.settings.system import service as system_settings_service
+from flowgate.infra.storage import filesystem as storage_fs
 
 PROJECT = "project-0610-ttl"
 OLD = datetime(2000, 1, 1, tzinfo=timezone.utc)

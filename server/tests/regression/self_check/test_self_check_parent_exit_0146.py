@@ -9,15 +9,17 @@ import pytest
 from tests.e2e.self_check.test_tr_self_check_draft_e2e_0638 import (
     flow, P, G, RAW, DRAFT_RUNS, _as, _wait, _document, TR_DOC, SEQ_DOC)  # noqa: F401
 from tests.modules.flow_gate.services.test_self_check_progress_0146 import Clock, TickEvent, Proc
-from modules.flow_gate.db import tr_self_check_runs as db
-from modules.flow_gate.services import tr_self_check_progress as progress
-from modules.flow_gate.services import tr_self_check_service as service
-from modules.flow_gate.services import tr_self_check_proof as proof
-from modules.flow_gate.services import tr_self_check_executor as executor
-from modules.flow_gate.services import ai_invoke_service as ai
-from modules.flow_gate.services import token_service, process_runner
-from modules.flow_gate.services.ai_invoke import worker, chain, provider_cli
-from modules.flow_gate.services.git import lock_manager
+from flowgate.delivery.report.repository import tr_self_check_runs as db
+from flowgate.delivery.report.self_check import progress
+from flowgate.delivery.report.self_check import service
+from flowgate.delivery.report.self_check import proof
+from flowgate.delivery.report.self_check import executor
+from flowgate.ai.invoke import service as ai
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.infra.process import process_runner
+from flowgate.ai.invoke.engine import worker, chain
+from flowgate.ai.invoke.engine.providers import cli as provider_cli
+from flowgate.infra.git.locks import manager as lock_manager
 
 
 @pytest.fixture(autouse=True)

@@ -85,8 +85,8 @@ from test_fg_integration_persistence_0156 import (
 )
 
 def test_s_safe_4_no_new_thread_timer_sweep_and_the_recovery_rule_is_called_not_copied():
-    merge = _source("flowgate/graph_run/result_merge.py")
-    stop_src = _source("flowgate/graph_run/stop.py")
+    merge = _source("flowgate/flow/graph/run/result/merge.py")
+    stop_src = _source("flowgate/flow/graph/run/stop.py")
     for src in (merge, stop_src):
         assert "Thread(" not in src and "Timer(" not in src and "time.sleep" not in merge
     assert merge.count("def _recover_one(") == 1
@@ -99,7 +99,7 @@ def test_s_safe_4_no_new_thread_timer_sweep_and_the_recovery_rule_is_called_not_
     advance = stop_src[stop_src.index("def advance("):]
     advance = advance[:advance.index("\ndef ", 1)]
     assert advance.index("reclaim_integrating(") < advance.index("abort_for_stop(")
-    for rel in ("flowgate/graph_run/settle.py", "modules/flow_gate/graph_workflow/api/run_routes.py",
-                "modules/flow_gate/graph_workflow/services/run_service.py"):
+    for rel in ("flowgate/flow/graph/run/execution/settle.py", "flowgate/flow/graph/http/run_routes.py",
+                "flowgate/flow/graph/engine/run/service.py"):
         assert "reclaim_integrating" not in _source(rel), rel
     assert "integrate(attempt_id)" in retry                 # integrate runs only inside the drain

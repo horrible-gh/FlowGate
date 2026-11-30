@@ -36,8 +36,8 @@ os.environ.setdefault("ALLOWED_ORIGIN", "")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import ai_invoke_routes  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+from flowgate.ai.invoke import routes as ai_invoke_routes  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
 
 GROUP = "flowgate.default.0448"
 ROOT = "flowgate.default.0448.0001-B"
@@ -64,7 +64,7 @@ ALL_PROVIDER_IDS = ["aip_header", "aip_n", "aip_nr", "aip_t", "aip_tr", "aip_ste
 
 def test_ai_invoke_service_is_startup_parseable_and_has_no_merge_control_lines():
     """rejection: a leftover zdiff3 base block made the server fail during import."""
-    service_path = _SERVER_DIR / "modules/flow_gate/services/ai_invoke_service.py"
+    service_path = _SERVER_DIR / "flowgate/ai/invoke/service.py"
     source = service_path.read_text(encoding="utf-8")
     compile(source, str(service_path), "exec")
     assert not any(
@@ -659,11 +659,11 @@ def client(monkeypatch, env):
         lambda request: {"_is_user_jwt": True, "issued_to": "usr_admin", "is_admin": True},
     )
     monkeypatch.setattr(ai_invoke_routes.db_projects, "get_by_id", lambda pid: {"project_id": pid})
-    from modules.flow_gate.db import workflow_sequences as route_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as route_wfseq
     monkeypatch.setattr(route_wfseq, "get_sequence_for_member_doc",
                         env["wfseq"].get_sequence_for_member_doc)
     monkeypatch.setattr(route_wfseq, "get_sequence_items", env["wfseq"].get_sequence_items)
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
     monkeypatch.setattr(token_routes, "_build_mention_for_token", lambda **kw: "work")
     return TestClient(app, raise_server_exceptions=False)
 
@@ -733,7 +733,7 @@ def test_route_request_reaches_the_right_final_worker_provider(client, body, exp
 
 
 def test_ai_group_preserves_stored_provider_until_explicit_force_all(client, env, monkeypatch):
-    from modules.flow_gate.services import ai_group_service
+    from flowgate.ai.groups import service as ai_group_service
     monkeypatch.setattr(ai_group_service, "validate_start", lambda *_: None)
     monkeypatch.setattr(ai_group_service, "_available", lambda *_: {
         pid: provider(pid) for pid in ALL_PROVIDER_IDS
@@ -755,7 +755,7 @@ def test_ai_group_preserves_stored_provider_until_explicit_force_all(client, env
 
 
 def test_review_rejection_spawns_the_concrete_reworker(env, monkeypatch):
-    from modules.flow_gate.services.ai_invoke import review
+    from flowgate.ai.invoke.engine import review
     captured = {}
     monkeypatch.setattr(review, "_provider_enabled", lambda _project, pid: pid == "aip_opus")
     monkeypatch.setattr(svc, "start_run", lambda **kw: captured.update(kw) or {"run_id": "rework"})

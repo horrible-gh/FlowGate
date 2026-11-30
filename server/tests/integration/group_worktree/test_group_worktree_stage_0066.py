@@ -12,11 +12,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import git_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.services import git_service as gs, tr2_file_policy
-from modules.flow_gate.services.git import worktree_manual as m, manual_path_policy as policy
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.delivery.gate import git_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
+from flowgate.infra.git.worktree import manual as m
+from flowgate.delivery.gate.merge.branches import manual_path_policy as policy
+from flowgate.infra.git.credentials import GitServiceError
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git binary unavailable")
 from tests.modules.flow_gate.test_git_lock_manager_0669 import store as lock_store, db_path  # shared real-lock fixture

@@ -22,7 +22,7 @@ import pytest
 def _text_only_message_images(monkeypatch):
     # This suite's chat fixtures predate message images and contain no images.
     # Actual linked images are covered by test_message_image_delivery_0029.
-    from modules.flow_gate.services import message_image_delivery
+    from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
     monkeypatch.setattr(message_image_delivery, "image_count", lambda *args: 0)
 
 from fastapi import FastAPI
@@ -35,10 +35,23 @@ os.environ.setdefault("CONTEXT", "/flowgate")
 os.environ.setdefault("DB_TYPE", "sqlite")
 
 _SERVER_DIR = Path(__file__).resolve().parents[3]
-_MODULE_ROOT = _SERVER_DIR / "modules" / "flow_gate"
 # (rule 4): the server-wide error-sink scans cover the
 # v0.2 application package too.
 _FLOWGATE_ROOT = _SERVER_DIR / "flowgate"
+# Locale-aware files of the v0.2 application package. The locale-branch discovery below
+# covered only the former modules/ tree, so these were never part of it; they stay out
+# (the move changes no scope). Paths relative to server/flowgate. Only shrinks.
+_NOT_DISCOVERED_V02_FILES = frozenset({
+    "flow/card/document_edit/agent/adapter.py",
+    "flow/card/document_edit/bridges/generated.py",
+    "flow/card/document_edit/rules/structured_ts_adapter.py",
+    "flow/card/documents/slots.py",
+    "flow/card/merge/auto_resolve.py",
+    "flow/card/settings/review/exhaustion.py",
+    "flow/card/settings/runtime/auto_approval.py",
+    "flow/graph/run/execution/fencing.py",
+    "interaction/chat/control/service.py",
+})
 sys.path.insert(0, str(_SERVER_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import _korean_allowlist  # noqa: E402 — needs the sys.path insert above
@@ -48,37 +61,37 @@ _LOCALE_MARKER = re.compile(
     r"continuation_locale|x_locale|normalize_locale|locale\s*==|SUPPORTED_LOCALES"
 )
 _REQUIRED_DISCOVERY = {
-    "api/inbox_routes.py",
-    "api/token_routes.py",
-    "api/v1/ai_invoke_routes.py",
-    "api/v1/help_routes.py",
-    "api/v1/qa_routes.py",
-    "db/tokens.py",
-    "documents/routers/documents.py",
-    "process_service.py",
+    "workspace/document/inbox/routes.py",
+    "account/identity/tokens/routes.py",
+    "ai/invoke/routes.py",
+    "interaction/help/routes.py",
+    "workspace/question/qa_routes.py",
+    "account/identity/repository/tokens.py",
+    "workspace/document/core/routes.py",
+    "workspace/document/workflow/process.py",
     # the engine's locale branches moved into the ai_invoke/
     # package -- admission (worktree/provider copy), chain and review (hop mentions)
     # and worker (tool prose). ai_invoke_service.py is now a re-export shim with no
     # branch of its own, so it can no longer be the thing this scan must discover.
-    "services/ai_invoke/admission.py",
-    "services/ai_invoke/chain.py",
-    "services/ai_invoke/review.py",
-    "services/ai_invoke/worker.py",
-    "services/engine_recipe_service.py",
+    "ai/invoke/engine/admission.py",
+    "ai/invoke/engine/chain.py",
+    "ai/invoke/engine/review.py",
+    "ai/invoke/engine/worker.py",
+    "ai/providers/engine_recipe.py",
     # task 7-1: the merge-review turn renderer is a locale map by
     # construction -- the AI-history surface's ko/en/ja copy for the nine stored
     # `message_code`s. Its en/ja branches must be discovered and scanned, or a Korean
     # sentence could reach a worker running in en/ja with nothing failing.
-    "services/git/review_messages.py",
-    "services/invoke_mention_service.py",
-    "services/mention_service.py",
-    "services/q_answer_invoke_service.py",
-    "services/remote_tool_service.py",
-    "services/test_run_service.py",
-    "services/token_service.py",
-    "services/workflow_decision_service.py",
-    "settings/routers/project_settings.py",
-    "template_provision.py",
+    "delivery/gate/merge/review_messages.py",
+    "ai/prompt/invoke_mention.py",
+    "ai/prompt/mention/service.py",
+    "ai/invoke/q_answer_invoke.py",
+    "ai/source/tools/remote_tool.py",
+    "delivery/verify/runs/service.py",
+    "account/identity/tokens/service.py",
+    "flow/workflow/decision/service.py",
+    "workspace/project/settings/routes.py",
+    "workspace/project/templates/provision.py",
 }
 
 
@@ -113,8 +126,9 @@ def _is_locale_source(source: str) -> bool:
 def _discover_locale_files() -> list[Path]:
     return [
         path
-        for path in sorted(_MODULE_ROOT.rglob("*.py"))
-        if _is_locale_source(path.read_text(encoding="utf-8-sig"))
+        for path in sorted(_FLOWGATE_ROOT.rglob("*.py"))
+        if path.relative_to(_FLOWGATE_ROOT).as_posix() not in _NOT_DISCOVERED_V02_FILES
+        and _is_locale_source(path.read_text(encoding="utf-8-sig"))
     ]
 
 
@@ -173,7 +187,7 @@ def _localized_mapping_values(value):
 
 def test_static_locale_branch_scan_has_zero_korean():
     files = _discover_locale_files()
-    relative = {path.relative_to(_MODULE_ROOT).as_posix() for path in files}
+    relative = {path.relative_to(_FLOWGATE_ROOT).as_posix() for path in files}
     assert _REQUIRED_DISCOVERY <= relative
     assert len(files) >= 20, "locale discovery unexpectedly narrowed"
 
@@ -186,7 +200,7 @@ def test_static_locale_branch_scan_has_zero_korean():
     assert len(scanned) >= 100, "AST guard did not inspect enough localized literals"
     print(f"locale guard discovered {len(files)} files and scanned {len(scanned)} en/ja literals")
     for path in files:
-        print(path.relative_to(_MODULE_ROOT).as_posix())
+        print(path.relative_to(_FLOWGATE_ROOT).as_posix())
     assert scanned
 
 
@@ -205,17 +219,17 @@ def test_runtime_all_discovered_locale_maps_have_zero_korean():
 
 @pytest.mark.parametrize("locale", ["en", "ja"])
 def test_runtime_generated_instructions_and_errors_have_zero_korean(locale, monkeypatch):
-    from modules.flow_gate import process_service, template_provision
-    from modules.flow_gate.api import inbox_routes, token_routes
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.documents.routers import documents
-    from modules.flow_gate.services import (
-        invoke_mention_service,
-        mention_service,
-        remote_tool_service,
-        test_run_service,
-        tr_scope_service,
-    )
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.workspace.project.templates import provision as template_provision
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.account.identity.tokens import routes as token_routes
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.workspace.document.core import routes as documents
+    from flowgate.ai.prompt import invoke_mention as invoke_mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.delivery.report.commit import scope as tr_scope_service
 
     outputs = [
         *(template_provision.build_type_default(code, locale) for code in ("D", "P", "L", "DB", "ZZ")),
@@ -353,11 +367,13 @@ def test_stored_document_type_descriptions_have_zero_korean(all_migrations_db, l
 def test_http_router_responses_recursively_have_zero_korean(
     all_migrations_db, locale, monkeypatch
 ):
-    from modules.flow_gate.api.v1 import ai_invoke_routes, help_routes, qa_routes
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents import document_service
-    from modules.flow_gate.documents.routers import documents
-    from modules.flow_gate.settings.routers import project_settings
+    from flowgate.ai.invoke import routes as ai_invoke_routes
+    from flowgate.interaction.help import routes as help_routes
+    from flowgate.workspace.question import qa_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.core import service as document_service
+    from flowgate.workspace.document.core import routes as documents
+    from flowgate.workspace.project.settings import routes as project_settings
 
     user = {"user_id": "u1", "issued_to": "u1", "is_admin": 1, "_is_user_jwt": True}
     responses = []
@@ -383,7 +399,7 @@ def test_http_router_responses_recursively_have_zero_korean(
     qa_app = FastAPI()
     qa_app.include_router(qa_routes.router)
     qa_app.dependency_overrides[get_current_user] = lambda: user
-    monkeypatch.setattr(process_service := importlib.import_module("modules.flow_gate.process_service"),
+    monkeypatch.setattr(process_service := importlib.import_module("flowgate.workspace.document.workflow.process"),
                         "get_answer_form_data", lambda _doc_pk: None)
     with TestClient(qa_app) as client:
         response = client.get("/api/v1/qa/999/form", headers={"x-locale": locale})
@@ -572,7 +588,7 @@ def test_static_error_sinks_reject_unbranched_korean_regardless_of_helper_name()
         tree = ast.parse(source, filename=str(path))
         helpers = _local_error_helpers(tree)
         for lineno, value in _unbranched_korean_call_args(tree, helpers, source):
-            offenders.append(f"{path.relative_to(_MODULE_ROOT).as_posix()}:{lineno}: {value!r}")
+            offenders.append(f"{path.relative_to(_FLOWGATE_ROOT).as_posix()}:{lineno}: {value!r}")
     assert not offenders, (
         "Unbranched Korean literal(s) reaching a local error-response sink:\n"
         + "\n".join(offenders[:30])
@@ -586,13 +602,13 @@ def test_static_error_sinks_reject_unbranched_korean_regardless_of_helper_name()
 # _unbranched_korean_call_args mechanism would happily catch an unbranched Korean literal
 # reaching an HTTPException/JSONResponse sink there too. the review found 9 such D-point
 # coordinates hiding in exactly that blind spot. This sibling test drops the locale-source
-# prerequisite and runs the identical sink-scan over every file under server/modules/**,
+# prerequisite and runs the identical sink-scan over every file under server/flowgate/**,
 # excluding the protected (B) and locale-dictionary (A) coordinates in _korean_allowlist.
 
 
 def test_static_error_sinks_reject_unbranched_korean_across_all_modules():
     """same mechanism as the test above, but with no _is_locale_source
-    gate — every *.py under server/modules/** is scanned, regardless of whether it looks
+    gate — every *.py under server/flowgate/** is scanned, regardless of whether it looks
     locale-aware yet. This is what actually would have caught the review's D-point coordinates
     (conversation_turn_service._encoding_violation and friends) if their message ever
     reached a locally-defined HTTPException/JSONResponse-response helper as an inline
@@ -600,7 +616,7 @@ def test_static_error_sinks_reject_unbranched_korean_across_all_modules():
     HTTPException/JSONResponse call in the same file), which this AST-only, single-file
     scan structurally cannot see either. Recorded honestly in the TR rather than assumed."""
     offenders = []
-    for path in sorted([*_MODULE_ROOT.rglob("*.py"), *_FLOWGATE_ROOT.rglob("*.py")]):
+    for path in sorted(_FLOWGATE_ROOT.rglob("*.py")):
         source = path.read_text(encoding="utf-8-sig")
         tree = ast.parse(source, filename=str(path))
         helpers = _local_error_helpers(tree)
@@ -611,7 +627,7 @@ def test_static_error_sinks_reject_unbranched_korean_across_all_modules():
             offenders.append(f"{rel}:{lineno}: {value!r}")
     assert not offenders, (
         "Unbranched Korean literal(s) reaching a local error-response sink "
-        "(server/modules/** wide scan, T0009 작업 3):\n" + "\n".join(offenders[:50])
+        "(server/flowgate/** wide scan, T0009 작업 3):\n" + "\n".join(offenders[:50])
     )
 
 
@@ -775,11 +791,10 @@ def test_error_payloads_reaching_a_raise_have_no_unbranched_korean():
     does not have to be written at the sink to reach the user — a module constant or a
     one-line builder handed to `raise` gets there just as well, and that is the shape all
     of the review's D coordinates had."""
-    offenders = _scan_error_payloads(_MODULE_ROOT, _SERVER_DIR) + _scan_error_payloads(
-        _FLOWGATE_ROOT, _SERVER_DIR)
+    offenders = _scan_error_payloads(_FLOWGATE_ROOT, _SERVER_DIR)
     assert not offenders, (
         "Korean error payload(s) reaching a raise/error sink through a constant or "
-        "builder (server/modules/** wide scan, T0009 작업 3):\n" + "\n".join(offenders[:50])
+        "builder (server/flowgate/** wide scan, T0009 작업 3):\n" + "\n".join(offenders[:50])
     )
 
 
@@ -897,11 +912,11 @@ def test_ai_invoke_service_worktree_unavailable_is_localized():
     DEFINED in runtime.py and CALLED from admission/chain/review/diagnostics, so the
     helper is detected where it is defined and every module of the package is then
     scanned for an unbranched Korean argument to it."""
-    pkg = _MODULE_ROOT / "services" / "ai_invoke"
+    pkg = _FLOWGATE_ROOT / "ai" / "invoke" / "engine"
     runtime_source = (pkg / "runtime.py").read_text(encoding="utf-8-sig")
     helpers = _local_error_helpers(ast.parse(runtime_source, filename="runtime.py"))
     assert "_http_error" in helpers
-    for path in sorted(pkg.glob("*.py")):
+    for path in sorted(pkg.rglob("*.py")):
         source = path.read_text(encoding="utf-8-sig")
         tree = ast.parse(source, filename=str(path))
         hits = list(_unbranched_korean_call_args(tree, helpers, source))

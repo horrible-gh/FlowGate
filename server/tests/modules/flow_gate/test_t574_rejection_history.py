@@ -107,9 +107,9 @@ def _make_store(conn: sqlite3.Connection):
 # ── pipeline_service モック helper ───────────────────────────────────────────
 
 def _patch_pipeline(db_conn_fixture, monkeypatch):
-    import modules.flow_gate.db.documents as db_d
-    import modules.flow_gate.workflow.pipeline_service as ps
-    import modules.flow_gate.workflow.event_logger as el
+    import flowgate.workspace.document.repository.documents as db_d
+    import flowgate.flow.workflow.pipeline.service as ps
+    import flowgate.flow.workflow.pipeline.event_logger as el
 
     store = _make_store(db_conn_fixture)
     monkeypatch.setattr(db_d, "get_store", lambda: store)
@@ -203,7 +203,7 @@ class TestMigrationBackfill:
 
 # ── pipeline_service: transition_document_review ─────────────────────────────
 
-from modules.flow_gate.workflow.pipeline_service import transition_document_review
+from flowgate.flow.workflow.pipeline.service import transition_document_review
 
 
 class TestTransitionDocumentReviewHistory:
@@ -309,7 +309,7 @@ class TestPatchRejectionReasonHistory:
         _patch_pipeline(db_conn, monkeypatch)
         self._reject_d001()
 
-        from modules.flow_gate.workflow.routers.workflow import (
+        from flowgate.flow.workflow.pipeline.routes import (
             update_rejection_reason_endpoint,
             RejectionReasonRequest,
         )
@@ -336,7 +336,7 @@ class TestPatchRejectionReasonHistory:
         _patch_pipeline(db_conn, monkeypatch)
         self._reject_d001()
 
-        from modules.flow_gate.workflow.routers.workflow import (
+        from flowgate.flow.workflow.pipeline.routes import (
             update_rejection_reason_endpoint,
             RejectionReasonRequest,
         )
@@ -365,7 +365,7 @@ class TestPatchRejectionReasonHistory:
         _patch_pipeline(db_conn, monkeypatch)
 
         from fastapi import HTTPException
-        from modules.flow_gate.workflow.routers.workflow import (
+        from flowgate.flow.workflow.pipeline.routes import (
             update_rejection_reason_endpoint,
             RejectionReasonRequest,
         )
@@ -384,7 +384,7 @@ class TestPatchRejectionReasonHistory:
         self._reject_d001()
 
         from fastapi import HTTPException
-        from modules.flow_gate.workflow.routers.workflow import (
+        from flowgate.flow.workflow.pipeline.routes import (
             update_rejection_reason_endpoint,
             RejectionReasonRequest,
         )
@@ -403,9 +403,9 @@ class TestPatchRejectionReasonHistory:
 class TestSSEPayloadRejectionHistory:
     def test_sse_payload_includes_rejection_history(self, db_conn, monkeypatch):
         """Include rejection_history in the SSE payload — validate broadcast_event arguments directly."""
-        import modules.flow_gate.db.documents as db_d
-        import modules.flow_gate.workflow.pipeline_service as ps
-        import modules.flow_gate.workflow.event_logger as el
+        import flowgate.workspace.document.repository.documents as db_d
+        import flowgate.flow.workflow.pipeline.service as ps
+        import flowgate.flow.workflow.pipeline.event_logger as el
 
         store = _make_store(db_conn)
         monkeypatch.setattr(db_d, "get_store", lambda: store)
@@ -420,11 +420,11 @@ class TestSSEPayloadRejectionHistory:
         async def fake_broadcast(event):
             captured_payloads.append(event.payload)
 
-        import modules.flow_gate.workflow.routers.workflow as wf_router
+        import flowgate.flow.workflow.pipeline.routes as wf_router
 
         # Patch broadcast_event at module level
         with patch(
-            "modules.flow_gate.workflow.routers.workflow.broadcast_event",
+            "flowgate.flow.workflow.pipeline.routes.broadcast_event",
             new=fake_broadcast,
             create=True,
         ):
@@ -439,7 +439,7 @@ class TestSSEPayloadRejectionHistory:
             )
 
         # Build and validate the rejection_history that will be included in the SSE payload
-        from modules.flow_gate.workflow.routers.workflow import _parse_rejection_history
+        from flowgate.flow.workflow.pipeline.routes import _parse_rejection_history
         history = _parse_rejection_history(result.get("rejection_history"))
         assert isinstance(history, list)
         assert len(history) == 1
@@ -471,7 +471,7 @@ class TestSSEPayloadRejectionHistory:
         assembly), guards bypassed the same way test_d_point_locale_0430 does.
         """
         _patch_pipeline(db_conn, monkeypatch)
-        import modules.flow_gate.workflow.routers.workflow as wf_router
+        import flowgate.flow.workflow.pipeline.routes as wf_router
 
         monkeypatch.setattr(wf_router, "_guard_group_not_ai_running", lambda _doc, _doc_id: None)
         monkeypatch.setattr(wf_router.process_service, "is_group_disposed", lambda _gid: False)
@@ -484,7 +484,7 @@ class TestSSEPayloadRejectionHistory:
         # The endpoint imports broadcast_event LOCALLY inside its own try block (not a
         # module-level name on `workflow`), so the patch target is its actual source.
         with patch(
-            "modules.flow_gate.api.v1.events.publisher.broadcast_event",
+            "flowgate.infra.events.publisher.broadcast_event",
             new=fake_broadcast,
         ):
             result = asyncio.run(wf_router.document_review_transition_endpoint(
@@ -511,8 +511,8 @@ class TestSSEPayloadRejectionHistory:
 class TestGetDocumentResponse:
     def test_get_document_includes_rejection_history(self, db_conn, monkeypatch):
         """Verify that get_document returns rejection_history / rejection_reason / doc_review_status."""
-        import modules.flow_gate.db.documents as db_d
-        import modules.flow_gate.api.v1.document_routes as dr
+        import flowgate.workspace.document.repository.documents as db_d
+        import flowgate.workspace.document.core.v1_routes as dr
         from fastapi.responses import JSONResponse
 
         store = _make_store(db_conn)
@@ -565,17 +565,17 @@ class TestGetDocumentResponse:
 # response API, no manual-input UI, and no separate SSE event — the inbox edit
 # already bumps the revision and emits the existing review-status/refresh events.
 
-from modules.flow_gate.workflow.rejection_identity import (
+from flowgate.flow.workflow.pipeline.rejection_identity import (
     new_rejection_id,
     legacy_rejection_id,
 )
-from modules.flow_gate.workflow.pipeline_service import (
+from flowgate.flow.workflow.pipeline.service import (
     record_rejection_response,
     AI_RESPONSE_MAX_LEN,
 )
 # 2.1.5/2.2.2-2.2.6: the review_id anchor plumbing under test below.
-from modules.flow_gate.api import inbox_routes
-from modules.flow_gate.workflow.pipeline_service import (
+from flowgate.workspace.document.inbox import routes as inbox_routes
+from flowgate.flow.workflow.pipeline.service import (
     is_review_row_id,
     rejection_review_key,
     UNIDENTIFIABLE_REVIEW_ID,
@@ -584,9 +584,9 @@ from modules.flow_gate.workflow.pipeline_service import (
 
 def _patch_store_everywhere(db_conn, monkeypatch):
     """Patch get_store for the documents layer, pipeline service, and event logger."""
-    import modules.flow_gate.db.documents as db_d
-    import modules.flow_gate.workflow.pipeline_service as ps
-    import modules.flow_gate.workflow.event_logger as el
+    import flowgate.workspace.document.repository.documents as db_d
+    import flowgate.flow.workflow.pipeline.service as ps
+    import flowgate.flow.workflow.pipeline.event_logger as el
 
     store = _make_store(db_conn)
     monkeypatch.setattr(db_d, "get_store", lambda: store)
@@ -1058,7 +1058,7 @@ def e2e_db():
 
 @pytest.fixture(scope="module", autouse=True)
 def e2e_store(e2e_db):
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -1079,10 +1079,11 @@ def e2e_store(e2e_db):
 
 @pytest.fixture(scope="module", autouse=True)
 def e2e_seed(e2e_db, e2e_store):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
 
     now = now_iso()
     projects.create({"project_id": _E2E_PROJECT_ID, "project_name": "TR0006 e2e"})
@@ -1131,7 +1132,7 @@ def _e2e_client():
 
 
 def _e2e_make_edit_token(tmp_path, doc_id: str) -> str:
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     result = token_service.issue(
         project=_E2E_PROJECT_ID, group_id=_E2E_GROUP_ID,
         action_scope="edit", doc_ref=doc_id, issued_to=_E2E_USER_ID,
@@ -1140,7 +1141,7 @@ def _e2e_make_edit_token(tmp_path, doc_id: str) -> str:
 
 
 def _e2e_create_rejected_doc(doc_id: str, seq: int, stored_path: Path, rejection_history: list):
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     stored_path.parent.mkdir(parents=True, exist_ok=True)
     stored_path.write_text("# Original (rejected)")
     db_docs.create({
@@ -1162,7 +1163,7 @@ def _e2e_post_edit(raw: str, doc_id: str, *, review_id=None, content: str = "# R
     }
     if review_id is not None:
         body["review_id"] = review_id
-    with patch("modules.flow_gate.rbac.permission_service.has_permission", return_value=True):
+    with patch("flowgate.account.identity.rbac.permission.has_permission", return_value=True):
         return _e2e_client().post(
             "/api/v1/inbox", json=body,
             headers={"Authorization": f"Bearer {raw}"},
@@ -1180,7 +1181,7 @@ class TestRejectionResponseThroughRealInboxEdit:
     target shape could not distinguish from the legacy fallback."""
 
     def test_integer_review_id_reaches_the_named_non_last_item(self, tmp_path):
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
 
         doc_id = f"{_E2E_GROUP_ID}-N0001"
         stored = tmp_path / "docs" / f"{doc_id}_document.md"
@@ -1210,7 +1211,7 @@ class TestRejectionResponseThroughRealInboxEdit:
         """The mention prints an int; a worker's JSON round trip can hand it back as a
         string. The real boundary must fold "55" and 55 to the same history item, and
         a later KEYLESS (human-rejection-shaped) item must still stay untouched."""
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
 
         doc_id = f"{_E2E_GROUP_ID}-N0002"
         stored = tmp_path / "docs" / f"{doc_id}_document.md"
@@ -1240,7 +1241,7 @@ class TestRejectionResponseThroughRealInboxEdit:
         """A pre-the earlier implementation worker mention sends no review_id at all — _handle_edit must still
         pass the field's ABSENCE (None) through, not synthesize one, so the legacy
         history[-1] policy in record_rejection_response fires."""
-        from modules.flow_gate.db import documents as db_docs
+        from flowgate.workspace.document.repository import documents as db_docs
 
         doc_id = f"{_E2E_GROUP_ID}-N0003"
         stored = tmp_path / "docs" / f"{doc_id}_document.md"
@@ -1277,7 +1278,7 @@ class TestRejectionResponseThroughRealInboxEdit:
 
         captured = []
         with patch(
-            "modules.flow_gate.api.v1.events.publisher.broadcast_event_threadsafe",
+            "flowgate.infra.events.publisher.broadcast_event_threadsafe",
             side_effect=lambda event: captured.append(event),
         ):
             resp = _e2e_post_edit(raw, doc_id, review_id=90)
@@ -1310,7 +1311,7 @@ class TestRejectionResponseThroughRealInboxEdit:
 # the worker never read.
 # ══════════════════════════════════════════════════════════════════════════════════════
 
-from modules.flow_gate.workflow.pipeline_service import (  # noqa: E402
+from flowgate.flow.workflow.pipeline.service import (  # noqa: E402
     UNIDENTIFIABLE_REVIEW_ID,
     rejection_review_key,
 )
@@ -1627,14 +1628,14 @@ class TestInboxForwardsTheReviewId:
 
     def _spy(self, monkeypatch):
         calls = []
-        import modules.flow_gate.workflow.pipeline_service as ps
+        import flowgate.flow.workflow.pipeline.service as ps
 
         monkeypatch.setattr(ps, "record_rejection_response",
                             lambda **kwargs: calls.append(kwargs))
         return calls
 
     def test_the_submitted_id_reaches_the_recorder_unchanged(self, monkeypatch):
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         calls = self._spy(monkeypatch)
         inbox_routes._attach_rejection_response(
@@ -1652,7 +1653,7 @@ class TestInboxForwardsTheReviewId:
         }]
 
     def test_a_string_id_is_forwarded_as_the_string_it_arrived_as(self, monkeypatch):
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         calls = self._spy(monkeypatch)
         inbox_routes._attach_rejection_response(
@@ -1664,7 +1665,7 @@ class TestInboxForwardsTheReviewId:
 
     def test_a_body_without_the_field_forwards_none(self, monkeypatch):
         """The ONLY input that reaches the legacy latest-item policy: no field at all."""
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         calls = self._spy(monkeypatch)
         inbox_routes._attach_rejection_response(
@@ -1679,7 +1680,7 @@ class TestInboxForwardsTheReviewId:
         verbatim. Present-but-unusable → the marker, which records nothing downstream. A
         bool must never come back as None here: that is what let `"review_id": true`
         answer an unrelated rejection."""
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         assert inbox_routes._submitted_review_id({}) is None
         assert inbox_routes._submitted_review_id({"action": "edit"}) is None
@@ -1700,7 +1701,7 @@ class TestInboxForwardsTheReviewId:
         """The storage half of the line above, end to end: the body's value walks the real
         boundary into the real recorder against a real history, and nothing is written."""
         _patch_store_everywhere(db_conn, monkeypatch)
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         _seed_history(db_conn, [_item(244), _item(245)])
         before = _read_history(db_conn)
@@ -1731,7 +1732,7 @@ class TestInboxForwardsTheReviewId:
         assert items[1]["ai_response"] == "legacy"
 
     def test_a_blank_response_never_reaches_the_recorder(self, monkeypatch):
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         calls = self._spy(monkeypatch)
         for text in (None, ""):
@@ -1742,8 +1743,8 @@ class TestInboxForwardsTheReviewId:
         assert calls == []
 
     def test_a_recorder_failure_propagates_instead_of_becoming_success(self, monkeypatch):
-        import modules.flow_gate.workflow.pipeline_service as ps
-        from modules.flow_gate.api import inbox_routes
+        import flowgate.flow.workflow.pipeline.service as ps
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         def _boom(**_kwargs):
             raise RuntimeError("history column is gone")
@@ -1760,9 +1761,9 @@ class TestInboxForwardsTheReviewId:
         it, and must read the id off the request body."""
         import inspect
 
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
-        from flowgate.card_document_edit import agent_adapter, agent_rules
+        from flowgate.flow.card.document_edit.agent import adapter as agent_adapter, rules as agent_rules
         assert 'card_edit("edit"' in inspect.getsource(inbox_routes._handle_edit)
         assert 'revise(req)' in inspect.getsource(agent_adapter.handle)
         source = inspect.getsource(agent_rules.rejection_history)
@@ -1853,8 +1854,8 @@ class TestRecordRejectionResponseByRejectionId:
 
 
 def test_inbox_rejection_id_boundary_and_forwarding(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
-    import modules.flow_gate.workflow.pipeline_service as ps
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    import flowgate.flow.workflow.pipeline.service as ps
 
     calls = []
     monkeypatch.setattr(ps, "record_rejection_response", lambda **kw: calls.append(kw))
@@ -1873,8 +1874,8 @@ def test_inbox_rejection_id_boundary_and_forwarding(monkeypatch):
 
 
 def test_document_answers_keep_qa_and_add_real_item_id_0110(monkeypatch):
-    from modules.flow_gate.services import q_service
-    from modules.flow_gate.db import question_items
+    from flowgate.workspace.question import q as q_service
+    from flowgate.workspace.question.repository import question_items
     query_path = Path(__file__).resolve().parents[3] / "sql" / "queries" / "queries.json"
     sql = json.loads(query_path.read_text(encoding="utf-8"))["question_items"]["qa_bundle_by_doc"]
     conn = sqlite3.connect(":memory:")
@@ -1912,7 +1913,7 @@ def test_document_answers_keep_qa_and_add_real_item_id_0110(monkeypatch):
 ])
 def test_question_and_document_help_advertise_existing_answers_route_0110(locale, summary, unanswered):
     import re
-    from modules.flow_gate.services import help_catalog
+    from flowgate.interaction.help import help_catalog
     ctx = {"base_url": "/flowgate/api/v1", "locale": locale, "project": "flowgate"}
     for content in [help_catalog._content_document_access(ctx), help_catalog._content_question(ctx)]:
         answers = content["answers"]

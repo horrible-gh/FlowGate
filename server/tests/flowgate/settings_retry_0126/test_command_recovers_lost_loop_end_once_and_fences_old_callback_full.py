@@ -23,7 +23,7 @@ from settings_retry_support_0126 import (history, new_settings, _submitted_ai_in
 @pytest.mark.parametrize('mode', ['full'])
 def test_command_recovers_lost_loop_end_once_and_fences_old_callback(
         env,decided,monkeypatch,starts,mode):
-    from flowgate.card_settings import assigned_review
+    from flowgate.flow.card.settings.review import assigned as assigned_review
     from test_fg_card_settings_review import REVIEW_RUN
     key,_,result,_=_spent(env,monkeypatch,starts,mode,follow=False)
     first=one(env,key,'result_review',1)

@@ -17,12 +17,13 @@ from fastapi.testclient import TestClient
 
 import _flowgate_test_imports  # noqa: F401
 from test_fg_card_documents import FA, FB, _doc, _h, _sql, db_path, env, node, put_draft  # noqa: F401 — fixtures
-from modules.flow_gate.db import connection, documents
-from modules.flow_gate.documents import body_recovery
-from modules.flow_gate.documents.routers import documents as console
-from modules.flow_gate.api.v1 import document_routes as token
-from modules.flow_gate.services.mutation_policy import MutationPolicyError, mutation_error_response
-from modules.flow_gate.storage import paths
+from flowgate.infra.db import connection
+from flowgate.workspace.document.repository import documents
+from flowgate.workspace.document.core import body_recovery
+from flowgate.workspace.document.core import routes as console
+from flowgate.workspace.document.core import v1_routes as token
+from flowgate.workspace.document.core.mutation_policy import MutationPolicyError, mutation_error_response
+from flowgate.infra.storage import paths
 
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 DISPOSED = "Modification not allowed: the group has been disposed."
@@ -30,8 +31,8 @@ DISPOSED = "Modification not allowed: the group has been disposed."
 
 @pytest.fixture(autouse=True)
 def recovery_routes(env, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
-    from flowgate.card_document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports as ports
+    from flowgate.flow.card.document_edit import integration
     monkeypatch.setattr(ports, "_handlers", dict(ports._handlers))
     integration.register()
     app = env["client"].app
@@ -45,7 +46,7 @@ def recovery_routes(env, monkeypatch):
     monkeypatch.setattr(token, "can_read_project", lambda auth, project_id: True)
     refreshed = []
     monkeypatch.setattr(console, "_broadcast_document_refresh", lambda doc: refreshed.append(doc["doc_id"]))
-    from flowgate.card_document_edit import contacts
+    from flowgate.flow.card.document_edit.write import contacts
     def record_refresh(event):
         if event.event_type == contacts.EventType.DOCUMENT_EXPLORER_REFRESH:
             refreshed.append(event.doc_id)
@@ -178,8 +179,8 @@ def card_without_created_empty(doc_id):
 
 def other_project_row(stored):
     """A row of another project (``other``) whose recorded file is ``stored``."""
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
 
     db_projects.create({"project_id": "other", "project_name": "other"})
     db_groups.create({"group_id": "other.m.0001", "project_id": "other", "module": "m", "title": "o",
@@ -415,7 +416,7 @@ def test_a_target_another_row_uses_is_refused_without_change(env, tmp_path, reas
 def test_a_target_taken_after_the_check_is_still_refused(env, monkeypatch, landed):
     """The write's own same-file judgement (``write_new_file``) answers the same 409, never the 503 envelope;
     a row that took the path before its file exists takes it too."""
-    from modules.flow_gate.storage import files
+    from flowgate.infra.storage import files
 
     doc_id = plain(4, file_path="")
     target = absolute(rel(doc_id))
@@ -426,7 +427,7 @@ def test_a_target_taken_after_the_check_is_still_refused(env, monkeypatch, lande
             write(path, b"# landed meanwhile\n")
         # Simulate a legacy/external row taking the path after the precheck.
         _doc(FB, 8, "D", status="draft", file_path="")
-        from modules.flow_gate.db.connection import get_store
+        from flowgate.infra.db.connection import get_store
         get_store()._execute("UPDATE documents SET file_path = ? WHERE doc_id = ?", [str(path),f"{FB}.0008-D"])
         return real(path, data, **kwargs)
     monkeypatch.setattr(files, "write_new_file", racing)
@@ -736,8 +737,8 @@ def test_a_saved_card_draft_is_a_stub_and_an_unsaved_one_a_draft(env):
 
 def _lose_revision_backups(doc_id):
     """Explicitly seed loss of every before-image as well as the live body."""
-    from modules.flow_gate.db import document_revisions
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.workspace.document.repository import document_revisions
+    from flowgate.infra.db.connection import get_store
     for row in document_revisions.list_by_doc(doc_id):
         backup = paths.resolve_storage_path(row["backup_path"], "flowgate")
         if backup is not None:
@@ -746,8 +747,8 @@ def _lose_revision_backups(doc_id):
 
 
 def _save_card_body(env, doc_id, content):
-    from flowgate.card_document_edit.contracts import Actor, Origin, Built, DedicatedRequest
-    from flowgate.card_document_edit.dedicated_bridge import dedicated_save
+    from flowgate.flow.card.document_edit.contracts import Actor, Origin, Built, DedicatedRequest
+    from flowgate.flow.card.document_edit.bridges.dedicated import dedicated_save
     doc = documents.get_by_id(doc_id)
     class SaveFixture:
         needs_current = False
@@ -827,8 +828,8 @@ def test_succession_evidence_survives_old_marks_repeats_and_draft_recoveries(env
 
 def test_a_card_work_plan_recovers_as_an_empty_plan(env):
     """V-B1d-10: JSON, no front matter; the plan editor opens it; title and status unchanged."""
-    from modules.flow_gate.documents.routers import work_plan as plan_routes
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import routes as plan_routes
+    from flowgate.flow.workplan.plan import service as wp
 
     env["client"].app.include_router(plan_routes.router, prefix="/api/v1")
     key, lines_made = card_docs(env, "WP", ref="tmp_wp")
@@ -854,7 +855,7 @@ def test_a_card_work_plan_recovers_as_an_empty_plan(env):
 @pytest.mark.parametrize("route", ["single", "bulk"])
 def test_a_lease_or_disposal_while_waiting_for_the_guard_refuses(env, monkeypatch, change, route):
     """V-B1d-12: the check inside the guard refuses; no file, no row change, no event."""
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.flow.graph.canvas import flow_guard
 
     doc_id = plain(1, file_path="")
     target = absolute(rel(doc_id))
@@ -892,7 +893,7 @@ def test_a_lease_or_disposal_while_waiting_for_the_guard_refuses(env, monkeypatc
 
 def test_a_rollback_after_the_write_removes_the_new_file(env, monkeypatch):
     """2.12: the file is written last with ``write_new_file``; a later failure takes it away again."""
-    from modules.flow_gate.db import events as db_events
+    from flowgate.flow.workflow.repository import events as db_events
 
     doc_id = plain(1, file_path="")
     target = absolute(rel(doc_id))
@@ -911,27 +912,27 @@ def test_a_rollback_after_the_write_removes_the_new_file(env, monkeypatch):
 _WRITERS = {"write_new_file", "overwrite_file", "write_body_atomically"}
 # Raw writes are counted too in the modules that own existing documents' bodies.
 _RAW = {"write_text", "write_bytes"}
-_OWNERS = {"modules/flow_gate/documents/routers/documents.py", "modules/flow_gate/documents/routers/work_plan.py",
-           "modules/flow_gate/documents/tr2_service.py", "modules/flow_gate/documents/body_recovery.py",
-           "modules/flow_gate/documents/document_service.py"}
+_OWNERS = {"flowgate/workspace/document/core/routes.py", "flowgate/flow/workplan/plan/routes.py",
+           "flowgate/delivery/report/tr2/service.py", "flowgate/workspace/document/core/body_recovery.py",
+           "flowgate/workspace/document/core/service.py"}
 # (file, function) -> what writes there. "save:*" must record ``doc_body_saved`` in the same function (2.4.1).
 EXPECTED_WRITERS = {
-    ("modules/flow_gate/documents/routers/documents.py", "update_document_content.save.write_file"): "save:console_save",
-    ("modules/flow_gate/api/inbox_routes.py", "_handle_new"): "inbox",
-    ("flowgate/card_document_edit/store.py", "snapshot_policy_apply"): "revision snapshot",
-    ("flowgate/card_document_edit/store.py", "body_replace"): "guarded revision body",
-    ("flowgate/card_document_edit/generated_bridge.py", "conversion_stage"): "succession CREATE",
-    ("flowgate/card_document_edit/generated_bridge.py", "tsr.write"): "new TSR CREATE",
-    ("flowgate/card_documents/legacy_adapter.py", "_write_file"): "card document creation",
-    ("modules/flow_gate/documents/attachments/conversion.py", "stage_attachment_room"): "conversion",
-    ("modules/flow_gate/documents/body_recovery.py", "_apply"): "recovery",
+    ("flowgate/workspace/document/core/routes.py", "update_document_content.save.write_file"): "save:console_save",
+    ("flowgate/workspace/document/inbox/routes.py", "_handle_new"): "inbox",
+    ("flowgate/flow/card/document_edit/write/store.py", "snapshot_policy_apply"): "revision snapshot",
+    ("flowgate/flow/card/document_edit/write/store.py", "body_replace"): "guarded revision body",
+    ("flowgate/flow/card/document_edit/bridges/generated.py", "conversion_stage"): "succession CREATE",
+    ("flowgate/flow/card/document_edit/bridges/generated.py", "tsr.write"): "new TSR CREATE",
+    ("flowgate/flow/card/documents/document_access.py", "_write_file"): "card document creation",
+    ("flowgate/workspace/document/attachments/conversion.py", "stage_attachment_room"): "conversion",
+    ("flowgate/workspace/document/core/body_recovery.py", "_apply"): "recovery",
     # a new document's first file (not an existing document's body)
-    ("modules/flow_gate/documents/routers/documents.py", "create_document"): "new document",
-    ("modules/flow_gate/documents/routers/documents.py", "create_related_document"): "new document",
-    ("modules/flow_gate/documents/routers/documents.py", "create_next_empty_document"): "new document",
-    ("modules/flow_gate/documents/routers/documents.py", "create_next_approved_core"): "new document",
-    ("modules/flow_gate/documents/routers/documents.py", "_create_next_empty_document_for_auto_draft"): "new document",
-    ("modules/flow_gate/documents/routers/work_plan.py", "create_work_plan"): "new document",
+    ("flowgate/workspace/document/core/routes.py", "create_document"): "new document",
+    ("flowgate/workspace/document/core/routes.py", "create_related_document"): "new document",
+    ("flowgate/workspace/document/core/routes.py", "create_next_empty_document"): "new document",
+    ("flowgate/workspace/document/core/routes.py", "create_next_approved_core"): "new document",
+    ("flowgate/workspace/document/core/routes.py", "_create_next_empty_document_for_auto_draft"): "new document",
+    ("flowgate/flow/workplan/plan/routes.py", "create_work_plan"): "new document",
 }
 
 
@@ -959,7 +960,7 @@ def test_every_body_write_is_a_recorded_save_or_a_known_writer():
     for path in sorted(_SERVER_DIR.rglob("*.py")):
         relative = path.relative_to(_SERVER_DIR).as_posix()
         parts = relative.split("/")
-        if parts[0] in ("tests", "scripts") or relative.startswith("modules/flow_gate/storage/") or any(
+        if parts[0] in ("tests", "scripts") or relative.startswith("flowgate/infra/storage/") or any(
                 part.startswith(".") or part in ("venv", "node_modules", "__pycache__", "site-packages")
                 for part in parts):
             continue
@@ -989,7 +990,7 @@ def test_every_body_write_is_a_recorded_save_or_a_known_writer():
 # ── shared pieces ────────────────────────────────────────────────────────────
 
 def test_front_matter_scalars_read_like_the_identity_check():
-    from modules.flow_gate.documents.front_matter_identity import scalars
+    from flowgate.workspace.document.core.roots.front_matter_identity import scalars
 
     keys = ("doc_number", "group_id", "type")
     assert scalars(b"---\ndoc_number: '0001-R'\r\ngroup_id: g # c\n---\nbody", keys) == {
@@ -1001,10 +1002,10 @@ def test_front_matter_scalars_read_like_the_identity_check():
 
 
 def test_the_card_generator_and_its_recovery_share_the_front_matter():
-    from flowgate.card_documents import legacy_adapter
+    from flowgate.flow.card.documents import document_access
 
     args = ("flowgate", "v02", FB, "N", "0002-N", "조사 · 지시서")
-    assert legacy_adapter._front_matter(*args) == body_recovery.card_front_matter(*args) == (
+    assert document_access._front_matter(*args) == body_recovery.card_front_matter(*args) == (
         f"---\nproject: flowgate\nmodule: v02\ngroup: 0082\ngroup_id: {FB}\ntype: N\ndoc_number: 0002-N\n"
         "title: 조사 · 지시서\n---\n")
 
@@ -1012,7 +1013,7 @@ def test_the_card_generator_and_its_recovery_share_the_front_matter():
 @pytest.fixture(autouse=True)
 def dedicated_document_write_ports_0127(monkeypatch):
     # Direct service/route fixtures reproduce the composition root's required ports.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration as document_edit
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration as document_edit
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     document_edit.register()

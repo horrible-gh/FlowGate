@@ -12,8 +12,8 @@ def main():
     os.chdir(Path(__file__).resolve().parent)
     from dotenv import load_dotenv
     load_dotenv()
-    from modules.flow_gate.services.voice_errors import VoiceError
-    from modules.flow_gate.services.voice_service import manager
+    from flowgate.workspace.voice.errors import VoiceError
+    from flowgate.workspace.voice.service import manager
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--service", default="whisper.cpp")
     parser.add_argument("--model", default="base")
@@ -29,7 +29,7 @@ def main():
         return 0
     job_id = None
     try:
-        from modules.flow_gate.services.voice_service import specification
+        from flowgate.workspace.voice.service import specification
         spec = specification(options.service, options.model)
         print(json.dumps({"model": options.model, "license": spec["license"],
                           "source": spec.get("source", spec["url"]), "license_url": spec.get("license_url"),
@@ -38,13 +38,13 @@ def main():
             if not options.prepared_output:
                 parser.error("--prepare-model requires --prepared-output")
             import threading
-            from modules.flow_gate.services.voice_sanitized import prepare_model
+            from flowgate.workspace.voice.sanitized import prepare_model
             prepare_model(spec, options.prepare_model, options.prepared_output, threading.Event())
             return 0
         if options.export_bundle:
             if not options.from_dir:
                 parser.error("--export-bundle requires --from-dir")
-            from modules.flow_gate.services.voice_distribution import export_bundle
+            from flowgate.workspace.voice.distribution import export_bundle
             export_bundle(specification(options.service), spec, options.from_dir, options.export_bundle)
             return 0
         result = manager.install(options.service, options.model, options.from_dir, options.ffmpeg_from_dir)

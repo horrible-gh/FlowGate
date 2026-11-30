@@ -53,10 +53,10 @@ from test_fg_auto_approval_0105 import (
 )
 
 def test_a_review_that_cannot_start_is_recorded_and_never_approved(pre_feature_attempts, env, decided, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     key, result, _token = _in_review(env, monkeypatch, (("review_count", 1), ("instruction", "omit")))
-    monkeypatch.setattr(legacy_adapter, "default_reviewer", lambda project_id: None)   # no reviewer can be chosen
+    monkeypatch.setattr(auto_approval, "default_reviewer", lambda project_id: None)   # no reviewer can be chosen
     calls = _recorded_start_run(monkeypatch)
     _work_run_ended()
     _lost_run_end(monkeypatch, env, key)

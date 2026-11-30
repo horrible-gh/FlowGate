@@ -22,10 +22,10 @@ class _Store:
 
 
 def test_next_empty_non_m_stays_pending_review(monkeypatch, tmp_path):
-    from modules.flow_gate.documents.routers import documents as routes
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db import connection as db_connection
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.workspace.document.core import routes
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db import connection as db_connection
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     prev_doc_id = "proj-main-0001-R0001"
     group_id = "proj-main-0001"
@@ -65,7 +65,7 @@ def test_next_empty_non_m_stays_pending_review(monkeypatch, tmp_path):
     transition_doc_review = MagicMock()
     monkeypatch.setattr(pipeline_service, "transition_document_review", transition_doc_review)
 
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
     monkeypatch.setattr(db_documents, "get_by_id", lambda _doc_id: pending_doc)
 
     result = routes.create_next_empty_document(
@@ -96,10 +96,10 @@ def test_next_empty_resolves_sequence_from_produced_child(monkeypatch, tmp_path)
     sequence root, so get_sequence_by_doc_id returns None — the handler must fall
     back to the produced-result reverse lookup instead of raising 422.
     """
-    from modules.flow_gate.documents.routers import documents as routes
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db import connection as db_connection
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.workspace.document.core import routes
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db import connection as db_connection
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     # prev_doc is the produced N child, not the sequence-owning root B.
     prev_doc_id = "proj-main-0001.0002-N"
@@ -134,7 +134,7 @@ def test_next_empty_resolves_sequence_from_produced_child(monkeypatch, tmp_path)
     monkeypatch.setattr(pipeline_service, "register_workflow_result", MagicMock(return_value=created_doc))
     monkeypatch.setattr(pipeline_service, "transition_document_review", MagicMock())
 
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
     monkeypatch.setattr(db_documents, "get_by_id", lambda _doc_id: pending_doc)
 
     result = routes.create_next_empty_document(
@@ -154,8 +154,8 @@ def test_next_empty_resolves_sequence_from_produced_child(monkeypatch, tmp_path)
 
 def test_next_empty_blocks_in_progress_head(monkeypatch):
     from fastapi import HTTPException
-    from modules.flow_gate.documents.routers import documents as routes
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.core import routes
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     prev_doc_id = "proj-main-0001-R0001"
     group_id = "proj-main-0001"
@@ -193,11 +193,11 @@ def test_next_empty_blocks_in_progress_head(monkeypatch):
 
 
 def test_next_empty_allows_stranded_in_progress_head(monkeypatch, tmp_path):
-    from modules.flow_gate.documents.routers import documents as routes
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db import connection as db_connection
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.workspace.document.core import routes
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db import connection as db_connection
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     prev_doc_id = "proj-main-0001-R0001"
     group_id = "proj-main-0001"

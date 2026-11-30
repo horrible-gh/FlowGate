@@ -2,10 +2,10 @@
 a person's approval; it stops only its own descendants, and the idle reason tells a confirm wait from an intervention.
 
 On the same real SQLite DB and fixtures as ``test_fg_card_completion_0119`` (every migration, the card documents and card
-settings registered as ``startup`` does, plus ``flowgate.card_completion``). The cards are person cards whose result is
+settings registered as ``startup`` does, plus ``flowgate.flow.card.completion``). The cards are person cards whose result is
 bound when it is registered with the node's token (``pre_feature_attempts``); the card stage's end is the record it
-writes (``card_settings.legacy_adapter.record_approval_wait``: a review that did not pass after its automatic rework, or
-a failed automatic completion), its automatic completion the T-1 completion (``card_settings.legacy_adapter.approve``).
+writes (``card_settings.runtime.auto_approval.record_approval_wait``: a review that did not pass after its automatic rework, or
+a failed automatic completion), its automatic completion the T-1 completion (``card_settings.runtime.auto_approval.approve``).
 Fault injection happens here only, never on an operating run:
 
 - a review that did not pass -> ``needs_intervention`` with its reason; the card approval route refuses it (409);
@@ -38,8 +38,8 @@ NOT_PASSED = "review_not_passed:review_count_exhausted"
 
 @pytest.fixture()
 def completions(env):
-    """``flowgate.card_completion`` registered as ``startup`` does (its ports and its install mark)."""
-    from flowgate.card_completion import integration
+    """``flowgate.flow.card.completion`` registered as ``startup`` does (its ports and its install mark)."""
+    from flowgate.flow.card.completion import integration
 
     integration.register()
     yield
@@ -48,10 +48,10 @@ def completions(env):
 
 @pytest.fixture()
 def fork_join(decided):
-    """The production branch and join rules (``flowgate.graph_policies``, as ``test_fg_document_progress_0113``) for the
+    """The production branch and join rules (``flowgate.flow.graph.policies``, as ``test_fg_document_progress_0113``) for the
     validator and the runs started while it is used, over ``decided``'s other slots."""
-    from flowgate.graph_policies import fork, join
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    from flowgate.flow.graph.policies import fork, join
+    from flowgate.flow.graph.model import policies, run_policies
 
     slots = fork.SLOTS + join.SLOTS
     validators = dict(policies._registered)
@@ -70,9 +70,9 @@ def fork_join(decided):
 @pytest.fixture()
 def no_gates(monkeypatch):
     """The automatic completion's read-only document gates (body / test gate) pass: no file is written here."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
-    monkeypatch.setattr(legacy_adapter, "completion_gates", lambda doc: None)
+    monkeypatch.setattr(auto_approval, "completion_gates", lambda doc: None)
 
 
 def _branches(env):
@@ -124,7 +124,7 @@ def _attempts(env, key):
 
 def _submit(env, key, seq):
     """The card's result registered with its token (the inbox contact): the node goes to review."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     result = _doc(FA, seq, "T", "pending_review")
     v01_contact.after_inbox_registered(FA, result, "T", _token(env, key))
@@ -134,19 +134,19 @@ def _submit(env, key, seq):
 
 def _stage_ended(key, result, reason=NOT_PASSED):
     """The card's stage ended without a completion: its B-1 reason, as ``review_stage._after_review`` records it."""
-    from flowgate.card_settings import legacy_adapter
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.card.settings.runtime import auto_approval
+    from flowgate.flow.graph.store import run_store
 
     run = run_store.active_run(FA)
-    legacy_adapter.record_approval_wait(FA, key, result, reason,
+    auto_approval.record_approval_wait(FA, key, result, reason,
                                         attempt_id=run_store.active_attempt_id(run["run_id"], key))
 
 
 def _completed(key, result):
     """The card's automatic completion (a passed review, review 'none'), as the card stage makes it (T-1)."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
-    assert legacy_adapter.approve(FA, result, "u_kim", legacy_adapter.AUTOMATION, node_key=key) is True
+    assert auto_approval.approve(FA, result, "u_kim", auto_approval.AUTOMATION, node_key=key) is True
 
 
 def _approval_route_gone(env, key):
@@ -200,10 +200,10 @@ def test_the_automatic_completion_of_a_card_in_intervention_clears_it_and_opens_
 
 
 def test_the_time_machine_takes_a_card_out_of_its_intervention_and_its_rework_completes(env, decided, no_gates):
-    from flowgate.graph_time_machine import rewind
-    from modules.flow_gate.graph_workflow.services import run_apply
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.time_machine import rewind
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.store import run_store
 
     a, a2, b, _b2 = _branches(env)
     _command(env)
@@ -266,7 +266,7 @@ def test_a_stored_waiting_approval_is_read_as_needs_intervention_and_never_conve
 
 
 def test_no_card_awaits_a_persons_approval_any_more(env, decided, no_gates):
-    from modules.flow_gate.graph_workflow.services import node_approval
+    from flowgate.flow.graph.engine.nodes import approval as node_approval
 
     a, _a2, _b, _b2 = _branches(env)
     _command(env)

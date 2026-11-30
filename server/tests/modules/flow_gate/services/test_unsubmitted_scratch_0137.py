@@ -22,12 +22,12 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import tokens as db_tokens  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import token_scratch  # noqa: E402
-from modules.flow_gate.services.ai_invoke import carryover, finalize, oracle, runtime, worker  # noqa: E402
-from modules.flow_gate.services.ai_invoke import submission_ledger  # noqa: E402
-from modules.flow_gate.settings import scratch_retention  # noqa: E402
+from flowgate.account.identity.repository import tokens as db_tokens  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.account.identity.tokens import scratch as token_scratch  # noqa: E402
+from flowgate.ai.invoke.engine import carryover, finalize, oracle, runtime, worker  # noqa: E402
+from flowgate.ai.invoke.engine import submission_ledger  # noqa: E402
+from flowgate.account.settings.system import scratch_retention  # noqa: E402
 
 try:  # (merged into feature/v0.2.0 after this group's base): a run
     # scratch then needs a DB-registered owner and execution_nonce. Use 0138's own isolated
@@ -60,7 +60,7 @@ def _pass_through_write_gate(operation, *args, **kwargs):
 
 @pytest.fixture
 def storage(monkeypatch, tmp_path):
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
+    from flowgate.flow.graph.ports import card_document_ports as ports
 
     handlers = dict(ports._handlers)
     handlers[ports.DOCUMENT_WRITE_GATE] = _pass_through_write_gate
@@ -420,7 +420,7 @@ class TestInboxLedgerHook:
 
     def _note(self, body, status, payload, token=None, raw="RAW"):
         from fastapi.responses import JSONResponse
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         seen = {"raw": raw, "body": body, "token": token}
         inbox_routes._note_run_submission(seen, JSONResponse(status_code=status, content=payload))
@@ -449,7 +449,7 @@ class TestInboxLedgerHook:
         assert not live.get(submission_ledger.EVENTS_KEY)
 
     def test_spent_token_401_is_looked_up_and_recorded(self, live, monkeypatch):
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import service as token_service
 
         monkeypatch.setattr(token_service, "_find_token_by_raw",
                             lambda raw: self._token() if raw == "RAW-SPENT" else None)
@@ -536,7 +536,7 @@ class TestCarryOverCore:
         # Originals untouched, nothing moved.
         assert {p.name: _sha(p) for p in (src / "nr_rev1.md", src / "sub" / "body.json")} == before
         # The carried file is submittable by the NEW token only (inbox doc_path jail).
-        from modules.flow_gate.api.inbox_routes import validate_doc_path
+        from flowgate.workspace.document.inbox.routes import validate_doc_path
         assert validate_doc_path(str(copied), str(dst)) is True
         assert validate_doc_path(str(src / "nr_rev1.md"), str(dst)) is False
         # Asked again for the same hop: nothing duplicated.
@@ -648,7 +648,7 @@ class TestReissueCarryOver:
         assert prepared["reissued"] is False and prepared["token_id"] == old[0]
         assert not (old[1] / token_scratch.CARRYOVER_DIR).exists()
         assert run["token_scratch_dir"] == str(old[1])
-        from modules.flow_gate.api.inbox_routes import validate_doc_path
+        from flowgate.workspace.document.inbox.routes import validate_doc_path
         assert validate_doc_path(str(old[1] / "verdict.json"), run["token_scratch_dir"])
 
     def test_token_switch_copies_and_tells_the_next_worker(self, storage, monkeypatch):
@@ -668,7 +668,7 @@ class TestReissueCarryOver:
         assert carryover.NOTICE_HEADING in prepared["mention"]
         assert str(new_dir) in prepared["mention"] and "RAW-OLD" not in prepared["mention"]
         assert run["carryovers"][-1]["status"] == "copied" and run["carryovers"][-1]["files"] == 2
-        from modules.flow_gate.api.inbox_routes import validate_doc_path
+        from flowgate.workspace.document.inbox.routes import validate_doc_path
         for path in carried:
             assert validate_doc_path(str(path), run["token_scratch_dir"]) is True
 
@@ -935,7 +935,7 @@ class TestChainedCarryOver:
         assert entry["sha256"] == _sha(newest) and entry["via"] == f"carryover/hop2_{t1_id}"
         # flat: no carryover/ folder inside a carry-over
         assert not [p for p in dest.rglob("*") if p.is_dir() and p.name == "carryover"]
-        from modules.flow_gate.api.inbox_routes import validate_doc_path
+        from flowgate.workspace.document.inbox.routes import validate_doc_path
         assert validate_doc_path(str(newest), run["token_scratch_dir"]) is True
         assert validate_doc_path(str(carried_t2), run["token_scratch_dir"]) is False
         assert carried_t2.read_text(encoding="utf-8") == "v2 edited under T2"   # source kept
@@ -1021,7 +1021,7 @@ class TestContentSecrets:
     def test_previous_runs_bearer_file_is_refused_everywhere(self, storage, monkeypatch, caplog):
         old = "OLDTOKENSENTINEL0123456789abcdefABCDEFxyz12"     # 43 chars, token-shaped
         known = {old}
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import service as token_service
         monkeypatch.setattr(token_service, "_find_token_by_raw",
                             lambda raw: {"token_id": "tok_old"} if raw in known else None)
         row, tok_dir = self._retained_with(storage, {

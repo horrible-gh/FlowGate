@@ -19,8 +19,8 @@ import copy
 
 import pytest
 
-from flowgate.card_documents import lines, repository
-from modules.flow_gate.graph_workflow.projection.graph_projector import (
+from flowgate.flow.card.documents import lines, repository
+from flowgate.flow.graph.projection.graph_projector import (
     GraphView, card_document, card_title_source, project_graph, reported_document,
 )
 from test_fg_free_documents_0111 import FLOW, KEY, ROUTES, by_key, doc, node, scenario  # noqa: F401 — fixture

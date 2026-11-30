@@ -125,7 +125,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     original = conn_mod.STORE
 
     class _PatchedStore(conn_mod.FlowGateStore):
@@ -169,8 +169,10 @@ AI_RUN_RECORD = {
 
 @pytest.fixture(scope="module")
 def seed_data(tmp_db):
-    from modules.flow_gate.db import projects, users, groups, documents as db_docs
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.project.repository import projects, groups
+    from flowgate.account.identity.repository import users
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.db.connection import get_store, now_iso
 
     projects.create({"project_id": PROJECT, "project_name": "Test Project"})
     users.create({"user_id": USER, "username": "t", "email": "t@e", "password": "x"})
@@ -204,7 +206,7 @@ def seed_data(tmp_db):
 
 def _edit_token(doc_ref: str, tmp_path, *, ai_run_id: str | None = None) -> str:
     """Issue an inbox/edit token (the token a worker actually holds)."""
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     # (harness repair): token_scratch.create refuses any scratch path outside the
     # storage root, and pytest's tmp_path never is one -- the on-disk scratch directory is
     # irrelevant to these route tests, so its creation is stubbed alongside _scratch_dir.
@@ -222,7 +224,7 @@ def _edit_token(doc_ref: str, tmp_path, *, ai_run_id: str | None = None) -> str:
 def _client():
     from starlette.testclient import TestClient
     from fastapi import FastAPI
-    from modules.flow_gate.api.v1 import q_tapi_routes
+    from flowgate.workspace.question import tapi_routes as q_tapi_routes
     app = FastAPI()
     app.include_router(q_tapi_routes.router)
     return TestClient(app, raise_server_exceptions=True)
@@ -230,7 +232,7 @@ def _client():
 
 def _add_single_question(doc_id: str, body: str) -> int:
     """Create only the prerequisite Q; every answer under test must enter through HTTP."""
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     result = q_service.add_questions(
         doc_id, [{"title": "0598 connected", "body": body}],
         asker_kind="human", created_by=USER, project_id=PROJECT,
@@ -239,8 +241,8 @@ def _add_single_question(doc_id: str, body: str) -> int:
 
 
 def _human_token() -> str:
-    from modules.flow_gate.auth.jwt_service import create_access_token
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.account.identity.auth.jwt_service import create_access_token
+    from flowgate.infra.db.connection import get_store
     get_store()._db.execute("UPDATE users SET is_active = 1 WHERE user_id = ?", [USER])
     return create_access_token(USER, "t", [])[0]
 
@@ -250,7 +252,7 @@ def _human_token() -> str:
 def test_worker_token_can_register_question(seed_data, tmp_path):
     """Exact repro of the rejection: inbox/edit token + POST /q/{doc_id}/questions → 200 ok."""
     raw = _edit_token(DOC, tmp_path)
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{DOC}/questions",
             json={"asker_kind": "human", "questions": [{"title": "범위", "body": "scope?"}]},
@@ -262,7 +264,7 @@ def test_worker_token_can_register_question(seed_data, tmp_path):
     assert len(data["added_item_ids"]) == 1
 
     # The worker token forces asker_kind to 'ai' (even if the request said 'human').
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     row = get_store()._db.fetch_one(
         "SELECT qi.asker_kind FROM question_items qi "
         "JOIN questions q ON qi.question_id = q.id WHERE q.doc_id = ?", [DOC])
@@ -271,15 +273,15 @@ def test_worker_token_can_register_question(seed_data, tmp_path):
 
 def test_worker_token_can_register_answer(seed_data, tmp_path):
     """Worker HTTP answer keeps forced AI attribution and its token-bound run provenance."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services import q_service
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.question import q as q_service
 
     item_id = _add_single_question(DOC, "answer me?")
     raw = _edit_token(DOC, tmp_path, ai_run_id=AI_RUN_ID)
     with (
-        patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True),
+        patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True),
         patch(
-            "modules.flow_gate.services.ai_invoke.runtime.get_run_record",
+            "flowgate.ai.invoke.engine.runtime.get_run_record",
             return_value=dict(AI_RUN_RECORD),
         ) as get_run_record,
     ):
@@ -322,10 +324,10 @@ def test_worker_token_can_register_answer(seed_data, tmp_path):
 
 def test_http_answer_register_canonical_success(seed_data):
     """Human answer crosses canonical HTTP route and commits answer/count/done state."""
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
 
     item_id = _add_single_question(HUMAN_DOC, "canonical human?")
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{HUMAN_DOC}/items/{item_id}/answers",
             json={"author_kind": "human", "body": "canonical answer"},
@@ -361,8 +363,8 @@ def test_http_answer_register_canonical_success(seed_data):
 
 def test_http_last_answer_triggers_auto_resume(seed_data, monkeypatch):
     """The final HTTP answer reaches the 0551 hook with request-derived base and locale."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services import q_service
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.question import q as q_service
 
     item_id = _add_single_question(AUTO_DOC, "resume after me?")
     resume_calls = []
@@ -373,7 +375,7 @@ def test_http_last_answer_triggers_auto_resume(seed_data, monkeypatch):
         return dict(trace)
 
     monkeypatch.setattr(q_service, "auto_resume_answered_chain", _resume)
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{AUTO_DOC}/items/{item_id}/answers",
             json={"author_kind": "human", "body": "last answer"},
@@ -400,10 +402,10 @@ def test_http_last_answer_triggers_auto_resume(seed_data, monkeypatch):
 
 def test_http_answer_register_slash_path_success(seed_data):
     """Slash-path route shares the real persistence path instead of only composing an id."""
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
 
     item_id = _add_single_question(SLASH_DOC, "slash route?")
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{PROJECT}/default/0002/0003-D/items/{item_id}/answers",
             json={"author_kind": "human", "body": "slash answer"},
@@ -425,8 +427,8 @@ def test_http_answer_register_slash_path_success(seed_data):
 
 def test_http_auto_resume_failure_does_not_rollback_answer(seed_data, monkeypatch):
     """A real 0551 best-effort failure happens after the committed HTTP answer."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services import q_service
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.question import q as q_service
 
     item_id = _add_single_question(FAIL_DOC, "persist before failed resume?")
 
@@ -436,7 +438,7 @@ def test_http_auto_resume_failure_does_not_rollback_answer(seed_data, monkeypatc
     monkeypatch.setattr(
         q_service.db_questions, "list_open_doc_ids_by_group", _resume_dependency_failure,
     )
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{FAIL_DOC}/items/{item_id}/answers",
             json={"author_kind": "human", "body": "durable answer"},
@@ -464,7 +466,7 @@ def test_http_auto_resume_failure_does_not_rollback_answer(seed_data, monkeypatc
 
 def test_worker_token_wrong_doc_ref_rejected(seed_data, tmp_path):
     raw = _edit_token(OTHER_DOC, tmp_path)   # token is bound to OTHER_DOC
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{DOC}/questions",    # attempt to register on a different document
             json={"asker_kind": "ai", "questions": [{"body": "x?"}]},
@@ -477,11 +479,11 @@ def test_worker_token_wrong_doc_ref_rejected(seed_data, tmp_path):
 # ── Regression: the login-session JWT (human [+Question]) path still works ──────────────────
 
 def test_login_session_still_works_and_keeps_human_kind(seed_data, tmp_path):
-    from modules.flow_gate.auth.jwt_service import create_access_token
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.account.identity.auth.jwt_service import create_access_token
+    from flowgate.infra.db.connection import get_store
     get_store()._db.execute("UPDATE users SET is_active = 1 WHERE user_id = ?", [USER])
     jwt, _ = create_access_token(USER, "t", [])
-    with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+    with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
         resp = _client().post(
             f"/api/v1/q/{DOC}/questions",
             json={"asker_kind": "human", "questions": [{"body": "사람 질의?"}]},

@@ -52,9 +52,9 @@ Keep the existing census and its allowlist unchanged.
 Use `tools/test_run.py` from the repository root as the standard entry point.
 
 ```text
-python tools/test_run.py work --changed=flowgate/gate_decisions/service.py --tier=veryfast
-python tools/test_run.py work --changed=flowgate/gate_decisions/service.py --tier=fast
-python tools/test_run.py work --changed=flowgate/gate_decisions/service.py
+python tools/test_run.py work --changed=flowgate/delivery/gate/decisions/intake/service.py --tier=veryfast
+python tools/test_run.py work --changed=flowgate/delivery/gate/decisions/intake/service.py --tier=fast
+python tools/test_run.py work --changed=flowgate/delivery/gate/decisions/intake/service.py
 python tools/test_run.py verify --area=git.merge
 python tools/test_run.py verify --all
 ```
@@ -97,9 +97,9 @@ Splitting alone does not establish passing tests or budget compliance; verify ea
 To verify only the server features you changed, run from `server/`.
 
 ```text
-python -m pytest tests -q -rEf --changed=flowgate/gate_decisions/service.py --tier=veryfast
-python -m pytest tests -q -rEf --changed=flowgate/gate_decisions/service.py --tier=fast
-python -m pytest tests -q -rEf -n 2 --dist loadfile --changed=flowgate/gate_decisions/service.py
+python -m pytest tests -q -rEf --changed=flowgate/delivery/gate/decisions/intake/service.py --tier=veryfast
+python -m pytest tests -q -rEf --changed=flowgate/delivery/gate/decisions/intake/service.py --tier=fast
+python -m pytest tests -q -rEf -n 2 --dist loadfile --changed=flowgate/delivery/gate/decisions/intake/service.py
 python -m pytest tests -q -rEf -n 2 --dist loadfile --area=git.merge --tier=heavy
 ```
 
@@ -112,8 +112,9 @@ If a card changed server source, follow only these steps. Do not run the whole s
    `-n 2 --dist loadfile` and `parallel_share 2`. Record this result as the TR's verification evidence.
 3. **Run heavy or slow only for these changes**, once, with the changed sub-area as `--area`.
    - heavy: source of one sub-area changed across several files.
-   - slow: `sql/migrations/**`, `db_bootstrap.py`, `modules/flow_gate/db/connection.py`/`dialect.py`,
-     or `modules/flow_gate/services/git/**` changed.
+   - slow: `sql/migrations/**`, `db_bootstrap.py`, `flowgate/infra/db/connection.py`/`dialect.py`,
+     or the former git service package (`flowgate/infra/git/**` and its parts under
+     `flowgate/delivery/gate/`, listed in `tests/areas.toml`) changed.
 4. Pass **every changed file** to `--changed`, comma-separated (paths relative to `server`). Include
    changed test files. Every path left out is verification left out.
 5. Do not use `--install-check` or `python -m pytest tests` without an area option in a card.
@@ -124,7 +125,7 @@ Send it as a Self-check request like this (a single `python`, no shell operators
 ```json
 {"program": "python",
  "args": ["-m", "pytest", "tests", "-q", "-rEf", "-n", "2", "--dist", "loadfile",
-          "--changed=modules/flow_gate/services/git/branch_merge.py,tests/modules/flow_gate/test_x.py"],
+          "--changed=flowgate/delivery/gate/merge/branches/merge.py,tests/modules/flow_gate/test_x.py"],
  "cwd": "server", "parallel_share": 2}
 ```
 

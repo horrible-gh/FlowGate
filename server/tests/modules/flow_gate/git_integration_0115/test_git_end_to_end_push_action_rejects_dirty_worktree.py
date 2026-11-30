@@ -74,9 +74,9 @@ class TestGitEndToEnd(_Scenario):
         # new commit and pushed — indistinguishable from `commit_push` — which
         # risked publishing worker edits nobody confirmed. It must now be
         # rejected (409) and leave the worktree untouched.
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0106"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"

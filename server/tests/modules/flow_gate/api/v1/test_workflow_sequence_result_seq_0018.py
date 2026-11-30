@@ -13,7 +13,7 @@ Scenarios:
 """
 from __future__ import annotations
 
-from modules.flow_gate.api.v1 import workflow_head_routes as whr
+from flowgate.flow.workflow import head_routes as whr
 
 
 # ── S1: realised slot carries its document identity + seq ──────────────────────

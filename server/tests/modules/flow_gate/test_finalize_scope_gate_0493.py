@@ -5,8 +5,8 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.services import tr_scope_service
-from modules.flow_gate.workflow.routers import workflow
+from flowgate.delivery.report.commit import scope as tr_scope_service
+from flowgate.flow.workflow.pipeline import routes as workflow
 
 
 PROJECT = "flowgate"

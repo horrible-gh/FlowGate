@@ -60,7 +60,7 @@ def test_concurrent_mkdir_one_owner(identity_db, tmp_path):
                 proc.terminate()
                 proc.join(10)
 def test_pre_manifest_legacy_cleanup_requires_terminal_record(scratch_case, identity_db):
-    from modules.flow_gate.services.ai_invoke import runtime
+    from flowgate.ai.invoke.engine import runtime
     row, current = scratch_case
     legacy_id = "aiv_20260827_000001"
     legacy = current.parent / legacy_id
@@ -79,8 +79,8 @@ def test_pre_manifest_legacy_cleanup_requires_terminal_record(scratch_case, iden
     assert current.exists()
 def test_admission_rollback_continues_after_token_revoke_failure(scratch_case, monkeypatch):
     from fastapi import HTTPException
-    from modules.flow_gate.services import ai_invoke_service as svc
-    from modules.flow_gate.services.ai_invoke import runtime
+    from flowgate.ai.invoke import service as svc
+    from flowgate.ai.invoke.engine import runtime
     row, scratch = scratch_case
     released = []
     monkeypatch.setattr(svc.db_group_ai_leases, "get_active", lambda _: None)
@@ -98,8 +98,8 @@ def test_admission_rollback_continues_after_token_revoke_failure(scratch_case, m
     assert not scratch.exists()
     assert released == [(row["group_id"], row["run_id"])]
 def test_restart_orphan_preserves_committed_execution_identity(identity_db, monkeypatch):
-    from modules.flow_gate.services.ai_invoke import admission
-    from modules.flow_gate.db import ai_invoke_document_review_loops
+    from flowgate.ai.invoke.engine import admission
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops
     monkeypatch.setattr(ai_invoke_document_review_loops, "stop_for_restart_orphan", lambda *a, **k: None)
     row = owner()
     identity.claim(row)
@@ -114,7 +114,7 @@ def test_restart_orphan_preserves_committed_execution_identity(identity_db, monk
         admission._record_orphaned_lease_run({**lease, "group_id": "another"}, "orphaned_by_restart")
     assert records.get(row["run_id"])["group_id"] == row["group_id"]
 def test_cli_launch_rejects_another_execution_before_spawn(scratch_case):
-    from modules.flow_gate.services.ai_invoke import provider_cli
+    from flowgate.ai.invoke.engine.providers import cli as provider_cli
     row, scratch = scratch_case
     run = {**row, "scratch_dir": str(scratch)}
     provider = {"kind": "custom"}
@@ -161,7 +161,7 @@ def test_old_0138_binary_stays_refused_after_activation_0139(identity_db):
     identity.allocate(at=DAY)
     assert _version(store) == 2 != 1
 def test_runtime_allocators_issue_aiv2_0139(identity_db):
-    from modules.flow_gate.services.ai_invoke import runtime
+    from flowgate.ai.invoke.engine import runtime
     _, store = identity_db
     store._execute("UPDATE ai_run_id_contract SET version = 0")
     run_id = runtime._next_run_id()

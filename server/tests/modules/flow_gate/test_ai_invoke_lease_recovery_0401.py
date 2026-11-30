@@ -43,12 +43,12 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import ai_invoke_routes  # noqa: E402
-from modules.flow_gate.db import group_ai_leases as db_leases  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import mutation_policy as policy  # noqa: E402
+from flowgate.ai.invoke import routes as ai_invoke_routes  # noqa: E402
+from flowgate.ai.invoke.repository import group_ai_leases as db_leases  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.workspace.document.core import mutation_policy as policy  # noqa: E402
 from tests.integration.ai_run_identity.test_ai_run_identity_0138 import identity_db
-from modules.flow_gate.db import ai_run_identity
+from flowgate.ai.invoke.repository import ai_run_identity
 
 GROUP = "flowgate.default.0401"
 OTHER_GROUP = "flowgate.default.9999"
@@ -101,7 +101,7 @@ class FakeRunsStore:
 
 @pytest.fixture
 def fake_runs(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs as db_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 
     store = FakeRunsStore()
     monkeypatch.setattr(db_runs, "get", store.get)
@@ -210,9 +210,9 @@ def test_startup_recover_leases_leaves_v01_leases_alone_0139(fake_runs):
 
 
 def test_startup_hook_is_wired_into_run_all():
-    """server/startup.py must actually call the recovery, guarded so a failure there
+    """flowgate/app/lifecycle.py must actually call the recovery, guarded so a failure there
     cannot block server boot (mirrors preload_singletons / recover_git_sessions)."""
-    source = (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
+    source = (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
     assert "recover_ai_invoke_leases" in source
     assert "ai_invoke_service.startup_recover_leases()" in source
     assert "def run_all" in source
@@ -414,7 +414,7 @@ def test_next_run_id_refuses_incomplete_seed_inventory(identity_db, monkeypatch)
 
 
 def test_evaluation_scratch_skips_a_folder_that_already_exists(monkeypatch, identity_db):
-    from modules.flow_gate.services import ai_evaluation_service as evaluation
+    from flowgate.ai.evaluation import service as evaluation
 
     ids = iter(["aiv_20261001_000001", "aiv_20261001_000002"])
     monkeypatch.setattr(evaluation.probe, "_next_run_id", lambda: next(ids))
@@ -431,7 +431,7 @@ def test_evaluation_scratch_skips_a_folder_that_already_exists(monkeypatch, iden
 
 
 def test_evaluation_scratch_failure_has_its_own_reason(monkeypatch, identity_db):
-    from modules.flow_gate.services import ai_evaluation_service as evaluation
+    from flowgate.ai.evaluation import service as evaluation
 
     ids = iter(f"aiv_20261001_{n:06d}" for n in range(1, 6))
     monkeypatch.setattr(evaluation.probe, "_next_run_id", lambda: next(ids))

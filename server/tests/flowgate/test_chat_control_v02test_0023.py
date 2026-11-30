@@ -1,6 +1,6 @@
 """(CH) — chat control tower, stage 1.
 
-A chat in edit mode places work cards on its own Flow (``flowgate.chat_control``), writes their instructions with the
+A chat in edit mode places work cards on its own Flow (``flowgate.interaction.chat.control``), writes their instructions with the
 existing card document edit, and starts the Flow's run. Covered here:
 
 - the placement rule (pure): a Flow with only its bug card, this group's real Flow (bug -> confirm -> confirm, all
@@ -33,7 +33,7 @@ def _e(edge_id, source, target, condition=None):
 
 
 def test_bug_card_only_gets_work_then_a_new_confirm_card():
-    from flowgate.chat_control import placement
+    from flowgate.interaction.chat.control import placement
 
     plan = placement.plan([_n("gn_b", doc_type="B")], [], set())
     assert plan == placement.Plan("gn_b", None, None, True)
@@ -47,7 +47,7 @@ def test_bug_card_only_gets_work_then_a_new_confirm_card():
 
 def test_finished_flow_is_extended_after_its_tail_never_before_a_done_confirm_card():
     """This group's Flow: bug -> confirm -> confirm, every card done in the idle run."""
-    from flowgate.chat_control import placement
+    from flowgate.interaction.chat.control import placement
 
     nodes = [_n("gn_b", doc_type="B"), _n("gn_g1", "gate"), _n("gn_g2", "gate")]
     edges = [_e("ge_1", "gn_b", "gn_g1"), _e("ge_2", "gn_g1", "gn_g2")]
@@ -58,7 +58,7 @@ def test_finished_flow_is_extended_after_its_tail_never_before_a_done_confirm_ca
 
 
 def test_cards_are_inserted_before_an_unstarted_confirm_card():
-    from flowgate.chat_control import placement
+    from flowgate.interaction.chat.control import placement
 
     nodes = [_n("gn_b", doc_type="B"), _n("gn_t1"), _n("gn_g", "gate")]
     edges = [_e("ge_1", "gn_b", "gn_t1"), _e("ge_2", "gn_t1", "gn_g", {"when": "x"})]
@@ -75,7 +75,7 @@ def test_cards_are_inserted_before_an_unstarted_confirm_card():
 
 
 def test_gate_false_adds_no_confirm_card():
-    from flowgate.chat_control import placement
+    from flowgate.interaction.chat.control import placement
 
     assert placement.plan([_n("gn_b", doc_type="B")], [], set(), want_gate=False) == \
         placement.Plan("gn_b", None, None, False)
@@ -90,7 +90,7 @@ def test_gate_false_adds_no_confirm_card():
      "chat_cards_anchor_ambiguous", {"candidates": ["gn_a", "gn_b"]}),
 ])
 def test_unplaceable_requests_name_why(nodes, edges, after, code, params):
-    from flowgate.chat_control import placement
+    from flowgate.interaction.chat.control import placement
 
     with pytest.raises(placement.PlacementError) as caught:
         placement.plan(nodes, edges, set(), after=after)
@@ -104,8 +104,8 @@ def test_unplaceable_requests_name_why(nodes, edges, after, code, params):
     ({"cards": [{}], "after": ""}, "after"), ({"cards": [{}], "mode": 1}, "mode"),
 ])
 def test_place_request_shape_is_checked_before_anything_is_read(body, field):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
 
     with pytest.raises(GraphApiError) as caught:
         service.parse_place(body, "ko")
@@ -113,7 +113,7 @@ def test_place_request_shape_is_checked_before_anything_is_read(body, field):
 
 
 def test_default_label_follows_the_locale():
-    from flowgate.chat_control import service
+    from flowgate.interaction.chat.control import service
 
     cards, after, gate = service.parse_place({"cards": [{}, {"doc_type": "TS"}]}, "en")
     assert [(c["label"], c["palette_item_id"]) for c in cards] == [("Task", "task"), ("Test", "test")]
@@ -123,12 +123,12 @@ def test_default_label_follows_the_locale():
 # ── service on the Graph harness ─────────────────────────────────────────────
 
 def _group():
-    from modules.flow_gate.graph_workflow.services import canvas_service
+    from flowgate.flow.graph.canvas import canvas as canvas_service
     return canvas_service.load_flow(FA)
 
 
 def _draft():
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.store import definition_store
     return definition_store.draft(FA)
 
 
@@ -136,7 +136,7 @@ def _draft():
 def gate_policy(monkeypatch):
     """Confirming a revision with a confirm card needs the gate policy, registered at startup in production
     (as ``test_fg_run_buttons_0053`` / ``test_fg_card_approval_0056`` register it)."""
-    from modules.flow_gate.graph_workflow.domain import policies
+    from flowgate.flow.graph.model import policies
 
     monkeypatch.setitem(policies._registered, "gate_node", object())
 
@@ -144,8 +144,8 @@ def gate_policy(monkeypatch):
 def _ai_card(key):
     """The card's AI (its legacy role fields, as ``test_fg_card_settings.legacy_setting`` seeds them): this harness
     turns the new card initialization off (``legacy_cards``), so a placed card would wait for AI setup."""
-    from flowgate.card_settings import repository
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
     for field in ("instruction_ai", "run_ai"):
         with_flow_guard(FA, lambda field=field: repository.put(FA, key, field, "aip_card", "u_kim"))
@@ -153,8 +153,8 @@ def _ai_card(key):
 
 def _write_instruction(doc_id, body):
     """The chat's card document edit of the instruction line, reduced to its effect: the line's file has a body."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.infra.storage.paths import get_storage_root
 
     path = get_storage_root("flowgate", create=True) / "docs" / f"{doc_id}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -163,7 +163,7 @@ def _write_instruction(doc_id, body):
 
 
 def test_a_chat_places_work_and_confirm_cards_on_a_flow_with_only_its_bug_card(env, decided):
-    from flowgate.chat_control import service
+    from flowgate.interaction.chat.control import service
 
     put_draft(env, FA, 0, [node("tmp_r", "R")])
     root = next(n["node_key"] for n in _draft()["nodes"])
@@ -190,9 +190,9 @@ def test_a_chat_places_work_and_confirm_cards_on_a_flow_with_only_its_bug_card(e
 
 
 def test_a_start_refuses_empty_instructions_then_confirms_and_runs(env, decided, gate_policy):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-    from modules.flow_gate.graph_workflow.store import definition_store, run_store
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
+    from flowgate.flow.graph.store import definition_store, run_store
 
     put_draft(env, FA, 0, [node("tmp_r", "R")])
     placed = service.place(_group(), "u_kim", {"cards": [{"label": "버그 수정"}]}, "ko")
@@ -215,8 +215,8 @@ def test_a_start_refuses_empty_instructions_then_confirms_and_runs(env, decided,
 
 
 def test_allow_instruction_ai_starts_with_an_empty_instruction(env, decided, gate_policy):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.store import run_store
 
     put_draft(env, FA, 0, [node("tmp_r", "R")])
     card = service.place(_group(), "u_kim", {"cards": [{}]}, "ko")["cards"][0]["node_key"]
@@ -228,8 +228,8 @@ def test_allow_instruction_ai_starts_with_an_empty_instruction(env, decided, gat
 
 
 def test_placement_after_an_unknown_card_is_404_and_writes_nothing(env, decided):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
 
     put_draft(env, FA, 0, [node("tmp_r", "R")])
     with pytest.raises(GraphApiError) as caught:
@@ -246,9 +246,9 @@ class _Scope:
 
 @pytest.fixture()
 def granted(monkeypatch):
-    from flowgate.card_document_edit import chat_authz
-    from flowgate.chat_control import authz
-    from flowgate.graph_read import authz as graph_authz
+    from flowgate.flow.card.document_edit.chat import authz as chat_authz
+    from flowgate.interaction.chat.control import authz
+    from flowgate.flow.graph.read import authz as graph_authz
 
     state = {"kind": "read_write", "claim": False, "perm": True, "calls": []}
     monkeypatch.setattr(graph_authz, "authorize",
@@ -260,7 +260,7 @@ def granted(monkeypatch):
 
 
 def test_an_edit_mode_chat_with_write_permission_is_allowed(granted):
-    from flowgate.chat_control import authz
+    from flowgate.interaction.chat.control import authz
 
     scope, group = authz.authorize({"action_scope": "chat"}, FA)
     assert scope.user_id == "u_kim" and group == {"group_id": FA} and granted["calls"] == [FA]
@@ -273,8 +273,8 @@ def test_an_edit_mode_chat_with_write_permission_is_allowed(granted):
     ({"action_scope": "chat"}, {"perm": False}, 403, "flow_access_denied"),
 ])
 def test_refusals(granted, token, change, status, code):
-    from flowgate.chat_control import authz
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import authz
+    from flowgate.flow.graph.engine.errors import GraphApiError
 
     granted.update(change)
     with pytest.raises(GraphApiError) as caught:
@@ -285,8 +285,8 @@ def test_refusals(granted, token, change, status, code):
 # ── tools, mention, routes ───────────────────────────────────────────────────
 
 def test_tools_are_offered_to_chat_runs_with_a_cli_mention():
-    from flowgate.chat_control import tools
-    from flowgate.conversation import integration
+    from flowgate.interaction.chat.control import tools
+    from flowgate.interaction.chat.session import integration
 
     names = [t["name"] for t in integration.provide_chat_tools({"action_scope": "chat", "chat_command_capability": True})]
     assert names[:4] == ["read_flow_canvas", "read_flow_current_run", "place_flow_cards", "start_flow_run"]
@@ -299,8 +299,8 @@ def test_tools_are_offered_to_chat_runs_with_a_cli_mention():
 
 
 def test_api_tool_answers_refusals_in_the_graph_envelope(monkeypatch):
-    from flowgate.chat_control import authz, tools
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import authz, tools
+    from flowgate.flow.graph.engine.errors import GraphApiError
 
     def refuse(run, flow_id):
         raise GraphApiError(403, "chat_edit_mode_required", {})
@@ -313,7 +313,7 @@ def test_api_tool_answers_refusals_in_the_graph_envelope(monkeypatch):
 
 
 def test_api_tool_passes_the_flow_and_body_to_the_service(monkeypatch):
-    from flowgate.chat_control import authz, service, tools
+    from flowgate.interaction.chat.control import authz, service, tools
 
     seen = {}
     monkeypatch.setattr(authz, "from_run", lambda run, flow_id: seen.setdefault("flow", flow_id) and (_Scope(), {"group_id": flow_id}))
@@ -329,7 +329,7 @@ def test_api_tool_passes_the_flow_and_body_to_the_service(monkeypatch):
 def test_cli_routes_authenticate_before_the_body():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from flowgate.chat_control import routes
+    from flowgate.interaction.chat.control import routes
 
     app = FastAPI()
     app.include_router(routes.router)
@@ -342,7 +342,7 @@ def test_cli_routes_authenticate_before_the_body():
 # ── the discussion: test server E2E findings ────────────────────────────────
 
 def test_an_empty_definition_starts_from_the_flow_root():
-    from flowgate.chat_control import placement
+    from flowgate.interaction.chat.control import placement
 
     plan = placement.plan([], [], set(), root_type="B", root_keys=["doc:g.0001-B"])
     assert plan == placement.Plan("tmp_cc_root", None, None, True, "B")
@@ -361,9 +361,9 @@ def test_an_empty_definition_starts_from_the_flow_root():
 
 
 def test_a_new_group_with_only_its_root_document_gets_root_work_confirm_and_runs(env, decided, gate_policy):
-    from flowgate.card_documents import repository as lines
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.store import assignment_store
+    from flowgate.flow.card.documents import repository as lines
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.store import assignment_store
 
     assert _draft() is None                                       # FA: no draft, no revision, one live root R
     placed = service.place(_group(), "u_kim", {"cards": [{"label": "버그 수정"}]}, "ko")
@@ -390,9 +390,9 @@ def test_a_new_group_with_only_its_root_document_gets_root_work_confirm_and_runs
 
 
 def test_a_flow_without_cards_or_root_is_unplaceable_and_two_roots_are_ambiguous(env, decided):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services import canvas_service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.canvas import canvas as canvas_service
+    from flowgate.flow.graph.engine.errors import GraphApiError
     from test_fg_card_settings import FB, _doc
 
     with pytest.raises(GraphApiError) as caught:
@@ -407,7 +407,7 @@ def test_a_flow_without_cards_or_root_is_unplaceable_and_two_roots_are_ambiguous
 
 
 def test_a_start_answers_why_cards_wait():
-    from flowgate.chat_control import service
+    from flowgate.interaction.chat.control import service
 
     run = {"run_id": "run_1", "status": "idle", "idle_reason": "needs_intervention", "node_runs": [
         {"node_key": "gn_t", "status": "open", "stage": "result", "dispatch": None,
@@ -428,7 +428,7 @@ def test_a_start_answers_why_cards_wait():
 
 
 def test_the_chat_run_read_keeps_why_a_card_waits():
-    from flowgate.graph_read import service as graph_read
+    from flowgate.flow.graph.read import service as graph_read
 
     row = {"node_key": "gn_t", "status": "open", "result_doc_id": None, "instruction_doc_id": "d1",
            "wait_reason": {"code": "manual_write_wait", "role": "execution", "stage": "result", "seq": 1,
@@ -446,9 +446,10 @@ def test_a_chat_line_edit_without_front_matter_keeps_the_current_one(monkeypatch
     from dataclasses import replace
     from types import SimpleNamespace
 
-    from flowgate.card_document_edit import chat_adapter, read
-    from flowgate.card_document_edit.contracts import Actor, ReviseRequest
-    from modules.flow_gate.db import documents
+    from flowgate.flow.card.document_edit.chat import adapter as chat_adapter
+    from flowgate.flow.card.document_edit import read
+    from flowgate.flow.card.document_edit.contracts import Actor, ReviseRequest
+    from flowgate.workspace.document.repository import documents
 
     head = "---\nproject: flowgate\ntype: T\ndoc_id: g.0003-T\n---\n"
     docs = {"g.0003-T": {"doc_id": "g.0003-T", "group_id": "g"}, "o.0001-T": {"doc_id": "o.0001-T", "group_id": "o"}}
@@ -467,8 +468,8 @@ def test_a_chat_line_edit_without_front_matter_keeps_the_current_one(monkeypatch
 def test_start_with_omitted_empty_instruction_runs_result_without_creating_instruction(
         env, decided, gate_policy, remove_line):
     from test_fg_card_settings import setting
-    from flowgate.chat_control import service
-    from flowgate.card_documents import repository
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.card.documents import repository
 
     put_draft(env, FA, 0, [node("tmp_r", "R")])
     card = service.place(_group(), "u_kim", {"cards": [{}]})["cards"][0]

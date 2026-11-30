@@ -14,19 +14,31 @@
 // keyboard focus + a slot for menu item data. It never carries Project/Git/AI menu content
 // itself — the caller supplies that through the default slot. The menu is
 // teleported to <body> and positioned from the trigger's measured rect for the same
-// clipping/z-index reasons as Tooltip.vue; Vue keeps this component's scope attribute on
+// clipping reasons as Tooltip.vue; Vue keeps this component's scope attribute on
 // teleported nodes, so `<style scoped>` still applies after the menu moves under <body>.
+//
+// Stacking: every open() takes a fresh value from allocateOverlayZIndex()
+// (core/overlay/zIndex.ts) and puts it on the menu as an inline z-index, so a menu opened
+// inside a ModelessShell/ModalShell window (which allocate from the same counter) lands
+// above that window instead of behind it. The stylesheet's `--fg2-overlay-z` stays only as
+// the fallback when no inline value is present.
 //
 // Click ownership: the wrapper span never listens for click itself — that would double-fire
 // alongside the caller's own `@click="toggle"` on the trigger slot's `toggle` (the click
 // bubbles from the trigger element up through the wrapper). `toggle`/`open`/`close` are only
 // ever invoked once, by whatever element the caller wires them to via the scoped trigger slot.
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 
 const isOpen = ref(false)
 const triggerWrapRef = ref<HTMLElement | null>(null)
 const menuRef = ref<HTMLElement | null>(null)
-const menuStyle = ref<Record<string, string>>({})
+const menuPosition = ref<Record<string, string>>({})
+// Allocated anew on every open(); null only before the first open.
+const menuZIndex = ref<number | null>(null)
+const menuStyle = computed<Record<string, string>>(() =>
+  menuZIndex.value === null ? menuPosition.value : { ...menuPosition.value, zIndex: String(menuZIndex.value) },
+)
 const triggerAttrs = computed(() => ({
   'aria-haspopup': 'menu' as const,
   'aria-expanded': isOpen.value ? 'true' : 'false',
@@ -36,7 +48,7 @@ function positionMenu() {
   const trigger = triggerWrapRef.value?.firstElementChild as HTMLElement | null
   if (!trigger) return
   const rect = trigger.getBoundingClientRect()
-  menuStyle.value = {
+  menuPosition.value = {
     position: 'fixed',
     top: `${rect.bottom + 6}px`,
     left: `${rect.right}px`,
@@ -45,6 +57,7 @@ function positionMenu() {
 }
 
 function open() {
+  menuZIndex.value = allocateOverlayZIndex()
   isOpen.value = true
   document.addEventListener('pointerdown', onDocPointerdown, true)
   document.addEventListener('keydown', onDocKeydown)

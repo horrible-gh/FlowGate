@@ -35,7 +35,7 @@ class TestApprovalFinalizeRealHttp0671:
     def test_http_approve_queues_behind_push_rejection_then_real_runner_reclaims_it(
         self, origin_repo, monkeypatch,
     ):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = f"{PROJECT}.default.0802"
         _root_id, ac_id = _seed_final_approval_group(group)

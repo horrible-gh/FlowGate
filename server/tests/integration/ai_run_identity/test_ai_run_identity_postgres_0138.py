@@ -16,7 +16,8 @@ import subprocess
 import time
 from uuid import uuid4
 import pytest
-from modules.flow_gate.db import connection, ai_run_identity as identity, ai_invoke_runs as records
+from flowgate.infra.db import connection
+from flowgate.ai.invoke.repository import ai_run_identity as identity, ai_invoke_runs as records
 
 
 def _postgres_bin():

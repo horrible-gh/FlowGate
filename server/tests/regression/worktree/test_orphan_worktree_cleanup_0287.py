@@ -92,7 +92,7 @@ def _mk_tree(root, *, linked: bool):
 def slot(monkeypatch, tmp_path):
     """A ledger-registered, merged slot whose worktree dir is on disk."""
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path))
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     db = _FakeGitDb(
         {"enabled": 1, "base_branch": BASE},
@@ -117,7 +117,7 @@ def test_orphan_without_registration_is_reclaimed(slot, monkeypatch):
     `worktree remove` answers "is not a working tree" forever, so the slot could
     never reach the ledger unregister below it.
     """
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     db, base_root, wt = slot
     _mk_tree(wt, linked=False)
@@ -134,7 +134,7 @@ def test_orphan_without_registration_is_reclaimed(slot, monkeypatch):
 
 def test_prunable_registration_is_reclaimed(slot, monkeypatch):
     """State B (0282/0284): admin entry survives but git flags it prunable."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     db, base_root, wt = slot
     _mk_tree(wt, linked=False)
@@ -148,7 +148,7 @@ def test_prunable_registration_is_reclaimed(slot, monkeypatch):
 
 def test_healthy_worktree_still_uses_git_remove(slot, monkeypatch):
     """Regression guard: the normal path must not change — git does the removal."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     db, base_root, wt = slot
     _mk_tree(wt, linked=True)
@@ -167,7 +167,7 @@ def test_healthy_worktree_still_uses_git_remove(slot, monkeypatch):
 
 def test_removal_gets_its_own_timeout(slot, monkeypatch):
     """the 30 s local budget is what killed git mid-delete."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     _db, _base_root, wt = slot
     _mk_tree(wt, linked=True)
@@ -194,7 +194,7 @@ def test_removal_gets_its_own_timeout(slot, monkeypatch):
 def test_live_worktree_that_cannot_be_removed_still_defers(slot, monkeypatch):
     """A genuinely registered worktree blocked by a lock keeps its ledger row, so a
     later sweep retries. Only orphans are reclaimed directly."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     db, base_root, wt = slot
     _mk_tree(wt, linked=True)
@@ -216,7 +216,7 @@ def test_remove_interrupted_midway_is_finished_on_the_spot(slot, monkeypatch):
     Before the fix this returned False and the slot was stuck forever; now the same
     call re-classifies the wreckage as an orphan and completes the teardown.
     """
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     db, base_root, wt = slot
     _mk_tree(wt, linked=True)
@@ -241,7 +241,7 @@ def test_remove_interrupted_midway_is_finished_on_the_spot(slot, monkeypatch):
 def test_undeterminable_registration_defers_instead_of_deleting(slot, monkeypatch):
     """If git cannot answer, deleting a possibly-live worktree is the one
     irreversible mistake — defer and let the next sweep decide."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     db, base_root, wt = slot
     _mk_tree(wt, linked=True)
@@ -263,7 +263,7 @@ def test_undeterminable_registration_defers_instead_of_deleting(slot, monkeypatc
 def test_registration_probe_matches_across_path_spellings(slot, monkeypatch, tmp_path):
     """`git worktree list` reports the real path (a UNC share in production) while
     src_root() builds the junction form — string comparison never matches."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     _db, base_root, wt = slot
     _mk_tree(wt, linked=True)
@@ -277,7 +277,7 @@ def test_registration_probe_matches_across_path_spellings(slot, monkeypatch, tmp
 
 
 def test_prunable_entry_is_not_counted_as_registered(slot, monkeypatch):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     _db, base_root, wt = slot
     _mk_tree(wt, linked=True)   # link intact, but git says the entry is stale
@@ -292,7 +292,7 @@ def test_prunable_entry_is_not_counted_as_registered(slot, monkeypatch):
 # ── resolvers: a corpse is never the source tree ─────────────────────────────
 
 def test_effective_src_root_rejects_a_broken_directory(slot, monkeypatch):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     _db, _base_root, wt = slot
     _mk_tree(wt, linked=False)
@@ -306,7 +306,7 @@ def test_effective_src_root_rejects_a_broken_directory(slot, monkeypatch):
 
 def test_on_disk_recovery_rejects_a_broken_directory(slot, monkeypatch):
     """0284's post-merge recovery must not resurrect a half-erased tree."""
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
 
     db, _base_root, wt = slot
     db._state["worktree_registered"] = 0        # the state the earlier implementation recovers from
@@ -321,7 +321,7 @@ def test_on_disk_recovery_rejects_a_broken_directory(slot, monkeypatch):
 
 def test_broken_directory_is_reported_in_the_tsr_kind(slot, monkeypatch):
     """The run must be labelled with WHY, not silently as 'worktree'."""
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
 
     _db, _base_root, wt = slot
     _mk_tree(wt, linked=False)
@@ -332,7 +332,7 @@ def test_broken_directory_is_reported_in_the_tsr_kind(slot, monkeypatch):
 def test_ensure_worktree_does_not_report_a_corpse_as_ready(slot, monkeypatch):
     """The idempotence gate used to answer 'ok' (and emit git_worktree_ready) for
     any existing directory, so a broken slot was never re-provisioned."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     _db, base_root, wt = slot
     _mk_tree(wt, linked=False)

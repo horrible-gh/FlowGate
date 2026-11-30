@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from modules.flow_gate.documents import tr2_apply_adapter as apply
-from modules.flow_gate.documents import tr2_precheck as precheck
-from modules.flow_gate.documents import tr2_service as tr2
+from flowgate.delivery.report.tr2 import apply_adapter as apply
+from flowgate.delivery.report.tr2 import precheck
+from flowgate.delivery.report.tr2 import service as tr2
 from group_lock_stub import stub_group_lock
 
 

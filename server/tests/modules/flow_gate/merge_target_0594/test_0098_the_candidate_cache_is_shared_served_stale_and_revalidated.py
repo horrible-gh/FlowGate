@@ -55,7 +55,7 @@ def test_0098_the_candidate_cache_is_shared_served_stale_and_revalidated(proj, c
     import threading
     import time as _time
 
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid = proj.group(8)
     computed = []

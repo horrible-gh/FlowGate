@@ -11,7 +11,7 @@
           <InspectorPaneState v-else-if="card.reviewHistory.status.value === 'error'" state="error" retryable @retry="card.reviewHistory.reload()" />
           <p v-else-if="!reviewCount">{{ t(k('history_empty')) }}</p>
           <article v-for="review in card.reviewHistory.data.value?.reviews ?? []" :key="review.id"><b data-test="scenario-history-verdict">{{ t(`gui.document_window.history.verdict.${documentHistoryVerdictKey(review.verdict)}`, { n: review.findingCount }) }}</b> · {{ review.reviewerName }} · <span data-test="scenario-history-time">{{ documentHistoryWhen(review.at) }}</span><p>{{ review.comment }}</p><p v-for="(finding, i) in review.findings" :key="i">{{ finding.locus }} · {{ finding.note }}</p></article>
-          <article v-for="rejection in card.reviewHistory.data.value?.rejections ?? []" :key="rejection.id"><b>{{ t(k('rejected')) }}</b> · {{ rejection.rejectionProviderName ?? rejection.rejectedBy }} · {{ documentHistoryWhen(rejection.rejectedAt) }}<p>{{ rejection.reason }}</p><p>{{ rejection.aiResponse }}</p></article>
+          <article v-for="rejection in card.reviewHistory.data.value?.rejections ?? []" :key="rejection.id"><b>{{ t(k('rejected')) }}</b> · {{ rejection.rejectionProviderName ?? rejection.rejectedBy }} · {{ documentHistoryWhen(rejection.rejectedAt) }}<p>{{ documentHistoryReasonText(rejection.reason, (key) => t(`gui.document_window.history.${key}`)) }}</p><p>{{ rejection.aiResponse }}</p></article>
         </div>
       </Dropdown>
       <Button size="sm" variant="secondary" data-test="scenario-raw" @click="openRaw">{{ t(k('raw')) }}</Button>
@@ -51,7 +51,7 @@ import Button from '@/components/ui/Button.vue'
 import Dropdown from '@/components/ui/Dropdown.vue'
 import Textarea from '@/components/ui/Textarea.vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
-import { TestScenarioList, documentHistoryVerdictKey, documentHistoryWhen } from '@/features/documentWindow'
+import { TestScenarioList, documentHistoryReasonText, documentHistoryVerdictKey, documentHistoryWhen } from '@/features/documentWindow'
 import InspectorReason from '../../../parts/InspectorReason.vue'
 import InspectorPaneState from '../../../parts/InspectorPaneState.vue'
 import InspectorAiButton from '../../../parts/InspectorAiButton.vue'

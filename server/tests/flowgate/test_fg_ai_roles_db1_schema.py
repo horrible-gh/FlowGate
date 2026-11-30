@@ -669,13 +669,13 @@ def test_i14_i17_records_are_never_deleted_and_updates_never_touch_their_identit
 
 
 def test_i17_the_ai_invoke_runs_retention_sweep_does_not_reach_the_records():
-    source = (_SERVER_DIR / "modules" / "flow_gate" / "db" / "ai_invoke_runs.py").read_text(encoding="utf-8")
+    source = (_SERVER_DIR / "flowgate" / "ai" / "invoke" / "repository" / "ai_invoke_runs.py").read_text(encoding="utf-8")
     assert "ai_role_invocations" not in source
 
 
 def test_i19_the_role_package_never_touches_graph_node_settings():
     statement = re.compile(r"\b(FROM|INTO|UPDATE|JOIN)\s+graph_node_settings\b")
-    for path in (_SERVER_DIR / "flowgate" / "ai_roles").glob("*.py"):
+    for path in (_SERVER_DIR / "flowgate" / "ai" / "roles").glob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 assert not statement.search(node.value), (path.name, node.value)

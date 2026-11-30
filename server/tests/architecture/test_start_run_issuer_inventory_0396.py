@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _SERVER_DIR = Path(__file__).resolve().parents[2]
-_MODULES_DIR = _SERVER_DIR / "modules"
+_FLOWGATE_DIR = _SERVER_DIR / "flowgate"
 
 
 @dataclass(frozen=True)
@@ -55,7 +55,7 @@ def _is_start_run_call(node: ast.Call) -> bool:
 
 def _collect_callers() -> list[Caller]:
     callers: list[Caller] = []
-    for path in sorted(_MODULES_DIR.rglob("*.py")):
+    for path in sorted(_FLOWGATE_DIR.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
         parents = {
             child: parent
@@ -168,15 +168,15 @@ def test_every_start_run_custom_issuer_accepts_the_run_id():
         for caller in callers
     }
     expected = {
-        ("modules/flow_gate/api/v1/ai_invoke_routes.py", "start_ai_invoke"),
-        ("modules/flow_gate/api/v1/qa_routes.py", "post_answer"),
-        ("modules/flow_gate/services/q_answer_invoke_service.py", "dispatch_answer_run"),
+        ("flowgate/ai/invoke/routes.py", "start_ai_invoke"),
+        ("flowgate/workspace/question/qa_routes.py", "post_answer"),
+        ("flowgate/ai/invoke/q_answer_invoke.py", "dispatch_answer_run"),
         # split ai_invoke_service.py into three files; 0501 T6 turned the
         # moved verbatim into part 3, which the earlier change T5 re-split into
         # result into the ai_invoke/ package -- both callers landed in chain.py.
-        # The inventory still walks all of modules/**.
-        ("modules/flow_gate/services/ai_invoke/chain.py", "_spawn_auto_resume"),
-        ("modules/flow_gate/services/ai_invoke/chain.py", "resume_chain"),
+        # The inventory still walks all of flowgate/**.
+        ("flowgate/ai/invoke/engine/chain.py", "_spawn_auto_resume"),
+        ("flowgate/ai/invoke/engine/chain.py", "resume_chain"),
     }
     assert expected <= identities, (
         "start_run inventory missed known production callers: "

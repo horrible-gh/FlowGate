@@ -22,7 +22,8 @@ sys.path.insert(0, ".")
 
 
 
-from modules.flow_gate import db, process_service  # noqa: E402
+from flowgate.infra import db
+from flowgate.workspace.document.workflow import process as process_service  # noqa: E402
 
 
 

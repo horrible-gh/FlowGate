@@ -125,7 +125,7 @@ class TestHelpEndpointExamples:
 
     def test_help_route_returns_examples(self):
         """Verify that the help_routes.get_help() response includes the example field."""
-        from modules.flow_gate.api.v1.help_routes import endpoint_catalog
+        from flowgate.interaction.help.routes import endpoint_catalog
 
         data = endpoint_catalog()
 
@@ -138,7 +138,7 @@ class TestHelpEndpointExamples:
 
     def test_help_response_example_fields(self):
         """Verify the example field for endpoints with path params."""
-        from modules.flow_gate.api.v1.help_routes import endpoint_catalog
+        from flowgate.interaction.help.routes import endpoint_catalog
 
         data = endpoint_catalog()
 
@@ -161,7 +161,7 @@ class TestHelpEndpointExamples:
 
     def test_help_response_preserves_existing_fields(self):
         """Verify existing fields (method, path, summary, auth) remain unchanged."""
-        from modules.flow_gate.api.v1.help_routes import endpoint_catalog
+        from flowgate.interaction.help.routes import endpoint_catalog
 
         data = endpoint_catalog()
 
@@ -186,7 +186,7 @@ class TestTokenIssueResponseGroupId:
 
     def test_token_response_has_group_id_field(self):
         """Verify that the TokenIssueResponse class has the group_id field."""
-        from modules.flow_gate.api.token_routes import TokenIssueResponse
+        from flowgate.account.identity.tokens.routes import TokenIssueResponse
 
         # Create response object
         resp = TokenIssueResponse(
@@ -206,7 +206,7 @@ class TestTokenIssueResponseGroupId:
 
     def test_token_response_group_id_optional(self):
         """Verify the group_id field is optional."""
-        from modules.flow_gate.api.token_routes import TokenIssueResponse
+        from flowgate.account.identity.tokens.routes import TokenIssueResponse
 
         # The response object should be creatable without group_id
         resp = TokenIssueResponse(
@@ -244,7 +244,7 @@ class TestRegressionT269:
 
     def test_existing_token_fields_preserved(self):
         """Preserve existing token fields (raw_token, token_id, expires_at, scratch_dir, action_scope, doc_ref)."""
-        from modules.flow_gate.api.token_routes import TokenIssueResponse
+        from flowgate.account.identity.tokens.routes import TokenIssueResponse
 
         resp = TokenIssueResponse(
             ok=True,
@@ -268,7 +268,7 @@ class TestRegressionT269:
 
     def test_help_endpoint_structure_not_broken(self):
         """Preserve the existing /help response structure (endpoints array structure, etc.)."""
-        from modules.flow_gate.api.v1.help_routes import endpoint_catalog
+        from flowgate.interaction.help.routes import endpoint_catalog
 
         data = endpoint_catalog()
 

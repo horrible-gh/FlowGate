@@ -28,11 +28,11 @@ from fastapi import HTTPException
 from basis_support import CASES, git
 from basis_support import BasisEnv
 from group_lock_stub import stub_group_lock
-from modules.flow_gate.services import source_fingerprint as fingerprint
-from modules.flow_gate.services import spec_execution_service as execution
-from modules.flow_gate.services import test_asset_service as assets
-from modules.flow_gate.services import test_basis_service as basis
-from modules.flow_gate.services import test_run_service as runner
+from flowgate.ai.source import source_fingerprint as fingerprint
+from flowgate.ai.invoke import spec_execution as execution
+from flowgate.delivery.verify.runs import asset as assets
+from flowgate.delivery.verify.runs import basis
+from flowgate.delivery.verify.runs import service as runner
 
 
 @pytest.fixture
@@ -168,7 +168,7 @@ def test_a_helper_s_execute_bit_alone_changes_the_basis_and_the_gate(env, monkey
     """2: a PASS recorded with an executable helper; chmod 0644 (same
     bytes) makes it stale for the TSR gate and unchecked on display; chmod 0755 again
     makes the same PASS valid."""
-    from modules.flow_gate.services import test_spec_service as spec
+    from flowgate.delivery.verify.runs import spec
     helper = env.roots["g1"] / "tests" / "helper.sh"
     helper.write_text("#!/bin/sh\necho helper-ran\n")
     switch = _execute_bit_switch(monkeypatch, helper)
@@ -250,7 +250,7 @@ def test_basis_id_excludes_binding_and_includes_identity_fields(env):
     identity_row = basis.source_identity(run_basis)
     assert identity_row["content_fingerprint"] == run_basis["source"]["content_fingerprint"]
     assert "bundle_id" not in identity_row and "bundle_sha256" not in identity_row
-    from modules.flow_gate.services import test_spec_service as spec
+    from flowgate.delivery.verify.runs import spec
     assert spec.normalize_source_identity(identity_row) == identity_row
     # The same source measured by another run is the same Basis (binding aside).
     again, _, _ = env.run_basis(doc, "run-2")
@@ -436,7 +436,7 @@ def test_the_copy_holds_the_group_source_lock_and_a_busy_source_refuses(env, mon
 
 
 def test_run_prepare_lock_is_a_long_g_hold_stored_as_a_listed_kind():
-    from modules.flow_gate.services.git import lock_manager
+    from flowgate.infra.git.locks import manager as lock_manager
     assert lock_manager.stored_holder_kind("run_prepare") in lock_manager.STORED_HOLDER_KINDS
     assert lock_manager.default_hold_class("G", "run_prepare") == "long"
     assert lock_manager.wait_budget("G", "run_prepare") >= 0
@@ -540,8 +540,9 @@ def _v2_basis(doc_id, tag="2"):
 
 
 def _approve_through_pipeline(env, monkeypatch, doc_id, blocker=None):
-    from modules.flow_gate.services import test_spec_service, workflow_rework_service
-    from modules.flow_gate.workflow import pipeline_service as pipeline
+    from flowgate.delivery.verify.runs import spec as test_spec_service
+    from flowgate.flow.workflow.decision import rework as workflow_rework_service
+    from flowgate.flow.workflow.pipeline import service as pipeline
     monkeypatch.setattr(pipeline, "_require_document_body_for_approval", lambda *a: None)
     monkeypatch.setattr(pipeline, "_require_test_gate_for_approval", lambda *a: None)
     monkeypatch.setattr(pipeline, "_require_workflow_head_for_approval", lambda *a, **k: None)
@@ -598,7 +599,7 @@ def test_pipeline_approval_queues_the_run_without_measuring(env, monkeypatch):
 
 
 def test_approval_precheck_measures_nothing(env, monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service as pipeline
+    from flowgate.flow.workflow.pipeline import service as pipeline
     (env.roots["g1"] / "server" / "untracked.py").write_text("U = 1\n")
     doc = env.ts()
     env.store.docs[doc["doc_id"]].update({"doc_review_status": "pending_review",
@@ -616,7 +617,7 @@ def test_approval_precheck_measures_nothing(env, monkeypatch):
 
 
 def test_approval_refuses_a_missing_automated_test_file_by_case_and_path(env, monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service as pipeline
+    from flowgate.flow.workflow.pipeline import service as pipeline
     doc = env.ts()
     env.store.docs[doc["doc_id"]].update({"doc_review_status": "pending_review",
                                           "type_code": "TS", "id": 1})
@@ -631,7 +632,7 @@ def test_approval_refuses_a_missing_automated_test_file_by_case_and_path(env, mo
 
 
 def test_approval_refuses_while_a_run_is_in_progress(env, monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service as pipeline
+    from flowgate.flow.workflow.pipeline import service as pipeline
     doc = env.ts()
     env.store.docs[doc["doc_id"]].update({"doc_review_status": "pending_review",
                                           "type_code": "TS", "id": 1})
@@ -661,7 +662,7 @@ def test_old_basis_is_stale_without_measuring_and_an_approved_tsr_stands(env, mo
     judged = basis.verdict(env.doc(doc["doc_id"]), previous)
     assert judged["state"] == basis.STALE and judged["reasons"] == [basis.REASON_BASIS_OUTDATED]
     assert hashed == []
-    from modules.flow_gate.services import test_spec_service as spec
+    from flowgate.delivery.verify.runs import spec
     record = {"run_id": "r1", "overall": "PASS", "status": "passed", "created_at": "1",
               "contract_version": spec.CONTRACT_SPEC,
               "result_meta": json.dumps({"basis_id": previous["basis_id"], "test_basis": previous})}
@@ -685,7 +686,7 @@ def test_a_newer_failure_on_another_source_blocks_the_result_when_the_source_ret
 
     The PASS is the valid result for A again, but the newer failed execution (whatever
     source it ran on, or none for a prepare refusal) still blocks the gate."""
-    from modules.flow_gate.services import test_spec_service as spec
+    from flowgate.delivery.verify.runs import spec
     root = env.roots["g1"]
     doc = env.ts()
     on_a, _, _ = env.run_basis(doc)
@@ -825,7 +826,7 @@ def test_asset_write_failure_keeps_old_bytes(env, monkeypatch, failing):
 
 
 def test_asset_bytes_changed_while_waiting_for_the_group_lock_are_refused(env, monkeypatch):
-    from modules.flow_gate.services.git import lock_manager
+    from flowgate.infra.git.locks import manager as lock_manager
     doc = env.ts()
     _asset_edit_env(env, monkeypatch)
     real_acquire = lock_manager.acquire_group

@@ -30,7 +30,7 @@ def seed():
 
 @pytest.fixture
 def svc():
-    from modules.flow_gate.settings import ai_settings_service
+    from flowgate.account.settings.ai import service as ai_settings_service
     return ai_settings_service
 
 
@@ -51,7 +51,7 @@ def _args(seed, *argv):
 def test_command_default_comes_from_the_settings_catalog(seed, svc):
     """The whole point of the split: the seed and the settings screen read the
     same dict, so fixing a command in one place fixes it in both."""
-    from modules.flow_gate.services import test_command_service as tcs
+    from flowgate.delivery.verify.runs import command as tcs
 
     for kind in ("claude", "codex", "copilot"):
         assert seed.default_cli_command(svc, kind) == \

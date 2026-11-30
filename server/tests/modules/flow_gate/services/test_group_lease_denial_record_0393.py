@@ -40,8 +40,8 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service as ais  # noqa: E402
-from modules.flow_gate.services import mutation_policy as policy  # noqa: E402
+from flowgate.ai.invoke import service as ais  # noqa: E402
+from flowgate.workspace.document.core import mutation_policy as policy  # noqa: E402
 
 RUN_ID = "aiv_test_0393_denial"
 GROUP_ID = "flowgate.default.0393"

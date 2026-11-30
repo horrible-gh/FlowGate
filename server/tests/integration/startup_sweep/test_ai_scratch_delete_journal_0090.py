@@ -12,10 +12,10 @@ from tests.integration.ai_run_identity.scratch_contract_fixture import (
 )
 
 from tests.integration.startup_sweep.test_token_scratch_delete_journal_0090 import owned, PROJECT
-from modules.flow_gate.services import ai_invoke_service as svc
-from modules.flow_gate.services.ai_invoke import runtime
-from modules.flow_gate.storage import filesystem as storage_fs
-from modules.flow_gate.settings import scratch_retention
+from flowgate.ai.invoke import service as svc
+from flowgate.ai.invoke.engine import runtime
+from flowgate.infra.storage import filesystem as storage_fs
+from flowgate.account.settings.system import scratch_retention
 
 CREATED = "2026-08-28T01:00:00+00:00"
 COMPLETED = "2026-08-28T02:00:00+00:00"

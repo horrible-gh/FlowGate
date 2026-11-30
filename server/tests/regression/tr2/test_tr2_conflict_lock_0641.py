@@ -10,16 +10,16 @@ import threading
 import pytest
 
 from group_lock_stub import LockState, group_store  # noqa: F401
-from modules.flow_gate.db import git_integration as db_git
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services.git import branch_merge as branch_merge_module
-from modules.flow_gate.services.git import branch_merge_publish
-from modules.flow_gate.services.git import conflict
-from modules.flow_gate.services import tr2_file_policy
-from modules.flow_gate.documents import tr2_approval_service
-from modules.flow_gate.documents import tr2_apply_adapter
-from modules.flow_gate.documents import tr2_precheck
-from modules.flow_gate.documents import tr2_service
+from flowgate.delivery.gate.repository import git_integration as db_git
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.delivery.gate.merge.branches import merge as branch_merge_module
+from flowgate.delivery.gate.publish import branch_merge as branch_merge_publish
+from flowgate.delivery.gate.merge import conflict
+from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
+from flowgate.delivery.report.tr2 import approval_service as tr2_approval_service
+from flowgate.delivery.report.tr2 import apply_adapter as tr2_apply_adapter
+from flowgate.delivery.report.tr2 import precheck as tr2_precheck
+from flowgate.delivery.report.tr2 import service as tr2_service
 
 
 @pytest.fixture(autouse=True)

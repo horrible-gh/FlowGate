@@ -94,14 +94,14 @@ def env(migrated_sqlite_db, monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
     from sqloader.sqlite3 import SQLiteWrapper
 
-    import modules.flow_gate.db.connection as connection
-    from modules.flow_gate.auth import auth_cache
-    from modules.flow_gate.auth.auth_api import router as auth_router
-    from modules.flow_gate.auth.password import hash_password
-    from modules.flow_gate.db.connection import now_iso
-    from modules.flow_gate.rbac import permission_service, role_service
-    from modules.flow_gate.settings.routers.system import router as system_router
-    from modules.flow_gate.settings.routers.system_users import router as system_users_router
+    import flowgate.infra.db.connection as connection
+    from flowgate.account.identity.auth import cache as auth_cache
+    from flowgate.account.identity.auth.routes import router as auth_router
+    from flowgate.account.identity.auth.password import hash_password
+    from flowgate.infra.db.connection import now_iso
+    from flowgate.account.identity.rbac import permission as permission_service, role as role_service
+    from flowgate.account.settings.system.routes import router as system_router
+    from flowgate.account.identity.users.system_users_routes import router as system_users_router
 
     monkeypatch.delenv("FLOWGATE_STORAGE_DIR", raising=False)
     db_path = migrated_sqlite_db("test_system_general_users_0076.db")
@@ -149,6 +149,36 @@ def env(migrated_sqlite_db, monkeypatch, tmp_path):
     # X stays an active administrator, so A is not the last one; the last-admin case below
     # disables X first.
     return e
+
+
+@pytest.mark.parametrize(
+    ("overrides", "status", "code"),
+    [
+        ({"username": ""}, 422, "username_invalid"),
+        ({"username": " \t "}, 422, "username_invalid"),
+        ({"email": "invalid"}, 422, "email_invalid"),
+        ({"password": "x"}, 400, "invalid_password_policy"),
+        ({"username": "  new0076  "}, 201, None),
+    ],
+)
+def test_users_create_validation(env, overrides, status, code):
+    from flowgate.account.identity.users.routes import router as users_router
+
+    env.client.app.include_router(users_router, prefix=API)
+    before = _snapshot(env.db_path, ("users",))
+    payload = {"username": "new0076", "email": "new0076@example.com", "password": PASSWORD}
+    response = env.client.post(f"{API}/users", json={**payload, **overrides}, headers=env.h("A"))
+    assert response.status_code == status, response.text
+    after = _snapshot(env.db_path, ("users",))
+    if code:
+        detail = response.json()["detail"]
+        assert detail["code"] == code
+        if status == 400:
+            assert detail["violations"]
+        assert after == before
+    else:
+        assert response.json()["username"] == "new0076"
+        assert len(after["users"]) == len(before["users"]) + 1
 
 
 def _settings_map(body):
@@ -238,7 +268,7 @@ def _delegate(env, uid="usr_dd0076"):
     """Test-only explicit delegation (D D): the four system permissions the the earlier implementation routes check,
     on a custom role assigned at __SYSTEM__. No migration ships these permission rows, so this is
     the shape a deployment would have only if someone created them — it is not deployment data."""
-    from modules.flow_gate.rbac import permission_service, role_service
+    from flowgate.account.identity.rbac import permission as permission_service, role as role_service
 
     store = env.store
     for permission_id in DELEGATED:

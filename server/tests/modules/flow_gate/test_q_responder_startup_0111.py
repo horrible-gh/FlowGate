@@ -14,14 +14,14 @@ from tests.modules.flow_gate import test_ai_invoke_no_output_retry_0359 as base
 @pytest.fixture
 def env(monkeypatch, tmp_path, migrated_sqlite_db):
     # The engine now reserves durable run identities even when document persistence is fake.
-    from modules.flow_gate.db import ai_run_identity
+    from flowgate.ai.invoke.repository import ai_run_identity
     from tests.integration.ai_run_identity.test_ai_run_identity_0138 import open_store
     import os
     monkeypatch.setenv("FLOWGATE_AGENT_PEPPER_ID", os.environ.get("FLOWGATE_AGENT_PEPPER_ID", "test-pepper"))
     value = base.env.__wrapped__(monkeypatch, tmp_path)
     identity_store = open_store(migrated_sqlite_db("qa-identities.db"))
     monkeypatch.setattr(ai_run_identity, "get_store", lambda: identity_store)
-    from modules.flow_gate.db import connection
+    from flowgate.infra.db import connection
     monkeypatch.setattr(connection, "STORE", identity_store)
     monkeypatch.setattr(base.svc, "_next_run_id", ai_run_identity.allocate)
     def scratch(project_id, run_id, execution_nonce=None):
@@ -29,7 +29,7 @@ def env(monkeypatch, tmp_path, migrated_sqlite_db):
         path.mkdir()
         return path
     monkeypatch.setattr(base.svc, "_create_scratch", scratch)
-    from modules.flow_gate.db import ai_providers
+    from flowgate.ai.providers.repository import ai_providers
     monkeypatch.setattr(ai_providers, "get_runnable_row", lambda pid, user: next(
         (p for p in value["chain"]["providers"] if p["id"] == pid), None))
     yield value
@@ -42,10 +42,11 @@ def env(monkeypatch, tmp_path, migrated_sqlite_db):
             assert not thread.is_alive()
     identity_store._db.close()
 from tests.modules.flow_gate.test_q_responder_chain_0661 import FakeItems, _item
-from modules.flow_gate.services import q_answer_invoke_service as answer, q_service
-from modules.flow_gate.services.ai_invoke import finalize, review
-from modules.flow_gate.db import questions as db_questions
-from flowgate.card_settings import question_wait
+from flowgate.ai.invoke import q_answer_invoke as answer
+from flowgate.workspace.question import q as q_service
+from flowgate.ai.invoke.engine import finalize, review
+from flowgate.workspace.question.repository import questions as db_questions
+from flowgate.flow.card.settings.wait import question as question_wait
 
 
 @pytest.fixture
@@ -209,8 +210,8 @@ def manual_request(env, question, monkeypatch):
     """Drive the Q&A panel route with real dispatch/admission/worker/finalize."""
     import json
     from starlette.requests import Request
-    from modules.flow_gate.api.v1 import q_tapi_routes
-    from modules.flow_gate.api import token_routes
+    from flowgate.workspace.question import tapi_routes as q_tapi_routes
+    from flowgate.account.identity.tokens import routes as token_routes
 
     doc = {"doc_id": base.DOC_REF, "project_id": "flowgate", "group_id": base.GROUP}
     item = {"id": 201, "asker_provider": {"ai_provider_id": "aip_3"}}
@@ -271,10 +272,10 @@ def test_manual_explicit_asker_provider_needs_no_independent_candidate(
     assert len(fake.claims) == 1 and row["responder_state"] == "answered"
 
 
-def test_question_wait_legacy_adapter_enables_automatic_startup_chain(env, question, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
-    from modules.flow_gate.db import documents
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
+def test_question_wait_ask_responder_enables_automatic_startup_chain(env, question, monkeypatch):
+    from flowgate.flow.card.settings.runtime import question_reads
+    from flowgate.workspace.document.repository import documents
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
 
     fake, row = question
     monkeypatch.setattr(documents, "get_by_id", lambda doc_id: {
@@ -283,6 +284,6 @@ def test_question_wait_legacy_adapter_enables_automatic_startup_chain(env, quest
     monkeypatch.setattr(answer, "resolve_item", lambda doc_id, item_id: {"id": item_id})
     monkeypatch.setattr(ai_node_starter, "api_base_url", lambda user=None: "http://localhost/flowgate/api/v1")
     launches = script(monkeypatch, row, "fast_fail")
-    run = finish(legacy_adapter.ask_responder(base.DOC_REF, 201, "owner", "aip_1", "card_review_ai"), row)
+    run = finish(question_reads.ask_responder(base.DOC_REF, 201, "owner", "aip_1", "card_review_ai"), row)
     assert launches == ["aip_1", "aip_2"] and run["outcome"] == "complete"
     assert len(fake.claims) == 1 and row["responder_state"] == "answered"

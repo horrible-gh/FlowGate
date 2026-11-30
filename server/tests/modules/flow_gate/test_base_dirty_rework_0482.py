@@ -3,8 +3,8 @@ import json
 import pytest
 
 from group_lock_stub import group_store, held_locks, hold_lock, spy_acquire  # noqa: F401
-from modules.flow_gate.db import project_ai_leases
-from modules.flow_gate.services import remote_tool_service, tool_registry
+from flowgate.ai.invoke.repository import project_ai_leases
+from flowgate.ai.source.tools import remote_tool as remote_tool_service, registry as tool_registry
 
 # Base-checkout work takes B in the real lock manager (0669), so every test here runs on
 # the real SQLite lock store instead of stubbing a project mutex.
@@ -42,7 +42,7 @@ def _stub_resolve_lock(monkeypatch, git_service, acquire_calls=None, release_cal
     the lock is acquired exactly once for the whole batch (the earlier implementation automated review:
     baseline capture, discard, and commit must share one held lock). ``release_calls`` is
     filled with the lock keys that were released."""
-    from modules.flow_gate.services.git import lock_manager as lm
+    from flowgate.infra.git.locks import manager as lm
 
     real_acquire, real_release = lm.acquire, lm.release
 
@@ -64,7 +64,7 @@ def _stub_resolve_lock(monkeypatch, git_service, acquire_calls=None, release_cal
 def test_resolve_base_dirty_prevalidates_and_returns_partial(monkeypatch):
     token = {"action_scope": "resolve_base_dirty"}
     monkeypatch.setattr(remote_tool_service, "_worker_token_for_grant", lambda _grant: token)
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     _stub_resolve_lock(monkeypatch, git_service)
     monkeypatch.setattr(git_service, "project_git_status", lambda _p: {"status": {"base_dirty": {"files": ["a.py", "b.py"]}}})
     reverted = []
@@ -79,7 +79,7 @@ def test_resolve_base_dirty_prevalidates_and_returns_partial(monkeypatch):
 
 def test_resolve_base_dirty_rejects_unknown_path_before_mutation(monkeypatch):
     monkeypatch.setattr(remote_tool_service, "_worker_token_for_grant", lambda _g: {"action_scope": "resolve_base_dirty"})
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     _stub_resolve_lock(monkeypatch, git_service)
     monkeypatch.setattr(git_service, "project_git_status", lambda _p: {"status": {"base_dirty": {"files": ["a.py"]}}})
     called = []
@@ -97,7 +97,7 @@ def test_resolve_base_dirty_rejects_unknown_path_before_mutation(monkeypatch):
 def test_resolve_base_dirty_complete_with_outstanding_returns_dirty(monkeypatch):
     # complete=true but the baseline has an undecided file → status=dirty, nothing committed.
     monkeypatch.setattr(remote_tool_service, "_worker_token_for_grant", lambda _g: {"action_scope": "resolve_base_dirty"})
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     _stub_resolve_lock(monkeypatch, git_service)
     monkeypatch.setattr(git_service, "project_git_status", lambda _p: {"status": {"base_dirty": {"files": ["a.py", "b.py"]}}})
     monkeypatch.setattr(git_service, "base_revert", lambda *_a, **_kw: {})
@@ -113,7 +113,7 @@ def test_resolve_base_dirty_complete_with_outstanding_returns_dirty(monkeypatch)
 
 def test_resolve_base_dirty_complete_all_commit_returns_resolved(monkeypatch):
     monkeypatch.setattr(remote_tool_service, "_worker_token_for_grant", lambda _g: {"action_scope": "resolve_base_dirty"})
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     _stub_resolve_lock(monkeypatch, git_service)
     monkeypatch.setattr(git_service, "project_git_status", lambda _p: {"status": {"base_dirty": {"files": ["a.py"]}}})
     calls = []
@@ -135,7 +135,7 @@ def test_resolve_base_dirty_complete_all_commit_returns_resolved(monkeypatch):
 
 def test_resolve_base_dirty_complete_all_discard_returns_null_commit(monkeypatch):
     monkeypatch.setattr(remote_tool_service, "_worker_token_for_grant", lambda _g: {"action_scope": "resolve_base_dirty"})
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     _stub_resolve_lock(monkeypatch, git_service)
     monkeypatch.setattr(git_service, "project_git_status", lambda _p: {"status": {"base_dirty": {"files": ["a.py"]}}})
     monkeypatch.setattr(git_service, "base_revert", lambda *_a, **_kw: {})
@@ -148,7 +148,7 @@ def test_resolve_base_dirty_complete_all_discard_returns_null_commit(monkeypatch
 
 def test_resolve_base_dirty_git_lock_failure_is_409_git_busy(monkeypatch):
     monkeypatch.setattr(remote_tool_service, "_worker_token_for_grant", lambda _g: {"action_scope": "resolve_base_dirty"})
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     _stub_resolve_lock(monkeypatch, git_service)
 
     class _Busy(Exception):
@@ -174,7 +174,7 @@ def test_resolve_base_dirty_outer_lock_busy_is_409(monkeypatch):
     # Acquiring the whole-batch project lock itself can fail (another git op
     # holds it) — must surface as 409 git_busy before touching anything.
     monkeypatch.setattr(remote_tool_service, "_worker_token_for_grant", lambda _g: {"action_scope": "resolve_base_dirty"})
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     reverted = []
     monkeypatch.setattr(git_service, "base_revert", lambda _p, files, **_kw: reverted.extend(files) or {})
     with hold_lock("B", "p1", holder_kind="base_mutation"):
@@ -198,7 +198,7 @@ def test_resolve_base_dirty_holds_one_lock_across_discard_and_commit(monkeypatch
     # the baseline read), leaving a race window between them. Now they must
     # share exactly one held lock for the whole call.
     monkeypatch.setattr(remote_tool_service, "_worker_token_for_grant", lambda _g: {"action_scope": "resolve_base_dirty"})
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     acquire_calls = []
     release_calls = []
     _stub_resolve_lock(monkeypatch, git_service, acquire_calls, release_calls)
@@ -229,7 +229,7 @@ def test_resolve_base_dirty_holds_one_lock_across_discard_and_commit(monkeypatch
 def test_base_commit_with_holder_reuses_the_callers_lock(monkeypatch, tmp_path):
     # git_service side of the same contract: passing `_holder` must skip
     # acquiring a fresh project lock and run the locked body directly.
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     monkeypatch.setattr(git_service, "_require_base_checkout", lambda _p: ({}, tmp_path))
     monkeypatch.setattr(git_service, "guard_base_free", lambda _p: None)
@@ -242,7 +242,7 @@ def test_base_commit_with_holder_reuses_the_callers_lock(monkeypatch, tmp_path):
 
 
 def test_base_revert_with_holder_reuses_the_callers_lock(monkeypatch, tmp_path):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     monkeypatch.setattr(git_service, "_require_base_checkout", lambda _p: ({}, tmp_path))
     monkeypatch.setattr(git_service, "guard_base_free", lambda _p: None)
@@ -285,7 +285,7 @@ def test_finalize_run_releases_the_project_lease_on_completion(monkeypatch, tmp_
     # comment (the whole block silently never ran), so a finished resolve_base_dirty
     # run left its project lease held until TTL expiry and every later attempt for the
     # same project 409'd with base_dirty_run_in_progress forever.
-    from modules.flow_gate.services import ai_invoke_service as svc
+    from flowgate.ai.invoke import service as svc
 
     scratch = _stub_finalize_dependencies(monkeypatch, svc, tmp_path)
     released = []
@@ -296,7 +296,7 @@ def test_finalize_run_releases_the_project_lease_on_completion(monkeypatch, tmp_
         "started_mono": 0.0, "last_message": None, "last_message_seen": None,
         "chain_docs_accounted": True,
     }
-    from modules.flow_gate.db import ai_run_identity
+    from flowgate.ai.invoke.repository import ai_run_identity
     from uuid import uuid4
     run.update(run_id=ai_run_identity.allocate(), execution_nonce=str(uuid4()),
                started_at="2026-11-20T00:00:00+00:00")
@@ -306,7 +306,7 @@ def test_finalize_run_releases_the_project_lease_on_completion(monkeypatch, tmp_
 
 
 def test_finalize_run_skips_release_for_other_scopes(monkeypatch, tmp_path):
-    from modules.flow_gate.services import ai_invoke_service as svc
+    from flowgate.ai.invoke import service as svc
 
     scratch = _stub_finalize_dependencies(monkeypatch, svc, tmp_path)
     released = []
@@ -317,7 +317,7 @@ def test_finalize_run_skips_release_for_other_scopes(monkeypatch, tmp_path):
         "started_mono": 0.0, "last_message": None, "last_message_seen": None,
         "chain_docs_accounted": True,
     }
-    from modules.flow_gate.db import ai_run_identity
+    from flowgate.ai.invoke.repository import ai_run_identity
     from uuid import uuid4
     run.update(run_id=ai_run_identity.allocate(), execution_nonce=str(uuid4()),
                started_at="2026-11-20T00:00:00+00:00")
@@ -330,7 +330,7 @@ def test_finalize_run_skips_release_for_other_scopes(monkeypatch, tmp_path):
 def test_admission_order_prefers_empty_over_run_in_progress(monkeypatch):
     # base_dirty_empty must win even when a project lease is already active —
     # nothing to delegate outweighs an in-progress run.
-    from modules.flow_gate.api.v1 import ai_invoke_routes
+    from flowgate.ai.invoke import routes as ai_invoke_routes
 
     monkeypatch.setattr(ai_invoke_routes, "_require_user", lambda _r: {"issued_to": "u", "is_admin": True})
     monkeypatch.setattr(ai_invoke_routes.db_projects, "get_by_id", lambda _p: {"id": "flowgate"})

@@ -69,8 +69,8 @@ from test_git_integration_0115 import TestBaseDirtyDelegationAdmission0481 as _S
 
 class TestBaseDirtyDelegationAdmission0481(_Scenario):
     def test_group_worktree_gate_lets_a_project_scoped_run_through(self, project_scoped_admission_origin):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services.ai_invoke import admission
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.ai.invoke.engine import admission
 
         # The same arguments start_run passes for a resolve_base_dirty press.
         admission._require_group_worktree(
@@ -85,7 +85,7 @@ class TestBaseDirtyDelegationAdmission0481(_Scenario):
 
 
     def test_initial_source_sync_gate_lets_a_project_scoped_run_through(self, project_scoped_admission_origin):
-        from modules.flow_gate.services.ai_invoke import admission
+        from flowgate.ai.invoke.engine import admission
 
         admission._ensure_initial_source_sync(
             "psaprj", "none", self.PHANTOM_GROUP, "resolve_base_dirty", "psaprj", locale="ko",
@@ -97,8 +97,8 @@ class TestBaseDirtyDelegationAdmission0481(_Scenario):
         # written for. An `edit` run on a group with no worktree still engages the gate, and
         # the gate's self-heal provisions the group — the exact work the project-scoped skip
         # above must NOT do for a group that does not exist.
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services.ai_invoke import admission
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.ai.invoke.engine import admission
 
         assert db_git.get_state("psaprj.default.0001") is None
         admission._require_group_worktree(

@@ -54,12 +54,12 @@ sys.path.insert(0, str(_SERVER_DIR))
 
 from inbox_client import post_inbox  # noqa: E402
 
-from modules.flow_gate.api import inbox_routes  # noqa: E402
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import dialect as _dialect  # noqa: E402
-from modules.flow_gate.db import document_reviews as db_reviews  # noqa: E402
-from modules.flow_gate.services.ai_invoke import runtime as ai_runtime  # noqa: E402
-from modules.flow_gate.services import review_receipt_service  # noqa: E402
+from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.infra.db import dialect as _dialect  # noqa: E402
+from flowgate.workspace.document.repository import document_reviews as db_reviews  # noqa: E402
+from flowgate.ai.invoke.engine import runtime as ai_runtime  # noqa: E402
+from flowgate.delivery.report.review import review_receipt as review_receipt_service  # noqa: E402
 
 DOC_ID = "flowgate.default.0535.0001-T"
 GROUP_ID = "flowgate.default.0535"
@@ -342,7 +342,7 @@ def test_insert_review_returns_its_own_row_not_a_concurrent_writers_newer_one(pg
 
 def test_insert_review_readback_normalizes_to_json_true_false_null_regardless_of_dialect(pg_store):
     """shaping normalizes the raw DB representation to true/false/null."""
-    from modules.flow_gate.api.v1.document_routes import _shape_review
+    from flowgate.workspace.document.core.v1_routes import _shape_review
 
     for value in (True, False, None):
         row = db_reviews.insert_review(
@@ -370,7 +370,7 @@ def test_insert_review_succeeds_on_mysql_for_every_fallback_state(mysql_store, v
 
 @pytest.mark.parametrize("value", [True, False, None])
 def test_mysql_tinyint_readback_still_shapes_to_json_true_false_null(mysql_store, value):
-    from modules.flow_gate.api.v1.document_routes import _shape_review
+    from flowgate.workspace.document.core.v1_routes import _shape_review
 
     row = db_reviews.insert_review(
         doc_id=DOC_ID, revision_no=0, reviewer_id="ai",
@@ -383,8 +383,8 @@ def test_mysql_tinyint_readback_still_shapes_to_json_true_false_null(mysql_store
 # ── D. both read surfaces, on every raw representation a driver can produce ─────────
 
 def _both_shapers():
-    from modules.flow_gate.api.v1.document_routes import _shape_review as api_shape
-    from modules.flow_gate.documents.routers.documents import _shape_review as docs_shape
+    from flowgate.workspace.document.core.v1_routes import _shape_review as api_shape
+    from flowgate.workspace.document.core.routes import _shape_review as docs_shape
     return {"api/v1/document_routes": api_shape, "documents/routers/documents": docs_shape}
 
 

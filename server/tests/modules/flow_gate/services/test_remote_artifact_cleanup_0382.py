@@ -26,7 +26,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import remote_tool_service as rts  # noqa: E402
+from flowgate.ai.source.tools import remote_tool as rts  # noqa: E402
 
 _SCRATCH = session_scratch("remote-cleanup-0382")
 

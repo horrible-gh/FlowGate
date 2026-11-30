@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestBaseCommitRevert0177 as _Scenario
 
 class TestBaseCommitRevert0177(_Scenario):
     def test_commit_message_too_long_422(self, base_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         with pytest.raises(svc.GitServiceError) as exc:
             svc.base_commit("baseprj", "x" * 201)

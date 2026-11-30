@@ -79,9 +79,9 @@ class TestGitEndToEnd(_Scenario):
         # approve_merge_review depends on client/node_modules being installed in this
         # worktree, which is outside conflict_side_dropped's scope (this
         # task rewrites the validator, not 0599's WorkPlanEditor.vue merge itself).
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         base_line = (
             ':disabled="loading || !!unreadable || dirty || downloading || '

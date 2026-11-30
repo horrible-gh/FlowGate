@@ -123,7 +123,7 @@ def tm_db():
 @pytest.fixture(scope="module", autouse=True)
 def tm_store(tm_db):
     mock_db, _ = tm_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -149,10 +149,11 @@ USER_ID = "usr_tm0046"
 
 @pytest.fixture(scope="module", autouse=True)
 def tm_seed(tm_db, tm_store):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
 
     now = now_iso()
     projects.create({"project_id": PROJECT_ID, "project_name": "B0046 TM"})
@@ -197,7 +198,7 @@ def tm_seed(tm_db, tm_store):
 
 
 def _make_edit_token(tmp_path, doc_id: str) -> str:
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "s_edit"):
         result = token_service.issue(
             project=PROJECT_ID,
@@ -210,7 +211,7 @@ def _make_edit_token(tmp_path, doc_id: str) -> str:
 
 
 def _create_rejected_doc(doc_id: str, type_code: str, seq: int, stored_path: Path):
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     stored_path.parent.mkdir(parents=True, exist_ok=True)
     stored_path.write_text("# Original (rejected)")
     db_docs.create({
@@ -237,12 +238,12 @@ def _create_rejected_doc(doc_id: str, type_code: str, seq: int, stored_path: Pat
 def _post_edit_reject(raw: str, doc_id: str, group_code: str):
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     app = FastAPI()
     app.include_router(inbox_routes.router)
     with patch(
-        "modules.flow_gate.rbac.permission_service.has_permission",
+        "flowgate.account.identity.rbac.permission.has_permission",
         return_value=True,
     ):
         return TestClient(app).post(
@@ -265,8 +266,8 @@ def test_timemachine_head_mismatch_still_transitions_to_revised(tmp_path):
     """★ Core: head resolves to a trailing (NR) slot, NOT the rejected N — the
     rejected N resubmit must still transition rejected→revised so the reviewer's
     action bar flips back to [Approve]/[Reject]. (Old head-gated code left it 'rejected'.)"""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     r_doc = f"{GROUP_ID}-R0046"
     db_docs.create({
@@ -316,8 +317,8 @@ def test_timemachine_head_mismatch_still_transitions_to_revised(tmp_path):
 def test_normal_reject_rework_transitions_and_registers(tmp_path):
     """Regression: in the normal flow (one slot, holding the rejected doc), the resubmit
     still transitions rejected→revised AND registers the workflow result."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     r_doc = f"{GROUP_ID}-R0047"
     db_docs.create({
@@ -359,10 +360,10 @@ def test_reopen_deletes_ac_after_releasing_workflow_event_fk():
     delete path must release that FK first. SQLite catches the same shape here with
     foreign_keys=ON.
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db.connection import get_store, now_iso
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.infra.db.connection import get_store, now_iso
+    from flowgate.workspace.document.core import routes as doc_routes
 
     store = get_store()
     group_id = f"{PROJECT_ID}-__ALL__-0048"

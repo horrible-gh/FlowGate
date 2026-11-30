@@ -19,9 +19,9 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from modules.flow_gate.api.v1 import terminal_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.services import terminal_pty, terminal_sessions as ts
+from flowgate.workspace.terminal import routes as terminal_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.workspace.terminal import pty as terminal_pty, sessions as ts
 
 pytestmark = [pytest.mark.timeout(120)]
 
@@ -178,7 +178,7 @@ def test_non_admin_is_refused_on_every_session_path(env):
 
 def test_admin_opens_without_any_setting_even_if_an_old_off_value_remains(env, monkeypatch):
     # F85: no on/off switch. A leftover ``terminal.enabled=false`` row is never read.
-    from modules.flow_gate.db import system_settings
+    from flowgate.account.settings.repository import system_settings
     monkeypatch.setattr(system_settings, "get_value", lambda key, default=None: "false")
     assert not hasattr(ts, "terminal_enabled")
     client = client_for(ADMIN)
@@ -238,8 +238,8 @@ def test_unused_ticket_expires_and_frees_the_slot(env):
 
 
 def test_start_folder_is_the_group_worktree_else_the_branch_checkout(tmp_path, monkeypatch):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.infra.storage import paths as storage_paths
 
     worktree, checkout = tmp_path / "wt", tmp_path / "main"
     worktree.mkdir()
@@ -410,7 +410,7 @@ def test_missing_pywinpty_is_a_start_failure_with_the_pip_hint(env, monkeypatch)
 
 
 def test_app_wide_nul_guard_does_not_break_websockets(env):
-    from modules.flow_gate.api.input_validation import reject_nul_input
+    from flowgate.app.http.input_validation import reject_nul_input
 
     app = FastAPI(dependencies=[Depends(reject_nul_input)])
     app.include_router(terminal_routes.router)
@@ -444,7 +444,7 @@ def test_default_shell_is_the_os_shell():
 
 
 def test_start_and_end_records_never_contain_keystrokes(env, monkeypatch):
-    from modules.flow_gate.db import workflow_events
+    from flowgate.flow.workflow.repository import workflow_events
 
     rows = []
     monkeypatch.setattr(workflow_events, "create", lambda data: rows.append(data) or data)

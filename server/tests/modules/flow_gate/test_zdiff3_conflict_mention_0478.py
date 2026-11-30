@@ -28,7 +28,7 @@ def test_split_conflict_chunks_with_zdiff3_base():
     This is a standalone unit test that doesn't depend on git fixtures — it only tests
     the conflict parsing function with actual zdiff3 conflict markers from test_conflict_resolve_flow.
     """
-    from modules.flow_gate.api.token_routes import _split_conflict_chunks
+    from flowgate.account.identity.tokens.routes import _split_conflict_chunks
 
     # Real zdiff3 conflict content from test_conflict_resolve_flow
     conflict_content = """<<<<<<< HEAD
@@ -59,8 +59,8 @@ def test_build_conflict_mention_carries_base_from_zdiff3(monkeypatch):
     """
     import json
 
-    from modules.flow_gate.api import token_routes
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.account.identity.tokens import routes as token_routes
+    from flowgate.delivery.gate.merge import review as svc
 
     # Same real zdiff3 content asserted in test_split_conflict_chunks_with_zdiff3_base,
     # observed from test_conflict_resolve_flow's actual git merge output.

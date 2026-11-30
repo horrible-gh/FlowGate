@@ -7,11 +7,12 @@ import sqlite3
 import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.db import connection
-from modules.flow_gate.documents.routers import conversation_turns as routes
-from modules.flow_gate.services import conversation_turn_service as service
-from modules.flow_gate.services import chat_run_hooks, conversation_events
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.infra.db import connection
+from flowgate.workspace.conversation.turns import document_routes as routes
+from flowgate.workspace.conversation.turns import turn as service
+from flowgate.ai.invoke import chat_run_hooks
+from flowgate.workspace.conversation.turns import events as conversation_events
 
 DOC = "p.m.0141.0001-CH"
 BODY = "private-body-marker-0141"

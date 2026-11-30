@@ -19,11 +19,11 @@ from _fg_conversation_support import (  # noqa: E402
     make_run, seed,
 )
 
-from flowgate.conversation import contracts as c  # noqa: E402
-from flowgate.conversation import legacy_adapter  # noqa: E402
-from flowgate.conversation import repository as repo  # noqa: E402
-from flowgate.conversation import run_changes  # noqa: E402
-from modules.flow_gate.services import run_source_ledger as ledger  # noqa: E402
+from flowgate.interaction.chat.session import contracts as c  # noqa: E402
+from flowgate.interaction.chat.session import backends  # noqa: E402
+from flowgate.interaction.chat.session import repository as repo  # noqa: E402
+from flowgate.interaction.chat.session import run_changes  # noqa: E402
+from flowgate.ai.invoke import run_source_ledger as ledger  # noqa: E402
 
 CARD_TOKEN = {"ai_run_id": "aiv_card_run", "action_scope": "card"}
 
@@ -38,7 +38,7 @@ def env(fg_store, tmp_path, monkeypatch, clean_commands_state, clean_runs):
     root = init_worktree(tmp_path / "wt")
     bind_worktree(monkeypatch, root)
     events = []
-    monkeypatch.setattr(legacy_adapter, "emit_event",
+    monkeypatch.setattr(backends, "emit_event",
                         lambda event, project, group, payload: events.append((event, payload)))
     ledger.reset()
     yield {"root": root, "events": events}
@@ -185,7 +185,7 @@ def test_a_command_run_through_the_request_flow_is_recorded(env, monkeypatch):
     """commands._execute_owned compares the worktree around a command that may change
     files (``git add``), and does not for a reading one (``git status``)."""
     from _fg_conversation_support import FakeExecutor, set_policy, use_executor, wait_until
-    from flowgate.conversation import commands
+    from flowgate.interaction.chat.session import commands
 
     root = env["root"]
 
@@ -211,7 +211,7 @@ def test_a_command_of_an_unrecorded_run_opens_no_window(env):
 
 def test_file_tool_calls_are_recorded_for_the_tokens_run(env):
     """remote_tool_service wraps every mutating file tool call with the ledger."""
-    from modules.flow_gate.services import remote_tool_service as tools
+    from flowgate.ai.source.tools import remote_tool as tools
 
     root = env["root"]
     run = _start(root)

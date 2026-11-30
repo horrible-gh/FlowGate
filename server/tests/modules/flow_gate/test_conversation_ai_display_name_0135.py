@@ -17,9 +17,9 @@ os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.db import conversation_turns as turn_store  # noqa: E402
-from modules.flow_gate.services import conversation_events  # noqa: E402
-from modules.flow_gate.services import conversation_turn_service as service  # noqa: E402
+from flowgate.workspace.conversation.repository import conversation_turns as turn_store  # noqa: E402
+from flowgate.workspace.conversation.turns import events as conversation_events  # noqa: E402
+from flowgate.workspace.conversation.turns import turn as service  # noqa: E402
 
 from tests.store_transaction_support import build_live_sqlite_db, install_live_sqlite_store  # noqa: E402
 

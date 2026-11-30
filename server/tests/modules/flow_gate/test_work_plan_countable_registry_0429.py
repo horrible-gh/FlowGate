@@ -42,8 +42,8 @@ ROOT_DOC2 = "wpprj2-__ALL__-0429-R0001"
 
 def test_raw_document_types_order_differs_from_the_work_plan_registry(seed):
     """The bug's exact shape: the two orders are NOT the same list."""
-    from modules.flow_gate.db import templates as db_templates
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.workspace.document.repository import templates as db_templates
+    from flowgate.flow.workplan.plan import service as wp
 
     raw_rows = db_templates.list_document_types(project_id=None, locale="ko")
     raw_countable = [
@@ -61,7 +61,7 @@ def test_expand_steps_through_the_registry_matches_canonical_order(seed):
     """steps built from the *registry's own* order (not a hand-written list) — the
     exact round trip client typeOrder()/expandSteps() and the server both must agree on.
     """
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     ordered_codes = [e["code"] for e in wp.list_countable_types()]
     assert ordered_codes == CANONICAL_ORDER
@@ -79,7 +79,7 @@ def test_expand_steps_through_the_registry_matches_canonical_order(seed):
 def test_document_types_api_exposes_both_orders(seed):
     """task 2: `data` keeps the settings-screen order; the additive
     `work_plan_countable_types` array is the sole work-plan sort/dedup registry."""
-    from modules.flow_gate.settings.routers import project_settings as ps_router
+    from flowgate.workspace.project.settings import routes as ps_router
 
     resp = ps_router.list_doc_types(PROJECT, locale="ko", user=None)
     data_countable = [
@@ -117,10 +117,10 @@ def project2_overrides(tmp_db, patch_store, seed):
     task 5 lists: a project-only non-countable code, a duplicate active override
     of an existing countable code with a different sort_order (reordered, no duplicate
     entry), and an inactive override that turns an active global type off."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.infra.db.connection import get_store, now_iso
 
     projects.create({"project_id": PROJECT2, "project_name": "WP Test 2"})
     store = get_store()
@@ -150,8 +150,8 @@ def project2_overrides(tmp_db, patch_store, seed):
 
 
 def test_project_only_noncountable_code_never_joins_the_registry():
-    from modules.flow_gate.db import templates as db_templates
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.workspace.document.repository import templates as db_templates
+    from flowgate.flow.workplan.plan import service as wp
 
     raw = db_templates.list_document_types(project_id=PROJECT2, locale="ko")
     assert any(str(r["type_code"]).upper() == "ZZZ" for r in raw)
@@ -160,7 +160,7 @@ def test_project_only_noncountable_code_never_joins_the_registry():
 
 
 def test_project_override_wins_over_global_without_duplicating_the_code():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     registry = wp.list_countable_types(PROJECT2)
     d_entries = [e for e in registry if e["code"] == "D"]
@@ -178,7 +178,7 @@ def test_project_override_wins_over_global_without_duplicating_the_code():
 
 
 def test_inactive_project_override_removes_the_code_but_not_globally():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     project_codes = {e["code"] for e in wp.list_countable_types(PROJECT2)}
     assert "DB" not in project_codes
@@ -191,7 +191,7 @@ def test_type_order_falls_back_deterministically_for_a_deactivated_code():
     (DB, inactive for PROJECT2). type_order() must place it by the same
     WORK_PLAN_COUNTABLE_ORDER rank list_countable_types uses on a DB outage — not
     alphabetically, and not wobbling between calls."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     result = wp.type_order(["DS", "DB", "D"], PROJECT2)
     assert result == ["DS", "D", "DB"]
@@ -200,7 +200,7 @@ def test_type_order_falls_back_deterministically_for_a_deactivated_code():
 
 
 def test_stored_plan_with_a_now_inactive_type_reads_and_saves_deterministically(storage_root):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     counted = ["DS", "D", "DB"]
     quantities = {code: {"unit": wp.WORK_PLAN_TYPE_UNITS[code], "count": 1} for code in counted}
@@ -228,7 +228,7 @@ def test_stored_plan_with_a_now_inactive_type_reads_and_saves_deterministically(
 
 def _create_plan(client, parent_doc_id: str, doc_code: str) -> str:
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value=doc_code,
     ):
         resp = client.post("/api/v1/documents/work-plan", json={
@@ -245,7 +245,7 @@ def _create_plan(client, parent_doc_id: str, doc_code: str) -> str:
 
 
 def test_get_suggest_and_sequence_candidates_pass_the_document_project_id(seed, storage_root):
-    from modules.flow_gate.documents.routers import work_plan as wp_router
+    from flowgate.flow.workplan.plan import routes as wp_router
 
     client = _client()
     doc_id = _create_plan(client, ROOT_DOC, "0090-WP")
@@ -278,7 +278,7 @@ def test_apply_preview_and_apply_pass_the_document_project_id(seed, storage_root
     """task 4: _preview_sync / _apply_sync also forward project_id — mock
     the apply-service calls themselves (their own contract is out of this task's scope)
     and only observe what load_body() received."""
-    from modules.flow_gate.documents.routers import work_plan as wp_router
+    from flowgate.flow.workplan.plan import routes as wp_router
 
     client = _client()
     doc_id = _create_plan(client, ROOT_DOC, "0091-WP")
@@ -309,8 +309,9 @@ def test_apply_preview_and_apply_pass_the_document_project_id(seed, storage_root
 
 def test_fill_token_issuance_passes_the_document_project_id(seed, storage_root, monkeypatch):
     """The sixth load_body() call site — request_work_plan_fill's own internal read."""
-    from modules.flow_gate.services import mention_service, token_service
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.account.identity.tokens import service as token_service
+    from flowgate.flow.workplan.plan import service as wp
 
     client = _client()
     doc_id = _create_plan(client, ROOT_DOC, "0092-WP")

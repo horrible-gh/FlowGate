@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from modules.flow_gate.services import display_names, invoke_mention_service, mention_service
-from modules.flow_gate.services import prompt_selection as selection
-from modules.flow_gate.services.prompt_blocks.blocks import cards
+from flowgate.ai.prompt import display_names, invoke_mention as invoke_mention_service
+from flowgate.ai.prompt.mention import service as mention_service
+from flowgate.ai.prompt import prompt_selection as selection
+from flowgate.ai.prompt.blocks.blocks import cards
 from test_prompt_selection_0049 import hooks  # noqa: F401 -- fixture used by name
 
 BASE = "http://h/flowgate/api/v1"
@@ -54,7 +55,7 @@ def _chat(monkeypatch, title):
     monkeypatch.setattr(invoke_mention_service.chat_doc_settings_service, "context_window",
                         lambda *a, **kw: {"after_seq": 0, "folded": 0})
     monkeypatch.setattr(mention_service, "_include_remote_source_crud", lambda project: True)
-    from modules.flow_gate.services import question_policy
+    from flowgate.workspace.question import policy as question_policy
     monkeypatch.setattr(question_policy, "text", lambda user: "")
     monkeypatch.setattr(selection, "chat_situation", lambda *a, **kw: selection.ChatSituation(False, False, False))
     monkeypatch.setattr(invoke_mention_service, "_group_title", lambda group_id: title)
@@ -81,7 +82,7 @@ def test_chat_mention_survives_an_unreadable_flow_name(hooks, monkeypatch):
 
 
 def test_group_title_never_breaks_the_mention(monkeypatch):
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
     def boom(group_id):
         raise RuntimeError("no store")
@@ -101,7 +102,7 @@ def test_graph_state_read_explains_display_ids_next_to_stored_ids():
 
 
 def test_cards_state_help_leaf_names_by_flow_and_card_name():
-    from modules.flow_gate.services.help.leaves import leaf_content
+    from flowgate.interaction.help.leaves import leaf_content
 
     body = leaf_content("cards", "state", {"base_url": BASE})
     assert "flow_name" in body["note"] and "card_name" in body["note"]

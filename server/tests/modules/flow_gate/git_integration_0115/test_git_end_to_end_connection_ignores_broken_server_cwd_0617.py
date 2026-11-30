@@ -76,7 +76,7 @@ class TestGitEndToEnd(_Scenario):
         the reported failure), and confirm test_connection still reaches the real origin
         instead of failing on local repository discovery first.
         """
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         broken = Path(tempfile.mkdtemp(prefix="fg-broken-cwd-"))
         (broken / ".git").write_text(

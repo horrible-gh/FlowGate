@@ -47,15 +47,15 @@ sys.path.insert(0, str(_SERVER_DIR))
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from modules.flow_gate.api.v1 import ai_invoke_routes as routes  # noqa: E402
-from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops  # noqa: E402
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.db import ai_invoke_runs as db_runs  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import mutation_policy  # noqa: E402
-from modules.flow_gate.services import ui_settings_service  # noqa: E402
-from modules.flow_gate.services.ai_invoke import chain  # noqa: E402
-from modules.flow_gate.services.ai_invoke import diagnostics  # noqa: E402
+from flowgate.ai.invoke import routes  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.workspace.document.core import mutation_policy  # noqa: E402
+from flowgate.account.settings.ui import service as ui_settings_service  # noqa: E402
+from flowgate.ai.invoke.engine import chain  # noqa: E402
+from flowgate.ai.invoke.engine import diagnostics  # noqa: E402
 
 MIGRATIONS = _SERVER_DIR / "sql" / "migrations"
 
@@ -529,6 +529,10 @@ class TestDismissCardRoute:
             routes, "verify_bearer",
             lambda request: {"_is_user_jwt": True, "issued_to": OWNER, "is_admin": False},
         )
+        # Route-unit tests supply an existing target and execution permission.
+        monkeypatch.setattr(svc, "get_run_detail",
+                            lambda run_id: {"run_id": run_id, "project_id": "flowgate"})
+        monkeypatch.setattr(routes, "has_permission", lambda *a, **kw: True)
         return TestClient(app, raise_server_exceptions=False)
 
     def test_the_route_calls_the_service_and_returns_200(self, app_client, monkeypatch):
@@ -624,7 +628,7 @@ class TestGhostCardRoundTripOverRealRoutes:
         import importlib
         import pkgutil
 
-        from modules.flow_gate import db as db_pkg
+        from flowgate.infra import db as db_pkg
 
         # TestClient runs the route on its own thread, so the connection must not be
         # pinned to the one that seeded it.
@@ -637,7 +641,7 @@ class TestGhostCardRoundTripOverRealRoutes:
         # Every db module holds its own `get_store` reference (a from-import), so the
         # redirect has to be applied per module rather than once on `connection`.
         for info in pkgutil.iter_modules(db_pkg.__path__):
-            module = importlib.import_module(f"modules.flow_gate.db.{info.name}")
+            module = importlib.import_module(f"flowgate.infra.db.{info.name}")
             if hasattr(module, "get_store"):
                 monkeypatch.setattr(module, "get_store", lambda _s=store: _s)
 
@@ -647,6 +651,17 @@ class TestGhostCardRoundTripOverRealRoutes:
                       "2026-08-01", "2026-08-01"])
         conn.execute("INSERT INTO projects(project_id, project_name, created_at, "
                      "updated_at) VALUES ('flowgate','FlowGate','2026-08-01','2026-08-01')")
+        # Both users may execute; ownership still decides who can dismiss the card.
+        conn.execute("INSERT INTO users(user_id, username, email, password, created_at, "
+                     "updated_at) VALUES (?,?,?,?,?,?)",
+                     [OTHER, "other", "other@example.test", "x",
+                      "2026-08-01", "2026-08-01"])
+        conn.executemany(
+            "INSERT INTO user_project_roles(user_id, project_id, role_id, granted_at) "
+            "VALUES (?,?,?,?)",
+            [(user_id, "flowgate", "role_developer", "2026-08-01")
+             for user_id in (OWNER, OTHER)],
+        )
         conn.execute("INSERT INTO groups(group_id, project_id, module, title, "
                      "created_at, updated_at) VALUES (?,?,?,?,?,?)",
                      [GHOST_GROUP, "flowgate", "default", "0481 ghost card",

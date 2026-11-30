@@ -1,5 +1,5 @@
 """chat card AI roles: a chat reads and changes the instruction / execution / review AI of the
-work cards it placed itself (``flowgate.chat_control.card_roles``), never another card, never the account defaults.
+work cards it placed itself (``flowgate.interaction.chat.control.card_roles``), never another card, never the account defaults.
 
 On the card settings harness (real SQLite DB with every migration, real Graph draft saves, real role stores):
 
@@ -25,17 +25,17 @@ EXEC_CARD = {"kind": "assigned", "provider_id": "aip_card"}
 # ── helpers ──────────────────────────────────────────────────────────────────
 
 def _group(flow=FA):
-    from modules.flow_gate.graph_workflow.services import canvas_service
+    from flowgate.flow.graph.canvas import canvas as canvas_service
     return canvas_service.load_flow(flow)
 
 
 def _scope(flow=FA, token_id="tok_1", run_id="aiv_1"):
-    from flowgate.graph_read.authz import Scope
+    from flowgate.flow.graph.read.authz import Scope
     return Scope(flow, "flowgate", "u_kim", token_id, run_id)
 
 
 def _caller(doc=CH1, flow=FA, token_id="tok_1", run_id="aiv_1"):
-    from flowgate.chat_control import authz
+    from flowgate.interaction.chat.control import authz
     token = {"action_scope": "chat", "doc_ref": doc, "token_id": token_id, "ai_run_id": run_id,
              "issued_to": "u_kim", "group_id": flow, "project": "flowgate"}
     return authz.Caller(_scope(flow, token_id, run_id), _group(flow), token, {"run_id": run_id, "doc_ref": doc})
@@ -43,24 +43,24 @@ def _caller(doc=CH1, flow=FA, token_id="tok_1", run_id="aiv_1"):
 
 def _place(n=1, doc=CH1, token_id="tok_1", run_id="aiv_1"):
     """Cards placed by the chat ``doc`` (``service.place`` with its owner, as the routes / tools pass it)."""
-    from flowgate.chat_control import authz, service
+    from flowgate.interaction.chat.control import authz, service
     owner = authz.owner(_scope(FA, token_id, run_id), doc)
     return service.place(_group(), "u_kim", {"cards": [{"label": f"c{i}"} for i in range(n)]}, "ko", owner=owner)
 
 
 def _snapshot(key, flow=FA):
-    from flowgate.ai_roles import role_store
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import role_store
+    from flowgate.flow.card.settings import repository
     return repository.values(flow, key), role_store.slots(flow, key), repository.settings_version(flow, key)
 
 
 def _audit(key=None):
-    from flowgate.chat_control import card_role_store
+    from flowgate.interaction.chat.control import card_role_store
     return card_role_store.audit_rows(FA, key)
 
 
 def _refused(call, status, code):
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.flow.graph.engine.errors import GraphApiError
     with pytest.raises(GraphApiError) as caught:
         call()
     assert (caught.value.status, caught.value.code) == (status, code), caught.value.params
@@ -71,8 +71,8 @@ def _refused(call, status, code):
 def guard(monkeypatch):
     """The in-guard chat recheck (``chat_authz.chat_recheck``: run / token / edit mode / claim) and the write permission,
     recorded; ``state["recheck"]`` may hold an error the recheck raises."""
-    from flowgate.card_document_edit import chat_authz
-    from flowgate.chat_control import card_roles
+    from flowgate.flow.card.document_edit.chat import authz as chat_authz
+    from flowgate.interaction.chat.control import card_roles
 
     state = {"calls": [], "recheck": None, "perm": True}
 
@@ -90,9 +90,9 @@ def guard(monkeypatch):
 def chat_auth(monkeypatch, guard):
     """The chat token boundary of the transports: ``graph_read.authz`` verify / authorize stubbed for the token
     ``state["token"]``, its edit mode ``state["kind"]`` and the Flow write permission."""
-    from flowgate.card_document_edit import chat_authz
-    from flowgate.chat_control import authz
-    from flowgate.graph_read import authz as graph_authz
+    from flowgate.flow.card.document_edit.chat import authz as chat_authz
+    from flowgate.interaction.chat.control import authz
+    from flowgate.flow.graph.read import authz as graph_authz
 
     state = guard
     state.update(kind="read_write", token={"action_scope": "chat", "doc_ref": CH1, "token_id": "tok_1",
@@ -117,7 +117,7 @@ def chat_auth(monkeypatch, guard):
 def client(env):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from flowgate.chat_control import routes
+    from flowgate.interaction.chat.control import routes
 
     app = FastAPI()
     app.include_router(routes.router)
@@ -127,7 +127,7 @@ def client(env):
 # ── placement records the placing chat ───────────────────────────────────────
 
 def test_a_placement_records_its_chat_for_each_work_card_only(env, decided):
-    from flowgate.chat_control import card_role_store
+    from flowgate.interaction.chat.control import card_role_store
 
     placed = _place(2)
     keys = [c["node_key"] for c in placed["cards"]]
@@ -143,14 +143,14 @@ def test_a_placement_records_its_chat_for_each_work_card_only(env, decided):
 
 
 def test_a_placement_without_a_chat_owner_records_nothing(env, decided):
-    from flowgate.chat_control import card_role_store, service
+    from flowgate.interaction.chat.control import card_role_store, service
 
     placed = service.place(_group(), "u_kim", {"cards": [{}]}, "ko")
     assert card_role_store.placed(FA, placed["cards"][0]["node_key"]) is None
 
 
 def test_cli_route_and_api_tool_placements_record_the_requesting_chat(env, decided, chat_auth, client, monkeypatch):
-    from flowgate.chat_control import authz, card_role_store, tools
+    from flowgate.interaction.chat.control import authz, card_role_store, tools
 
     res = client.post(f"/api/v2/chat/flows/{FA}/cards", json={"cards": [{"label": "cli"}]},
                       headers={"Authorization": "Bearer TOKEN"})
@@ -169,8 +169,8 @@ def test_cli_route_and_api_tool_placements_record_the_requesting_chat(env, decid
 # ── read ─────────────────────────────────────────────────────────────────────
 
 def test_the_chat_reads_the_roles_of_its_own_card(env, decided, guard):
-    from flowgate.ai_roles import role_store
-    from flowgate.chat_control import card_roles
+    from flowgate.ai.roles import role_store
+    from flowgate.interaction.chat.control import card_roles
 
     key = _place()["cards"][0]["node_key"]
     answer = card_roles.view(_caller(), key)
@@ -188,7 +188,7 @@ def test_the_chat_reads_the_roles_of_its_own_card(env, decided, guard):
 
 
 def test_a_card_worker_is_refused_on_read_and_change():
-    from flowgate.chat_control import authz
+    from flowgate.interaction.chat.control import authz
 
     worker = {"action_scope": "edit", "doc_ref": "x.0001-T", "token_id": "tok_w", "ai_run_id": "aiv_w"}
     _refused(lambda: authz.read_caller(worker, FA, {"run_id": "aiv_w"}), 403, "token_kind_not_allowed")
@@ -198,9 +198,9 @@ def test_a_card_worker_is_refused_on_read_and_change():
 
 def test_another_groups_flow_is_refused_by_the_read_boundary(monkeypatch):
     """The real ``graph_read.authz.authorize``: a chat token of another group never reaches the Flow."""
-    from flowgate.card_document_edit import chat_authz
-    from flowgate.chat_control import authz
-    from flowgate.graph_read import authz as graph_authz
+    from flowgate.flow.card.document_edit.chat import authz as chat_authz
+    from flowgate.interaction.chat.control import authz
+    from flowgate.flow.graph.read import authz as graph_authz
 
     monkeypatch.setattr(chat_authz, "token_live", lambda token, now=None: chat_authz.LIVE)
     monkeypatch.setattr(chat_authz, "check_run_token_binding", lambda run, token: None)
@@ -210,7 +210,7 @@ def test_another_groups_flow_is_refused_by_the_read_boundary(monkeypatch):
 
 
 def test_cards_this_chat_did_not_place_are_refused(env, decided, guard):
-    from flowgate.chat_control import card_role_store, card_roles
+    from flowgate.interaction.chat.control import card_role_store, card_roles
 
     mine = _place()["cards"][0]["node_key"]
     other_chat = _place(doc=CH2, token_id="tok_2", run_id="aiv_2")["cards"][0]["node_key"]
@@ -233,8 +233,8 @@ def test_cards_this_chat_did_not_place_are_refused(env, decided, guard):
 # ── change ───────────────────────────────────────────────────────────────────
 
 def test_a_change_writes_the_roles_with_one_audit_row_each_and_nothing_else(env, decided, guard):
-    from flowgate.ai_roles import role_store as rs
-    from flowgate.chat_control import card_roles
+    from flowgate.ai.roles import role_store as rs
+    from flowgate.interaction.chat.control import card_roles
 
     account = {r: rs.RoleValue("assigned", "aip_assignee", "snap") for r in rs.ROLES}
     rs.save_account_roles("u_kim", account)
@@ -278,7 +278,7 @@ def test_a_change_writes_the_roles_with_one_audit_row_each_and_nothing_else(env,
 
 
 def test_the_same_chat_in_a_later_run_still_owns_its_cards(env, decided, guard):
-    from flowgate.chat_control import card_roles
+    from flowgate.interaction.chat.control import card_roles
 
     key = _place()["cards"][0]["node_key"]
     later = _caller(token_id="tok_7", run_id="aiv_7")                        # same CH, a new run and token
@@ -289,7 +289,7 @@ def test_the_same_chat_in_a_later_run_still_owns_its_cards(env, decided, guard):
 
 
 def test_a_reading_mode_chat_is_refused_and_writes_nothing(env, decided, chat_auth, client):
-    from flowgate.chat_control import authz
+    from flowgate.interaction.chat.control import authz
 
     key = _place()["cards"][0]["node_key"]
     before = _snapshot(key)
@@ -305,8 +305,8 @@ def test_a_reading_mode_chat_is_refused_and_writes_nothing(env, decided, chat_au
 
 
 def test_the_in_guard_recheck_refuses_a_chat_that_left_edit_mode_or_its_permission(env, decided, guard):
-    from flowgate.card_document_edit import chat_errors
-    from flowgate.chat_control import card_roles
+    from flowgate.flow.card.document_edit.chat import errors as chat_errors
+    from flowgate.interaction.chat.control import card_roles
 
     key = _place()["cards"][0]["node_key"]
     before = _snapshot(key)
@@ -321,7 +321,7 @@ def test_the_in_guard_recheck_refuses_a_chat_that_left_edit_mode_or_its_permissi
 
 
 def test_a_stale_version_or_context_is_409_and_writes_nothing(env, decided, guard):
-    from flowgate.chat_control import card_roles
+    from flowgate.interaction.chat.control import card_roles
 
     key = _place()["cards"][0]["node_key"]
     read = card_roles.view(_caller(), key)
@@ -343,8 +343,8 @@ def test_a_stale_version_or_context_is_409_and_writes_nothing(env, decided, guar
 
 
 def test_a_running_card_is_locked(env, decided, guard, monkeypatch):
-    from flowgate.card_settings import settings
-    from flowgate.chat_control import card_roles
+    from flowgate.flow.card.settings import settings
+    from flowgate.interaction.chat.control import card_roles
 
     key = _place()["cards"][0]["node_key"]
     before = _snapshot(key)
@@ -359,7 +359,7 @@ def test_a_running_card_is_locked(env, decided, guard, monkeypatch):
 def test_a_role_the_card_does_not_have_is_refused(env, decided, guard):
     """A plan card has no instruction role (``resolve.applicable_roles``). A chat places only T / TS cards (all three
     roles), so its record is written here directly to reach the rule."""
-    from flowgate.chat_control import card_role_store, card_roles
+    from flowgate.interaction.chat.control import card_role_store, card_roles
 
     key = put_draft(env, FB, 0, [node("tmp_c", "WP")])["key_map"]["tmp_c"]
     card_role_store.record_placed(FB, [key], CH1, "tok_1", "aiv_1", "u_kim")
@@ -387,7 +387,7 @@ def test_a_role_the_card_does_not_have_is_refused(env, decided, guard):
     ({"roles": {"review": {"kind": "not_used", "provider_id": "x"}}, "expected_settings_version": 0}, "roles.review", "role_value_malformed"),
 ])
 def test_only_the_three_roles_are_accepted(body, field, reason):
-    from flowgate.chat_control import card_roles
+    from flowgate.interaction.chat.control import card_roles
 
     err = _refused(lambda: card_roles.parse_change(body), 422, "invalid_request")
     assert {"field": field, "reason": reason}.items() <= err.params["errors"][0].items(), err.params
@@ -395,7 +395,7 @@ def test_only_the_three_roles_are_accepted(body, field, reason):
 
 @pytest.mark.parametrize("setup, cause", [("other_user", "not_selectable"), ("disabled", "inactive"), ("deleted", "deleted")])
 def test_another_users_or_an_unavailable_ai_is_refused(env, decided, guard, setup, cause):
-    from flowgate.chat_control import card_roles
+    from flowgate.interaction.chat.control import card_roles
 
     key = _place()["cards"][0]["node_key"]
     pid = "aip_lee"
@@ -446,7 +446,7 @@ def test_cli_routes_read_and_change_with_the_bearer(env, decided, chat_auth, cli
 
 
 def test_api_tools_hand_the_run_to_the_card_role_service(monkeypatch):
-    from flowgate.chat_control import authz, card_roles, tools
+    from flowgate.interaction.chat.control import authz, card_roles, tools
 
     seen = []
     monkeypatch.setattr(authz, "caller_from_run",
@@ -466,7 +466,7 @@ def test_api_tools_hand_the_run_to_the_card_role_service(monkeypatch):
 
 
 def test_tools_and_cli_mention_offer_the_card_role_api():
-    from flowgate.chat_control import tools
+    from flowgate.interaction.chat.control import tools
 
     by_name = {t["name"]: t for t in tools.descriptors()}
     assert {"get_card_roles", "set_card_roles"} <= set(by_name)

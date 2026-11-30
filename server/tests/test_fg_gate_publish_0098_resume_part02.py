@@ -32,8 +32,8 @@ from tests.test_fg_gate_publish_0098_resume import (
 
 @pytest.mark.parametrize("bad_owner", [False, True, "probe"])
 def test_0098_nonbase_resume_uses_own_attempt_and_never_takes_an_external_marker(git_env, monkeypatch, bad_owner):
-    from modules.flow_gate.services.git import merge_target as mt
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge.finalize import target as mt
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     env, g, _, run_id = _start_linear(r)
     branch = _0098_target(r)
@@ -59,7 +59,7 @@ def test_0098_nonbase_resume_uses_own_attempt_and_never_takes_an_external_marker
     monkeypatch.setattr(mt, "finish_manual_attempt", real)
     _expire_and_reconcile(jid)
     if bad_owner == "probe":
-        from flowgate.gate_decisions import git_adapter
+        from flowgate.delivery.gate.decisions.publish import git_adapter
         read_ref = git_adapter.rev
         monkeypatch.setattr(git_adapter, "rev", lambda repo, ref: git_adapter.READ_ERROR if ref == "refs/heads/" + branch else read_ref(repo, ref))
     job, _ = _run_job(jid)
@@ -75,7 +75,7 @@ def test_0098_nonbase_resume_uses_own_attempt_and_never_takes_an_external_marker
         assert _decision(env, did)["frozen_sha"] == frozen
     assert _rev(r["base"], branch) == applied == frozen and _merges(r["base"], branch) == 0
 def test_0098_project_base_change_cannot_switch_the_recorded_lock_slot(git_env, monkeypatch):
-    from flowgate.gate_decisions import git_adapter
+    from flowgate.delivery.gate.decisions.publish import git_adapter
     from dataclasses import replace
     r = git_env
     env, g, _, run_id = _start_linear(r)

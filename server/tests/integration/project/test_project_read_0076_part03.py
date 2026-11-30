@@ -93,7 +93,7 @@ def test_v25_reads_change_nothing(env):
     assert git_row[1:] == ("http://translate.local", "warn", "bot-0076") and git_row[0]
 def test_v20_git_config_read_uses_the_key_file(env):
     """The fixture's key file is the key in use: A's git/config decrypts the stored secret with it."""
-    from modules.flow_gate.services.git import credentials
+    from flowgate.infra.git import credentials
 
     assert credentials._load_key_material(credentials.SECRET_ENV_KEY) is None  # no env / settings key
     assert credentials._key_file_path() == env.env_root / KEY_FILE

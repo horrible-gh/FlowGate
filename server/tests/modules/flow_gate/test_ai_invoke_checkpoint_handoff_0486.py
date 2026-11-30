@@ -15,13 +15,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import pytest
 
-from modules.flow_gate.services import ai_invoke_service as svc
-from modules.flow_gate.services.ai_invoke import chain as chain_service
+from flowgate.ai.invoke import service as svc
+from flowgate.ai.invoke.engine import chain as chain_service
 
 
 def _loop_world(monkeypatch, *, changed, latest):
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     persisted = {
         "run_id": "aiv_cas_0486",

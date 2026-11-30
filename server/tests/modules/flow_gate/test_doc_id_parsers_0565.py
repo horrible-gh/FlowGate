@@ -1,8 +1,8 @@
 import pytest
-from modules.flow_gate.documents.type_code import (
+from flowgate.workspace.document.core.type_code import (
     doc_code_seq_text, doc_code_type, doc_id_type_code, parse_doc_code, parse_step_key,
 )
-from modules.flow_gate.numbering.id_formatter import extract_numeric_suffix
+from flowgate.workspace.project.numbering.id_formatter import extract_numeric_suffix
 
 def test_canonical_document_codes():
     assert parse_doc_code("0005-T2") == ("T2", 5)

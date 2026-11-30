@@ -35,12 +35,12 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api import inbox_routes  # noqa: E402
-from modules.flow_gate.db import register_context_failures as db_failures  # noqa: E402
-from modules.flow_gate.db.backfills import register_context_failure_backfill as backfill  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as invoke  # noqa: E402
-from modules.flow_gate.services import api_server_tools as tools  # noqa: E402
-from modules.flow_gate.services import register_binding as binding  # noqa: E402
+from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: E402
+from flowgate.workspace.document.repository import register_context_failures as db_failures  # noqa: E402
+from flowgate.infra.db.backfills import register_context_failure_backfill as backfill  # noqa: E402
+from flowgate.ai.invoke import service as invoke  # noqa: E402
+from flowgate.ai.source.tools import api_server as tools  # noqa: E402
+from flowgate.ai.source import register_binding as binding  # noqa: E402
 
 MIGRATIONS = _SERVER_DIR / "sql" / "migrations"
 PROJECT = "flowgate"
@@ -520,7 +520,7 @@ def store(migrated_sqlite_db, monkeypatch):
     The conftest builder does not swallow a failing migration, so this fixture existing at
     all is the first assertion: 094 applies to the real schema, in name order, on SQLite.
     """
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     path = migrated_sqlite_db("t0018.db")
     mock = _MockDB(path)
@@ -545,7 +545,7 @@ def store(migrated_sqlite_db, monkeypatch):
 
 
 def _seed_run(store_db, run_id="aiv_test_000001", register_errors=None):
-    from modules.flow_gate.db import ai_invoke_runs as db_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 
     db_runs.upsert({
         "run_id": run_id, "group_id": GROUP, "project_id": PROJECT, "doc_ref": DOC,

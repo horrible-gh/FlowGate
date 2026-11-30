@@ -45,7 +45,7 @@ def _tree_request():
 @pytest.fixture(autouse=True)
 def _authorized_tree_reader(monkeypatch):
     # These tests cover tree contents; authentication has its own route tests.
-    from modules.flow_gate.api.v1 import tree_routes
+    from flowgate.workspace.project.tree import routes as tree_routes
     monkeypatch.setattr(tree_routes, "verify_bearer",
                         lambda request: {"issued_to": "tree-reader", "_is_user_jwt": True})
     monkeypatch.setattr(tree_routes, "has_permission", lambda *args: True)
@@ -60,8 +60,8 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 _SCHEMA_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import tree_routes  # noqa: E402
-from modules.flow_gate.api.v1.tree_routes import build_overview_summary, prune_terminal_subtrees  # noqa: E402
+from flowgate.workspace.project.tree import routes as tree_routes  # noqa: E402
+from flowgate.workspace.project.tree.routes import build_overview_summary, prune_terminal_subtrees  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -1038,8 +1038,8 @@ def load_variants() -> dict:
     """Build the load tree once, then serialize it through the route under BOTH variants."""
     from unittest.mock import patch
 
-    from modules.flow_gate.db import connection as _conn
-    from modules.flow_gate import process_service
+    from flowgate.infra.db import connection as _conn
+    from flowgate.workspace.document.workflow import process as process_service
 
     with _load_db() as conn:
         with patch.object(_conn, "STORE", _ReadOnlyStore(conn)):
@@ -1071,9 +1071,9 @@ def test_hidden_memo_scope_and_latest_created_contract():
     while the unchanged full-tree path retains both documents' memo payloads."""
     from unittest.mock import patch
 
-    from modules.flow_gate import process_service
-    from modules.flow_gate.db import connection as _conn
-    from modules.flow_gate.db import events as db_events
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.infra.db import connection as _conn
+    from flowgate.flow.workflow.repository import events as db_events
 
     hidden_doc = f"{LOAD_PROJECT}.default.0000.0000-R"
     visible_doc = f"{LOAD_PROJECT}.default.0001.0000-R"

@@ -71,9 +71,9 @@ class TestGitEndToEnd(_Scenario):
     def test_review_gate_blocks_commit_until_approved(self, origin_repo):
         import uuid
 
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0120"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"

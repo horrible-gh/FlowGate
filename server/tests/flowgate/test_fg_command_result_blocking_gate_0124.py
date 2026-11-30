@@ -27,7 +27,7 @@ def gate_rules(monkeypatch):
     """``test_fg_run_buttons_0053``'s ``gate_decided`` (decided test rules plus a gate rule, confirming a gate revision
     needs a validation slot) under this suite's own rule name. The policy registry has no unregister and
     ``gate_decided`` registers its name once per process, so more than one test needs an idempotent registration."""
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    from flowgate.flow.graph.model import policies, run_policies
 
     monkeypatch.setitem(policies._registered, "gate_node", object())
     gate, old = _GatePolicy(), {}

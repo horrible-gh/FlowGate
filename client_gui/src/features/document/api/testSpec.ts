@@ -192,6 +192,17 @@ export interface TestSpecView {
   readonly gate: { readonly applies: boolean; readonly passed: boolean; readonly overall: string | null } | null
   /** F81: the scenario list with its recorded results and the AI's comment (null on an answer without it). */
   readonly scenario?: TestScenarioReport | null
+  /**
+   * F81: whether the server can run this TS now (`run_available`); an answer without the field (an earlier server)
+   * reads as true. `runBlockReason` is why not (`managed_worktree_missing`: the Flow has no working folder).
+   */
+  readonly runAvailable?: boolean
+  readonly runBlockReason?: string | null
+  /**
+   * F81: every specification run id of the TS, oldest first (testSpecRunOrderRead), so a run's number does not depend
+   * on the newest 30 `history` keeps. Read only while that list is full; absent otherwise, null when the read failed.
+   */
+  readonly runOrder?: readonly string[] | null
 }
 
 const amount = (value: unknown): number => whole(value) ?? 0
@@ -232,6 +243,25 @@ function toTestSpecCounts(raw: unknown): TestSpecCounts | null {
   return { total, pass: whole(row.pass) ?? 0, fail: whole(row.fail) ?? 0, blocked: whole(row.blocked) ?? 0, notRun: whole(row.not_run) ?? 0 }
 }
 
+/**
+ * A prepare refusal (`prepare_refused { error, reasons }`) as one code: `error:reason`, the shape the test
+ * section reads its reason from (testSpecModel testSpecRunError reads the code after the last colon). `reasons`
+ * is a string or a list (its first non-empty string code); without one, or when `error` already carries a
+ * colon, `error` alone. Null without an `error`.
+ */
+function toPrepareRefused(raw: unknown): string | null {
+  const refusal = record(raw)
+  const error = text(refusal.error)
+  if (error === null) return null
+  if (error.includes(':')) return error
+  const reasons = refusal.reasons
+  // trim() only decides emptiness; a non-empty code is appended as sent.
+  const reason = typeof reasons === 'string'
+    ? reasons
+    : list(reasons).find((item): item is string => typeof item === 'string' && item.trim() !== '') ?? ''
+  return reason.trim() ? `${error}:${reason}` : error
+}
+
 /** One run / result record; null without a run_id. */
 export function toTestSpecRun(raw: unknown): TestSpecRun | null {
   const row = record(raw)
@@ -250,7 +280,7 @@ export function toTestSpecRun(raw: unknown): TestSpecRun | null {
     reportedCases: list(row.reported_case_ids).length,
     counts: toTestSpecCounts(record(row.summary).counts),
     error: text(row.error),
-    prepareRefused: text(record(row.prepare_refused).error),
+    prepareRefused: toPrepareRefused(row.prepare_refused),
     tsrDocId: text(row.tsr_doc_id),
     startedAt: text(row.started_at),
     finishedAt: text(row.finished_at),
@@ -317,6 +347,8 @@ export function toTestSpecView(raw: unknown): TestSpecView {
       ? { applies: gate.applies === true, passed: gate.passed === true, overall: text(gate.overall) }
       : null,
     scenario: toTestSpecScenario(data.scenario_report),
+    runAvailable: data.run_available !== false,
+    runBlockReason: data.run_available === false ? text(data.run_block_reason) : null,
   }
 }
 
@@ -324,6 +356,19 @@ export function toTestSpecView(raw: unknown): TestSpecView {
 export async function testSpecRead(docId: string): Promise<TestSpecView> {
   const response = await getRequest<unknown>(`${API}/documents/${encodeURIComponent(docId)}/test-document`)
   return toTestSpecView(response.data)
+}
+
+/**
+ * F81: every specification run id of a TS, oldest first. The document read (`GET /documents/{doc_id}`) embeds the TS's
+ * whole `test_run_history` (newest first, not cut at 30 like the test view's `run_history`); only contract-2 runs count,
+ * as in the test view. Transport errors are thrown as they are.
+ */
+export async function testSpecRunOrderRead(tsDocId: string): Promise<string[]> {
+  const response = await getRequest<unknown>(`${API}/documents/${encodeURIComponent(tsDocId)}`)
+  return list(record(response.data).test_run_history)
+    .filter((item) => record(item).contract_version === 2)
+    .flatMap((item) => text(record(item).run_id) ?? [])
+    .reverse()
 }
 
 /** What a start or a cancel answered. */

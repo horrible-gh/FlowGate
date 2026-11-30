@@ -20,7 +20,7 @@ registerAppMessages(i18n)
 // - a stop without an answer is shown as unconfirmed and kept in sessionStorage, so an F5 still delivers it.
 const SCOPE = { projectId: 'p', groupId: 'p.m.0001' }
 const A = 'p.m.0001.0002-CH'
-const STOPS_KEY = 'flowgate.conversation.startStops'
+const STOPS_KEY = 'flowgate.conversation.startStops' // fg-legacy-ref: storage-key (must equal START_STOPS_KEY in conversationSession.ts)
 
 function deferred<T>() {
   let resolve!: (value: T) => void

@@ -85,8 +85,8 @@ from test_fg_integration_persistence_0156 import (
 )
 
 def test_s_d3c_1_a_g_release_under_m_is_taken_at_the_m_release(env, decided, repo, tap, record, monkeypatch):
-    from flowgate.graph_run import result_merge
-    from modules.flow_gate.services.git import lock_manager
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.infra.git.locks import manager as lock_manager
     sc = scene(env, repo)
     rec = record("S-D3c-1", sc)
     steps = {name: threading.Event() for name in ("held", "g", "m", "go_g", "go_m")}

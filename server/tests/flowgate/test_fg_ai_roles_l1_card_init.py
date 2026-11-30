@@ -4,18 +4,18 @@ from test_fg_card_settings import db_path,env,decided,FA,FB,_sql,_h,node,put_dra
 
 
 def save_defaults(uid="u_kim",pid="aip_card"):
-    from flowgate.ai_roles import role_store as rs
+    from flowgate.ai.roles import role_store as rs
     return rs.save_account_roles(uid,{r:rs.RoleValue("assigned",pid,"snapshot") for r in rs.ROLES})
 
 
 def state(flow,key):
-    from flowgate.ai_roles import role_store as rs
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import role_store as rs
+    from flowgate.flow.card.settings import repository
     return rs.slots(flow,key),rs.card_init(flow,key),repository.settings_version(flow,key)
 
 
 def test_created_card_kinds_and_resave_move_label_revision_do_not_recopy(env):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
     save_defaults()
     response=put_draft(env,FA,0,[node("tmp_t","T"),node("tmp_ts","TS"),node("tmp_second_ts","TS"),node("tmp_r","R"),node("tmp_g",None,"gate")])
     km=response["key_map"]
@@ -58,7 +58,7 @@ def test_second_creator_only_copies_new_keys(env):
 
 
 def test_unset_malformed_and_failed_account_read_leave_pending_without_losing_draft(env,monkeypatch):
-    from flowgate.ai_roles import role_store as rs
+    from flowgate.ai.roles import role_store as rs
     key=placed(env,FA)
     assert state(FA,key)[1].state=="pending_init" and state(FA,key)[0]=={}
     bad=rs.AccountRoles({"instruction":rs.RoleValue("assigned",""),"execution":rs.RoleValue("not_used"),
@@ -74,8 +74,8 @@ def test_unset_malformed_and_failed_account_read_leave_pending_without_losing_dr
 
 @pytest.mark.parametrize("change,cause",[("delete","deleted"),("disable","inactive")])
 def test_copy_deleted_and_inactive_original_id_and_snapshot(env,change,cause):
-    from flowgate.ai_roles import resolve
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import resolve
+    from flowgate.flow.card.settings import repository
     save_defaults()
     _sql(env["db"],"DELETE FROM ai_providers WHERE provider_id='aip_card'" if change=="delete" else "UPDATE ai_providers SET enabled=0 WHERE provider_id='aip_card'")
     key=placed(env,FA)
@@ -87,9 +87,9 @@ def test_copy_deleted_and_inactive_original_id_and_snapshot(env,change,cause):
 
 
 def test_pending_fill_uses_creator_only_preserves_explicit_and_completes_once(env):
-    from flowgate.ai_roles import card_init,role_store as rs
-    from flowgate.card_settings import fields,settings
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import card_init,role_store as rs
+    from flowgate.flow.card.settings import fields,settings
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     key=placed(env,FA)
     run=lambda:with_flow_guard(FA,lambda:card_init.initialize_pending_card(FA,key,fields.RUN))
     with pytest.raises(RuntimeError): card_init.initialize_pending_card(FA,key,fields.RUN)
@@ -106,8 +106,8 @@ def test_pending_fill_uses_creator_only_preserves_explicit_and_completes_once(en
 
 
 def test_pending_fill_failure_rolls_back_all_and_no_creator_legacy_do_nothing(env,monkeypatch):
-    from flowgate.ai_roles import card_init,role_store as rs
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import card_init,role_store as rs
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     key=placed(env,FA); save_defaults(); before=state(FA,key)
     original=rs.write_slot
     calls=[]
@@ -127,8 +127,8 @@ def test_pending_fill_failure_rolls_back_all_and_no_creator_legacy_do_nothing(en
 
 
 def test_creation_write_failure_rolls_back_draft_and_feature_off_port_absent(env,monkeypatch):
-    from flowgate.ai_roles import role_store as rs
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
+    from flowgate.ai.roles import role_store as rs
+    from flowgate.flow.graph.ports import card_settings_ports as ports
     save_defaults()
     def fail(*a): raise RuntimeError("slot failed")
     with monkeypatch.context() as m:
@@ -146,9 +146,9 @@ def test_creation_write_failure_rolls_back_draft_and_feature_off_port_absent(env
 
 
 def test_account_failed_select_is_isolated_savepoint_and_outer_work_commits(env,monkeypatch):
-    from flowgate.ai_roles import card_init,role_store
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import card_init,role_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     def broken(uid):
         get_store()._fetch_one("SELECT * FROM missing_account_table",[])
     monkeypatch.setattr(role_store,"account_roles",broken)
@@ -161,7 +161,7 @@ def test_account_failed_select_is_isolated_savepoint_and_outer_work_commits(env,
 
 def test_failed_account_select_recovers_aborted_transaction_before_following_reads(monkeypatch):
     from contextlib import contextmanager
-    from flowgate.ai_roles import card_init,role_store
+    from flowgate.ai.roles import card_init,role_store
     statements=[]
     class AbortingStore:
         aborted=False
@@ -185,15 +185,15 @@ def test_failed_account_select_recovers_aborted_transaction_before_following_rea
 
 
 def group_defaults(cells, type_key="common"):
-    from modules.flow_gate.db import ai_groups, ai_group_role_profiles as profiles
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.ai.groups.repository import ai_groups, ai_group_role_profiles as profiles
+    from flowgate.infra.db.connection import get_store
     with get_store().transaction():
         if ai_groups.get_role_group() is None:
             ai_groups.create(dict(ai_group_id="roles", name="Roles", name_key="roles",
                                   name_key_hash="a" * 64, description="", group_type="role"))
             profiles.create("roles", "common")
         if profiles.get("roles", type_key) is None:
-            from modules.flow_gate.services import ai_group_role_profile_service
+            from flowgate.ai.groups import role_profile as ai_group_role_profile_service
             ai_group_role_profile_service.add("roles", type_key)
         for role, value in cells.items():
             kind = value if value in ("unset", "inherit", "not_used") else "assigned"
@@ -225,8 +225,8 @@ def test_group_creation_common_and_type_precedence(env, doc_type):
 
 
 def test_group_creation_fallback_and_existing_pending_remain_account_based(env):
-    from flowgate.ai_roles import card_init
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import card_init
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     pending = placed(env, FA)
     before = state(FA, pending)
     save_defaults()
@@ -247,8 +247,8 @@ def test_group_creation_fallback_and_existing_pending_remain_account_based(env):
 
 
 def test_group_creation_common_only_copies_all_roles_and_keeps_unavailable_id(env):
-    from flowgate.ai_roles import resolve
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import resolve
+    from flowgate.flow.card.settings import repository
     save_defaults()
     group_defaults(dict(instruction="deleted", execution="deleted", review="deleted"))
     key = placed(env, FA)
@@ -258,8 +258,8 @@ def test_group_creation_common_only_copies_all_roles_and_keeps_unavailable_id(en
 
 
 def test_group_failed_select_falls_back_and_draft_commits(env, monkeypatch):
-    from flowgate.ai_roles import card_init
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.ai.roles import card_init
+    from flowgate.infra.db.connection import get_store
     save_defaults()
     def broken():
         return get_store()._fetch_all("SELECT * FROM missing_group_profiles", [])
@@ -277,8 +277,8 @@ def test_group_empty_common_preserves_account_copy(env):
 
 
 def test_group_failed_select_recovers_aborted_transaction(monkeypatch):
-    from flowgate.ai_roles import card_init, legacy_adapter
-    from modules.flow_gate.db import connection
+    from flowgate.ai.roles import card_init, role_reads
+    from flowgate.infra.db import connection
     statements = []
     class AbortingStore:
         aborted = False
@@ -292,8 +292,8 @@ def test_group_failed_select_recovers_aborted_transaction(monkeypatch):
     def broken():
         store.aborted = True
         raise RuntimeError("failed group SELECT")
-    monkeypatch.setattr(legacy_adapter, "get_store", lambda: store)
-    monkeypatch.setattr(legacy_adapter, "in_transaction", lambda: True)
+    monkeypatch.setattr(role_reads, "get_store", lambda: store)
+    monkeypatch.setattr(role_reads, "in_transaction", lambda: True)
     monkeypatch.setattr(connection, "_open_sqlite_transaction", lambda txn: None)
     monkeypatch.setattr(card_init, "creation_group_profiles", broken)
     assert card_init._read_group("flow", "node") == {}

@@ -17,8 +17,8 @@ import json
 
 import pytest
 
-from modules.flow_gate.services import work_plan_card_identity as cards
-from modules.flow_gate.services import work_plan_service as wp
+from flowgate.flow.workplan.plan import card_identity as cards
+from flowgate.flow.workplan.plan import service as wp
 
 WP = "flowgate.default.0649.0004-WP"
 
@@ -248,8 +248,8 @@ def test_plan_reflecting_edit_refuses_unresolved_then_backfills_only_the_column(
     from tests.regression.work_plan.test_workflow_protected_rows_0649 import (
         _SEED_SQL, _ROOT, _SqliteStore, _WP, _GROUP, _items, _seed_rows, _snapshot,
     )
-    from modules.flow_gate.db import connection as db_connection
-    from modules.flow_gate.services import workflow_decision_service as wds
+    from flowgate.infra.db import connection as db_connection
+    from flowgate.flow.workflow.decision import service as wds
 
     store = _SqliteStore(migrated_sqlite_db("card_backfill_0649.db", seed_sql=_SEED_SQL))
     previous_store = db_connection.STORE
@@ -300,8 +300,8 @@ def test_plan_reflecting_edit_records_the_acknowledged_unresolved_rows(
     from tests.regression.work_plan.test_workflow_protected_rows_0649 import (
         _SEED_SQL, _ROOT, _SqliteStore, _WP, _GROUP, _items, _seed_rows,
     )
-    from modules.flow_gate.db import connection as db_connection
-    from modules.flow_gate.services import workflow_decision_service as wds
+    from flowgate.infra.db import connection as db_connection
+    from flowgate.flow.workflow.decision import service as wds
 
     store = _SqliteStore(migrated_sqlite_db("card_ack_0649.db", seed_sql=_SEED_SQL))
     previous_store = db_connection.STORE

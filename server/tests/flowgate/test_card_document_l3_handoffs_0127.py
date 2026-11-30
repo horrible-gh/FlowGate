@@ -11,14 +11,14 @@ import pytest
 from fastapi import HTTPException
 
 from l3verify_support_0127 import (l3,kind,PROJECT,FLOW,USER,unchanged,code,documents)
-from modules.flow_gate.db import document_revisions
-from modules.flow_gate.documents import body_recovery
-from modules.flow_gate.documents.routers import documents as routes
-from modules.flow_gate.storage import paths
-from flowgate.card_settings import legacy_adapter
-from flowgate.card_document_edit import deployment_bridge
-from flowgate.work_plan_deploy import service as deploy, protection
-from modules.flow_gate.graph_workflow.services import flow_guard
+from flowgate.workspace.document.repository import document_revisions
+from flowgate.workspace.document.core import body_recovery
+from flowgate.workspace.document.core import routes
+from flowgate.infra.storage import paths
+from flowgate.flow.card.settings.runtime import run_steps
+from flowgate.flow.card.document_edit.bridges import deployment as deployment_bridge
+from flowgate.flow.workplan.deploy import service as deploy, protection
+from flowgate.flow.graph.canvas import flow_guard
 
 
 @pytest.mark.parametrize('via',['C-API','C-CLI'])
@@ -70,11 +70,11 @@ def test_CA05_three_chat_revisions_restore_actual_latest_backup(l3,monkeypatch,v
 @pytest.mark.parametrize('via',['A-CLI','A-API','A-CLI-ai','A-API-ai'])
 def test_CA06_L2N03_designer_chat_agent_author_sequence(l3,chat,via):
     assert l3.request('D-v2')[0]==200
-    assert legacy_adapter.written_by(l3.doc_id)['author']=='person'
+    assert run_steps.written_by(l3.doc_id)['author']=='person'
     assert l3.request(chat,body=l3.body(expected_revision=8,idempotency_key='l3verify-chat-second'))[0]==200
-    assert legacy_adapter.written_by(l3.doc_id)['author']=='unknown'
+    assert run_steps.written_by(l3.doc_id)['author']=='unknown'
     assert l3.request(via,body=l3.body(expected_revision=9))[0]==200
-    assert legacy_adapter.written_by(l3.doc_id)['author']==('ai' if via.endswith('-ai') else 'person')
+    assert run_steps.written_by(l3.doc_id)['author']==('ai' if via.endswith('-ai') else 'person')
     after=l3.observe()
     assert after['O2']['revision_no']==10 and len(after['O1'])==1 and len(after['O4'])==len(after['O5'])==3
     assert all(r['created_by']==USER for r in after['O4'])
@@ -139,8 +139,8 @@ def test_L2W09_chat_read_basis_and_actual_deployment_fill(l3,monkeypatch,via,win
 @pytest.mark.parametrize('via',['C-API','C-CLI'])
 @pytest.mark.parametrize('kind',['R'])
 def test_L2W14_root_conversion_invalidates_chat_document_basis(l3,via,kind):
-    from modules.flow_gate.documents import root_conversion
-    from flowgate.card_documents import integration as line_integration
+    from flowgate.workspace.document.core.roots import conversion as root_conversion
+    from flowgate.flow.card.documents import integration as line_integration
     line_integration.register()
     l3.slot='requirement'
     l3.db._execute("UPDATE graph_node_documents SET slot='requirement' WHERE doc_id=?",[l3.doc_id])

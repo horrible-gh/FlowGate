@@ -22,7 +22,7 @@ from pathlib import Path
 
 
 def _tsr_env_line(run: dict) -> str:
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     content = test_run_service._tsr_content(
         {"doc_id": "flowgate.default.0280.9001-TS", "project_id": "flowgate", "branch": "main"},
@@ -89,7 +89,7 @@ class _FakeGitDb:
 
 
 def _install_git(monkeypatch, *, cfg, state, project_name="FlowGate Live"):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     fake = _FakeGitDb(cfg, state)
     monkeypatch.setattr(git_service, "db_git", fake)
@@ -156,7 +156,7 @@ def test_unregistered_worktree_is_logged_not_swallowed(monkeypatch, tmp_path, ca
 
 
 def test_classify_src_root_reports_worktree_and_fallback(monkeypatch, tmp_path):
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
 
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path))
     worktree = tmp_path / "src" / "FlowGate Live" / "fg-0280"
@@ -179,8 +179,8 @@ def test_classify_src_root_reports_worktree_and_fallback(monkeypatch, tmp_path):
 
 def test_classify_src_root_never_raises(monkeypatch, tmp_path):
     """Bookkeeping must not be able to fail a run."""
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.infra.storage import paths as storage_paths
 
     def boom(*_a, **_kw):
         raise RuntimeError("git backend down")
@@ -194,7 +194,7 @@ def test_classify_src_root_never_raises(monkeypatch, tmp_path):
 
 
 def test_execute_run_records_the_root_it_used(monkeypatch, tmp_path):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     root = tmp_path / "src" / "FlowGate Live" / "fg-0280"
     root.mkdir(parents=True)
@@ -241,7 +241,7 @@ def test_execute_run_records_the_root_it_used(monkeypatch, tmp_path):
 
 
 def test_record_source_root_failure_does_not_fail_the_run(monkeypatch, tmp_path):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     def boom(*_a, **_kw):
         raise RuntimeError("db down")

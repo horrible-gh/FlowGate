@@ -22,7 +22,7 @@ from test_fg_command_rerequest_0124 import (  # noqa: F401 - shared fixtures
     _run_ended, _sql, _wire, assignments, b1, command, db_path, decided, env,
     events, fork_join, one, record_starts, starts, wired,
 )
-from modules.flow_gate.services.ai_invoke import review
+from flowgate.ai.invoke.engine import review
 
 
 @pytest.mark.parametrize("maximum,used,stage", [(2, 1, "review"), (-1, 9, "review"), (0, 1, "stopped"), (2, 3, "stopped")])
@@ -57,8 +57,8 @@ def test_remote_failure_preserves_specific_cause(failure, detail):
 @pytest.mark.parametrize("maximum", [2, -1])
 def test_remote_failure_checkpoints_stop_and_full_command_requests_review_again(
         env, decided, monkeypatch, starts, fork_join, maximum):
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from flowgate.card_intervention import reasons
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.flow.card.intervention import reasons
 
     a, _a2, _a3 = _chain(env)
     command(env, "full")
@@ -97,7 +97,7 @@ def test_remote_failure_checkpoints_stop_and_full_command_requests_review_again(
         "stop_detail": saved["stop_detail"],
     }
     assert _read(env)["idle_reason"] == "needs_intervention"
-    from flowgate.graph_read import service as graph_read
+    from flowgate.flow.graph.read import service as graph_read
     assert graph_read.node_run(_wire(env, a), set())["intervention"] == intervention
     assert reasons.command_rerequest_due(SPENT)
     assert not reasons.retry_due([SPENT])

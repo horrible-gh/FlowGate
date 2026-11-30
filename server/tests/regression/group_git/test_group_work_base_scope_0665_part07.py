@@ -38,14 +38,14 @@ from tests.regression.group_git.test_group_work_base_scope_0665 import (
 )
 
 def test_M_base_group_default_target_stays_main(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     gid = proj.group(20)
     proj.commit(gid, "b.txt", "b\n")
     proj.ready(gid)
     out = svc.finalize(gid, "merge_only")["result"]
     assert out["target_branch"] == "main" and out["unmerge_supported"] is True
 def test_I_terminal_reopen_records_a_new_floor_after_the_merged_work(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     gid = proj.group(21, work_base="v0.2")
     c1 = proj.commit(gid, "first.txt", "1\n")
     _ledger_commit(gid, proj.pid, 2, c1)
@@ -61,7 +61,7 @@ def test_I_terminal_reopen_records_a_new_floor_after_the_merged_work(proj):
     proj.commit(gid, "second.txt", "2\n")
     assert _scope(proj.pid, gid) == {"second.txt"}
 def test_K_remote_tools_default_to_the_work_base(proj):
-    from modules.flow_gate.services import remote_tool_service as rts
+    from flowgate.ai.source.tools import remote_tool as rts
     gid = proj.group(22, work_base="v0.2")
     assert rts._default_target_ref({"project": proj.pid, "group_id": gid}, proj.wt(gid)) == "v0.2"
     proj.origin_commit("v0.2", "ahead.txt", "a\n")
@@ -69,10 +69,10 @@ def test_K_remote_tools_default_to_the_work_base(proj):
     assert rts._default_target_ref({"project": proj.pid, "group_id": gid}, proj.wt(gid)) == "origin/v0.2"
     assert rts._default_target_ref({"project": proj.pid}, proj.base) == "main"
 def test_L_scope_readers_never_measure_from_the_project_base():
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services import review_package_service as rps
-    from modules.flow_gate.services.git import finalize
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.report.review import review_package as rps
+    from flowgate.delivery.gate.merge.finalize import service as finalize
 
     for fn in (svc.collect_scope_changes, svc._group_diff_context, svc.read_group_file_diff,
                rps.build_review_package):

@@ -27,9 +27,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _fg_conversation_support import clean_hooks  # noqa: E402,F401
 
-from flowgate.card_document_edit import call_ledger, chat_authz, chat_errors, chat_gate, chat_tools  # noqa: E402
-from flowgate.card_document_edit.errors import GraphApiError  # noqa: E402
-from modules.flow_gate.services import chat_run_hooks  # noqa: E402
+from flowgate.flow.card.document_edit.write import call_ledger
+from flowgate.flow.card.document_edit.chat import authz as chat_authz, errors as chat_errors, gate as chat_gate, tools as chat_tools  # noqa: E402
+from flowgate.flow.card.document_edit.errors import GraphApiError  # noqa: E402
+from flowgate.ai.invoke import chat_run_hooks  # noqa: E402
 
 SERVER_DIR = Path(__file__).resolve().parents[2]
 RUN_ID = "aiv_chat_0127"
@@ -194,8 +195,8 @@ def test_stub_handler_authenticates_first_then_refuses_call_identity(reads):
 # ── W3: the API worker accepts every call once, before validation ─────────────
 
 def test_worker_accepts_each_call_once_before_validation_and_dispatches_the_context(clean_hooks, monkeypatch):
-    from modules.flow_gate.services import ai_invoke_service as svc
-    from modules.flow_gate.services.ai_invoke import worker
+    from flowgate.ai.invoke import service as svc
+    from flowgate.ai.invoke.engine import worker
 
     accepted, plain_inputs, context_calls = [], [], []
 
@@ -260,7 +261,7 @@ def test_worker_accepts_each_call_once_before_validation_and_dispatches_the_cont
 
 
 def test_worker_source_accepts_before_any_validation():
-    text = (SERVER_DIR / "modules/flow_gate/services/ai_invoke/worker.py").read_text(encoding="utf-8")
+    text = (SERVER_DIR / "flowgate/ai/invoke/engine/worker.py").read_text(encoding="utf-8")
     accept = text.index("chat_run_hooks.accept_chat_call(run, call)")
     loop = text[accept:]
     assert accept < text.index('api_server_tools.validate(spec["schema"], tool_input)')
@@ -272,7 +273,7 @@ def test_worker_source_accepts_before_any_validation():
 # ── W4: cancel / finalize close the edit gate ────────────────────────────────
 
 def test_cancel_hook_closes_the_gate_before_the_command_stop(monkeypatch):
-    from flowgate.conversation import commands, integration
+    from flowgate.interaction.chat.session import commands, integration
 
     seen = []
     monkeypatch.setattr(commands, "stop_run",
@@ -283,7 +284,7 @@ def test_cancel_hook_closes_the_gate_before_the_command_stop(monkeypatch):
 
 
 def test_cancel_hook_still_stops_commands_when_the_gate_fails(monkeypatch):
-    from flowgate.conversation import commands, integration
+    from flowgate.interaction.chat.session import commands, integration
 
     monkeypatch.setattr(chat_gate, "close", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("gate bug")))
     stopped = []
@@ -293,7 +294,7 @@ def test_cancel_hook_still_stops_commands_when_the_gate_fails(monkeypatch):
 
 
 def test_finalize_hook_closes_finished_first_and_keeps_a_cancel(monkeypatch):
-    from flowgate.conversation import commands, integration, run_changes
+    from flowgate.interaction.chat.session import commands, integration, run_changes
 
     order = []
     monkeypatch.setattr(commands, "cancel_for_run",
@@ -308,7 +309,7 @@ def test_finalize_hook_closes_finished_first_and_keeps_a_cancel(monkeypatch):
 
 
 def test_integration_registers_every_port_including_call_acceptance(clean_hooks):
-    from flowgate.conversation import integration
+    from flowgate.interaction.chat.session import integration
 
     integration.register()
     assert all(chat_run_hooks.registered(name) for name in chat_run_hooks.HOOK_NAMES)
@@ -569,7 +570,7 @@ def test_recheck_status_defence_for_a_cancel_that_skipped_the_gate(reads):
 
 
 def test_chat_authz_never_writes():
-    text = (SERVER_DIR / "flowgate/card_document_edit/chat_authz.py").read_text(encoding="utf-8")
+    text = (SERVER_DIR / "flowgate/flow/card/document_edit/chat/authz.py").read_text(encoding="utf-8")
     for forbidden_call in ("upsert(", ".claim(", ".commit(", ".rollback(", "revoke(", "consume(", "_execute(",
                            "UPDATE ", "INSERT "):
         assert forbidden_call not in text
@@ -714,7 +715,7 @@ def test_concurrent_acceptance_keeps_every_record():
 # ── §2.7 / §3.1 the edit gate ────────────────────────────────────────────────
 
 def test_gate_parameters():
-    from flowgate.conversation import commands
+    from flowgate.interaction.chat.session import commands
 
     assert chat_gate.CANCEL_DRAIN_SEC == 10
     assert chat_gate.closed_runs_max() == commands._CLOSED_RUNS_MAX
@@ -788,7 +789,7 @@ def test_unknown_reason_and_empty_run_id():
 
 
 def test_closed_records_are_bounded_by_the_referenced_limit(monkeypatch):
-    from flowgate.conversation import commands
+    from flowgate.interaction.chat.session import commands
 
     monkeypatch.setattr(commands, "_CLOSED_RUNS_MAX", 3)
     for i in range(5):
@@ -803,7 +804,7 @@ def test_closed_records_are_bounded_by_the_referenced_limit(monkeypatch):
 # ── gate lifetime: drain timeout → eviction → last release ───
 
 def _limit(monkeypatch, value):
-    from flowgate.conversation import commands
+    from flowgate.interaction.chat.session import commands
 
     monkeypatch.setattr(commands, "_CLOSED_RUNS_MAX", value)
 
@@ -1044,7 +1045,10 @@ def test_no_recheck_passes_after_the_gate_closed(reads):
 # ── real SQLite rows (token / claim reads) ───────────────────────────────────
 
 def test_real_store_reads(monkeypatch, migrated_sqlite_db):
-    from modules.flow_gate.db import _SqliteDbAdapter, connection, projects, tokens, user_chat_source_access
+    from flowgate.infra.db import _SqliteDbAdapter, connection
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import tokens
+    from flowgate.interaction.chat.repository import user_chat_source_access
 
     monkeypatch.setenv("FLOWGATE_AGENT_PEPPER_ID", os.environ.get("FLOWGATE_AGENT_PEPPER_ID", "primary"))
     db = connection.FlowGateStore.__new__(connection.FlowGateStore)

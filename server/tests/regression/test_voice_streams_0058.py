@@ -1,9 +1,9 @@
 """Streaming ownership, ordering, limits and service lifecycle interlocks."""
 import time
 import pytest
-from modules.flow_gate.services import voice_streams as streams
-from modules.flow_gate.services import voice_service as vs
-from modules.flow_gate.services.voice_errors import VoiceError
+from flowgate.workspace.voice import streams
+from flowgate.workspace.voice import service as vs
+from flowgate.workspace.voice.errors import VoiceError
 
 
 class Runtime:

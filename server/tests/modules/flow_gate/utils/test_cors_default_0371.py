@@ -5,7 +5,7 @@ ALLOWED_ORIGIN used to default to '*' across every deploy/setup path
 setup.sh, setup.ps1), which combined with allow_credentials=True in
 server/routers/main.py let any origin call the API with credentials. The
 fix moves the origin-list parsing and the wildcard/credentials guard into
-modules.flow_gate.utils.cors_settings so both halves are covered here
+flowgate.app.http.cors so both halves are covered here
 without importing the full app (server/routers/main.py has heavy
 side-effecting imports; see test_request_scope_cache_0291.py for the same
 "minimal app + real middleware" convention this suite follows).
@@ -25,7 +25,7 @@ os.environ.setdefault("DB_TYPE", "sqlite3")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.utils.cors_settings import (  # noqa: E402
+from flowgate.app.http.cors import (  # noqa: E402
     parse_allowed_origins,
     resolve_allow_credentials,
 )

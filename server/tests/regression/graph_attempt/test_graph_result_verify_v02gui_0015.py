@@ -15,8 +15,9 @@ import pytest
 from tests.regression.graph_workflow.test_graph_attempt_runs_0061 import db  # noqa: F401 — shared SQLite execution fixture
 from tests.regression.graph_attempt.test_graph_attempt_results_0061 import result_db  # noqa: F401 — the earlier implementation result fixture
 from tests.regression.graph_attempt.test_graph_attempt_integration_0061 import merge_db, status  # noqa: F401
-from flowgate.graph_run import result_merge, result_verify, workspace
-from modules.flow_gate.services import remote_write_guard
+from flowgate.flow.graph.run.result import merge as result_merge, verify as result_verify
+from flowgate.flow.graph.run.execution import workspace
+from flowgate.ai.source.tools import write_guard as remote_write_guard
 
 
 def git(root, *args):

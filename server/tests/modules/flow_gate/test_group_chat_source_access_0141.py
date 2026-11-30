@@ -20,10 +20,12 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 SERVER = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SERVER))
 
-from modules.flow_gate.db import documents, user_chat_source_access as access
-from modules.flow_gate.services import chat_settings_service as settings, token_service
-from modules.flow_gate.services import graph_execution_hooks
-from modules.flow_gate.api.v1 import chat_settings_routes as routes
+from flowgate.workspace.document.repository import documents
+from flowgate.interaction.chat.repository import user_chat_source_access as access
+from flowgate.interaction.chat.runtime import settings
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.flow.graph.ports import graph_execution_hooks
+from flowgate.interaction.chat.runtime import settings_routes as routes
 
 PROJECT, USER = "t2-synthetic", "t2-user"
 A, B = PROJECT + ".v02.A", PROJECT + ".v02.B"
@@ -76,7 +78,7 @@ class GroupSourceAccessT2(unittest.TestCase):
         empty = SimpleNamespace(get=lambda user: None)
         replace(settings, "chat_settings_store", empty)
         replace(settings, "command_policy_store", empty)
-        adapter = routes.legacy_adapter
+        adapter = routes.backends
         replace(adapter, "has_permission", lambda user, perm, project: project == PROJECT)
         replace(adapter, "get_project", lambda project: {"project_id": PROJECT} if project == PROJECT else None)
         replace(adapter, "get_group", lambda group: {"project_id": PROJECT, "group_id": group} if group in (A, B) else None)

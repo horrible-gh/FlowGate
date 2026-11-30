@@ -15,9 +15,9 @@ os.environ.setdefault("ALLOWED_ORIGIN", "http://localhost")
 os.environ.setdefault("CONTEXT", "/flowgate")
 os.environ.setdefault("DB_TYPE", "sqlite")
 
-from modules.flow_gate.api.token_routes import _load_current_revision_review  # noqa: E402
-from modules.flow_gate.api.v1.document_routes import _shape_review  # noqa: E402
-from modules.flow_gate.services.mention_service import (  # noqa: E402
+from flowgate.account.identity.tokens.routes import _load_current_revision_review  # noqa: E402
+from flowgate.workspace.document.core.v1_routes import _shape_review  # noqa: E402
+from flowgate.ai.prompt.mention.service import (  # noqa: E402
     build_mention,
     build_mention_from_token_rec,
 )
@@ -27,7 +27,7 @@ from modules.flow_gate.services.mention_service import (  # noqa: E402
 def legacy_document_context(monkeypatch):
     # These unit fixtures are legacy documents without graph card bindings.
     # Keep the real read bridge, but do not consult an uninitialised/closed DB.
-    from flowgate.card_document_edit import target
+    from flowgate.flow.card.document_edit import target
     original = target.classify_card_slot
     monkeypatch.setattr(target, "classify_card_slot", lambda doc:
                         target.NON_CARD if doc.get("doc_id") == "test.none.0002.0004-D"
@@ -154,7 +154,7 @@ def test_non_rejected_edit_mention_omits_rejection_response_field():
 
 def test_current_revision_review_ignores_stale_revision(monkeypatch):
     monkeypatch.setattr(
-        "modules.flow_gate.db.document_reviews.get_latest_by_doc",
+        "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc",
         lambda _doc_id: {
             "revision_no": 1,
             "verdict": "issues",
@@ -170,7 +170,7 @@ def test_current_revision_review_ignores_stale_revision(monkeypatch):
 
 def test_current_revision_review_parses_findings(monkeypatch):
     monkeypatch.setattr(
-        "modules.flow_gate.db.document_reviews.get_latest_by_doc",
+        "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc",
         lambda _doc_id: {
             "revision_no": 2,
             "verdict": "issues",
@@ -282,7 +282,7 @@ def test_an_unidentifiable_review_row_adds_no_field(monkeypatch):
     made-up identifier is worse than none: it would match nothing and silently drop the
     response instead of falling back to the legacy latest-item policy."""
     monkeypatch.setattr(
-        "modules.flow_gate.db.document_reviews.get_latest_by_doc", lambda _doc_id: None
+        "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc", lambda _doc_id: None
     )
     assert "review_id" not in _rejected_edit_payload(None)
     for review in ({"verdict": "issues"}, {"id": None}, {"id": ""}, {"id": "   "},
@@ -298,7 +298,7 @@ def test_a_lookup_failure_costs_the_field_not_the_mention(monkeypatch):
     def _boom(_doc_id):
         raise RuntimeError("document_reviews is unreachable")
 
-    monkeypatch.setattr("modules.flow_gate.db.document_reviews.get_latest_by_doc", _boom)
+    monkeypatch.setattr("flowgate.workspace.document.repository.document_reviews.get_latest_by_doc", _boom)
     payload = _rejected_edit_payload({"revision_no": 0, "verdict": "issues", "findings": []})
     assert "review_id" not in payload
     assert "rejection_response" in payload
@@ -338,7 +338,7 @@ def test_the_mention_resolves_the_row_id_itself_on_the_real_path(monkeypatch):
     revision this mention is about). Without this the field has no producer on the real path
     and the server is back to answering whatever rejection happens to be last."""
     monkeypatch.setattr(
-        "modules.flow_gate.db.document_reviews.get_latest_by_doc",
+        "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc",
         lambda _doc_id: _review_row(),
     )
     review = _load_current_revision_review({
@@ -373,7 +373,7 @@ def test_a_second_row_landing_between_the_caller_read_and_the_mention_is_shown_c
     The mention must show row B's own content (not row A's stale content) paired with id 999 —
     never a mix of the two."""
     monkeypatch.setattr(
-        "modules.flow_gate.db.document_reviews.get_latest_by_doc",
+        "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc",
         lambda _doc_id: _review_row(),
     )
     review = _load_current_revision_review({          # the caller's own read: row A (id 244)
@@ -386,7 +386,7 @@ def test_a_second_row_landing_between_the_caller_read_and_the_mention_is_shown_c
     # A second review row for the same revision, same reviewed_at, different content and id
     # lands before the mention builder's own SELECT.
     monkeypatch.setattr(
-        "modules.flow_gate.db.document_reviews.get_latest_by_doc",
+        "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc",
         lambda _doc_id: _review_row(id=999, comment="a different rejection entirely"),
     )
     mention = build_mention(
@@ -417,7 +417,7 @@ def test_identical_content_rows_still_get_their_own_id_not_a_borrowed_one(monkey
     only ever one read backing both the content and the id."""
     for row_id in (244, 999):
         monkeypatch.setattr(
-            "modules.flow_gate.db.document_reviews.get_latest_by_doc",
+            "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc",
             lambda _doc_id, _row_id=row_id: _review_row(id=_row_id),
         )
         payload = _rejected_edit_payload({
@@ -441,7 +441,7 @@ def test_the_content_and_the_id_come_from_the_same_single_query(monkeypatch):
         return _review_row()
 
     monkeypatch.setattr(
-        "modules.flow_gate.db.document_reviews.get_latest_by_doc", _tracked
+        "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc", _tracked
     )
     payload = _rejected_edit_payload(
         {"revision_no": 2, "verdict": "issues", "findings": []}, revision_no=2
@@ -457,7 +457,7 @@ def test_a_newer_review_event_for_the_same_revision_is_shown_and_named_together(
     together. There is no `reviewed_at` comparison left to fail: matching `revision_no` and
     reading the row's own fields is the whole rule."""
     monkeypatch.setattr(
-        "modules.flow_gate.db.document_reviews.get_latest_by_doc",
+        "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc",
         lambda _doc_id: _review_row(id=999, reviewed_at="2026-06-11T00:00:00"),
     )
     mention = build_mention(
@@ -483,7 +483,7 @@ def test_the_fallback_still_names_the_row_when_no_reviewed_at_was_displayed(monk
     named correctly — the single query does not look at `reviewed_at` to decide anything, only
     `revision_no`, so a caller that never carried the key behaves exactly like one that did."""
     monkeypatch.setattr(
-        "modules.flow_gate.db.document_reviews.get_latest_by_doc",
+        "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc",
         lambda _doc_id: _review_row(),
     )
     payload = _rejected_edit_payload(
@@ -496,7 +496,7 @@ def test_a_review_row_from_another_revision_is_not_the_one_being_answered(monkey
     """The same guard the caller applies before deciding there is a review to show at all: a
     row left over from an earlier revision answers a rejection this rework is not about."""
     monkeypatch.setattr(
-        "modules.flow_gate.db.document_reviews.get_latest_by_doc",
+        "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc",
         lambda _doc_id: _review_row(revision_no=1),
     )
     payload = _rejected_edit_payload({"revision_no": 2, "verdict": "issues", "findings": []},
@@ -508,7 +508,7 @@ def test_an_id_supplied_by_the_caller_outranks_the_lookup(monkeypatch):
     """If a caller ever does carry the id, that is the review the mention is printing and no
     query may talk it out of it."""
     monkeypatch.setattr(
-        "modules.flow_gate.db.document_reviews.get_latest_by_doc",
+        "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc",
         lambda _doc_id: _review_row(id=999),
     )
     payload = _rejected_edit_payload({"id": 244, "revision_no": 0, "findings": []})
@@ -519,7 +519,7 @@ def test_the_lookup_never_runs_for_a_normal_edit(monkeypatch):
     """A user_comment edit answers no rejection, so it must not even ask."""
     asked = []
     monkeypatch.setattr(
-        "modules.flow_gate.db.document_reviews.get_latest_by_doc",
+        "flowgate.workspace.document.repository.document_reviews.get_latest_by_doc",
         lambda doc_id: asked.append(doc_id) or _review_row(),
     )
     mention = build_mention(
@@ -593,6 +593,37 @@ def test_automatic_rejection_carries_both_ids_from_same_history_item():
 
 
 # ── the earlier implementation: human rejection vs. automated review, required-response notice ──
+
+
+def test_edit_start_token_mention_does_not_require_job(monkeypatch):
+    """Exercise the real edit-start token builder without a graph job global."""
+    from flowgate.account.identity.tokens import routes as token_routes
+    from flowgate.ai.prompt.mention import service as mention_service
+
+    monkeypatch.delattr(mention_service, "job", raising=False)
+    monkeypatch.delattr(token_routes, "job", raising=False)
+    document = {
+        "doc_id": "test.none.0002.0004-D", "type_code": "D", "seq": 4,
+        "title": "Edit start regression", "module": "none", "revision_no": 2,
+        "rejection_history": [],
+    }
+    monkeypatch.setattr(token_routes.db_documents, "get_by_id", lambda doc_id: document)
+    monkeypatch.setattr(token_routes.db_documents, "get_group_max_seq", lambda group_id: 4)
+    monkeypatch.setattr(token_routes.db_documents, "fetch_recent_group_docs", lambda **kwargs: [])
+    monkeypatch.setattr(token_routes.db_wfseq, "get_sequence_for_member_doc", lambda doc_id: None)
+    monkeypatch.setattr(token_routes, "_load_current_revision_review", lambda doc: None)
+
+    # Keep both mention builders real: mocking either would hide the NameError.
+    mention = token_routes._build_mention_for_token(
+        doc_ref=document["doc_id"], group_id="test.none.0002", project_id="test",
+        scratch_dir="D:/scratch/token", raw_token="raw-token", action_scope="edit",
+        api_base_url="http://127.0.0.1:8088/flowgate/api/v1",
+    )
+    assert mention is not None
+    assert "## Revision instructions" in mention
+    assert "## Artifact registration" in mention
+    assert document["doc_id"] in mention
+
 
 
 def _build_edit_mention_from_token(history, current_review=None, edit_reason="rejected"):
