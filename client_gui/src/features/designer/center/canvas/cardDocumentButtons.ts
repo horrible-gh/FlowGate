@@ -1,6 +1,6 @@
 import type { FlowGraphNode } from '../graph/flowGraph'
 import { instructionVisible } from '../graph/instructionVisibility'
-import { isTestCardLines } from '../graph/testCardLines'
+import { isTestCardLines, TEST_BRIEF_SLOT, testBriefWritten } from '../graph/testCardLines'
 
 export interface CardDocumentButton {
   docId: string
@@ -49,6 +49,7 @@ export function cardDocumentButtons(node: Pick<FlowGraphNode, 'cardDocuments' | 
       if (!scenarioLine && line.docType?.trim().toUpperCase() === 'TS' && !scenarios.has(line.docId)) scenarios.set(line.docId, scenarioOf(line))
       continue
     }
+    if (test && line.slot === TEST_BRIEF_SLOT && !testBriefWritten(line)) continue
     if (line.slot === 'instruction' && !instructionVisible(line.instructionOmitted === true, line)) continue
     const previous = docs.get(line.docId)
     if (previous && line.slot !== 'instruction') continue
