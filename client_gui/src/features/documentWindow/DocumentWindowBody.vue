@@ -9,7 +9,7 @@
     <WorkPlanBody v-if="view === 'work_plan'" ref="special" :doc-id="docId">
       <template #fallback><MdViewer ref="viewer" :doc-id="docId" :copy-target="copyTarget" :can-reenter="canReenter" /></template>
     </WorkPlanBody>
-    <TestDocumentBody v-else-if="view === 'test'" ref="special" :doc-id="docId" :title="title">
+    <TestDocumentBody v-else-if="view === 'test'" ref="special" :doc-id="docId" :title="title" :type-code="typeCode">
       <template #fallback><MdViewer ref="viewer" :doc-id="docId" :copy-target="copyTarget" :can-reenter="canReenter" /></template>
     </TestDocumentBody>
     <MdViewer v-else ref="viewer" :doc-id="docId" :copy-target="copyTarget" :can-reenter="canReenter" />
