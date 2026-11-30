@@ -176,9 +176,8 @@ const passWords = computed(() => {
   return lang === 'ko' ? '증거 상태를 확인할 수 없습니다.' : lang === 'ja' ? '証拠の状態を確認できません。' : 'Evidence status is unavailable.'
 })
 /**
- * F81: why [합격] is off. A manual case passes without evidence (the server's `pass_reason` is null for it; an earlier
- * server's evidence rule is not applied to it here either). A code case keeps the server's reason, shown as one line
- * under the result buttons (not a tooltip).
+ * F81: the server's evidence reason is advisory for human result entry. Keep the existing code-case
+ * guidance under the buttons without disabling pass or rejecting its click.
  */
 const savedCheck = computed(() => card.value?.cases.value.find(item => item.caseId === state.value?.caseId)?.check ?? row.value?.check ?? null)
 const passBlock = computed(() => savedCheck.value === 'manual' ? null : passReason.value)
@@ -190,7 +189,7 @@ const passBlock = computed(() => savedCheck.value === 'manual' ? null : passReas
 const passAddsOutput = computed(() => !!passBlock.value && !!evidenceSource.value)
 function addOutput(event: Event) { const input = event.target as HTMLInputElement; void evidence.upload(Array.from(input.files ?? []), 'output'); input.value = '' }
 const outputAddWords = computed(() => { const lang = locale.value.split('-')[0]; return lang === 'ko' ? '＋ 출력 증거 추가' : lang === 'ja' ? '＋ 出力証拠を追加' : '＋ Add output evidence' })
-const resultOptions = computed(() => (['not_run', 'pass', 'fail', 'skip'] as const).map(value => ({ value, label: t(k(`result_${value}`)), disabled: value === 'pass' && !!passBlock.value })))
+const resultOptions = computed(() => (['not_run', 'pass', 'fail', 'skip'] as const).map(value => ({ value, label: t(k(`result_${value}`)) })))
 const resultAvailability = computed(() => adding.value || !state.value?.caseId ? { enabled: false, reason: 'guard.save_first' } : card.value?.can('resultEntry', state.value.caseId) ?? { enabled: false, reason: 'reason.busy' })
 const resultEnabled = computed(() => resultAvailability.value.enabled && !recording.value)
 const resultReason = computed(() => { const key = resultAvailability.value.reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' })
@@ -210,7 +209,6 @@ const skipping = ref(false), skipReason = ref(''), recording = ref(false), resul
 watch(() => state.value?.caseId, () => { confirming.value = false; skipping.value = false; skipReason.value = ''; resultFailure.value = '' })
 async function record(result: TestCaseResult, reasonText?: string) {
   const c = card.value, id = state.value?.caseId
-  if (result === 'pass' && passBlock.value) return
   if (!current() || !c || !id || adding.value || recording.value || !c.can('resultEntry', id).enabled) return
   recording.value = true; resultFailure.value = ''
   try {
@@ -222,7 +220,6 @@ async function record(result: TestCaseResult, reasonText?: string) {
 }
 /** A skip is recorded with its one-line reason; the other three at once. */
 function pickResult(value: string) {
-  if (value === 'pass' && passBlock.value) return
   if (value === 'skip') { skipping.value = true; return }
   skipping.value = false
   if (value === 'not_run' || value === 'pass' || value === 'fail') void record(value)
