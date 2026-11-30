@@ -360,6 +360,12 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
         artifacts = list(outcome.get("excluded_artifacts") or [])
 
         if outcome.get("committed"):
+            if outcome.get("commit_sha"):
+                # F99-2: the reflection of this commit, under the card the TR belongs to; never raises.
+                from flowgate.delivery.report.reflection import record as reflection
+                reflection.record_commit(
+                    group_id=group_id, node_key=reflection.node_of_document(group_id, doc["doc_id"]),
+                    commit_sha=str(outcome["commit_sha"]), commit_kind="work", doc_id=doc["doc_id"])
             diff = _reported_diff(doc, list(outcome.get("committed_paths") or []))
             _record(
                 group_id=group_id, doc_id=doc["doc_id"], outcome=outcome, subject=subject,

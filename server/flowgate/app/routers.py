@@ -58,6 +58,8 @@ from flowgate.flow.graph.read.routes import router as _ai_graph_read_router
 from flowgate.interaction.chat.control.routes import router as _chat_control_router
 from flowgate.flow.card.memos.routes import router as _card_memos_router
 from flowgate.flow.card.merge.routes import router as _card_merge_router
+# F99-2: card commit reflections (read-only).
+from flowgate.delivery.report.reflection.routes import router as _card_reflections_router
 from flowgate.flow.workplan.deploy.routes import router as _work_plan_deploy_router
 # the Graph Time Machine (server/flowgate/flow/graph/time_machine).
 from flowgate.flow.graph.time_machine.routes import router as _graph_time_machine_router
@@ -169,6 +171,7 @@ def include_routers(app: FastAPI) -> None:
     app.include_router(_chat_control_router, prefix=f"{CONTEXT}", tags=["ChatControl"])
     app.include_router(_card_memos_router, prefix=f"{CONTEXT}", tags=["CardMemos"])
     app.include_router(_card_merge_router, prefix=f"{CONTEXT}", tags=["CardMerge"])   # 
+    app.include_router(_card_reflections_router, prefix=f"{CONTEXT}", tags=["CardReflections"])
     app.include_router(_work_plan_deploy_router, prefix=f"{CONTEXT}", tags=["WorkPlanDeploy"])
     app.include_router(_graph_time_machine_router, prefix=f"{CONTEXT}", tags=["GraphTimeMachine"])
     app.include_router(_gate_decisions_router, prefix=f"{CONTEXT}", tags=["GateDecisions"])
