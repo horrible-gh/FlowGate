@@ -17,7 +17,7 @@ def _t_docs(env, flow):
 
 
 def _write_brief(flow, key, text):
-    from flowgate.card_documents import compose, legacy_adapter
+    from flowgate.flow.card.documents import compose, document_access as legacy_adapter
     return compose.write_line(legacy_adapter.load_flow(flow), key, "brief", text, "u_kim")
 
 
@@ -37,9 +37,9 @@ def test_a_new_ts_card_shows_its_brief_omitted_and_makes_no_document(env):
 
 
 def test_brief_in_use_is_written_by_a_person_and_has_no_approval(env):
-    from flowgate.card_documents import lines
-    from flowgate.card_document_edit import target
-    from flowgate.card_documents import legacy_adapter
+    from flowgate.flow.card.documents import lines
+    from flowgate.flow.card.document_edit import target
+    from flowgate.flow.card.documents import document_access as legacy_adapter
     key = put_draft(env, FB, 0, [node("tmp_ts", "TS", "시험")])["key_map"]["tmp_ts"]
     setting(env, FB, key, "instruction", "use")
     answer = _write_brief(FB, key, BRIEF)
@@ -56,7 +56,8 @@ def test_brief_in_use_is_written_by_a_person_and_has_no_approval(env):
 
 
 def test_omitted_brief_keeps_the_scenario_stage():
-    from flowgate.card_settings import fields, stage_assignment
+    from flowgate.flow.card.settings import fields
+    from flowgate.flow.card.settings.stages import assignment as stage_assignment
     node_row = {"node_key": "k", "node_type": "document", "doc_type": "TS"}
     brief = {"instruction_brief": True}
     for stored in ({}, {"instruction": "omit", **brief}, {"instruction": "use", **brief}, {"instruction": "use"}):
@@ -66,8 +67,9 @@ def test_omitted_brief_keeps_the_scenario_stage():
 
 
 def test_an_earlier_stored_omit_keeps_its_meaning_until_the_brief_is_saved(env):
-    from flowgate.card_settings import fields, repository, settings, stage_assignment
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.settings import fields, repository, settings
+    from flowgate.flow.card.settings.stages import assignment as stage_assignment
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     key = put_draft(env, FB, 0, [node("tmp_ts", "TS", "시험")])["key_map"]["tmp_ts"]
     with_flow_guard(FB, lambda: repository.put(FB, key, "instruction", "omit", "u_kim"))
     node_row = {"node_key": key, "node_type": "document", "doc_type": "TS"}
@@ -82,9 +84,10 @@ def test_an_earlier_stored_omit_keeps_its_meaning_until_the_brief_is_saved(env):
 
 
 def test_a_person_saves_the_brief_through_the_slot_revisions_route(env, monkeypatch):
-    from flowgate.card_document_edit import guards, routes as edit_routes
-    from flowgate.card_documents import lines
-    from modules.flow_gate.db import document_revisions, documents
+    from flowgate.flow.card.document_edit import routes as edit_routes
+    from flowgate.flow.card.document_edit.rules import guards
+    from flowgate.flow.card.documents import lines
+    from flowgate.workspace.document.repository import document_revisions, documents
     monkeypatch.setattr(guards, "has_permission", lambda *a, **k: True)
     env["client"].app.include_router(edit_routes.router)
     key = put_draft(env, FB, 0, [node("tmp_ts", "TS", "시험")])["key_map"]["tmp_ts"]
@@ -103,9 +106,13 @@ def test_a_person_saves_the_brief_through_the_slot_revisions_route(env, monkeypa
 
 
 def _mention(monkeypatch, job):
-    from modules.flow_gate.graph_workflow.services import ai_node_starter, card_settings_ports
-    from modules.flow_gate.services import (ai_invoke_service, ai_start_precheck, card_memo_hooks, mention_service,
-                                            test_run_service, token_service)
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.flow.graph.ports import card_settings_ports
+    from flowgate.ai.invoke import service as ai_invoke_service, start_precheck as ai_start_precheck
+    from flowgate.flow.card.identity import card_memo_hooks
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.account.identity.tokens import service as token_service
     monkeypatch.setattr(ai_node_starter, "_map_if_open", lambda *a, **k: False)
     monkeypatch.setattr(token_service, "issue", lambda **kw: {"token_id": "tok", "raw_token": "raw", "scratch_dir": "s"})
     monkeypatch.setattr(mention_service, "build_mention_from_token_rec", lambda **kw: "MENTION")
@@ -130,7 +137,7 @@ def test_case_writing_and_execution_prompts_carry_a_written_brief(env, monkeypat
     setting(env, FA, key, "instruction", "use")
     _write_brief(FA, key, "\n  \n")
     assert _mention(monkeypatch, job) == "MENTION"                       # blank: the same as omitted
-    from flowgate.card_documents import lines
+    from flowgate.flow.card.documents import lines
     _body(lines.line_document(FA, key, "brief", "document", "TS")["doc_id"], BRIEF)
     assert _mention(monkeypatch, job) == "## 지시서\n---\n" + BRIEF.strip() + "\n\nMENTION"
 

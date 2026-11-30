@@ -389,7 +389,7 @@ def brief_text(flow_id: str, node: Optional[dict]) -> Optional[str]:
     doc = (line or {}).get("document")
     if doc is None:
         return None
-    from modules.flow_gate.storage.body import body_read_state   # noqa: PLC0415 - v0.1 storage on use
+    from flowgate.infra.storage.body import body_read_state   # noqa: PLC0415 - storage on use
     try:
         state, text = body_read_state(doc)
     except (OSError, UnicodeError):

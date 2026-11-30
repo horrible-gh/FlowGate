@@ -8,7 +8,7 @@
           <InspectorStatusChip :label="brief.written ? t(k('card.written')) : t(k('empty.omitted'))" :tone="brief.written ? 'success' : 'neutral'" data-test="test-card-brief-state" :data-state="brief.written ? 'written' : 'omitted'" />
         </template>
         <InspectorOpenButton v-if="brief.written" :title="t(k('open_hint'))" data-test="test-card-brief-open" @click="openBrief" />
-        <IconButton :label="t('gui.designer.inspector.slot.edit')" :title="t('gui.designer.inspector.slot.edit')" variant="secondary" size="sm" :disabled="!brief.editable" data-test="test-card-brief-edit" @click="editBrief">✎</IconButton>
+        <IconButton :label="t('gui.designer.inspector.slot.edit')" :title="refusals.update.value ?? t('gui.designer.inspector.slot.edit')" variant="secondary" size="sm" :disabled="!brief.editable" data-test="test-card-brief-edit" :data-refused="refusals.update.value !== null ? 'true' : undefined" @click="editBrief">✎</IconButton>
       </InspectorSlotRow>
       <InspectorSlotRow v-for="line in lines" :key="line.key" :name="t(k(`slot.${line.key}`))" :id="line.id" :decision-layout="decisionOf(line).visible" :class="{ 'is-empty': line.blank }" :focus="line.key === 'report' && (stage.stage === 5 || card?.reportRecentlyConfirmed.value)" :data-slot="line.key" :data-doc="line.id" :openable="canOpen(line.kind)" @open="openWindow(line.kind)">
         <template #summary>
@@ -117,10 +117,12 @@ function openWindow(kind: TestCardWindowKind) {
   card.value?.openWindow(kind)
 }
 // F81-22: the short 지시서 (slot `brief`) above the scenario: 생략 until it has text, ✎ writes it (no approval, no review).
+// F81-27: ✎ is a document change — the server's refusal of `project.document.update` turns it off, its sentence is
+// the button's tooltip, and a press opens no window.
 const brief = computed(() => {
   const line = props.target.cardDocuments.find((item) => item.slot === TEST_BRIEF_SLOT) ?? null
   const stored = inspectorCardNodeKey(props.target) !== null
-  return { shown: stored, id: line?.docId ?? null, written: testBriefWritten(line), editable: stored && props.target.readOnly === null }
+  return { shown: stored, id: line?.docId ?? null, written: testBriefWritten(line), editable: stored && props.target.readOnly === null && refusals.update.value === null }
 })
 function openBrief() {
   const id = brief.value.id

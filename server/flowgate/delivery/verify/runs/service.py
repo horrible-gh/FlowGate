@@ -1469,7 +1469,7 @@ def save_overall_comment(*, doc_id: str, overall_comment: str) -> dict:
     tsr_doc_id = None
     report_error = None
     try:
-        from modules.flow_gate.services.test_card_changes import regenerate
+        from flowgate.delivery.verify.runs.card_changes import regenerate
         tsr_doc_id = regenerate(doc)
     except Exception as exc:  # noqa: BLE001 -- the comment is saved; the report view reads the record
         logger.warning("TSR regeneration deferred after overall comment save: %s: %s",

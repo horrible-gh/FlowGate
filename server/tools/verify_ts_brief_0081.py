@@ -88,8 +88,8 @@ def dialects() -> None:
 
 
 def rules() -> None:
-    from flowgate.card_documents import slots
-    from flowgate.card_settings import fields
+    from flowgate.flow.card.documents import slots
+    from flowgate.flow.card.settings import fields
 
     mark = {slots.BRIEF_SETTING: True}
     for stored, omitted in (({}, True), ({"instruction": "use"}, True), ({"instruction": "omit"}, True),
@@ -114,7 +114,7 @@ def rules() -> None:
     check("a run card's instruction is unchanged", shown(fields.RUN, {"instruction": "omit"}) == ("omit", True, "use"))
 
     try:
-        from flowgate.card_settings import stage_assignment
+        from flowgate.flow.card.settings.stages import assignment as stage_assignment
     except Exception as exc:  # noqa: BLE001 - a host without the server's packages
         print(f"SKIP stage_plan_of: {type(exc).__name__}: {exc}")
     else:
@@ -125,7 +125,7 @@ def rules() -> None:
             check(f"stage_plan_of(TS, {stored}) == ({first}, TSR)",
                   plan == {"instruction_type": first, "result_type": "TSR"}, plan)
     try:
-        from modules.flow_gate.services import invoke_mention_service as ims
+        from flowgate.ai.prompt import invoke_mention as ims
     except Exception as exc:  # noqa: BLE001
         print(f"SKIP prepend_brief_section: {type(exc).__name__}: {exc}")
     else:

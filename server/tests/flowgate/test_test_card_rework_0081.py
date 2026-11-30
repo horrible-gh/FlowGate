@@ -502,7 +502,7 @@ def _comment_post(monkeypatch, **fields):
     """
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import test_run_routes as routes
+    from flowgate.delivery.verify.runs import routes
     monkeypatch.setattr(routes, "verify_bearer", lambda req: {
         "_is_user_jwt": True, "issued_to": "user", "is_admin": True})
     app = FastAPI()
@@ -513,7 +513,7 @@ def _comment_post(monkeypatch, **fields):
 
 
 def test_comment_only_save_updates_latest_record_without_new_run(env, monkeypatch):
-    from modules.flow_gate.services import test_basis_service as basis
+    from flowgate.delivery.verify.runs import basis
     doc, run, rid = setup(env, monkeypatch)
 
     def no_measure(*a, **kw):
@@ -567,7 +567,7 @@ def test_comment_only_save_without_any_record_is_refused(env, monkeypatch):
     {},
 ])
 def test_empty_comment_or_nothing_keeps_results_required(env, monkeypatch, fields):
-    from modules.flow_gate.services import test_basis_service as basis
+    from flowgate.delivery.verify.runs import basis
     doc, run, rid = setup(env, monkeypatch)
     monkeypatch.setattr(basis, "live_state", lambda *a, **kw: {
         "live": None, "no_worktree": True, "state": "unverifiable", "reasons": []})
@@ -587,7 +587,7 @@ def test_empty_comment_or_nothing_keeps_results_required(env, monkeypatch, field
 ])
 def test_empty_request_is_results_required_even_when_basis_is_unavailable(env, monkeypatch, fields):
     """A worktree exists but no Basis can be measured: an empty request is still 422, not 409."""
-    from modules.flow_gate.services import test_basis_service as basis
+    from flowgate.delivery.verify.runs import basis
     doc, run, rid = setup(env, monkeypatch)
     measured = []
     unavailable = {"live": None, "no_worktree": False, "state": "unverifiable",
@@ -613,7 +613,7 @@ def test_empty_request_is_results_required_even_when_basis_is_unavailable(env, m
 
 
 def test_results_with_comment_still_record_a_new_run(env, monkeypatch):
-    from modules.flow_gate.services import test_basis_service as basis
+    from flowgate.delivery.verify.runs import basis
     doc, run, rid = setup(env, monkeypatch)
     monkeypatch.setattr(basis, "live_state", lambda *a, **kw: {
         "live": None, "no_worktree": True, "state": "unverifiable", "reasons": []})
