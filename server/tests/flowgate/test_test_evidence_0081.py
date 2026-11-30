@@ -137,6 +137,22 @@ def test_exit_summary_and_error_tail_are_registered_files(scenario, monkeypatch)
     assert len(tail.splitlines()) == 200 and tail.splitlines()[0] == "50"
 
 
+def test_exit_zero_keeps_the_command_output_as_output_evidence(scenario, monkeypatch):
+    doc, cases, history = scenario
+    run = {"run_id": "r1", "runner_id": WORKER_USER["user_id"], "locale": "en", "revision_no": doc.get("revision_no"),
+           "result_meta": json.dumps({"run_kind": "spec_execution", "selected_case_ids": ["TC-002"]})}
+    history.append(run)
+    monkeypatch.setattr(svc.test_runs, "list_cases", lambda rid: [{"id": 7, "case_no": "TC-002", "exit_code": 0}])
+    monkeypatch.setattr(svc.test_runs, "update_case_observation", lambda **kw: None)
+    svc.record_execution(doc, run, "TC-002", 0, 5, "hello\n")
+    outputs = svc.listing(doc, "TC-002", "output")["attachments"]
+    assert [item["test_evidence"]["attempt"] for item in outputs] == [1]
+    assert svc.preview(doc, outputs[0]["key"]) == {"kind": "text", "text": "hello"}
+    assert len(svc.listing(doc, "TC-002", "log")["attachments"]) == 1
+    # The server run can now record its own exit-0 result as PASS.
+    svc.validate_passes(doc, cases, [{"case_id": "TC-002", "status": "PASS"}], "r1")
+
+
 def test_previews_are_bounded_and_unknown_files_are_download_only(scenario):
     doc, _, _ = scenario
     for name, data, kind in [("data.csv", b"row\n" * 30, "text"), ("result.bin", b"xyz", "file"), ("picture.png", b"png", "image")]:
