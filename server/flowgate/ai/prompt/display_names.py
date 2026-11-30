@@ -16,7 +16,9 @@ from flowgate.flow.card.identity import card_ids
 NAMING_RULE = ("Naming: when you mention a Flow or card to the user, write its number with its name, e.g. "
                "Flow F68(깃), card F77-12(card title) or \"F77(ID)'s card 12\". Never use the group number "
                "(0068) or a document id alone: Flows can share a name. API calls keep the stored ids "
-               "(flow_id/group_id, node_key, doc_id).")
+               "(flow_id/group_id, node_key, doc_id). Call an instruction or report by its card number, "
+               "e.g. F112-26(card title)'s report, never by a document number such as 0061-T or 0061-TR; the "
+               "Canvas card_documents tell which card holds a document.")
 
 
 def _one_line(value: Optional[str]) -> str:
