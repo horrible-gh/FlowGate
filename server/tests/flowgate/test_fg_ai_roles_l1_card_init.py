@@ -261,7 +261,7 @@ def test_group_failed_select_falls_back_and_draft_commits(env, monkeypatch):
     from flowgate.ai.roles import card_init
     from flowgate.infra.db.connection import get_store
     save_defaults()
-    def broken():
+    def broken(*_):
         return get_store()._fetch_all("SELECT * FROM missing_group_profiles", [])
     monkeypatch.setattr(card_init, "creation_group_profiles", broken)
     key = placed(env, FA)
@@ -289,7 +289,7 @@ def test_group_failed_select_recovers_aborted_transaction(monkeypatch):
             elif self.aborted:
                 raise AssertionError("transaction still aborted")
     store = AbortingStore()
-    def broken():
+    def broken(*_):
         store.aborted = True
         raise RuntimeError("failed group SELECT")
     monkeypatch.setattr(role_reads, "get_store", lambda: store)
