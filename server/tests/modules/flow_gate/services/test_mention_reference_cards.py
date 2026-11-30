@@ -50,3 +50,65 @@ def test_no_card_or_failed_lookup_keeps_bare_ids(monkeypatch):
     monkeypatch.setattr(document_cards, "group_document_cards", boom)
     assert service._card_reference_lines(FLOW, [REPORT], ("ko", "en")) == {"ko": REPORT, "en": REPORT}
     assert service._card_reference_lines(FLOW, [], ("ko",)) == {"ko": ""}
+
+
+# ── Legacy worker prompt (card runs while the card.read/card.edit templates are off) ──
+
+BASE = "http://testserver/flowgate/api/v1"
+_TOKEN_REC = {"project": "flowgate", "group_id": FLOW, "scratch_dir": "/tmp/scratch"}
+
+
+def _no_ch(monkeypatch):
+    monkeypatch.setattr(service.document_service, "get_document", lambda doc_id: None)
+
+
+def test_reference_doc_line_puts_card_before_doc_id(monkeypatch):
+    _no_ch(monkeypatch)
+    url = f"{BASE}/document/{REPORT}"
+    assert service._reference_doc_lines(REPORT, BASE, "ko", "F112-26(제목) 레포트") == [
+        f"F112-26(제목) 레포트 · {REPORT}: GET {url}"]
+    assert service._reference_doc_lines(REPORT, BASE, "ko") == [f"{REPORT}: GET {url}"]
+
+
+def test_legacy_card_labels_follow_locale_and_never_raise(monkeypatch):
+    calls = []
+    monkeypatch.setattr(document_cards, "group_document_cards", _cards(calls))
+    assert service._legacy_card_labels(FLOW, [REPORT, LOOSE, ""], "en") == {REPORT: "F112-26(제목) Report"}
+
+    def boom(*a, **k):
+        raise RuntimeError("db down")
+    monkeypatch.setattr(document_cards, "group_document_cards", boom)
+    assert service._legacy_card_labels(FLOW, [REPORT], "ko") == {}
+
+
+def test_review_mention_names_cards_in_document_information_and_references(monkeypatch):
+    _no_ch(monkeypatch)
+    monkeypatch.setattr(document_cards, "group_document_cards", _cards([]))
+    text = service.build_review_mention(
+        token_rec=_TOKEN_REC, api_base_url=BASE, raw_token="RAW", ref_doc_ids=[ROOT, LOOSE],
+        target_doc={"doc_id": REPORT, "type_code": "TR", "seq": 57, "title": "레포트", "module": "v02test"},
+    )
+    assert "doc_number: TR0057\ncard: F112-26(제목) 레포트\ntitle: 레포트" in text
+    assert f"F112-26(제목) 레포트 · {REPORT}: GET {BASE}/document/{REPORT}" in text
+    assert f"F112-1(요구) 요구사항 · {ROOT}: GET {BASE}/document/{ROOT}" in text
+    assert f"\n{LOOSE}: GET {BASE}/document/{LOOSE}" in text
+
+
+def test_review_mention_without_cards_is_unchanged(monkeypatch):
+    _no_ch(monkeypatch)
+    monkeypatch.setattr(document_cards, "group_document_cards", lambda *a, **k: {})
+    text = service.build_review_mention(
+        token_rec=_TOKEN_REC, api_base_url=BASE, raw_token="RAW", ref_doc_ids=None,
+        target_doc={"doc_id": REPORT, "type_code": "TR", "seq": 57, "title": "레포트", "module": "v02test"},
+    )
+    assert "doc_number: TR0057\ntitle: 레포트" in text
+    assert "card:" not in text
+    assert f"\n{REPORT}: GET {BASE}/document/{REPORT}" in text
+
+
+def test_card_prompt_help_block_carries_the_instruction_report_rule():
+    from flowgate.ai.prompt.blocks.blocks import cards
+
+    text = service._help_index_section(BASE, "RAW", "ko")
+    assert cards.DISPLAY_IDS in text
+    assert "0061-TR" in cards.DISPLAY_IDS and "F112-26(card title)'s report" in cards.DISPLAY_IDS

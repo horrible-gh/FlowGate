@@ -10,8 +10,15 @@ from __future__ import annotations
 from flowgate.ai.prompt.blocks.registry import Block, register
 
 # The display ids the canvas read carries (card 0077 numbering) and how to say them to the user.
+# The second sentence is the instruction/report rule of ``display_names.NAMING_RULE``: card runs use the legacy
+# worker prompt (``mention.service._help_index_section``) while the card.read/card.edit templates are off, and
+# this line is where that prompt names things, so the rule rides here too.
 DISPLAY_IDS = ("Canvas names: flow_name F77(name), nodes[].card_name F77-12(card title), card_ref (#12, full id). "
-               "Say these to the user; API calls keep flow_id/node_key/doc_id.")
+               "Say these to the user; API calls keep flow_id/node_key/doc_id. "
+               "When you mention an instruction or report to the user, or point to another card's document in a "
+               "report body, call it by its card number, e.g. F112-26(card title)'s report; never write document "
+               "numbers such as 0061-T, 0061-TR or T0061. The Canvas card_documents (in a card run, also the "
+               "'card:' line under Document information) tell which card holds a document.")
 
 
 def graph_state_read(api_base, _raw_token=None):
