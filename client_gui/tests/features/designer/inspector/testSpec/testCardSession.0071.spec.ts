@@ -597,3 +597,39 @@ it('structured deletion preserves the deletion operation in its refusal', async 
   expect(await card.saveCases(pin, () => [], 'caseDelete')).toBe(false)
   expect(card.refusal.value).toMatchObject({ operation: 'caseDelete', key: 'failure.caseDelete_invalid' })
 })
+
+
+it.each(['TC-1', 'TC-3'])('records every human result for %s without a working folder, but keeps run disabled', async (caseId) => {
+  views.set(TS_DOC, tsDocument({ run_available: false }))
+  await render(); const card = contexts.one
+  expect(card.can('resultEntry', caseId).enabled).toBe(true)
+  expect(card.can('run').reason).toBe('reason.worktree_missing')
+  expect(card.can('rerunCase', 'TC-1').reason).toBe('reason.worktree_missing')
+  expect(await card.run()).toBe(false)
+  expect(await card.test.rerunCase('TC-1')).toBe(false)
+  expect(mocks.run).not.toHaveBeenCalled()
+  expect(mocks.retry).not.toHaveBeenCalled()
+  for (const result of ['pass', 'fail', 'skip', 'not_run'] as const) {
+    const payload = { case_id: caseId, result, ...(result === 'skip' ? { skip_reason: 'Not applicable' } : {}) }
+    expect(await card.enterResult(payload)).toBe(true)
+    expect(mocks.enter).toHaveBeenLastCalledWith(TS_DOC, payload)
+  }
+})
+
+it.each(['archived', 'conflict', 'revision'] as const)('keeps %s result entry locked without a working folder', async (readOnly) => {
+  views.set(TS_DOC, tsDocument({ run_available: false }))
+  target.value = { ...target.value, readOnly }
+  await render(); const card = contexts.one
+  expect(card.can('resultEntry', 'TC-1').enabled).toBe(false)
+  expect(await card.test.enterResult({ case_id: 'TC-1', result: 'pass' })).toBe(false)
+  expect(mocks.enter).not.toHaveBeenCalled()
+})
+
+it('keeps AI activity locked without a working folder', async () => {
+  views.set(TS_DOC, tsDocument({ run_available: false }))
+  activity = { active: true, action_scope: 'review', status: 'running', doc_ref: TS_DOC }
+  await render(); const card = contexts.one
+  expect(card.can('resultEntry', 'TC-1').reason).toBe('reason.ai_running')
+  expect(await card.test.enterResult({ case_id: 'TC-1', result: 'pass' })).toBe(false)
+  expect(mocks.enter).not.toHaveBeenCalled()
+})
