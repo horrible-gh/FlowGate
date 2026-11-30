@@ -444,6 +444,33 @@ PROTECTED = [
             'tests/modules/flow_gate/services/test_test_spec_0549.py::test_approval_guard_blocks_a_non_pass_tsr_and_allows_pass',
         ],
     },
+    {
+        "file": "flowgate/flow/card/identity/document_mentions.py",
+        "symbols": [
+            '"ko": "{card}의 {line}"',
+            "문서 번호가 그대로 적혀 있습니다",
+            "고쳐서 다시 제출하십시오",
+            '"ko": {"body": "본문"',
+        ],
+        "reason": (
+            "flowgate.v02test.0095: the ko branch of _PHRASE / _COPY / _FIELDS, the 422 text a worker or reviewer gets "
+            "when a report or review names a document by its number. Category A (locale dictionary, en/ja siblings)."
+        ),
+        "tests": [
+            "tests/modules/flow_gate/test_document_mentions_v02test_0095.py::test_message_names_the_card_in_each_locale",
+        ],
+    },
+    {
+        "file": "flowgate/ai/prompt/display_names.py",
+        "symbols": ["F12-3(작업 B)의 지시서"],
+        "reason": (
+            "flowgate.v02test.0095: the ko example inside DOCUMENT_RULE, which shows the AI how to name a card's "
+            "document in the language it writes in (an English-only example was copied into Korean reports)."
+        ),
+        "tests": [
+            "tests/modules/flow_gate/test_document_mentions_v02test_0095.py::test_rule_sentence_is_one_and_shared",
+        ],
+    },
 ]
 
 

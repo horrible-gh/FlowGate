@@ -174,7 +174,8 @@ _CH_NO_TURNS_TEXT: dict[str, str] = {
 }
 
 
-def _reference_doc_lines(doc_dot_dash_path: str, base: str, locale: str = "ko") -> list[str]:
+def _reference_doc_lines(doc_dot_dash_path: str, base: str, locale: str = "ko",
+                         card_label: Optional[str] = None) -> list[str]:
     """Lines for one '## Reference documents' entry.
 
     Every non-CH type keeps the single-line `{doc_id}: GET {url}` format
@@ -182,9 +183,14 @@ def _reference_doc_lines(doc_dot_dash_path: str, base: str, locale: str = "ko") 
     by its conversation turns (or a "no turns yet" line), inlined so a worker
     whose token scope cannot open `/conversation/{doc_id}/turns` still sees
     the actual chat content.
+
+    ``card_label`` (``F11-2(작업 A) 지시서``, ``_legacy_card_labels``) names the card holding the document in
+    front of its doc_id: `{card_label} · {doc_id}: GET {url}`. Without it the line is unchanged.
     """
     doc_url = f"{base}/document/{doc_dot_dash_path}"
     link_line = f"{doc_dot_dash_path}: GET {doc_url}"
+    if card_label:
+        link_line = f"{card_label} · {link_line}"
     try:
         doc = document_service.get_document(doc_dot_dash_path)
     except Exception:
@@ -1907,6 +1913,8 @@ def build_mention(
     head_doc_type: Optional[str] = None,
     head_doc_number: Optional[str] = None,
     head_doc_title: Optional[str] = None,
+    # The head document's stored id: names the card holding it in Section 1 (the ``card:`` line).
+    head_canonical_doc_id: Optional[str] = None,
     # Continuous (unmanned) work. When True (and not an
     # edit), the Clarification guide §2 and the bottom Reminder §9 are replaced by the
     # delegation/unmanned/no-stop/autonomous block instead of the Q-registration guard.
@@ -1979,6 +1987,13 @@ def build_mention(
         s1_type = parent_type
         s1_doc_number = parent_doc_number
         s1_title = parent_title
+    if head_doc_type and not is_edit:
+        s1_canonical_doc_id = head_canonical_doc_id or ""
+    else:
+        s1_canonical_doc_id = parent_canonical_doc_id or ""
+    # The card holding this document, next to its doc_number, so the worker calls it by card (F11-2(작업 A)
+    # 지시서), not by the document number. No line when no numbered card holds it.
+    s1_card_label = _legacy_card_labels(group_id, [s1_canonical_doc_id], locale).get(s1_canonical_doc_id)
     s1_body = (
         f"project: {project}\n"
         f"module: {module}\n"
@@ -1986,7 +2001,8 @@ def build_mention(
         f"type: {s1_type}\n"
         f"type_detail: {get_type_name(s1_type, locale)}\n"
         f"doc_number: {s1_doc_number}\n"
-        f"title: {s1_title}"
+        + (f"card: {s1_card_label}\n" if s1_card_label else "")
+        + f"title: {s1_title}"
     )
     # workflow_decision_service imports mention_service, so importing its constant at
     # module load time creates a cycle before AUTO_REPORT_MAP has been defined.
@@ -2129,11 +2145,13 @@ def build_mention(
             logger.warning("edit Q&A reference lookup failed for %s", target_doc_id, exc_info=True)
         _append_qa_block(qa_lines, target_doc_id, include_context=True)
     seen_ref_ids: set[str] = set()
+    ref_card_labels = _legacy_card_labels(group_id, effective_ref_ids, locale)
     for doc_dot_dash_path in effective_ref_ids:
         if not doc_dot_dash_path or doc_dot_dash_path in seen_ref_ids:
             continue
         seen_ref_ids.add(doc_dot_dash_path)
-        s3_lines.extend(_reference_doc_lines(doc_dot_dash_path, base, locale))
+        s3_lines.extend(_reference_doc_lines(doc_dot_dash_path, base, locale,
+                                             ref_card_labels.get(doc_dot_dash_path)))
     s3_body = f"Note: All GET requests require an Authorization: Bearer {raw_token} header\n\n" + "\n".join(s3_lines)
 
     # ── Edit-only automated review feedback for the current document revision ──
@@ -2488,15 +2506,15 @@ def _card_review_materials(rejection_target, review, qa_lines, edit_reason):
     return reason, "\n".join(review_lines), "\n".join(qa_lines).strip()
 
 
-def _card_reference_lines(flow_id, references, languages):
-    """``locale -> "F112-26(card title) 레포트 · flowgate.v02test.0112.0057-TR, ..."``: each reference document
-    named by the card holding it (card name, then the line's slot name in that locale) before its doc_id, which
-    stays for API calls. A document no numbered card holds keeps its bare doc_id, as before; a failed lookup keeps
-    every doc_id bare. Cards are looked up per Flow (``document_cards.group_document_cards``): the bound Flow
-    first, then a document's own group for one the bound Flow does not hold -- never one lookup per document."""
+def _reference_card_labels(flow_id, references, languages):
+    """``locale -> {doc_id: "F112-26(card title) 레포트"}``: the card holding each document (card name, then the
+    line's slot name in that locale). A document no numbered card holds is left out; a failed lookup leaves every
+    document out. Cards are looked up per Flow (``document_cards.group_document_cards``): the bound Flow first,
+    then a document's own group for one the bound Flow does not hold -- never one lookup per document."""
     from flowgate.flow.card.documents import slots as card_slots
     from flowgate.flow.card.identity import document_cards
 
+    references = [ref for ref in references or () if ref]
     cards = {}
     if references:
         try:
@@ -2513,20 +2531,44 @@ def _card_reference_lines(flow_id, references, languages):
             cards = {}
     out = {}
     for language in languages:
-        parts = []
+        labels = {}
         for ref in references:
             card = cards.get(ref) or {}
             name = card.get("card_name")
             if not name:
-                parts.append(ref)
                 continue
             try:
                 slot = card_slots.slot_title(card.get("slot"), language, ref.rsplit("-", 1)[-1])
             except (KeyError, TypeError):
                 slot = ""
-            parts.append(" ".join(filter(None, (name, slot))) + " · " + ref)
-        out[language] = ", ".join(parts)
+            labels[ref] = " ".join(filter(None, (name, slot)))
+        out[language] = labels
     return out
+
+
+def _legacy_card_labels(flow_id, references, locale):
+    """``{doc_id: "F11-2(작업 A) 지시서"}`` for the legacy (``build_mention`` / ``build_review_mention``) worker
+    prompt in its display locale; never raises. Card runs still use this prompt while the card.read/card.edit
+    templates are off (``mention_rollout``), so its reference lines and document information name cards too."""
+    language = template_provision.normalize_locale(locale)
+    try:
+        return _reference_card_labels(flow_id or None, references, (language,)).get(language) or {}
+    except Exception:
+        logger.warning("legacy card label lookup failed", exc_info=True)
+        return {}
+
+
+def _card_reference_lines(flow_id, references, languages):
+    """``locale -> "F112-26(card title) 레포트 · flowgate.v02test.0112.0057-TR, ..."``: each reference document
+    named by the card holding it (``_reference_card_labels``) before its doc_id, which stays for API calls. A
+    document no numbered card holds keeps its bare doc_id, as before; a failed lookup keeps every doc_id bare."""
+    labels = _reference_card_labels(flow_id, references, languages)
+    return {
+        language: ", ".join(
+            f"{labels[language][ref]} · {ref}" if ref in labels[language] else ref for ref in references
+        )
+        for language in languages
+    }
 
 
 def _card_mention_input(token_rec, raw_token, base, locale, task_kind, scope_type,
@@ -2704,6 +2746,7 @@ def build_mention_from_token_rec(
     head_doc_type = None
     head_doc_number = None
     head_doc_title = None
+    head_canonical_doc_id = None
     if head_context_doc is not None and head_context_doc is not parent_doc:
         hc_type = head_context_doc.get("type_code", "")
         hc_seq = head_context_doc.get("seq", 0)
@@ -2712,6 +2755,7 @@ def build_mention_from_token_rec(
             f"{hc_type}{hc_seq:04d}" if hc_seq else head_context_doc.get("doc_id", "")
         )
         head_doc_title = head_context_doc.get("title", "")
+        head_canonical_doc_id = head_context_doc.get("doc_id", "")
 
     self_check_notice = None
     if (parent_type if action_scope == "edit" else head_type or "").upper() == "TR" and action_scope != "review":
@@ -2746,6 +2790,7 @@ def build_mention_from_token_rec(
         head_doc_type=head_doc_type,
         head_doc_number=head_doc_number,
         head_doc_title=head_doc_title,
+        head_canonical_doc_id=head_canonical_doc_id,
         continuous=continuous,
         continuous_review_mode=continuous_review_mode,
         work_plan_scope=work_plan_scope,
@@ -3225,7 +3270,12 @@ def build_review_mention(
 
     base = _api_base(api_base_url)
 
+    # Cards holding the reviewed document and the references, named next to their doc ids (one lookup).
+    review_refs = [canonical_id] + [d for d in (ref_doc_ids or []) if d and d != canonical_id]
+    card_labels = _legacy_card_labels(group_id_full, review_refs, locale)
+
     # ── Section 1: document information (the doc under review) ────────────────
+    s1_card_label = card_labels.get(canonical_id)
     s1_body = (
         f"project: {project}\n"
         f"module: {module}\n"
@@ -3233,7 +3283,8 @@ def build_review_mention(
         f"type: {doc_type}\n"
         f"type_detail: {get_type_name(doc_type, locale)}\n"
         f"doc_number: {short_id}\n"
-        f"title: {title}"
+        + (f"card: {s1_card_label}\n" if s1_card_label else "")
+        + f"title: {title}"
     )
 
     # ── Section 2: review instructions ───────────────────────────────────────
@@ -3245,12 +3296,12 @@ def build_review_mention(
     )
 
     # ── Section 3: reference documents (target first, then extras) ───────────
-    s3_lines = list(_reference_doc_lines(canonical_id, base, locale))
+    s3_lines = list(_reference_doc_lines(canonical_id, base, locale, card_labels.get(canonical_id)))
     if ref_doc_ids:
         for d in ref_doc_ids:
             if d == canonical_id:
                 continue
-            s3_lines.extend(_reference_doc_lines(d, base, locale))
+            s3_lines.extend(_reference_doc_lines(d, base, locale, card_labels.get(d)))
     s3_body = (
         f"Note: All GET requests require an Authorization: Bearer {raw_token} header\n\n"
         + "\n".join(s3_lines)
