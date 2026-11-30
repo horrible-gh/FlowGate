@@ -69,6 +69,7 @@ def test_next_empty_non_m_stays_pending_review(monkeypatch, tmp_path):
     monkeypatch.setattr(db_documents, "get_by_id", lambda _doc_id: pending_doc)
 
     result = routes.create_next_empty_document(
+        None,
         routes.NextEmptyDocumentCreate(
             project_id="proj",
             group_id=group_id,
@@ -138,6 +139,7 @@ def test_next_empty_resolves_sequence_from_produced_child(monkeypatch, tmp_path)
     monkeypatch.setattr(db_documents, "get_by_id", lambda _doc_id: pending_doc)
 
     result = routes.create_next_empty_document(
+        None,
         routes.NextEmptyDocumentCreate(
             project_id="proj",
             group_id=group_id,
@@ -179,6 +181,7 @@ def test_next_empty_blocks_in_progress_head(monkeypatch):
 
     with pytest.raises(HTTPException) as exc_info:
         routes.create_next_empty_document(
+            None,
             routes.NextEmptyDocumentCreate(
                 project_id="proj",
                 group_id=group_id,
@@ -234,6 +237,7 @@ def test_next_empty_allows_stranded_in_progress_head(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline_service, "register_workflow_result", MagicMock())
 
     result = routes.create_next_empty_document(
+        None,
         routes.NextEmptyDocumentCreate(
             project_id="proj",
             group_id=group_id,

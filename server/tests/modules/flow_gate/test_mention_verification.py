@@ -247,7 +247,7 @@ def main():
     original_store = conn_mod.STORE
     conn_mod.STORE = _TestStore()
     
-    with permission_service._cache_lock:
+    with permission_service._lock:
         permission_service._cache.clear()
 
     try:
@@ -382,7 +382,7 @@ def main():
 
     finally:
         conn_mod.STORE = original_store
-        with permission_service._cache_lock:
+        with permission_service._lock:
             permission_service._cache.clear()
         db.close()
 
