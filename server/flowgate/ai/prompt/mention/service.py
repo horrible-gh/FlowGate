@@ -2488,6 +2488,47 @@ def _card_review_materials(rejection_target, review, qa_lines, edit_reason):
     return reason, "\n".join(review_lines), "\n".join(qa_lines).strip()
 
 
+def _card_reference_lines(flow_id, references, languages):
+    """``locale -> "F112-26(card title) 레포트 · flowgate.v02test.0112.0057-TR, ..."``: each reference document
+    named by the card holding it (card name, then the line's slot name in that locale) before its doc_id, which
+    stays for API calls. A document no numbered card holds keeps its bare doc_id, as before; a failed lookup keeps
+    every doc_id bare. Cards are looked up per Flow (``document_cards.group_document_cards``): the bound Flow
+    first, then a document's own group for one the bound Flow does not hold -- never one lookup per document."""
+    from flowgate.flow.card.documents import slots as card_slots
+    from flowgate.flow.card.identity import document_cards
+
+    cards = {}
+    if references:
+        try:
+            if flow_id:
+                cards.update(document_cards.group_document_cards(flow_id, references))
+            groups = {}
+            for ref in references:
+                group_id = ref.rsplit(".", 1)[0]
+                if ref not in cards and group_id != flow_id:
+                    groups.setdefault(group_id, []).append(ref)
+            for group_id, doc_ids in groups.items():
+                cards.update(document_cards.group_document_cards(group_id, doc_ids))
+        except Exception:
+            cards = {}
+    out = {}
+    for language in languages:
+        parts = []
+        for ref in references:
+            card = cards.get(ref) or {}
+            name = card.get("card_name")
+            if not name:
+                parts.append(ref)
+                continue
+            try:
+                slot = card_slots.slot_title(card.get("slot"), language, ref.rsplit("-", 1)[-1])
+            except (KeyError, TypeError):
+                slot = ""
+            parts.append(" ".join(filter(None, (name, slot))) + " · " + ref)
+        out[language] = ", ".join(parts)
+    return out
+
+
 def _card_mention_input(token_rec, raw_token, base, locale, task_kind, scope_type,
                         doc_id, display_type, doc_title, action, references, revision,
                         edit_reason, rejection_ref, next_header, design_template,
@@ -2525,11 +2566,13 @@ def _card_mention_input(token_rec, raw_token, base, locale, task_kind, scope_typ
         reason, review_body, qa_body = _card_review_materials(
             rejection_target, current_review, qa_lines, edit_reason,
         )
+        reference_lines = _card_reference_lines(flow_id, references, tuple(_CARD_MATERIAL_HEADERS))
         localized = {}
         for language, headings in _CARD_MATERIAL_HEADERS.items():
             title_request = _first_card_names(flow_id, language, action)
             localized[language] = {
                 "doc_type": f"{display_type} ({get_type_name(display_type, language)})",
+                "reference_doc_ids": reference_lines[language],
                 "self_check": tr_self_check_quota.token_notice(token_rec, language)
                 if mode == "card.edit" and scope_type == "TR" else None,
                 "materials": "\n\n".join(filter(None, (
