@@ -46,7 +46,7 @@ def test_legacy_instruction_row_hidden_and_document_preserved(decisions_env):
     docs = {d["doc_id"]: d for d in before}
     assert [r["slot"] for r in lines.lines_by_node(FA, docs, [key])[key]] == ["scenario", "report"]
     view = lines.CardView(FA, docs)
-    assert [r["slot"] for r in view.lines_for({"node_key": key, "node_type": "document", "doc_type": "TS"})] == ["scenario", "report"]
+    assert [r["slot"] for r in view.lines_for({"node_key": key, "node_type": "document", "doc_type": "TS"})] == ["brief", "scenario", "report"]
     assert lines.line_document(FA, key, "instruction", "document", "TS") is None
     assert lines.line_document(FA, key, "scenario", "document", "TS")["doc_id"] == doc_id
     found = stage_assignment.instruction_line_document(FA, {"node_key": key, "node_type": "document", "doc_type": "TS"}, {"instruction_type": "TS"})
