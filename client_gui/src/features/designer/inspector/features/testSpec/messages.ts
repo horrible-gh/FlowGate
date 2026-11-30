@@ -13,11 +13,13 @@ export default {
     // code), `empty.*` the hollow dot's tooltip on a line without a document.
     slot: {
       instruction: '지시서',
+      brief: '지시서',
       scenario: '시나리오',
       report: '레포트',
     },
     empty: {
       after_run: '실행 후',
+      omitted: '생략',
     },
     title: '테스트 실행',
     run: '▶ 실행',
@@ -140,11 +142,13 @@ export default {
     "guard": {"save_first": "Save the case before recording its result", "instruction_omitted": "The instruction is omitted in settings", "writing": "The scenario is being written", "approved": "An approved document cannot be edited", "unconnected": "Connection planned", "no_result": "No run result to display yet", "no_case": "No scenario to display yet", "case_unavailable": "This case does not support an individual code run", "server_result": "A server-run case cannot receive a manually entered result", "save_failed": "Could not save cases", "placing": "Saving the card", "locked": "Settings are locked while running", "not_read": "Loading settings"},
     slot: {
       instruction: 'Instruction',
+      brief: 'Instructions',
       scenario: 'Scenario',
       report: 'Report',
     },
     empty: {
       after_run: 'After run',
+      omitted: 'Omitted',
     },
     title: 'Test run',
     run: '▶ Run',
@@ -267,11 +271,13 @@ export default {
     "guard": {"save_first": "ケースを保存すると結果を記録できます", "instruction_omitted": "設定で指示書を省略しています", "writing": "シナリオを作成中です", "approved": "承認済みの文書は編集できません", "unconnected": "接続予定", "no_result": "表示する実行結果はまだありません", "no_case": "表示するシナリオはまだありません", "case_unavailable": "このケースは個別コード実行に対応していません", "server_result": "サーバー実行ケースの結果は直接入力できません", "save_failed": "ケースを保存できませんでした", "placing": "カードを保存中です", "locked": "実行中のため設定を変更できません", "not_read": "設定を読込中です"},
     slot: {
       instruction: '指示書',
+      brief: '指示書',
       scenario: 'シナリオ',
       report: 'レポート',
     },
     empty: {
       after_run: '実行後',
+      omitted: '省略',
     },
     title: 'テスト実行',
     run: '▶ 実行',
