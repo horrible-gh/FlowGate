@@ -15,6 +15,11 @@ the rollback, before the queued callbacks run. A file cleanup a guarded write qu
 ``run_cleanup``: a fresh short transaction whose first statement takes the durable lock again (no guard bump),
 so a writer of another process staging files at the same paths is never interleaved with it.
 
+A step that must take a Flow guard itself after a guarded write (a card's question answered under the document's
+guard goes on under its Flow's guard) can run neither inside the guard (``with_flow_guard`` refuses an open
+transaction) nor in an ``after_commit`` callback (that still runs under the in-process lock, so the same Flow's guard
+would wait for itself). ``after_release`` queues it until the guard has committed and released its in-process lock.
+
 T-B4b: ``with_read_snapshot`` is the read unit of a Canvas / Graph / revision response — the
 definition and the card title states it carries are read in one transaction that is one snapshot of the database.
 """
@@ -28,7 +33,7 @@ from typing import Callable, Iterator, Optional, TypeVar
 from flowgate.infra.db import dialect as db_dialect
 from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.workspace.project.repository import groups as db_groups
-from flowgate.infra.db.connection import get_store, in_transaction
+from flowgate.infra.db.connection import after_commit, get_store, in_transaction
 from flowgate.flow.graph.store import definition_store, layout_store
 
 from flowgate.flow.graph.engine.errors import FlowLockTimeout, FlowNotFound
@@ -42,6 +47,7 @@ _locks: dict[str, threading.Lock] = {}
 _doc_locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 _held = threading.local()                       # the guard this thread's open transaction is
+_released = threading.local()                   # ``after_release`` callbacks of this thread's committed guard
 _timeout_log: Optional[logging.Logger] = None
 
 
@@ -114,6 +120,41 @@ def _holding(key: GuardKey) -> Iterator[None]:
         _held.key = previous
 
 
+def after_release(callback: Callable[[], object]) -> bool:
+    """Queue ``callback`` to run once the guard this thread is inside has committed and released its in-process lock.
+
+    Returns False outside a guard (no guard to wait for): the caller runs it inline. A rollback drops it, and a callback
+    that raises is logged and skipped -- the guarded write it follows is committed already (best effort, as
+    ``after_commit``). Callbacks run in the order queued, on this thread, outside any transaction, so one may take a
+    Flow guard (the same Flow's included) or queue another."""
+    if held_guard() is None or not in_transaction():
+        return False
+    return after_commit(lambda: _released_queue().append(callback))
+
+
+def _released_queue() -> list:
+    queue = getattr(_released, "queue", None)
+    if queue is None:
+        queue = _released.queue = []
+    return queue
+
+
+def _run_released() -> None:
+    """The ``after_release`` callbacks of the guard this thread just left (its lock released, no transaction open)."""
+    if in_transaction():
+        return
+    while True:
+        queue = getattr(_released, "queue", None)
+        if not queue:
+            return
+        _released.queue = []
+        for callback in queue:
+            try:
+                callback()
+            except Exception:  # noqa: BLE001 -- the guarded write is committed; its follow-up never fails it
+                logging.getLogger(__name__).warning("after-release callback failed", exc_info=True)
+
+
 def with_flow_guard(flow_id: str, body: Callable[[], T]) -> T:
     # E-01: entering from inside another transaction would make the bump not the
     # first statement and could nest two Flow guards.
@@ -135,8 +176,11 @@ def with_flow_guard(flow_id: str, body: Callable[[], T]) -> T:
                 return body()
     finally:
         lock.release()
-        from flowgate.flow.graph.ports.card_document_ports import document_write_released
-        document_write_released()
+        try:
+            from flowgate.flow.graph.ports.card_document_ports import document_write_released
+            document_write_released()
+        finally:
+            _run_released()
 
 
 # The first statement of a read unit, by dialect: it makes the unit's reads one snapshot. SQLite: the driver opens no
@@ -193,8 +237,11 @@ def with_document_lock(doc_id: str, body: Callable[[], T]) -> T:
                 return body()
     finally:
         lock.release()
-        from flowgate.flow.graph.ports.card_document_ports import document_write_released
-        document_write_released()
+        try:
+            from flowgate.flow.graph.ports.card_document_ports import document_write_released
+            document_write_released()
+        finally:
+            _run_released()
 
 
 def lock_flow_guard_row(flow_id: str) -> None:

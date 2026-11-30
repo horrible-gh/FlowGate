@@ -1260,6 +1260,7 @@ also = []
 source = [
   "db_bootstrap.py",
   "flowgate/ai/invoke/q_answer_invoke.py",
+  "flowgate/flow/graph/canvas/flow_guard.py",
   "flowgate/infra/db/connection.py",
   "flowgate/infra/db/dialect.py",
   "flowgate/workspace/question/policy.py",
@@ -1279,6 +1280,7 @@ source = [
   "sql/migrations/**",
 ]
 tests = [
+  "tests/flowgate/test_fg_answer_after_guard_release_v02test_0095.py",
   "tests/flowgate/test_fg_answer_race_0111.py",
   "tests/flowgate/test_fg_answer_race_0111_part02.py",
   "tests/flowgate/test_fg_answer_race_0111_part03.py",
