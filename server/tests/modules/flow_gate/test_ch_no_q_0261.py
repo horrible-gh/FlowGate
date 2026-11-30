@@ -379,6 +379,7 @@ def test_next_empty_ch_with_questions_rolls_back_document_and_q(seed_data, tmp_p
 
     with pytest.raises(HTTPException) as exc_info:
         routes.create_next_empty_document(
+            None,
             routes.NextEmptyDocumentCreate(
                 project_id=PROJECT,
                 group_id=GROUP,
