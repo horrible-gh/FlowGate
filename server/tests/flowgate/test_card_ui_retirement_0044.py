@@ -3,13 +3,14 @@ import pytest
 from tests.flowgate.test_fg_card_documents import (db_path, env, FB, _sql, _h, node, put_draft, canvas, line_rows)
 
 def test_old_wp_card_and_document_survive_draft_save_and_missing_lines_are_not_recreated(env):
-    from modules.flow_gate.db import groups, documents
-    from flowgate.card_documents import repository, slots, legacy_adapter
+    from flowgate.workspace.project.repository import groups
+    from flowgate.workspace.document.repository import documents
+    from flowgate.flow.card.documents import repository, slots, document_access
     key = put_draft(env, FB, 0, [node("tmp_old", "T")])["key_map"]["tmp_old"]
     # Seed the stored pre-retirement shape, never relax the new-card policy in the fixture.
     _sql(env["db"], "UPDATE graph_draft_nodes SET doc_type='WP' WHERE group_id=? AND node_key=?", (FB, key))
     spec = slots.card_slots("document", "WP")[0]
-    doc_id = legacy_adapter.create_document(groups.get_by_id(FB), {"node_key": key, "label": "Old WP"}, spec, "u_kim")
+    doc_id = document_access.create_document(groups.get_by_id(FB), {"node_key": key, "label": "Old WP"}, spec, "u_kim")
     repository.insert(FB, key, "plan", "WP", doc_id, True, 0, "u_kim")
     before = documents.get_by_id(doc_id)
     saved = put_draft(env, FB, 1, [node(key, "WP")])
@@ -30,7 +31,7 @@ def test_retyping_existing_work_card_to_wp_is_refused_atomically(env):
 
 @pytest.mark.parametrize("operation", ["preview", "execute"])
 def test_retired_deployment_never_enters_mutating_path(monkeypatch, operation):
-    from flowgate.work_plan_deploy import service
+    from flowgate.flow.workplan.deploy import service
     monkeypatch.setattr(service, "_read_state", lambda *_: pytest.fail("retired deployment read/mutation"))
     with pytest.raises(service.DeployError) as caught:
         if operation == "preview": service.preview("old-WP", "first", 1, "en")

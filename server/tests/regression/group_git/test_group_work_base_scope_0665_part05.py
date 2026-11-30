@@ -38,8 +38,8 @@ from tests.regression.group_git.test_group_work_base_scope_0665 import (
 )
 
 def test_SB2_SB3_update_history_is_unverified_and_a_manual_same_subject_merge_cannot_be_confirmed(proj):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.review import GitServiceError
     gid = proj.group(15, work_base="v0.2")
     fork = _state(gid)["work_base_sha"]
     proj.commit(gid, "own.txt", "o\n")
@@ -81,11 +81,11 @@ def test_SB2_SB3_update_history_is_unverified_and_a_manual_same_subject_merge_ca
                                      work_base_sync_sha=None, actor="admin", basis="checked")
     assert ok["work_base_state"] == "confirmed"
     assert _scope(proj.pid, gid) == {"own.txt", "feature.txt"}
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     assert db_git.list_work_base_log(gid)[-1]["kind"] == "manual_confirm"
 def test_SB5_confirm_rejects_a_floor_containing_group_work(proj):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.review import GitServiceError
     gid = proj.group(16, work_base="v0.2")
     c1 = proj.commit(gid, "tr.txt", "t\n")
     _ledger_commit(gid, proj.pid, 2, c1)
@@ -99,16 +99,16 @@ def test_SB5_confirm_rejects_a_floor_containing_group_work(proj):
     assert after["work_base_sha"] == before["work_base_sha"]
     assert after["work_base_state"] == before["work_base_state"]
 def test_legacy_group_auto_recovers_during_final_approval_recheck(proj):
-    from modules.flow_gate.services import tr_scope_service as trs
+    from flowgate.delivery.report.commit import scope as trs
     gid = proj.group(17, work_base="v0.2")
     _forget_floor(gid)
     out = trs.evaluate_group_unreported(proj.pid, gid)
     assert out["checked"] is True
     assert _state(gid)["work_base_state"] == "verified"
 def test_E_clean_update_audit_failure_keeps_the_previous_floor(proj, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.review import GitServiceError
     gid = proj.group(30, work_base="v0.2")
     proj.commit(gid, "mine.txt", "m\n")
     fork = _state(gid)["work_base_sha"]

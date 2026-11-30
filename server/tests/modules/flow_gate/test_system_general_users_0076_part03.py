@@ -66,7 +66,7 @@ def test_v13_store_without_transaction_is_not_atomic(env, monkeypatch):
     """The nullcontext branch D §2.5 refuses to count as atomic: on a store that has no
     transaction() the first key survives a failed second write. The deployment store is not
     such a store (test above), which is what lets the Scratch editor ship."""
-    from modules.flow_gate.settings import system_settings_service
+    from flowgate.account.settings.system import service as system_settings_service
 
     class NoTxnStore:
         def __init__(self, inner):

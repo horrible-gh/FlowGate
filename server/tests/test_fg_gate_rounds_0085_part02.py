@@ -56,8 +56,8 @@ from tests.test_fg_gate_rounds_0085 import (
 
 @pytest.mark.parametrize('status', ['pending', 'running', 'recovery_required', 'succeeded', 'cancelled', 'failed'])
 def test_time_machine_excludes_terminal_gate_jobs_and_blocks_unfinished_jobs(product, status):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import store as job_store
     env = product
     g, _t = _linear(env)
     run_id = _start(env)['run_id']
@@ -77,11 +77,11 @@ def test_time_machine_excludes_terminal_gate_jobs_and_blocks_unfinished_jobs(pro
     else:
         _rewind(env, run_id, g)
 def test_unfinished_job_blocks_revision_and_protects_its_pending_gate_and_inputs(product):
-    from flowgate.graph_run.editing import protect_definition
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-    from modules.flow_gate.graph_workflow.store import definition_store
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_store
+    from flowgate.flow.graph.run.editing import protect_definition
+    from flowgate.flow.graph.engine.errors import GraphApiError
+    from flowgate.flow.graph.store import definition_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import store as job_store
     env = product
     g, t = _linear(env)
     run_id = _start(env)['run_id']
@@ -105,8 +105,8 @@ def test_unfinished_job_blocks_revision_and_protects_its_pending_gate_and_inputs
     assert _resume(env, run_id)['run']['revision_no'] == 2
 @pytest.mark.parametrize('keep_branch', [True, False], ids=['kept_slot', 'released_slot'])
 def test_done_gate_rewinds_only_internal_integration_and_preserves_publish_and_archives(git_env, keep_branch):
-    from modules.flow_gate.db import tr_commit_ledger
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.report.repository import tr_commit_ledger
+    from flowgate.delivery.gate.merge import review as svc
     r, env = git_env, git_env['env']
     keys = _confirmed(env, [node('tmp_r', 'R'), node('tmp_g', None, 'gate'),
                            node('tmp_t', 'T', assignee=LEE), node('tmp_end', None, 'gate')],

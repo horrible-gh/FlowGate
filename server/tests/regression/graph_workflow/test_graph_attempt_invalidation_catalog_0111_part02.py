@@ -47,8 +47,8 @@ def test_expired_cleanup_is_not_skipped_by_node_early_return(repo, monkeypatch, 
     _invalidate(repo, item, monkeypatch, 'lease_expired')
     assert workspace.attempt(item.attempt)['status'] == 'invalidated' and _gone(repo, item)
 def test_i_k_http_catalog_and_user_branch_set_do_not_mix(catalog, monkeypatch):
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.delivery.gate import git_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
     item = _item(catalog)
     users = {'feature/one', 'release/two', 'graph_attempt_user-named'}
     for name in users:

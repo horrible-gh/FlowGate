@@ -8,12 +8,15 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 from test_card_document_edit_0127 import env, F, D, HEADER, business_state, payload
-from modules.flow_gate.db import documents
-from modules.flow_gate.graph_workflow.services import card_document_ports as ports, flow_guard
-from modules.flow_gate.storage import files, filesystem, paths
-from modules.flow_gate.documents.routers import documents as routes
-from flowgate.card_document_edit import write_gate as gate, author_evidence, integration, target, boundary
-from flowgate.card_document_edit.contracts import EVENT_SCHEMA, Built
+from flowgate.workspace.document.repository import documents
+from flowgate.flow.graph.ports import card_document_ports as ports
+from flowgate.flow.graph.canvas import flow_guard
+from flowgate.infra.storage import files, filesystem, paths
+from flowgate.workspace.document.core import routes
+from flowgate.flow.card.document_edit.rules import write_gate as gate, boundary
+from flowgate.flow.card.document_edit.write import author_evidence
+from flowgate.flow.card.document_edit import integration, target
+from flowgate.flow.card.document_edit.contracts import EVENT_SCHEMA, Built
 
 
 def denied(call):
@@ -169,8 +172,8 @@ def test_non_card_legacy_file_save_and_metadata_update_remain_available(env, mon
 
 
 def test_batch_rejects_late_card_before_moving_first_source(env, tmp_path, monkeypatch):
-    from modules.flow_gate import process_service as old
-    from flowgate.card_document_edit import inventory_gate
+    from flowgate.workspace.document.workflow import process as old
+    from flowgate.flow.card.document_edit.rules import inventory_gate
     source = tmp_path/'source'; source.mkdir()
     first = source/'first.md'; first.write_bytes(b'first')
     dest = tmp_path/'dest'
@@ -223,28 +226,31 @@ def test_agent_author_uses_only_event_token_and_corruption_never_falls_back():
 
 
 def test_new_author_evidence_wins_over_later_console_and_token_events(env, monkeypatch):
-    from flowgate.card_settings import legacy_adapter as settings
+    from flowgate.flow.card.settings.runtime import run_steps, auto_approval
     doc = documents.get_by_id(D)
     meta = json.loads(event('chat','person_delegated',revision_no=0)['metadata'])
     env.db._execute('INSERT INTO workflow_events (event_type,project_id,group_id,document_id,actor_user_id,metadata,created_at) VALUES (?,?,?,?,?,?,?)',
                     ['doc_edited','flowgate',F,doc['id'],'user',json.dumps(meta),'2026-01-01T00:00:00+09:00'])
-    from modules.flow_gate.db.events import insert_event
+    from flowgate.flow.workflow.repository.events import insert_event
     insert_event(D, 'doc_body_saved', note=json.dumps({'source':'console_save'}))
     env.db._execute('INSERT INTO workflow_events (event_type,project_id,group_id,document_id,actor_user_id,metadata,created_at) VALUES (?,?,?,?,?,?,?)',
                     ['token_consumed','flowgate',F,doc['id'],'user',json.dumps({'doc_id':D,'token_id':'stale-author-token'}),'2026-11-04T00:00:00+09:00'])
-    monkeypatch.setattr(settings,'_token_author',lambda _: {'author':'person','provider_id':None})
-    monkeypatch.setattr(settings,'document_row',lambda _:documents.get_by_id(D))
-    assert settings._written_by(D,None)['author'] == 'unknown'
-    assert settings._written_by(D,'trusted-contact-token')['author'] == 'person'
+    monkeypatch.setattr(run_steps,'_token_author',lambda _: {'author':'person','provider_id':None})
+    for _module in (run_steps, auto_approval):
+        monkeypatch.setattr(_module,'document_row',lambda _:documents.get_by_id(D))
+    assert run_steps._written_by(D,None)['author'] == 'unknown'
+    assert run_steps._written_by(D,'trusted-contact-token')['author'] == 'person'
     ports.unregister(ports.DOCUMENT_AUTHOR_EVIDENCE)
-    assert settings._written_by(D,None)['author'] == 'unknown'
+    assert run_steps._written_by(D,None)['author'] == 'unknown'
 
 @pytest.mark.parametrize('entry', ['remote_patch','remote_write','transfer','wp_primitive','tr2_primitive','source_apply','git_resolve','git_restore'])
 def test_source_and_generated_primitive_entries_cannot_write_card(env, entry, tmp_path, monkeypatch):
-    from modules.flow_gate.services import remote_tool_service as remote, work_plan_service as wp
-    from modules.flow_gate.api.v1 import file_transfer_routes as transfer
-    from modules.flow_gate.documents import tr2_apply_adapter, tr2_service
-    from modules.flow_gate.services.git import conflict, rerere_checkpoint
+    from flowgate.ai.source.tools import remote_tool as remote
+    from flowgate.flow.workplan.plan import service as wp
+    from flowgate.workspace.project.tree import file_transfer_routes as transfer
+    from flowgate.delivery.report.tr2 import apply_adapter as tr2_apply_adapter, service as tr2_service
+    from flowgate.delivery.gate.merge import conflict
+    from flowgate.infra.git import rerere_checkpoint
     root, name = env.path.parent, env.path.name
     before = env.path.read_bytes()
     first = root/'first.txt'; first.write_bytes(b'first')
@@ -263,7 +269,7 @@ def test_source_and_generated_primitive_entries_cannot_write_card(env, entry, tm
 
 
 def test_number_reformat_and_snapshot_restore_reject_before_any_sql(env, tmp_path, monkeypatch):
-    from modules.flow_gate.numbering import migration_service as migration
+    from flowgate.workspace.project.numbering import migration_service as migration
     before = business_state(env)
     denied(lambda: migration._apply_reformat('flowgate','document',4,5))
     snapshot = tmp_path/'snapshot.json'
@@ -273,7 +279,7 @@ def test_number_reformat_and_snapshot_restore_reject_before_any_sql(env, tmp_pat
 
 
 def test_storage_copy_preflights_all_targets_before_first_copy(env, tmp_path):
-    from modules.flow_gate.storage import migration
+    from flowgate.infra.storage import migration
     source = tmp_path/'legacy'; (source/'inbox').mkdir(parents=True)
     (source/'inbox'/'first.txt').write_bytes(b'first')
     (source/'inbox'/env.path.name).write_bytes(b'bad')
@@ -286,7 +292,7 @@ def test_storage_copy_preflights_all_targets_before_first_copy(env, tmp_path):
 
 
 def test_cancel_preflights_source_and_destination_before_header_or_status(env, tmp_path, monkeypatch):
-    from modules.flow_gate import process_service as old
+    from flowgate.workspace.document.workflow import process as old
     doc = {'id':1,'doc_id':D,'group_id':F,'type':'N','status':'accepted'}
     monkeypatch.setattr(old.db,'get_document_by_pk',lambda _:doc)
     monkeypatch.setattr(old.db,'get_created_memo_file',lambda _:env.path.name)
@@ -306,8 +312,8 @@ def test_raw_stage_ignores_http_style_authority_flags(env):
 
 
 def test_prepared_legacy_batch_preserves_sequential_filenames(env, tmp_path):
-    from flowgate.card_document_edit import inventory_gate
-    from modules.flow_gate import process_service as old
+    from flowgate.flow.card.document_edit.rules import inventory_gate
+    from flowgate.workspace.document.workflow import process as old
     source = tmp_path/'sources'; source.mkdir()
     for name in ('first.md','second.md'):
         (source/name).write_bytes(name.encode())
@@ -341,7 +347,7 @@ def test_non_card_project_operation_keeps_its_locked_row_after_group_reassignmen
 
 @pytest.mark.parametrize('new_group',[None,'flowgate.v02.9999'])
 def test_group_metadata_cannot_hide_an_existing_card_reference(env,new_group):
-    from modules.flow_gate.db import groups
+    from flowgate.workspace.project.repository import groups
     if new_group:
         groups.create({'group_id':new_group,'project_id':'flowgate','module':'v02','title':'other','status':'OPEN'})
     documents.update(D,{'group_id':new_group})

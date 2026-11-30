@@ -14,7 +14,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import document_routes  # noqa: E402
+from flowgate.workspace.document.core import v1_routes as document_routes  # noqa: E402
 
 DOC_ID = "flowgate.default.0534.0006-TR"
 CH_ID = "flowgate.default.0534.0012-CH"
@@ -36,7 +36,7 @@ def client():
 
 
 def _base(monkeypatch, row, auth):
-    from modules.flow_gate.storage import body as body_storage
+    from flowgate.infra.storage import body as body_storage
     # The shared body reader now owns location lookup; retain this fixture's resolver double.
     def locate(stored, project_id=None, branch="main"):
         path = document_routes.resolve_storage_path(stored, project_id, branch=branch)

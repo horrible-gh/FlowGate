@@ -82,7 +82,7 @@ def patch_store(db_path):
     """The production SQLiteWrapper, not test_git_integration_0115's single raw
     ``sqlite3.connect`` (module docstring: that one is not safe under this file's real
     concurrent-thread tests)."""
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     from sqloader.sqlite3 import SQLiteWrapper
 
     original_store = conn_mod.STORE
@@ -99,7 +99,7 @@ def patch_store(db_path):
 
 @pytest.fixture(scope="module")
 def project(patch_store):
-    from modules.flow_gate.db import projects
+    from flowgate.workspace.project.repository import projects
 
     projects.create({"project_id": PROJECT, "project_name": PROJECT_NAME})
     yield
@@ -109,7 +109,7 @@ def project(patch_store):
 def origin_repo(project):
     import shutil
     import tempfile
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     tmp = Path(tempfile.mkdtemp(prefix="fg-freezestage-origin-"))
     bare = tmp / "origin.git"
@@ -135,10 +135,10 @@ def origin_repo(project):
 
 
 def _seed_final_approval_group(group_id: str) -> tuple:
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db.connection import get_store, now_iso
 
     store = get_store()
     if store._fetch_one("SELECT 1 AS ok FROM users WHERE user_id = ?", [USER["user_id"]]) is None:
@@ -185,9 +185,10 @@ def _seed_final_approval_group(group_id: str) -> tuple:
 
 
 def _drive_jobs(group_id: str, limit: int = 6) -> int:
-    from modules.flow_gate.db import operation_job as db_jobs
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_runner, worktree_cleanup
+    from flowgate.infra.db import operation_job as db_jobs
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import runner as job_runner
+    from flowgate.infra.git.worktree import cleanup as worktree_cleanup
 
     worktree_cleanup.install()
     ran = 0
@@ -210,7 +211,7 @@ def _drive_jobs(group_id: str, limit: int = 6) -> int:
 
 
 def _review_status(doc_id: str) -> str:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     return (db_docs.get_by_id(doc_id) or {}).get("doc_review_status")
 
@@ -226,13 +227,13 @@ def _branch(group_id: str) -> str:
 
 
 def _base() -> Path:
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.infra.storage.paths import src_root
 
     return src_root(PROJECT_NAME, "main")
 
 
 def _worktree(group_id: str) -> Path:
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.infra.storage.paths import src_root
 
     return src_root(PROJECT_NAME, _branch(group_id))
 
@@ -249,8 +250,8 @@ def api():
     """The real HTTP surface: the generic review-transition route, nothing stubbed."""
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.workflow.routers import workflow as workflow_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workflow.pipeline import routes as workflow_routes
 
     app = FastAPI()
     app.include_router(workflow_routes.router)
@@ -273,11 +274,11 @@ class TestFreezeStages:
     def test_f1_f3_f4_f5_each_record_real_state_before_the_next_step_runs(
         self, origin_repo, monkeypatch,
     ):
-        from modules.flow_gate.db import git_concurrency as gc
-        from modules.flow_gate.db import operation_job as db
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.git import approval_freeze as af
-        from modules.flow_gate.services.git import job_store as store
+        from flowgate.delivery.gate.repository import git_concurrency as gc
+        from flowgate.infra.db import operation_job as db
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.delivery.gate.publish import approval_freeze as af
+        from flowgate.delivery.gate.jobs import store
 
         group = f"{PROJECT}.default.0901"
         _root_id, ac_id, _tr_id = _seed_final_approval_group(group)
@@ -391,10 +392,10 @@ def selfcheck_stubs(monkeypatch, tmp_path):
     process-identity probe (module docstring), plus (0053 1-B) the queue workers that start
     queued requests, their snapshot folder and room for two runs at once. Git, locks, jobs and
     the freeze/publish state machine are untouched."""
-    from modules.flow_gate.services import tr_self_check_queue as queue
-    from modules.flow_gate.services import tr_self_check_service as sc
-    from modules.flow_gate.services.git import instance_registry as reg
-    from modules.flow_gate.services.git import lock_manager as lm
+    from flowgate.delivery.report.self_check import queue
+    from flowgate.delivery.report.self_check import service as sc
+    from flowgate.infra.git.locks import instance_registry as reg
+    from flowgate.infra.git.locks import manager as lm
 
     monkeypatch.setattr(sc.db_projects, "tr_self_check_enabled", lambda _p: True)
     monkeypatch.setattr(sc, "_emit", lambda row: None)

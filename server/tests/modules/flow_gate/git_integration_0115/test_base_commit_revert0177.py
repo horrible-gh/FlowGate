@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestBaseCommitRevert0177 as _Scenario
 
 class TestBaseCommitRevert0177(_Scenario):
     def test_status_clean_and_commit_idempotent(self, base_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         out = svc.project_git_status("baseprj")["status"]
         # rev6: ai_run rides alongside (the project AI-cleanup lease as server truth).

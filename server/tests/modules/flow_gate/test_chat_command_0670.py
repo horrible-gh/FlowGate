@@ -28,7 +28,7 @@ import pytest
 def _text_only_message_images(monkeypatch):
     # This suite's chat fixtures predate message images and contain no images.
     # Actual linked images are covered by test_message_image_delivery_0029.
-    from modules.flow_gate.services import message_image_delivery
+    from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
     monkeypatch.setattr(message_image_delivery, "image_count", lambda *args: 0)
 
 
@@ -36,14 +36,14 @@ os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.db import connection  # noqa: E402
-from modules.flow_gate.db import tokens as db_tokens  # noqa: E402
-from modules.flow_gate.services import chat_command_policy as policy  # noqa: E402
-from modules.flow_gate.services import chat_command_service as svc  # noqa: E402
-from modules.flow_gate.services import chat_run_changes_service as changes  # noqa: E402
-from modules.flow_gate.services import chat_settings_service as css  # noqa: E402
-from modules.flow_gate.services import git_service  # noqa: E402
-from modules.flow_gate.services import invoke_mention_service  # noqa: E402
+from flowgate.infra.db import connection  # noqa: E402
+from flowgate.account.identity.repository import tokens as db_tokens  # noqa: E402
+from flowgate.interaction.chat.runtime import command_policy as policy  # noqa: E402
+from flowgate.interaction.chat.runtime import command as svc  # noqa: E402
+from flowgate.interaction.chat.runtime import run_changes as changes  # noqa: E402
+from flowgate.interaction.chat.runtime import settings as css  # noqa: E402
+from flowgate.delivery.gate.merge import review as git_service  # noqa: E402
+from flowgate.ai.prompt import invoke_mention as invoke_mention_service  # noqa: E402
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git binary not on PATH")
 
@@ -91,11 +91,11 @@ def store(migrated_sqlite_db, monkeypatch):
     # Keep get_store stable: a lazy import must not retain another test's getter.
     # The shared getter resolves this scoped store, including graph source hooks.
     monkeypatch.setattr(connection, "STORE", real)
-    for name in ("modules.flow_gate.db.chat_command_requests",
-                 "modules.flow_gate.db.user_chat_command_policy", "modules.flow_gate.db.ai_run_source_changes",
-                 "modules.flow_gate.db.user_chat_settings", "modules.flow_gate.db.user_chat_source_access",
-                 "modules.flow_gate.db.tokens",
-                 "modules.flow_gate.services.chat_settings_service"):
+    for name in ("flowgate.interaction.chat.repository.chat_command_requests",
+                 "flowgate.interaction.chat.repository.user_chat_command_policy", "flowgate.ai.invoke.repository.ai_run_source_changes",
+                 "flowgate.interaction.chat.repository.user_chat_settings", "flowgate.interaction.chat.repository.user_chat_source_access",
+                 "flowgate.account.identity.repository.tokens",
+                 "flowgate.interaction.chat.runtime.settings"):
         monkeypatch.setattr(importlib.import_module(name), "get_store", lambda real=real: real)
     for user in (USER, OTHER):
         real._execute(
@@ -125,7 +125,7 @@ def bound(repo, monkeypatch):
 @pytest.fixture
 def no_source_access(monkeypatch):
     """15.1: any one-time edit claim/commit/rollback from the command path is a failure."""
-    from modules.flow_gate.db import user_chat_source_access as sa
+    from flowgate.interaction.chat.repository import user_chat_source_access as sa
 
     for name in ("claim", "commit", "rollback"):
         monkeypatch.setattr(sa, name, lambda *a, _n=name, **k: pytest.fail(f"source access {_n} touched"))
@@ -154,7 +154,7 @@ def _run(repo: Path, **extra) -> dict:
 def live(monkeypatch):
     """Runs the service can look up as live (ai_invoke_service.get_run_record)."""
     registry: dict[str, dict] = {}
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     monkeypatch.setattr(ai_invoke_service, "get_run_record", lambda run_id: registry.get(run_id))
     return registry
@@ -199,7 +199,7 @@ class TestPolicy:
         assert (push.category, push.high_impact) == ("git_write", True)
 
     def test_self_check_policy_is_unchanged(self, repo):
-        from modules.flow_gate.services import tr_self_check_policy as base
+        from flowgate.delivery.report.self_check import policy as base
 
         path_value, _ = base.controlled_path(repo)
         with pytest.raises(base.PolicyError) as info:
@@ -429,7 +429,7 @@ class TestLifecycle:
         python = shutil.which("python") or shutil.which("python3")
         if not python or "WindowsApps" in python:
             pytest.skip("a real python executable is needed on PATH")
-        from modules.flow_gate.services.ai_invoke import finalize
+        from flowgate.ai.invoke.engine import finalize
 
         (repo / "late.py").write_text(
             "import pathlib, time\ntime.sleep(15)\npathlib.Path('late.txt').write_text('late')\n", encoding="utf-8")
@@ -497,7 +497,7 @@ class TestLifecycle:
         return checked, release, order, at_spawn
 
     def test_run_cancel_cannot_begin_between_the_live_check_and_the_spawn(self, store, bound, live, repo, monkeypatch):
-        from modules.flow_gate.services.ai_invoke import chain
+        from flowgate.ai.invoke.engine import chain
 
         checked, release, order, at_spawn = self._pause_between_live_check_and_spawn(monkeypatch)
         run = _run(repo)
@@ -523,7 +523,7 @@ class TestLifecycle:
 
     def test_no_process_starts_once_the_run_is_cancelling(self, store, bound, live, repo, monkeypatch):
         """Every launch that reaches its live check after cancel_run began spawns nothing."""
-        from modules.flow_gate.services.ai_invoke import chain
+        from flowgate.ai.invoke.engine import chain
 
         checked, release, order, at_spawn = self._pause_between_live_check_and_spawn(monkeypatch)
         release.set()  # do not hold launches; only record what the spawn would see
@@ -566,7 +566,7 @@ class TestLifecycle:
         assert row["request_id"] not in svc._executions and row["request_id"] not in svc._controls
 
     def test_run_cancel_before_the_live_check_spawns_nothing(self, store, bound, live, repo, monkeypatch):
-        from modules.flow_gate.services.ai_invoke import chain
+        from flowgate.ai.invoke.engine import chain
 
         entered, release, spawned = self._gate_pre_spawn(monkeypatch)
         run = _run(repo)
@@ -593,8 +593,8 @@ class TestLifecycle:
 # ── 4. API loop continuation (15.2 "continue the AI loop after returning results to the same run") ─────
 
 def test_api_chat_runs_command_then_keeps_going_in_the_same_run(monkeypatch, store, bound, live, repo):
-    from modules.flow_gate.services import ai_invoke_service as ai
-    from modules.flow_gate.services.ai_invoke import worker  # noqa: F401
+    from flowgate.ai.invoke import service as ai
+    from flowgate.ai.invoke.engine import worker  # noqa: F401
 
     _set_policy("always_approve")
     run = _run(repo, docs_target=0, raw_token="raw", mode="single", timed_out=False,
@@ -727,8 +727,8 @@ def _route_client(user: dict):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import chat_command_routes
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.interaction.chat.runtime import command_routes as chat_command_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
 
     app = FastAPI()
     app.include_router(chat_command_routes.router, prefix="/api/v1")
@@ -738,7 +738,7 @@ def _route_client(user: dict):
 
 @pytest.fixture
 def readable_doc(monkeypatch):
-    from modules.flow_gate.api.v1 import chat_command_routes
+    from flowgate.interaction.chat.runtime import command_routes as chat_command_routes
 
     monkeypatch.setattr(chat_command_routes.db_documents, "get_by_id",
                         lambda doc_id: {"doc_id": doc_id, "type_code": "CH", "project_id": "flowgate"})
@@ -748,7 +748,7 @@ def readable_doc(monkeypatch):
 def test_routes_stay_synchronous():
     import inspect
 
-    from modules.flow_gate.api.v1 import chat_command_routes as routes
+    from flowgate.interaction.chat.runtime import command_routes as routes
 
     for handler in (routes.create_chat_command, routes.read_chat_command, routes.decide_chat_command,
                     routes.chat_activity, routes.chat_run_file_diff):

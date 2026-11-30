@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.services import ai_invoke_service as invoke_service
-from modules.flow_gate.settings import ai_settings_service
+from flowgate.ai.invoke import service as invoke_service
+from flowgate.account.settings.ai import service as ai_settings_service
 
 
 @pytest.mark.parametrize(

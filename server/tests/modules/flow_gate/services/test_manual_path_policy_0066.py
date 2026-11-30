@@ -1,9 +1,9 @@
 """manual path policy matrix and fail-closed ownership."""
 import pytest
 
-from modules.flow_gate.services import tr2_file_policy
-from modules.flow_gate.services.git import manual_path_policy as p
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
+from flowgate.delivery.gate.merge.branches import manual_path_policy as p
+from flowgate.infra.git.credentials import GitServiceError
 
 
 @pytest.mark.parametrize("path,in_head,staged,kind,visible,stage,revert,remove", [

@@ -16,9 +16,9 @@ import inspect
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.api.v1 import ai_invoke_routes as routes
-from modules.flow_gate.db import document_reviews
-from modules.flow_gate.services.ai_invoke import admission, review as review_loop
+from flowgate.ai.invoke import routes
+from flowgate.workspace.document.repository import document_reviews
+from flowgate.ai.invoke.engine import admission, review as review_loop
 
 
 def test_review_intent_defaults_to_normal_and_accepts_explicit_rerun():
@@ -94,7 +94,7 @@ def _boom_issue_builder(**_kwargs):
 
 
 def _stub_admission_prelude(monkeypatch, *, run_id: str, latest_review):
-    from modules.flow_gate.services import provider_capability_service
+    from flowgate.ai.providers import provider_capability as provider_capability_service
 
     monkeypatch.setattr(
         admission.ai_settings_service, "resolve_effective",
@@ -196,7 +196,7 @@ def test_start_run_admits_normal_review_when_no_completed_review_exists(monkeypa
 
 def test_internal_rework_to_review_hop_bypasses_top_level_completed_gate(monkeypatch):
     """The real loop REVIEW entry starts even when this revision already has a review."""
-    from modules.flow_gate.services import workflow_decision_service
+    from flowgate.flow.workflow.decision import service as workflow_decision_service
 
     released, lookups = _stub_admission_prelude(
         monkeypatch, run_id="aiv_20260911_000004", latest_review={"id": 42},

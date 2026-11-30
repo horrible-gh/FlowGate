@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from modules.flow_gate.services import mention_service
+from flowgate.ai.prompt.mention import service as mention_service
 
 
 _BASE = "http://host/flowgate/api/v1"

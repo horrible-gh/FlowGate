@@ -91,7 +91,7 @@ def test_documents_that_are_not_results_bind_nothing(env, decided):
     decide_review(FG, d, "approve", "approved")                     # repeated: ignored, no event_seq
     assert current(env)["last_event_seq"] == after and nodes_of(current(env))["gn_d"]["result_doc_id"] == d
 def test_a_revision_replaces_the_result_and_a_chain_gap_is_walked(env, decided):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     start(env)
     d1 = _doc(FG, 2, "D")
@@ -140,15 +140,15 @@ def test_resume_refuses_an_unrestorable_snapshot(env, decided):
     run_id = start(env).json()["run"]["run_id"]
     control(env, run_id, "stop")
     _sql(env["db"], "UPDATE graph_run_policy_entries SET impl_version = 'gone' WHERE policy_key = 'join'")
-    from modules.flow_gate.graph_workflow.services.policy_snapshot import check_active_runs
+    from flowgate.flow.graph.engine.run.policy_snapshot import check_active_runs
 
     assert check_active_runs() == [{"policy": "join", "value": TEST_VALUE, "impl_version": "gone"}]
     res = control(env, run_id, "resume")
     assert res.status_code == 500 and res.json()["error"]["code"] == "internal_error"
     assert _sql(env["db"], "SELECT status FROM graph_runs")[0]["status"] == "stopped"     # E-33: nothing written
 def test_a_lost_delegation_is_recovered_before_a_run_read(env, decided, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import result_binder
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.engine.run import result_binder
+    from flowgate.account.identity.tokens import service as token_service
 
     start(env)
     real = result_binder.on_document_event

@@ -12,12 +12,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from modules.flow_gate.documents.constants import (
+from flowgate.workspace.document.core.constants import (
     AUTO_COMPLETE_TYPES,
     FILELESS_APPROVABLE_TYPES,
 )
-from modules.flow_gate.workflow import pipeline_service as ps
-from modules.flow_gate.workflow.routers import workflow
+from flowgate.flow.workflow.pipeline import service as ps
+from flowgate.flow.workflow.pipeline import routes as workflow
 
 
 APPROVAL_MESSAGE = (

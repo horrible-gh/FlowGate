@@ -30,7 +30,7 @@ from test_fg_command_rerequest_0124 import _first_hops
 
 
 def _status(doc_id):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     return (db_documents.get_by_id(doc_id) or {}).get("doc_review_status")
 
@@ -55,8 +55,8 @@ def _unsubmitted_ai_result_ends(env, monkeypatch, starts, before_end=None):
 
 
 def _issues_review(result, revision):
-    from modules.flow_gate.db import document_reviews as db_reviews
-    from modules.flow_gate.db.connection import now_iso
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
+    from flowgate.infra.db.connection import now_iso
 
     return db_reviews.insert_review(result, revision, "ai:" + B, "issues",
                                     json.dumps([{"locus": "table v2", "note": "name every error code"}]),
@@ -83,8 +83,8 @@ def test_the_work_stage_s_end_starts_the_review_of_an_unsubmitted_ai_result(env,
 
 
 def test_a_finished_issues_review_nothing_rejected_starts_the_rework(env, decided, monkeypatch, starts):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.workflow.pipeline_service import parse_rejection_history
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.workflow.pipeline.service import parse_rejection_history
 
     found = {}
 
@@ -105,7 +105,7 @@ def test_a_finished_issues_review_nothing_rejected_starts_the_rework(env, decide
 
 
 def test_an_issues_review_of_an_earlier_revision_is_reviewed_again(env, decided, monkeypatch, starts):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     def reviewed_earlier(result):
         revision = int(db_documents.get_by_id(result)["revision_no"] or 0)
@@ -119,9 +119,9 @@ def test_an_issues_review_of_an_earlier_revision_is_reviewed_again(env, decided,
 
 
 def test_a_submitted_document_is_left_as_it_is():
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
-    assert legacy_adapter.submit_for_card_review(None, "u_kim") is None
+    assert auto_approval.submit_for_card_review(None, "u_kim") is None
 
 
 @pytest.mark.parametrize("data,expected", [
@@ -133,6 +133,6 @@ def test_a_submitted_document_is_left_as_it_is():
     ({}, None),
 ])
 def test_a_stage_failure_tells_its_code(data, expected):
-    from flowgate.graph_run import command_result
+    from flowgate.flow.graph.run import command_result
 
     assert command_result._stage_failed_detail(data, {"reason": None}) == expected

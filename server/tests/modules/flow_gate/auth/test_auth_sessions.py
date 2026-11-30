@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 import jwt
-from modules.flow_gate.auth import jwt_service
-from modules.flow_gate.auth.session_store import parse_device_label,resolve_ip_display
+from flowgate.account.identity.auth import jwt_service
+from flowgate.account.identity.auth.session_store import parse_device_label,resolve_ip_display
 
 def test_device_label_priority():
     assert parse_device_label("Mozilla/5.0 Windows NT Edg/120 Chrome/120 Safari/537")=="Edge · Windows"

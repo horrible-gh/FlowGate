@@ -19,9 +19,9 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import group_ai_leases as leases  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service  # noqa: E402
-from modules.flow_gate.services import mutation_policy as policy  # noqa: E402
+from flowgate.ai.invoke.repository import group_ai_leases as leases  # noqa: E402
+from flowgate.ai.invoke import service as ai_invoke_service  # noqa: E402
+from flowgate.workspace.document.core import mutation_policy as policy  # noqa: E402
 
 GROUP = "flowgate.default.0378"
 OTHER_GROUP = "flowgate.default.9999"
@@ -134,10 +134,10 @@ def test_middleware_allows_owner_worker(monkeypatch):
 
 def test_work_plan_and_workflow_routes_are_locked_without_side_effects(monkeypatch):
     """exercise all five public HTTP paths against one active lease."""
-    from modules.flow_gate import process_service
-    from modules.flow_gate.api.v1 import workflow_decision_routes as workflow_routes
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers import work_plan as work_plan_routes
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.flow.workflow.decision import routes as workflow_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workplan.plan import routes as work_plan_routes
 
     root_doc = f"{GROUP}.0001-R"
     work_plan_doc = f"{GROUP}.0002-WP"
@@ -213,7 +213,7 @@ def test_ai_start_acquires_lease_before_issuing_any_token():
 
 
 def test_hop_handoff_marks_releasing_before_successor_spawn(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import terminal
+    from flowgate.ai.invoke.engine.providers import terminal
     run = {"group_id": GROUP, "project_id": "flowgate", "run_id": "aiv_predecessor",
            "chain_id": "chain_guard", "status": "running", "action_scope": "new"}
     monkeypatch.setattr(ai_invoke_service, "_persist_run_record", lambda r: None)

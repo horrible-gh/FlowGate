@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from modules.flow_gate.services import mention_service
+from flowgate.ai.prompt.mention import service as mention_service
 
 
 # ── (§5.3 b / WI-7) mention carries the N/T authoring guide only for ai_direct N/T heads ──
@@ -122,7 +122,7 @@ def test_ts_authoring_full_grammar_still_locale_correct():
     """The FULL TS grammar (fetched via the authoring_guide help item) is unchanged by
     the set-3 mention reduction — pin its locale fidelity directly against the function
     the help item calls, since the mention itself no longer carries this text."""
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     ko = mention_service._ts_authoring_section("ko")
     assert "## 테스트 준비" in ko and "## 테스트 케이스" in ko
@@ -137,7 +137,7 @@ def test_ts_authoring_full_grammar_still_locale_correct():
 
 
 def test_ts_authoring_requires_functional_assertions_in_all_locales():
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     ko = mention_service._ts_authoring_section("ko")
     assert "기능 결과 검증" in ko
@@ -167,11 +167,11 @@ class _FakeRequest:
 
 
 def _wire_self_chain(monkeypatch, *, item_seq=2, is_admin=1):
-    from modules.flow_gate.db import workflow_sequences as wfseq
-    from modules.flow_gate.db import users as db_users
-    from modules.flow_gate.workflow import pipeline_service
-    from modules.flow_gate.services import workflow_decision_service as wds
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.flow.workflow.repository import workflow_sequences as wfseq
+    from flowgate.account.identity.repository import users as db_users
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
+    from flowgate.flow.workflow.decision import service as wds
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     monkeypatch.setattr(wfseq, "get_item_by_result_doc_id", lambda _d: {"item_seq": item_seq})
     monkeypatch.setattr(db_users, "get_by_id", lambda _uid: {"user_id": _uid, "is_admin": is_admin})
@@ -189,7 +189,7 @@ def _wire_self_chain(monkeypatch, *, item_seq=2, is_admin=1):
 
 
 def test_self_chain_carries_ai_direct_instruction_mode(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     captured = _wire_self_chain(monkeypatch)
     env = inbox_routes._continuation_self_chain(
         _FakeRequest(),
@@ -208,7 +208,7 @@ def test_self_chain_carries_auto_approve_item_seqs(monkeypatch):
     # db/tokens.py hands the consumed token record back with the
     # per-item_seq selection already decoded to a plain list — the self-chain must forward
     # it onto the next hop's advance and report it in the envelope, exactly like the mode.
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     captured = _wire_self_chain(monkeypatch)
     env = inbox_routes._continuation_self_chain(
         _FakeRequest(),
@@ -225,7 +225,7 @@ def test_self_chain_carries_auto_approve_item_seqs(monkeypatch):
 def test_self_chain_defaults_missing_auto_approve_item_seqs_to_empty(monkeypatch):
     # A legacy/no-selection token carries no set at all — the self-chain must not choke on
     # its absence and must report "no selection" (empty list), not None or a KeyError.
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     captured = _wire_self_chain(monkeypatch)
     env = inbox_routes._continuation_self_chain(
         _FakeRequest(),
@@ -240,7 +240,7 @@ def test_self_chain_defaults_missing_auto_approve_item_seqs_to_empty(monkeypatch
 def test_self_chain_defaults_missing_mode_to_auto_approved(monkeypatch):
     # A legacy continuation token (no continuation_instruction_mode) still advances; the
     # envelope reports the legacy auto_approved policy (backward compatible).
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     _wire_self_chain(monkeypatch)
     env = inbox_routes._continuation_self_chain(
         _FakeRequest(),
@@ -254,9 +254,9 @@ def test_self_chain_defaults_missing_mode_to_auto_approved(monkeypatch):
 # ── (WI-5) test auto-recovery repair token inherits the mode ─────────────────────────
 
 def test_repair_token_inherits_instruction_mode(monkeypatch):
-    from modules.flow_gate.services import engine_recipe_service as ers
-    from modules.flow_gate.services import token_service
-    from modules.flow_gate.workflow import event_logger
+    from flowgate.ai.providers import engine_recipe as ers
+    from flowgate.account.identity.tokens import service as token_service
+    from flowgate.flow.workflow.pipeline import event_logger
 
     issue_kw: dict = {}
     monkeypatch.setattr(

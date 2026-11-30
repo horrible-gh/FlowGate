@@ -46,9 +46,9 @@ from tests.modules.flow_gate.test_merge_abort_unblock_v02test_0052 import (
 )
 
 def test_graph_attempt_abort_failure_is_audited_and_marked(proj):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services.git import conflict
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import conflict
+    from flowgate.delivery.gate.merge.review import GitServiceError
 
     gid = proj.group(15)
     root, side = _conflict_in_group_worktree(proj, gid)
@@ -73,8 +73,8 @@ def test_graph_attempt_abort_failure_is_audited_and_marked(proj):
     assert out["result"]["status"] == "aborted"
     assert _session(merge_id)["status"] == "aborted" and _merge_head(root) is None
 def test_interrupted_recovery_abort_failure_is_audited_on_the_session(proj):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
 
     gid = proj.group(16)
     merge_id = _two_file_conflict(proj, gid)["merge_id"]
@@ -90,8 +90,8 @@ def test_disposed_group_abort_failure_keeps_the_session_open_and_audited(proj):
     """Disposing a group mid-conflict: a failed abort is audited and the DB session is NOT
     closed over a workspace that is still merging (T0003 하지 말 것); once the abort can
     run, the same call closes it."""
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import worktree
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.git.worktree import service as worktree
 
     gid = proj.group(17)
     merge_id = _two_file_conflict(proj, gid)["merge_id"]
@@ -112,8 +112,8 @@ def test_session_audit_keeps_reason_for_local_commands_only(proj, monkeypatch):
     failed network command (push, fetch, …, or any call with a configured ``secret``)
     keeps none — its stderr may carry a credential only the caller's secret can mask
     (test_git_push_evidence_0153 pins that contract)."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(18)
     merge_id = db_git.create_session(gid, ["shared.txt"])

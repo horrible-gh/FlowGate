@@ -34,8 +34,8 @@ F45 = "flowgate.v02.0045"
 
 @pytest.fixture()
 def db_path():
-    from modules.flow_gate.db import _SqliteDbAdapter
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import _SqliteDbAdapter
+    from flowgate.infra.db import connection as conn_mod
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         path = f.name
@@ -62,9 +62,9 @@ def db_path():
 
 @pytest.fixture()
 def env(db_path, monkeypatch):
-    from modules.flow_gate.db import _SqliteTxnAdapter
-    from modules.flow_gate.graph_workflow.api import canvas_routes, envelope
-    from modules.flow_gate.graph_workflow.services import canvas_events
+    from flowgate.infra.db import _SqliteTxnAdapter
+    from flowgate.flow.graph.http import canvas_routes, envelope
+    from flowgate.flow.graph.canvas import canvas_events
 
     # The guard bump reads the affected-row count through the transaction cursor, as the
     # production sqloader adapters expose it (connection._execute_affected).
@@ -107,8 +107,8 @@ def _sql(db, sql, params=()):
 
 
 def _seed_base(db):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
 
     db_projects.create({"project_id": "flowgate", "project_name": "flowgate"})
     for uid in ("u_kim", "u_lee"):
@@ -120,7 +120,7 @@ def _seed_base(db):
 
 
 def _doc(flow, seq, typ, title, review=None, status="open", **extra):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     doc_id = f"{flow}.{seq:04d}-{typ}"
     db_documents.create({
@@ -145,7 +145,7 @@ def _seed_documents_flow():
 
 def _seed_sequence_flow():
     """S1-2 Flow: R root, N (approved) -> NR (in review) -> D (pending, WP card), free M."""
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     r = _doc(F48, 1, "R", "Explorer 정렬 개선", "wf_in_progress")
     n = _doc(F48, 2, "N", "정렬 기준 조사", "approved")

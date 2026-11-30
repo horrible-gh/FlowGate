@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestBranchName as _Scenario
 
 class TestBranchName(_Scenario):
     def test_standard(self):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         assert (
             svc.worktree_branch_name("flowgate", "default", "flowgate.default.0115")
@@ -78,7 +78,7 @@ class TestBranchName(_Scenario):
 
 
     def test_sanitize_rules(self):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         assert svc.sanitize_branch("My Proj//módule.x") == "my-proj-m-dule.x"
         assert svc.sanitize_branch("-..--UPPER--..-") == "upper"
@@ -86,7 +86,7 @@ class TestBranchName(_Scenario):
 
 
     def test_invalid_raises(self):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         with pytest.raises(svc.GitServiceError):
             svc.sanitize_branch("///")

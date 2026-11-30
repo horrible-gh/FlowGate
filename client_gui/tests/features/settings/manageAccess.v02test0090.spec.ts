@@ -141,6 +141,7 @@ describe('decideSettingsAccess with capabilities', () => {
     const auth = ready(PROJECT_ADMIN, projectLists)
     expect(decideSettingsAccess(target('/settings/project/p1/members'), auth)).toEqual({ kind: 'allow' })
     expect(decideSettingsAccess(target('/settings/workspaces/w1'), auth)).toEqual({ kind: 'allow' })
+    expect(decideSettingsAccess(target('/settings/manage/users'), auth)).toEqual({ kind: 'home', notice: 'no_permission' })
     expect(decideSettingsAccess(target('/settings/system/users'), auth)).toEqual({ kind: 'home', notice: 'no_permission' })
     expect(decideSettingsAccess(target('/settings/system/general'), auth)).toEqual({ kind: 'home', notice: 'no_permission' })
     expect(decideSettingsAccess(target('/settings/manage/teams'), auth)).toEqual({ kind: 'home', notice: 'no_permission' })
@@ -151,12 +152,20 @@ describe('decideSettingsAccess with capabilities', () => {
     expect(decideSettingsAccess(target('/settings/project/p1/members'), ready(PROJECT_ADMIN, waiting))).toEqual({ kind: 'pending' })
     expect(decideSettingsAccess(target('/settings/manage/teams'), ready(PROJECT_ADMIN, waiting))).toEqual({ kind: 'pending' })
     // a system screen needs no list: /auth/me alone decides
-    expect(decideSettingsAccess(target('/settings/system/users'), ready(PROJECT_ADMIN, waiting))).toEqual({ kind: 'home', notice: 'no_permission' })
+    expect(decideSettingsAccess(target('/settings/manage/users'), ready(PROJECT_ADMIN, waiting))).toEqual({ kind: 'home', notice: 'no_permission' })
+  })
+
+  it('Teams follow GET /teams: a person who holds system.settings.manage without being an administrator is refused', () => {
+    // the server answers 403 unless is_admin or workspace.member.manage, so the screen must not open on a system action alone
+    const manageOnly = { ...PROJECT_ADMIN, capabilities: block(SYSTEM_ACTIONS, ['system.settings.manage']) }
+    expect(decideSettingsAccess(target('/settings/manage/teams'), ready(manageOnly, projectLists))).toEqual({ kind: 'home', notice: 'no_permission' })
+    const manager: AccessLists = { ...projectLists, workspaces: [{ workspace_id: 'w1', name: 'WS', status: 'active', capabilities: block(WORKSPACE_ACTIONS, ['workspace.view', 'workspace.member.manage']) }] }
+    expect(decideSettingsAccess(target('/settings/manage/teams'), ready(manageOnly, manager))).toEqual({ kind: 'allow' })
   })
 
   it('the system administrator opens everything the server allows, the Workspace screens included', () => {
     const auth = ready(ADMIN, { status: 'ready', workspaces: [{ workspace_id: 'w1', name: 'WS', status: 'active', capabilities: block(WORKSPACE_ACTIONS, WORKSPACE_ACTIONS) }], projects: projectLists.projects })
-    expect(decideSettingsAccess(target('/settings/system/users'), auth)).toEqual({ kind: 'allow' })
+    expect(decideSettingsAccess(target('/settings/manage/users'), auth)).toEqual({ kind: 'allow' })
     expect(decideSettingsAccess(target('/settings/manage/teams'), auth)).toEqual({ kind: 'allow' })
     expect(decideSettingsAccess(target('/settings/workspaces'), auth)).toEqual({ kind: 'allow' })
   })
@@ -166,9 +175,18 @@ describe('decideSettingsAccess with capabilities', () => {
     for (const path of ['/settings/workspaces', '/settings/workspaces/w1', '/settings/manage/teams', '/settings/project/p1/members']) {
       expect(decideSettingsAccess(target(path), older)).toEqual({ kind: 'home', notice: null })
     }
-    // the administrator-only screens it already had still open
-    expect(decideSettingsAccess(target('/settings/system/users'), older)).toEqual({ kind: 'allow' })
+    // the administrator-only screens it already had still open: Users keeps working after its move to
+    // /settings/manage/users (Manage › Users reads the existing /system/users API; only the other screens under
+    // /settings/manage need the new server API)
+    expect(decideSettingsAccess(target('/settings/manage/users'), older)).toEqual({ kind: 'allow' })
     expect(decideSettingsAccess(target('/settings/project/p1/git'), older)).toEqual({ kind: 'allow' })
+  })
+})
+
+describe('Manage › Users on an older server', () => {
+  it('a non-administrator is refused with the administrators-only notice', () => {
+    const olderMember = { status: 'ready' as const, user: { isAdmin: false } }
+    expect(decideSettingsAccess({ path: '/settings/manage/users', registered: true, adminOnly: false }, olderMember)).toEqual({ kind: 'home', notice: 'admin_only' })
   })
 })
 
@@ -198,8 +216,8 @@ describe('the settings menu', () => {
     const w = await render()
     expect(pages(w)).toEqual([
       'me:account', 'me:theme', 'me:agents', 'me:security',
-      'manage:teams', 'manage:workspace', 'project:project',
-      'system:general', 'system:agents', 'system:voice', 'system:users', 'system:projects',
+      'manage:users', 'manage:teams', 'manage:workspace', 'project:project',
+      'system:general', 'system:agents', 'system:voice',
     ])
     expect(w.get('[data-page="manage:workspace"]').attributes('data-path')).toBe('/settings/workspaces') // two workspaces: the list
   })
@@ -229,8 +247,30 @@ describe('the settings menu', () => {
     expect(entry.attributes('data-label')).toBe('gui.settings.manage_nav.workspace_settings')
   })
 
-  it('a person who may manage teams sees 팀', async () => {
-    serve(['workspace.view', 'workspace.team.manage'], ['project.member.read'])
+  it('system.user.read alone offers 관리 › 사용자 and nothing of 시스템', async () => {
+    serve(['workspace.view'], [])
+    setCurrentUser({ ...PROJECT_ADMIN, capabilities: block(SYSTEM_ACTIONS, ['system.user.read']) })
+    const w = await render()
+    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security', 'manage:users'])
+    expect(w.get('[data-page="manage:users"]').attributes('data-path')).toBe('/settings/manage/users')
+  })
+
+  it('without system.user.read there is no 관리 › 사용자, even for a person who manages workspace members', async () => {
+    serve(['workspace.view', 'workspace.member.manage'], ['project.member.read'])
+    setCurrentUser(PROJECT_ADMIN)
+    const w = await render()
+    expect(pages(w)).not.toContain('manage:users')
+    expect(pages(w)).toContain('manage:teams')
+  })
+
+  it('system.settings.manage without being an administrator does not offer 팀 (GET /teams would answer 403)', async () => {
+    serve(['workspace.view'], ['project.member.read'])
+    setCurrentUser({ ...PROJECT_ADMIN, capabilities: block(SYSTEM_ACTIONS, ['system.settings.manage']) })
+    expect(pages(await render())).not.toContain('manage:teams')
+  })
+
+  it('a person who may manage workspace members sees 팀 (teams are read by them, changed by system administrators)', async () => {
+    serve(['workspace.view', 'workspace.member.manage'], ['project.member.read'])
     setCurrentUser(PROJECT_ADMIN)
     expect(pages(await render())).toContain('manage:teams')
   })
@@ -249,10 +289,10 @@ describe('the settings menu', () => {
     expect(pages(await render())).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security'])
   })
 
-  it('an older server keeps the old menu: administrators get 프로젝트 and 시스템, nobody gets the new screens, nothing is read', async () => {
+  it('an older server keeps the old menu: administrators get 관리 › 사용자, 프로젝트 and 시스템, nobody gets the new screens, nothing is read', async () => {
     setCurrentUser({ username: 'admin', email: null, isAdmin: true })
     const w = await render()
-    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security', 'project:project', 'system:general', 'system:agents', 'system:voice', 'system:users', 'system:projects'])
+    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security', 'manage:users', 'project:project', 'system:general', 'system:agents', 'system:voice'])
     expect(m.listWorkspaces).not.toHaveBeenCalled()
     expect(m.listAllProjects).not.toHaveBeenCalled()
     resetSettingsAccess()

@@ -201,8 +201,14 @@ export function testScenarioRows(doc: Pick<TestSpecDocument, 'view' | 'cases' | 
   })
 }
 
+/** F81-23: a report with no rows yet (before its run) lists its scenario's cases, every one not run. */
+export function testReportPlannedRows(ts: Pick<TestSpecDocument, 'view' | 'cases'> | null): TestScenarioRow[] {
+  return ts ? testScenarioRows({ view: { ...ts.view, scenario: null }, cases: ts.cases, rows: [] }) : []
+}
+
+/** F81-23: a TSR is always the result list, whatever its contract (an older or not-run report lists what it can). */
 export function testDocumentStructured(doc: Pick<TestSpecDocument, 'view'> | null): boolean {
-  return doc !== null && doc.view.contractVersion === 2 && (doc.view.kind === 'TS' || doc.view.kind === 'TSR')
+  return doc !== null && (doc.view.kind === 'TSR' || (doc.view.contractVersion === 2 && doc.view.kind === 'TS'))
 }
 
 // --- The test report as saved -------------------------------------------------------------------------
@@ -803,4 +809,43 @@ export function testReportVerdicts(doc: Pick<TestSpecDocument, 'rows' | 'storedR
     if (!verdicts.has(key)) verdicts.set(key, row.status)
   }
   return verdicts
+}
+
+// --- A report without record rows (F81-23) ---------------------------------------------------------
+// `/test-document` answers no rows for a contract 1 report or a report whose run is gone; its saved text is then
+// the only place its cases and results are. The server's report form (testReportRows) first, then the table of
+// an earlier run's report (test_run_service _tsr_content: Case, name, result, exit, duration).
+
+const LEGACY_CASE_HEADERS = new Set([
+  '| 케이스 | 이름 | 결과 | exit | 소요 |',
+  '| Case | Name | Result | exit | Duration |',
+  '| ケース | 名前 | 結果 | exit | 所要 |',
+])
+
+/** An earlier run's result word (`pass` | `fail` | `timeout`); a timeout did not pass. */
+function legacyResult(written: string): TestScenarioRow['result'] {
+  const word = written.trim().toUpperCase()
+  return word === 'TIMEOUT' || word === 'ERROR' ? 'fail' : testSpecResultOf(word)
+}
+
+function textRow(caseId: string, title: string | null, mode: string | null, result: TestScenarioRow['result']): TestScenarioRow {
+  return { caseId, title, ...testSpecCheckOf(null, null, mode), result, resultBy: null, resultAt: null, skipReason: null,
+    openRemarks: 0, resolvedRemarks: 0, evidence: { input: 0, log: 0, output: 0, total: 0 } }
+}
+
+/** The list rows a report's saved text says (its cases and results), or null when the text has no case table. */
+export function testReportTextRows(content: string): TestScenarioRow[] | null {
+  const spec = testReportRows(content)
+  if (spec) return spec.map((row) => textRow(row.caseId, row.title, row.executionMode, testSpecResultOf(row.status)))
+  const lines = splitDocumentSource(content.replace(/\r\n?/g, '\n')).body.split('\n').map((line) => line.trim())
+  const at = lines.findIndex((line) => LEGACY_CASE_HEADERS.has(line))
+  if (at < 0) return null
+  const rows: TestScenarioRow[] = []
+  for (const line of lines.slice(at + 2)) {
+    const cells = reportCells(line)
+    if (!cells || cells.length !== 5) break
+    const caseId = reportText(cells[0])
+    if (caseId) rows.push(textRow(caseId, reportText(cells[1]), null, legacyResult(cells[2])))
+  }
+  return rows.length ? rows : null
 }

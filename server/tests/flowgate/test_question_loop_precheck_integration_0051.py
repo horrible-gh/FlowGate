@@ -9,8 +9,9 @@ from fastapi import HTTPException
 from tests.flowgate.test_question_policy_0021 import store  # noqa: F401
 from tests.flowgate.test_fg_question_loop_wait_0051 import world, RUN  # noqa: F401
 from tests.modules.flow_gate.test_qa_container import DOC
-from modules.flow_gate.db import connection
-from modules.flow_gate.services import q_service as qs, ai_invoke_service as service
+from flowgate.infra.db import connection
+from flowgate.workspace.question import q as qs
+from flowgate.ai.invoke import service
 
 
 def seed_answer(monkeypatch):

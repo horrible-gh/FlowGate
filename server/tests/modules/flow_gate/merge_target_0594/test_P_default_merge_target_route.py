@@ -55,8 +55,8 @@ def test_P_default_merge_target_route(proj):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.delivery.gate import git_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
 
     proj.group(1)
     proj.local_branch("integration-v2")

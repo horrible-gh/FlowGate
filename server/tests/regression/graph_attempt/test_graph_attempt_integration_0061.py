@@ -17,13 +17,16 @@ import pytest
 
 from tests.regression.graph_workflow.test_graph_attempt_runs_0061 import db  # noqa: F401 — shared SQLite execution fixture
 from tests.regression.graph_attempt.test_graph_attempt_results_0061 import result_db, BASE, RESULT  # noqa: F401 — the earlier implementation result fixture
-from flowgate.graph_run import result_merge, settle, stop, workspace
-from modules.flow_gate.graph_workflow.domain.frontier import Decision, Transition
-from modules.flow_gate.graph_workflow.services import node_approval
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services import git_service, tr_commit_service
-from modules.flow_gate.services.git import branches
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.flow.graph.run.result import merge as result_merge
+from flowgate.flow.graph.run.execution import settle, workspace
+from flowgate.flow.graph.run import stop
+from flowgate.flow.graph.model.frontier import Decision, Transition
+from flowgate.flow.graph.engine.nodes import approval as node_approval
+from flowgate.flow.graph.store import run_store
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.delivery.report.commit import commit as tr_commit_service
+from flowgate.delivery.gate.merge.branches import catalog as branches
+from flowgate.infra.git.credentials import GitServiceError
 
 
 REAL_IN_PROGRESS = result_merge.in_progress
@@ -102,7 +105,7 @@ def test_no_source_change_finishes_without_merge(merge_db, monkeypatch):
     (("failed", "group_worktree_dirty"), ("failed", "group_worktree_dirty")),
 ])
 def test_merge_outcomes_are_recorded_not_raised(merge_db, monkeypatch, merged, expected):
-    from flowgate.card_merge import auto_resolve
+    from flowgate.flow.card.merge import auto_resolve
     monkeypatch.setattr(result_merge, "_session_open", lambda mid: True)
     automatic = Mock()
     monkeypatch.setattr(auto_resolve, "start", automatic)
@@ -345,10 +348,11 @@ def test_merge_end_keeps_integrated_and_leaves_the_node_in_review_until_its_card
     kept) and the node stays in review: nothing applied. Once the instruction is approved the reconciliation makes the
     ``review_approved`` (the merge no longer waits); a second notice of the merge end is skipped. With the outputs
     complete the merge end applies the done once."""
-    from modules.flow_gate.graph_workflow.domain.frontier import RunEvent
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
-    from modules.flow_gate.graph_workflow.services import card_settings_ports, result_binder, run_apply, run_service
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.model.frontier import RunEvent
+    from flowgate.flow.graph.ports import card_completion_ports as ports
+    from flowgate.flow.graph.ports import card_settings_ports
+    from flowgate.flow.graph.engine.run import result_binder, apply as run_apply, service as run_service
+    from flowgate.flow.graph.ports import graph_execution_hooks
 
     merge_db._execute("UPDATE graph_runs SET status='running' WHERE run_id='run'")
     merge_db._execute("UPDATE graph_node_attempts SET integration_status='integrating', result_commit=? "
@@ -399,8 +403,9 @@ def test_merge_end_keeps_integrated_and_leaves_the_node_in_review_until_its_card
 def test_merge_end_also_waits_for_a_review_of_the_result_and_for_its_completion_record(merge_db, monkeypatch):
     """The same condition's other parts: no completion record, or a review of the result still waiting (the earlier implementation the earlier implementation
     A-4), leave the node in review at the merge end too."""
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
-    from modules.flow_gate.graph_workflow.services import card_settings_ports, run_apply, run_service
+    from flowgate.flow.graph.ports import card_completion_ports as ports
+    from flowgate.flow.graph.ports import card_settings_ports
+    from flowgate.flow.graph.engine.run import apply as run_apply, service as run_service
 
     merge_db._execute("UPDATE graph_runs SET status='running' WHERE run_id='run'")
     ctx = SimpleNamespace(flow_id="flow", run={"run_id": "run"}, run_id="run", revision=None, jobs=[],

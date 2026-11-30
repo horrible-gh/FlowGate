@@ -21,15 +21,15 @@ def live_instance(patch_store):
     Other suites shut down their isolated instance; its cached identity cannot be
     reused against this database. The real lease checks must stay enabled.
     """
-    from modules.flow_gate.services.git import instance_registry as registry
-    from modules.flow_gate.db import connection
+    from flowgate.infra.git.locks import instance_registry as registry
+    from flowgate.infra.db import connection
     import sys
     # group_store may first import workflow modules while connection.get_store is
     # patched. Rebind imported getters to the real store, including HTTP threads.
     live_get_store = connection.get_store
     with pytest.MonkeyPatch.context() as fixture_patch:
         for name, module in list(sys.modules.items()):
-            if name.startswith("modules.flow_gate.") and hasattr(module, "get_store"):
+            if name.startswith("flowgate.") and hasattr(module, "get_store"):
                 fixture_patch.setattr(module, "get_store", live_get_store)
         registry.shutdown()
         registry.startup()
@@ -40,8 +40,8 @@ def live_instance(patch_store):
 
 
 def run_one(group):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_runner as runner
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import runner
     job = h._job(group)
     get_store()._execute("UPDATE operation_job SET available_at = ? WHERE job_id = ?",
                         ["2000-01-01T00:00:00+09:00", job["job_id"]])
@@ -51,7 +51,7 @@ def run_one(group):
 
 
 def make_group(n):
-    from modules.flow_gate.services import git_service as gs
+    from flowgate.delivery.gate.merge import review as gs
     group = f"{h.PROJECT}.default.{n:04d}"
     _, ac, _ = h._seed_final_approval_group(group)
     assert gs.ensure_worktree(h.PROJECT, "default", group) == "ok"
@@ -65,9 +65,10 @@ def action(client, job_id, ac, name):
 
 @h.needs_git
 def test_real_pin_retry_after_publish_exhaustion_then_same_release_clears(origin_repo, monkeypatch):
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import approval_freeze as af, job_store as jobs
-    from modules.flow_gate.db import operation_job as db
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.publish import approval_freeze as af
+    from flowgate.delivery.gate.jobs import store as jobs
+    from flowgate.infra.db import operation_job as db
     group, ac = make_group(1134)
     origin_before = h._origin_head(origin_repo)
     original = gs._run_git
@@ -92,7 +93,7 @@ def test_real_pin_retry_after_publish_exhaustion_then_same_release_clears(origin
     status, payload = h.approve_http(h.api(), ac)
     assert status == 200 and h._job(group)["status"] == "retry_wait", payload
     # Exhaust publish's count independently of the persistent error's second observation.
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     get_store()._execute("UPDATE operation_job SET attempt_count = ? WHERE job_id = ?",
                         [jobs.retry_max_attempts(), h._job(group)["job_id"]])
     run_one(group)
@@ -119,9 +120,9 @@ def test_real_pin_retry_after_publish_exhaustion_then_same_release_clears(origin
 
 @h.needs_git
 def test_duplicate_requests_and_concurrent_cancel_of_fetched_wait_have_no_second_effect(origin_repo, monkeypatch):
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import approval_freeze as af
-    from modules.flow_gate.db import operation_job as db
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.publish import approval_freeze as af
+    from flowgate.infra.db import operation_job as db
     group, ac = make_group(1135)
     origin_before = h._origin_head(origin_repo)
     original = gs._run_git
@@ -165,9 +166,9 @@ def test_duplicate_requests_and_concurrent_cancel_of_fetched_wait_have_no_second
 
 @h.needs_git
 def test_live_push_refuses_cancel_and_duplicate_approval_commits_and_pushes_once(origin_repo, monkeypatch):
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.db import operation_job as db
-    from modules.flow_gate.db import git_concurrency as gc
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.infra.db import operation_job as db
+    from flowgate.delivery.gate.repository import git_concurrency as gc
     group, ac = make_group(1136)
     original = gs._run_git
     entered, proceed = threading.Event(), threading.Event()

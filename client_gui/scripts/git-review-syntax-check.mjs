@@ -1,5 +1,5 @@
 // Real-parser syntax check for the git merge review pre-commit gate
-// (L0007 §2.7). Invoked by server/modules/flow_gate/services/git_service.py
+// (L0007 §2.7). Invoked by server/flowgate/delivery/gate/merge/review.py
 // as a subprocess: one JSON object on stdin `{ "ext": "ts", "content": "..." }`,
 // one JSON object on stdout `{ "ok": true }` or
 // `{ "ok": false, "line": 12, "message": "..." }`. Never touches disk or the

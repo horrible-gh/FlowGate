@@ -36,9 +36,9 @@ _SERVER_DIR = os.path.dirname(_THIS_DIR)
 if _SERVER_DIR not in sys.path:
     sys.path.insert(0, _SERVER_DIR)
 
-from modules.flow_gate.api.inbox_routes import _content_fingerprints  # noqa: E402
-from modules.flow_gate.db import documents as db_docs  # noqa: E402
-from modules.flow_gate.storage.paths import resolve_storage_path  # noqa: E402
+from flowgate.workspace.document.inbox.routes import _content_fingerprints  # noqa: E402
+from flowgate.workspace.document.repository import documents as db_docs  # noqa: E402
+from flowgate.infra.storage.paths import resolve_storage_path  # noqa: E402
 
 
 def _read_body(doc: dict) -> "str | None":

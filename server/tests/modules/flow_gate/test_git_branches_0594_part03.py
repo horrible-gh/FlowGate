@@ -190,7 +190,7 @@ def test_branch_routes_rbac_delegation_and_error_envelope(monkeypatch):
     assert response.json() == {"ok": False, "error": {"code": "branch_is_base", "message": "base branch cannot be deleted"}}
 
     monkeypatch.setattr(
-        "modules.flow_gate.rbac.decorators._permission_service.has_permission",
+        "flowgate.account.identity.rbac.decorators._permission_service.has_permission",
         lambda *args, **kwargs: False,
     )
     assert _client(is_admin=False).get("/api/v1/projects/flowgate/git/branches").status_code == 403

@@ -75,7 +75,9 @@ function resultTip(row: TestScenarioRow): string {
 .tsl-count { color: var(--fg2-muted); margin-right: 4px; }
 .tsl-scroll { overflow: auto; min-width: 0; }
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; color: var(--fg2-muted); font-weight: normal; }
+/* F81-25: a column title stays on one line. The title column takes the spare width (width: 100%), so a column whose
+   cells are all empty (지적 with no open remark) shrank to its title's narrowest width and broke it letter by letter. */
+th { text-align: left; color: var(--fg2-muted); font-weight: normal; white-space: nowrap; }
 th, td { padding: 8px; border-bottom: 1px solid var(--fg2-line); vertical-align: middle; }
 .tsl-id { color: var(--fg2-muted); white-space: nowrap; }
 .tsl-title { min-width: 180px; width: 100%; }

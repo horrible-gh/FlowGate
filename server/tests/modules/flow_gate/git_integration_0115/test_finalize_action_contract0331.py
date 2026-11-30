@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestFinalizeActionContract0331 as _Scenari
 
 class TestFinalizeActionContract0331(_Scenario):
     def test_action_vocabulary_is_additive(self):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         assert svc.ACTION_VALUES == (
             "merge", "merge_only", "push", "commit_push", "commit_only", "wait",
@@ -85,7 +85,7 @@ class TestFinalizeActionContract0331(_Scenario):
 
 
     def test_finalize_state_publishes_the_axis_matrix(self, git_active_group):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         state = svc.get_finalize_state(git_active_group)["state"]
         axes = state["action_axes"]
@@ -110,8 +110,8 @@ class TestFinalizeActionContract0331(_Scenario):
 
 
     def test_axis_matrix_is_absent_when_nothing_is_actionable(self, git_active_group):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         # A terminal slot offers no choices; the axis payload has to disappear
         # with them or the panel would render a live control over a done group.
@@ -122,7 +122,7 @@ class TestFinalizeActionContract0331(_Scenario):
 
 
     def test_finalize_validator_accepts_the_new_actions(self, git_active_group, monkeypatch):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         # The base checkout does not exist here either; the origin sync that runs before the
         # worktree check cannot start git in a missing directory (Windows raises
@@ -144,7 +144,7 @@ class TestFinalizeActionContract0331(_Scenario):
 
 
     def test_approval_ride_along_shares_the_action_gate(self, git_active_group):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         doc = {"type_code": "AC", "group_id": git_active_group}
         assert svc.precheck_approve_git_action(doc, "commit_push") == git_active_group
@@ -158,7 +158,7 @@ class TestFinalizeActionContract0331(_Scenario):
 
 
     def test_project_default_action_stays_narrow(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         # save_config validates against DEFAULT_FINALIZE_ACTION_VALUES, so a
         # commit_* project default is still refused (and refused before any write).
@@ -172,7 +172,7 @@ class TestFinalizeActionContract0331(_Scenario):
 
 
     def test_commit_actions_never_reach_the_merge_session_validator(self, seed):
-        from modules.flow_gate.db import git_integration as db_git
+        from flowgate.delivery.gate.repository import git_integration as db_git
 
         # db_git.ACTION_VALUES gates the finalize_action persisted on a conflict
         # session. Only merge/merge_only can open one — commit_push/commit_only

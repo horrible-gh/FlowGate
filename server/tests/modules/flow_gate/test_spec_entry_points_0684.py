@@ -97,7 +97,7 @@ def test_junit_cannot_claim_server_exit_zero(env):
 def test_inbox_unproven_pass_does_not_consume_worker_token(env, monkeypatch):
     from unittest.mock import MagicMock
     from inbox_client import post_inbox
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     _server_run_and_manual(env)
     monkeypatch.setattr(inbox_routes.token_service, "verify", lambda _raw: {**_token(14), "continuation_target_seq": None})
     monkeypatch.setattr(env.svc, "token_can_run_tests", lambda *_a, **_k: True)
@@ -159,7 +159,7 @@ def test_the_ts_view_names_entered_cases_and_the_newest_server_run(env, monkeypa
 
 
 def test_a_prepare_refusal_is_the_newest_execution_without_a_result(env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     _server_run_and_manual(env)
     _approve_ts(env, monkeypatch, tmp_path)
 
@@ -178,8 +178,8 @@ def test_a_prepare_refusal_is_the_newest_execution_without_a_result(env, monkeyp
 @pytest.fixture
 def tsr_head(env, monkeypatch):
     """The workflow: TS approved, the TSR is the effective head."""
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.account.identity.tokens import service as token_service
 
     head = {"id": 5, "type": "TSR", "item_seq": 11, "result_doc_id": TSR_ID,
             "result_doc_review_status": "pending_review"}
@@ -259,7 +259,7 @@ def _run_while_the_chain_binds(env, monkeypatch, picked):
     """
     import threading
 
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
 
     real_attach = execution.attach_chain
     worker: dict = {}
@@ -278,7 +278,7 @@ def _run_while_the_chain_binds(env, monkeypatch, picked):
 
 def test_a_fail_that_ends_while_the_chain_binds_goes_to_failure_origin_review(
         env, monkeypatch, tmp_path, tsr_head):
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     env.contents[TS_ID] = _spec_doc(CASE_TC1_AUTOMATED + CASE_TC3)
     _approve_ts(env, monkeypatch, tmp_path)
     _pass_worker(env, monkeypatch, tmp_path)
@@ -301,7 +301,7 @@ def test_a_fail_that_ends_while_the_chain_binds_goes_to_failure_origin_review(
 
 def test_a_prepare_refusal_while_the_chain_binds_still_leaves_its_notice(
         env, monkeypatch, tmp_path, tsr_head):
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     env.contents[TS_ID] = _spec_doc(CASE_TC1_AUTOMATED + CASE_TC3)
     result, _ = _approve_ts(env, monkeypatch, tmp_path)
 
@@ -337,9 +337,9 @@ def test_the_ordinary_hop_starts_when_there_is_no_server_run_to_wait_on(
 
 
 def test_the_engine_parks_the_chain_instead_of_starting_a_hop(monkeypatch):
-    from modules.flow_gate.db import test_runs as db_test_runs
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.services.ai_invoke import chain, review
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.ai.invoke.engine import chain, review
 
     calls: dict[str, list] = {"hand": [], "park": [], "resume": [], "spawn": []}
     monkeypatch.setattr(chain, "_resolve_continuation_target", lambda doc_ref, target, to_end=False: 14)
@@ -386,8 +386,8 @@ def test_the_engine_parks_the_chain_instead_of_starting_a_hop(monkeypatch):
 
 
 def test_a_hand_off_failure_falls_back_to_the_ordinary_hop(monkeypatch):
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.services.ai_invoke import chain
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.ai.invoke.engine import chain
 
     monkeypatch.setattr(chain, "_resolve_continuation_target", lambda *a, **k: 14)
 
@@ -402,7 +402,7 @@ def test_only_entered_cases_left_resumes_the_chain_for_result_entry(env, monkeyp
     _approve_ts(env, monkeypatch, tmp_path)
     _chain(env, target_seq=14, next_incomplete=11)
     _bind_tsr_slot(env)
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     execution.attach_chain(env.docs[TS_ID], CHAIN)
     _pass_worker(env, monkeypatch, tmp_path)
     env.svc.execute_run(env.db_test_runs.pick_next_running())
@@ -418,7 +418,7 @@ def test_only_entered_cases_left_resumes_the_chain_for_result_entry(env, monkeyp
 
 
 def test_an_automated_case_left_open_does_not_ask_for_entry(env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     _server_run_and_manual(env)
     _approve_ts(env, monkeypatch, tmp_path)
     _chain(env, target_seq=14, next_incomplete=11)
@@ -437,7 +437,7 @@ def test_an_automated_case_left_open_does_not_ask_for_entry(env, monkeypatch, tm
 
 
 def test_a_prepare_refusal_stops_the_riding_chain_with_a_notice(env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     env.contents[TS_ID] = _spec_doc(CASE_TC1_AUTOMATED + CASE_TC3)
     result, _ = _approve_ts(env, monkeypatch, tmp_path)
     _chain(env, target_seq=14, next_incomplete=11)
@@ -455,7 +455,7 @@ def test_a_prepare_refusal_stops_the_riding_chain_with_a_notice(env, monkeypatch
 
 
 def test_a_run_without_a_chain_stops_nothing(env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     env.contents[TS_ID] = _spec_doc(CASE_TC1_AUTOMATED + CASE_TC3)
     _approve_ts(env, monkeypatch, tmp_path)
 

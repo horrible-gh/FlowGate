@@ -111,7 +111,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -125,8 +125,8 @@ def patch_store(tmp_db):
 
     conn_mod.STORE = _PatchedStore()
     # Module-scoped seed fixtures run before the function-scoped startup fixture.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
         integration.register()
@@ -143,7 +143,7 @@ def _write_doc_file(storage_root: Path, rel_path: str, body: str) -> None:
 
 
 def _seed_turns(doc_id: str, bodies: list[str], start: int = 1) -> None:
-    from modules.flow_gate.db import conversation_turns as turn_store
+    from flowgate.workspace.conversation.repository import conversation_turns as turn_store
 
     for offset, body in enumerate(bodies):
         seq = start + offset
@@ -162,12 +162,13 @@ def _seed_turns(doc_id: str, bodies: list[str], start: int = 1) -> None:
 
 @pytest.fixture(scope="module")
 def seed_data(tmp_db, storage_root):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db import conversation_turns as turn_store
-    from modules.flow_gate.db.connection import get_store, now_iso
-    from modules.flow_gate.services import content_search_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.workspace.conversation.repository import conversation_turns as turn_store
+    from flowgate.infra.db.connection import get_store, now_iso
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
 
     content_search_service.reset_cache()
 
@@ -261,7 +262,7 @@ def seed_data(tmp_db, storage_root):
 
 
 def _build_client():
-    from modules.flow_gate.api.v1.list_routes import router
+    from flowgate.workspace.project.listing.routes import router
 
     app = FastAPI()
     app.include_router(router)
@@ -269,7 +270,7 @@ def _build_client():
 
 
 def _issue_bearer(tmp_path, user_id: str = "usr_test_001", project: str = "testprj") -> str:
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     issued = token_service.issue(
         project=project, group_id=_GROUP, action_scope="new", doc_ref=None, issued_to=user_id,
@@ -284,7 +285,7 @@ def _get(client, path, raw):
 # ── Unit tests ──
 
 def test_turn_search_finds_matches_across_turns(seed_data):
-    from modules.flow_gate.services import content_search_service
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
 
     # Override the production per-doc cap so all four are visible; the earlier implementation orders
     # newest turns first, with descending seq as the deterministic tie-breaker.
@@ -299,7 +300,7 @@ def test_turn_search_finds_matches_across_turns(seed_data):
 
 
 def test_turn_search_caps_results_per_document(seed_data):
-    from modules.flow_gate.services import content_search_service
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
 
     items = content_search_service.search_conversation_turns(
         q=_TURN_MARKER, project="testprj", per_doc=2,
@@ -309,9 +310,9 @@ def test_turn_search_caps_results_per_document(seed_data):
 
 
 def test_turn_search_percent_and_underscore_are_literal_not_wildcards(seed_data):
-    from modules.flow_gate.db.connection import get_store, now_iso
-    from modules.flow_gate.db import conversation_turns as turn_store
-    from modules.flow_gate.services import content_search_service
+    from flowgate.infra.db.connection import get_store, now_iso
+    from flowgate.workspace.conversation.repository import conversation_turns as turn_store
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
 
     literal_body = "50%_off coupon zwildcardlitmarker"
     turn_store.insert_migrated_turn(
@@ -331,16 +332,16 @@ def test_turn_search_percent_and_underscore_are_literal_not_wildcards(seed_data)
 
 
 def test_turn_search_is_case_insensitive(seed_data):
-    from modules.flow_gate.services import content_search_service
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
 
     items = content_search_service.search_conversation_turns(q=_TURN_MARKER.upper(), project="testprj")
     assert len(items) > 0
 
 
 def test_turn_search_snippet_is_at_most_120_characters(seed_data):
-    from modules.flow_gate.db.connection import now_iso
-    from modules.flow_gate.db import conversation_turns as turn_store
-    from modules.flow_gate.services import content_search_service
+    from flowgate.infra.db.connection import now_iso
+    from flowgate.workspace.conversation.repository import conversation_turns as turn_store
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
 
     marker = "zsnippetlengthmarker"
     body = "a" * 80 + marker + "b" * 200
@@ -359,8 +360,8 @@ def test_turn_search_snippet_is_at_most_120_characters(seed_data):
 
 
 def test_turn_search_hides_partial_rows_while_migration_is_in_progress(seed_data):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services import content_search_service
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
 
     doc_id = "testprj.__ALL__.0351search.0001-CH"
     store = get_store()
@@ -380,7 +381,7 @@ def test_turn_search_hides_partial_rows_while_migration_is_in_progress(seed_data
 # ── Deduplicate against body-search results ──
 
 def test_migrated_ch_stale_file_body_is_excluded_from_document_body_search(seed_data):
-    from modules.flow_gate.services import content_search_service
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
 
     page, total = content_search_service.search_document_bodies(q=_STALE_FILE_MARKER, project="testprj")
     assert total == 0
@@ -388,7 +389,7 @@ def test_migrated_ch_stale_file_body_is_excluded_from_document_body_search(seed_
 
 
 def test_failed_ch_file_body_is_still_searchable(seed_data):
-    from modules.flow_gate.services import content_search_service
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
 
     page, total = content_search_service.search_document_bodies(q=_FAILED_FILE_MARKER, project="testprj")
     assert total == 1
@@ -439,7 +440,8 @@ def test_merged_endpoint_document_body_and_turn_hits_coexist(seed_data, tmp_path
 
 
 def test_turn_search_scopes_projects_before_limit(seed_data, tmp_path, monkeypatch):
-    from modules.flow_gate.services import content_search_service, auth_outbound
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
+    from flowgate.ai.source import auth_outbound
     assert content_search_service.search_conversation_turns(
         q=_TURN_MARKER, allowed_projects=[], limit=1) == []
     assert content_search_service.search_conversation_turns(
@@ -457,7 +459,7 @@ def test_turn_search_scopes_projects_before_limit(seed_data, tmp_path, monkeypat
 # F82 / #53: scopes, stable keyset pages, and rank-before-limit regression.
 @pytest.fixture
 def many_search_turns(seed_data):
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     first = "testprj.__ALL__.0351search.0001-CH"
     second = "testprj.__ALL__.0351search.0002-CH"
     marker = "f82_search_marker"
@@ -480,7 +482,7 @@ def many_search_turns(seed_data):
 
 @pytest.mark.parametrize("sort", ["asc", "desc"])
 def test_scoped_cursor_exhausts_without_duplicates_or_gaps(many_search_turns, sort):
-    from modules.flow_gate.services import content_search_service as svc
+    from flowgate.workspace.document.core.lookup import content_search as svc
     first, _, marker = many_search_turns
     cursor = None
     seqs = []
@@ -495,7 +497,7 @@ def test_scoped_cursor_exhausts_without_duplicates_or_gaps(many_search_turns, so
 
 
 def test_rank_before_limit_preserves_other_conversation(many_search_turns):
-    from modules.flow_gate.services import content_search_service as svc
+    from flowgate.workspace.document.core.lookup import content_search as svc
     first, second, marker = many_search_turns
     for scope in ({}, {"group_id": _GROUP}):
         page, cursor = svc.search_conversation_turns_page(marker, include_matches=False, **scope)
@@ -507,8 +509,8 @@ def test_rank_before_limit_preserves_other_conversation(many_search_turns):
 
 @pytest.mark.parametrize("sort", ["asc", "desc"])
 def test_cursor_ignores_appended_turns(many_search_turns, sort):
-    from modules.flow_gate.services import content_search_service as svc
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.workspace.document.core.lookup import content_search as svc
+    from flowgate.infra.db.connection import get_store
     first, _, marker = many_search_turns
     page, cursor = svc.search_conversation_turns_page(marker, doc_id=first, sort=sort, limit=50,
                                                      include_matches=False)
@@ -522,7 +524,7 @@ def test_cursor_ignores_appended_turns(many_search_turns, sort):
 
 
 def test_cursor_rejects_changed_conditions_and_malformed_values(many_search_turns):
-    from modules.flow_gate.services import content_search_service as svc
+    from flowgate.workspace.document.core.lookup import content_search as svc
     first, second, marker = many_search_turns
     _, cursor = svc.search_conversation_turns_page(marker, doc_id=first, limit=1, include_matches=False)
     for changed in ({"doc_id": second}, {"sort": "asc"}, {"status": "closed"}, {"q": "other"}):
@@ -564,7 +566,7 @@ def test_scoped_http_cursor_and_validation(many_search_turns, tmp_path):
 # F82 / #55: compact single-conversation wire contract.
 @pytest.mark.parametrize("sort", ["asc", "desc"])
 def test_compact_http_total_snapshot_and_no_detail_queries(many_search_turns, tmp_path, sort):
-    from modules.flow_gate.services import content_search_service as svc
+    from flowgate.workspace.document.core.lookup import content_search as svc
     first, _, marker = many_search_turns
     client = _build_client()
     headers = {"Authorization": f"Bearer {_issue_bearer(tmp_path)}"}
@@ -590,7 +592,7 @@ def test_compact_http_total_snapshot_and_no_detail_queries(many_search_turns, tm
 
 def test_compact_size_and_explicit_detail(many_search_turns, tmp_path):
     import json
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     first, _, marker = many_search_turns
     body = "가" * 80 + marker + "나" * 900
     get_store()._execute("UPDATE conversation_turns SET body = ? WHERE doc_id = ? AND seq >= 100", [body, first])
@@ -603,7 +605,7 @@ def test_compact_size_and_explicit_detail(many_search_turns, tmp_path):
     assert all(len(i["snippet"]) == 152 and marker in i["snippet"] for i in compact["items"])
     assert compact_chars < 15000
     detailed = client.get("/api/v1/search/documents/content", params=dict(params, include_matches="true", hits_per_doc=999, context_lines=999), headers=headers).json()
-    from modules.flow_gate.services import document_outline_service as outline
+    from flowgate.workspace.document.core.lookup import outline
     assert detailed["total"] == 70
     assert detailed["hits_per_doc"] == outline.HITS_PER_DOC_MAX
     assert detailed["context_lines"] == outline.CONTEXT_LINES_MAX
@@ -637,7 +639,7 @@ def test_compact_empty_filtered_and_nonchat_cursor(seed_data, tmp_path):
 
 
 def test_turn_read_template_reads_exactly_one_turn(seed_data, tmp_path, monkeypatch):
-    from modules.flow_gate.services import conversation_query_service as query
+    from flowgate.workspace.conversation.turns import query
     doc_id = "testprj.__ALL__.0351search.0001-CH"
     monkeypatch.setattr(query, "_readable_document", lambda _: {"doc_id": doc_id})
     monkeypatch.setattr(query, "_ensure_readable_rows", lambda _: None)
@@ -649,8 +651,8 @@ def test_turn_read_template_reads_exactly_one_turn(seed_data, tmp_path, monkeypa
 
 
 def test_compact_search_guidance_matches_contract(seed_data, monkeypatch):
-    from modules.flow_gate.services import invoke_mention_service as ims
-    from modules.flow_gate.services.help import content
+    from flowgate.ai.prompt import invoke_mention as ims
+    from flowgate.interaction.help import content
     monkeypatch.setattr(ims.conversation_turns, "current_head_seq", lambda _: 0)
     text = ims.build_conversation_mention(
         doc_id="testprj.__ALL__.0351search.0001-CH", project="testprj",
@@ -670,8 +672,8 @@ def test_compact_search_guidance_matches_contract(seed_data, monkeypatch):
 @pytest.mark.parametrize("state", ["failed", "pending", "in_progress", None])
 @pytest.mark.parametrize("include_matches", [None, "false", "true"])
 def test_unmigrated_scoped_search_preserves_file_title_and_id(seed_data, tmp_path, state, include_matches):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.db import conversation_turns
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.conversation.repository import conversation_turns
     store = get_store()
     doc_id = "testprj.__ALL__.0351search.0002-CH"
     if state is None:

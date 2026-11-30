@@ -124,8 +124,8 @@ def test_a_content_save_judges_the_person_s_instruction_once_its_flow_guard_is_l
     left: a blank save keeps the wait, a written one is approved and its result stage starts at the save."""
     import time
 
-    from modules.flow_gate.documents.routers import documents
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.workspace.document.core import routes as documents
+    from flowgate.flow.graph.canvas import flow_guard
 
     monkeypatch.setattr(flow_guard, "FLOW_LOCK_WAIT_SEC", 2)            # a contact inside the guard fails fast
     key = flow(env)

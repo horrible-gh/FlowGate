@@ -28,10 +28,10 @@ X, B, A, Y = "aip_x", "aip_b", "aip_a", "aip_y"
 def wired(env, monkeypatch):
     """The card's required outputs port (0119 T-3: it replaced the card approval port) and the card documents routes, as
     ``startup`` / ``main`` wire them (their RBAC answer: every permission)."""
-    from flowgate.card_completion import outputs
-    from flowgate.card_documents import legacy_adapter as documents
-    from flowgate.card_documents import routes as document_routes
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
+    from flowgate.flow.card.completion import outputs
+    from flowgate.flow.card.documents import document_access as documents
+    from flowgate.flow.card.documents import routes as document_routes
+    from flowgate.flow.graph.ports import card_completion_ports as ports
 
     monkeypatch.setattr(documents, "has_permission", lambda u, p, perm: True)
     ports.register(ports.PENDING_OUTPUTS, outputs.pending_outputs)
@@ -58,7 +58,7 @@ def starts(monkeypatch):
 def record_starts(monkeypatch, calls):
     import traceback
 
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     def start_run(**kw):
         if not any(frame.name == "replay" for frame in traceback.extract_stack()):
@@ -83,8 +83,8 @@ def flow(env, doc_type="T", assignee=None, extra_settings=()):
 
 
 def stored(key, field, value):
-    from flowgate.card_settings import repository
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
     with_flow_guard(FA, lambda: repository.put(FA, key, field, value, "u_kim"))
 
@@ -92,9 +92,9 @@ def stored(key, field, value):
 def roles(key, instruction="unset", execution="unset", review="unset", init="initialized"):
     """The card's role slots: ``not_used``, a provider id, or ``unset`` (no slot); ``init``: its init state
     (``legacy`` removes the init row: a card made before the role feature)."""
-    from flowgate.ai_roles import role_store
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import role_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
     def body():
         store = get_store()
@@ -166,9 +166,11 @@ def ledger(env):
 
 def save_instruction(env, key, body="## 작업\n\n사람이 쓴 지시서\n"):
     """A person saves the card's instruction line draft (its body), then the save's contact (CONTENT_SAVED)."""
-    from modules.flow_gate.graph_workflow.services import card_settings_ports
+    from flowgate.flow.graph.ports import card_settings_ports
 
-    doc_id = line_doc(env, key, "instruction")
+    from flowgate.flow.card.settings import repository
+    current = repository.card_node(FA, key)
+    doc_id = line_doc(env, key, "scenario" if current.get("doc_type") == "TS" else "instruction")
     _write_written(doc_id, body)
     card_settings_ports.instruction_saved(FA, doc_id)
     return doc_id
@@ -183,8 +185,8 @@ def write_line(env, key, slot, content, expect=201):
 
 def ai_writes_result(env, monkeypatch, key, job, seq=81, typ="TR", run_id=WORK_RUN, provider=X):
     """The assigned AI's run as the engine runs it: its token registers the result, its executions end, its run ends."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.account.identity.tokens import service as token_service
 
     _heads, token = _start_ai(monkeypatch, job, run_id)
     result = _result(seq, typ)
@@ -201,7 +203,7 @@ def disable_all_ai(env):
 # ── K-12: the feature off (the store missing) keeps the current dispatch ─────
 
 def test_k12_feature_off_opens_with_the_current_dispatch_and_writes_no_assignment(env, decided, monkeypatch):
-    from flowgate.card_settings import stage_assignment
+    from flowgate.flow.card.settings.stages import assignment as stage_assignment
 
     monkeypatch.setattr(stage_assignment, "enabled", lambda: False)
     key = flow(env, extra_settings=(("instruction", "omit"), ("run_ai", X)))
@@ -317,8 +319,8 @@ def test_g7_an_unavailable_assigned_ai_waits_with_its_cause_and_calls_nothing(en
 def test_registry_unreadable_and_store_error_wait_for_setup_and_never_read_as_no_ai(env, decided, monkeypatch):
     """L-2 §2.3 / E-05 / E-07: a broken stored value waits for setup even with no AI; an unreadable registry is no
     'no AI'."""
-    from flowgate.ai_roles import availability
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import availability
+    from flowgate.flow.card.settings import repository
 
     key = flow(env, extra_settings=(("instruction", "omit"),))
     disable_all_ai(env)
@@ -329,21 +331,21 @@ def test_registry_unreadable_and_store_error_wait_for_setup_and_never_read_as_no
     ia = one(env, key, "instruction")                               # an unreadable setting plans with the defaults
     assert (ia["actor"], ia["source"], ia["plan_instruction_type"], ia["plan_result_type"]) ==         ("wait_setup", "store_error", "T", "TR")
     monkeypatch.setattr(availability, "selectable_ais", lambda u: (_ for _ in ()).throw(RuntimeError("registry")))
-    from flowgate.card_settings import stage_assignment
+    from flowgate.flow.card.settings.stages import assignment as stage_assignment
     assert stage_assignment.no_ai("u_kim") == "unknown"
 
 
 def test_a_pending_init_failure_rolls_back_to_its_savepoint_and_the_stage_is_still_assigned(env, decided, monkeypatch):
     """T §4.1: the one pending fill fails under its own savepoint — pending_init, slots and version stay — and the stage
     is resolved on the slots left."""
-    from flowgate.ai_roles import card_init
+    from flowgate.ai.roles import card_init
 
     key = flow(env, extra_settings=(("instruction", "omit"),))
     roles(key, execution=X, init="pending_init")
     version = _sql(env["db"], "SELECT * FROM graph_node_role_init WHERE node_key = ?", (key,))
 
     def broken(flow_id, node_key, kind):
-        from modules.flow_gate.db.connection import get_store
+        from flowgate.infra.db.connection import get_store
         get_store()._execute("UPDATE graph_node_role_init SET state = 'initialized' WHERE group_id = ? AND node_key = ?",
                              [flow_id, node_key])
         raise RuntimeError("slot write failed")
@@ -361,8 +363,8 @@ def test_g4_a_value_changed_before_the_result_stage_applies_and_one_changed_afte
     key = flow(env)
     roles(key, "not_used", "not_used", "not_used")
     start(env)
-    from flowgate.ai_roles import role_store
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import role_store
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
     def to_ai(pid):
         with_flow_guard(FA, lambda: role_store.write_slot(FA, key, role_store.RoleSlot(
@@ -382,8 +384,8 @@ def test_g4_a_person_result_stage_keeps_its_assignment_after_the_role_turns_to_a
     roles(key, "not_used", "not_used", "not_used")
     start(env)
     save_instruction(env, key)
-    from flowgate.ai_roles import role_store
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import role_store
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
     with_flow_guard(FA, lambda: role_store.write_slot(FA, key, role_store.RoleSlot(
         "execution", role_store.RoleValue("assigned", Y), "card_explicit", "u_kim", role_store._now())))
@@ -396,7 +398,7 @@ def test_g4_a_person_result_stage_keeps_its_assignment_after_the_role_turns_to_a
 # ── K-13: the node token (T-1), the instruction stage token (T-2), the result supplement (T-3) ──
 
 def _failing_issue(monkeypatch, fail_calls):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     real, count = token_service.issue, {"n": 0}
 
@@ -440,8 +442,8 @@ def test_k13_t2_failure_keeps_the_person_instruction_stage_and_the_node_token_re
 
 def test_k13_t3_failure_fails_the_result_assignment_with_no_registration_and_no_wait(env, decided, monkeypatch):
     """T-3: a person's result stage whose node token was spent on the instruction, and the supplement fails."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.account.identity.tokens import service as token_service
 
     key = flow(env)
     roles(key, "not_used", "not_used", "not_used")
@@ -459,8 +461,8 @@ def test_k13_t3_failure_fails_the_result_assignment_with_no_registration_and_no_
 
 
 def test_t3_issues_one_node_token_when_the_instruction_spent_it(env, decided):
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.account.identity.tokens import service as token_service
 
     key = flow(env)
     roles(key, "not_used", "not_used", "not_used")
@@ -483,7 +485,7 @@ def test_a_refused_review_request_rolls_back_to_its_savepoint_and_keeps_the_fail
                                                                                             starts):
     """E-42: the review loop's locked request refused -> the request is rolled back, the assignment stays
     ``failed(review_not_started)`` and the B-1 of this submission is recorded once after the commit."""
-    from flowgate.graph_run import execution
+    from flowgate.flow.graph.run.execution import service as execution
 
     key = flow(env, extra_settings=(("review_count", 1), ("instruction", "omit"),))
     roles(key, execution="not_used", review=B)
@@ -523,8 +525,8 @@ def test_an_ai_review_assignment_and_its_ledger_request_commit_together_with_the
 @pytest.mark.parametrize("count", [1, 2, 3, -1])
 @pytest.mark.parametrize("author", ["ai", "person"])
 def test_result_review_configured_rounds_and_rework_are_preserved(monkeypatch, count, author):
-    from flowgate.card_settings import stage_assignment as sa
-    from flowgate.ai_roles.resolve import Resolution
+    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.ai.roles.resolve import Resolution
     monkeypatch.setattr(sa.store, "read", lambda *a: {"actor": "ai", "provider_id": A})
     assignment = sa._a(sa.AI, source="creation_copy", provider_id=B)
     result = sa.with_result_review_plan(assignment, "attempt", author,
@@ -536,8 +538,8 @@ def test_result_review_configured_rounds_and_rework_are_preserved(monkeypatch, c
 
 @pytest.mark.parametrize("count", [None, 0])
 def test_disabled_review_does_not_hide_an_unreadable_store(count):
-    from flowgate.card_settings import stage_assignment as sa
-    from flowgate.ai_roles.resolve import Resolution
+    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.ai.roles.resolve import Resolution
     assignment = sa._a(sa.WAIT_SETUP, source=sa.STORE_ERROR)
     assert sa.with_result_review_plan(assignment, "attempt", "ai",
         Resolution("review", "needs_setup", "store_error"), {"review_count": count}) == assignment
@@ -545,8 +547,8 @@ def test_disabled_review_does_not_hide_an_unreadable_store(count):
 
 def test_group_creation_copy_matches_inspector_and_execution_assignment(env, decided):
     from test_fg_ai_roles_l1_card_init import group_defaults
-    from flowgate.ai_roles import card_roles
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import card_roles
+    from flowgate.flow.card.settings import repository
     group_defaults(dict(instruction=A, execution=X, review=B))
     key = flow(env, extra_settings=(("instruction", "omit"), ("review_count", 1)))
     view = card_roles.card_role_view(FA, repository.card_node(FA, key), "run", "u_kim", "flowgate")

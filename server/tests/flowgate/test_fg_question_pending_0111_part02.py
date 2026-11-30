@@ -67,12 +67,13 @@ def test_an_earlier_asker_answered_again_after_the_stage_was_written_again_conti
     has B's partial body now, yet nothing is approved, reviewed (``instruction_review_count`` 1) or requested, nothing is
     woken or refused, and B's question still waits — the continuation's own guard refuses it too; ④ B answered: the stage
     is written again exactly once, never approved."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import question_wait, review_stage
+    from flowgate.flow.card.settings.runtime import run_reads, auto_approval
+    from flowgate.flow.card.settings.wait import question as question_wait
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     second = "air_card_instruction_again"
     reviews: list = []
-    monkeypatch.setattr(legacy, "start_review_loop",
+    monkeypatch.setattr(auto_approval, "start_review_loop",
                         lambda *args, **kw: reviews.append(args) or {"run_id": "air_card_instruction_review"})
     key, line_doc, _exec = _asked_instruction(env, monkeypatch, questions, stop_code=None,
                                               settings=(("instruction_review_count", review),) if review else ())
@@ -99,20 +100,20 @@ def test_an_earlier_asker_answered_again_after_the_stage_was_written_again_conti
     def nothing_more():
         assert env["jobs"] == [] and len(_executions(env)) == execs and _attempts(env, key) == attempts
         assert _review_status(line_doc) != "approved" and reviews == []
-        assert legacy.approval_waits(_run_id(env), key, line_doc) == []
+        assert auto_approval.approval_waits(_run_id(env), key, line_doc) == []
         row = _row(env, key)
         assert (row["status"], row["stage"], row["result_doc_id"]) == ("open", "instruction", None)
         assert _sql(env["db"], "SELECT COUNT(*) AS n FROM graph_run_events")[0]["n"] == events   # not woken, nor refused
         assert _sql(env["db"], "SELECT status FROM graph_runs WHERE group_id = ?", (FA,))[0]["status"] == "idle"
         assert questions["asked"][second] and len(questions["responders"]) == 2              # B's question still waits
-        assert question_wait._waiting(FA, legacy.ai_run_record(INSTRUCTION_RUN)) is None
-        assert question_wait._waiting(FA, legacy.ai_run_record(second))[0] == "instruction"
+        assert question_wait._waiting(FA, run_reads.ai_run_record(INSTRUCTION_RUN)) is None
+        assert question_wait._waiting(FA, run_reads.ai_run_record(second))[0] == "instruction"
 
     # ③ A's answers told again
     _answer(questions, INSTRUCTION_RUN, "both")
     nothing_more()
-    node, row = legacy.instruction_node_of_ai_run(FA, INSTRUCTION_RUN)     # A still maps to the node's stage
-    review_stage.continue_instruction_after_answers(FA, legacy.ai_run_record(INSTRUCTION_RUN), node, row)
+    node, row = run_reads.instruction_node_of_ai_run(FA, INSTRUCTION_RUN)     # A still maps to the node's stage
+    review_stage.continue_instruction_after_answers(FA, run_reads.ai_run_record(INSTRUCTION_RUN), node, row)
     nothing_more()
     _assert_waiting(env, key)
 

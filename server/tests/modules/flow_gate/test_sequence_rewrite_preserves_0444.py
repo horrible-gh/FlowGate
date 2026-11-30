@@ -42,12 +42,12 @@ os.environ.setdefault("ALLOWED_ORIGIN", "")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import workflow_sequences as db_wfseq  # noqa: E402
-from modules.flow_gate.services import help_catalog  # noqa: E402
-from modules.flow_gate.services import mention_service  # noqa: E402
-from modules.flow_gate.services import work_plan_sequence_service as pour_svc  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as wf_svc  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq  # noqa: E402
+from flowgate.interaction.help import help_catalog  # noqa: E402
+from flowgate.ai.prompt.mention import service as mention_service  # noqa: E402
+from flowgate.flow.workplan.plan import sequence as pour_svc  # noqa: E402
+from flowgate.flow.workflow.decision import service as wf_svc  # noqa: E402
 
 PROJECT = "flowgate"
 GROUP = "flowgate.default.0444"

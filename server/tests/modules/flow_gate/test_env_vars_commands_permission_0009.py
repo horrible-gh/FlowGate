@@ -72,7 +72,7 @@ def mock_db(test_db_path):
     """Point every module's bound `get_store` at a real sqlite file (same technique
     as test_settings_api.py's mock_db), plus the two modules this router actually
     reads/writes through: db.env_vars and db.commands."""
-    from modules.flow_gate.db.connection import FlowGateStore, now_iso  # noqa: F401
+    from flowgate.infra.db.connection import FlowGateStore, now_iso  # noqa: F401
 
     class TestStore:
         def __init__(self, db_path):
@@ -96,22 +96,22 @@ def mock_db(test_db_path):
     store = TestStore(test_db_path)
     import importlib
 
-    import modules.flow_gate.db.connection as _conn
+    import flowgate.infra.db.connection as _conn
     _real_get_store = _conn.get_store
     _modules = [
         importlib.import_module(_name)
         for _name in (
-            "modules.flow_gate.db.connection",
-            "modules.flow_gate.db.env_vars",
-            "modules.flow_gate.db.commands",
-            "modules.flow_gate.rbac.decorators",
-            "modules.flow_gate.rbac.permission_service",
+            "flowgate.infra.db.connection",
+            "flowgate.workspace.project.repository.env_vars",
+            "flowgate.flow.workflow.repository.commands",
+            "flowgate.account.identity.rbac.decorators",
+            "flowgate.account.identity.rbac.permission",
         )
     ]
     for _m in _modules:
         _m.get_store = lambda store=store: store
 
-    from modules.flow_gate.rbac import permission_service as _perm_svc
+    from flowgate.account.identity.rbac import permission as _perm_svc
     _perm_svc.invalidate_all()
     try:
         yield store
@@ -125,8 +125,8 @@ def mock_db(test_db_path):
 def _make_client(user):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.settings.routers.env_vars_commands import router
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.workspace.project.settings.env_vars_routes import router
+    from flowgate.account.identity.auth.middleware import get_current_user
 
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")

@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestBaseCommitRevert0177 as _Scenario
 
 class TestBaseCommitRevert0177(_Scenario):
     def test_dirty_listed_then_revert_then_commit(self, base_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         base = base_origin["base"]
         (base / "a.txt").write_text("edited alpha\n", encoding="utf-8")

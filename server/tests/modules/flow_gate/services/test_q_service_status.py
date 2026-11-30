@@ -17,7 +17,7 @@ def _fake_store():
 
 
 def test_register_answer_human_transitions_done_when_all_answered():
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     doc_id = "testprj.test.0001.0003-D"
     with (
@@ -59,7 +59,7 @@ def test_register_answer_human_transitions_done_when_all_answered():
 
 
 def test_register_answer_ai_nulls_author_id_and_stays_pending():
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     doc_id = "testprj.test.0001.0003-D"
     with (
@@ -95,7 +95,7 @@ def test_register_answer_ai_nulls_author_id_and_stays_pending():
 def test_register_answer_404_when_no_container():
     import pytest
     from fastapi import HTTPException
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
 
     with (
         patch.object(q_service.db_questions, "get_container_by_doc", return_value=None),

@@ -43,7 +43,7 @@ def post_inbox(body: dict):
 
 # ── Invariant 1: request_review issues a review-scoped token ───────────────────────────
 def test_request_review_issues_review_scope(monkeypatch):
-    from modules.flow_gate.services import workflow_decision_service as service
+    from flowgate.flow.workflow.decision import service
 
     doc = {
         "doc_id": "flowgate.default.0057.0001-B",
@@ -91,7 +91,7 @@ def _review_body() -> dict:
 
 def test_handle_review_rejects_non_review_scope_token(monkeypatch):
     """An edit-scoped token replayed as action:review is now rejected (403)."""
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     monkeypatch.setattr(inbox_routes.token_service, "verify", lambda _raw: {
         "token_id": "tok-1",
@@ -108,9 +108,9 @@ def test_handle_review_rejects_non_review_scope_token(monkeypatch):
 
 def test_handle_review_accepts_review_scope_token(monkeypatch, tmp_path):
     """The normal review path still works with a review-scoped token (no regression)."""
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     monkeypatch.setattr(inbox_routes.token_service, "verify", lambda _raw: {
         "token_id": "tok-1",
@@ -207,7 +207,7 @@ def test_handle_edit_rejects_review_scope_token(monkeypatch):
     This is what closes the regression.0001 end-to-end — _handle_edit's existing `!= "edit"`
     scope guard now sees a "review" scope and refuses the overwrite.
     """
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     monkeypatch.setattr(inbox_routes.token_service, "verify", lambda _raw: {
         "token_id": "tok-1",
@@ -235,7 +235,7 @@ def test_handle_edit_rejects_review_scope_token(monkeypatch):
 @pytest.fixture(autouse=True)
 def scope_routing_store(monkeypatch):
     from store_transaction_support import install_null_transaction_store
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     install_null_transaction_store(monkeypatch)
     monkeypatch.setattr(inbox_routes.db_docs, "get_by_id", lambda doc_id: {
         "doc_id":doc_id, "group_id":"flowgate.default.0057", "project_id":"flowgate",

@@ -9,17 +9,15 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate import template_provision
-from modules.flow_gate.api.v1 import help_routes
-from modules.flow_gate.db import documents as db_documents
-from modules.flow_gate.db import events as db_events
-from modules.flow_gate.db import templates as db_templates
-from modules.flow_gate.services import (
-    help_catalog,
-    remote_tool_service,
-    test_command_service,
-)
-from modules.flow_gate.settings import source_mode_service
+from flowgate.workspace.project.templates import provision as template_provision
+from flowgate.interaction.help import routes as help_routes
+from flowgate.workspace.document.repository import documents as db_documents
+from flowgate.flow.workflow.repository import events as db_events
+from flowgate.workspace.document.repository import templates as db_templates
+from flowgate.interaction.help import help_catalog
+from flowgate.ai.source.tools import remote_tool as remote_tool_service
+from flowgate.delivery.verify.runs import command as test_command_service
+from flowgate.account.settings.system import source_mode as source_mode_service
 
 _DESIGN_TYPES = ("D", "P", "L", "DB")
 
@@ -79,7 +77,7 @@ def _client(monkeypatch, token_rec, *, step_type="P", source_mode="remote", even
     )
     sink = events if events is not None else []
     monkeypatch.setattr(db_events, "insert_event", lambda **kwargs: sink.append(kwargs))
-    from modules.flow_gate.services import question_policy
+    from flowgate.workspace.question import policy as question_policy
     monkeypatch.setattr(question_policy, "text", lambda *args, **kwargs: "")
     app = FastAPI()
     app.include_router(help_routes.router)
@@ -661,7 +659,7 @@ def migrated_store():
     import tempfile
     from pathlib import Path
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     schema_dir = Path(__file__).resolve().parents[3] / "sql" / "migrations" / "sqlite"
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as handle:
@@ -809,7 +807,7 @@ REMOVED_FLAT_NAMES = ("chat_control", "chat_recovery", "chat_turn", "chat_questi
 ])
 def test_chat_detail_help_http_and_api_share_visibility_and_content(
         monkeypatch, locale, source_access, command_access):
-    from modules.flow_gate.services import api_server_tools
+    from flowgate.ai.source.tools import api_server as api_server_tools
     token = _token("chat", source_access=source_access, command_access=command_access,
                    continuation_locale=locale)
     client = _client(monkeypatch, token, step_type="CH")
@@ -844,7 +842,7 @@ def test_chat_detail_help_http_and_api_share_visibility_and_content(
 
 @pytest.mark.parametrize("name", REMOVED_FLAT_NAMES)
 def test_removed_flat_help_names_are_unknown_for_every_worker_and_chat_token(monkeypatch, name):
-    from modules.flow_gate.services import api_server_tools
+    from flowgate.ai.source.tools import api_server as api_server_tools
     for token in (_token("chat", source_access="read_write", command_access="execute"), _token("edit"),
                   _token("review"), _token("new")):
         client = _client(monkeypatch, token, step_type="CH" if token["action_scope"] == "chat" else "TR")
@@ -864,7 +862,7 @@ def test_removed_flat_help_names_are_unknown_for_every_worker_and_chat_token(mon
     ("new", {}), ("review", {}),
 ])
 def test_chat_help_never_reopens_card_or_q_responder_authoring(monkeypatch, scope, extra):
-    from modules.flow_gate.services import api_server_tools
+    from flowgate.ai.source.tools import api_server as api_server_tools
     token = _token(scope, **extra)
     client = _client(monkeypatch, token, step_type="R")
     monkeypatch.setattr(api_server_tools.token_service, "verify", lambda _raw: token)
@@ -882,9 +880,9 @@ def test_chat_help_never_reopens_card_or_q_responder_authoring(monkeypatch, scop
 
 
 def test_chat_help_reuses_contract_renderers_and_has_no_flat_pointer():
-    from modules.flow_gate.services import chat_help_content as chat_help
-    from flowgate.chat_control import tools, recovery_tools
-    from flowgate.card_document_edit import chat_tools, chat_questions
+    from flowgate.ai.prompt import chat_help_content as chat_help
+    from flowgate.interaction.chat.control import tools, recovery_tools
+    from flowgate.flow.card.document_edit.chat import tools as chat_tools, questions as chat_questions
     ctx = {"base_url": "https://example.invalid/flowgate/api/v1", "locale": "en"}
     token = "<YOUR_CHAT_TOKEN>"
     for name, renderers in [

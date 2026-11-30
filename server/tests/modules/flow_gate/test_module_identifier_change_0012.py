@@ -77,7 +77,7 @@ class _Store:
     @contextmanager
     def transaction(self):
         """Like FlowGateStore.transaction: after_commit / after_rollback callbacks run after the frame."""
-        from modules.flow_gate.db import connection
+        from flowgate.infra.db import connection
         tx = connection._tx_local
         if getattr(tx, "txn", None) is not None:
             yield self
@@ -188,19 +188,19 @@ def _service(conn, storage, busy=(), gate=None):
 
     gate = gate or one_transaction
 
-    with patch("modules.flow_gate.services.module_rename.get_store", return_value=store), \
-         patch("modules.flow_gate.services.module_rename.busy_reasons", return_value=list(busy)), \
-         patch("modules.flow_gate.services.module_rename._git_plan",
+    with patch("flowgate.workspace.document.core.module_rename.get_store", return_value=store), \
+         patch("flowgate.workspace.document.core.module_rename.busy_reasons", return_value=list(busy)), \
+         patch("flowgate.workspace.document.core.module_rename._git_plan",
                side_effect=lambda pid, rw, groups: (None, [
-                   __import__("modules.flow_gate.services.module_rename", fromlist=["_BranchMove"])._BranchMove(
+                   __import__("flowgate.workspace.document.core.module_rename", fromlist=["_BranchMove"])._BranchMove(
                        G, f"{P}_v02gui_0001", f"{P}_{rw.new}_0001", None, None)])), \
-         patch("modules.flow_gate.storage.paths.get_storage_root", return_value=storage), \
-         patch("modules.flow_gate.graph_workflow.services.card_document_ports.write_gate", side_effect=gate):
+         patch("flowgate.infra.storage.paths.get_storage_root", return_value=storage), \
+         patch("flowgate.flow.graph.ports.card_document_ports.write_gate", side_effect=gate):
         yield store
 
 
 def _rename(conn, storage, new="v02chat", busy=(), gate=None):
-    from modules.flow_gate.services import module_rename
+    from flowgate.workspace.document.core import module_rename
     with _service(conn, storage, busy, gate):
         return module_rename.rename_module(P, "v02gui", new, actor="t")
 
@@ -208,7 +208,7 @@ def _rename(conn, storage, new="v02chat", busy=(), gate=None):
 # ── the text rule ──────────────────────────────────────────────────────────────────────────────
 
 def test_rewriter_is_anchored():
-    from modules.flow_gate.db.module_rename import KeyRewriter
+    from flowgate.workspace.project.repository.module_rename import KeyRewriter
     rw = KeyRewriter(P, "v02gui", "v02chat", P, {f"{P}_v02gui_0001": f"{P}_v02chat_0001"})
     assert rw.text(f"{G}.0004-CH") == f"{P}.v02chat.0001.0004-CH"
     assert rw.text(f"x{P}.v02gui.0001") == f"x{P}.v02gui.0001"          # another project's id
@@ -276,7 +276,7 @@ def test_rename_moves_files(conn, storage):
 def test_old_identifier_is_free_after_rename(conn, storage):
     _rename(conn, storage)
     # The swap the user wanted: v0.2.test takes the identifier v0.2.chat gave up.
-    from modules.flow_gate.services import module_rename
+    from flowgate.workspace.document.core import module_rename
     with _service(conn, storage):
         result = module_rename.rename_module(P, "v02test", "v02gui", actor="t")
     assert result["groups"] == {f"{P}.v02test.0001": f"{P}.v02gui.0001"}
@@ -285,7 +285,7 @@ def test_old_identifier_is_free_after_rename(conn, storage):
 
 
 def test_taken_identifier_names_the_group_and_changes_nothing(conn, storage):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
     with pytest.raises(ModuleRenameRefused) as exc:
         _rename(conn, storage, new="v02test")
     assert exc.value.code == "module_identifier_taken" and exc.value.status == 409
@@ -296,7 +296,7 @@ def test_taken_identifier_names_the_group_and_changes_nothing(conn, storage):
 
 
 def test_busy_module_is_refused_and_nothing_changes(conn, storage):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
     with pytest.raises(ModuleRenameRefused) as exc:
         _rename(conn, storage, busy=[{"group_id": G, "reason": "flow_run_active"}])
     assert exc.value.code == "module_rename_busy" and exc.value.details["busy"][0]["group_id"] == G
@@ -305,9 +305,9 @@ def test_busy_module_is_refused_and_nothing_changes(conn, storage):
 
 
 def test_failure_after_files_rolls_everything_back(conn, storage):
-    from modules.flow_gate.services import module_rename
+    from flowgate.workspace.document.core import module_rename
     with _service(conn, storage), \
-         patch("modules.flow_gate.services.module_rename.rewrite_database", side_effect=RuntimeError("boom")):
+         patch("flowgate.workspace.document.core.module_rename.rewrite_database", side_effect=RuntimeError("boom")):
         with pytest.raises(RuntimeError):
             module_rename.rename_module(P, "v02gui", "v02chat", actor="t")
     assert not (storage / f"documents/{P}/main/v02chat").exists()
@@ -316,7 +316,7 @@ def test_failure_after_files_rolls_everything_back(conn, storage):
 
 
 def test_existing_target_directory_is_refused_untouched(conn, storage):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
     stray = storage / f"documents/{P}/main/v02chat"
     stray.mkdir(parents=True)
     (stray / "keep.txt").write_text("mine", encoding="utf-8")
@@ -334,7 +334,7 @@ def test_existing_target_directory_is_refused_untouched(conn, storage):
     ("none", 422, "module_identifier_reserved"),
 ])
 def test_identifier_format(conn, storage, value, status, code):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
     with pytest.raises(ModuleRenameRefused) as exc:
         _rename(conn, storage, new=value)
     assert (exc.value.status, exc.value.code) == (status, code)
@@ -344,11 +344,11 @@ def test_identifier_format(conn, storage, value, status, code):
 
 @pytest.fixture()
 def client(conn):
-    from modules.flow_gate.api.v1.module_routes import router
+    from flowgate.workspace.project.modules.routes import router
     app = FastAPI()
     app.include_router(router)
-    with patch("modules.flow_gate.api.v1.module_routes.get_store", return_value=_Store(conn)), \
-         patch("modules.flow_gate.api.v1.module_routes.verify_bearer", return_value={"issued_to": "t"}):
+    with patch("flowgate.workspace.project.modules.routes.get_store", return_value=_Store(conn)), \
+         patch("flowgate.workspace.project.modules.routes.verify_bearer", return_value={"issued_to": "t"}):
         yield TestClient(app)
 
 
@@ -357,7 +357,7 @@ def _patch(client, name, body):
 
 
 def test_route_title_only_does_not_rename(client, conn):
-    with patch("modules.flow_gate.services.module_rename.rename_module") as rename:
+    with patch("flowgate.workspace.document.core.module_rename.rename_module") as rename:
         r = _patch(client, "v02gui", {"title": "GUI", "name": "v02gui"})
     assert r.status_code == 200, r.text
     d = r.json()
@@ -367,7 +367,7 @@ def test_route_title_only_does_not_rename(client, conn):
 
 
 def test_route_identifier_calls_the_rename(client):
-    with patch("modules.flow_gate.services.module_rename.rename_module",
+    with patch("flowgate.workspace.document.core.module_rename.rename_module",
                return_value={"groups": {G: f"{P}.v02chat.0001"}}) as rename:
         r = _patch(client, "v02gui", {"name": "v02chat"})
     assert r.status_code == 200, r.text
@@ -379,10 +379,10 @@ def test_route_identifier_calls_the_rename(client):
 
 
 def test_route_reports_refusal_with_details(client):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
     refusal = ModuleRenameRefused("module_identifier_taken", "Identifier 'v02test' is used by the group 'v0.2.test'.",
                                   details={"holder": {"title": "v0.2.test"}})
-    with patch("modules.flow_gate.services.module_rename.rename_module", side_effect=refusal):
+    with patch("flowgate.workspace.document.core.module_rename.rename_module", side_effect=refusal):
         r = _patch(client, "v02gui", {"title": "v0.2.chat2", "name": "v02test"})
     assert r.status_code == 409
     d = r.json()
@@ -391,7 +391,7 @@ def test_route_reports_refusal_with_details(client):
 
 
 def test_route_rejects_bad_format_before_renaming(client):
-    with patch("modules.flow_gate.services.module_rename.rename_module") as rename:
+    with patch("flowgate.workspace.document.core.module_rename.rename_module") as rename:
         r = _patch(client, "v02gui", {"name": "v0.2.gui"})
     assert r.status_code == 422 and r.json()["code"] == "module_identifier_invalid"
     rename.assert_not_called()
@@ -422,8 +422,8 @@ def test_git_worktree_and_branch_move_and_revert(tmp_path):
     import shutil as _shutil
     if _shutil.which("git") is None:
         pytest.skip("git is not on PATH")
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
-    from modules.flow_gate.services import module_rename as mr
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
+    from flowgate.workspace.document.core import module_rename as mr
 
     base = tmp_path / "src" / "MI" / "main"
     base.mkdir(parents=True)
@@ -455,7 +455,7 @@ def test_git_worktree_and_branch_move_and_revert(tmp_path):
 # ── statement count: a rename must not cost one round trip per column or per value (CH) ──────
 
 def test_rewrite_statements_do_not_grow_with_values(conn):
-    from modules.flow_gate.db.module_rename import KeyRewriter, defer_foreign_keys, rewrite_database
+    from flowgate.workspace.project.repository.module_rename import KeyRewriter, defer_foreign_keys, rewrite_database
     for i in range(2, 402):
         conn.execute("INSERT INTO events VALUES (?, ?, ?)", [i, DOC, f"note {P}.v02gui.0001.{i:04d}-R"])
         body = f"turn {i} about {DOC}"
@@ -505,8 +505,8 @@ def test_git_check_lists_refs_once(tmp_path):
     import shutil as _shutil
     if _shutil.which("git") is None:
         pytest.skip("git is not on PATH")
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
-    from modules.flow_gate.services import module_rename as mr
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
+    from flowgate.workspace.document.core import module_rename as mr
 
     base = tmp_path / "src" / "MI" / "main"
     base.mkdir(parents=True)
@@ -530,8 +530,8 @@ def test_git_check_lists_refs_once(tmp_path):
 
 # ── v02test.0040 the earlier implementation: logs, lock timeout -> 409, too large refused before any lock ─────────────────
 
-_MR_LOGGER = "modules.flow_gate.services.module_rename"
-_FG_LOGGER = "modules.flow_gate.graph_workflow.services.flow_guard"
+_MR_LOGGER = "flowgate.workspace.document.core.module_rename"
+_FG_LOGGER = "flowgate.flow.graph.canvas.flow_guard"
 
 
 def _records(caplog, name, level):
@@ -547,7 +547,7 @@ def _unchanged(conn, storage):
 
 
 def test_refusal_is_logged_as_a_warning(conn, storage, caplog):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
     caplog.set_level(logging.INFO)
     with pytest.raises(ModuleRenameRefused):
         _rename(conn, storage, busy=[{"group_id": G, "reason": "flow_run_active"}])
@@ -559,7 +559,7 @@ def test_refusal_is_logged_as_a_warning(conn, storage, caplog):
 
 
 def test_taken_refusal_is_logged_with_its_holder(conn, storage, caplog):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
     caplog.set_level(logging.INFO)
     with pytest.raises(ModuleRenameRefused):
         _rename(conn, storage, new="v02test")
@@ -568,7 +568,7 @@ def test_taken_refusal_is_logged_with_its_holder(conn, storage, caplog):
 
 
 def test_refusal_details_are_summarised():
-    from modules.flow_gate.services.module_rename import _details_summary
+    from flowgate.workspace.document.core.module_rename import _details_summary
     many = _details_summary({"busy": [{"group_id": f"g{i}", "reason": "ai_lease_active"} for i in range(40)]})
     assert '"busy_total": 40' in many and '"g4"' in many and '"g5"' not in many
     assert len(_details_summary({"paths": ["x" * 2000]})) < 530
@@ -576,10 +576,10 @@ def test_refusal_details_are_summarised():
 
 
 def test_unexpected_failure_is_logged_with_its_traceback_and_reraised(conn, storage, caplog):
-    from modules.flow_gate.services import module_rename
+    from flowgate.workspace.document.core import module_rename
     caplog.set_level(logging.INFO)
     with _service(conn, storage), \
-         patch("modules.flow_gate.services.module_rename.rewrite_database", side_effect=RuntimeError("boom")):
+         patch("flowgate.workspace.document.core.module_rename.rewrite_database", side_effect=RuntimeError("boom")):
         with pytest.raises(RuntimeError, match="boom"):
             module_rename.rename_module(P, "v02gui", "v02chat", actor="t")
     [record] = [r for r in _records(caplog, _MR_LOGGER, logging.ERROR) if "module rename failed" in r.getMessage()]
@@ -600,8 +600,8 @@ def test_success_log_carries_duration_and_document_count(conn, storage, caplog):
 def test_rename_and_lock_timeout_lines_reach_the_app_file_log(conn, storage, tmp_path):
     """A plain module logger propagates to a handler-less root and never reached logs/default.log; both the rename's
     lines and the lock timeout are handed to LogAssist's file handlers (looked up per record)."""
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
+    from flowgate.flow.graph.canvas import flow_guard
     app = logging.getLogger("LogAssist.log")
     handler = logging.FileHandler(tmp_path / "default.log", encoding="utf-8")
     app.addHandler(handler)
@@ -620,7 +620,7 @@ def test_rename_and_lock_timeout_lines_reach_the_app_file_log(conn, storage, tmp
 
 
 def test_flow_guard_timeouts_say_which_key_and_how_long(monkeypatch, caplog):
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.flow.graph.canvas import flow_guard
     monkeypatch.setattr(flow_guard, "FLOW_LOCK_WAIT_SEC", 0.05)
     monkeypatch.setattr(flow_guard, "in_transaction", lambda: False)
     caplog.set_level(logging.WARNING)
@@ -646,14 +646,14 @@ def test_flow_guard_timeouts_say_which_key_and_how_long(monkeypatch, caplog):
 
 def _real_gate(op, group_ids, docs, call, **kw):
     """The real write_gate.module_rename (in-process locks, then one transaction)."""
-    from flowgate.card_document_edit import write_gate
+    from flowgate.flow.card.document_edit.rules import write_gate
     assert op == "module_rename"
     return write_gate.module_rename(group_ids, docs, call, **kw)
 
 
 def test_flow_lock_timeout_is_409_busy_and_changes_nothing(conn, storage, monkeypatch, caplog):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
+    from flowgate.flow.graph.canvas import flow_guard
     second = f"{P}.v02gui.0002"  # sorts after G: G's lock is taken first, then this one times out
     conn.execute("INSERT INTO groups VALUES (?, ?, 'v02gui', NULL, 'Flow 2')", [second, P])
     monkeypatch.setenv("FLOWGATE_MODULE_RENAME_LOCK_WAIT_SEC", "0.05")
@@ -684,8 +684,8 @@ def test_flow_lock_timeout_is_409_busy_and_changes_nothing(conn, storage, monkey
 
 
 def test_document_lock_timeout_names_the_document(conn, storage, monkeypatch):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
+    from flowgate.flow.graph.canvas import flow_guard
     monkeypatch.setenv("FLOWGATE_MODULE_RENAME_LOCK_WAIT_SEC", "0.05")
     held = flow_guard._named_lock(flow_guard._doc_locks, CH)
     assert held.acquire(timeout=1)
@@ -754,9 +754,9 @@ def test_lock_waits_add_up_to_one_budget_not_one_per_lock(conn, storage, monkeyp
                                                          timed_out):
     """review: lock_wait_sec bounds the waiting for all the rename's locks together, so the locks taken
     first are released (refusal 409) no later than lock_wait_sec after the first acquire began."""
-    from flowgate.card_document_edit import write_gate
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.flow.card.document_edit.rules import write_gate
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
+    from flowgate.flow.graph.canvas import flow_guard
     for gid in flows[1:]:
         conn.execute("INSERT INTO groups VALUES (?, ?, 'v02gui', NULL, 'Flow n')", [gid, P])
     monkeypatch.setenv("FLOWGATE_MODULE_RENAME_LOCK_WAIT_SEC", "5")
@@ -786,8 +786,8 @@ def test_lock_waits_add_up_to_one_budget_not_one_per_lock(conn, storage, monkeyp
 
 
 def test_rename_passes_its_own_short_lock_budget(conn, storage):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
-    from modules.flow_gate.graph_workflow.services.errors import FlowLockTimeout
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
+    from flowgate.flow.graph.engine.errors import FlowLockTimeout
     seen = {}
 
     def gate(op, group_ids, docs, call, **kw):
@@ -802,7 +802,7 @@ def test_rename_passes_its_own_short_lock_budget(conn, storage):
 
 @pytest.mark.parametrize("raw, wait", [(None, 5.0), ("2.5", 2.5), ("0", 5.0), ("-1", 5.0), ("abc", 5.0)])
 def test_lock_wait_setting(monkeypatch, raw, wait):
-    from modules.flow_gate.services import module_rename
+    from flowgate.workspace.document.core import module_rename
     if raw is None:
         monkeypatch.delenv("FLOWGATE_MODULE_RENAME_LOCK_WAIT_SEC", raising=False)
     else:
@@ -812,7 +812,7 @@ def test_lock_wait_setting(monkeypatch, raw, wait):
 
 @pytest.mark.parametrize("raw, limit", [(None, 2000), ("500", 500), (" 3000 ", 3000), ("0", 0), ("abc", 2000)])
 def test_document_limit_setting(monkeypatch, raw, limit):
-    from modules.flow_gate.services import module_rename
+    from flowgate.workspace.document.core import module_rename
     if raw is None:
         monkeypatch.delenv("FLOWGATE_MODULE_RENAME_MAX_DOCUMENTS", raising=False)
     else:
@@ -821,7 +821,7 @@ def test_document_limit_setting(monkeypatch, raw, limit):
 
 
 def test_too_large_module_is_refused_before_any_lock(conn, storage, monkeypatch, caplog):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
     monkeypatch.setenv("FLOWGATE_MODULE_RENAME_MAX_DOCUMENTS", "1")
     gate = MagicMock(side_effect=AssertionError("write_gate must not be called"))
     caplog.set_level(logging.INFO)
@@ -843,7 +843,7 @@ def test_module_at_the_limit_or_without_limit_is_renamed(conn, storage, monkeypa
 
 
 def test_route_lock_timeout_is_409_not_500(client, conn, storage):
-    from modules.flow_gate.graph_workflow.services.errors import FlowLockTimeout
+    from flowgate.flow.graph.engine.errors import FlowLockTimeout
 
     def gate(op, group_ids, docs, call, **kw):
         raise FlowLockTimeout(G, kind="flow", wait_sec=5.0)
@@ -858,10 +858,10 @@ def test_route_lock_timeout_is_409_not_500(client, conn, storage):
 
 
 def test_route_too_large_keeps_the_saved_title(client, conn):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
     refusal = ModuleRenameRefused("module_rename_too_large", "too many documents",
                                   details={"documents": 6049, "groups": 691, "limit": 2000})
-    with patch("modules.flow_gate.services.module_rename.rename_module", side_effect=refusal):
+    with patch("flowgate.workspace.document.core.module_rename.rename_module", side_effect=refusal):
         r = _patch(client, "v02gui", {"title": "v0.1 big", "name": "v01x"})
     assert r.status_code == 409, r.text
     d = r.json()
@@ -890,13 +890,13 @@ def archived(conn):
 
 
 def _rename_from(conn, storage, old, new):
-    from modules.flow_gate.services import module_rename
+    from flowgate.workspace.document.core import module_rename
     with _service(conn, storage):
         return module_rename.rename_module(P, old, new, actor="t")
 
 
 def test_identifier_held_by_an_archived_group_is_refused_and_says_archived(archived, storage):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
     with pytest.raises(ModuleRenameRefused) as exc:
         _rename_from(archived, storage, "v02test", "v02gui")  # the user's v0.2.test -> v02gui
     assert (exc.value.status, exc.value.code) == (409, "module_identifier_taken")  # the client's mapping is kept
@@ -911,7 +911,7 @@ def test_identifier_held_by_an_archived_group_is_refused_and_says_archived(archi
 
 
 def test_identifier_held_by_an_active_group_is_not_called_archived(archived, storage):
-    from modules.flow_gate.db.module_rename import ModuleRenameRefused
+    from flowgate.workspace.project.repository.module_rename import ModuleRenameRefused
     with pytest.raises(ModuleRenameRefused) as exc:
         _rename_from(archived, storage, "v02gui", "v02test")
     holder = exc.value.details["holder"]
@@ -920,7 +920,7 @@ def test_identifier_held_by_an_active_group_is_not_called_archived(archived, sto
 
 
 def test_empty_archived_group_holder_says_archived(archived):
-    from modules.flow_gate.db.module_rename import module_in_use
+    from flowgate.workspace.project.repository.module_rename import module_in_use
     archived.execute("INSERT INTO project_modules VALUES (?, ?, 'aigroup', 'AI group', ?, ?, ?, 'admin')",
                      [f"{P}:aigroup", P, NOW, NOW, ARCHIVED_AT])
     assert module_in_use(_Store(archived), P, "aigroup") == {
@@ -931,7 +931,7 @@ def test_empty_archived_group_holder_says_archived(archived):
 
 def test_holder_without_the_archive_column_reads_as_not_archived(conn):
     """A database before migration 190 (no project_modules.archived_at) still answers, as not archived."""
-    from modules.flow_gate.db.module_rename import module_in_use
+    from flowgate.workspace.project.repository.module_rename import module_in_use
     holder = module_in_use(_Store(conn), P, "v02test")
     assert (holder["kind"], holder["title"], holder["archived"], holder["archived_at"]) == (
         "group", "v0.2.test", False, None)
@@ -988,12 +988,13 @@ def test_route_archived_holder_and_rename_of_the_archived_group(client, archived
 def test_archive_state_alone_does_not_make_a_group_busy(archived, monkeypatch):
     """busy_reasons has no archive rule: an archived Flow's completed run (idle) is not work, a paused run still is
     (module archive is display only and does not stop runs)."""
-    from modules.flow_gate.db import (
-        ai_invoke_paused_chains, git_integration, group_ai_leases, test_runs, tr_self_check_runs,
-    )
-    from modules.flow_gate.graph_workflow.store import run_store
-    from modules.flow_gate.services import module_rename
-    from modules.flow_gate.services.ai_invoke import chain
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains, group_ai_leases
+    from flowgate.delivery.gate.repository import git_integration
+    from flowgate.delivery.verify.repository import ts_runs as test_runs
+    from flowgate.delivery.report.repository import tr_self_check_runs
+    from flowgate.flow.graph.store import run_store
+    from flowgate.workspace.document.core import module_rename
+    from flowgate.ai.invoke.engine import chain
     archived.execute("CREATE TABLE operation_job (group_id TEXT, status TEXT)")
     archived.execute("CREATE TABLE chat_command_requests (group_id TEXT, status TEXT)")
     for target, name in ((group_ai_leases, "get_active"), (chain, "has_active_run"), (ai_invoke_paused_chains, "exists"),

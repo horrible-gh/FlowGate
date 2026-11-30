@@ -15,14 +15,14 @@ from __future__ import annotations
 # ── #1 generator localization ───────────────────────────────────────────────────
 
 def test_auto_approved_title_localized():
-    from modules.flow_gate.documents.routers.documents import _auto_approved_title
+    from flowgate.workspace.document.core.routes import _auto_approved_title
     assert _auto_approved_title("조사지시", "ko") == "조사지시 승인"          # ko unchanged
     assert _auto_approved_title("Investigation", "en") == "Investigation approved"
     assert _auto_approved_title("調査指示", "ja") == "調査指示 承認"
 
 
 def test_auto_approved_body_localized():
-    from modules.flow_gate.documents.routers.documents import _auto_approved_body
+    from flowgate.workspace.document.core.routes import _auto_approved_body
     assert _auto_approved_body("조사지시", "ko") == "조사지시 가 승인되었습니다."  # ko unchanged
     assert _auto_approved_body("Investigation", "en") == "Investigation has been approved."
     assert _auto_approved_body("調査指示", "ja") == "調査指示 が承認されました。"
@@ -30,14 +30,14 @@ def test_auto_approved_body_localized():
 
 def test_auto_approved_body_no_korean_particle_for_en():
     """The Korean subject particle 가 / verb 승인 must NOT leak into non-ko copy (the bug)."""
-    from modules.flow_gate.documents.routers.documents import _auto_approved_body
+    from flowgate.workspace.document.core.routes import _auto_approved_body
     out = _auto_approved_body("Investigation", "en")
     assert "가" not in out
     assert "승인" not in out
 
 
 def test_auto_approved_unsupported_locale_folds_to_ko():
-    from modules.flow_gate.documents.routers.documents import (
+    from flowgate.workspace.document.core.routes import (
         _auto_approved_title,
         _auto_approved_body,
     )
@@ -50,7 +50,7 @@ def test_auto_approved_unsupported_locale_folds_to_ko():
 def _stub_token_io(monkeypatch):
     """Stub the filesystem / event side effects of token_service.issue."""
     from pathlib import Path
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     from contextlib import nullcontext
     monkeypatch.setattr(token_service, "_scratch_dir", lambda *a, **k: Path("."))
     monkeypatch.setattr(token_service, "to_storage_relative", lambda *a, **k: ".")
@@ -64,7 +64,7 @@ def _stub_token_io(monkeypatch):
 
 def test_issue_passes_continuation_locale_to_create(monkeypatch):
     """token_service.issue(continuation_locale=...) reaches db_tokens.create + the return."""
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     _stub_token_io(monkeypatch)
     captured = {}
     monkeypatch.setattr(token_service.db_tokens, "create",
@@ -79,7 +79,7 @@ def test_issue_passes_continuation_locale_to_create(monkeypatch):
 
 
 def test_issue_ordinary_token_locale_none(monkeypatch):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     _stub_token_io(monkeypatch)
     captured = {}
     monkeypatch.setattr(token_service.db_tokens, "create",
@@ -113,7 +113,7 @@ def test_migration_051_adds_column_and_round_trips(test_db):
 # ── #2 advance_workflow stamps the locale onto the next continuation token ────────
 
 def test_advance_continuous_stamps_continuation_locale(monkeypatch):
-    from modules.flow_gate.services import workflow_decision_service as svc
+    from flowgate.flow.workflow.decision import service as svc
     doc = {"doc_id": "flowgate.default.0099.0001-B", "group_id": "flowgate.default.0099",
            "project_id": "flowgate", "type_code": "B", "seq": 1}
     monkeypatch.setattr(svc.db_documents, "get_by_id", lambda _id: doc)
@@ -127,7 +127,7 @@ def test_advance_continuous_stamps_continuation_locale(monkeypatch):
     monkeypatch.setattr(svc.db_wfseq, "get_predecessor_result_doc_id", lambda _s, _h=None: None)
     monkeypatch.setattr(svc.db_wfseq, "get_predecessor_result_doc_ids",
                         lambda _s, _h=None, limit=2: [])
-    from modules.flow_gate.db import tokens as db_tokens
+    from flowgate.account.identity.repository import tokens as db_tokens
     monkeypatch.setattr(db_tokens, "get_unconsumed_by_doc_ref", lambda _id: None)
     issue_kw = {}
     monkeypatch.setattr(svc.token_service, "issue",
@@ -147,7 +147,7 @@ def test_advance_continuous_stamps_continuation_locale(monkeypatch):
 
 def test_advance_managed_continuation_locale_none(monkeypatch):
     """Managed (non-continuous) advance leaves continuation_locale NULL."""
-    from modules.flow_gate.services import workflow_decision_service as svc
+    from flowgate.flow.workflow.decision import service as svc
     doc = {"doc_id": "flowgate.default.0099.0001-B", "group_id": "flowgate.default.0099",
            "project_id": "flowgate", "type_code": "B", "seq": 1}
     monkeypatch.setattr(svc.db_documents, "get_by_id", lambda _id: doc)
@@ -161,7 +161,7 @@ def test_advance_managed_continuation_locale_none(monkeypatch):
     monkeypatch.setattr(svc.db_wfseq, "get_predecessor_result_doc_id", lambda _s, _h=None: None)
     monkeypatch.setattr(svc.db_wfseq, "get_predecessor_result_doc_ids",
                         lambda _s, _h=None, limit=2: [])
-    from modules.flow_gate.db import tokens as db_tokens
+    from flowgate.account.identity.repository import tokens as db_tokens
     monkeypatch.setattr(db_tokens, "get_unconsumed_by_doc_ref", lambda _id: None)
     issue_kw = {}
     monkeypatch.setattr(svc.token_service, "issue",

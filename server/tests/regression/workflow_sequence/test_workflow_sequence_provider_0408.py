@@ -21,13 +21,14 @@ os.environ.setdefault("ALLOWED_ORIGIN", "")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import workflow_decision_routes, workflow_head_routes  # noqa: E402
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import workflow_sequences as db_wfseq  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as ai_svc  # noqa: E402
-from modules.flow_gate.services import work_plan_apply_service as apply_svc  # noqa: E402
-from modules.flow_gate.services import work_plan_sequence_service as plan_svc  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as decision_svc  # noqa: E402
+from flowgate.flow.workflow.decision import routes as workflow_decision_routes
+from flowgate.flow.workflow import head_routes as workflow_head_routes  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq  # noqa: E402
+from flowgate.ai.invoke import service as ai_svc  # noqa: E402
+from flowgate.flow.workplan.plan import apply as apply_svc  # noqa: E402
+from flowgate.flow.workplan.plan import sequence as plan_svc  # noqa: E402
+from flowgate.flow.workflow.decision import service as decision_svc  # noqa: E402
 from routers.main import app  # noqa: E402
 
 PROJECT = "flowgate"

@@ -12,10 +12,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from flowgate.card_documents import decision_repository, lines, repository
-from modules.flow_gate.graph_workflow.projection.flow_snapshot import FlowSnapshot
-from modules.flow_gate.graph_workflow.projection.graph_projector import GraphView, project_graph
-from modules.flow_gate.graph_workflow.services import canvas_service as canvas
+from flowgate.flow.card.documents import decision_repository, lines, repository
+from flowgate.flow.graph.projection.flow_snapshot import FlowSnapshot
+from flowgate.flow.graph.projection.graph_projector import GraphView, project_graph
+from flowgate.flow.graph.canvas import canvas
 
 FLOW = "test2.default.0084"
 KEY = "gn_xjk6ezy8ss4g"
@@ -179,7 +179,7 @@ def test_nr4_4_old_kind_slot_stays_free_in_retyped_view(scenario, state, mode):
     out, view, cards = s.render(state, mode)
     if mode == "draft":
         assert out.free_docs == [f"doc:{d['doc_id']}"]
-        assert by_key(out)[KEY]["card_documents"] == []
+        assert [(line["slot"], line["doc_id"]) for line in by_key(out)[KEY]["card_documents"]] == [("brief", None)]
     else:
         assert instruction(out)["doc_id"] == d["doc_id"]
         assert out.free_docs == []

@@ -87,7 +87,7 @@ def test_a_person_stage_holding_its_document_keeps_its_assignment(env, decided, 
     """A person's stage whose document is registered keeps its assignment until that document is judged: the report
     bound and rejected by its review (the person's revision awaited), the execution role changed — the command
     reinterprets nothing and asks no AI."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     keys = graph(env, {"c": "T"}, [("r", "c")], omit=("c",))
     key = keys["c"]
@@ -136,7 +136,7 @@ def test_an_approved_report_taken_by_a_new_attempt_is_reviewed_by_its_review_ai_
     """A-3 / A-4: the old approval is no review of this attempt — the review AI B reviews it (one loop, no write AI),
     run reads never complete the node on the old approval, and only B's pass opens the next card. Both the person's
     result stage (execution 'not used') and the AI's (execution X) take it."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     keys, report = _approved_report_card(env, execution, B)
     start(env)
@@ -151,7 +151,7 @@ def test_an_approved_report_taken_by_a_new_attempt_is_reviewed_by_its_review_ai_
         assert (status(env, keys["c1"]), status(env, keys["c2"])) == ("review", "pending")
     assert len(loops(starts)) == 1 and one(env, keys["c1"], "result_review", 2) is None   # no second review
 
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
     _review_end(env, rr, "review_passed")
     assert one(env, keys["c1"], "result_review", 1)["verdict"] == "passed"
     assert (status(env, keys["c1"]), status(env, keys["c2"])) == ("done", "open")

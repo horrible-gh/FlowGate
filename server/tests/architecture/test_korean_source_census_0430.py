@@ -4,7 +4,7 @@
 comments or docstrings — `ast` discards them at the lexing stage (NR0008 §5 Q7).
 Protecting comments needs a different mechanism: a plain text-line scanner. This
 module is that scanner, scoped narrowly on purpose (T0009 §1.3): it only walks
-`server/modules/**` and `server/templates/**`, the two roots this T actually
+`server/flowgate/**` and `server/templates/**`, the two roots this T actually
 cleaned up. `server/tests`, `server/sql`, and the client tree are follow-up-T
 territory and are deliberately NOT in `SCANNED_ROOTS` yet — widening it there
 before those T's land would just create merge conflicts with their own work.
@@ -42,7 +42,8 @@ _HANGUL = re.compile(r"[ㄱ-ㆎ가-힣]")
 # with a one-line addition (e.g. append "tests" once NR0008 T-2 lands). This T's own
 # scan covers only these two (the §1.3 scope).
 # flowgate.v02.0032 T#1 (D0006 §2.4 rule 2): the v0.2 application package joins the scan.
-SCANNED_ROOTS = ["modules", "templates", "flowgate"]
+# The former modules/ tree now lives inside flowgate/, which this list already scans.
+SCANNED_ROOTS = ["templates", "flowgate"]
 
 # T0009 work item 7-6: per-file line caps, re-measured 2026-08-18 after TR0010 rev2's
 # (inbox_routes.py comment translation) finished — this is the real post-cleanup
@@ -50,30 +51,30 @@ SCANNED_ROOTS = ["modules", "templates", "flowgate"]
 # all in a file with none today fails the census the moment it appears. An existing
 # file's cap is exactly its measured count; one more line above that is new Korean.
 FILE_LINE_CAPS: dict[str, int] = {
-    "modules/flow_gate/api/inbox_routes.py": 45,
+    "flowgate/workspace/document/inbox/routes.py": 45,
     # 5 -> 7: flowgate.default.0481 T0008 added the merge review gate's [자동]
     # checkbox wiring (record_auto_authority called from the [AI 호출] start path) —
     # two design-rationale comment lines quoting the D0006/L0007 Korean button labels,
     # on top of the five already measured here.
-    "modules/flow_gate/api/v1/ai_invoke_routes.py": 7,
+    "flowgate/ai/invoke/routes.py": 7,
     # 15 -> 13: flowgate.default.0484 T0005 removed the PATCH /content submission
     # gate's Korean fallback and section-name docstring. The measured remainder is legacy
     # product copy and design rationale unrelated to the inbox-only submission check.
-    "modules/flow_gate/documents/routers/documents.py": 13,
-    "modules/flow_gate/documents/routers/work_plan.py": 5,
-    "modules/flow_gate/process_service.py": 2,
+    "flowgate/workspace/document/core/routes.py": 13,
+    "flowgate/flow/workplan/plan/routes.py": 5,
+    "flowgate/workspace/document/workflow/process.py": 2,
     # 21 -> 5: flowgate.default.0578 T0012 §2.1/§2.3 made `_build_write_plan_section`
     # locale-aware -- its procedure copy moved into `_WRITE_PLAN_COPY` (ko/en/ja siblings)
     # and the ko branch is now registered in `_korean_allowlist` (category A,
     # locale-dictionary), so it no longer counts against this cap. The remaining 5 are
     # unrelated pre-existing design-rationale comments (lines 82-83, 116, 584-585) quoting
     # bracketed Korean button labels ([수정 적용], [반려]) -- out of this T's scope.
-    "modules/flow_gate/api/token_routes.py": 5,
+    "flowgate/account/identity/tokens/routes.py": 5,
     # 4 -> 6: flowgate.default.0481 T0008 item 1 (the anchored write-plan engine's
     # apply route, 0009-TR rev2) added the [수정 적용]/[테스트 편집 포함 재지시]
     # button labels to two design-rationale docstring/comment lines, on top of the
     # four already measured here (the earlier general-merge review gate windows).
-    "modules/flow_gate/api/v1/git_routes.py": 6,
+    "flowgate/delivery/gate/git_routes.py": 6,
     # flowgate.default.0501 T6 (NR0003 §12) moved the engine into the ai_invoke/
     # package; T0019 then merged main into it. Every cap below is the freshly MEASURED
     # count, and the arithmetic is what says no Hangul line was written by either step:
@@ -103,14 +104,14 @@ FILE_LINE_CAPS: dict[str, int] = {
     # (start_run's write_requested_by_human/allow_test_edits parameter doc, quoting the
     # [수정 적용]/[반려]/[테스트 편집 포함 재지시] button labels it threads through to
     # the merge review's write-plan engine) — 17 + 2 = 19.
-    "modules/flow_gate/services/ai_invoke/admission.py": 19,
-    "modules/flow_gate/services/ai_invoke/chain.py": 15,
-    "modules/flow_gate/services/ai_invoke/diagnostics.py": 1,
-    "modules/flow_gate/services/ai_invoke/review.py": 15,
-    "modules/flow_gate/services/ai_invoke/runtime.py": 8,
-    "modules/flow_gate/services/ai_invoke/worker.py": 2,
-    "modules/flow_gate/services/conversation_turn_service.py": 10,
-    "modules/flow_gate/services/document_outline_service.py": 1,
+    "flowgate/ai/invoke/engine/admission.py": 19,
+    "flowgate/ai/invoke/engine/chain.py": 15,
+    "flowgate/ai/invoke/engine/diagnostics.py": 1,
+    "flowgate/ai/invoke/engine/review.py": 15,
+    "flowgate/ai/invoke/engine/runtime.py": 8,
+    "flowgate/ai/invoke/engine/worker.py": 2,
+    "flowgate/workspace/conversation/turns/turn.py": 10,
+    "flowgate/workspace/document/core/lookup/outline.py": 1,
     # New (0 -> 21): this census never listed git_service.py before — flowgate.default.0481
     # T0008's general-merge human approval gate (freeze/approve/reject/reconcile) is the
     # first change to this file this census tracks. All 21 are design-rationale comments
@@ -164,7 +165,7 @@ FILE_LINE_CAPS: dict[str, int] = {
     # so the stale_run / run_lost / apply-outcome / cancel panel copy this cap used to
     # budget is gone; what is left is design-rationale comments only. RE-MEASURED with
     # this suite's own scanner after the change, not estimated.
-    "modules/flow_gate/services/git_service.py": 20,
+    "flowgate/delivery/gate/merge/review.py": 20,
     # New file (flowgate.default.0578 T0006 work item 1), measured: 19 -> 25 after the
     # rejection-1 fix added a ko `_STATUS_LABELS`/`_REVIEW_STATE_LABELS` branch (status
     # and review_state are stable identifiers, not copy, so they needed the same
@@ -174,7 +175,7 @@ FILE_LINE_CAPS: dict[str, int] = {
     # of a locale map is Korean by definition (the same reason tool_registry.py and
     # help_catalog.py are listed). test_server_korean_leak_0355 guards the other half:
     # its en/ja branches must stay Hangul-free.
-    "modules/flow_gate/services/git/review_messages.py": 25,
+    "flowgate/delivery/gate/merge/review_messages.py": 25,
     # 70 -> 73: flowgate.default.0523 T0004 added the document_attachments help item
     # (title/summary/note, ko locale) that bridges attachment list/read/copy to the
     # worker-token document surface.
@@ -198,11 +199,11 @@ FILE_LINE_CAPS: dict[str, int] = {
     # 142 -> 149: flowgate.v02gui.0028, measured with _korean_lines. HEAD measured 144 (drift from other merged
     # groups); QUESTION_HELP_COPY["ko"] adds exactly five locale-dictionary lines (the question item's
     # before_asking steps and search_note) with complete en/ja siblings. No comment or docstring Korean is added.
-    "modules/flow_gate/services/help_catalog.py": 0,
+    "flowgate/interaction/help/help_catalog.py": 0,
     # 0061: relocated existing contract copy; no increase in the shared budget.
-    "modules/flow_gate/services/help/locale.py": 72,
-    "modules/flow_gate/services/help/content.py": 75,
-    "modules/flow_gate/services/invoke_mention_service.py": 4,
+    "flowgate/interaction/help/locale.py": 72,
+    "flowgate/interaction/help/content.py": 75,
+    "flowgate/ai/prompt/invoke_mention.py": 4,
     # 157 -> 176: this file was already at 175 (pre-existing drift from other merged
     # groups untouched by 0523, same as the tr_commit_ledger.py entry this census still
     # doesn't list — it stays at its old cap because 0523 never edits it).
@@ -219,33 +220,33 @@ FILE_LINE_CAPS: dict[str, int] = {
     # 0049 T0007: measured 230 after splitting the shared policy and adding its semantic reference.
     # 230 -> 214: the prompt block registry change moved the unread-body rules and their semantic reference
     # (18 lines, measured 232 -> 214 with _korean_lines) verbatim into prompt_blocks/blocks/documents.py.
-    "modules/flow_gate/services/mention_service.py": 214,
+    "flowgate/ai/prompt/mention/service.py": 214,
     # New files (the prompt block registry): relocated copy, no new Korean.
     # documents.py = the 18 unread-body lines from mention_service.py; submit.py = the remote CLI contracts'
     # ko entries from ai_invoke/worker.py (12 lines, 26 -> 14) and terminal_prompt.q_transport (1 line).
-    "modules/flow_gate/services/prompt_blocks/blocks/documents.py": 18,
-    "modules/flow_gate/services/prompt_blocks/blocks/submit.py": 13,
+    "flowgate/ai/prompt/blocks/blocks/documents.py": 18,
+    "flowgate/ai/prompt/blocks/blocks/submit.py": 13,
     # 24 -> 39: flowgate.v02.0064 T#2 (T-B1e). Measured: 38 before the change (drift), and T-B1e adds exactly 1 --
     # the answer mention's sentence pointing at the unread-body rules 3 and 4 (P0006 §2.9 ②, its exact wording).
-    "modules/flow_gate/services/q_answer_invoke_service.py": 39,
+    "flowgate/ai/invoke/q_answer_invoke.py": 39,
     # New file (flowgate.v02.0064 T#2, T-B1e): the AI start body precheck's mention copy P0006 fixes -- the
     # "[읽을 수 없는 문서]" section header and the four reason sentences of §1.3. Mention copy for the AI, not comments.
-    "modules/flow_gate/services/ai_start_precheck.py": 5,
+    "flowgate/ai/invoke/start_precheck.py": 5,
     # 0 -> 33: flowgate.v02.0064 T#3 (T-B4b). Measured: 27 before the change (the Graph API's ko message table, never
     # entered here), and T-B4b adds exactly 6 -- the ko sentences of the six card title codes P0006 §4.2.3 fixes.
-    "modules/flow_gate/graph_workflow/api/envelope.py": 33,
+    "flowgate/flow/graph/http/envelope.py": 33,
     # New file (flowgate.v02.0064 T#3, T-B4b): the default card names copied from the client i18n (palette items,
     # node kinds; 0062 L0006 1.3) the title rules compare against. Locale-dictionary (A) values, not comments.
-    "modules/flow_gate/graph_workflow/services/node_title_names.py": 18,
+    "flowgate/flow/graph/canvas/node_title_names.py": 18,
     # New file (flowgate.v02.0064 T#5, T-B4d): the ko title requests P0006 §4.2.6 fixes for a claiming AI start's
     # mention (CLI and API wordings, three source lines each). Mention copy for the AI, not comments.
-    "modules/flow_gate/services/node_title_hooks.py": 6,
+    "flowgate/flow/card/identity/node_title_hooks.py": 6,
     # 14 -> 19: v02gui 0015 T5, measured with _korean_lines. HEAD already measured 15 (drift from
     # other merged groups); the write/patch content guards add exactly four ko entries to
     # _CUSTOM_ERROR_MESSAGES (base_changed, masked_substitution_suspect, replacement_char_introduced,
     # override_reason_required), each with complete en/ja siblings. No comment or docstring Korean.
-    "modules/flow_gate/services/remote_tool_service.py": 19,
-    "modules/flow_gate/services/test_run_service.py": 28,
+    "flowgate/ai/source/tools/remote_tool.py": 19,
+    "flowgate/delivery/verify/runs/service.py": 28,
     # 45 -> 97. Measured, split into its two causes: 55 lines were already there before
     # 0523 touched this file (drift merged in by other groups, the same untracked-by-this-
     # census drift the tr_commit_ledger.py entry carries), and 0523 T0004
@@ -254,8 +255,8 @@ FILE_LINE_CAPS: dict[str, int] = {
     # GET /help/tools serves to a ko worker. That is (A) locale-dictionary Korean, which
     # this census budgets rather than forbids; the surrounding ja/en tables carry the
     # identical text in their own locales.
-    "modules/flow_gate/services/tool_registry.py": 97,
-    "modules/flow_gate/services/tr_scope_service.py": 53,
+    "flowgate/ai/source/tools/registry.py": 97,
+    "flowgate/delivery/report/commit/scope.py": 53,
     # 15 -> 16: 0444 T0005 added the ko copy for the done_rows_skipped warning. _COPY is the
     # user-facing warning text, and the T doc requires all three locales, so the ko line is
     # product copy rather than a comment the census exists to catch.
@@ -263,27 +264,27 @@ FILE_LINE_CAPS: dict[str, int] = {
     # T#2 (orphan_plan_rows, order_conflicts_started, started_card_removed,
     # card_identity_mismatch, foreign_rows_interleaved, plan_order_violation) added their ko
     # _COPY lines — the same user-facing warning dictionary as above, ko/en/ja required.
-    "modules/flow_gate/services/work_plan_apply_service.py": 24,
-    "modules/flow_gate/services/work_plan_service.py": 52,
-    "modules/flow_gate/services/workflow_decision_service.py": 3,
-    "modules/flow_gate/template_provision.py": 23,
-    "modules/flow_gate/workflow/pipeline_service.py": 2,
+    "flowgate/flow/workplan/plan/apply.py": 24,
+    "flowgate/flow/workplan/plan/service.py": 52,
+    "flowgate/flow/workflow/decision/service.py": 3,
+    "flowgate/workspace/project/templates/provision.py": 23,
+    "flowgate/flow/workflow/pipeline/service.py": 2,
     # 4 -> 7: 0110 T0011 rework, measured with the same _korean_lines scanner.
     # The three new literal lines are the no-invented-answer directive, source
     # document label and full-question label in the existing Korean Q&A renderer.
-    "modules/flow_gate/workflow/prompt_copy_service.py": 7,
+    "flowgate/flow/workflow/pipeline/prompt_copy.py": 7,
     # New file (flowgate.v02.0053 T#1): SLOT_TITLES["ko"], the title suffix of the documents a
     # Designer card creates. Locale-dictionary (A) Korean next to its en table, not a comment.
-    "flowgate/card_documents/slots.py": 2,
+    "flowgate/flow/card/documents/slots.py": 2,
     # New files (flowgate.v02test.0051), measured with _korean_lines. No comment or docstring Korean.
     # ai_text_guard: the ko half of _COPY (the 422 text a worker gets for damaged text) and of
     # TRANSPORT_RULE (the send rule in the Q guides), each with complete en/ja siblings.
-    "modules/flow_gate/services/ai_text_guard.py": 9,
+    "flowgate/ai/invoke/text_guard.py": 9,
     # question_precheck / question_search: the Korean the matching itself runs on -- particle
     # patterns, the closed asking-word and stopword lists, the risky-word pattern, and the
     # "unconfirmed" author label. Lexical data, not prose.
-    "modules/flow_gate/services/question_precheck.py": 4,
-    "modules/flow_gate/services/question_search.py": 5,
+    "flowgate/workspace/question/precheck.py": 4,
+    "flowgate/workspace/question/search.py": 5,
 }
 
 
@@ -297,7 +298,7 @@ def _scanned_files() -> list[Path]:
         root = _SERVER_DIR / root_name
         if not root.exists():
             continue
-        pattern = "*.py" if root_name in ("modules", "flowgate") else "*"
+        pattern = "*.py" if root_name == "flowgate" else "*"
         files.extend(sorted(p for p in root.rglob(pattern) if p.is_file()))
     return files
 
@@ -321,7 +322,7 @@ def _korean_lines(path: Path) -> list[tuple[int, str]]:
 
 
 def test_korean_source_census_stays_within_measured_caps():
-    """T0009 work item 7: fails the moment server/modules/** or server/templates/** grows
+    """T0009 work item 7: fails the moment server/flowgate/** or server/templates/** grows
     a NEW un-allowlisted Korean line beyond the 2026-08-17 measured baseline. Failure
     message includes the file, the offending line number, and its text, per item 7-7."""
     offenders = []
@@ -336,13 +337,13 @@ def test_korean_source_census_stays_within_measured_caps():
                 )
     assert not offenders, (
         "New Korean source line(s) beyond the T0009 census baseline "
-        "(server/modules/** + server/templates/**):\n" + "\n".join(offenders[:50])
+        "(server/flowgate/** + server/templates/**):\n" + "\n".join(offenders[:50])
     )
 
 
 @pytest.mark.parametrize("rel", [
-    "modules/flow_gate/services/mention_service.py",
-    "modules/flow_gate/services/prompt_blocks/blocks/documents.py",
+    "flowgate/ai/prompt/mention/service.py",
+    "flowgate/ai/prompt/blocks/blocks/documents.py",
 ])
 def test_shared_unread_policy_keeps_its_intentional_korean_budget(rel):
     count = len(_korean_lines(_SERVER_DIR / rel))
@@ -364,11 +365,11 @@ def test_census_catches_a_freshly_added_korean_comment(tmp_path, monkeypatch):
     file carrying one un-budgeted Korean comment line, proving the ratchet actually
     ratchets rather than passing vacuously."""
     fake_server = tmp_path / "server"
-    modules_dir = fake_server / "modules"
-    modules_dir.mkdir(parents=True)
-    clean_file = modules_dir / "clean.py"
+    package_dir = fake_server / "flowgate"
+    package_dir.mkdir(parents=True)
+    clean_file = package_dir / "clean.py"
     clean_file.write_text("def f():\n    return 1\n", encoding="utf-8")
-    dirty_file = modules_dir / "dirty.py"
+    dirty_file = package_dir / "dirty.py"
     dirty_file.write_text(
         "def g():\n    # 새로 추가된 한글 주석\n    return 2\n", encoding="utf-8"
     )
@@ -382,7 +383,7 @@ def test_census_catches_a_freshly_added_korean_comment(tmp_path, monkeypatch):
         cap = FILE_LINE_CAPS.get(rel, 0)
         if len(hits) > cap:
             offenders.append(rel)
-    assert offenders == ["modules/dirty.py"], (
+    assert offenders == ["flowgate/dirty.py"], (
         "the injected Korean comment must be the only offender, and it must be caught"
     )
 

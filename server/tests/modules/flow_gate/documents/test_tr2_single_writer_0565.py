@@ -1,13 +1,14 @@
 from pathlib import Path
-from modules.flow_gate.documents import tr2_service as tr2
+from flowgate.delivery.report.tr2 import service as tr2
 
 def test_all_three_entrypoints_reference_the_same_writer():
-    root=Path(__file__).resolve().parents[4]/"modules/flow_gate"
-    inbox=(root/"api/inbox_routes.py").read_text(encoding="utf-8")
-    direct=(root/"documents/routers/tr2.py").read_text(encoding="utf-8")
+    root=Path(__file__).resolve().parents[4]
+    inbox=(root/"flowgate/workspace/document/inbox/routes.py").read_text(encoding="utf-8")
+    direct=(root/"flowgate/delivery/report/tr2/routes.py").read_text(encoding="utf-8")
     assert "tr2_service.create(" in inbox
     import inspect
-    from flowgate.card_document_edit import dedicated_windows, tr2_rules
+    from flowgate.flow.card.document_edit.bridges import dedicated_windows
+    from flowgate.flow.card.document_edit.rules import tr2_rules
     assert "card_edit(" in inbox
     assert "dedicated_write(" in inspect.getsource(tr2._save)
     assert "dedicated_save(" in inspect.getsource(dedicated_windows.tr2_save)

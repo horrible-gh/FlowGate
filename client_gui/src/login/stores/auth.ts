@@ -2,7 +2,7 @@ import { isAxiosError } from 'axios'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { getRequest, postRequest } from '@shared/api'
-import { resolveSafeReturnPath } from '@shared/auth'
+import { forgetSignInMethod, rememberSignInMethod, resolveSafeReturnPath } from '@shared/auth'
 
 // the sign-in state machine moved here from v0.1's
 // client/src/login/stores/auth.ts with the same steps, API calls and token storage. The only
@@ -28,6 +28,14 @@ export interface LoginCredentials {
   username: string
   password: string
   remember_me: boolean
+}
+
+/** Which sign-in the form sends: a FlowGate password (/auth/login) or an OS account (/auth/os-login). */
+export type LoginMode = 'local' | 'os'
+
+/** GET /auth/login-options (no sign-in needed). */
+interface LoginOptions {
+  os_login?: boolean
 }
 
 interface UserProfile {
@@ -131,12 +139,24 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref<UserProfile | null>(null)
   const isInitialChange = ref(false)
   const rememberMe = ref(false)
-  const failedCount = ref(0)
+  // Shown sign-in failures ("n/5"), kept per sign-in method: an OS account and a FlowGate account are different
+  // accounts with their own server-side lock counters, so failures of one must not show on the other.
+  const failedCounts = ref<Record<LoginMode, number>>({ local: 0, os: 0 })
   const passwordChangeLoading = ref(false)
   const totpSetup = ref<TotpSetupInfo | null>(null)
   const invite = ref<InviteInfo | null>(null)
   const inviteToken = ref<string | null>(null)
   const notice = ref<string | null>(null)
+  const loginMode = ref<LoginMode>('local')
+  /** null while GET /auth/login-options is out; false when the server says no or the read failed. */
+  const osLoginAvailable = ref<boolean | null>(null)
+  /** Failures of the method the form is on now. */
+  const failedCount = computed<number>({
+    get: () => failedCounts.value[loginMode.value],
+    set: (value) => {
+      failedCounts.value[loginMode.value] = value
+    },
+  })
 
   const isBusy = computed(() =>
     ['SUBMITTING', 'TOTP_SUBMITTING', 'BACKUP_CODE_SUBMITTING', 'TOTP_SETUP_SUBMITTING', 'INVITE_SUBMITTING'].includes(
@@ -147,6 +167,7 @@ export const useAuthStore = defineStore('auth', () => {
   function clearRefreshTokens() {
     localStorage.removeItem('fg_refresh_token')
     sessionStorage.removeItem('fg_refresh_token')
+    forgetSignInMethod()
   }
 
   function setAccessToken(token: string) {
@@ -171,6 +192,8 @@ export const useAuthStore = defineStore('auth', () => {
   function handleTokenResponse(data: TokenResponse) {
     setAccessToken(data.access_token)
     storeRefreshToken(data.refresh_token)
+    // The app hides the password change for an OS user even when /auth/me has no `auth_source`.
+    rememberSignInMethod(loginMode.value, rememberMe.value)
     user.value = data.user
   }
 
@@ -213,14 +236,46 @@ export const useAuthStore = defineStore('auth', () => {
     authRedirect.toDashboard()
   }
 
+  // v02test.0090 (OS sign-in): the server says whether OS authentication (Linux PAM / Windows
+  // LogonUser) can be used. Anything but an explicit true — including a failed read or an older
+  // server without the route — leaves the OS button off.
+  async function loadLoginOptions() {
+    try {
+      const response = await getRequest<LoginOptions | { data: LoginOptions }>('/auth/login-options')
+      osLoginAvailable.value = unwrapResponseData(response.data)?.os_login === true
+    } catch {
+      osLoginAvailable.value = false
+    }
+    if (!osLoginAvailable.value && loginMode.value === 'os') loginMode.value = 'local'
+  }
+
+  function setLoginMode(mode: LoginMode) {
+    if (mode === 'os' && osLoginAvailable.value !== true) return
+    loginMode.value = mode
+    error.value = null
+    notice.value = null
+    if (state.value === 'ERROR') state.value = 'IDLE'
+  }
+
   async function login(credentials: LoginCredentials) {
+    const mode = loginMode.value
+    // OS sign-in is not sent once the server said it cannot be used (503 os_login_unavailable).
+    if (mode === 'os' && osLoginAvailable.value !== true) return
     state.value = 'SUBMITTING'
     error.value = null
     notice.value = null
     rememberMe.value = credentials.remember_me
 
     try {
-      const response = await postRequest<LoginResponse | { data: LoginResponse }>('/auth/login', credentials)
+      // An OS account goes to /auth/os-login with only the account name and password; the answer has
+      // the same shape as /auth/login, so the TOTP / enrolment / token steps below are shared.
+      const response =
+        mode === 'os'
+          ? await postRequest<LoginResponse | { data: LoginResponse }>('/auth/os-login', {
+              username: credentials.username,
+              password: credentials.password,
+            })
+          : await postRequest<LoginResponse | { data: LoginResponse }>('/auth/login', credentials)
       const data = unwrapResponseData(response.data)
 
       if (data.totp_required && data.temp_token) {
@@ -251,12 +306,14 @@ export const useAuthStore = defineStore('auth', () => {
 
       throw new Error('Unexpected login response')
     } catch (caughtError: unknown) {
-      failedCount.value = Math.min(failedCount.value + 1, MAX_LOGIN_ATTEMPTS)
+      failedCounts.value[mode] = Math.min(failedCounts.value[mode] + 1, MAX_LOGIN_ATTEMPTS)
       if (getErrorStatus(caughtError) === 423) {
         enterLocked(caughtError)
         return
       }
       error.value = getErrorDetail(caughtError)
+      // 503 os_login_unavailable: the server turned OS authentication off since the page opened.
+      if (error.value === 'os_login_unavailable') osLoginAvailable.value = false
       state.value = 'ERROR'
     }
   }
@@ -431,7 +488,7 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
     isInitialChange.value = false
     rememberMe.value = false
-    failedCount.value = 0
+    failedCounts.value = { local: 0, os: 0 }
     passwordChangeLoading.value = false
     totpSetup.value = null
     invite.value = null
@@ -453,7 +510,11 @@ export const useAuthStore = defineStore('auth', () => {
     totpSetup,
     invite,
     notice,
+    loginMode,
+    osLoginAvailable,
     isBusy,
+    loadLoginOptions,
+    setLoginMode,
     login,
     verifyTotp,
     startTotpSetup,

@@ -25,10 +25,10 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.services import snapshot_materialization_service as materialize
-from modules.flow_gate.services import token_scratch
-from modules.flow_gate.services.snapshot_request_service import SnapshotRequestError
-from modules.flow_gate.storage import filesystem as storage_fs
+from flowgate.ai.source.snapshot import materialization as materialize
+from flowgate.account.identity.tokens import scratch as token_scratch
+from flowgate.ai.source.snapshot.request import SnapshotRequestError
+from flowgate.infra.storage import filesystem as storage_fs
 
 from test_snapshot_materialization_0517 import snapshot_env  # noqa: F401
 from tests.integration.startup_sweep.test_token_scratch_delete_journal_0090 import PROJECT, _row, _scratch, owned  # noqa: F401

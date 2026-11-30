@@ -17,7 +17,7 @@ _SERVER_DIR = Path(__file__).resolve().parents[1]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services.git import lock_manager as lm
+from flowgate.infra.git.locks import manager as lm
 
 
 def stub_group_lock(monkeypatch, *, grant=True, held: list | None = None) -> None:
@@ -87,7 +87,7 @@ def spy_acquire(monkeypatch) -> list[dict]:
 
 def held_locks(project_id: str = "flowgate") -> list[dict]:
     """The resource_lock rows that are still in the store for the project."""
-    from modules.flow_gate.db import git_concurrency as gc
+    from flowgate.delivery.gate.repository import git_concurrency as gc
     return list(gc.list_locks_in_scope(project_id))
 
 
@@ -155,7 +155,7 @@ def stub_work_base_floor(monkeypatch) -> None:
     read from group_git_state, which these suites never seed. The floor rules have their own
     suites (test_group_work_base_scope_0665 and friends); here the pinned source is simply the
     resolved ref and the floor is the Group's current HEAD."""
-    from modules.flow_gate.services.git import scope_base
+    from flowgate.infra.git.base import scope as scope_base
 
     def guard(project_id, group_id, wt_path, *, source_ref, state=None, config=None):
         head = scope_base.rev_commit(wt_path, "HEAD")
@@ -200,26 +200,27 @@ class LockState(dict):
 
 
 def group_locked(project_id: str = "flowgate") -> bool:
-    from modules.flow_gate.db import git_concurrency as gc
+    from flowgate.delivery.gate.repository import git_concurrency as gc
     return bool(gc.list_locks_in_scope(project_id))
 
 
 def _build_store(migrated_sqlite_db, monkeypatch):
     from sqloader.sqlite3 import SQLiteWrapper
 
-    from modules.flow_gate.db import connection
-    from modules.flow_gate.db import git_concurrency as gc
-    from modules.flow_gate.db import tr_self_check_runs
-    from modules.flow_gate.services.git import instance_registry as reg
+    from flowgate.infra.db import connection
+    from flowgate.delivery.gate.repository import git_concurrency as gc
+    from flowgate.delivery.report.repository import tr_self_check_runs
+    from flowgate.infra.git.locks import instance_registry as reg
 
     s = object.__new__(connection.FlowGateStore)
     s._db = SQLiteWrapper(migrated_sqlite_db("group_lock_stub.db"))
     s._sq = None
     # Lazy imports must see the same store as modules loaded before setup.
     monkeypatch.setattr(connection, "STORE", s)
-    from modules.flow_gate.db import operation_job, tr_history_recovery  # noqa: F401
+    from flowgate.infra.db import operation_job
+    from flowgate.delivery.report.repository import tr_history_recovery  # noqa: F401
     for name, module in list(sys.modules.items()):
-        if name.startswith("modules.flow_gate.") and hasattr(module, "get_store"):
+        if name.startswith("flowgate.") and hasattr(module, "get_store"):
             monkeypatch.setattr(module, "get_store", lambda s=s: s)
     with s.transaction():
         for table in ("resource_lock", "server_instance"):
@@ -244,9 +245,9 @@ def _build_store(migrated_sqlite_db, monkeypatch):
 def group_store(migrated_sqlite_db, monkeypatch):
     """The real lock manager on a migrated SQLite DB; every FlowGate module reads this DB.
     Projects in ``PROJECT_IDS`` exist."""
-    from modules.flow_gate.db import git_concurrency as gc
+    from flowgate.delivery.gate.repository import git_concurrency as gc
 
-    from modules.flow_gate.services.git import instance_registry as reg
+    from flowgate.infra.git.locks import instance_registry as reg
 
     reg.shutdown()          # a heartbeat thread an earlier test started belongs to another DB
     s = _build_store(migrated_sqlite_db, monkeypatch)

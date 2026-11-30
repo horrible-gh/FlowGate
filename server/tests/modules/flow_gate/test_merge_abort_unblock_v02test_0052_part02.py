@@ -46,7 +46,7 @@ from tests.modules.flow_gate.test_merge_abort_unblock_v02test_0052 import (
 )
 
 def test_reason_line_is_gits_cause_not_its_advice():
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     stderr_457 = (
         "error: Entry 'client_gui/src/features/designer/inspector/DesignerInspector.vue' "
@@ -65,8 +65,8 @@ def test_reason_line_is_gits_cause_not_its_advice():
     assert "secret" not in svc._git_reason_line(
         "fatal: unable to access 'https://user:secret@host/repo.git/'\n")
 def test_eol_only_file_is_not_left_stat_stale_by_rerere_restore(proj, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import rerere_checkpoint
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.git import rerere_checkpoint
 
     real_run = rerere_checkpoint._run
 
@@ -93,7 +93,7 @@ def test_eol_only_file_is_not_left_stat_stale_by_rerere_restore(proj, monkeypatc
     assert raw.returncode == 0, raw.stderr
     assert svc.abort_merge(gid, merge_id)["result"]["already_cleaned"] is True
 def test_restore_skips_identical_bytes(tmp_path):
-    from modules.flow_gate.services.git import rerere_checkpoint
+    from flowgate.infra.git import rerere_checkpoint
 
     repo = tmp_path / "r"
     _git(["init", "-b", "main", str(repo)])
@@ -104,9 +104,9 @@ def test_restore_skips_identical_bytes(tmp_path):
     rerere_checkpoint._restore(repo, {"same.txt": b"same\n"}, set())
     assert abs(target.stat().st_mtime - old) < 1
 def test_merge_head_missing_abort_closes_and_resolve_is_refused(proj):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.review import GitServiceError
 
     gid = proj.group(4)
     merge_id = _two_file_conflict(proj, gid)["merge_id"]

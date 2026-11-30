@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import json
 
-from modules.flow_gate.api import inbox_routes
-from modules.flow_gate.db import connection as db_connection
-from modules.flow_gate.services import ai_invoke_service
-from modules.flow_gate.settings import system_settings_service
-from modules.flow_gate.workflow import event_logger
-import startup
+from flowgate.workspace.document.inbox import routes as inbox_routes
+from flowgate.infra.db import connection as db_connection
+from flowgate.ai.invoke import service as ai_invoke_service
+from flowgate.account.settings.system import service as system_settings_service
+from flowgate.flow.workflow.pipeline import event_logger
+from flowgate.app import lifecycle as startup
 
 
 def test_annotation_metric_counts_both_operations(monkeypatch):
@@ -18,7 +18,7 @@ def test_annotation_metric_counts_both_operations(monkeypatch):
                 {"event_type": event_logger.EVT_REVIEW_ANNOTATION_READ_FAILED, "n": 2},
                 {"event_type": event_logger.EVT_REVIEW_ANNOTATION_WRITE_FAILED, "n": 3},
             ]
-    monkeypatch.setattr("modules.flow_gate.db.connection.get_store", lambda: Store())
+    monkeypatch.setattr("flowgate.infra.db.connection.get_store", lambda: Store())
     assert event_logger.count_review_annotation_failures(since="2026-08-27T00:00:00+09:00") == {
         "read_failed": 2, "write_failed": 3, "total": 5,
         "since": "2026-08-27T00:00:00+09:00",
@@ -75,8 +75,8 @@ def test_startup_calls_deployment_marker_once(monkeypatch):
     )
     for phase in phases:
         monkeypatch.setattr(startup, phase, lambda: None)
-    from flowgate.graph_run import execution
-    from flowgate.card_document_edit import integration
+    from flowgate.flow.graph.run.execution import service as execution
+    from flowgate.flow.card.document_edit import integration
     monkeypatch.setattr(execution, "recover", lambda: None)
     monkeypatch.setattr(integration, "register", lambda: None)
     monkeypatch.setattr(startup, "record_deployment", lambda: calls.append(1))

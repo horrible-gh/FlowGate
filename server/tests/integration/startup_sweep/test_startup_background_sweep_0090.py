@@ -40,15 +40,15 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 os.environ.setdefault("CONTEXT", "/flowgate")
 os.environ.setdefault("ALLOWED_ORIGIN", "")
 
-import startup  # noqa: E402
+from flowgate.app import lifecycle as startup  # noqa: E402
 from tests.integration.startup_sweep.test_token_scratch_delete_journal_0090 import owned, PROJECT  # noqa: F401
 from test_ai_scratch_delete_journal_0090 import ai_owned, _new, _journal  # noqa: F401
 from test_snapshot_materialization_0517 import snapshot_env  # noqa: F401
 from test_snapshot_delete_journal_0090 import _publish, _record
-from modules.flow_gate.services import snapshot_materialization_service as snapshots
-from modules.flow_gate.services import token_scratch
-from modules.flow_gate.services.ai_invoke import runtime
-from modules.flow_gate.storage import filesystem as storage_fs
+from flowgate.ai.source.snapshot import materialization as snapshots
+from flowgate.account.identity.tokens import scratch as token_scratch
+from flowgate.ai.invoke.engine import runtime
+from flowgate.infra.storage import filesystem as storage_fs
 
 THREAD = "startup-scratch-sweep"
 OTHER_STEPS = (
@@ -70,7 +70,7 @@ def _other_steps_noop(monkeypatch, calls=None):
 
 def _only_scratch_steps(monkeypatch, calls=None):
     _other_steps_noop(monkeypatch, calls)
-    from flowgate.graph_run import execution
+    from flowgate.flow.graph.run.execution import service as execution
     monkeypatch.setattr(execution, "recover", lambda: None)
 
 
@@ -118,7 +118,7 @@ def test_import_binds_lifespan_to_run_all():
 
 def test_lifespan_and_api_do_not_wait_for_held_scratch_delete(ai_owned, monkeypatch):
     from fastapi.testclient import TestClient
-    from modules.flow_gate.services.git import instance_registry
+    from flowgate.infra.git.locks import instance_registry
     import routers.main as main
 
     storage, project_storage, _, _, _ = ai_owned
@@ -160,7 +160,7 @@ def test_order_lease_recovery_then_one_background_thread(monkeypatch):
 
     _only_scratch_steps(monkeypatch)
     monkeypatch.setattr(startup, "recover_ai_invoke_leases", record("recover"))
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
     monkeypatch.setattr(ai_invoke_service, "startup_sweep_run_scratches", record("ai", hold=True))
     monkeypatch.setattr(token_scratch, "startup_sweep", record("token"))
     monkeypatch.setattr(token_scratch, "purge_expired_rows", record("purge"))
@@ -197,7 +197,7 @@ def test_thread_start_failure_is_logged_and_never_runs_inline(monkeypatch):
 
 
 def test_snapshot_first_cleanup_moves_to_thread_and_periodic_survives(monkeypatch):
-    from modules.flow_gate.services import snapshot_request_service
+    from flowgate.ai.source.snapshot import request as snapshot_request_service
 
     calls, gate, entered = [], threading.Event(), threading.Event()
 
@@ -264,7 +264,7 @@ FLOW = "project-0090.v02.0090"
 def _sqlite_store(migrated_sqlite_db, monkeypatch):
     """A migrated test SQLite file as the process store (group_lock_stub's shape)."""
     from sqloader.sqlite3 import SQLiteWrapper
-    from modules.flow_gate.db import connection
+    from flowgate.infra.db import connection
 
     store = object.__new__(connection.FlowGateStore)
     store._db = SQLiteWrapper(migrated_sqlite_db("startup_background_sweep_0090.db"))
@@ -280,9 +280,10 @@ def _sqlite_store(migrated_sqlite_db, monkeypatch):
 def _graph_replay_reaches_start_run(monkeypatch, tmp_path):
     """One eligible requested write row for the real execution.recover(); only the Graph
     ledger/guards and the start_run boundaries (token, worker, provider settings) are stubbed."""
-    from flowgate.graph_run import execution
-    from modules.flow_gate.graph_workflow.services import ai_node_starter, node_dispatch
-    from modules.flow_gate.services import ai_invoke_service as svc, graph_execution_hooks
+    from flowgate.flow.graph.run.execution import service as execution
+    from flowgate.flow.graph.engine.nodes import ai_node_starter, dispatch as node_dispatch
+    from flowgate.ai.invoke import service as svc
+    from flowgate.flow.graph.ports import graph_execution_hooks
 
     job = {"flow_id": FLOW, "run_id": "grun_t0015", "node_key": "n1", "project_id": PROJECT,
            "issued_to": "usr_admin", "doc_ref": f"{FLOW}.0001-T", "doc_type": "TR", "result_doc_type": "TR",
@@ -372,7 +373,7 @@ def _graph_replay_reaches_start_run(monkeypatch, tmp_path):
 def test_graph_recovery_replay_admission_never_holds_the_lifespan(ai_owned, migrated_sqlite_db, monkeypatch,
                                                                    tmp_path, startup_sweep_running):
     from fastapi.testclient import TestClient
-    from modules.flow_gate.services.git import instance_registry
+    from flowgate.infra.git.locks import instance_registry
     import routers.main as main
 
     storage, project_storage, _, _, _ = ai_owned
@@ -417,8 +418,8 @@ def test_graph_recovery_replay_admission_never_holds_the_lifespan(ai_owned, migr
 
 
 def test_admission_sweep_request_is_single_flight_and_never_inline(monkeypatch):
-    from modules.flow_gate.services import ai_invoke_service as svc
-    from modules.flow_gate.services.ai_invoke import admission
+    from flowgate.ai.invoke import service as svc
+    from flowgate.ai.invoke.engine import admission
 
     source = inspect.getsource(admission.start_run)
     assert "request_run_scratch_sweep(project_id)" in source and "_cleanup_retained_scratches(" not in source
@@ -464,9 +465,9 @@ def test_admission_sweep_request_is_single_flight_and_never_inline(monkeypatch):
 def test_explicit_cleanup_is_busy_while_first_ttl_delete_holds_it(snapshot_env, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import snapshot_routes
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.services import snapshot_request_service
+    from flowgate.ai.source.snapshot import routes as snapshot_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.ai.source.snapshot import request as snapshot_request_service
 
     final = _publish(snapshot_env)                       # created, TTL already expired
     monkeypatch.setattr(snapshots, "_operations", {})

@@ -54,9 +54,9 @@ from test_git_merge_target_0594 import (
 def test_0086_off_branch_base_never_merges_into_the_checked_out_branch(proj, monkeypatch):
     """§5.3-2: target main is refused at plan time and, if the checkout is switched after
     planning, again right before the merge (attempt error keeps the details)."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid = proj.group(1)
     proj.local_branch("develop")

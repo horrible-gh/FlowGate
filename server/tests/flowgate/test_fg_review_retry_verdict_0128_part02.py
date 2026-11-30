@@ -24,7 +24,6 @@ from test_fg_review_retry_verdict_0128 import (
     env,
     json,
     ledger,
-    legacy,
     node_run,
     one,
     os,

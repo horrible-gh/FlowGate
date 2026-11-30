@@ -101,7 +101,8 @@ def test_s_d2_5_an_abort_between_the_reclaim_s_session_read_and_its_recovery_sti
     else:
         monkeypatch.setenv("FLOWGATE_AGENT_PEPPER_ID", "p1")
         monkeypatch.delenv("FLOWGATE_AGENT_PEPPER_ID")
-    from flowgate.graph_run import result_merge, stop as stop_module
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.run import stop as stop_module
     sc = scene(env, repo, conflict=True)
     rec = record("S-D2-5_reclaim_window", sc)
     Inject(monkeypatch, TARGETS["b"], on_fire=lambda: rec.step("inject"))    # transient: later records work

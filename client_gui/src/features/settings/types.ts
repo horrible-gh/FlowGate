@@ -48,6 +48,10 @@ export interface WorkspaceMember {
   last_login_at: string | null
   joined_at: string | null
   project_count: number
+  /** v02test.0090 F90-45: the role of the direct row; null = in only through teams (absent from an older server). */
+  direct_role?: WorkspaceRole | null
+  /** How the person is in the workspace: directly and / or through the teams added to it. */
+  sources?: WorkspaceMemberSource[]
 }
 
 export interface WorkspaceProject {
@@ -108,6 +112,9 @@ export interface SystemUserWorkspace {
   role: WorkspaceRole
 }
 
+/** v02test.0090: how the person signs in — a FlowGate password ('local') or an OS account ('os'). */
+export type AuthSource = 'local' | 'os'
+
 export interface SystemUser {
   user_id: string
   username: string
@@ -118,6 +125,8 @@ export interface SystemUser {
   workspaces: SystemUserWorkspace[]
   last_login_at: string | null
   created_at: string | null
+  /** Absent from an older server: read as 'local'. */
+  auth_source?: AuthSource
 }
 
 /** GET /system/users/{id}: the row plus the teams the person is in and the final role on each project. */
@@ -150,6 +159,10 @@ export interface CreateUserInput {
   email: string
   start: 'invite' | 'password'
   is_admin: boolean
+  /** v02test.0090: 'os' creates an OS user — no invitation, no temporary password. Default 'local'. */
+  auth_source?: AuthSource
+  /** The OS account name (DOMAIN\user or user) of an OS user; the server normalises it. */
+  username?: string
 }
 
 /** A one-time credential the administrator hands over: an invitation link or a temporary
@@ -334,18 +347,46 @@ export type ProjectGitConfigView =
 export type ProjectRoleId = 'role_admin' | 'role_developer' | 'role_reviewer' | 'role_viewer'
 export const PROJECT_ROLE_IDS: readonly ProjectRoleId[] = ['role_admin', 'role_developer', 'role_reviewer', 'role_viewer']
 
+/** A workspace a team was added to, and the role the team holds there (read only on the team screen). */
+export interface TeamWorkspace {
+  workspace_id: string
+  name: string
+  status: 'active' | 'disabled' | string
+  role: 'admin' | 'member' | string
+}
+
+/** A team belongs to no workspace (GET /teams): the list row also carries `member_count` and `workspaces`. */
 export interface Team {
   team_id: string
-  workspace_id: string
   name: string
   is_active: boolean | number
   created_at?: string | null
+  updated_at?: string | null
+  member_count?: number
+  workspaces?: TeamWorkspace[]
 }
 
-/** GET /workspaces/{id}/teams/{team}: `members` are user IDs, `project_roles` the roles the team holds. */
+export interface TeamMember {
+  user_id: string
+  username: string
+  email: string | null
+  state: UserState
+  added_at?: string | null
+}
+
+/** GET /teams → the teams and whether the caller may change them (system administrators only). */
+export interface TeamListResponse {
+  teams: Team[]
+  can_manage: boolean
+}
+
+/** GET /teams/{team}: `workspaces` are the workspaces the team was added to, `project_roles` the roles it holds. */
 export interface TeamDetail extends Team {
-  members: string[]
-  project_roles: { project_id: string; role_id: string }[]
+  created_by?: string | null
+  members: TeamMember[]
+  workspaces: TeamWorkspace[]
+  project_roles: { project_id: string; project_name?: string | null; workspace_id?: string | null; role_id: string }[]
+  can_manage: boolean
 }
 
 /** One person whose role on one project would change (preview of any access change). */
@@ -398,4 +439,60 @@ export interface ProjectTeamRole {
   name: string
   is_active: boolean | number
   role_id: string
+}
+
+// ── v02test.0090 F90-45: teams added to a workspace (/workspaces/{id}/teams, /teams) ──────────
+
+/** A team's role in a workspace; a team is never Owner. */
+export type WorkspaceTeamRole = Exclude<WorkspaceRole, 'owner'>
+
+/** One way a person is in the workspace (`members[].sources` of GET /workspaces/{id}). */
+export interface WorkspaceMemberSource {
+  kind: 'direct' | 'team'
+  role: WorkspaceRole
+  team_id?: string
+  name?: string
+}
+
+export interface WorkspaceTeamMember {
+  user_id: string
+  username: string
+  email: string | null
+  state: UserState
+  added_at?: string | null
+}
+
+/** GET /workspaces/{id}/teams: a team added to the workspace with its role and people. */
+export interface WorkspaceTeam {
+  team_id: string
+  name: string
+  is_active: boolean | number
+  role: WorkspaceTeamRole
+  added_at?: string | null
+  member_count: number
+  members: WorkspaceTeamMember[]
+}
+
+/** PUT / DELETE /workspaces/{id}/teams/{team}: `role` is null once the team was taken out. */
+export interface WorkspaceTeamLink {
+  workspace_id: string
+  team_id: string
+  role: WorkspaceTeamRole | null
+}
+
+/** GET /teams: every team (outside the workspaces) with the workspaces it was added to. */
+export interface TeamCatalogEntry {
+  team_id: string
+  name: string
+  is_active: boolean | number
+  member_count: number
+  workspaces: { workspace_id: string; name: string; status: WorkspaceStatus; role: WorkspaceTeamRole }[]
+}
+
+/** GET /teams/{team}: the team with its people (only the fields this screen reads). */
+export interface TeamCatalogDetail {
+  team_id: string
+  name: string
+  is_active: boolean | number
+  members: WorkspaceTeamMember[]
 }

@@ -86,7 +86,7 @@ from test_fg_integration_persistence_0156 import (
 
 @pytest.mark.parametrize('case', ['hold'])
 def test_s_rec_1_the_server_start_recovery(env, decided, repo, tap, record, monkeypatch, case):
-    from flowgate.graph_run import result_merge
+    from flowgate.flow.graph.run.result import merge as result_merge
     sc = scene(env, repo)
     rec = record(f"S-REC-1_{case}", sc)
     blocker = None

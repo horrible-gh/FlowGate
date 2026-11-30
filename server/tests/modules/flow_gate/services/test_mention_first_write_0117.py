@@ -25,7 +25,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import mention_service  # noqa: E402
+from flowgate.ai.prompt.mention import service as mention_service  # noqa: E402
 
 _NEXT_HEADER = "## Instruction to include next document header"
 
@@ -78,7 +78,7 @@ def test_first_write_is_ignored_by_a_new_mention():
 def test_token_rec_builder_forwards_first_write(monkeypatch):
     # Pure prompt forwarding: provide the already-read document through the the earlier implementation snapshot port.
     # Real snapshot/body/revision consistency is covered in test_card_document_edit_agent_0127.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.graph.ports import card_document_ports
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     card_document_ports.register(card_document_ports.CARD_DOCUMENT_EDIT, lambda operation, doc: (doc, None))
     parent = {"doc_id": "flowgate.v02.0117.0002-T", "type_code": "T", "seq": 2, "title": "t", "revision_no": 0}
@@ -99,7 +99,7 @@ def test_authoring_footer_covers_the_edit_case(locale, type_code):
 
 def _start(monkeypatch, job):
     """``ai_node_starter.start_ai_invoke`` with its collaborators replaced; returns the mention builder's kwargs."""
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
 
     seen: list = []
     monkeypatch.setattr(ai_node_starter.db_documents, "get_by_id", lambda doc_id: {"doc_id": doc_id})

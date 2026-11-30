@@ -37,7 +37,7 @@ def _submitted_ai_instruction(env,monkeypatch,provider):
     ``_ai_writes_instruction`` alone writes the body only; its review start then submits it itself (
     the case below), which is not this recovery case."""
     import test_fg_ai_roles_l2_review as l2_review
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
     real=l2_review._write_written
 
     def written_and_submitted(doc_id,*args,**kwargs):

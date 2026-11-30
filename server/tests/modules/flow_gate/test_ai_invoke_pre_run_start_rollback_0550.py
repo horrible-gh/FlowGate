@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.services import ai_invoke_service as svc
+from flowgate.ai.invoke import service as svc
 from tests.integration.ai_run_identity.test_ai_run_identity_0138 import identity_db
 
 
@@ -159,9 +159,9 @@ def test_wrapper_preserves_registered_run_even_with_matching_id(monkeypatch):
     assert revoked == []
 
 def _real_admission_stub(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import admission
-    from modules.flow_gate.services import provider_capability_service
-    from modules.flow_gate.services import token_scratch
+    from flowgate.ai.invoke.engine import admission
+    from flowgate.ai.providers import provider_capability as provider_capability_service
+    from flowgate.account.identity.tokens import scratch as token_scratch
     monkeypatch.setattr(
         admission.ai_settings_service, "resolve_effective",
         lambda _: {"providers": [{"id": "prov-1", "name": "P1"}],
@@ -252,8 +252,8 @@ def test_real_admission_does_not_release_replaced_lease(monkeypatch):
 def test_api_maps_storage_unsafe_to_safe_code(monkeypatch):
     import json
     from starlette.requests import Request
-    from modules.flow_gate.api.v1 import ai_invoke_routes as routes
-    from modules.flow_gate.services import token_scratch
+    from flowgate.ai.invoke import routes
+    from flowgate.account.identity.tokens import scratch as token_scratch
     monkeypatch.setattr(routes, "_require_user",
                         lambda _: {"issued_to": "user-1", "is_admin": True})
     monkeypatch.setattr(routes.db_projects, "get_by_id", lambda _: {"project_id": "flowgate"})
@@ -264,9 +264,9 @@ def test_api_maps_storage_unsafe_to_safe_code(monkeypatch):
     )
     import sys
     import types
-    fake_token_routes = types.ModuleType("modules.flow_gate.api.token_routes")
+    fake_token_routes = types.ModuleType("flowgate.account.identity.tokens.routes")
     fake_token_routes._build_api_base = lambda _: "http://testserver/flowgate/api/v1"
-    monkeypatch.setitem(sys.modules, "modules.flow_gate.api.token_routes", fake_token_routes)
+    monkeypatch.setitem(sys.modules, "flowgate.account.identity.tokens.routes", fake_token_routes)
     request = Request({"type": "http", "scheme": "http",
                        "server": ("testserver", 80), "path": "/flowgate/api/v1/ai-invoke/start",
                        "headers": [], "query_string": b""})
@@ -313,14 +313,14 @@ def test_allocator_incompatible_version_surfaces_allocator_code_0139(monkeypatch
 
 @pytest.mark.parametrize("scope", ["ordinary", "graph", "project"])
 def test_allocator_failure_precedes_admission_resources_0138(monkeypatch, scope):
-    from modules.flow_gate.db import ai_run_identity
+    from flowgate.ai.invoke.repository import ai_run_identity
     admission, _, _, _, _, kwargs = _real_admission_stub(monkeypatch)
     monkeypatch.setattr(admission._svc(), "_next_run_id", ai_run_identity.allocate)
     monkeypatch.setattr(admission._svc(), "_require_group_worktree", lambda *a, **k: None)
     monkeypatch.setattr(admission._svc(), "_ensure_initial_source_sync", lambda *a, **k: None)
     if scope == "graph":
         kwargs["graph_exec_id"] = "graph-isolated-0138"
-        from modules.flow_gate.services import graph_execution_hooks
+        from flowgate.flow.graph.ports import graph_execution_hooks
         def graph_boundary(action, *args, **kw):
             assert action == "admission", "Graph resource created before allocation"
             return args[0]()

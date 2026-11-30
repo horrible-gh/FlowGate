@@ -7,15 +7,20 @@ import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
 from test_card_document_edit_0127 import env, D, F, HEADER, RuleCall, business_state
-from modules.flow_gate.db import documents, document_revisions
-from modules.flow_gate.db.connection import in_transaction
-from modules.flow_gate.graph_workflow.services import card_document_ports as ports, flow_guard
-from modules.flow_gate.documents.routers import work_plan as wp_route, tr2 as tr2_route
-from modules.flow_gate.documents import tr2_service as tr2, body_recovery
-from modules.flow_gate.storage import paths, files
-from flowgate.card_document_edit import (integration, dedicated_bridge, dedicated_windows as windows,
-    recovery_bridge, deployment_bridge, store, boundary, contacts)
-from flowgate.card_document_edit.contracts import Actor, Built, DedicatedRequest, Origin
+from flowgate.workspace.document.repository import documents, document_revisions
+from flowgate.infra.db.connection import in_transaction
+from flowgate.flow.graph.ports import card_document_ports as ports
+from flowgate.flow.graph.canvas import flow_guard
+from flowgate.flow.workplan.plan import routes as wp_route
+from flowgate.delivery.report.tr2 import routes as tr2_route
+from flowgate.delivery.report.tr2 import service as tr2
+from flowgate.workspace.document.core import body_recovery
+from flowgate.infra.storage import paths, files
+from flowgate.flow.card.document_edit import integration
+from flowgate.flow.card.document_edit.bridges import dedicated as dedicated_bridge, dedicated_windows as windows, recovery as recovery_bridge, deployment as deployment_bridge
+from flowgate.flow.card.document_edit.write import store, contacts
+from flowgate.flow.card.document_edit.rules import boundary
+from flowgate.flow.card.document_edit.contracts import Actor, Built, DedicatedRequest, Origin
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +34,7 @@ def request():
 
 
 def as_wp(env, monkeypatch):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
     documents.update(D, {"type_code": "WP"})
     plan = wp.initial_body(["N"], [], "flowgate", quantities={"N": 0})
     env.path.write_bytes(wp.dumps(plan).encode())
@@ -199,7 +204,7 @@ def test_deployment_lineage_requires_every_revision_and_exact_owner(env):
 def test_recovery_and_editor_serialize_and_stale_editor_preserves_recovered_body(env, monkeypatch):
     import threading
     from concurrent.futures import ThreadPoolExecutor
-    from flowgate.card_document_edit import revise
+    from flowgate.flow.card.document_edit.write import revise
     from test_card_document_edit_0127 import HEADER
     entered, release = threading.Event(), threading.Event()
     env.path.unlink()
@@ -226,8 +231,8 @@ def test_recovery_and_editor_serialize_and_stale_editor_preserves_recovered_body
 
 
 def test_wp_healing_needs_write_permission_and_advances_same_document(env, monkeypatch):
-    from modules.flow_gate.services import work_plan_service as wp
-    from flowgate.card_document_edit import guards
+    from flowgate.flow.workplan.plan import service as wp
+    from flowgate.flow.card.document_edit.rules import guards
     documents.update(D, {"type_code": "WP"})
     raw = "---\ntype: WP\n---\n"
     env.path.write_text(raw)
@@ -250,9 +255,9 @@ def test_wp_healing_needs_write_permission_and_advances_same_document(env, monke
 
 
 def test_tsr_generated_create_join_and_late_run_are_guarded(env, monkeypatch):
-    from modules.flow_gate.db import test_runs
-    from modules.flow_gate.services import test_run_service
-    from flowgate.card_document_edit import generated_bridge
+    from flowgate.delivery.verify.repository import ts_runs as test_runs
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.card.document_edit.bridges import generated as generated_bridge
     documents.update(D, {"type_code": "TS"})
     doc = documents.get_by_id(D)
     run = test_runs.insert_run(doc_id=D, revision_no=0, triggered_via="ui", runner_id="user", cases=[])
@@ -283,8 +288,8 @@ def test_tsr_generated_create_join_and_late_run_are_guarded(env, monkeypatch):
 
 
 def test_tsr_wrong_transaction_and_missing_actor_fail_before_write(env, monkeypatch):
-    from modules.flow_gate.db import test_runs
-    from flowgate.card_document_edit import generated_bridge
+    from flowgate.delivery.verify.repository import ts_runs as test_runs
+    from flowgate.flow.card.document_edit.bridges import generated as generated_bridge
     run = test_runs.insert_run(doc_id=D, revision_no=0, triggered_via="ui", runner_id="unknown", cases=[])
     before = business_state(env)
     with env.db.transaction():
@@ -297,9 +302,10 @@ def test_tsr_wrong_transaction_and_missing_actor_fail_before_write(env, monkeypa
 
 @pytest.mark.parametrize("fail", [False, True])
 def test_spec_admission_report_link_and_body_share_outer_transaction(env, monkeypatch, fail):
-    from modules.flow_gate.db import test_runs
-    from modules.flow_gate.services import test_run_service, spec_execution_service
-    from flowgate.card_document_edit import generated_bridge
+    from flowgate.delivery.verify.repository import ts_runs as test_runs
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.ai.invoke import spec_execution as spec_execution_service
+    from flowgate.flow.card.document_edit.bridges import generated as generated_bridge
     documents.update(D, {"type_code": "TS"})
     doc = documents.get_by_id(D)
     monkeypatch.setattr(test_run_service, "_register_tsr_result", lambda *a: None)
@@ -341,9 +347,9 @@ def test_spec_admission_report_link_and_body_share_outer_transaction(env, monkey
 
 
 def test_generated_report_rejects_unreadable_body_and_changed_run_binding(env, monkeypatch):
-    from modules.flow_gate.db import test_runs
-    from modules.flow_gate.services import test_run_service
-    from flowgate.card_document_edit import generated_bridge
+    from flowgate.delivery.verify.repository import ts_runs as test_runs
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.card.document_edit.bridges import generated as generated_bridge
     documents.update(D, {"type_code": "TS"})
     doc = documents.get_by_id(D)
     run = test_runs.insert_run(doc_id=D, revision_no=0, triggered_via="ui", runner_id="user", cases=[])
@@ -385,7 +391,7 @@ def test_failed_recovery_snapshot_fsync_rolls_back_partial_file_and_revision(env
 
 @pytest.mark.parametrize("unsafe", ["duplicate", "shared", "replaced"])
 def test_card_restore_revalidates_snapshot_identity_and_single_row(env, monkeypatch, unsafe):
-    from flowgate.card_document_edit import store as edit_store
+    from flowgate.flow.card.document_edit.write import store as edit_store
     backup = env.path.parent / "saved.md"
     backup.write_text(HEADER + "saved", encoding="utf-8")
     row = {"doc_id": D, "revision_no": 0, "backup_path": paths.to_storage_relative(backup, "flowgate"),
@@ -422,9 +428,9 @@ def test_card_restore_revalidates_snapshot_identity_and_single_row(env, monkeypa
 def test_generated_join_never_waits_for_admission_while_holding_flow(env):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
-    from flowgate.card_document_edit import generated_bridge
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-    from modules.flow_gate.services import test_run_service
+    from flowgate.flow.card.document_edit.bridges import generated as generated_bridge
+    from flowgate.flow.graph.engine.errors import GraphApiError
+    from flowgate.delivery.verify.runs import service as test_run_service
     entered, release = Event(), Event()
     called = []
     before = business_state(env)

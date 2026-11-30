@@ -17,15 +17,15 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.db import connection
-from modules.flow_gate.db import tr_self_check_anchors as db_anchors
-from modules.flow_gate.db import tr_self_check_runs as db_runs
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services import token_service
-from modules.flow_gate.services import tr_self_check_anchor as anchors
-from modules.flow_gate.services import tr_self_check_baseline as baseline
-from modules.flow_gate.services import tr_self_check_result as result_block
-from modules.flow_gate.services import tr_self_check_service as service
+from flowgate.infra.db import connection
+from flowgate.delivery.report.repository import tr_self_check_anchors as db_anchors
+from flowgate.delivery.report.repository import tr_self_check_runs as db_runs
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.delivery.report.self_check import anchor as anchors
+from flowgate.delivery.report.self_check import baseline
+from flowgate.delivery.report.self_check import result as result_block
+from flowgate.delivery.report.self_check import service
 
 _SERVER = Path(__file__).resolve().parents[3]
 _MIGRATIONS = _SERVER / "sql" / "migrations"
@@ -208,9 +208,9 @@ def test_6c_rework_and_reissued_tokens_inherit_the_first_anchor_and_never_create
 
 def test_6c_every_issue_path_reaches_the_one_recording_point_without_its_own_code():
     callers = {
-        "modules/flow_gate/api/token_routes.py": "token_service.issue(",                 # manual issue
-        "modules/flow_gate/services/ai_invoke/admission.py": "token_service.issue(",      # AI run
-        "modules/flow_gate/services/workflow_decision_service.py": "token_service.issue(",  # continuation
+        "flowgate/account/identity/tokens/routes.py": "token_service.issue(",                 # manual issue
+        "flowgate/ai/invoke/engine/admission.py": "token_service.issue(",      # AI run
+        "flowgate/flow/workflow/decision/service.py": "token_service.issue(",  # continuation
     }
     for rel, call in callers.items():
         text = (_SERVER / rel).read_text(encoding="utf-8")
@@ -243,7 +243,7 @@ def test_6e_6f_a_recording_failure_never_blocks_or_reshapes_the_issue_and_leaves
     elif inject == "store":
         monkeypatch.setattr(db_anchors, "create_open", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("db down")))
     else:
-        monkeypatch.setattr("modules.flow_gate.services.remote_tool_service._worker_token_step_type_result",
+        monkeypatch.setattr("flowgate.ai.source.tools.remote_tool._worker_token_step_type_result",
                             lambda token: (None, True))
     issued = _issue()
     assert set(issued) == set(plain)
@@ -364,7 +364,7 @@ def test_6f_a_token_that_is_not_a_tr_work_unit_records_nothing(world):
 
 def test_6g_token_rows_are_created_only_by_the_common_issue_point():
     inserts, creators = [], []
-    for path in sorted((_SERVER / "modules").rglob("*.py")):
+    for path in sorted((_SERVER / "flowgate").rglob("*.py")):
         rel = path.relative_to(_SERVER).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8-sig", errors="replace"))
         # SQL literals only: a docstring that says "INSERT into tokens" creates no row.
@@ -379,8 +379,8 @@ def test_6g_token_rows_are_created_only_by_the_common_issue_point():
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "create"
                     and isinstance(node.func.value, ast.Name) and node.func.value.id in ("db_tokens", "tokens")):
                 creators.append(rel)
-    assert inserts == ["modules/flow_gate/db/tokens.py"]
-    assert set(creators) == {"modules/flow_gate/services/token_service.py"}
+    assert inserts == ["flowgate/account/identity/repository/tokens.py"]
+    assert set(creators) == {"flowgate/account/identity/tokens/service.py"}
 
 
 # ── 9.2-6 (h): history rewrite ───────────────────────────────────────────

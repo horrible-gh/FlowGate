@@ -96,7 +96,8 @@ def test_s_d2_5_an_abort_of_the_left_session_fails_the_attempt_and_never_merges_
     injection.release()
     lock_release(sc.flow)
     rec.step("F2")
-    from flowgate.graph_run import result_merge, stop as stop_module
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.run import stop as stop_module
     result_merge.recover()                                 # (a failed one waits for its command, by design)
     stop_module.recover()
     rec.step("F5")

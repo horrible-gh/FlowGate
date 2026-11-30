@@ -104,7 +104,7 @@ def test_scan_actually_covers_git_service(parsed_sources):
     vacuously because there was nothing to inspect.
     """
     scanned = {path for path, _ in parsed_sources}
-    git_service = SERVER_DIR / "modules" / "flow_gate" / "services" / "git_service.py"
+    git_service = SERVER_DIR / "flowgate" / "delivery" / "gate" / "merge" / "review.py"
     assert git_service in scanned
 
     tree = dict(parsed_sources)[git_service]
@@ -125,12 +125,14 @@ def test_scan_reaches_outside_modules_and_tests(parsed_sources):
     scanned = {path for path, _ in parsed_sources}
     for relative in ("app.py", "startup.py", "config.py"):
         assert SERVER_DIR / relative in scanned, f"{relative} 이 검사 범위에서 빠졌다"
+    # The former modules/ tree now lives in flowgate/, so flowgate/ is the application root
+    # that a narrowed scan would keep; count what lies outside it and tests/.
     outside = [
         path for path in scanned
-        if path.relative_to(SERVER_DIR).parts[0] not in {"modules", "tests"}
+        if path.relative_to(SERVER_DIR).parts[0] not in {"flowgate", "tests"}
     ]
     assert len(outside) >= 20, (
-        "modules/ · tests/ 밖의 파이썬 파일이 거의 수집되지 않았다 — 범위가 다시 좁아졌다: "
+        "flowgate/ · tests/ 밖의 파이썬 파일이 거의 수집되지 않았다 — 범위가 다시 좁아졌다: "
         f"{len(outside)}개"
     )
 

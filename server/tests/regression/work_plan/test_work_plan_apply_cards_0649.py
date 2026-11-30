@@ -17,12 +17,12 @@ from contextlib import contextmanager
 
 import pytest
 
-from modules.flow_gate.db import connection as db_connection
-from modules.flow_gate.db import workflow_sequences as db_wfseq
-from modules.flow_gate.services import work_plan_apply_service as wpa
-from modules.flow_gate.services import work_plan_card_identity as cards
-from modules.flow_gate.services import work_plan_service as wp
-from modules.flow_gate.services import workflow_decision_service as wds
+from flowgate.infra.db import connection as db_connection
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.flow.workplan.plan import apply as wpa
+from flowgate.flow.workplan.plan import card_identity as cards
+from flowgate.flow.workplan.plan import service as wp
+from flowgate.flow.workflow.decision import service as wds
 from tests.regression.work_plan.test_work_plan_card_identity_0649 import _current, _legacy
 from tests.regression.work_plan.test_workflow_protected_rows_0649 import (
     _GROUP, _ROOT, _SEED_SQL, _WP, _SqliteStore, _items, _seed_rows, _snapshot,
@@ -280,7 +280,7 @@ def test_apply_snapshot_keeps_protected_report_identity(store, monkeypatch, tmp_
 # ── router contract ───────────────────────────────────────────────────────────
 
 def test_router_passes_acknowledged_codes_and_answers_409(monkeypatch):
-    from modules.flow_gate.documents.routers import work_plan as router
+    from flowgate.flow.workplan.plan import routes as router
 
     seen = {}
     monkeypatch.setattr(router, "_load_doc", lambda doc_id: {"doc_id": doc_id, "target_id": _ROOT})

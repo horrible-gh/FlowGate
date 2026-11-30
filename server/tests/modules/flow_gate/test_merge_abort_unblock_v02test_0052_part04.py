@@ -46,9 +46,9 @@ from tests.modules.flow_gate.test_merge_abort_unblock_v02test_0052 import (
 )
 
 def test_force_cleanup_admin_only_resets_target_workspace_and_keeps_group_branch(proj):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.review import GitServiceError
 
     gid = proj.group(8)
     merge_id = _two_file_conflict(proj, gid)["merge_id"]
@@ -97,7 +97,7 @@ def test_force_cleanup_admin_only_resets_target_workspace_and_keeps_group_branch
     # a closed session cannot be force-cleaned again
     assert _routes_client(ADMIN).post(url).status_code == 409
 def test_force_cleanup_refuses_the_shared_base_checkout(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(9)
     merge_id = _two_file_conflict(proj, gid, branch="main")["merge_id"]
@@ -107,7 +107,7 @@ def test_force_cleanup_refuses_the_shared_base_checkout(proj):
     assert _session(merge_id)["status"] == "open"
     svc.abort_merge(gid, merge_id)
 def test_list_conflicts_does_not_touch_the_session(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(10)
     merge_id = _two_file_conflict(proj, gid)["merge_id"]
@@ -121,7 +121,7 @@ def test_opening_the_merge_review_does_not_touch_the_session(proj):
     """task 4(c): the review GET (``get_merge_review``) is a read — touched_at, the
     sweep TTL basis, stays where the last real operation put it; a review conversation
     turn (a real operation) does move it."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(11)
     merge_id, _root = _resolve_everything(proj, gid)

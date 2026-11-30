@@ -3,17 +3,20 @@ import json
 import pytest
 
 from test_fg_ai_roles_l2_assignment import (env as graph_env, db_path, decided, wired, flow, roles, start, line_doc, node_run, FA, X, B)
-from modules.flow_gate.api import inbox_routes as inbox
-from modules.flow_gate.db import documents, tokens
-from modules.flow_gate.graph_workflow.services import flow_guard, result_slot_binding
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services import token_service
-from flowgate.card_document_edit import integration, guards
+from flowgate.workspace.document.inbox import routes as inbox
+from flowgate.workspace.document.repository import documents
+from flowgate.account.identity.repository import tokens
+from flowgate.flow.graph.canvas import flow_guard
+from flowgate.flow.graph.engine.run import result_slot_binding
+from flowgate.flow.graph.store import run_store
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.flow.card.document_edit import integration
+from flowgate.flow.card.document_edit.rules import guards
 
 
 @pytest.fixture
 def env(db_path, monkeypatch, tmp_path, request):
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.graph.ports import card_document_ports
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     import os
     monkeypatch.setenv("FLOWGATE_AGENT_PEPPER_ID", os.environ.get("FLOWGATE_AGENT_PEPPER_ID", "primary"))
@@ -34,7 +37,7 @@ def test_confirmed_flow_first_result_edit_binds_immediately_and_rewrite_stays_sa
     assert token["action_scope"]=="edit" and token["doc_ref"]==report
     fixed=result_slot_binding.issued_binding(token)
     assert fixed["attempt_id"]==run_store.active_attempt_id(job["run_id"],key)
-    from flowgate.card_document_edit.body import read_body_bytes
+    from flowgate.flow.card.document_edit.write.body import read_body_bytes
     header = read_body_bytes(documents.get_by_id(report)).text
     before=documents.get_documents_by_group_id(FA)
     body={"action":"edit","project":token["project"],"module":"v02","group_name":FA,"doc_id":report,

@@ -6,13 +6,15 @@ pytestmark = pytest.mark.usefixtures("legacy_cards")
 
 
 def test_scenario_approval_rejection_and_empty_gate(decisions_env, monkeypatch):
-    from flowgate.card_completion import own_effects
+    from flowgate.flow.card.completion import own_effects
     # Dispatch is outside this decision test; body gate, permissions, journal and badges are real.
     monkeypatch.setattr(own_effects, "run", lambda doc, **kw: kw["write"]())
     env = decisions_env
     key = _card(env, "TS")
     view = _get(env, key)
-    assert view["documents"]["scenario"]["doc_id"] == view["documents"]["instruction"]["doc_id"]
+    assert set(view["documents"]) == {"scenario", "report"}
+    from test_fg_card_approval_0056 import TS_AUTOMATED
+    _body(view["documents"]["scenario"]["doc_id"], TS_AUTOMATED)
     result = _post(env, key, _request(env, key, "scenario"), "scenario")
     assert result["documents"]["scenario"]["doc_review_status"] == "approved"
     assert result["documents"]["scenario"]["human_decision"]["valid"]

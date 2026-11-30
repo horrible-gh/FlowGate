@@ -18,11 +18,11 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import git_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services.git import branches as branch_service
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.delivery.gate import git_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.delivery.gate.merge.branches import catalog as branch_service
+from flowgate.infra.git.credentials import GitServiceError
 
 
 from group_lock_stub import group_store  # noqa: F401
@@ -197,7 +197,7 @@ def full_repo(tmp_path, monkeypatch):
     monkeypatch.setattr(git_service, "_load_secret_for", lambda cfg: "")
     monkeypatch.setattr(git_service.db_git, "list_states_of_project", lambda project_id: [])
     monkeypatch.setattr(git_service.db_git, "list_open_sessions", lambda: [])
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
     monkeypatch.setattr(db_groups, "list_open_groups_by_work_base", lambda project_id, ref: [])
     return root
 
@@ -301,7 +301,7 @@ def test_local_branch_routes_rbac_and_error_envelope(monkeypatch):
     assert response.json() == {"ok": False, "error": {"code": "branch_not_found", "message": "local branch was not found"}}
 
     monkeypatch.setattr(
-        "modules.flow_gate.rbac.decorators._permission_service.has_permission",
+        "flowgate.account.identity.rbac.decorators._permission_service.has_permission",
         lambda *args, **kwargs: False,
     )
     assert _client(is_admin=False).get(

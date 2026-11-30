@@ -52,7 +52,7 @@ def _node(env, key):
 
 
 def _review_status(doc_id):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     return db_documents.get_by_id(doc_id).get("doc_review_status")
 
@@ -60,8 +60,9 @@ def _review_status(doc_id):
 def _start_ai(monkeypatch, job, run_id=WORK_RUN):
     """The node's AI start as the engine runs it: the run's token is minted (and mapped to the node) by
     the start's own issuer. Returns (the document types the mention asks for, the AI's token id)."""
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
-    from modules.flow_gate.services import ai_invoke_service, mention_service
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     heads, issued = [], []
 
@@ -82,8 +83,8 @@ def _start_ai(monkeypatch, job, run_id=WORK_RUN):
 
 def _result(seq, typ):
     """A registered result document with a body (approval reads it), waiting for review."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.infra.storage.paths import get_storage_root
 
     doc_id = _doc(FA, seq, typ)
     path = get_storage_root("flowgate", create=True) / "docs" / f"{doc_id}.md"
@@ -95,12 +96,12 @@ def _result(seq, typ):
 
 def _write_written(doc_id, body="## 작업\n\n지시 AI가 쓴 지시서 본문\n"):
     """A card document gets a body after its front matter (what an edit submission writes)."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.infra.storage.paths import get_storage_root
 
     path = get_storage_root("flowgate", create=True) / "docs" / f"{doc_id}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\ntitle: {doc_id}\n---\n{body}", encoding="utf-8")
+    path.write_text(body if body.startswith("---\n") else f"---\ntitle: {doc_id}\n---\n{body}", encoding="utf-8")
     db_documents.update(doc_id, {"file_path": f"docs/{doc_id}.md"})
 
 
@@ -113,8 +114,8 @@ def _executions_ended():
     already has an execution``), which these suites model by the Flow's group AI lease alone. Called once the result
     is registered (``_in_review``); an instruction stage's execution is left to ``request_write``, which hands it off
     to the result stage as the run-end hand-off does."""
-    from flowgate.graph_run import execution_store as ledger
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.flow.graph.run.execution import store as ledger
+    from flowgate.infra.db.connection import get_store
 
     rows = get_store()._fetch_all(
         "SELECT e.exec_id, e.status, e.lease_token FROM graph_attempt_runs e JOIN graph_runs r ON r.run_id = e.run_id "
@@ -128,7 +129,7 @@ def _executions_ended():
 
 def _run_ended(run_id, **fields):
     """An AI run of the card ended on its own (unless ``fields`` say how) and released its lease."""
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     ai_run_end_hooks.run_ended({"run_id": run_id, "group_id": FA, "doc_ref": f"{FA}.0001-R", "action_scope": "new",
                                 "mode": "single", "issued_to": "u_kim", "provider_id": "aip_assignee",
@@ -153,8 +154,8 @@ def _in_review(env, monkeypatch, settings=(), written="TR"):
     """An AI card with ``settings`` runs (through its instruction stage when its instruction is used); its AI
     registers a result as the inbox does (the Graph contact, then its token's consume): (node key, result, AI
     token). the earlier change the earlier implementation: the run's end reviews or approves only a result its own tokens registered."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.account.identity.tokens import service as token_service
 
     _admin_and_reviewer(env)
     key = _run_one_card(env, AI)
@@ -174,7 +175,7 @@ def _in_review(env, monkeypatch, settings=(), written="TR"):
 
 
 def _recorded_start_run(monkeypatch):
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     calls = []
     monkeypatch.setattr(ai_invoke_service, "start_run",
@@ -196,7 +197,7 @@ def test_instruction_use_or_omit_decides_what_the_ai_writes_and_what_the_node_bi
         env, decided, monkeypatch, instruction, written, other, line):
     """with its instruction used the card's report is the result too, written after the
     instruction stage (walked here; ``test_fg_instruction_stage_0056`` tests the stage)."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     _admin_and_reviewer(env)
     key = _run_one_card(env, AI)
@@ -222,7 +223,7 @@ def test_instruction_use_or_omit_decides_what_the_ai_writes_and_what_the_node_bi
 
 
 def test_the_result_type_follows_the_card_only_for_instruction_led_ai_cards():
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     omit = {"instruction": "omit"}
     # T2 does not fold: its TR2 names the T2 it applies, and an omitted instruction leaves no T2
@@ -249,7 +250,7 @@ def test_the_result_type_follows_the_card_only_for_instruction_led_ai_cards():
 
 # (T) pre-feature contract: a person card's result type was its own; an assigned attempt's is its stage plan's (L-2 /, K-2) — test_fg_ai_roles_l2_manual.py::test_k2_*
 def test_a_human_node_binds_its_own_type_whatever_its_card_says(pre_feature_attempts, env, decided):
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     key = _run_one_card(env, {"kind": "human", "user_id": "u_lee", "provider_id": None})
     setting(env, FA, key, "instruction", "omit")
@@ -277,8 +278,8 @@ def _run_card(env, doc_type):
 def _source_scopes(raw_token):
     """The scopes the remote source tools grant a worker token (their own authentication, which
     re-judges an existing grant on every call)."""
-    from modules.flow_gate.db import remote_tool_grants as db_grants
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.repository import remote_tool_grants as db_grants
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
 
     grant = remote_tool_service._authenticate(raw_token)
     assert grant is not None
@@ -289,9 +290,11 @@ def _source_scopes(raw_token):
     ("T", None, "T", False), ("T", "use", "T", False), ("T", "omit", "TR", True), ("N", "omit", "NR", False)])
 def test_the_source_tools_follow_what_the_node_ai_was_told_to_write(
         env, decided, monkeypatch, doc_type, instruction, written, writes):
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
-    from modules.flow_gate.services import ai_invoke_service, git_service, mention_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     monkeypatch.setattr(git_service, "ensure_worktree", lambda *_a, **_k: "ok")
     key = _run_card(env, doc_type)
@@ -323,7 +326,8 @@ def test_the_source_tools_follow_what_the_node_ai_was_told_to_write(
         assert _node(env, key) == ("review", result)
         # Bound edit tokens still describe a TR after registration. Their source grant
         # ends when the backing token is consumed, as the inbox does after the contact.
-        from modules.flow_gate.services import remote_tool_service, token_service
+        from flowgate.ai.source.tools import remote_tool as remote_tool_service
+        from flowgate.account.identity.tokens import service as token_service
         assert all("write" in _source_scopes(raw) for raw in tokens)
         for issue in [job["token"], *issued]:
             token_service.consume(issue["token_id"], "flowgate", result)
@@ -331,7 +335,8 @@ def test_the_source_tools_follow_what_the_node_ai_was_told_to_write(
 
 
 def test_a_token_the_graph_never_mapped_is_judged_as_before(env, decided, monkeypatch):
-    from modules.flow_gate.services import git_service, token_service
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.account.identity.tokens import service as token_service
 
     monkeypatch.setattr(git_service, "ensure_worktree", lambda *_a, **_k: "ok")
     key = _run_one_card(env, AI)
@@ -375,7 +380,7 @@ def test_without_a_review_the_result_is_approved_when_the_ai_run_ends(env, decid
 
 
 def _loop_row(result, stage):
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
 
     db_loops.insert({"run_id": REVIEW_RUN, "group_id": FA, "doc_ref": result, "review_count": 2,
                      "reviewer_provider_id": "aip_review", "review_criteria": "document_type_default",

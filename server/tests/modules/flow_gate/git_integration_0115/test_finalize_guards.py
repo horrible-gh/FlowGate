@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestFinalizeGuards as _Scenario
 
 class TestFinalizeGuards(_Scenario):
     def test_non_integrated_group(self, seed):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         state = svc.get_finalize_state("plainprj.default.0001")
         assert state["state"]["status"] == "none"
@@ -79,8 +79,8 @@ class TestFinalizeGuards(_Scenario):
 
 
     def test_preview_flag_reflects_preview_ac(self, seed):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         group = "gitprj.default.0101"
         svc.save_config("gitprj", {
@@ -106,10 +106,10 @@ class TestFinalizeGuards(_Scenario):
         Expect: response shows awaiting_choice display-only, but DB status
                 remains none. No side effects on group_git_state.
         """
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.db import groups as db_groups
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.workspace.project.repository import groups as db_groups
+        from flowgate.delivery.gate.merge import review as svc
 
         group = "gitprj.default.0102"
         project_id = "gitprj"
@@ -141,7 +141,7 @@ class TestFinalizeGuards(_Scenario):
         db_git.set_status(group, "none")
 
         # Verify _group_root_wf_done returns False (precondition)
-        from modules.flow_gate.services.git_service import _group_root_wf_done
+        from flowgate.delivery.gate.merge.review import _group_root_wf_done
         assert not _group_root_wf_done(group), "root should not be wf_done"
 
         # Capture persisted status before preview call

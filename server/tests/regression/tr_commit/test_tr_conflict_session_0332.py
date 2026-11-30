@@ -58,13 +58,13 @@ os.environ.setdefault(
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import git_integration as db_git  # noqa: E402
-from modules.flow_gate.db import tr_commit_ledger as db_ledger  # noqa: E402
-from modules.flow_gate.services import git_service as svc  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.delivery.gate.repository import git_integration as db_git  # noqa: E402
+from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger  # noqa: E402
+from flowgate.delivery.gate.merge import review as svc  # noqa: E402
 from group_lock_stub import stub_group_lock  # noqa: E402
-from modules.flow_gate.services import tr_commit_service as trc  # noqa: E402
-from modules.flow_gate.services.git_service import GitServiceError  # noqa: E402
+from flowgate.delivery.report.commit import commit as trc  # noqa: E402
+from flowgate.delivery.gate.merge.review import GitServiceError  # noqa: E402
 
 _GIT = shutil.which("git") is not None
 needs_git = pytest.mark.skipif(not _GIT, reason="git binary unavailable")
@@ -568,7 +568,7 @@ def test_the_ai_mention_tells_a_revert_apart_from_a_merge(monkeypatch):
     # it during collection would fail the whole suite with a collection error.
     # Self-check Windows worker may have no USERNAME; PyMySQL imports getpass.
     monkeypatch.setenv("USERNAME", "FlowGateTest")
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
 
     merge = token_routes._conflict_task_section("merge", {})
     revert = token_routes._conflict_task_section(

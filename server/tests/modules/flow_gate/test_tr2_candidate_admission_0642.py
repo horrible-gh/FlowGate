@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from modules.flow_gate.documents import tr2_command_admission as admission
-from modules.flow_gate.documents import tr2_service
-from modules.flow_gate.services import test_command_service as service
+from flowgate.delivery.report.tr2 import command_admission as admission
+from flowgate.delivery.report.tr2 import service as tr2_service
+from flowgate.delivery.verify.runs import command as service
 
 
 def _registry(monkeypatch, rows=()):
@@ -218,8 +218,8 @@ def approval_flow(monkeypatch, tmp_path):
     """Exercise approve() with a transactional finalize and a shared registry."""
     from contextlib import contextmanager
     from types import SimpleNamespace
-    from modules.flow_gate.documents import tr2_approval_service as approval
-    from modules.flow_gate.services import workflow_rework_service
+    from flowgate.delivery.report.tr2 import approval_service as approval
+    from flowgate.flow.workflow.decision import rework as workflow_rework_service
 
     doc = {"doc_id": "p.default.0642.0001-TR2", "id": 1, "type_code": "TR2",
            "project_id": "p", "group_id": "g", "revision_no": 1,

@@ -31,9 +31,9 @@ from _fg_conversation_support import (  # noqa: E402
     add_turn, clean_commands_state, clean_runs, fg_store, make_run, seed, unregister_run,  # noqa: F401
 )
 
-from modules.flow_gate.documents.attachments import request_settings  # noqa: E402
-from modules.flow_gate.documents.attachments import requests as svc  # noqa: E402
-from modules.flow_gate.documents.attachments.registry import registry_list  # noqa: E402
+from flowgate.workspace.document.attachments.requests import settings as request_settings  # noqa: E402
+from flowgate.workspace.document.attachments.requests import service as svc  # noqa: E402
+from flowgate.workspace.document.attachments.registry import registry_list  # noqa: E402
 
 DOC = f"{GROUP}.0002-R"
 DOC2 = f"{GROUP}.0003-R"
@@ -47,9 +47,9 @@ NOROLE_USER = {"user_id": NOROLE, "is_admin": False}
 
 @pytest.fixture()
 def env(fg_store, tmp_path, monkeypatch, clean_runs):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db.connection import now_iso
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.infra.db.connection import now_iso
+    from flowgate.account.identity.rbac import permission as permission_service
 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import fg_harness_write_gate
@@ -109,8 +109,8 @@ def approve(row: dict, user=ADMIN_USER, doc_id: str = DOC, **extra) -> dict:
 
 
 def room_file(name: str) -> Path:
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.documents.attachments.locator import resolve_attach_dir
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.workspace.document.attachments.locator import resolve_attach_dir
 
     return resolve_attach_dir(db_documents.get_by_id(DOC)) / name
 
@@ -161,8 +161,8 @@ def test_reserved_prefix_and_traversal_names_are_handled(env):
 # ── lifecycle separation: the run ends, the request stays and can be approved ─
 
 def test_run_end_hooks_never_touch_requests_and_approval_needs_no_token(env, clean_commands_state):
-    from flowgate.conversation import commands
-    from modules.flow_gate.services import chat_command_service
+    from flowgate.interaction.chat.session import commands
+    from flowgate.interaction.chat.runtime import command as chat_command_service
 
     run = make_run()
     row = make_request(requester=chat_requester(run["run_id"]))
@@ -241,7 +241,7 @@ def test_overwrite_while_an_ai_works_preserves_backup_and_hash_guard(env):
 
 
 def test_overwrite_failure_after_replace_restores_the_previous_bytes(env, monkeypatch):
-    from modules.flow_gate.documents.attachments import registry
+    from flowgate.workspace.document.attachments import registry
 
     approve(make_request(b"version one"))
     row = make_request(b"version two")
@@ -392,7 +392,7 @@ def test_settings_inherit_and_clamp(env):
 
 
 def test_corrupt_stored_settings_fall_back(env):
-    from modules.flow_gate.db import system_settings as db_settings
+    from flowgate.account.settings.repository import system_settings as db_settings
 
     db_settings.set_value(request_settings.SYSTEM_KEY, "{not json", "string")
     assert request_settings.effective(PROJECT) == request_settings.defaults()
@@ -476,7 +476,7 @@ def test_orphan_staging_folders_are_swept(env):
 # ── chat timeline block and the card run result ──────────────────────────────
 
 def test_chat_block_sits_after_the_runs_reply(env):
-    from flowgate.conversation import activity
+    from flowgate.interaction.chat.session import activity
 
     row = make_request()
     seq = add_turn(CHAT_DOC, "ai", RUN_ID, body="here is the report")
@@ -489,7 +489,7 @@ def test_chat_block_sits_after_the_runs_reply(env):
 
 
 def test_run_result_counts_pending_requests(env):
-    from flowgate.graph_run import command_result
+    from flowgate.flow.graph.run import command_result
 
     make_request(requester=card_requester())
     assert command_result._attachment_requests("grun_1", GROUP) == {"pending": 1, "flow_pending": 1}
@@ -501,8 +501,8 @@ def _app(*routers, user=ADMIN_USER, middleware=True):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.services import mutation_policy as policy
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.core import mutation_policy as policy
 
     app = FastAPI()
     if middleware:
@@ -515,7 +515,7 @@ def _app(*routers, user=ADMIN_USER, middleware=True):
 
 @pytest.fixture()
 def held_lease(monkeypatch):
-    from modules.flow_gate.services import mutation_policy as policy
+    from flowgate.workspace.document.core import mutation_policy as policy
 
     lease = {"group_id": GROUP, "run_id": "aiv_other_run", "token_id": "tok_other", "action_scope": "chat"}
     monkeypatch.setattr(policy.db_leases, "get_active", lambda group_id: dict(lease) if group_id == GROUP else None)
@@ -524,7 +524,7 @@ def held_lease(monkeypatch):
 
 
 def test_decision_is_not_locked_by_the_group_ai_lease(env, held_lease):
-    from modules.flow_gate.api.v1 import attachment_request_routes
+    from flowgate.workspace.document.attachments.requests import routes as attachment_request_routes
 
     client = _app(attachment_request_routes.router)
     row = make_request()
@@ -535,7 +535,7 @@ def test_decision_is_not_locked_by_the_group_ai_lease(env, held_lease):
 
 
 def test_http_target_changed_and_forbidden_shapes(env):
-    from modules.flow_gate.api.v1 import attachment_request_routes
+    from flowgate.workspace.document.attachments.requests import routes as attachment_request_routes
 
     row = make_request()
     env["state"]["doc_id"] = DOC2
@@ -549,7 +549,7 @@ def test_http_target_changed_and_forbidden_shapes(env):
 
 
 def test_worker_intake_over_http_answers_at_once_even_under_another_runs_lease(env, held_lease, monkeypatch):
-    from modules.flow_gate.api.v1 import document_routes
+    from flowgate.workspace.document.core import v1_routes as document_routes
 
     monkeypatch.setattr(svc, "requester_from_raw_token", lambda raw: chat_requester())
     client = _app(document_routes.router)
@@ -565,7 +565,7 @@ def test_worker_intake_over_http_answers_at_once_even_under_another_runs_lease(e
 
 
 def test_human_attachment_routes_check_project_permission(env):
-    from modules.flow_gate.documents.routers import documents
+    from flowgate.workspace.document.core import routes as documents
 
     stranger = _app(documents.router, user=NOROLE_USER, middleware=False)
     assert stranger.get(f"/flowgate/api/v1/documents/{DOC}/attachments").status_code == 403
@@ -578,7 +578,7 @@ def test_human_attachment_routes_check_project_permission(env):
 
 
 def test_settings_routes_are_for_administrators(env):
-    from modules.flow_gate.api.v1 import attachment_request_routes
+    from flowgate.workspace.document.attachments.requests import routes as attachment_request_routes
 
     admin = _app(attachment_request_routes.router, middleware=False)
     res = admin.put(f"/flowgate/api/v1/projects/{PROJECT}/attachment-request-settings",
@@ -596,7 +596,7 @@ def test_settings_routes_are_for_administrators(env):
 # ── tool exposure and route policy ───────────────────────────────────────────
 
 def test_api_tool_reads_only_inside_the_worktree(env, monkeypatch, tmp_path):
-    from modules.flow_gate.documents.attachments import request_tools
+    from flowgate.workspace.document.attachments.requests import tools as request_tools
 
     root = tmp_path / "wt"
     (root / "out").mkdir(parents=True)
@@ -613,7 +613,7 @@ def test_api_tool_reads_only_inside_the_worktree(env, monkeypatch, tmp_path):
 
 
 def test_chat_descriptor_is_offered_with_a_cli_mention():
-    from flowgate.conversation import integration
+    from flowgate.interaction.chat.session import integration
 
     tools = {tool["name"]: tool for tool in integration.provide_chat_tools(None)}
     tool = tools["request_attachment_upload"]
@@ -623,8 +623,8 @@ def test_chat_descriptor_is_offered_with_a_cli_mention():
 
 
 def test_card_worker_catalog_and_route_policy():
-    from modules.flow_gate.services import mutation_policy as policy
-    from modules.flow_gate.services import tool_registry
+    from flowgate.workspace.document.core import mutation_policy as policy
+    from flowgate.ai.source.tools import registry as tool_registry
 
     assert "attachment_upload_request" in tool_registry.attachment_names("read")
     assert "attachment_upload_request" in tool_registry.attachment_names("read_write")
@@ -644,8 +644,8 @@ def test_card_worker_catalog_and_route_policy():
 def test_real_card_resolver_runs_inside_the_document_guard(fg_store, tmp_path, monkeypatch):
     """The suite above stubs the resolver; this runs the real projection on a seeded Flow, both on
     its own and inside the document guard the approval commit holds (it must join, not nest)."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.services.flow_guard import run_in_document_guard
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.canvas.flow_guard import run_in_document_guard
 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import fg_harness_write_gate
@@ -744,8 +744,8 @@ def test_bulk_input_is_validated_before_anything_is_decided(env):
 
 
 def test_bulk_decision_over_http_is_not_locked_by_the_group_ai_lease(env, held_lease):
-    from modules.flow_gate.api.v1 import attachment_request_routes
-    from modules.flow_gate.services import mutation_policy as policy
+    from flowgate.workspace.document.attachments.requests import routes as attachment_request_routes
+    from flowgate.workspace.document.core import mutation_policy as policy
 
     rows = [make_request(name=f"h{i}.md") for i in range(2)]
     res = _app(attachment_request_routes.router).post("/flowgate/api/v1/attachment-requests/decisions", json={
@@ -762,7 +762,7 @@ def test_bulk_decision_over_http_is_not_locked_by_the_group_ai_lease(env, held_l
 
 
 def test_worker_upload_help_points_to_flow_approval_window():
-    from modules.flow_gate.services import tool_registry
+    from flowgate.ai.source.tools import registry as tool_registry
 
     for locale, window in (
         ("ko", "플로우 첨부파일 창"),

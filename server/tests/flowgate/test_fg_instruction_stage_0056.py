@@ -60,8 +60,8 @@ ROOT = f"{FA}.0001-R"
 def card_outputs_port():
     """(T-3): the card's required outputs port (``card_completion_ports.pending_outputs``),
     registered as ``startup`` registers it — it replaced the removed card approval port."""
-    from flowgate.card_completion import outputs
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
+    from flowgate.flow.card.completion import outputs
+    from flowgate.flow.graph.ports import card_completion_ports as ports
 
     ports.register(ports.PENDING_OUTPUTS, outputs.pending_outputs)
     yield
@@ -106,8 +106,9 @@ def _card(env, doc_type="T", settings=(), node_type="document"):
 def _record_start(monkeypatch, job, run_id):
     """Start ``job`` as the engine does, recording the mention's arguments and the start: (mention kwargs,
     start kwargs, the run's token row)."""
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
-    from modules.flow_gate.services import ai_invoke_service, mention_service
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     mentions, starts, issued = [], [], []
     monkeypatch.setattr(mention_service, "build_mention_from_token_rec",
@@ -132,8 +133,8 @@ def _token(env, token_id):
 def _register(env, doc_id, typ, token_id, contact=True):
     """The AI's inbox registration of ``doc_id`` with its token (the token's consume event; the Graph contact
     unless ``contact`` is False — a lost contact)."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.account.identity.tokens import service as token_service
 
     token_service.consume(token_id, "flowgate", doc_id)
     if contact:
@@ -144,8 +145,8 @@ def _register_as_the_inbox(env, doc_id, typ, token_id, contact=True, before_cons
     """The inbox registration in the inbox's own order (``inbox_routes._handle_new``): the Graph contact first
     (unless ``contact`` is False — lost, or blind to a document not committed yet), then ``before_consume`` (what
     lands while the request is still on its way: an AI run's end, say), then the token's consume event."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.account.identity.tokens import service as token_service
 
     if contact:
         v01_contact.after_inbox_registered(FA, doc_id, typ, token_id)
@@ -160,8 +161,8 @@ def _token_stage(env, token_id):
 
 def _blank(doc_id, body):
     """The card's line document keeps no body: its front matter and ``body`` (blanks)."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.infra.storage.paths import get_storage_root
 
     path = get_storage_root("flowgate", create=True) / "docs" / f"{doc_id}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -172,7 +173,7 @@ def _blank(doc_id, body):
 # ── the instruction AI setting ───────────────────────────────────────────────
 
 def test_the_instruction_ai_is_a_setting_of_the_run_cards_only():
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     run = [x.name for x in f.fields_of(f.RUN)]
     assert run[:3] == ["instruction", "instruction_ai", "run_ai"] and f.field_of(f.RUN, "instruction_ai").kind == f.AI
@@ -304,7 +305,7 @@ def test_an_instruction_without_a_body_is_written_by_the_instruction_ai_into_its
 def test_a_written_instruction_skips_the_instruction_ai_and_is_approved(env, decided, monkeypatch, submitted):
     """A body already (a person's or an AI's, saved in the editor or submitted): no instruction AI; the
     instruction is approved and the result stage starts with it."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     _admin_and_reviewer(env)
     key = _card(env, "T")
@@ -335,7 +336,7 @@ def _new_instruction_start(env, monkeypatch, stray=True):
     """An AI T card whose instruction line keeps no live document: its instruction AI starts new and (``stray``),
     before its instruction, registers a report (a body, waiting for review) with its token. -> (key, job, AI token,
     report or None)."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     _admin_and_reviewer(env)
     key = _card(env, "T")

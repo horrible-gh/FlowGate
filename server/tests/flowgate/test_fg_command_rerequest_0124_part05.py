@@ -78,15 +78,15 @@ def test_two_commands_in_a_row_open_seq_2_once(env, decided, monkeypatch, starts
     assert len([l for l in ledger(env) if l["assignment_seq"] == 2]) == 1
 def test_a_lost_compare_and_set_requests_nothing(env, decided, monkeypatch, starts, fork_join):
     """Another writer opened seq 2 between the judgement and the insert: insert-if-absent loses, nothing requested."""
-    from flowgate.card_settings import assigned_review
-    from flowgate.card_settings import stage_assignment as sa
-    from modules.flow_gate.graph_workflow.services import run_apply
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.store import run_store
 
     a, _a2, _a3, result, first = _spent(env, monkeypatch, starts)
 
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     def other_writer():
         return sa.restart_review_stage(FA, first, sa.mark(db_documents.get_by_id(result)))
@@ -127,11 +127,11 @@ def test_a_stop_during_the_re_requested_review_keeps_its_seq_and_the_next_comman
     assert len({r["attempt_id"] for r in assignments(env, a)}) == 2          # a new attempt of the same card
 def test_the_command_takes_no_stop_gate_inside_its_guard_and_a_stop_after_it_does_not_deadlock(
         env, decided, monkeypatch, starts, fork_join):
-    from flowgate.card_settings import assigned_review
-    from flowgate.graph_run import fencing
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.graph_workflow.services import run_service
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.graph.run.execution import fencing
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.graph.engine.run import service as run_service
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
     a, _a2, _a3, _result, _first = _spent(env, monkeypatch, starts)
     monkeypatch.setattr(assigned_review, "hold_of", lambda *a_, **k: (_ for _ in ()).throw(

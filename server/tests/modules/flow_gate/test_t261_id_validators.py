@@ -21,7 +21,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.utils.id_validators import (
+from flowgate.shared.id_validators import (
     validate_project_id,
     validate_group_id,
     validate_doc_id,
@@ -167,7 +167,8 @@ def _make_test_app():
     from fastapi import FastAPI
     app = FastAPI()
 
-    from modules.flow_gate.api.v1 import document_routes, project_routes
+    from flowgate.workspace.document.core import v1_routes as document_routes
+    from flowgate.workspace.project.projects import routes as project_routes
     app.include_router(document_routes.router)
     app.include_router(project_routes.router)
 
@@ -185,7 +186,7 @@ class TestDocumentRouteValidator:
 
     def test_invalid_doc_id_returns_422(self):
         with patch(
-            "modules.flow_gate.api.v1.document_routes.verify_bearer",
+            "flowgate.workspace.document.core.v1_routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             resp = self.client.get(
@@ -196,7 +197,7 @@ class TestDocumentRouteValidator:
 
     def test_legacy_double_dash_doc_id_returns_422(self):
         with patch(
-            "modules.flow_gate.api.v1.document_routes.verify_bearer",
+            "flowgate.workspace.document.core.v1_routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             resp = self.client.get(
@@ -208,13 +209,13 @@ class TestDocumentRouteValidator:
 
 class TestInboxCanonicalHyphenModuleNormalization:
     def test_group_name_accepts_hyphen_module(self):
-        from modules.flow_gate.api.inbox_routes import _normalize_group_name
+        from flowgate.workspace.document.inbox.routes import _normalize_group_name
 
         group_id = "myproject.my-module.0001"
         assert _normalize_group_name("myproject", "my-module", group_id) == group_id
 
     def test_doc_id_accepts_hyphen_module(self):
-        from modules.flow_gate.api.inbox_routes import _normalize_doc_id
+        from flowgate.workspace.document.inbox.routes import _normalize_doc_id
 
         doc_id = "myproject.my-module.0001.0001-NR"
         assert _normalize_doc_id("myproject.my-module.0001", doc_id) == doc_id
@@ -230,7 +231,7 @@ class TestProjectRouteValidator:
 
     def test_uppercase_project_id_returns_422(self):
         with patch(
-            "modules.flow_gate.api.v1.project_routes.verify_bearer",
+            "flowgate.workspace.project.projects.routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             resp = self.client.get(
@@ -241,7 +242,7 @@ class TestProjectRouteValidator:
 
     def test_group_id_format_as_project_id_returns_422(self):
         with patch(
-            "modules.flow_gate.api.v1.project_routes.verify_bearer",
+            "flowgate.workspace.project.projects.routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             resp = self.client.get(

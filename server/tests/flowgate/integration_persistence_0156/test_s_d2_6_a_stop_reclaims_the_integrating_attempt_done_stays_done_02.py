@@ -87,7 +87,8 @@ from test_fg_integration_persistence_0156 import (
 @pytest.mark.parametrize('then', ['lock_release'])
 def test_s_d2_6_a_stop_reclaims_the_integrating_attempt_done_stays_done(env, decided, repo, tap, record, monkeypatch,
                                                                           then):
-    from flowgate.graph_run import result_merge, stop as stop_module
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.run import stop as stop_module
     sc = scene(env, repo)
     rec = record(f"S-D2-6_{then}", sc)
     injection = Inject(monkeypatch, TARGETS["a"], persistent=True, on_fire=lambda: rec.step("inject"))

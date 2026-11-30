@@ -11,10 +11,10 @@ from test_fg_revision_adoption_precheck_0010 import (
     FA, GROUP, _h, _sql, db_path, env, decided, candidate, document_write_ports,
     facts, assess, confirm_candidate,
 )
-from flowgate.graph_run import revision
-from modules.flow_gate.db.connection import get_store
-from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-from modules.flow_gate.graph_workflow.store import definition_store, run_store
+from flowgate.flow.graph.run import revision
+from flowgate.infra.db.connection import get_store
+from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+from flowgate.flow.graph.store import definition_store, run_store
 
 RUN = "run_precheck"
 

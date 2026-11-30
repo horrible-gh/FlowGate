@@ -50,7 +50,7 @@ def test_the_report_an_omitted_instruction_wrote_is_approved(env, decided, monke
     _work_run_ended()
     assert (_node(env, key), _review_status(result)) == (("done", result), "approved")
 def test_a_run_that_is_not_the_node_ai_changes_nothing(env, decided, monkeypatch):
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     key, result, _token = _in_review(env, monkeypatch)
     ai_run_end_hooks.run_ended({"run_id": "air_someone_else", "group_id": FA, "action_scope": "new",
@@ -61,7 +61,7 @@ def test_a_card_review_starts_the_review_loop_with_its_review_ai_count_and_basis
         env, decided, monkeypatch, review_ai, reviewer):
     if review_ai is None:
         request.getfixturevalue("pre_feature_attempts")
-    from modules.flow_gate.settings import ai_settings_service
+    from flowgate.account.settings.ai import service as ai_settings_service
 
     monkeypatch.setattr(ai_settings_service, "resolve_effective",
                         lambda _project: {"providers": [{"id": "aip_default", "name": "default"}]})
@@ -88,7 +88,7 @@ def test_a_card_review_starts_the_review_loop_with_its_review_ai_count_and_basis
     assert (_node(env, key)[0], _review_status(result)) == ("review", "pending_review")
 @pytest.mark.parametrize("basis", ["type", "last"])
 def test_every_review_hop_tells_the_review_ai_the_card_review_basis(env, decided, monkeypatch, basis):
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     key, result, _token = _in_review(env, monkeypatch, (("review_count", 2), ("review_ai", "aip_review"),
                                                          ("review_basis", basis)))
@@ -115,14 +115,14 @@ def test_every_review_hop_tells_the_review_ai_the_card_review_basis(env, decided
     else:
         assert "Last rejection:\nName every error code." in again
 def test_the_review_basis_note_names_the_basis_and_the_missing_rejection():
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     assert f.review_basis_note("document_type_default", "ignored").startswith("Review basis: document type.")
     assert "has no rejection yet" in f.review_basis_note("last_rejection_only", None)
     assert "has no rejection yet" in f.review_basis_note("last_rejection_only", "  ")
     assert f.review_basis_note("last_rejection_only", " fix A ").endswith("Last rejection:\nfix A")
 def test_the_review_loop_request_follows_the_card_within_the_loop_ranges():
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     base = f.review_loop({"review_count": -1}, reviewer="r", reworker="w")
     assert (base["review_count"], base["review_criteria"], base["rework_timeout_sec"],

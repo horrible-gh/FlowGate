@@ -17,12 +17,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.db import connection
-from modules.flow_gate.db import tr_self_check_runs as runs_db
-from modules.flow_gate.services import api_server_tools as tools
-from modules.flow_gate.services import help_catalog
-from modules.flow_gate.services import tr_self_check_policy as policy
-from modules.flow_gate.services import tr_self_check_service as service
+from flowgate.infra.db import connection
+from flowgate.delivery.report.repository import tr_self_check_runs as runs_db
+from flowgate.ai.source.tools import api_server as tools
+from flowgate.interaction.help import help_catalog
+from flowgate.delivery.report.self_check import policy
+from flowgate.delivery.report.self_check import service
 
 P = "p_0114c"
 GROUPS = [f"g_0114c_{i}" for i in range(12)]
@@ -185,7 +185,7 @@ def test_7a_the_same_share_gets_the_same_reservation_whatever_the_program(store)
 def admission(store, monkeypatch, tmp_path):
     """``_admit`` on the real store (0053 1-B: it queues). Only the worktree, probe, snapshot copy
     and program resolution are fakes; any lock acquire fails the test (the queue takes none)."""
-    from modules.flow_gate.services import tr_self_check_queue as queue
+    from flowgate.delivery.report.self_check import queue
     acquired = []
     monkeypatch.setattr(service.db_projects, "tr_self_check_enabled", lambda _p: True)
     monkeypatch.setattr(service, "_worktree", lambda _t: tmp_path)
@@ -207,7 +207,7 @@ def admission(store, monkeypatch, tmp_path):
         return base
 
     monkeypatch.setattr(queue, "take_snapshot", snapshot)
-    from modules.flow_gate.services.git import instance_registry
+    from flowgate.infra.git.locks import instance_registry
     monkeypatch.setattr(instance_registry, "node_key", lambda: HOST)
     monkeypatch.setattr(instance_registry, "current_instance_id", lambda: "inst_a")
 
@@ -471,7 +471,7 @@ def test_help_explains_the_cap_the_share_and_the_queue(locale):
 
 def test_the_worker_spawns_with_the_stored_reservation_and_records_a_limit_violation_as_failed(store, monkeypatch):
     import tempfile
-    from modules.flow_gate.services import tr_self_check_executor as executor
+    from flowgate.delivery.report.self_check import executor
 
     row = _pending(GROUPS[0], share=2)
     assert row["cpu_reservation"] == 2

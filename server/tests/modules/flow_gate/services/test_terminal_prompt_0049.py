@@ -4,10 +4,14 @@ import re
 
 import pytest
 
-from modules.flow_gate.services import terminal_prompt as terminal
-from modules.flow_gate.services import mention_service as mentions, invoke_mention_service as chat
-from modules.flow_gate.services import prompt_selection, message_image_delivery, question_policy
-from modules.flow_gate.services.ai_invoke import worker, provider_api
+from flowgate.ai.prompt import terminal_prompt as terminal
+from flowgate.ai.prompt.mention import service as mentions
+from flowgate.ai.prompt import invoke_mention as chat
+from flowgate.ai.prompt import prompt_selection
+from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
+from flowgate.workspace.question import policy as question_policy
+from flowgate.ai.invoke.engine import worker
+from flowgate.ai.invoke.engine.providers import api as provider_api
 from terminal_prompt_assertions import assert_terminal
 from test_prompt_selection_0049 import mention_context, hooks
 
@@ -25,9 +29,11 @@ def actual_builder(mention_context, monkeypatch, hooks):
     monkeypatch.setenv("CONTEXT", "/flowgate")
     monkeypatch.setenv("DB_TYPE", "sqlite")
     monkeypatch.setenv("SECRET_KEY", "test-secret-key-for-testing-only-32c")
-    from modules.flow_gate.services import q_answer_invoke_service as q, engine_recipe_service as repair
-    from modules.flow_gate.services import failure_origin_review_service as origin, test_run_service as tests
-    from modules.flow_gate.api import token_routes
+    from flowgate.ai.invoke import q_answer_invoke as q
+    from flowgate.ai.providers import engine_recipe as repair
+    from flowgate.delivery.report.review import failure_origin_review as origin
+    from flowgate.delivery.verify.runs import service as tests
+    from flowgate.account.identity.tokens import routes as token_routes
     monkeypatch.setattr(question_policy, 'text', lambda *a, **kw: '')
     monkeypatch.setattr(chat.chat_settings_service, 'resolve_chat_settings_safe', lambda user: {})
     monkeypatch.setattr(chat.chat_doc_settings_service, 'context_window', lambda *a, **kw: {'after_seq': 0, 'folded': 0})
@@ -59,7 +65,7 @@ def actual_builder(mention_context, monkeypatch, hooks):
             args.update(action_scope='new', continuous=True, continuous_review_mode=True)
             return mentions.build_mention(**args)
         if kind == 'next_step':
-            from modules.flow_gate.workflow import prompt_copy_service as copy_service
+            from flowgate.flow.workflow.pipeline import prompt_copy as copy_service
             monkeypatch.setattr(copy_service.db_docs, 'get_by_id', lambda doc_id: DOC)
             monkeypatch.setattr(copy_service.db_docs, 'list_documents', lambda **kw: [DOC])
             monkeypatch.setattr(copy_service.db_groups, 'get_by_id', lambda group_id: None)
@@ -196,7 +202,7 @@ def test_ko_delivery_examples(actual_builder, kind):
 def test_real_provider_chain_fallback_and_retry(actual_builder, monkeypatch, kind, locale, transports):
     import threading
     from types import SimpleNamespace
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
 
     original = actual_builder(kind, locale, True, True)
     captured = []
@@ -232,7 +238,7 @@ def test_real_provider_chain_fallback_and_retry(actual_builder, monkeypatch, kin
 @pytest.mark.parametrize('has_answer', [False, True])
 @pytest.mark.parametrize('locale', ['ko', 'en', 'ja'])
 def test_answer_prerequisite_requires_actual_delivery(monkeypatch, stage, has_answer, locale):
-    from modules.flow_gate.services.ai_invoke import review
+    from flowgate.ai.invoke.engine import review
     items = [{'id': 1, 'seq': 1, 'answer_id': 'a1', 'body': 'question', 'answer_body': 'answer'}] if has_answer else []
     monkeypatch.setattr(review, 'answered_questions_on_slot', lambda *a: items)
     monkeypatch.setattr(review.db_reviews, 'list_by_doc', lambda doc: [])

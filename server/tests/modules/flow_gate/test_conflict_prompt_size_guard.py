@@ -47,10 +47,10 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api import token_routes  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import git_service as git_svc  # noqa: E402
-from modules.flow_gate.services.ai_invoke import admission  # noqa: E402
+from flowgate.account.identity.tokens import routes as token_routes  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.delivery.gate.merge import review as git_svc  # noqa: E402
+from flowgate.ai.invoke.engine import admission  # noqa: E402
 
 
 # ── 1. the mention no longer carries the full file content twice ────────────────────

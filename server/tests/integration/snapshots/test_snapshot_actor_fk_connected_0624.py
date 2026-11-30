@@ -8,8 +8,8 @@ table and its `actor_user_id ... REFERENCES users(user_id)` FK. That is exactly 
 `snapshot-group-cleanup` / `group-close:<id>` / `ai-run:<run-id>` reached production
 unnoticed.
 
-These tests run the real `modules.flow_gate.db.workflow_events.create()` and the real
-`modules.flow_gate.db.snapshot_requests` functions against a fully migrated sqlite
+These tests run the real `flowgate.flow.workflow.repository.workflow_events.create()` and the real
+`flowgate.ai.source.repository.snapshot_requests` functions against a fully migrated sqlite
 database with `PRAGMA foreign_keys = ON`, a real `projects`/`groups` row pair, and two
 real `users` rows — plus the reserved system user migration 038 already seeds
 (`u-system`). Every assertion below would fail with a `sqlite3.IntegrityError` FK
@@ -21,8 +21,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.services import snapshot_materialization_service as materialize
-from modules.flow_gate.services import snapshot_access_service
+from flowgate.ai.source.snapshot import materialization as materialize
+from flowgate.ai.source.snapshot import access as snapshot_access_service
 
 PROJECT = "proj0624"
 GROUP = f"{PROJECT}.default.0001"
@@ -316,7 +316,7 @@ def test_f_audit_direct_call_resolves_actor_both_ways(connected_env):
 
 
 def test_t3_retirement_audit_uses_system_actor_and_preserves_created(connected_env, monkeypatch):
-    from modules.flow_gate.services import snapshot_request_service
+    from flowgate.ai.source.snapshot import request as snapshot_request_service
 
     monkeypatch.setattr(snapshot_request_service, "get_store", lambda: connected_env.store)
     connected_env.make_request("snap_t3_requested", run_id="run_t3_requested")

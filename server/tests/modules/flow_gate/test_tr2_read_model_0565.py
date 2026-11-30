@@ -1,16 +1,16 @@
 import pytest
-from modules.flow_gate.documents import tr2_service as tr2
+from flowgate.delivery.report.tr2 import service as tr2
 
 def test_read_view_four_blocks_and_unique_files(monkeypatch,tmp_path):
-    from modules.flow_gate.db import tr_commit_ledger
-    from modules.flow_gate.documents import document_service
+    from flowgate.delivery.report.repository import tr_commit_ledger
+    from flowgate.workspace.document.core import service as document_service
     (tmp_path/"a").write_bytes(b"data")
     monkeypatch.setattr(tr2,"resolve_source_root",lambda *_:tmp_path)
     monkeypatch.setattr(tr_commit_ledger,"list_by_group",lambda *_:[])
     monkeypatch.setattr(document_service,"is_document_editable",lambda *a,**kw:True)
     monkeypatch.setattr(document_service,"is_final_approved",lambda *_:False)
-    from modules.flow_gate.db import tr2_approval_attempts
-    from modules.flow_gate.documents import tr2_approval_service
+    from flowgate.delivery.report.repository import tr2_approval_attempts
+    from flowgate.delivery.report.tr2 import approval_service as tr2_approval_service
     monkeypatch.setattr(tr2_approval_attempts,"list_by_doc",lambda *_:[])
     monkeypatch.setattr(tr2_approval_service,"retry_state",lambda _doc:{"allowed":False,"reason":"no_attempt"})
     monkeypatch.setattr(tr2,"mutation_block",lambda _doc:None)
@@ -30,10 +30,10 @@ def test_read_view_four_blocks_and_unique_files(monkeypatch,tmp_path):
 
 def test_read_view_without_a_readable_source_keeps_the_proposal(monkeypatch, tmp_path):
     """an unavailable worktree is an approval block, not a load failure."""
-    from modules.flow_gate.db import tr_commit_ledger
-    from modules.flow_gate.documents import document_service
-    from modules.flow_gate.db import tr2_approval_attempts
-    from modules.flow_gate.documents import tr2_approval_service
+    from flowgate.delivery.report.repository import tr_commit_ledger
+    from flowgate.workspace.document.core import service as document_service
+    from flowgate.delivery.report.repository import tr2_approval_attempts
+    from flowgate.delivery.report.tr2 import approval_service as tr2_approval_service
     (tmp_path/"a").write_bytes(b"data")
     spec={"termination":"ready_to_apply","edits":[{"id":"a","file":"a"}]}
     body={"edit_spec":spec,"baseline_fingerprint":tr2.target_fingerprint(spec,tmp_path)}
@@ -65,12 +65,12 @@ def test_read_view_without_a_readable_source_keeps_the_proposal(monkeypatch, tmp
         tr2.read_view({"project_id":"p","group_id":"g","doc_id":"d"},body)
 
 def test_attempts_route_shape():
-    from modules.flow_gate.documents.routers.tr2 import get_tr2_attempts
+    from flowgate.delivery.report.tr2.routes import get_tr2_attempts
     assert callable(get_tr2_attempts)
 
 
 def test_file_projection_reads_only_declared_target(monkeypatch, tmp_path):
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
     # Bytes, not write_text: on Windows text mode stores CRLF, and the projection
     # must return the file exactly as it is on disk.
     (tmp_path / "a").write_bytes(b"current\n")

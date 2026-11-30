@@ -13,8 +13,8 @@ import json
 import pytest
 from terminal_prompt_assertions import assert_terminal
 
-from modules.flow_gate.api.v1.ai_invoke_routes import _ALLOWED_SCOPES, _TOKEN_SCOPE
-from modules.flow_gate.services import invoke_mention_service as ims
+from flowgate.ai.invoke.routes import _ALLOWED_SCOPES, _TOKEN_SCOPE
+from flowgate.ai.prompt import invoke_mention as ims
 
 
 def _submission_block(text: str) -> str:
@@ -26,7 +26,7 @@ def _submission_block(text: str) -> str:
 def _no_message_images(monkeypatch):
     # These text-only unit fixtures have no database. Image integration uses SQLite
     # in test_message_image_delivery_0029 instead.
-    from modules.flow_gate.services import message_image_delivery
+    from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
     monkeypatch.setattr(message_image_delivery, "image_count", lambda *args, **kwargs: 0)
 
 
@@ -216,7 +216,7 @@ class TestConversationMentionLookupBlock:
 
     @staticmethod
     def _mention(monkeypatch, *, remote_mode: bool = True) -> str:
-        from modules.flow_gate.services import mention_service
+        from flowgate.ai.prompt.mention import service as mention_service
 
         monkeypatch.setattr(
             mention_service, "_include_remote_source_crud", lambda project: remote_mode
@@ -359,7 +359,7 @@ class TestEditTurnEndAddendum:
 
     @staticmethod
     def _build(monkeypatch, **overrides):
-        from modules.flow_gate.services import mention_service
+        from flowgate.ai.prompt.mention import service as mention_service
 
         monkeypatch.setattr(mention_service, "_include_remote_source_crud", lambda project: False)
         args = dict(
@@ -382,7 +382,7 @@ class TestEditTurnEndAddendum:
 
     @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
     def test_edit_single_mention_carries_the_addendum(self, monkeypatch, locale):
-        from modules.flow_gate.services import mention_service
+        from flowgate.ai.prompt.mention import service as mention_service
 
         text = self._build(
             monkeypatch,
@@ -395,7 +395,7 @@ class TestEditTurnEndAddendum:
 
     @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
     def test_edit_single_mention_still_carries_q_registration_guidance(self, monkeypatch, locale):
-        from modules.flow_gate.services import mention_service
+        from flowgate.ai.prompt.mention import service as mention_service
 
         text = self._build(
             monkeypatch,
@@ -414,7 +414,7 @@ class TestEditTurnEndAddendum:
 
     @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
     def test_continuous_mention_control_group_excludes_the_addendum(self, monkeypatch, locale):
-        from modules.flow_gate.services import mention_service
+        from flowgate.ai.prompt.mention import service as mention_service
 
         text = self._build(
             monkeypatch,
@@ -430,7 +430,7 @@ class TestEditTurnEndAddendum:
 
     @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
     def test_plain_new_mention_control_group_excludes_the_addendum(self, monkeypatch, locale):
-        from modules.flow_gate.services import mention_service
+        from flowgate.ai.prompt.mention import service as mention_service
 
         text = self._build(
             monkeypatch,

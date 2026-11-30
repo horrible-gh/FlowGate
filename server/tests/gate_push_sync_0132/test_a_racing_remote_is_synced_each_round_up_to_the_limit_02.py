@@ -55,8 +55,8 @@ from test_fg_gate_push_sync_0132 import (
 
 @pytest.mark.parametrize('advances,then', [(None, 'retry')], ids=['over_limit_retry'])
 def test_a_racing_remote_is_synced_each_round_up_to_the_limit(git_env, pushes, monkeypatch, advances, then):
-    from flowgate.gate_decisions import publish
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.decisions.publish import job as publish
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     env, g, run_id, branch, frozen, did, jid = _accepted(r, "base", archive=False)
     assert publish.sync_round_limit() == 3

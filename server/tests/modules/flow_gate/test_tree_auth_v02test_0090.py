@@ -7,9 +7,9 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import tree_routes
-from modules.flow_gate.services import auth_outbound
-from modules.flow_gate.auth import jwt_service, session_store, token_store
+from flowgate.workspace.project.tree import routes as tree_routes
+from flowgate.ai.source import auth_outbound
+from flowgate.account.identity.auth import jwt_service, session_store, token_store
 
 
 @pytest.fixture

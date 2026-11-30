@@ -86,7 +86,7 @@ from test_fg_integration_persistence_0156 import (
 
 def test_s_d2_8_a_real_flow_lock_timeout_after_the_merge_is_reclaimed_once_the_lock_is_free(env, decided, repo, tap,
                                                                                             record, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.flow.graph.canvas import flow_guard
     sc = scene(env, repo)
     rec = record("S-D2-8", sc)
     grab, grabbed, let_go = threading.Event(), threading.Event(), threading.Event()

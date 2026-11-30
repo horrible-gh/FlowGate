@@ -40,7 +40,7 @@ from test_fg_node_running_cause_0159 import (
     gate_policy,
     group_ai_leases,
     ledger,
-    legacy,
+    run_reads as legacy,
     loops,
     new_attempt,
     node,
@@ -133,7 +133,7 @@ def test_issues_stuck_recovered_rework_revision_rereview_followup_no_no_targets(
     else:
         monkeypatch.setattr(admission, "_startup_recovery_before", None)
         monkeypatch.setattr(service, "startup_recover_handoffs", lambda: 0)
-        from modules.flow_gate.services import q_service
+        from flowgate.workspace.question import q as q_service
         monkeypatch.setattr(q_service, "startup_recover_question_responders", lambda: 0)
         assert admission.startup_recover_leases() == 0
         reason = "restart_orphaned"
@@ -165,8 +165,8 @@ def test_issues_stuck_recovered_rework_revision_rereview_followup_no_no_targets(
 @pytest.mark.parametrize("owner", [None, "live", "group_lease", "handoff", "remote_hold", "question_wait", "exception"])
 def test_open_review_loop_idle_reason_before_sweep(clock, decided, starts, fork_join, completions,
                                                   monkeypatch, owner):
-    from flowgate.card_settings import question_loop_wait
-    from flowgate.graph_run import settle
+    from flowgate.flow.card.settings.wait import question_loop as question_loop_wait
+    from flowgate.flow.graph.run.execution import settle
 
     key, doc, rr = _reviewed_ai_result(clock, monkeypatch, starts)
     ended(clock, rr["intent_exec_id"], RID)
@@ -200,7 +200,7 @@ def test_open_review_loop_idle_reason_before_sweep(clock, decided, starts, fork_
 
 def test_orphaned_review_loop_skips_gate(monkeypatch):
     from types import SimpleNamespace
-    from flowgate.graph_run import settle
+    from flowgate.flow.graph.run.execution import settle
 
     lookup = Mock()
     monkeypatch.setattr(legacy, "running_review_loop", lookup)
@@ -216,7 +216,7 @@ def test_old_loop_guard_window_until_sweeper_closes(clock, decided, starts, fork
     # Exercise the unmodified broad start guard, even while R4 excludes the loop.
     run = run_store.active_run(FA)
     start_loop = Mock()
-    monkeypatch.setattr(legacy, "start_review_loop", start_loop)
+    monkeypatch.setattr(review_stage.auto_approval, "start_review_loop", start_loop)
     before = len(starts)
     assert review_stage.review_running(FA, key, doc) is False
     review_stage._start_person_review(FA, run, key, documents.get_by_id(doc), {"review_ai": B}, "u_kim", a2)

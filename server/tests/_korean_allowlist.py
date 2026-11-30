@@ -17,8 +17,8 @@ from __future__ import annotations
 # Korean. tests lists the suites that already pin this literal's exact wording, so a
 # translation would break them.
 PROTECTED = [
-    {'file': 'modules/flow_gate/services/help/locale.py', 'symbols': ['    "ko": ("주의사항과 사용자 질의 방침", "턴 제출·인코딩·Flow 복구", "문서 조회·부분 읽기·수정", "첨부 읽기·업로드 요청", "소스 파일 도구", "카드 배치·실행·역할", "질의 등록·검색·답변", "결과 저장·변경 파일·검증", "설계 문서 템플릿", "문서 타입별 작성 지침"),', '    "turn": ("返信本文とターン提出", "Reply body and turn submission", "답변 본문과 턴 제출"),', '    "encoding": ("probe と転送規約", "Encoding probe and transport", "probe와 전송 규약"),', '    "recovery": ("停止した Flow の復旧", "Recover a stopped Flow", "중단된 Flow 복구"),', '    "access": ("文書全文の参照", "Read a complete document", "문서 전체 조회"),', '    "partial": ("必要な部分だけ参照", "Read selected document sections", "필요한 문서 부분만 조회"),', '    "unreadable": ("読めない本文の扱い", "Handle unreadable document bodies", "읽지 못한 본문 처리"),', '    "doc_type": ("文書種別の意味", "Document type meanings", "문서 타입의 의미"),', '    "group_list": ("グループ文書一覧", "List group documents", "그룹 문서 목록"),', '    "edit": ("文書の作成と編集", "Create and edit documents", "문서 생성과 수정"),', '    "read": ("添付の一覧・参照・コピー", "List, read and copy attachments", "첨부 목록·읽기·복사"),', '    "upload_request": ("生成ファイルの添付申請", "Request a generated file attachment", "생성 파일 첨부 요청"),', '    "state": ("現在の Flow 状態", "Read current Flow state", "현재 Flow 상태 조회"),', '    "ai_options": ("選択可能な AI", "List selectable AIs", "선택 가능한 AI 조회"),', '    "place": ("カードの配置", "Place work cards", "작업 카드 배치"),', '    "topology": ("分岐と合流", "Explicit forks and joins", "명시적 분기와 합류"),', '    "planning": ("カード作業の計画", "Plan card work and assignments", "카드 작업 계획과 배정"),', '    "run": ("カード実行の開始", "Start a card run", "카드 실행 시작"),', '    "roles": ("カードの役割変更", "Read and change card roles", "카드 역할 조회·변경"),', '    "questions": ("カード質問の回答", "Read and answer card questions", "카드 질의 조회·답변"),', '    "register": ("質問の登録書式", "Question registration format", "질의 등록 서식"),', '    "precheck": ("質問前の既存回答検索", "Search prior answers before asking", "질의 전 기존 답변 검색"),', '    "answers": ("登録済み回答の参照", "Read registered answers", "등록된 답변 조회"),', '    "policy": ("ユーザーの質問方針", "User question policy", "사용자 질의 방침"),', '    "format": ("結果文書の保存書式", "Result document submission format", "결과 문서 저장 서식"),', '    "changed_files": ("変更ファイルの報告", "Report changed files", "변경 파일 보고"),', '    "test_commands": ("設定済み試験コマンド", "Configured test commands", "설정된 시험 명령"),', '    "self_check": ("自己検証の実行契約", "Run self-check verification", "자체 검증 실행 계약"),'], 'reason': '0061: Korean members of the localized area and leaf summary catalogs. Existing prose retains its relocated census budget.', 'tests': ['tests/modules/flow_gate/test_help_tree_v02test_0061.py']},
-    {'file': 'modules/flow_gate/services/terminal_prompt.py',
+    {'file': 'flowgate/interaction/help/locale.py', 'symbols': ['    "ko": ("주의사항과 사용자 질의 방침", "턴 제출·인코딩·Flow 복구", "문서 조회·부분 읽기·수정", "첨부 읽기·업로드 요청", "소스 파일 도구", "카드 배치·실행·역할", "질의 등록·검색·답변", "결과 저장·변경 파일·검증", "설계 문서 템플릿", "문서 타입별 작성 지침"),', '    "turn": ("返信本文とターン提出", "Reply body and turn submission", "답변 본문과 턴 제출"),', '    "encoding": ("probe と転送規約", "Encoding probe and transport", "probe와 전송 규약"),', '    "recovery": ("停止した Flow の復旧", "Recover a stopped Flow", "중단된 Flow 복구"),', '    "access": ("文書全文の参照", "Read a complete document", "문서 전체 조회"),', '    "partial": ("必要な部分だけ参照", "Read selected document sections", "필요한 문서 부분만 조회"),', '    "unreadable": ("読めない本文の扱い", "Handle unreadable document bodies", "읽지 못한 본문 처리"),', '    "doc_type": ("文書種別の意味", "Document type meanings", "문서 타입의 의미"),', '    "group_list": ("グループ文書一覧", "List group documents", "그룹 문서 목록"),', '    "edit": ("文書の作成と編集", "Create and edit documents", "문서 생성과 수정"),', '    "read": ("添付の一覧・参照・コピー", "List, read and copy attachments", "첨부 목록·읽기·복사"),', '    "upload_request": ("生成ファイルの添付申請", "Request a generated file attachment", "생성 파일 첨부 요청"),', '    "state": ("現在の Flow 状態", "Read current Flow state", "현재 Flow 상태 조회"),', '    "ai_options": ("選択可能な AI", "List selectable AIs", "선택 가능한 AI 조회"),', '    "place": ("カードの配置", "Place work cards", "작업 카드 배치"),', '    "topology": ("分岐と合流", "Explicit forks and joins", "명시적 분기와 합류"),', '    "planning": ("カード作業の計画", "Plan card work and assignments", "카드 작업 계획과 배정"),', '    "run": ("カード実行の開始", "Start a card run", "카드 실행 시작"),', '    "roles": ("カードの役割変更", "Read and change card roles", "카드 역할 조회·변경"),', '    "questions": ("カード質問の回答", "Read and answer card questions", "카드 질의 조회·답변"),', '    "register": ("質問の登録書式", "Question registration format", "질의 등록 서식"),', '    "precheck": ("質問前の既存回答検索", "Search prior answers before asking", "질의 전 기존 답변 검색"),', '    "answers": ("登録済み回答の参照", "Read registered answers", "등록된 답변 조회"),', '    "policy": ("ユーザーの質問方針", "User question policy", "사용자 질의 방침"),', '    "format": ("結果文書の保存書式", "Result document submission format", "결과 문서 저장 서식"),', '    "changed_files": ("変更ファイルの報告", "Report changed files", "변경 파일 보고"),', '    "test_commands": ("設定済み試験コマンド", "Configured test commands", "설정된 시험 명령"),', '    "self_check": ("自己検証の実行契約", "Run self-check verification", "자체 검증 실행 계약"),'], 'reason': '0061: Korean members of the localized area and leaf summary catalogs. Existing prose retains its relocated census budget.', 'tests': ['tests/modules/flow_gate/test_help_tree_v02test_0061.py']},
+    {'file': 'flowgate/ai/prompt/terminal_prompt.py',
      'symbols': ['## 원격 CLI Q 답변 규약\n'
                  'FLOWGATE_TOKEN·FLOWGATE_SCRATCH·FLOWGATE_API_BASE 환경 변수는 없으므로 위 주소와 Bearer를 사용한다. 현재 '
                  '작업 디렉터리의 UTF-8 파일로 요청 JSON을 준비한다. 위 answers 또는 허용된 escalate 엔드포인트에 보내고 성공 응답을 확인한다.',
@@ -83,7 +83,7 @@ PROTECTED = [
                'caps raised.',
      'tests': ['tests/modules/flow_gate/services/test_terminal_prompt_0049.py']},
     {
-        "file": "modules/flow_gate/conversation.py",
+        "file": "flowgate/workspace/conversation/turns/wire_format.py",
         "symbols": ["_USER_NAME_TO_LOCALE", "_SPEAKER_ALT", "사용자"],
         "reason": (
             "Conversation Markdown parser's speaker/locale inference — "
@@ -94,7 +94,7 @@ PROTECTED = [
         ],
     },
     {
-        "file": "modules/flow_gate/services/mention_service.py",
+        "file": "flowgate/ai/prompt/mention/service.py",
         "symbols": ["이 작업은 무인(UNMANNED) 연속 작업 체인의 일부입니다"],
         "reason": (
             "Exact leading sentence of the unmanned-continuous-work directive sent to "
@@ -108,7 +108,7 @@ PROTECTED = [
         ],
     },
     {
-        "file": "modules/flow_gate/services/tr_scope_service.py",
+        "file": "flowgate/delivery/report/commit/scope.py",
         "symbols": ["SECTION_HEADING", "NONE_MARKER"],
         "reason": (
             "TR '## 변경 파일' heading parser and its '없음' none-marker — the protocol "
@@ -120,13 +120,13 @@ PROTECTED = [
         ],
     },
     {
-        "file": "modules/flow_gate/workflow/prompt_copy_service.py",
+        "file": "flowgate/flow/workflow/pipeline/prompt_copy.py",
         "symbols": ["## 사용자 질의응답"],
         "reason": "Literal Q&A section heading appended to prompts sent to AI providers.",
         "tests": ["tests/test_prompt_copy_qa_options_0243.py:26"],
     },
     {
-        "file": "modules/flow_gate/services/q_answer_invoke_service.py",
+        "file": "flowgate/ai/invoke/q_answer_invoke.py",
         # NR0008 §4 #4 lists both markers under one row; verified 2026-08-17 that
         # The user-Q&A heading lives in BOTH this module and prompt_copy_service.py, so it
         # is registered in both entries rather than only the latter.
@@ -139,7 +139,7 @@ PROTECTED = [
         ],
     },
     {
-        "file": "modules/flow_gate/services/test_run_service.py",
+        "file": "flowgate/delivery/verify/runs/service.py",
         "symbols": [
             "TEST_CASES_SECTION_NAMES", "SETUP_SECTION_NAMES", "TEARDOWN_SECTION_NAMES",
             "_DISPLAY_FIELD",
@@ -174,7 +174,7 @@ PROTECTED = [
         ],
     },
     {
-        "file": "modules/flow_gate/services/tool_registry.py",
+        "file": "flowgate/ai/source/tools/registry.py",
         "symbols": ["EXAMPLE_RESPONSES"],
         "reason": (
             "Tool-catalog documentation embeds real wire-format response examples "
@@ -187,7 +187,7 @@ PROTECTED = [
         ],
     },
     {
-        "file": "modules/flow_gate/services/remote_tool_service.py",
+        "file": "flowgate/ai/source/tools/remote_tool.py",
         "symbols": ['re.search(r"[가-힣]", exc.message)'],
         "reason": (
             "Not translatable copy — the code uses the Hangul-range regex AS LOGIC to "
@@ -219,7 +219,7 @@ PROTECTED = [
         "tests": ["tests/test_work_plan_proposal_0405.py"],
     },
     {
-        "file": "modules/flow_gate/services/mention_service.py",
+        "file": "flowgate/ai/prompt/mention/service.py",
         "symbols": [
             "작업계획 범위 채우기", "본문은 Markdown이 아니라", "수량을 정해도 되는 타입",
             "프로바이더와 한줄 멘트를 정해도 되는 단계", "고를 수 있는 프로바이더",
@@ -235,7 +235,7 @@ PROTECTED = [
         "tests": [],
     },
     {
-        "file": "modules/flow_gate/services/invoke_mention_service.py",
+        "file": "flowgate/ai/prompt/invoke_mention.py",
         "symbols": [
             "직전 AI 실행", "직전 실행({runId})이 제한시간에 걸려", "중단 진단", "소스 상태",
             "그 실행이 시작된 뒤 생긴 변경", "작업 폴더에 남은 변경이 있지만",
@@ -255,7 +255,7 @@ PROTECTED = [
         ],
     },
     {
-        "file": "modules/flow_gate/api/inbox_routes.py",
+        "file": "flowgate/workspace/document/inbox/routes.py",
         "symbols": [
             "_SERVER_ASSEMBLED_NEW_COPY",
             # The census matches the resolved LITERAL, not the constant name, so the ko
@@ -277,7 +277,7 @@ PROTECTED = [
         ],
     },
     {
-        "file": "modules/flow_gate/api/inbox_routes.py",
+        "file": "flowgate/workspace/document/inbox/routes.py",
         "symbols": [
             "_REVIEW_ROUND_DUPLICATE_MESSAGES",
             # The census matches the resolved LITERAL, not the constant name.
@@ -298,7 +298,7 @@ PROTECTED = [
         ],
     },
     {
-        "file": "modules/flow_gate/api/token_routes.py",
+        "file": "flowgate/account/identity/tokens/routes.py",
         "symbols": [
             "이 재지시는 [수정 적용]으로 시작되었습니다", "직접 파일을 쓰는 도구는 이 실행에 없습니다",
             "제출하는 것이 유일한 반영 경로이며", "실패 시 그대로 롤백합니다",
@@ -340,7 +340,7 @@ PROTECTED = [
         ],
     },
     {
-        "file": 'modules/flow_gate/services/test_spec_service.py',
+        "file": 'flowgate/delivery/verify/runs/spec.py',
         "symbols": [
             'SPEC_SECTION_NAMES = ("시험 사양", "Test Specification", "試験仕様")',
             '_SPEC_SECTION_BY_LOCALE = {"ko": "시험 사양", "en": "Test Specification", "ja": "試験仕様"}',
@@ -394,7 +394,7 @@ PROTECTED = [
         ],
     },
     {
-        "file": 'modules/flow_gate/services/mention_service.py',
+        "file": 'flowgate/ai/prompt/mention/service.py',
         "symbols": [
             "'- run_command: <automated 필수: 테스트를 실행하는 명령; 예: node --test tests/login.test.mjs / npm test / go test ./...>\\n'",
             "'automated 케이스는 제출 전에 실제 assertion이 있는 테스트 코드를 소스 도구로 작성하거나 기존 테스트를 확인하십시오. 언어와 테스트 프레임워크는 프로젝트에 맞춥니다.\\n'",
@@ -432,7 +432,7 @@ PROTECTED = [
         ],
     },
     {
-        "file": 'modules/flow_gate/workflow/pipeline_service.py',
+        "file": 'flowgate/flow/workflow/pipeline/service.py',
         "symbols": [
             '"ko": "시험 gate를 통과하지 못한 시험성적서(TSR)는 승인할 수 없습니다. 서버 판정: {overall} (필수 Case 기준).",',
             '"ko": "시험사양서(TS) 구조 검증 오류가 있어 승인할 수 없습니다: {errors}",',
@@ -442,6 +442,33 @@ PROTECTED = [
         ),
         "tests": [
             'tests/modules/flow_gate/services/test_test_spec_0549.py::test_approval_guard_blocks_a_non_pass_tsr_and_allows_pass',
+        ],
+    },
+    {
+        "file": "flowgate/flow/card/identity/document_mentions.py",
+        "symbols": [
+            '"ko": "{card}의 {line}"',
+            "문서 번호가 그대로 적혀 있습니다",
+            "고쳐서 다시 제출하십시오",
+            '"ko": {"body": "본문"',
+        ],
+        "reason": (
+            "flowgate.v02test.0095: the ko branch of _PHRASE / _COPY / _FIELDS, the 422 text a worker or reviewer gets "
+            "when a report or review names a document by its number. Category A (locale dictionary, en/ja siblings)."
+        ),
+        "tests": [
+            "tests/modules/flow_gate/test_document_mentions_v02test_0095.py::test_message_names_the_card_in_each_locale",
+        ],
+    },
+    {
+        "file": "flowgate/ai/prompt/display_names.py",
+        "symbols": ["F12-3(작업 B)의 지시서"],
+        "reason": (
+            "flowgate.v02test.0095: the ko example inside DOCUMENT_RULE, which shows the AI how to name a card's "
+            "document in the language it writes in (an English-only example was copied into Korean reports)."
+        ),
+        "tests": [
+            "tests/modules/flow_gate/test_document_mentions_v02test_0095.py::test_rule_sentence_is_one_and_shared",
         ],
     },
 ]

@@ -60,7 +60,7 @@ def test_locked_resources_cannot_be_create_merge_or_explorer_inputs(catalog, kin
         branches.read_local_branch_tree(PROJECT, name)
     assert catalog.git('for-each-ref', '--format=%(refname):%(objectname)') == before
 def test_registered_merge_target_workspace_keeps_its_ordinary_branch_kind(catalog, monkeypatch):
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     name = 'user/merge-target'
     root = merge_target.workspace_dir(PROJECT, name) / merge_target.WORKSPACE_TREE
     root.parent.mkdir(parents=True)

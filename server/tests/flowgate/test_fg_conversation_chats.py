@@ -18,9 +18,9 @@ from _fg_conversation_support import (  # noqa: E402
     ADMIN, CHAT_DOC, GROUP, MODULE, PROJECT, USER, fg_store, seed,  # noqa: F401
 )
 
-from flowgate.conversation import chats  # noqa: E402
-from flowgate.conversation import legacy_adapter  # noqa: E402
-from flowgate.conversation import routes  # noqa: E402
+from flowgate.interaction.chat.session import chats  # noqa: E402
+from flowgate.interaction.chat.session import backends  # noqa: E402
+from flowgate.interaction.chat.session import routes  # noqa: E402
 
 ADMIN_USER = {"user_id": ADMIN, "is_admin": True}
 
@@ -30,7 +30,7 @@ def env(fg_store, tmp_path, monkeypatch):
     seed(fg_store)
     files = tmp_path / "docs"
     monkeypatch.setattr(
-        legacy_adapter, "document_file_path",
+        backends, "document_file_path",
         lambda project_id, group_id, doc_code, module: files / group_id / doc_code / "document.md",
     )
     return {"files": files, "store": fg_store}
@@ -61,7 +61,7 @@ def test_creates_an_approved_standalone_ch(env):
     assert body["doc_id"].startswith(f"{GROUP}.") and body["doc_id"].endswith("-CH")
     assert body["doc_id"] != CHAT_DOC
 
-    doc = legacy_adapter.get_document(body["doc_id"])
+    doc = backends.get_document(body["doc_id"])
     assert doc["type_code"] == "CH" and doc["doc_review_status"] == "approved"
     assert doc["target_id"] is None and doc["triggered_by"] is None
     assert doc["module"] == MODULE
@@ -70,7 +70,7 @@ def test_creates_an_approved_standalone_ch(env):
 
 
 def test_workflow_sequence_head_and_parent_are_untouched(env):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     db_documents.create({"doc_id": f"{GROUP}.0002-R", "project_id": PROJECT, "module": MODULE,
                          "group_id": GROUP, "type_code": "R", "seq": 2, "title": "root", "status": "open"})
@@ -84,7 +84,7 @@ def test_workflow_sequence_head_and_parent_are_untouched(env):
     res = _client().post("/flowgate/api/v1/conversations", json=_body())
     assert res.status_code == 201
     assert counts() == before
-    assert legacy_adapter.get_document(f"{GROUP}.0002-R")["status"] == "open"
+    assert backends.get_document(f"{GROUP}.0002-R")["status"] == "open"
 
 
 def test_concurrent_creates_get_distinct_numbers(env):
@@ -118,8 +118,8 @@ def test_invalid_input_is_422(env, body):
 
 
 def test_not_found_and_mismatch(env):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
 
     client = _client()
     res = client.post("/flowgate/api/v1/conversations", json=_body(project_id="nope"))
@@ -133,7 +133,7 @@ def test_not_found_and_mismatch(env):
 
 
 def test_disposed_group_is_409(env, monkeypatch):
-    monkeypatch.setattr(legacy_adapter, "is_group_disposed", lambda group_id: True)
+    monkeypatch.setattr(backends, "is_group_disposed", lambda group_id: True)
     res = _client().post("/flowgate/api/v1/conversations", json=_body())
     assert (res.status_code, res.json()["error"]["code"]) == (409, "conversation_group_disposed")
 
@@ -142,7 +142,7 @@ def test_number_reservation_failure_is_409_and_leaves_nothing(env, monkeypatch):
     def exhausted(group_id, type_code, module):
         raise RuntimeError("numbering lock timeout")
 
-    monkeypatch.setattr(legacy_adapter, "reserve_document", exhausted)
+    monkeypatch.setattr(backends, "reserve_document", exhausted)
     res = _client().post("/flowgate/api/v1/conversations", json=_body())
     assert (res.status_code, res.json()["error"]["code"]) == (409, "conversation_number_reservation_failed")
     assert not env["files"].exists()
@@ -162,7 +162,7 @@ def test_a_failed_row_insert_removes_the_file(env, monkeypatch):
     def broken(data, actor_user_id):
         raise RuntimeError("insert failed")
 
-    monkeypatch.setattr(legacy_adapter, "create_document", broken)
+    monkeypatch.setattr(backends, "create_document", broken)
     with pytest.raises(RuntimeError):
         chats.create_chat(ADMIN_USER, _body())
     assert not list(env["files"].rglob("document.md"))

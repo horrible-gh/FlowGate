@@ -1,6 +1,6 @@
 import copy
 import pytest
-from modules.flow_gate.documents import tr2_service as tr2
+from flowgate.delivery.report.tr2 import service as tr2
 
 def body():
     return {"tr2_version":1,"source_t2_doc_id":"flowgate.default.0565.0005-T2",

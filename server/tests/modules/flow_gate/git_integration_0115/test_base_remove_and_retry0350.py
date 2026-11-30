@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestBaseRemoveAndRetry0350 as _Scenario
 
 class TestBaseRemoveAndRetry0350(_Scenario):
     def test_remove_deletes_and_validates(self, untracked_remove_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         base = untracked_remove_origin["base"]
         (base / "gone.txt").write_text("delete me\n", encoding="utf-8")

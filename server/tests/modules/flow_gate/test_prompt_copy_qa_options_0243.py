@@ -20,8 +20,8 @@ DOC = "p.none.0001.0001-D"
 
 
 def _render(rows: list[dict]) -> list[str]:
-    from modules.flow_gate.workflow import prompt_copy_service
-    from modules.flow_gate.services import q_service
+    from flowgate.flow.workflow.pipeline import prompt_copy as prompt_copy_service
+    from flowgate.workspace.question import q as q_service
 
     lines: list[str] = []
     with patch.object(q_service, "qa_bundle_by_doc", return_value=rows):
@@ -78,7 +78,7 @@ def test_malformed_options_fall_back_to_plain_line():
 
 
 def _context_graph(monkeypatch):
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     docs = {
         "tr": {"triggered_by": "b", "target_id": "n"},
         "b": {"target_id": "tr"},  # cycle, and shared ancestor
@@ -99,7 +99,7 @@ def _context_graph(monkeypatch):
 
 
 def test_context_chain_keeps_item_ids_sources_cycles_and_unanswered(monkeypatch):
-    from modules.flow_gate.workflow.prompt_copy_service import _append_qa_block
+    from flowgate.flow.workflow.pipeline.prompt_copy import _append_qa_block
     q = _context_graph(monkeypatch)
     rows = q.qa_bundle_for_context("tr")
     assert [(r["doc_id"], r["id"]) for r in rows] == [("tr", 521), ("b", 518), ("n", 519)]
@@ -146,7 +146,7 @@ def test_context_root_or_unknown_slot_excludes_later_sequence_results(monkeypatc
         expected = ["b"] if target == "b" else ["orphan", "b"]
         assert q.qa_context_doc_ids(target) == expected
         assert [row["doc_id"] for row in q.qa_bundle_for_context(target)] == expected
-        from modules.flow_gate.workflow.prompt_copy_service import _append_qa_block
+        from flowgate.flow.workflow.pipeline.prompt_copy import _append_qa_block
         lines = []
         _append_qa_block(lines, target, include_context=True)
         rendered = "\n".join(lines)
@@ -155,8 +155,8 @@ def test_context_root_or_unknown_slot_excludes_later_sequence_results(monkeypatc
 
 
 def test_context_does_not_merge_same_local_sequence_or_drop_multiple_answers(monkeypatch):
-    from modules.flow_gate.services import q_service
-    from modules.flow_gate.workflow.prompt_copy_service import _append_qa_block
+    from flowgate.workspace.question import q as q_service
+    from flowgate.flow.workflow.pipeline.prompt_copy import _append_qa_block
     rows = [
         {"doc_id": "b", "id": 518, "seq": 1, "body": "scope", "answer_body": "first"},
         {"doc_id": "b", "id": 518, "seq": 1, "body": "scope", "answer_body": "second"},

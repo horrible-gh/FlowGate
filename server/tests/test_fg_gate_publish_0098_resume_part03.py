@@ -31,7 +31,7 @@ from tests.test_fg_gate_publish_0098_resume import (
 )
 
 def test_0098_ref_moving_between_the_judgement_and_adapter_entry_is_still_refused(git_env, monkeypatch):
-    from flowgate.gate_decisions import git_adapter
+    from flowgate.delivery.gate.decisions.publish import git_adapter
     r = git_env
     env, g, _, run_id = _start_linear(r)
     branch = _0098_target(r)
@@ -49,7 +49,7 @@ def test_0098_ref_moving_between_the_judgement_and_adapter_entry_is_still_refuse
     ev = json.loads(_effects(env, body["decision"]["decision_id"])["merge"]["evidence_json"])
     assert ev["stage"] == "merge_entry"
 def test_0098_legacy_transient_git_failure_keeps_its_existing_retry_contract(git_env, monkeypatch):
-    from flowgate.gate_decisions import git_adapter
+    from flowgate.delivery.gate.decisions.publish import git_adapter
     r = git_env
     env, g, _, run_id = _start_linear(r)
     _work(r, "legacy-transient.txt")
@@ -69,7 +69,7 @@ def test_0098_legacy_transient_git_failure_keeps_its_existing_retry_contract(git
     assert _decision(env, did)["status"] == "accepted"
 @pytest.mark.parametrize("deleted", [False, True])
 def test_0098_target_moving_after_workspace_preparation_records_the_observed_sha(git_env, monkeypatch, deleted):
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
     r = git_env
     env, g, _, run_id = _start_linear(r)
     branch = _0098_target(r)

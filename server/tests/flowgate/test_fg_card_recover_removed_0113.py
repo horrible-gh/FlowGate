@@ -2,8 +2,8 @@
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from modules.flow_gate.graph_workflow.api import run_routes
-from modules.flow_gate.graph_workflow.services import run_state_ports
+from flowgate.flow.graph.http import run_routes
+from flowgate.flow.graph.ports import run_state_ports
 
 
 @pytest.mark.parametrize("state", ["pending", "open", "review", "done", "rejected"])

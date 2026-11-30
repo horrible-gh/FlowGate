@@ -50,9 +50,9 @@ class _Recorder:
 @pytest.fixture
 def env(monkeypatch, tmp_path):
     """Wire assemble_tsr to a temp filesystem and in-memory doc/workflow stores."""
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     rec = _Recorder()
     docs: dict[str, dict] = {}
@@ -212,7 +212,7 @@ def test_manual_tsr_ban_does_not_reach_the_official_assembly(env):
     precondition that makes the assertion meaningful — without it this would just be
     ``test_first_run_still_creates_the_report`` again, passing for the wrong reason.
     """
-    from modules.flow_gate.documents.constants import is_server_assembled_type
+    from flowgate.workspace.document.core.constants import is_server_assembled_type
 
     assert is_server_assembled_type("TSR") is True
 
@@ -307,7 +307,7 @@ def test_approved_report_is_resubmitted_for_re_review(env):
 @pytest.fixture
 def exec_env(monkeypatch, tmp_path):
     """Drive _execute_run_inner with every case green and the filesystem stubbed out."""
-    from modules.flow_gate.services import test_run_service as svc
+    from flowgate.delivery.verify.runs import service as svc
 
     calls = {"finish": [], "recovery": [], "notify": [], "reflect": []}
 

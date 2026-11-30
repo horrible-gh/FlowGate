@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.services import git_service
+from flowgate.delivery.gate.merge import review as git_service
 
 
 from group_lock_stub import group_store, hold_lock  # noqa: F401

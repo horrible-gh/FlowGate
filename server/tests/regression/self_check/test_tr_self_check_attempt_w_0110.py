@@ -32,19 +32,19 @@ import pytest
 from tests.e2e.self_check.test_tr_self_check_draft_e2e_0638 import DRAFT_RUNS, P, RAW, _as, _row, flow  # noqa: F401 -- fixture
 from tests.regression.self_check.test_tr_self_check_recover_proof_0080 import _g, world  # noqa: F401 -- fixture
 
-from modules.flow_gate.services import graph_source_hooks as port
-from modules.flow_gate.services import tr_self_check_executor as executor
-from modules.flow_gate.services import tr_self_check_proof as proof
-from modules.flow_gate.services import tr_self_check_service as service
-from modules.flow_gate.services.git import job_sweeper
-from modules.flow_gate.services.git import lock_manager
+from flowgate.flow.graph.ports import graph_source_hooks as port
+from flowgate.delivery.report.self_check import executor
+from flowgate.delivery.report.self_check import proof
+from flowgate.delivery.report.self_check import service
+from flowgate.delivery.gate.jobs import sweeper as job_sweeper
+from flowgate.infra.git.locks import manager as lock_manager
 
 ATTEMPT = "att_0110w_selfcheck"
 
 
 @pytest.fixture
 def attempt(world, monkeypatch, tmp_path):
-    from flowgate.graph_run import workspace
+    from flowgate.flow.graph.run.execution import workspace
     root = tmp_path / "attempt"
     root.mkdir()
     (root / "check_ok.py").write_text("print('selfcheck-0110-attempt')\n", encoding="utf-8")
@@ -129,7 +129,7 @@ def test_an_attempt_run_is_queued_from_its_tree_and_never_takes_its_w(attempt):
 def test_an_unproved_end_keeps_only_the_runs_slot_until_the_tree_is_proved(attempt, monkeypatch):
     """The real ``_finish`` after a partial spawn (a live process learnt, as 0080 ⑤): the run is held as
     recovery_incomplete with its reservation; no G or W is protected."""
-    from modules.flow_gate.db import tr_self_check_runs as runs_db
+    from flowgate.delivery.report.repository import tr_self_check_runs as runs_db
     store, client = attempt.store, attempt.client
     live, identity = attempt.process(alive=True)
     learnt = ({"process_owner_kind": "windows_job", "target_pid": live.pid, "target_start_identity": identity}

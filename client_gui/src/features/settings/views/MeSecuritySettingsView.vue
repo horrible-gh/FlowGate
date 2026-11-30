@@ -14,8 +14,19 @@
       </div>
 
       <div class="fgs-panel-body">
+        <!-- v02test.0090: an OS user has no FlowGate password (the server refuses with 409 os_user_no_password). -->
+        <div v-if="isOsUser" class="fgs-sec" data-card="password-os">
+          <div class="fgs-rows">
+            <div class="fgs-row">
+              <div class="fgs-row-label">
+                <strong>{{ t('gui.settings.self.security.password') }}</strong>
+                <small data-testid="password-os">{{ t('gui.settings.self.security.os_password') }}</small>
+              </div>
+            </div>
+          </div>
+        </div>
         <!-- Password change: POST /auth/password/change. Clicking Change opens the inputs. -->
-        <div class="fgs-sec">
+        <div v-else class="fgs-sec">
           <form class="fgs-rows" data-card="password" novalidate @submit.prevent="submitPassword">
             <div class="fgs-row">
               <div class="fgs-row-label">
@@ -193,6 +204,8 @@ import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import ModalShell from '@/components/ui/ModalShell.vue'
 import { logout } from '@/core/auth/logout'
+import { useCurrentUser } from '@/core/auth/currentUser'
+import { readSignInMethod } from '@shared/auth'
 import SettingsIcon from '../SettingsIcon.vue'
 import { relativeTime } from '../format'
 import SettingsShell from '../components/SettingsShell.vue'
@@ -204,6 +217,15 @@ defineProps<{ embedded?: boolean }>()
 
 const { t, locale } = useI18n()
 const meNav = useMeNav()
+const { user: me } = useCurrentUser()
+/**
+ * This person signs in with an OS account: no password change here. /auth/me's `auth_source` decides when the
+ * server sends it; otherwise the route this browser signed in through (/auth/os-login = OS account) does.
+ */
+const isOsUser = computed(() => {
+  const source = me.value?.authSource
+  return source ? source === 'os' : readSignInMethod() === 'os'
+})
 
 const sessions = ref<AuthSession[] | null>(null)
 const others = computed(() => (sessions.value ?? []).filter((session) => !session.is_current))

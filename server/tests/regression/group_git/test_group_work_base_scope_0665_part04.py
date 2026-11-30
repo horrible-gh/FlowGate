@@ -38,7 +38,7 @@ from tests.regression.group_git.test_group_work_base_scope_0665 import (
 )
 
 def test_LB2_legacy_marker_is_not_copied_and_prior_tr_files_stay_in_scope(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     gid = proj.group(12, work_base="v0.2")
     c1 = proj.commit(gid, "tr1.txt", "1\n")
     _ledger_commit(gid, proj.pid, 2, c1, "2026-01-01T00:00:00")
@@ -59,7 +59,7 @@ def test_LB2_legacy_marker_is_not_copied_and_prior_tr_files_stay_in_scope(proj):
     assert state["work_base_sha"] == proj.base_git("rev-parse", "v0.2")
     assert _scope(proj.pid, gid) == {"tr1.txt", "tr2.txt", "tr3.txt"}
 def test_LB4_group_already_merged_into_its_work_base_never_reports_empty(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     gid = proj.group(13, work_base="v0.2")
     c1 = proj.commit(gid, "merged_work.txt", "w\n")
     _ledger_commit(gid, proj.pid, 2, c1, "2026-01-01T00:00:00")
@@ -73,7 +73,7 @@ def test_LB4_group_already_merged_into_its_work_base_never_reports_empty(proj):
     else:
         assert svc.collect_scope_changes(proj.pid, gid)["reason"] == "group_work_base_unverified"
 def test_SB1_no_update_history_is_verified_with_null_sync(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     gid = proj.group(14, work_base="v0.2")
     proj.commit(gid, "s.txt", "s\n")
     _forget_floor(gid)
