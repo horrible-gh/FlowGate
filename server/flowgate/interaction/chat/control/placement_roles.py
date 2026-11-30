@@ -178,11 +178,12 @@ def defaults_used(roles_by_card: dict[str, dict]) -> list[dict]:
 
 # ── AI groups (decision 6: only when the user names the group) ───────────────
 
-def _profile_groups() -> list[dict]:
+def _profile_groups(user_id: Optional[str]) -> list[dict]:
+    """The groups with role profiles the chat's user may see (F90-49): the administrator's and their own."""
     from flowgate.ai.groups.repository import ai_group_role_profiles
     from flowgate.ai.groups.repository import ai_groups
     out = []
-    for group in ai_groups.list_all() or []:
+    for group in ai_groups.list_visible(user_id) or []:
         profiles = ai_group_role_profiles.list_profiles(group["ai_group_id"]) or []
         if profiles:
             out.append({"ai_group_id": group["ai_group_id"], "name": group.get("name"),
@@ -191,12 +192,13 @@ def _profile_groups() -> list[dict]:
     return out
 
 
-def group_values(ai_group_id: Any, doc_type: Optional[str]) -> dict:
+def group_values(ai_group_id: Any, doc_type: Optional[str], user_id: Optional[str] = None) -> dict:
     """``{role: value}`` the group's profile gives a card of ``doc_type`` (typed cell, else common; a role neither
-    sets is left out). 404 ``ai_group_not_found``; 422 ``ai_group_no_profile`` when it gives the card no role."""
+    sets is left out). 404 ``ai_group_not_found`` also for another user's own group (F90-49: only the groups
+    ``user_id`` may see); 422 ``ai_group_no_profile`` when it gives the card no role."""
     from flowgate.ai.groups.repository import ai_group_role_profiles
-    from flowgate.ai.groups.repository import ai_groups
-    group = ai_groups.get(ai_group_id) if isinstance(ai_group_id, str) and ai_group_id else None
+    from flowgate.ai.groups import service as ai_group_service
+    group = ai_group_service.visible_row(ai_group_id, user_id)
     if group is None:
         raise GraphApiError(404, GROUP_NOT_FOUND, {"ai_group_id": ai_group_id},
                             message="No AI group has this id (see ai-options role_groups).")
@@ -230,7 +232,7 @@ def options(user_id: Optional[str], flow_id: str) -> dict:
     except Exception:  # noqa: BLE001 - an unreadable registry is a state of the answer
         picks, state = [], "unreadable"
     try:
-        groups = _profile_groups()
+        groups = _profile_groups(user_id)
     except Exception:  # noqa: BLE001
         groups = []
     return {"flow_id": flow_id, "options_state": state, "options": picks, "role_groups": groups,
