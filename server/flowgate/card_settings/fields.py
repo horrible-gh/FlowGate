@@ -73,7 +73,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional
 
-from flowgate.card_documents.slots import CUSTOM_DOC_TYPES, instruction_and_report
+from flowgate.card_documents.slots import BRIEF_SETTING, CUSTOM_DOC_TYPES, instruction_and_report
 
 RUN, TEST, REQUIREMENT, CHECK, PLAN = "run", "test", "requirement", "check", "plan"
 CARD_KINDS = (RUN, TEST, REQUIREMENT, CHECK, PLAN)
@@ -142,6 +142,7 @@ class Field:
 # the check card's local merge branch (null: the group's work base).
 MERGE_TARGET_BRANCH = Field("merge_target_branch", LOCAL_BRANCH)
 _INSTRUCTION = Field("instruction", CHOICE, "use", ("use", "omit"))
+_BRIEF = Field("instruction", CHOICE, "omit", ("use", "omit"))     # a test card's brief, omitted by default
 _INSTRUCTION_AI = Field("instruction_ai", AI)    # None: the run AI, else the node's assignee AI
 _RUN_AI = Field("run_ai", AI)                    # None: the node's assignee AI
 _REVIEW_AI = Field("review_ai", AI)              # None: the project's default reviewer
@@ -167,7 +168,7 @@ _FIELDS = {
         Field("run_pre_instruction", "stage_text", ""),
     ),
     TEST: (
-        _INSTRUCTION, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT,
+        _BRIEF, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT,
         Field("result_cause", CHOICE, "ai", ("ai", "human")),
         Field("follow_scope", CHOICE, "summary", ("summary", "full")),
     ),
@@ -313,7 +314,7 @@ def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int]) -> di
     choices = tuple(repeat_choices)
     out = {}
     for f in fields_of(kind) + (HOLD,):
-        has = f.name in stored
+        has = f.name in stored and (f != _BRIEF or stored.get(BRIEF_SETTING) is True)
         value = stored.get(_REVIEW_COUNT.name, f.default) if f == CASE_REVIEW_COUNT else f.default
         out[f.name] = {"value": _shown(kind, f, stored[f.name]) if has else value, "stored": has,
                        "default": f.default, "choices": choices_of(f, choices)}

@@ -146,7 +146,7 @@ def stage_plan_of(kind: Optional[str], node: dict, stored) -> dict:
     """L-2 §2.5.1: the attempt's plan, once, at the node's opening. Unreadable settings plan with the defaults."""
     stored = stored if isinstance(stored, dict) else {}
     if kind == fields.TEST:
-        return {"instruction_type": None if stored.get("instruction") == "omit" else "TS", "result_type": "TSR"}
+        return {"instruction_type": None if card_slots.scenario_omitted(stored) else "TS", "result_type": "TSR"}
     if kind == fields.PLAN:
         return {"instruction_type": None, "result_type": "WP"}
     nt, dt = node.get("node_type"), node.get("doc_type")

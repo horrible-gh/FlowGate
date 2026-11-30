@@ -261,7 +261,7 @@ def test_card_slot_table_follows_the_0053_agreement():
     assert table("document", "N") == [("instruction", "N", ai_or_human, None), ("report", "NR", "run", None)]
     assert table("document", "T") == [("instruction", "T", ai_or_human, None), ("report", "TR", "run", None)]
     assert table("document", "T2") == [("instruction", "T2", ai_or_human, None), ("report", "TR2", "run", None)]
-    assert table("document", "TS") == [("scenario", "TS", "run", None),
+    assert table("document", "TS") == [("brief", "T", "human", None), ("scenario", "TS", "run", None),
                                        ("report", "TSR", "run", None)]       # a test card has no instruction AI
     assert table("custom", None) == [("instruction", "T", ai_or_human, None), ("report", "TR", "run", None)]
     assert table("gate", None) == [] and table("document", "M") == []
@@ -280,12 +280,13 @@ def test_placing_cards_creates_their_document_lines(env):
     assert lines(body, km["tmp_p"]) == [("instruction", "DS"), ("report", "P")]
     assert lines(body, km["tmp_n"]) == [("instruction", "N"), ("report", "NR")]
     assert lines(body, km["tmp_t"]) == [("instruction", "T"), ("report", "TR")]
-    assert lines(body, km["tmp_ts"]) == [("scenario", "TS"), ("report", "TSR")]
+    assert lines(body, km["tmp_ts"]) == [("brief", "T"), ("scenario", "TS"), ("report", "TSR")]
     assert lines(body, km["tmp_c"]) == [("instruction", "T"), ("report", "TR")]
     assert lines(body, km["tmp_g"]) == []
     ts = body["card_documents"][km["tmp_ts"]]
-    assert ts[0]["doc_id"] != ts[1]["doc_id"] and ts[0]["author"] == ts[1]["author"] == "run"
-    made = {line["doc_id"] for key in km.values() for line in body["card_documents"].get(key, [])}
+    assert ts[0]["doc_id"] is None and ts[0]["instruction_omitted"] is True     # the brief is omitted by default
+    assert ts[1]["doc_id"] != ts[2]["doc_id"] and ts[1]["author"] == ts[2]["author"] == "run"
+    made = {line["doc_id"] for key in km.values() for line in body["card_documents"].get(key, []) if line["doc_id"]}
     assert len(made) == 13                                       # the shared scenario line adds no document
     for key, card in zip(("tmp_r", "tmp_t"), ("요구", "구현")):
         first = body["card_documents"][km[key]][0]
@@ -346,7 +347,7 @@ def test_resaving_keeps_the_lines_and_a_new_card_gets_its_own(env):
     assert again["card_documents"] == first["card_documents"]
     assert len(doc_events(env, "doc_created")) == count
     third = put_draft(env, FB, 2, [node(km["tmp_n"], "N"), node(km["tmp_t"], "T"), node("tmp_ts", "TS", "시험")])
-    assert lines(third, third["key_map"]["tmp_ts"]) == [("scenario", "TS"), ("report", "TSR")]
+    assert lines(third, third["key_map"]["tmp_ts"]) == [("brief", "T"), ("scenario", "TS"), ("report", "TSR")]
     assert len(doc_events(env, "doc_created")) == count + 2
 
 
@@ -409,13 +410,13 @@ def test_retyping_a_node_of_a_confirmed_revision_keeps_the_revision_lines(env):
     assert lines(retyped, ts_key) == [("instruction", "T"), ("report", "TR")]
     p_report = retyped["card_documents"][d_key][1]["doc_id"]
     assert retyped["card_documents"][d_key][0]["doc_id"] == d_docs[0] and p_report not in d_docs
-    assert all(doc(d)["status"] == "draft" for d in d_docs + ts_docs)          # the revision's drafts stay
+    assert all(doc(d)["status"] == "draft" for d in d_docs + ts_docs if d)     # the revision's drafts stay
     assert len(doc_events(env, "doc_deleted")) == deleted
     assert {(r["slot"], r["doc_type"], r["doc_id"]) for r in line_rows(env, FA, d_key)} == {
         ("instruction", "DS", d_docs[0]), ("report", "D", d_docs[1]), ("report", "P", p_report)}
     revision = {n["node_key"]: n for n in canvas(env, FA, "?view=revision")["nodes"]}
     assert [line["doc_id"] for line in revision[d_key]["card_documents"]] == d_docs
-    assert [line["doc_type"] for line in revision[ts_key]["card_documents"]] == ["TS", "TSR"]
+    assert [line["doc_type"] for line in revision[ts_key]["card_documents"]] == ["T", "TS", "TSR"]
     assert [line["doc_id"] for line in revision[ts_key]["card_documents"]] == ts_docs
     draft = {n["node_key"]: n for n in canvas(env, FA, "?view=draft")["nodes"]}
     assert draft[d_key]["card_documents"] == retyped["card_documents"][d_key]

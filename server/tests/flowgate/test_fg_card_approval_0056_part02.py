@@ -147,6 +147,8 @@ def test_the_instruction_a_card_requires_by_its_kind_and_its_stored_use(monkeypa
     assert [required("document", t) for t in ("WP", "R", "B")] == [None, None, None] and required("gate", None) is None
     stored["instruction"] = "omit"
     assert required("document", "T") is None and required("document", "TS") is None
+    stored["instruction_brief"] = True                                   # saved for the brief: the TS stays required
+    assert required("document", "TS") == "TS"
     plan["value"] = {"instruction_type": "DS"}                           # an assigned attempt: its plan decides
     assert required("document", "T") == "DS"
     plan["value"] = {"instruction_type": None, "result_type": "WP"}

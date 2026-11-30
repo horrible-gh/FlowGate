@@ -179,7 +179,7 @@ def test_nr4_4_old_kind_slot_stays_free_in_retyped_view(scenario, state, mode):
     out, view, cards = s.render(state, mode)
     if mode == "draft":
         assert out.free_docs == [f"doc:{d['doc_id']}"]
-        assert by_key(out)[KEY]["card_documents"] == []
+        assert [(line["slot"], line["doc_id"]) for line in by_key(out)[KEY]["card_documents"]] == [("brief", None)]
     else:
         assert instruction(out)["doc_id"] == d["doc_id"]
         assert out.free_docs == []

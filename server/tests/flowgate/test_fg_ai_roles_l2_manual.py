@@ -131,6 +131,13 @@ def test_g13_a_test_card_with_its_instruction_omitted_judges_its_tsr_alone(env, 
     assert _review_status(tsr["doc_id"]) == "approved" and node_run(env, key)["status"] == "done"
 
 
+def test_g13_a_test_card_whose_brief_is_saved_omitted_still_writes_its_scenario_first(env, decided):
+    key = _person_card(env, "TS", instruction="omit", instruction_brief=True)
+    ia = one(env, key, "instruction")
+    assert (ia["plan_instruction_type"], ia["plan_result_type"], ia["actor"]) == ("TS", "TSR", "person")
+    assert one(env, key, "result") is None
+
+
 def test_k2_the_token_step_type_and_the_result_type_follow_the_plan(env, decided):
     from flowgate.card_settings import settings
 
