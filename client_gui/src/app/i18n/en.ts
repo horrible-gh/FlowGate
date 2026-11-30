@@ -356,6 +356,7 @@ export default {
     notifications_aria: 'Notifications (coming soon)',
     user_role_admin: 'Administrator',
     user_role_member: 'Member',
+    user_menu_aria: 'Account menu: {name}',
   },
   nav: {
     aria: 'Main screens',

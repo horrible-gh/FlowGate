@@ -35,13 +35,28 @@
       >
         <NavGlyph name="bell" :stroke-width="1.6" />
       </IconButton>
-      <div v-if="user" class="gui-user">
-        <span class="gui-avatar" aria-hidden="true">{{ initial }}</span>
-        <span class="gui-user-meta">
-          <span class="gui-user-name" :title="user.username">{{ user.username }}</span>
-          <span class="gui-user-sub">{{ roleLabel }}</span>
-        </span>
-      </div>
+      <!-- F90-40: the user area opens the same account menu as the Designer Header (shared
+           core/auth AccountMenu): 내 프로필 · 비밀번호 변경 · 로그아웃. -->
+      <AccountMenu menu-id="gui-account-menu">
+        <template #trigger="{ attrs, toggle, openFromKey, initial, user: account }">
+          <button
+            v-bind="attrs"
+            type="button"
+            class="gui-user"
+            :aria-label="t('gui.topbar.user_menu_aria', { name: account.username })"
+            data-test="topbar-user"
+            @keydown.down.prevent="openFromKey()"
+            @click="toggle()"
+          >
+            <span class="gui-avatar" aria-hidden="true">{{ initial }}</span>
+            <span class="gui-user-meta">
+              <span class="gui-user-name" :title="account.username">{{ account.username }}</span>
+              <span class="gui-user-sub">{{ roleLabel }}</span>
+            </span>
+            <LineIcon name="chevron-down" class="gui-user-chevron" />
+          </button>
+        </template>
+      </AccountMenu>
     </div>
   </header>
 </template>
@@ -50,17 +65,16 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { useCurrentUser } from '@/core/auth/currentUser'
+import AccountMenu from '@/core/auth/AccountMenu.vue'
 import { systemRole } from '@shared/permissions/capabilities'
 import { PRODUCT_NAME } from '@shared/productName'
 import IconButton from '@/components/ui/IconButton.vue'
 import Input from '@/components/ui/Input.vue'
+import LineIcon from '@/components/ui/LineIcon.vue'
 import NavGlyph from './NavGlyph.vue'
 
 const { t } = useI18n()
-const { user } = useCurrentUser()
 
-const initial = computed(() => user.value?.username.charAt(0).toUpperCase() ?? '')
 const roleLabel = computed(() =>
   // A label for the role the server reported in /auth/me's capabilities — not a permission check.
   systemRole() === 'system_admin' ? t('gui.topbar.user_role_admin') : t('gui.topbar.user_role_member'),
@@ -76,6 +90,11 @@ const roleLabel = computed(() =>
   border-bottom: 1px solid var(--fg2-line);
   background: rgba(5, 12, 20, 0.72);
   backdrop-filter: blur(16px);
+  /* backdrop-filter makes the Topbar its own stacking context, so the account menu that drops
+     out of it is painted only as high as the Topbar itself: keep the Topbar above the Sidebar
+     and the page body. Modal / modeless windows use 10000+ (core/overlay/zIndex.ts). */
+  position: relative;
+  z-index: 30;
 }
 
 .gui-brand {
@@ -246,6 +265,32 @@ const roleLabel = computed(() =>
   align-items: center;
   gap: 12px;
   min-width: 0;
+  margin: 0;
+  padding: 4px 8px 4px 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gui-user:hover,
+.gui-user[aria-expanded='true'] {
+  background: rgba(124, 192, 255, 0.08);
+}
+
+.gui-user:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: 2px;
+}
+
+.gui-user-chevron {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--fg2-muted);
 }
 
 .gui-avatar {
@@ -288,7 +333,6 @@ const roleLabel = computed(() =>
   .gui-topbar {
     position: sticky;
     top: 0;
-    z-index: 20;
   }
 
   .gui-user-area {

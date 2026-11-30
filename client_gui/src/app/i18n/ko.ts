@@ -359,6 +359,7 @@ export default {
     notifications_aria: '알림 (준비 중)',
     user_role_admin: '관리자',
     user_role_member: '사용자',
+    user_menu_aria: '계정 메뉴: {name}',
   },
   nav: {
     aria: '주요 화면',

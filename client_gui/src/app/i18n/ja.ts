@@ -356,6 +356,7 @@ export default {
     notifications_aria: '通知 (準備中)',
     user_role_admin: '管理者',
     user_role_member: 'ユーザー',
+    user_menu_aria: 'アカウントメニュー: {name}',
   },
   nav: {
     aria: '主要画面',
