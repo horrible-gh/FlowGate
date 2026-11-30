@@ -221,6 +221,57 @@ def test_unavailable_optional_name_is_omitted(monkeypatch, optional):
     assert locale == "ko"
 
 
+@pytest.mark.parametrize("optional", ["source_tools", "cards/ai_options"])
+def test_broken_optional_leaf_is_dropped_and_logged(monkeypatch, caplog, optional):
+    # A help asset that fails validation raises instead of reporting "unavailable".
+    from flowgate.interaction.help import render
+    from flowgate.interaction.help.tree import HelpSupplierError
+    def build(names, ctx):
+        if optional in names:
+            raise HelpSupplierError("literal_api_address [source_tools/glob]")
+        return [], []
+    monkeypatch.setattr(render, "build_bulk", build)
+    with caplog.at_level("WARNING", logger=mention.logger.name):
+        first, more, locale = mention.help_selection(MentionFacts("chat.read"), {}, "ko")
+    assert optional not in first + more
+    assert "notices" in first and "attachments/link" in more
+    assert locale == "ko"
+    assert optional in caplog.text and "literal_api_address" in caplog.text
+
+
+def test_broken_required_leaf_still_falls_back(monkeypatch):
+    from flowgate.interaction.help import render
+    from flowgate.interaction.help.tree import HelpSupplierError
+    def build(names, ctx):
+        if "notices" in names:
+            raise HelpSupplierError("invalid_item_schema [notices]")
+        return [], []
+    monkeypatch.setattr(render, "build_bulk", build)
+    with pytest.raises(loader.HelpContentError, match="help_supplier_failed:invalid_item_schema"):
+        mention.help_selection(MentionFacts("chat.read"), {}, "ko")
+
+
+def test_fallback_reason_is_logged_without_values(ready, monkeypatch, caplog):
+    build, state, _ = ready
+    def fail(*args):
+        raise loader.HelpContentError("unavailable_help:documents/list")
+    monkeypatch.setattr(mention, "help_selection", fail)
+    with caplog.at_level("WARNING", logger=mention.logger.name):
+        assert build().fallback_reason == "unavailable_help:documents/list"
+    assert "mode=chat.read" in caplog.text and "unavailable_help:documents/list" in caplog.text
+    assert "test-token" not in caplog.text
+    caplog.clear()
+    monkeypatch.setattr(mention, "help_selection", lambda *args: (_ for _ in ()).throw(KeyError("test-token")))
+    with caplog.at_level("WARNING", logger=mention.logger.name):
+        assert build().fallback_reason
+    assert "reason=KeyError" in caplog.text and "test-token" not in caplog.text
+    caplog.clear()
+    state["chat.read"]["enabled"] = False
+    with caplog.at_level("WARNING", logger=mention.logger.name):
+        assert build().fallback_reason == "switch_disabled"
+    assert not caplog.text
+
+
 @pytest.mark.parametrize("required", ["notices", "attachments/link", "conversation/read"])
 def test_unavailable_migrated_name_falls_back(monkeypatch, required):
     from flowgate.interaction.help import render
