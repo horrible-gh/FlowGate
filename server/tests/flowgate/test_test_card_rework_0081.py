@@ -487,3 +487,139 @@ def test_human_skip_still_requires_reason(human_result_scenario):
             results=[{"case_id": "TC-001", "result": "skip"}])
     assert error.value.status_code == 422
     assert "skip_reason_required" in str(error.value.detail)
+
+
+TEST_RESULTS_URL = "/api/v1/documents/test-results"
+
+
+def _comment_post(monkeypatch, **fields):
+    """F81-24: send a real HTTP POST /api/v1/documents/test-results as a signed-in person.
+
+    The request goes through FastAPI routing, body parsing and the route's permission gate;
+    only the Bearer check is replaced by a signed-in admin session.
+    """
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from modules.flow_gate.api.v1 import test_run_routes as routes
+    monkeypatch.setattr(routes, "verify_bearer", lambda req: {
+        "_is_user_jwt": True, "issued_to": "user", "is_admin": True})
+    app = FastAPI()
+    app.include_router(routes.router)
+    with TestClient(app) as client:
+        return client.post(TEST_RESULTS_URL, json={"doc_id": D, **fields},
+                           headers={"Authorization": "Bearer user"})
+
+
+def test_comment_only_save_updates_latest_record_without_new_run(env, monkeypatch):
+    from modules.flow_gate.services import test_basis_service as basis
+    doc, run, rid = setup(env, monkeypatch)
+
+    def no_measure(*a, **kw):
+        raise AssertionError("a comment-only save must not measure the source basis")
+    monkeypatch.setattr(basis, "run_live_state", no_measure)
+    monkeypatch.setattr(basis, "live_state", no_measure)
+    before_runs = test_runs.list_by_doc(D)
+    before_run = test_runs.get_run(run["run_id"])
+    before_cases = test_runs.list_cases(run["run_id"])
+    before_ts = documents.get_by_id(D)
+
+    response = _comment_post(monkeypatch, results=[], overall_comment="  Reviewed by a person  ")
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["ok"] is True and data["run_id"] == run["run_id"]
+    assert data["overall_comment"] == "Reviewed by a person"
+    assert data["tsr_doc_id"] == rid and data["report_error"] is None
+
+    # No new record; verdict, counts and cases of the latest record stay as they were.
+    assert [r["run_id"] for r in test_runs.list_by_doc(D)] == [r["run_id"] for r in before_runs]
+    after_run = test_runs.get_run(run["run_id"])
+    for key in ("status", "overall", "case_passed", "case_failed", "error", "tsr_doc_id"):
+        assert after_run[key] == before_run[key], key
+    assert test_runs.list_cases(run["run_id"]) == before_cases
+    meta = spec.load_result_meta(after_run["result_meta"])
+    assert meta["overall_comment"] == "Reviewed by a person"
+    assert set(meta) == {"overall_comment"}
+    # Card state is untouched.
+    after_ts = documents.get_by_id(D)
+    assert (after_ts["doc_review_status"], after_ts["status"]) == (before_ts["doc_review_status"], before_ts["status"])
+    assert documents.get_by_id(rid)["doc_review_status"] == "approved"
+    # The report view and the regenerated report body show the new comment.
+    assert runs.scenario_report(D, [], None)["overall_comment"] == "Reviewed by a person"
+    assert "Reviewed by a person" in body(rid) and "Keep this comment" not in body(rid)
+
+
+def test_comment_only_save_without_any_record_is_refused(env, monkeypatch):
+    documents.update(D, {"type_code": "TS", "doc_review_status": "approved", "status": "open"})
+    env.path.write_text(spec.render_spec_document([case()], title="Scenario"), encoding="utf-8")
+    assert test_runs.latest_spec_run(D) is None
+    response = _comment_post(monkeypatch, results=[], overall_comment="Nothing recorded yet")
+    assert response.status_code == 409, response.text
+    assert response.json()["error"] == "overall_comment_no_run"
+    assert test_runs.list_by_doc(D) == []
+
+
+@pytest.mark.parametrize("fields", [
+    {"results": [], "overall_comment": ""},
+    {"results": [], "overall_comment": "   "},
+    {"results": []},
+    {},
+])
+def test_empty_comment_or_nothing_keeps_results_required(env, monkeypatch, fields):
+    from modules.flow_gate.services import test_basis_service as basis
+    doc, run, rid = setup(env, monkeypatch)
+    monkeypatch.setattr(basis, "live_state", lambda *a, **kw: {
+        "live": None, "no_worktree": True, "state": "unverifiable", "reasons": []})
+    before = test_runs.list_by_doc(D)
+    response = _comment_post(monkeypatch, **fields)
+    assert response.status_code == 422, response.text
+    assert response.json()["error"] == "spec_results_required"
+    assert test_runs.list_by_doc(D) == before
+    assert spec.load_result_meta(test_runs.get_run(run["run_id"])["result_meta"])["overall_comment"] == "Keep this comment"
+
+
+@pytest.mark.parametrize("fields", [
+    {"results": [], "overall_comment": ""},
+    {"results": [], "overall_comment": "   "},
+    {"results": []},
+    {},
+])
+def test_empty_request_is_results_required_even_when_basis_is_unavailable(env, monkeypatch, fields):
+    """A worktree exists but no Basis can be measured: an empty request is still 422, not 409."""
+    from modules.flow_gate.services import test_basis_service as basis
+    doc, run, rid = setup(env, monkeypatch)
+    measured = []
+    unavailable = {"live": None, "no_worktree": False, "state": "unverifiable",
+                   "reasons": ["source_unreadable"]}
+
+    def measure(*a, **kw):
+        measured.append(a)
+        return dict(unavailable)
+    monkeypatch.setattr(basis, "run_live_state", measure)
+    monkeypatch.setattr(basis, "live_state", measure)
+    # Precondition: this state does refuse a real result with 409 basis_unavailable.
+    refused = _comment_post(monkeypatch, results=[{"case_id": "TC-001", "status": "FAIL", "actual": "x"}])
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"] == "basis_unavailable"
+    measured.clear()
+    before = test_runs.list_by_doc(D)
+    response = _comment_post(monkeypatch, **fields)
+    assert response.status_code == 422, response.text
+    assert response.json()["error"] == "spec_results_required"
+    assert measured == []
+    assert test_runs.list_by_doc(D) == before
+    assert spec.load_result_meta(test_runs.get_run(run["run_id"])["result_meta"])["overall_comment"] == "Keep this comment"
+
+
+def test_results_with_comment_still_record_a_new_run(env, monkeypatch):
+    from modules.flow_gate.services import test_basis_service as basis
+    doc, run, rid = setup(env, monkeypatch)
+    monkeypatch.setattr(basis, "live_state", lambda *a, **kw: {
+        "live": None, "no_worktree": True, "state": "unverifiable", "reasons": []})
+    before = len(test_runs.list_by_doc(D))
+    response = _comment_post(monkeypatch, overall_comment="With a result",
+                             results=[{"case_id": "TC-001", "status": "FAIL", "actual": "wrong"}])
+    assert response.status_code == 201, response.text
+    assert len(test_runs.list_by_doc(D)) == before + 1
+    latest = test_runs.latest_spec_run(D)
+    assert latest["run_id"] != run["run_id"]
+    assert spec.load_result_meta(latest["result_meta"])["overall_comment"] == "With a result"

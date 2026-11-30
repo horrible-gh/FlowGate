@@ -124,6 +124,21 @@ def post_test_results(body: TestResultsBody, request: Request):
     if not auth.get("_is_user_jwt") and (doc.get("type_code") != "TS" or auth.get("group_id") != doc.get("group_id")):
         return JSONResponse(status_code=403, content={"error": "test_run_scope_forbidden"})
     locale = request.headers.get("x-locale") or "ko"
+    if not body.results and not body.junit_xml:
+        # F81-24: no result at all. The report window saves only its overall comment; split
+        # it off before any Basis measurement, result mapping or gate: only the newest
+        # record's comment changes and no new record is written. An empty or blank comment
+        # (nothing to save) is refused there with 422 spec_results_required, so an empty
+        # request never reaches the Basis measurement (no 409 basis_unavailable for it).
+        try:
+            saved = test_run_service.save_overall_comment(
+                doc_id=body.doc_id, overall_comment=body.overall_comment or "",
+            )
+        except Exception as exc:
+            if hasattr(exc, "status_code"):
+                return _err(exc)
+            raise
+        return JSONResponse(status_code=200, content=saved)
     try:
         recorded = test_run_service.record_spec_results(
             doc_id=body.doc_id,

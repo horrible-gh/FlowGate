@@ -1400,6 +1400,57 @@ def record_spec_results(
     return {"doc": doc, "run": run, "summary": summary, "mapped": mapped, "refused": refused}
 
 
+def save_overall_comment(*, doc_id: str, overall_comment: str) -> dict:
+    """F81-24: store only the report's overall comment on the TS's newest result record.
+
+    The report window sends ``{doc_id, results: [], overall_comment}`` with no result. That is
+    not a result submission: no Basis is measured, nothing is mapped, no gate is applied and
+    no new record is written. Verdict, counts and card state stay as they are; only
+    ``result_meta.overall_comment`` of ``latest_spec_run`` changes, and the report is rebuilt
+    through the existing regeneration path so the report view shows the new comment.
+    """
+    text = str(overall_comment or "").strip()
+    if not text:
+        raise _http_error(
+            422, "spec_results_required", doc_id=doc_id,
+            detail="Submit at least one result (results[] and/or junit_xml).",
+        )
+    doc = db_docs.get_by_id(doc_id)
+    if doc is None:
+        raise _http_error(404, "doc_not_found", doc_id=doc_id)
+    if process_service.is_group_disposed(doc.get("group_id")):
+        raise _http_error(409, "group_disposed", doc_id=doc_id)
+    if (doc.get("type_code") or "").upper() != "TS":
+        raise _http_error(422, "no_test_cases", doc_id=doc_id, detail="document type is not TS")
+    with _admission_lock:
+        latest = db_test_runs.latest_spec_run(doc_id)
+        if latest is None:
+            raise _http_error(
+                409, "overall_comment_no_run", doc_id=doc_id,
+                detail="This TS has no result record yet. Record a result before the overall comment.",
+            )
+        meta = test_spec_service.load_result_meta(latest.get("result_meta"))
+        meta["overall_comment"] = text[:4000]
+        db_test_runs.set_run_result_meta(latest["run_id"], json.dumps(meta, ensure_ascii=False))
+    tsr_doc_id = None
+    report_error = None
+    try:
+        from modules.flow_gate.services.test_card_changes import regenerate
+        tsr_doc_id = regenerate(doc)
+    except Exception as exc:  # noqa: BLE001 -- the comment is saved; the report view reads the record
+        logger.warning("TSR regeneration deferred after overall comment save: %s: %s",
+                       doc_id, exc, exc_info=True)
+        report_error = "report_regeneration_deferred"
+    return {
+        "ok": True,
+        "doc_id": doc_id,
+        "run_id": latest["run_id"],
+        "overall_comment": meta["overall_comment"],
+        "tsr_doc_id": tsr_doc_id,
+        "report_error": report_error,
+    }
+
+
 def finalize_spec_results(doc: dict, run: dict, *, locale: str = "ko") -> dict:
     """Assemble/refresh the TSR for a recorded submission and apply the gate.
 
