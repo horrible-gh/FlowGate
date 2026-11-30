@@ -32,14 +32,16 @@ const placeholderRoutes: RouteRecordRaw[] = PLACEHOLDER_NAV_KEYS.map((key) => ({
 // child of SettingsLayout. `meta.settingsAccess: 'admin'` marks the 프로젝트/시스템 screens that only
 // a system administrator is shown (the access guard also treats every /settings/project… and
 // /settings/system… path that way). 내 설정's me/account and me/security (T#2) are open to every
-// signed-in person. 시스템 › 일반 (system/general, T#3), System Agent (system/agents, T#4), 사용자 and
-// 전체 프로젝트 (system/projects, T#5) are administrator screens, and so is 프로젝트 (T#5): the
+// signed-in person. System › General (system/general) and System Agent (system/agents) are
+// administrator screens, and so is the project area: the
 // selection area `project` (ProjectSettingsLayout, which reads the project list once) with its
 // read-only sections project/:projectId/{general,paths,git} as children. The retired
 // /settings/workspaces[/…] and /settings/system/security, and any other unknown /settings/* path
 // (e.g. /settings/project/p1 without a section), are replaced by the overview
 // (installSettingsAccessGuard). The settings menus list a screen only once its route below exists.
-// /settings/project without a project: ProjectSettingsLayout renders the hint, nothing renders here.
+// /settings/project without a project: ProjectSettingsLayout renders the hint (or, for a system
+// administrator, the table of every project), nothing renders here. Manage › Users (manage/users)
+// opens with system.user.read, the same action it needed under System before.
 //
 // v02test.0090: who opens a screen is decided by the server's capabilities (features/settings/access):
 // 팀 (manage/teams), 워크스페이스 (workspaces, workspaces/:workspaceId — one workspace goes straight to its
@@ -119,8 +121,12 @@ const settingsRoute: RouteRecordRaw = {
       component: () => import('@/features/settings/views/SystemVoiceSettingsView.vue'),
       meta: { settingsAccess: 'admin' },
     },
+    // Former addresses: Users moved to Manage and the all-projects table to the project selection.
+    // The redirect keeps the query and hash (?create=1, #2fa=none), and the access guard judges the
+    // new address.
+    // system/projects lands on the project selection, where the all-projects table of a system administrator now is.
     { path: 'system/users', redirect: (to) => ({ path: '/settings/manage/users', query: to.query, hash: to.hash }) },
-    { path: 'system/projects', redirect: '/settings/project' },
+    { path: 'system/projects', redirect: (to) => ({ path: '/settings/project', query: to.query, hash: to.hash }) },
     {
       path: 'project',
       component: () => import('@/features/settings/views/ProjectSettingsLayout.vue'),

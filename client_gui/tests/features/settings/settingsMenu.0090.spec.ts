@@ -47,12 +47,12 @@ describe('the settings menu follows the server\'s capabilities', () => {
     await vi.waitFor(() => expect(keys()).toEqual(ME))
   })
 
-  it('system.user.read opens 관리 › 사용자 and nothing else of the system pages', () => {
+  it('system.user.read opens 관리 › 사용자 and none of the system pages', () => {
     system(['system.user.read'])
     expect(keys()).toEqual([...ME, 'manage:users'])
   })
 
-  it('system.settings.read opens 일반 and the project screens; Agents and Voice need system.settings.manage', () => {
+  it('system.settings.read opens 일반 and the project screens (no 전체 프로젝트 entry under 시스템 any more); Agents and Voice need system.settings.manage', () => {
     system(['system.settings.read'])
     expect(keys()).toEqual(expect.arrayContaining(['system:general', 'project:project']))
     expect(keys()).not.toContain('system:projects')

@@ -84,7 +84,7 @@ const ADMIN_URLS = [
   '/settings/system/general',
   '/settings/system/agents',
   '/settings/manage/users',
-  // old addresses: they redirect, and the guard judges the new address
+  // old addresses: they redirect first, then the guard judges (and refuses) the new address
   '/settings/system/users',
   '/settings/system/projects',
   '/settings/project',
@@ -92,6 +92,13 @@ const ADMIN_URLS = [
   '/settings/project/p1/paths',
   '/settings/project/p1/git',
 ]
+
+// Manage › Users, at its address and at the former one (redirected first). These are checked on their own:
+// on the way to the refusal the settings menu reads the two lists whose rows carry the person's capabilities
+// (GET /workspaces and GET /projects?status=all). Those are permission reads, not a request of the Users screen.
+const USERS_URLS = ['/settings/manage/users', '/settings/system/users']
+const PERMISSION_LIST_READS = ['GET /api/v1/workspaces', 'GET /api/v1/projects?status=all']
+const USERS_READ = 'GET /api/v1/system/users'
 
 const RETIRED_URLS = [
   '/settings/workspaces',
@@ -135,7 +142,7 @@ function expectNoManagementDom(w: VueWrapper): void {
   expect(w.find('[data-panel="users"]').exists()).toBe(false)
   expect(w.find('[data-panel="system-general"]').exists()).toBe(false)
   expect(w.find('[data-panel="system-agents"]').exists()).toBe(false)
-  expect(w.find('[data-testid="all-projects"]').exists()).toBe(false)
+  expect(w.find('[data-card="all-projects"], [data-testid="all-projects"]').exists()).toBe(false)
   expect(w.find('[data-panel^="project-"]').exists()).toBe(false)
   expect(w.find('.settings-shell-view').exists()).toBe(false)
   expect(w.findAll('form, input, select, textarea, table').length).toBe(0)
@@ -151,6 +158,12 @@ function expectNoRetiredOrInertEntries(w: VueWrapper): void {
   }
   expect(w.find('.disabled, [aria-disabled="true"], button[disabled]').exists()).toBe(false)
   expect(w.text()).not.toContain('준비 중')
+}
+
+/** A refused Users screen: nothing but the permission list reads went out, and never GET /system/users. */
+function expectOnlyPermissionListReads(requests: readonly string[]): void {
+  expect(requests.filter((r) => !PERMISSION_LIST_READS.includes(r))).toEqual([])
+  expect(requests).not.toContain(USERS_READ)
 }
 
 async function waitForRoute(fullPath: string): Promise<void> {
@@ -187,7 +200,7 @@ afterEach(() => {
 })
 
 describe('V01 메뉴 — hub, scope tabs and 시스템 sub-navigation', () => {
-  it('A: 내 설정에 에이전트, 관리 › 사용자, 프로젝트 선택, 시스템 › 일반 · 에이전트 · 음성; no Workspace/retired/"준비 중" entry', async () => {
+  it('A: 내 설정에 에이전트, 관리 › 사용자, 프로젝트 선택 (전체 프로젝트 inside), 시스템 › 일반 · 시스템 에이전트 · 음성 입력; no Workspace/retired/"준비 중" entry', async () => {
     setCurrentUser(ADMIN)
     const hub = await enterDirectly('/settings')
     expect(hub.findAll('[data-scope-card]').map((c) => c.attributes('data-scope-card'))).toEqual(['me', 'manage', 'project', 'system'])
@@ -207,6 +220,7 @@ describe('V01 메뉴 — hub, scope tabs and 시스템 sub-navigation', () => {
     expect(page.findAll('[data-scope]').map((t) => t.attributes('data-scope'))).toEqual(['me', 'manage', 'project', 'system'])
     // Users sits in the manage sub-navigation now (no team / workspace entry here: no workspace allows it)
     expect(page.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['users'])
+    expect(page.get('.subnav [data-subnav="users"]').attributes('aria-current')).toBe('page')
     expect(page.find('.subnav [data-subnav="projects"]').exists()).toBe(false)
     hrefs(page).forEach((href) => expect(href).not.toMatch(/\/settings\/system\/(users|projects)/))
     page.unmount()
@@ -246,6 +260,19 @@ describe('V02 비관리자 direct URL — replaced by the overview before any vi
     })
   }
 
+  for (const [label, person] of NON_ADMINS) {
+    it.each(USERS_URLS)(`${label}: %s → /app/settings with the 접근 불가 notice; the Users view never mounts, no /system/users`, async (url) => {
+      setCurrentUser(person)
+      const w = await enterDirectly(url)
+      expect(router.currentRoute.value.fullPath).toBe('/settings')
+      expect(location()).toBe('/app/settings')
+      expect(w.get('[data-testid="settings-access-notice"]').text()).toContain('이 화면을 열 권한이 없어')
+      expect(w.find('[data-panel="users"]').exists()).toBe(false)
+      expectNoManagementDom(w)
+      expectOnlyPermissionListReads(net.requests)
+    })
+  }
+
   it('an in-app move to an admin URL is refused the same way (case-insensitive path)', async () => {
     setCurrentUser(NON_ADMINS[0][1])
     const w = await enterDirectly('/settings')
@@ -269,7 +296,10 @@ describe('V02 비관리자 direct URL — replaced by the overview before any vi
 })
 
 describe('V03 권한 로딩 — neutral loading only until /auth/me answers', () => {
-  const LOADING_URLS = ['/settings/system/agents', '/settings/project', '/settings/project/p1/paths', '/settings/project/p1/git', '/settings/manage/users', '/settings/system/general']
+  const LOADING_URLS = ['/settings/system/agents', '/settings/project', '/settings/system/projects', '/settings/project/p1/paths', '/settings/project/p1/git', '/settings/system/general']
+  // The former addresses are redirected before the guard runs, so the URL already shows the new one.
+  const MOVED: Record<string, string> = { '/settings/system/users': '/settings/manage/users', '/settings/system/projects': '/settings/project' }
+  const shownAs = (url: string) => MOVED[url] ?? url
 
   async function enterWhileLoading(url: string): Promise<VueWrapper> {
     void loadCurrentUser().catch(() => undefined)
@@ -277,7 +307,7 @@ describe('V03 권한 로딩 — neutral loading only until /auth/me answers', ()
     await router.replace(url)
     const w = mountHost()
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe(url)
+    expect(router.currentRoute.value.fullPath).toBe(shownAs(url))
     expect(w.find('[data-testid="settings-loading"]').exists()).toBe(true)
     expect(w.find('.settings-hub').exists()).toBe(false)
     expectNoManagementDom(w)
@@ -296,13 +326,28 @@ describe('V03 권한 로딩 — neutral loading only until /auth/me answers', ()
     expect(settingsRequests()).toEqual([])
   })
 
+  // Before the answer: the loading state and GET /auth/me only (enterWhileLoading). After the refusal: only the
+  // permission list reads, the Users view never mounts and GET /system/users is never sent.
+  it.each(USERS_URLS)('%s, answer P → overview with notice; the Users view never mounts, no /system/users', async (url) => {
+    const w = await enterWhileLoading(url)
+    net.me!.resolve({ data: ME_P })
+    await waitForRoute('/settings')
+    expect(location()).toBe('/app/settings')
+    expect(w.find('[data-testid="settings-loading"]').exists()).toBe(false)
+    expect(w.find('[data-testid="settings-access-notice"]').exists()).toBe(true)
+    expect(w.find('[data-panel="users"]').exists()).toBe(false)
+    expectNoManagementDom(w)
+    expectOnlyPermissionListReads(settingsRequests())
+  })
+
   it('manage/users, answer A → the view mounts only now and starts its GET', async () => {
     const w = await enterWhileLoading('/settings/manage/users')
     net.me!.resolve({ data: ME_ADMIN })
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/settings/manage/users')
     expect(w.find('[data-panel="users"]').exists()).toBe(true)
-    expect(net.requests).toEqual(['GET /auth/me', 'GET /api/v1/system/users'])
+    // Besides the permission list reads of the settings menu: /auth/me, then the view's one GET.
+    expect(net.requests.filter((r) => !PERMISSION_LIST_READS.includes(r))).toEqual(['GET /auth/me', USERS_READ])
   })
 
   it('system/general, answer A → the view mounts only now and starts its two GETs', async () => {
@@ -324,7 +369,8 @@ describe('V03 권한 로딩 — neutral loading only until /auth/me answers', ()
   })
 
   it.each([
-    ['/settings/project', '[data-testid="all-projects"]', ['GET /api/v1/projects?status=all']],
+    ['/settings/project', '[data-card="all-projects"]', ['GET /api/v1/projects?status=all']],
+    ['/settings/system/projects', '[data-card="all-projects"]', ['GET /api/v1/projects?status=all']],
     ['/settings/project/p1/paths', '[data-panel="project-paths"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/storage-root']],
     ['/settings/project/p1/git', '[data-panel="project-git"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/git/config']],
   ])('%s, answer A → the view mounts only now: the list GET, then the one GET of that project', async (url, panel, calls) => {
@@ -334,7 +380,7 @@ describe('V03 권한 로딩 — neutral loading only until /auth/me answers', ()
       await new Promise((resolve) => setTimeout(resolve, 10))
       await flushPromises()
     }
-    expect(router.currentRoute.value.fullPath).toBe(url)
+    expect(router.currentRoute.value.fullPath).toBe(shownAs(url))
     expect(w.find(panel).exists()).toBe(true)
     expect(net.requests).toEqual(['GET /auth/me', ...calls])
   })
@@ -424,14 +470,14 @@ describe('V04 폐지 URL — replaced by the overview, no old screen, Back does 
   it('A: the old all-projects address opens the project selection with the projects table', async () => {
     setCurrentUser(ADMIN)
     const w = await enterDirectly('/settings/system/projects')
-    for (let i = 0; i < 50 && !w.find('[data-testid="all-projects"]').exists(); i += 1) {
+    for (let i = 0; i < 50 && !w.find('[data-card="all-projects"]').exists(); i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10))
       await flushPromises()
     }
     expect(router.currentRoute.value.fullPath).toBe('/settings/project')
     expect(location()).toBe('/app/settings/project')
     expect(w.find('[data-panel="project-select"]').exists()).toBe(true)
-    expect(w.find('[data-testid="all-projects"] [data-project-row="p1"]').exists()).toBe(true)
+    expect(w.find('[data-card="all-projects"] [data-project-row="p1"]').exists()).toBe(true)
   })
 
   it('P: the old users address is judged as Manage > Users — the overview with the notice, 0 requests', async () => {

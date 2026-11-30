@@ -3055,14 +3055,12 @@ export default {
     system_groups: {
       ops: '운영',
       resources: '실행 자원',
-      accounts: '계정 · 프로젝트',
     },
     page_sub: {
       me_account: '로그인 정보와 이 계정의 화면 표시',
       me_security: '로그인된 기기와 비밀번호',
       system_general: '서버 전체의 저장 위치, Scratch 보존, AI 첨부',
       system_users: '시스템 전역 계정 · 관리자 권한 · 2단계 인증',
-      system_projects: '설치된 모든 프로젝트',
       project_select: '설정을 볼 프로젝트를 고르세요.',
       project_general: '프로젝트 이름과 상태',
       project_paths: '문서 · 첨부 파일이 저장되는 위치',
@@ -3569,7 +3567,6 @@ export default {
       info: '시스템 정보',
       general: '일반',
       agents: '시스템 에이전트',
-      projects: '전체 프로젝트',
       voice: '음성 입력',
     },
     me_nav: {

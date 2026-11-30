@@ -285,7 +285,7 @@ afterEach(() => {
 
 describe('V01 (시스템 부분) — 일반 joins the menus', () => {
   // Agents moved to the personal menu while remaining administrator-only.
-  it('A: hub 시스템 card opens 일반 and lists 일반 · 에이전트 · 음성 (사용자 moved to 관리); Agents is offered under 내 설정', async () => {
+  it('A: hub 시스템 card opens 일반 and lists 일반 · 시스템 에이전트 · 음성 입력 (사용자 is under 관리, 전체 프로젝트 under 프로젝트 선택)', async () => {
     const hub = await open('/settings')
     expect(hub.get('[data-scope-card="system"] a').attributes('href')).toBe('/app/settings/system/general')
     expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', '시스템 에이전트', '음성 입력'])
@@ -498,7 +498,8 @@ describe('V19 사용자 — Workspace UI gone, guards kept', () => {
     const w = await open('/settings/manage/users')
     expect(net.requests).toEqual(['GET /api/v1/system/users'])
     expect(w.find('[data-testid="tile-nows"]').exists()).toBe(false)
-    expect(w.text()).not.toContain('워크스페이스')
+    // The screen sits under Manage now, whose heading reads "people, teams, workspaces": look inside the users panel.
+    expect(w.get('[data-panel="users"]').text()).not.toContain('워크스페이스')
     expect(w.text()).not.toContain('FlowGate Workspace')
     expect(w.find('a[href*="/settings/workspaces"]').exists()).toBe(false)
     await click(w, '[data-user="u2"]')

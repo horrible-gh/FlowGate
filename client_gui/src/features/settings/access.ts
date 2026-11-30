@@ -75,9 +75,9 @@ const SETTINGS_PATH = /^\/settings(\/|$)/i
 const RETIRED_PATHS = [/^\/settings\/system\/security(\/|$)/i]
 const WORKSPACE_PATH = /^\/settings\/workspaces(\/|$)/i
 // Screens that need the new server API (teams, workspace changes, project members): an older server has none.
-// Only the teams screen under /settings/manage is listed: Manage > Users uses the /system/users API that an
-// older server already has, so an administrator there keeps it exactly as before the move.
-const MODERN_ONLY_PATHS = [WORKSPACE_PATH, /^\/settings\/manage\/teams(\/|$)/i, /^\/settings\/project\/[^/]+\/members(\/|$)/i]
+// Manage › Users is the exception: it reads the existing /system/users API, so an older server keeps it
+// (administrators) exactly as before the move; every other screen under /settings/manage needs the new API.
+const MODERN_ONLY_PATHS = [WORKSPACE_PATH, /^\/settings\/manage(?!\/users(\/|$))(\/|$)/i, /^\/settings\/project\/[^/]+\/members(\/|$)/i]
 
 // Which screens need which permission (first match). A route record marked `meta.settingsAccess: 'admin'`
 // that no row names needs `system.settings.manage`. Cards that add screens add their own rows here.

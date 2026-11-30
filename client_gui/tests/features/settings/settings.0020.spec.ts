@@ -168,6 +168,7 @@ describe('환경 설정 hub (시안 11 #hub)', () => {
   // inert "준비 중" cards are gone. 내 설정 / 프로젝트 appear once their views' routes exist.
   it('opens 관리 › 사용자 for an administrator and shows no Workspace, inert or "준비 중" card', async () => {
     const { wrapper } = await mountAt('/settings')
+    // Users now sits under Manage (the only registered page here), so the administrator's card is Manage.
     expect(wrapper.findAll('[data-scope-card]').map((c) => c.attributes('data-scope-card'))).toEqual(['manage'])
     expect(wrapper.find('[data-scope-card="manage"] a').attributes('href')).toBe('/app/settings/manage/users')
     expect(wrapper.find('[data-scope-card="workspace"]').exists()).toBe(false)

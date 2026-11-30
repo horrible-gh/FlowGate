@@ -167,10 +167,18 @@ describe('decideSettingsAccess with capabilities', () => {
     for (const path of ['/settings/workspaces', '/settings/workspaces/w1', '/settings/manage/teams', '/settings/project/p1/members']) {
       expect(decideSettingsAccess(target(path), older)).toEqual({ kind: 'home', notice: null })
     }
-    // the administrator-only screens it already had still open; Users keeps working after its move to
-    // /settings/manage/users (only the teams screen under /settings/manage needs the new server API)
+    // the administrator-only screens it already had still open: Users keeps working after its move to
+    // /settings/manage/users (Manage › Users reads the existing /system/users API; only the other screens under
+    // /settings/manage need the new server API)
     expect(decideSettingsAccess(target('/settings/manage/users'), older)).toEqual({ kind: 'allow' })
     expect(decideSettingsAccess(target('/settings/project/p1/git'), older)).toEqual({ kind: 'allow' })
+  })
+})
+
+describe('Manage › Users on an older server', () => {
+  it('a non-administrator is refused with the administrators-only notice', () => {
+    const olderMember = { status: 'ready' as const, user: { isAdmin: false } }
+    expect(decideSettingsAccess({ path: '/settings/manage/users', registered: true, adminOnly: false }, olderMember)).toEqual({ kind: 'home', notice: 'admin_only' })
   })
 })
 
@@ -231,6 +239,22 @@ describe('the settings menu', () => {
     expect(entry.attributes('data-label')).toBe('gui.settings.manage_nav.workspace_settings')
   })
 
+  it('system.user.read alone offers 관리 › 사용자 and nothing of 시스템', async () => {
+    serve(['workspace.view'], [])
+    setCurrentUser({ ...PROJECT_ADMIN, capabilities: block(SYSTEM_ACTIONS, ['system.user.read']) })
+    const w = await render()
+    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security', 'manage:users'])
+    expect(w.get('[data-page="manage:users"]').attributes('data-path')).toBe('/settings/manage/users')
+  })
+
+  it('without system.user.read there is no 관리 › 사용자, even for a person who manages teams', async () => {
+    serve(['workspace.view', 'workspace.team.manage'], ['project.member.read'])
+    setCurrentUser(PROJECT_ADMIN)
+    const w = await render()
+    expect(pages(w)).not.toContain('manage:users')
+    expect(pages(w)).toContain('manage:teams')
+  })
+
   it('a person who may manage teams sees 팀', async () => {
     serve(['workspace.view', 'workspace.team.manage'], ['project.member.read'])
     setCurrentUser(PROJECT_ADMIN)
@@ -251,7 +275,7 @@ describe('the settings menu', () => {
     expect(pages(await render())).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security'])
   })
 
-  it('an older server keeps the old menu: administrators get 사용자 (now under 관리), 프로젝트 and 시스템, nobody gets the new screens, nothing is read', async () => {
+  it('an older server keeps the old menu: administrators get 관리 › 사용자, 프로젝트 and 시스템, nobody gets the new screens, nothing is read', async () => {
     setCurrentUser({ username: 'admin', email: null, isAdmin: true })
     const w = await render()
     expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security', 'manage:users', 'project:project', 'system:general', 'system:agents', 'system:voice'])

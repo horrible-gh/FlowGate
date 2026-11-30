@@ -50,11 +50,11 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'theme', scope: 'me', routeName: 'settings-me-theme', path: '/settings/me/theme', labelKey: 'gui.taskbar.theme', icon: 'gear' },
   { key: 'agents', scope: 'me', routeName: 'settings-me-agents', path: '/settings/me/agents', labelKey: 'gui.agent_screen.title', icon: 'bot' },
   { key: 'security', scope: 'me', routeName: 'settings-me-security', path: '/settings/me/security', labelKey: 'gui.settings.me_nav.security', icon: 'shield' },
-  // Manage > Users comes first in the manage scope. Same permission as before (system.user.read); not
-  // `modern`, so an administrator on an older server that sends no capabilities still reaches it.
-  // The old /settings/system/users address redirects here (app router). The former System > All projects
-  // entry is gone: its table now sits on the project selection screen for system.settings.read.
-  { key: 'users', scope: 'manage', requires: { system: ['system.user.read'] }, routeName: 'settings-manage-users', path: '/settings/manage/users', labelKey: 'gui.settings.users.title', icon: 'users' },
+  // Manage scope order: users, then teams (people grouped), then workspaces (the space a team belongs to).
+  // Users keeps its system action (system.user.read) and is not `modern`: it uses the existing /system/users API, so an
+  // older server still offers it to administrators. The old /settings/system/users address redirects here (app router).
+  // The former System > All projects entry is gone: its table lives in the project selection screen (views/ProjectSettingsLayout).
+  { key: 'users', scope: 'manage', requires: { system: ['system.user.read'] }, routeName: 'settings-manage-users', path: '/settings/manage/users', labelKey: 'gui.settings.users.title', icon: 'user' },
   { key: 'teams', scope: 'manage', modern: true, requires: { system: [], workspace: ['workspace.team.manage'] }, routeName: 'settings-manage-teams', path: '/settings/manage/teams', labelKey: 'gui.settings.manage_nav.teams', icon: 'users' },
   // 관리 › 워크스페이스 (설정) is a management entry: offered to someone who may manage a workspace, not to
   // every member who may only look at it (v02test.0090 C-2). The route itself still opens read-only for a

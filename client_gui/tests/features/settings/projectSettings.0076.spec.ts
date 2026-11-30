@@ -12,7 +12,7 @@ import ProjectPathsReadView from '@/features/settings/views/ProjectPathsReadView
 import ProjectSettingsLayout from '@/features/settings/views/ProjectSettingsLayout.vue'
 
 // flowgate.v02.0076 T#5 (D §2.3 / §2.4 / §2.8, §5.2 V05 · V22 · V23 · V25 GUI part): the 프로젝트
-// selection area, 기본 정보 / 저장 경로 / Git and 시스템 › 전체 프로젝트 on the real /app router
+// selection area with its all-projects table, General / Storage paths / Git on the real /app router
 // (installAuthGuard + installSettingsAccessGuard + SettingsLayout) with the real views. Only the
 // transport is replaced: @shared/api's request helpers answer from fixtures shaped like the server's
 // GET /projects (list_projects + modules), GET /projects/{id}/storage-root (describe_storage_root)
@@ -313,22 +313,32 @@ describe('V05 관리자 프로젝트 조회 — list, selection and the three re
     expect(net.requests).toEqual(['GET /api/v1/system/agents']) // no project request; the overview's 확인 필요 read only
   })
 
-  it('/settings/project (A): the all-projects table follows the picker — p1 · p3, then p2 with 비활성 포함; read only; the p2 row opens p2/general without a new list GET', async () => {
-    const w = await open('/settings/project')
-    await waitFor(w, '[data-testid="all-projects"]')
+  it('former system/projects opens the project selection: p1 · p2 · p3 read only with 활성 / 비활성, the p2 row opens p2/general; no Root / Git GET', async () => {
+    const w = await open('/settings/system/projects')
+    await waitFor(w, '[data-card="all-projects"]')
+    await waitForPath('/settings/project')
+    expect(router.currentRoute.value.fullPath).toBe('/settings/project')
     expect(net.requests).toEqual([LIST])
-    const rowIds = () => w.findAll('[data-testid="all-projects"] [data-project-row]').map((r) => r.attributes('data-project-row'))
-    expect(rowIds()).toEqual(['p1', 'p3'])
-    await w.get('[data-testid="project-include-inactive"]').setValue(true)
-    expect(rowIds()).toEqual(['p1', 'p2', 'p3'])
-    const rows = w.findAll('[data-testid="all-projects"] [data-project-row]')
+    expect(w.find('.subnav [data-subnav="projects"]').exists()).toBe(false)
+    expect(w.find('[data-testid="project-select-hint"]').exists()).toBe(false)
+    const table = w.get('[data-panel="project-select"] [data-card="all-projects"]')
+    const rows = table.findAll('[data-project-row]')
+    expect(rows.map((r) => r.attributes('data-project-row'))).toEqual(['p1', 'p2', 'p3'])
     expect(rows.map((r) => Array.from(r.element.children).slice(0, 5).map((c) => c.textContent?.trim()))).toEqual([
       ['p1', 'Alpha', 'First project', '활성', 'v01, v02'],
       ['p2', 'Bravo (archived)', '—', '비활성', '—'],
       ['p3', 'Charlie', '—', '활성', 'main'],
     ])
     expect(rows[1].attributes('href')).toBe('/app/settings/project/p2/general')
-    expect(w.get('[data-testid="all-projects"]').findAll('input, select, textarea, form, button').length).toBe(0)
+    expect(table.findAll('input, select, textarea, form').length).toBe(0)
+    expect(table.findAll('button').map((b) => b.attributes('data-filter'))).toEqual(['all', 'active', 'inactive'])
+
+    await w.get('[data-filter="inactive"]').trigger('click')
+    expect(w.findAll('[data-project-row]').map((r) => r.attributes('data-project-row'))).toEqual(['p2'])
+    await w.get('[data-filter="active"]').trigger('click')
+    expect(w.findAll('[data-project-row]').map((r) => r.attributes('data-project-row'))).toEqual(['p1', 'p3'])
+    await w.get('[data-filter="all"]').trigger('click')
+    expect(table.findAll('button')).toHaveLength(3) // read only: the three filter chips are the only controls, nothing to create / archive / delete
     expect(net.requests).toEqual([LIST])
 
     await w.get('[data-project-row="p2"]').trigger('click')
@@ -336,16 +346,16 @@ describe('V05 관리자 프로젝트 조회 — list, selection and the three re
     await waitFor(w, '[data-panel="project-general"]')
     expect(text(w, 'project-name')).toBe('Bravo (archived)')
     expect(text(w, 'project-status')).toBe('비활성')
-    expect(w.find('[data-testid="all-projects"]').exists()).toBe(false) // the section alone once a project is open
-    expect(net.requests).toEqual([LIST]) // a move inside the selection area: no new list GET, no Root / Git
+    expect(w.find('[data-card="all-projects"]').exists()).toBe(false) // the section alone once a project is open
+    expect(net.requests).toEqual([LIST]) // the same selection area keeps its list; no Root / Git
   })
 
   it('old /settings/system/projects (A): redirected to /settings/project with the table, no 시스템 entry for it', async () => {
     const w = await open('/settings/system/projects')
-    await waitFor(w, '[data-testid="all-projects"]')
+    await waitFor(w, '[data-card="all-projects"]')
     expect(router.currentRoute.value.fullPath).toBe('/settings/project')
     expect(w.find('[data-panel="project-select"]').exists()).toBe(true)
-    expect(w.findAll('[data-testid="all-projects"] [data-project-row]').map((r) => r.attributes('data-project-row'))).toEqual(['p1', 'p3'])
+    expect(w.findAll('[data-card="all-projects"] [data-project-row]').map((r) => r.attributes('data-project-row'))).toEqual(['p1', 'p2', 'p3'])
     expect(w.find('.subnav [data-subnav="projects"]').exists()).toBe(false)
     expect(net.requests).toEqual([LIST])
   })
@@ -363,7 +373,7 @@ describe('V05 관리자 프로젝트 조회 — list, selection and the three re
       expect(w.find('[data-testid="settings-access-notice"]').exists()).toBe(false)
       expect(w.find('[data-panel="project-select"]').exists()).toBe(true)
       expect(options(w)).toEqual(['', 'p1', 'p3']) // the picker itself stays as it was
-      expect(w.find('[data-testid="all-projects"]').exists()).toBe(false)
+      expect(w.find('[data-card="all-projects"]').exists()).toBe(false)
       expect(w.find('[data-project-row]').exists()).toBe(false)
       expect(w.text()).not.toContain('First project') // no description / module column of the table
       w.unmount()
@@ -380,11 +390,11 @@ describe('V05 관리자 프로젝트 조회 — list, selection and the three re
     const w = await open('/settings/system/projects')
     await waitForPath('/settings')
     expect(router.currentRoute.value.fullPath).toBe('/settings')
-    expect(w.find('[data-testid="all-projects"]').exists()).toBe(false)
+    expect(w.find('[data-card="all-projects"]').exists()).toBe(false)
     expect(net.requests.filter((r) => r.startsWith('GET /api/v1/projects'))).toEqual([])
   })
 
-  it('A sees 관리 › 사용자 and 프로젝트 entries and no 전체 프로젝트: hub cards', async () => {
+  it('A sees 관리 › 사용자 and 프로젝트 entries (with 전체 프로젝트 inside 프로젝트 선택) and no 전체 프로젝트 entry under 시스템: hub cards', async () => {
     const hub = await open('/settings')
     expect(hub.findAll('[data-scope-card]').map((c) => c.attributes('data-scope-card'))).toEqual(['me', 'manage', 'project', 'system'])
     expect(hub.get('[data-scope-card="project"] a').attributes('href')).toBe('/app/settings/project')
@@ -751,7 +761,7 @@ describe('V23 조회 전환 · 실패 — late answers dropped, failures never s
     }
   })
 
-  it('token lost on a loaded all-projects table (/settings/project): the periodic check drops the rows; 다시 불러오기 sends nothing', async () => {
+  it('token lost on a loaded all-projects table of the project selection (/settings/project): the periodic check drops the rows; 다시 불러오기 sends nothing', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     try {
       const w = await open('/settings/project')

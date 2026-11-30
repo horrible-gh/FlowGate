@@ -6,7 +6,7 @@
 
     <section class="fgs-panel" data-panel="users">
       <div class="fgs-phead">
-        <span class="fgs-tico"><SettingsIcon name="users" size="lg" /></span>
+        <span class="fgs-tico"><SettingsIcon name="user" size="lg" /></span>
         <div class="fgs-ptitle">
           <h2>{{ t('gui.settings.users.title') }}</h2>
           <p>{{ t('gui.settings.page_sub.system_users') }}</p>
@@ -356,7 +356,7 @@
 </template>
 
 <script setup lang="ts">
-// mockup 13 시스템 › 사용자: every system user with state, 2FA and last sign-in; filters and summary
+// Manage › Users (mockup 13; listed under System before): every system user with state, 2FA and last sign-in; filters and summary
 // tiles; a detail drawer for system-admin on/off (the last administrator cannot lose it), 2FA
 // reset, password reset / new invitation, disable / cancel invitation / enable; and user creation
 // by invitation link or temporary password. The server has no mail transport, so the one-time link

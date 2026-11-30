@@ -3040,14 +3040,12 @@ export default {
     system_groups: {
       ops: '運用',
       resources: '実行リソース',
-      accounts: 'アカウント · プロジェクト',
     },
     page_sub: {
       me_account: 'ログイン情報とこのアカウントの画面表示',
       me_security: 'ログイン中の端末とパスワード',
       system_general: 'サーバー全体の保存場所、Scratch の保持、AI 添付',
       system_users: 'システム全体のアカウント · 管理者権限 · 2 段階認証',
-      system_projects: 'インストールされたすべてのプロジェクト',
       project_select: '設定を見るプロジェクトを選んでください。',
       project_general: 'プロジェクト名と状態',
       project_paths: 'ドキュメント · 添付ファイルの保存場所',
@@ -3554,7 +3552,6 @@ export default {
       info: 'システム情報',
       general: '一般',
       agents: 'システム Agent',
-      projects: '全プロジェクト',
       voice: '音声入力',
     },
     me_nav: {
