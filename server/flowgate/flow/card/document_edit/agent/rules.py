@@ -27,6 +27,7 @@ class AgentRule:
 
     def prepare(self, text, doc, body):
         from flowgate.workspace.document.inbox import routes as inbox
+        self.submitted = text          # as the AI wrote it: nothing the server adds below is its wording
         text, self.normalizations = inbox._normalize_submission_body(text, where="edit")
         self.provenance = []
         if doc["type_code"] == "TR":
@@ -60,6 +61,21 @@ class AgentRule:
             raise invalid("invalid_content", "content", "invalid_format", doc, validation={"reason": "empty"})
         if not req.transport_extras.get("legacy") and len(req.content.encode("utf-8")) > inbox._content_max():
             raise invalid("invalid_content", "content", "invalid_format", doc, validation={"reason": "too_long"})
+        if doc["type_code"] not in {"WP", "TR2"}:
+            # A report names documents by their card, never by a document number (document_mentions).
+            from flowgate.flow.card.identity import document_mentions
+            numbers = document_mentions.find(doc.get("group_id"), [getattr(self, "submitted", text)], req.locale,
+                                             report_doc_id=doc["doc_id"])
+            if numbers:
+                notice = document_mentions.message(numbers, req.locale)
+                details = document_mentions.details(numbers)
+                if req.transport_extras.get("legacy"):
+                    reject_response(inbox._fail(422, notice, error={"code": "invalid_content", "details": details}),
+                                    doc, legacy=True)
+                from flowgate.flow.card.document_edit.errors import GraphApiError
+                raise GraphApiError(422, "invalid_content", invalid(
+                    "invalid_content", "content", document_mentions.ERROR_REASON, doc,
+                    validation={**details, "message": notice}).params, notice)
         reject(inbox._design_template_submission_error(project=doc["project_id"],
             doc_type=doc["type_code"], locale=req.locale, content=text))
         if doc["type_code"] in {"WP", "TR2"}:

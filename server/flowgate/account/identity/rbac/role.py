@@ -139,17 +139,18 @@ def team_member_ids(team_id: str) -> list[str]:
     return [row["user_id"] for row in rows]
 
 
-def create_team(workspace_id: str, name: str, created_by: Optional[str] = None) -> dict:
-    """A team inside one workspace (no grant yet, so no version changes)."""
+def create_team(name: str, created_by: Optional[str] = None) -> dict:
+    """A team that belongs to no workspace yet (no grant, so no version changes). Workspaces add
+    it through ``workspace_teams`` (migration 217)."""
     name = (name or "").strip()
     if not name:
         raise ValueError("Team name is required")
     team_id = f"team_{uuid.uuid4().hex[:12]}"
     now = now_iso()
     get_store()._execute(
-        "INSERT INTO teams (team_id, workspace_id, name, created_by, created_at, updated_at)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
-        [team_id, workspace_id, name, created_by, now, now],
+        "INSERT INTO teams (team_id, name, created_by, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        [team_id, name, created_by, now, now],
     )
     return get_team(team_id)  # type: ignore[return-value]
 
