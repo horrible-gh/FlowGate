@@ -110,6 +110,7 @@ import NavGlyph from './NavGlyph.vue'
 const { t } = useI18n()
 const { user } = useCurrentUser()
 const router = useRouter()
+const initial = computed(() => user.value?.username.charAt(0).toUpperCase() ?? '')
 
 const roleLabel = computed(() =>
   // A label for the role the server reported in /auth/me's capabilities — not a permission check.
