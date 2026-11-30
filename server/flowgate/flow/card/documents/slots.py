@@ -12,7 +12,8 @@ the documents; nothing here touches storage.
   with the earlier implementation)
 - work plan (WP): work plan · deploy
 - design (D / P / L / DB) · research (N) · work (T / T2) · custom: instruction · report
-- test (TS): scenario · report. The scenario owns the existing TS document, including its legacy brief.
+- test (TS): brief · scenario · report. The scenario owns the existing TS document, including its legacy brief.
+  The brief is a separate optional document a person writes; it has no approval or review.
 - gate and unknown types: no lines.
 
 the card approval approves the documents of a card's approval lines
@@ -30,7 +31,8 @@ from typing import Optional
 
 REQUIREMENT, DELEGATION, PLAN, DEPLOY = "requirement", "delegation", "plan", "deploy"
 INSTRUCTION, SCENARIO, REPORT = "instruction", "scenario", "report"
-SLOT_KEYS = (REQUIREMENT, DELEGATION, PLAN, DEPLOY, INSTRUCTION, SCENARIO, REPORT)
+BRIEF = "brief"
+SLOT_KEYS = (REQUIREMENT, DELEGATION, PLAN, DEPLOY, INSTRUCTION, BRIEF, SCENARIO, REPORT)
 HUMAN, RUN = "human", "run"
 # The instruction line of a card that runs an instruction stage: its instruction AI or a person writes it.
 INSTRUCTED = "instruction_ai_or_human"
@@ -39,15 +41,15 @@ INSTRUCTED = "instruction_ai_or_human"
 SLOT_TITLES = {
     "ko": {
         REQUIREMENT: "요구사항", DELEGATION: "AI 위임", PLAN: "작업계획", DEPLOY: "전개",
-        INSTRUCTION: "지시서", SCENARIO: "시나리오", REPORT: "레포트",
+        INSTRUCTION: "지시서", BRIEF: "지시서", SCENARIO: "시나리오", REPORT: "레포트",
     },
     "en": {
         REQUIREMENT: "Requirement", DELEGATION: "AI delegation", PLAN: "Work plan", DEPLOY: "Deploy",
-        INSTRUCTION: "Instruction", SCENARIO: "Scenario", REPORT: "Report",
+        INSTRUCTION: "Instruction", BRIEF: "Brief", SCENARIO: "Scenario", REPORT: "Report",
     },
     "ja": {
         REQUIREMENT: ("要件", "バグレポート"), DELEGATION: "AI委任", PLAN: "作業計画", DEPLOY: "展開",
-        INSTRUCTION: "指示書", SCENARIO: "シナリオ", REPORT: "レポート",
+        INSTRUCTION: "指示書", BRIEF: "指示書", SCENARIO: "シナリオ", REPORT: "レポート",
     },
 }
 DEFAULT_LOCALE = "ko"
@@ -56,6 +58,11 @@ DEFAULT_LOCALE = "ko"
 RECORD_DOC_TYPE = "M"
 # A custom (palette [+]) card works like research / work (0053 CH §2): work instruction · work report.
 CUSTOM_DOC_TYPES = ("T", "TR")
+# The TS brief is free markdown in a work instruction (T) document: never a TS card's result type.
+BRIEF_DOC_TYPE = "T"
+# Stored next to a test card's ``instruction`` when that value is saved for the brief. Without it a stored value is
+# the earlier one, whose ``omit`` left out the scenario stage.
+BRIEF_SETTING = "instruction_brief"
 # Instruction / report pair of each document node type (v0.1 AUTO_REPORT_MAP and DS -> design).
 _PAIRS = {
     "N": ("N", "NR"), "T": ("T", "TR"), "T2": ("T2", "TR2"),
@@ -87,11 +94,27 @@ def card_slots(node_type: Optional[str], doc_type: Optional[str], *, ai_delegati
     if t == "WP":
         return (CardSlot(PLAN, "WP", HUMAN), CardSlot(DEPLOY, RECORD_DOC_TYPE, RUN))
     if t == "TS":
-        return (CardSlot(SCENARIO, "TS", RUN), CardSlot(REPORT, "TSR", RUN))
+        return (CardSlot(BRIEF, BRIEF_DOC_TYPE, HUMAN), CardSlot(SCENARIO, "TS", RUN), CardSlot(REPORT, "TSR", RUN))
     if t in _PAIRS:
         instruction, report = _PAIRS[t]
         return (CardSlot(INSTRUCTION, instruction, INSTRUCTED), CardSlot(REPORT, report, RUN))
     return ()
+
+
+def is_test_card(node_type: Optional[str], doc_type: Optional[str]) -> bool:
+    return node_type == "document" and str(doc_type or "").strip().upper() == "TS"
+
+
+def brief_omitted(stored: Optional[dict]) -> bool:
+    """A test card's brief is omitted unless its ``instruction`` setting was saved as ``use`` for the brief."""
+    stored = stored or {}
+    return not (stored.get(BRIEF_SETTING) is True and stored.get("instruction") == "use")
+
+
+def scenario_omitted(stored: Optional[dict]) -> bool:
+    """A test card whose ``instruction: omit`` was stored before the brief keeps running without its scenario stage."""
+    stored = stored or {}
+    return stored.get("instruction") == "omit" and stored.get(BRIEF_SETTING) is not True
 
 
 def preparation_slot(node_type: Optional[str], doc_type: Optional[str]) -> str:
@@ -154,7 +177,7 @@ def author_of(slot: str, doc_type: Optional[str] = None) -> str:
     """Who writes a stored line (``slot`` of ``doc_type``): a test card's instruction (TS) stays a person's."""
     if slot == INSTRUCTION:
         return HUMAN if str(doc_type or "").strip().upper() == "TS" else INSTRUCTED
-    return HUMAN if slot in (REQUIREMENT, PLAN) else RUN
+    return HUMAN if slot in (REQUIREMENT, PLAN, BRIEF) else RUN
 
 
 def lines_of(node_type: Optional[str], doc_type: Optional[str], lines: list) -> list:

@@ -20,8 +20,9 @@ const requestedCard = useTestCard(() => requested.value)
 watch(() => props.target, (target) => {
   if (testCardScenarioRequest.value && target && !testCardScenarioRequested(testCardScenarioRequest.value, target)) testCardScenarioRequest.value = null
 })
-watch(() => !!requested.value && !!requestedCard.value?.canOpen('scenario'), (ready) => {
+const requestedWindow = computed(() => testCardScenarioRequest.value?.window ?? 'scenario')
+watch(() => !!requested.value && !!requestedCard.value?.canOpen(requestedWindow.value), (ready) => {
   if (!ready || !requestedCard.value) return
-  if (requestedCard.value.openWindow('scenario')) testCardScenarioRequest.value = null
+  if (requestedCard.value.openWindow(requestedWindow.value)) testCardScenarioRequest.value = null
 }, { immediate: true })
 </script>

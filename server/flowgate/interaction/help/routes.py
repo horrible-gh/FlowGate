@@ -81,7 +81,8 @@ def get_help_question(request: Request):
     if any(has_file(name, locale) for name in names):
         ctx = help_catalog.resolve_context(auth, locale, outbound_api_base())
         return _help_bulk_response(auth, ctx, names)
-    return JSONResponse(content=help_catalog.build_question_content(locale, {"token_rec": auth, "group_id": auth.get("group_id"), "action_scope": auth.get("action_scope")}))
+    from flowgate.interaction.help.legacy.cards_area.content import build_question_content
+    return JSONResponse(content=build_question_content(locale, {"token_rec": auth, "group_id": auth.get("group_id"), "action_scope": auth.get("action_scope")}))
 
 
 _logger = logging.getLogger(__name__)

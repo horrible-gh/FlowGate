@@ -813,6 +813,18 @@ def prepend_messages_section(mention_text: str, messages: list[str], locale: Opt
     return section + SECTION_SEPARATOR + mention_text
 
 
+_BRIEF_SECTION_HEADER = {"ko": "지시서", "en": "Brief", "ja": "指示書"}
+
+
+def prepend_brief_section(mention_text: str, brief: str, locale: Optional[str]) -> str:
+    """A test card's brief (its free markdown) as a section of its own, before the mention."""
+    body = (brief or "").strip()
+    if not body:
+        return mention_text
+    section = f"## {_BRIEF_SECTION_HEADER[_locale(locale)]}\n---\n{body}"
+    return section + SECTION_SEPARATOR + mention_text if mention_text else section
+
+
 # the WorkPlan pre-instruction section header — deliberately its own
 # constant, not _MM_SECTION_HEADER, so this section can never merge with the step note
 # (a different provenance per the design) into one indistinguishable block.
