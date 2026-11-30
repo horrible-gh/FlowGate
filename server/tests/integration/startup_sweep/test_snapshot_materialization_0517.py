@@ -366,7 +366,7 @@ def test_cleanup_deletes_snapshot_and_internal_garbage_with_audit(snapshot_env):
 @pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
 def test_delete_failure_warns_audits_and_retry_succeeds(snapshot_env, monkeypatch, caplog):
     materialize.materialize("snap_test", "human")
-    real_rmtree = materialize.shutil.rmtree
+    real_rmtree = materialize.storage_fs.shutil.rmtree
     calls = {"count": 0}
 
     def fail_once(path, *args, **kwargs):
@@ -375,7 +375,7 @@ def test_delete_failure_warns_audits_and_retry_succeeds(snapshot_env, monkeypatc
             raise PermissionError("locked")
         return real_rmtree(path, *args, **kwargs)
 
-    monkeypatch.setattr(materialize.shutil, "rmtree", fail_once)
+    monkeypatch.setattr(materialize.storage_fs.shutil, "rmtree", fail_once)
     first = materialize.cleanup("snap_test", "human")
     assert first["status"] == "created" and first["cleanup_failed"] is True
     assert first["cleanup_attempts"] == 1
@@ -555,7 +555,7 @@ def test_sqlite_lifecycle_migration_executes_after_request_schema(tmp_path):
 @pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
 def test_cleanup_missing_namespace_stays_created_and_audits_warning(snapshot_env):
     materialize.materialize("snap_test", "human")
-    materialize.shutil.rmtree(snapshot_env.scratch)
+    materialize.storage_fs.shutil.rmtree(snapshot_env.scratch)
     result = materialize.cleanup("snap_test", "human")
     assert result["status"] == "created"
     assert result["cleanup_failed"] is True

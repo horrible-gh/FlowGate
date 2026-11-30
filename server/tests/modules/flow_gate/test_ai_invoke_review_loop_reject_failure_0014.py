@@ -181,13 +181,13 @@ def instruction(monkeypatch):
     monkeypatch.setattr(review_stage.fields, "review_loop", lambda *_a, **_k: {"review_criteria": "c"})
     monkeypatch.setattr(review_stage.completion_records, "document",
                         lambda _doc_id: {"doc_review_status": state["status"]})
-    monkeypatch.setattr(review_stage.legacy, "attempt_owns", lambda *_a: True)
-    monkeypatch.setattr(review_stage.legacy, "review_loop_active", lambda _doc_id: False)
-    monkeypatch.setattr(review_stage.legacy, "submission_judged", lambda _doc_id: state["judged"])
-    monkeypatch.setattr(review_stage.legacy, "project_of", lambda _flow_id: "flowgate")
-    monkeypatch.setattr(review_stage.legacy, "start_review_loop",
+    monkeypatch.setattr(review_stage.run_reads, "attempt_owns", lambda *_a: True)
+    monkeypatch.setattr(review_stage.run_reads, "review_loop_active", lambda _doc_id: False)
+    monkeypatch.setattr(review_stage.run_reads, "submission_judged", lambda _doc_id: state["judged"])
+    monkeypatch.setattr(review_stage.run_reads, "project_of", lambda _flow_id: "flowgate")
+    monkeypatch.setattr(review_stage.auto_approval, "start_review_loop",
                         lambda *a, **k: state["started"].append(a[2]) or {"run_id": "aiv_x"})
-    monkeypatch.setattr(review_stage.legacy, "record_approval_wait",
+    monkeypatch.setattr(review_stage.auto_approval, "record_approval_wait",
                         lambda *a, **k: state["waits"].append(a))
 
     def call(doc_id="doc-1"):

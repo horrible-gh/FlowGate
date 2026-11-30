@@ -4,7 +4,7 @@
 comments or docstrings — `ast` discards them at the lexing stage (NR0008 §5 Q7).
 Protecting comments needs a different mechanism: a plain text-line scanner. This
 module is that scanner, scoped narrowly on purpose (T0009 §1.3): it only walks
-`server/modules/**` and `server/templates/**`, the two roots this T actually
+`server/flowgate/**` and `server/templates/**`, the two roots this T actually
 cleaned up. `server/tests`, `server/sql`, and the client tree are follow-up-T
 territory and are deliberately NOT in `SCANNED_ROOTS` yet — widening it there
 before those T's land would just create merge conflicts with their own work.
@@ -322,7 +322,7 @@ def _korean_lines(path: Path) -> list[tuple[int, str]]:
 
 
 def test_korean_source_census_stays_within_measured_caps():
-    """T0009 work item 7: fails the moment server/modules/** or server/templates/** grows
+    """T0009 work item 7: fails the moment server/flowgate/** or server/templates/** grows
     a NEW un-allowlisted Korean line beyond the 2026-08-17 measured baseline. Failure
     message includes the file, the offending line number, and its text, per item 7-7."""
     offenders = []
