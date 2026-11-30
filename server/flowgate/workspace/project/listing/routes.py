@@ -17,7 +17,7 @@ from flowgate.workspace.document.repository import documents as db_docs
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.infra.db.connection import get_store
-from flowgate.flow.card.identity import card_ids
+from flowgate.flow.card.identity import card_ids, document_cards
 from flowgate.ai.prompt import display_names
 from flowgate.ai.source.auth_outbound import (
     can_read_project,
@@ -340,7 +340,6 @@ def list_documents(
             {
                 "doc_id": r["doc_id"],
                 "group_title": group.get("title"),
-            "group_title": group.get("title"),
                 "doc_type": r.get("type_code"),
                 "title": r.get("title"),
                 "status": r.get("status"),
@@ -354,6 +353,7 @@ def list_documents(
             }
             for r in rows
         ]
+        _add_cards(gid, items)
         return JSONResponse(content={
             "ok": True, "group_id": gid,
             "before": before, "limit": limit, "items": items, "count": len(items),
@@ -398,10 +398,19 @@ def list_documents(
         }
         for r in rows
     ]
+    _add_cards(gid, items)
     return JSONResponse(content={
         "ok": True, "group_id": gid,
         "total": total, "offset": effective_offset, "limit": limit, "items": items,
     })
+
+
+def _add_cards(gid: str, items: list) -> None:
+    """``card`` on each listed document: the card it belongs to (card_ref, card_name, slot, node_key), null for a
+    document no card holds (CH etc.). One lookup for the page's documents of the group, not one per document."""
+    cards = document_cards.group_document_cards(gid, [item["doc_id"] for item in items])
+    for item in items:
+        item["card"] = cards.get(item["doc_id"])
 
 
 # ── 3-6. GET /search/documents (Phase 1: global title/doc_id search) ─────

@@ -348,7 +348,7 @@ def test_a_running_card_is_locked(env, decided, guard, monkeypatch):
 
     key = _place()["cards"][0]["node_key"]
     before = _snapshot(key)
-    monkeypatch.setattr(settings.legacy, "node_running", lambda *a: True)
+    monkeypatch.setattr(settings.run_reads, "node_running", lambda *a: True)
     assert card_roles.view(_caller(), key)["locked"] is True
     _refused(lambda: card_roles.change(_caller(), key, {"roles": {"execution": EXEC_CARD},
                                                         "expected_settings_version": before[2]}),

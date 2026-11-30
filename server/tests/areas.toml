@@ -57,6 +57,7 @@ tests = [
   "tests/modules/flow_gate/test_agent_menu_browser_0120.py",
   "tests/modules/flow_gate/test_ai_base_select_save_reload_0031.py",
   "tests/modules/flow_gate/test_ai_evaluation_0014.py",
+  "tests/modules/flow_gate/test_ai_group_owners_f90_49.py",
   "tests/modules/flow_gate/test_ai_group_role_profile_review_count_0027.py",
   "tests/modules/flow_gate/test_ai_group_role_profiles_0120.py",
   "tests/modules/flow_gate/test_ai_groups_0014.py",
@@ -1260,6 +1261,7 @@ also = []
 source = [
   "db_bootstrap.py",
   "flowgate/ai/invoke/q_answer_invoke.py",
+  "flowgate/flow/graph/canvas/flow_guard.py",
   "flowgate/infra/db/connection.py",
   "flowgate/infra/db/dialect.py",
   "flowgate/workspace/question/policy.py",
@@ -1279,6 +1281,7 @@ source = [
   "sql/migrations/**",
 ]
 tests = [
+  "tests/flowgate/test_fg_answer_after_guard_release_v02test_0095.py",
   "tests/flowgate/test_fg_answer_race_0111.py",
   "tests/flowgate/test_fg_answer_race_0111_part02.py",
   "tests/flowgate/test_fg_answer_race_0111_part03.py",

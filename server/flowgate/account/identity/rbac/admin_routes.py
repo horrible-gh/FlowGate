@@ -146,7 +146,7 @@ def change_direct_role(actor, project_id, user_id, role_id, revision, preview):
         role = permission_service.fixed_role(role_id)
         if not role:
             raise ws.WorkspaceError(422, "role_invalid")
-        if not workspaces.get_member(workspace_id, user_id):
+        if not workspaces.effective_member(workspace_id, user_id):
             raise ws.WorkspaceError(403, "not_workspace_member")
         return lambda: ws.assign_direct_project_role(user_id, project_id, role, actor=actor)
 
@@ -172,13 +172,17 @@ class TeamRoleRequest(BaseModel):
 
 def _team_role(actor, project_id, team_id, role_id, revision, preview):
     from flowgate.account.identity.rbac import role as roles
+    from flowgate.account.identity.repository import workspaces
     from flowgate.account.identity.workspaces.teams_routes import _team
     from flowgate.account.identity.workspaces.service import WorkspaceError
 
     def prepare(workspace_id):
-        team = _team(workspace_id, team_id)
+        team = _team(team_id)
         if role_id is None:
             return lambda: roles.revoke_team_role(team_id, project_id)
+        # a project role goes only to a team added to the project's workspace
+        if not workspaces.get_workspace_team(workspace_id, team_id):
+            raise WorkspaceError(403, "team_outside_workspace")
         if not team["is_active"]:
             raise WorkspaceError(409, "team_disabled")
         role = permission_service.fixed_role(role_id)
@@ -203,7 +207,8 @@ def project_member_candidates(project_id: str, actor: dict = Depends(get_current
     users = [{"user_id": row["user_id"], "username": row["username"], "role": row["role"]}
              for row in workspaces.list_members(workspace_id) if row["is_active"]]
     teams = get_store()._fetch_all(
-        "SELECT team_id, name FROM teams WHERE workspace_id = ? AND is_active = 1 ORDER BY name", [workspace_id],
+        "SELECT t.team_id, t.name FROM teams t JOIN workspace_teams wt ON wt.team_id = t.team_id"
+        " WHERE wt.workspace_id = ? AND t.is_active = 1 ORDER BY t.name", [workspace_id],
     )
     return {"users": users, "teams": teams}
 

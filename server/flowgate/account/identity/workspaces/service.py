@@ -47,10 +47,12 @@ ROLE_TO_ACCESS = {
 class WorkspaceError(Exception):
     """A rejected workspace operation; `code` is the stable client-facing reason."""
 
-    def __init__(self, status: int, code: str, message: str = ""):
+    def __init__(self, status: int, code: str, message: str = "", details: Optional[dict] = None):
         super().__init__(message or code)
         self.status = status
         self.code = code
+        # extra fields of the error body next to `code` (e.g. the teams of `member_via_team`)
+        self.details = details or {}
 
 
 def _store():
@@ -128,10 +130,18 @@ def _require(workspace_id: str) -> dict:
 
 
 def member_role(workspace_id: str, user_id: Optional[str]) -> Optional[str]:
+    """The final workspace role: added directly or through an active team of the workspace."""
     if not user_id:
         return None
-    row = _db.get_member(workspace_id, user_id)
+    row = _db.effective_member(workspace_id, user_id)
     return row["role"] if row else None
+
+
+def _via_team(workspace_id: str, user_id: str) -> WorkspaceError:
+    """The refusal for a per-person edit of someone who is a member through teams only."""
+    entry = _db.effective_member(workspace_id, user_id) or {"teams": []}
+    return WorkspaceError(409, "member_via_team", details={
+        "teams": [{"team_id": t["team_id"], "name": t["name"]} for t in entry["teams"]]})
 
 
 def can_view(user: dict, ws: dict) -> bool:
@@ -197,17 +207,12 @@ def sync(workspace_id: str, user_ids: Optional[Iterable[str]] = None,
 
 
 def _revoke_workspace_roles(ws: dict, user_id: str) -> None:
-    """Leaving a workspace: its projects' direct roles and its teams' memberships go too."""
+    """Removing a person's direct membership: their direct roles on its projects go too. Team
+    memberships stay (a team is no longer inside one workspace), so someone who is also in a team
+    added to this workspace remains a member through that team."""
     for project in _projects_of(ws):
         if role_service.get_user_role(user_id, project["project_id"]):
             role_service.revoke_role(user_id, project["project_id"])
-    if _permission_service._caps(_store())["teams"]:
-        for team in _store()._fetch_all(
-            "SELECT t.team_id FROM teams t JOIN team_members tm ON tm.team_id = t.team_id"
-            " WHERE t.workspace_id = ? AND tm.user_id = ?",
-            [ws["workspace_id"], user_id],
-        ):
-            role_service.remove_team_member(team["team_id"], user_id)
 
 
 # ── views ────────────────────────────────────────────────────────────────────
@@ -269,6 +274,8 @@ def get_detail(user: dict, workspace_id: str) -> dict:
             "username": row["username"],
             "email": public_email(row.get("email")),
             "role": row["role"],
+            "direct_role": row["direct_role"],
+            "sources": row["sources"],
             "state": user_state(row),
             "is_system_admin": bool(row.get("is_admin")),
             "last_login_at": row.get("last_login_at"),
@@ -417,6 +424,8 @@ def change_member_role(user: dict, workspace_id: str, target_user_id: str, role:
         raise WorkspaceError(422, "role_invalid")
     current = _db.get_member(workspace_id, target_user_id)
     if not current:
+        if _db.effective_member(workspace_id, target_user_id):
+            raise _via_team(workspace_id, target_user_id)
         raise WorkspaceError(404, "member_not_found")
     if current["role"] == "owner":
         raise WorkspaceError(409, "owner_locked")
@@ -427,18 +436,22 @@ def change_member_role(user: dict, workspace_id: str, target_user_id: str, role:
 
 
 def remove_member(user: dict, workspace_id: str, target_user_id: str) -> dict:
-    """Leaving a workspace also leaves every project of it."""
+    """Remove the person's direct membership, exceptions and direct project roles. Someone who
+    is a member through teams only cannot be removed one by one (409 member_via_team)."""
     ws = _require(workspace_id)
     _check(can_manage(user, ws))
     current = _db.get_member(workspace_id, target_user_id)
     if not current:
+        if _db.effective_member(workspace_id, target_user_id):
+            raise _via_team(workspace_id, target_user_id)
         raise WorkspaceError(404, "member_not_found")
     if current["role"] == "owner":
         raise WorkspaceError(409, "owner_locked")
     with _store().transaction():
-        _db.clear_member_exceptions(workspace_id, target_user_id)
         _revoke_workspace_roles(ws, target_user_id)
         _db.remove_member(workspace_id, target_user_id)
+        if not _db.effective_member(workspace_id, target_user_id):
+            _db.clear_member_exceptions(workspace_id, target_user_id)
         sync(workspace_id, [target_user_id])
     return get_detail(user, workspace_id)
 
@@ -480,7 +493,7 @@ def set_project_access(user: dict, workspace_id: str, project_id: str, target_us
         raise WorkspaceError(422, "access_invalid")
     if project_id not in {p["project_id"] for p in _projects_of(ws)}:
         raise WorkspaceError(404, "project_not_found")
-    if not _db.get_member(workspace_id, target_user_id):
+    if not _db.effective_member(workspace_id, target_user_id):
         raise WorkspaceError(404, "member_not_found")
     with _store().transaction():
         if access == "default":
@@ -509,7 +522,7 @@ def record_direct_assignment(user_id: str, project_id: str, role_id: Optional[st
     if not workspace_id:
         return
     ws = _db.get(workspace_id)
-    member = _db.get_member(workspace_id, user_id)
+    member = _db.effective_member(workspace_id, user_id)
     if role_id is None:
         if not member:
             return

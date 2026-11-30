@@ -12,8 +12,8 @@ const hasToken = () => !!(window.__accessToken__ || sessionStorage.getItem('fg_a
 /** How often a shown project screen looks for a token that went away with no request out. */
 export const SESSION_CHECK_MS = 1000
 
-// Every mounted user of this composable — the 프로젝트 selection area's list, 저장 경로, Git and
-// 시스템 › 전체 프로젝트 (flowgate.v02.0076 T#5). A lost session found by any one of them ends them
+// Every mounted user of this composable — the project selection area's list (with its all-projects
+// table), the storage paths and Git sections. A lost session found by any one of them ends them
 // all: the parent list, the picker and the section a late answer belonged to go together.
 const mounted = new Set<() => void>()
 let checker: ReturnType<typeof setInterval> | null = null

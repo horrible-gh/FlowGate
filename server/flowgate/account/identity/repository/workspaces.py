@@ -106,29 +106,69 @@ def set_project_workspace(project_id: str, workspace_id: str) -> None:
 
 # ── members ──────────────────────────────────────────────────────────────────
 
+# Membership is judged by one rule (rbac.permission.workspace_memberships): added directly, or a
+# member of an active team that was added to the workspace. `get_member` is the direct row only
+# (what the per-person add / role change / remove edits); everything else reads the rule.
+
+_ROLE_ORDER = {"owner": 0, "admin": 1, "member": 2}
+
+
+def _memberships(workspace_id: Optional[str] = None, user_id: Optional[str] = None) -> dict:
+    from flowgate.account.identity.rbac import permission as _permission
+
+    return _permission.workspace_memberships(_store(), workspace_id, user_id)
+
+
+def _sources(entry: dict) -> list[dict]:
+    """How the person got in: the direct row and/or each team, with the role each one gives."""
+    sources = []
+    if entry["direct_role"]:
+        sources.append({"kind": "direct", "role": entry["direct_role"]})
+    sources.extend({"kind": "team", **team} for team in entry["teams"])
+    return sources
+
+
 def list_members(workspace_id: str) -> list[dict]:
-    return _store()._fetch_all(
-        "SELECT m.workspace_id, m.user_id, m.role, m.created_at AS joined_at, "
-        "u.username, u.email, u.is_active, u.is_admin, u.last_login_at, u.invited_at "
-        "FROM workspace_members m JOIN users u ON u.user_id = m.user_id "
-        "WHERE m.workspace_id = ? ORDER BY "
-        "CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.username",
-        [workspace_id],
-    )
+    """Every member with the final `role`, the `direct_role` (None: through teams only) and
+    `sources`."""
+    entries = _memberships(workspace_id=workspace_id)
+    users: dict[str, dict] = {}
+    ids = sorted(uid for _wid, uid in entries)
+    for start in range(0, len(ids), 500):
+        chunk = ids[start:start + 500]
+        marks = ", ".join("?" for _ in chunk)
+        for row in _store()._fetch_all(
+            "SELECT user_id, username, email, is_active, is_admin, last_login_at, invited_at "
+            f"FROM users WHERE user_id IN ({marks})", chunk,
+        ):
+            users[row["user_id"]] = row
+    rows = [
+        {**users[uid], "workspace_id": workspace_id, "role": entry["role"],
+         "direct_role": entry["direct_role"], "sources": _sources(entry), "joined_at": entry["joined_at"]}
+        for (_wid, uid), entry in entries.items() if uid in users
+    ]
+    rows.sort(key=lambda row: (_ROLE_ORDER.get(row["role"], 9), row["username"] or ""))
+    return rows
 
 
 def get_member(workspace_id: str, user_id: str) -> Optional[dict]:
+    """The person's direct row (None for a non-member and for a member through teams only)."""
     return _store()._fetch_one(
         "SELECT * FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
         [workspace_id, user_id],
     )
 
 
+def effective_member(workspace_id: str, user_id: str) -> Optional[dict]:
+    """The person's membership by the one rule (`role`, `direct_role`, `teams`); None: not a member."""
+    return _memberships(workspace_id, user_id).get((workspace_id, user_id))
+
+
 def member_counts() -> dict[str, int]:
-    rows = _store()._fetch_all(
-        "SELECT workspace_id, COUNT(*) AS cnt FROM workspace_members GROUP BY workspace_id"
-    )
-    return {row["workspace_id"]: int(row["cnt"]) for row in rows}
+    counts: dict[str, int] = {}
+    for workspace_id, _uid in _memberships():
+        counts[workspace_id] = counts.get(workspace_id, 0) + 1
+    return counts
 
 
 def owners() -> dict[str, dict]:
@@ -139,19 +179,22 @@ def owners() -> dict[str, dict]:
     return {row["workspace_id"]: {**row, "email": public_email(row.get("email"))} for row in rows}
 
 
+def _with_workspace(entries: dict) -> list[dict]:
+    names = {w["workspace_id"]: w for w in list_all()}
+    return [
+        {"user_id": uid, "workspace_id": wid, "role": entry["role"], "direct_role": entry["direct_role"],
+         "sources": _sources(entry), "name": names[wid]["name"], "status": names[wid]["status"],
+         "is_default": names[wid].get("is_default")}
+        for (wid, uid), entry in entries.items() if wid in names
+    ]
+
+
 def memberships_for_user(user_id: str) -> list[dict]:
-    return _store()._fetch_all(
-        "SELECT m.workspace_id, m.role, w.name, w.status FROM workspace_members m "
-        "JOIN workspaces w ON w.workspace_id = m.workspace_id WHERE m.user_id = ? ORDER BY w.name",
-        [user_id],
-    )
+    return sorted(_with_workspace(_memberships(user_id=user_id)), key=lambda row: row["name"])
 
 
 def all_memberships() -> list[dict]:
-    return _store()._fetch_all(
-        "SELECT m.user_id, m.workspace_id, m.role, w.name FROM workspace_members m "
-        "JOIN workspaces w ON w.workspace_id = m.workspace_id ORDER BY w.is_default DESC, w.name"
-    )
+    return sorted(_with_workspace(_memberships()), key=lambda row: (0 if row["is_default"] else 1, row["name"]))
 
 
 def add_member(workspace_id: str, user_id: str, role: str, added_by: Optional[str]) -> None:
@@ -173,6 +216,53 @@ def set_member_role(workspace_id: str, user_id: str, role: str) -> None:
 def remove_member(workspace_id: str, user_id: str) -> None:
     _store()._execute(
         "DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?", [workspace_id, user_id]
+    )
+
+
+# ── teams added to a workspace (migration 217) ───────────────────────────────
+
+def list_workspace_teams(workspace_id: str) -> list[dict]:
+    return _store()._fetch_all(
+        "SELECT t.team_id, t.name, t.is_active, wt.role, wt.created_at AS added_at "
+        "FROM workspace_teams wt JOIN teams t ON t.team_id = wt.team_id "
+        "WHERE wt.workspace_id = ? ORDER BY t.name, t.team_id",
+        [workspace_id],
+    )
+
+
+def get_workspace_team(workspace_id: str, team_id: str) -> Optional[dict]:
+    return _store()._fetch_one(
+        "SELECT * FROM workspace_teams WHERE workspace_id = ? AND team_id = ?", [workspace_id, team_id]
+    )
+
+
+def workspaces_of_team(team_id: str) -> list[dict]:
+    return _store()._fetch_all(
+        "SELECT w.workspace_id, w.name, w.status, w.is_default, wt.role FROM workspace_teams wt "
+        "JOIN workspaces w ON w.workspace_id = wt.workspace_id WHERE wt.team_id = ? "
+        "ORDER BY w.is_default DESC, w.name",
+        [team_id],
+    )
+
+
+def set_workspace_team(workspace_id: str, team_id: str, role: str, added_by: Optional[str]) -> None:
+    now = now_iso()
+    if get_workspace_team(workspace_id, team_id):
+        _store()._execute(
+            "UPDATE workspace_teams SET role = ?, updated_at = ? WHERE workspace_id = ? AND team_id = ?",
+            [role, now, workspace_id, team_id],
+        )
+    else:
+        _store()._execute(
+            "INSERT INTO workspace_teams (workspace_id, team_id, role, added_by, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [workspace_id, team_id, role, added_by, now, now],
+        )
+
+
+def remove_workspace_team(workspace_id: str, team_id: str) -> None:
+    _store()._execute(
+        "DELETE FROM workspace_teams WHERE workspace_id = ? AND team_id = ?", [workspace_id, team_id]
     )
 
 

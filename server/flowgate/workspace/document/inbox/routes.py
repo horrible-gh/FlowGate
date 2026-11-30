@@ -3569,6 +3569,20 @@ def _handle_review(request: Request, raw_token: str, body: dict) -> JSONResponse
     if _review_encoding_fail is not None:
         return _review_encoding_fail
 
+    # ── Step 5.92: a review names documents by their card, never by a document number ──
+    # The comment and the findings are read by the user. Before the dry-run gate, like the
+    # encoding guard, so a dry-run answers what the real submission would.
+    from flowgate.flow.card.identity import document_mentions
+    _review_numbers = document_mentions.find(
+        doc.get("group_id"),
+        [_review_encoding_fields[_key] for _key in sorted(_review_encoding_fields)], _locale)
+    if _review_numbers:
+        return _fail(
+            422,
+            document_mentions.message(_review_numbers, _locale, field="comment"),
+            error={"code": "invalid_content", "details": document_mentions.details(_review_numbers)},
+        )
+
     # ── Step 5.95: provider provenance ──
     # The token binds this submission to a live run. Provider evidence is server-owned;
     # model payload and mutable project settings never participate. Computed BEFORE the

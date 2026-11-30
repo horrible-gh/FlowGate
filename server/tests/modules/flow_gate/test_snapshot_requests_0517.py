@@ -95,7 +95,7 @@ def test_worker_token_http_route_uses_live_token_metadata(monkeypatch):
   reason="build requires a tree", scope="single_file", requested_paths=["server/app.py"],
   purpose="run tests", source_kind="current_worktree",
  )
- result=snapshot_routes.request_snapshot(body,request)
+ result=snapshot_routes.request_snapshot(request)
  assert result["ok"] is True
  assert captured["data"]["project_id"]=="flowgate"
  assert captured["data"]["provider_id"]=="provider_live"

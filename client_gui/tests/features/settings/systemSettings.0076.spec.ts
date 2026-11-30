@@ -285,14 +285,15 @@ afterEach(() => {
 
 describe('V01 (시스템 부분) — 일반 joins the menus', () => {
   // Agents moved to the personal menu while remaining administrator-only.
-  it('A: hub 시스템 card opens 일반 and lists 일반 · 사용자 · 전체 프로젝트; Agents is offered under 내 설정', async () => {
+  it('A: hub 시스템 card opens 일반 and lists 일반 · 시스템 에이전트 · 음성 입력 (사용자 is under 관리, 전체 프로젝트 under 프로젝트 선택)', async () => {
     const hub = await open('/settings')
     expect(hub.get('[data-scope-card="system"] a').attributes('href')).toBe('/app/settings/system/general')
-    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', 'AI 실행', '연결 · 로그', '서버 시작 설정', '시스템 에이전트', '음성 입력', '사용자', '전체 프로젝트'])
+    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', 'AI 실행', '연결 · 로그', '서버 시작 설정', '시스템 에이전트', '음성 입력'])
+    expect(hub.get('[data-scope-card="manage"] a').attributes('href')).toBe('/app/settings/manage/users')
     expect(net.requests).toEqual(['GET /api/v1/system/agents']) // the overview's 확인 필요 read (0077)
     hub.unmount()
     const page = await open('/settings/system/general')
-    expect(page.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'run', 'connection', 'startup', 'agents', 'voice', 'users', 'projects'])
+    expect(page.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'run', 'connection', 'startup', 'agents', 'voice'])
     expect(page.get('.subnav [data-subnav="general"]').attributes('aria-current')).toBe('page')
     expect(page.find('.disabled, [aria-disabled="true"]').exists()).toBe(false)
     expect(page.text()).not.toContain('준비 중')
@@ -365,7 +366,7 @@ describe('V12 Scratch 정상·검증', () => {
     expect([stored('scratch_ttl_value'), stored('scratch_ttl_unit')]).toEqual(['6', 'hour'])
     expect(w.get('[data-testid="scratch-save"]').attributes('disabled')).toBeDefined()
 
-    await go('/settings/system/users')
+    await go('/settings/manage/users')
     await go('/settings/system/general')
     expect((wrapper!.get('[data-testid="scratch-value"]').element as HTMLInputElement).value).toBe('6')
     expect((wrapper!.get('[data-testid="scratch-unit"]').element as HTMLSelectElement).value).toBe('hour')
@@ -494,10 +495,11 @@ describe('v02test.0096 F96-11 — AI 반복 상한 is gone from 시스템 › �
 
 describe('V19 사용자 — Workspace UI gone, guards kept', () => {
   it('no Workspace tile / filter / column / drawer chips / create picker; no disabled "준비 중" row', async () => {
-    const w = await open('/settings/system/users')
+    const w = await open('/settings/manage/users')
     expect(net.requests).toEqual(['GET /api/v1/system/users'])
     expect(w.find('[data-testid="tile-nows"]').exists()).toBe(false)
-    expect(w.text()).not.toContain('워크스페이스')
+    // The screen sits under Manage now, whose heading reads "people, teams, workspaces": look inside the users panel.
+    expect(w.get('[data-panel="users"]').text()).not.toContain('워크스페이스')
     expect(w.text()).not.toContain('FlowGate Workspace')
     expect(w.find('a[href*="/settings/workspaces"]').exists()).toBe(false)
     await click(w, '[data-user="u2"]')
@@ -509,7 +511,7 @@ describe('V19 사용자 — Workspace UI gone, guards kept', () => {
   })
 
   it('create sends no workspace_id at all, then the list is re-read', async () => {
-    const w = await open('/settings/system/users')
+    const w = await open('/settings/manage/users')
     await click(w, '[data-testid="user-create"]')
     await type(w, '[data-testid="new-user-name"]', 'Han Seojun')
     await type(w, '[data-testid="new-user-email"]', 'han@example.com')
@@ -522,7 +524,7 @@ describe('V19 사용자 — Workspace UI gone, guards kept', () => {
   })
 
   it('the last administrator: admin switch and disable are locked in the drawer, no request', async () => {
-    const w = await open('/settings/system/users')
+    const w = await open('/settings/manage/users')
     await click(w, '[data-user="u1"]')
     expect(w.get('[data-testid="drawer-admin"]').attributes('disabled')).toBeDefined()
     expect(w.get('[data-testid="drawer-disable"]').attributes('disabled')).toBeDefined()
@@ -531,7 +533,7 @@ describe('V19 사용자 — Workspace UI gone, guards kept', () => {
 
   it('disabling oneself (not the last admin) is refused by the server: the 409 message, no success, state unchanged', async () => {
     net.users.push(user('u4', 'Choi Yuna', { is_admin: true }))
-    const w = await open('/settings/system/users')
+    const w = await open('/settings/manage/users')
     await click(w, '[data-user="u1"]')
     await click(w, '[data-testid="drawer-disable"]')
     await click(w, '[data-testid="confirm-ok"]')
@@ -543,7 +545,7 @@ describe('V19 사용자 — Workspace UI gone, guards kept', () => {
   })
 
   it('another user: disable after confirming, the re-read list shows it; enable again', async () => {
-    const w = await open('/settings/system/users')
+    const w = await open('/settings/manage/users')
     await click(w, '[data-user="u2"]')
     await click(w, '[data-testid="drawer-disable"]')
     await click(w, '[data-testid="confirm-ok"]')
@@ -557,7 +559,7 @@ describe('V19 사용자 — Workspace UI gone, guards kept', () => {
   })
 
   it('every users call goes to /api/v1/system/users…, never the legacy /users/{uid}', async () => {
-    const w = await open('/settings/system/users')
+    const w = await open('/settings/manage/users')
     await click(w, '[data-user="u2"]')
     await click(w, '[data-testid="drawer-password"]')
     await click(w, '[data-testid="confirm-ok"]')
@@ -604,7 +606,7 @@ describe('미저장 이탈 보호 (D §3.2) — 시스템 › 일반', () => {
     await type(w, '[data-testid="scratch-value"]', '6')
     await w.get('[data-testid="scratch-unit"]').setValue('hour')
     const before = [...net.requests]
-    const move = await start('/settings/system/users')
+    const move = await start('/settings/manage/users')
     expect(w.find('[data-testid="leave-confirm"]').exists()).toBe(true)
     expect(path()).toBe('/settings/system/general')
     await click(w, '[data-testid="leave-stay"]')
@@ -637,8 +639,8 @@ describe('미저장 이탈 보호 (D §3.2) — 시스템 › 일반', () => {
     await type(w, '[data-testid="attach-read-value"]', '12')
     await click(w, '[data-testid="attach-read-save"]')
     expect(unloadHeld()).toBe(false)
-    await go('/settings/system/users')
-    expect(path()).toBe('/settings/system/users')
+    await go('/settings/manage/users')
+    expect(path()).toBe('/settings/manage/users')
     expect(wrapper!.find('[data-testid="leave-confirm"]').exists()).toBe(false)
   })
 
@@ -668,7 +670,7 @@ describe('미저장 이탈 보호 (D §3.2) — 시스템 › 일반', () => {
     net.holdNext = true
     await w.get('[data-testid="scratch-save"]').trigger('click')
     await flushPromises()
-    const move = await start('/settings/system/users')
+    const move = await start('/settings/manage/users')
     expect(w.find('[data-testid="leave-saving"]').exists()).toBe(true)
     await click(w, '[data-testid="leave-stay"]')
     await move.done
@@ -676,8 +678,8 @@ describe('미저장 이탈 보호 (D §3.2) — 시스템 › 일반', () => {
     await flushPromises()
     expect(w.find('[data-testid="scratch-saved"]').exists()).toBe(true)
     expect(patches()).toHaveLength(1)
-    await go('/settings/system/users')
-    expect(path()).toBe('/settings/system/users')
+    await go('/settings/manage/users')
+    expect(path()).toBe('/settings/manage/users')
   })
 
   it('losing the administrator role is not held: the screen goes to the overview at once, no question', async () => {
@@ -694,7 +696,7 @@ describe('미저장 이탈 보호 (D §3.2) — 시스템 › 일반', () => {
   it('a question already open gives way when the session ends (signed out): the screen is removed', async () => {
     const w = await open('/settings/system/general')
     await type(w, '[data-testid="attach-read-value"]', '12')
-    const move = await start('/settings/system/users')
+    const move = await start('/settings/manage/users')
     expect(w.find('[data-testid="leave-confirm"]').exists()).toBe(true)
     setCurrentUser(null)
     await flushPromises()
@@ -719,7 +721,7 @@ describe('미저장 이탈 보호 (D §3.2) — 시스템 › 일반', () => {
 
 describe('사용자 — a re-read that fails after a change is not a success', () => {
   it.each([401, 403, 500])('disable 200 then GET /system/users %s: error shown over the old list, no success, modal and drawer closed; retry is GET only', async (status) => {
-    const w = await open('/settings/system/users')
+    const w = await open('/settings/manage/users')
     await click(w, '[data-user="u2"]')
     await click(w, '[data-testid="drawer-disable"]')
     net.failUsersGet = status
@@ -748,7 +750,7 @@ describe('사용자 — a re-read that fails after a change is not a success', (
     ['enable', 'drawer-enable', false, 'POST /api/v1/system/users/u2/enable', '다시 활성화됨'],
   ])('%s 200 then the re-read 500: no success notice, one write, the unconfirmed warning', async (_name, button, confirm, write, success) => {
     net.users[1] = { ...net.users[1], tfa_enabled: true, state: button === 'drawer-enable' ? 'disabled' : 'active' }
-    const w = await open('/settings/system/users')
+    const w = await open('/settings/manage/users')
     await click(w, '[data-user="u2"]')
     if (!confirm) net.failUsersGet = 500 // 다시 활성화 runs at once, without a confirmation
     await click(w, `[data-testid="${button}"]`)
@@ -763,7 +765,7 @@ describe('사용자 — a re-read that fails after a change is not a success', (
   })
 
   it('create 201 then the re-read 500: the invite link (shown once) stays, no "생성됨", the error stays over the list', async () => {
-    const w = await open('/settings/system/users')
+    const w = await open('/settings/manage/users')
     await click(w, '[data-testid="user-create"]')
     await type(w, '[data-testid="new-user-name"]', 'Han Seojun')
     await type(w, '[data-testid="new-user-email"]', 'han@example.com')
@@ -777,7 +779,7 @@ describe('사용자 — a re-read that fails after a change is not a success', (
   })
 
   it('the re-read succeeding is what lets the success notice show', async () => {
-    const w = await open('/settings/system/users')
+    const w = await open('/settings/manage/users')
     await click(w, '[data-user="u2"]')
     await click(w, '[data-testid="drawer-disable"]')
     await click(w, '[data-testid="confirm-ok"]')

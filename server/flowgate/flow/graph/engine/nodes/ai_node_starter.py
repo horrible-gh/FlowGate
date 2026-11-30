@@ -195,6 +195,11 @@ def start_ai_invoke(job: dict) -> dict:
         stored = job.get("card_settings") or {}
         stage_note = stored.get("instruction_note" if job.get("stage") == "instruction" else "run_note")
         stage_prompt = stored.get("run_pre_instruction") if job.get("stage") == "result" else None
+        from flowgate.flow.card.documents import lines as card_lines                # noqa: PLC0415
+        brief = card_lines.brief_text(flow_id, {**(job.get("node") or {}), "node_key": job["node_key"]})
+        if brief:
+            # Into the text the final mention is built from; the mention itself is replaced below.
+            decorated = invoke_mention_service.prepend_brief_section(decorated, brief, material_locale)
         messages = [value for value in (stage_note, stage_prompt) if value]
         if messages:
             decorated = invoke_mention_service.prepend_messages_section(decorated, messages, material_locale)

@@ -278,13 +278,13 @@ def ts021_store(ts021_db):
     conn_mod.STORE = _TestStore()
 
     # Clear the permission cache
-    with permission_service._cache_lock:
+    with permission_service._lock:
         permission_service._cache.clear()
 
     yield
 
     conn_mod.STORE = original_store
-    with permission_service._cache_lock:
+    with permission_service._lock:
         permission_service._cache.clear()
 
 

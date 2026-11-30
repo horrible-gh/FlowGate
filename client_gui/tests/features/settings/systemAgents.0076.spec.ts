@@ -457,7 +457,7 @@ describe('0120 T#2 — list, accessible edit and preserved system registry', () 
     expect(rows[0].get('[data-edit-agent]').attributes('title')).toBe('수정')
     expect(rows[0].get('[data-edit-agent]').attributes('aria-label')).toBe('build-online 수정')
     expect(rows[0].findAll('button')).toHaveLength(2)
-    expect(w.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'run', 'connection', 'startup', 'agents', 'voice', 'users', 'projects'])
+    expect(w.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'run', 'connection', 'startup', 'agents', 'voice'])
   })
 
   it('disabled takes priority; incompatible and revoked are never presented as online; edit has read-only status and OS', async () => {
@@ -848,7 +848,7 @@ describe('V17 — enrollment, failures and token lifetime in the new flow', () =
     await pick(w, 'agt_new1')
     expectTokenOnlyInBox(w, token, false)
     await click(w, '[data-testid="agent-editor-close"]')
-    await router.push('/settings/system/users')
+    await router.push('/settings/manage/users')
     await flushPromises()
     await router.push('/settings/system/agents')
     await flushPromises()
@@ -1042,7 +1042,7 @@ describe('0120 modals and unsaved edits', () => {
     const w = await open('/settings/system/agents')
     await pick(w,'agt_e_new')
     await type(w,'[data-testid="edit-name"]','unsaved')
-    const move = router.push('/settings/system/users')
+    const move = router.push('/settings/manage/users')
     await flushPromises()
     await click(w,'[data-testid="leave-stay"]'); await move
     expect(router.currentRoute.value.path).toBe('/settings/system/agents')
@@ -1061,7 +1061,7 @@ describe('응답의 수명 — late answers never repopulate secrets or another 
     await create(w)
     const state = viewState(w)
     if (change === 'close') await click(w,'[data-testid="agent-editor-close"]')
-    if (change === 'route') { await router.push('/settings/system/users'); await waitForPath('/settings/system/users') }
+    if (change === 'route') { await router.push('/settings/manage/users'); await waitForPath('/settings/manage/users') }
     if (change === 'role') { setCurrentUser({ ...ADMIN, isAdmin: false }); await waitForPath('/settings') }
     if (change === 'account') { setCurrentUser({ ...ADMIN, username: 'other-admin' }); await flushPromises() }
     if (change === 'token') delete window.__accessToken__
@@ -1080,7 +1080,7 @@ describe('응답의 수명 — late answers never repopulate secrets or another 
     await type(w,'[data-testid="edit-name"]','late-name')
     net.holdNext = true
     await click(w,'[data-testid="edit-save"]')
-    const move = router.push('/settings/system/users')
+    const move = router.push('/settings/manage/users')
     await flushPromises()
     expect(w.find('[data-testid="leave-saving"]').exists()).toBe(true)
     await click(w,'[data-testid="leave-discard"]'); await move

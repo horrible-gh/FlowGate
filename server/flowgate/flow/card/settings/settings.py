@@ -240,7 +240,8 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
         else:
             try:
                 checked = fields.check_value(field, value, repeat_choices=flow_access.repeat_choices(user_id),
-                                             team_exists=flow_access.team_exists, ai_exists=flow_access.ai_exists)
+                                             team_exists=lambda team: flow_access.team_exists(team, user_id),
+                                             ai_exists=flow_access.ai_exists)
             except fields.InvalidValue as exc:
                 raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
                     {"field": "value", "reason": exc.reason}]}, message="The value does not fit this setting.")
@@ -251,6 +252,8 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
                 changed = _push_on(flow_id, node_key, user_id)
             else:
                 changed = repository.put(flow_id, node_key, name, checked, user_id)
+        if kind == fields.TEST and name == card_slots.INSTRUCTION:
+            changed = repository.put(flow_id, node_key, card_slots.BRIEF_SETTING, True, user_id) or changed
         if changed:
             if previous_test_count is not None and fields.CASE_REVIEW_COUNT.name not in previous_test_count:
                 repository.put(flow_id, node_key, fields.CASE_REVIEW_COUNT.name,
@@ -459,7 +462,7 @@ def required_instruction(flow_id: str, node: dict) -> Optional[str]:
     stored = repository.values(flow_id, node["node_key"]) if repository.available() else {}
     stored = stored if isinstance(stored, dict) else {}
     if fields.card_kind(node.get("node_type"), node.get("doc_type")) == fields.TEST:
-        return None if stored.get("instruction") == "omit" else "TS"
+        return None if card_slots.scenario_omitted(stored) else "TS"
     return fields.instruction_stage(node.get("node_type"), node.get("doc_type"), stored)
 
 

@@ -53,7 +53,8 @@ import { openMergeWindow, type MergeUndoHost } from '../inspector/features/merge
 import { useMergeAutoOpen, type MergeAutoCandidate } from '../inspector/features/merge/useMergeAutoOpen'
 import { OPEN_CARD_EVENT } from '../inspector/features/verification/verificationModel'
 import { openDocument } from '../inspector/openDocument'
-import { requestTestCardScenario } from '../inspector/features/testSpec/testCardSession'
+import { requestTestCardReport, requestTestCardScenario } from '../inspector/features/testSpec/testCardSession'
+import { isTestCardLines } from '../center/graph/testCardLines'
 import { cardDocumentButtons, type CardDocumentOpen } from '../center/canvas/cardDocumentButtons'
 import type { CanvasViewport } from '../center/canvasView'
 import type { DesignerCenterSession } from '../center/designerCenterSession'
@@ -310,6 +311,13 @@ function openCardDocument(flowId: string, requested: CardDocumentOpen) {
   if (doc.scenario) {
     const projectId = props.center.state.projectId
     if (projectId) requestTestCardScenario({ projectId, flowId, nodeKey: node.id })
+    props.center.selectNode(flowId, node.id)
+    return
+  }
+  // F81-23: a test card's report opens as the report window (the result list), never a document window.
+  if (doc.report && (isTestCardLines(node.cardDocuments) || doc.docType?.trim().toUpperCase() === 'TSR')) {
+    const projectId = props.center.state.projectId
+    if (projectId) requestTestCardReport({ projectId, flowId, nodeKey: node.id })
     props.center.selectNode(flowId, node.id)
     return
   }

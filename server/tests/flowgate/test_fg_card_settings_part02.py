@@ -178,8 +178,8 @@ def test_the_feature_is_in_the_v02_package_and_the_graph_holds_only_the_port():
         "__init__", "fields", "settings", "review/stage", "routes", "repository", "integration",
         "runtime/__init__", "runtime/flow_access", "runtime/run_reads", "runtime/run_steps", "runtime/auto_approval",
         "runtime/question_reads",
-        "review/assigned", "context", "stages/manual", "wait/question", "review/report_baseline",
-        "stages/assignment", "stages/view",
+        "review/assigned", "context", "stages/manual", "wait/question", "wait/question_loop", "review/report_baseline",
+        "stages/assignment", "stages/view", "ts_execution",
         "review/result_recovery", "review/exhaustion",      # their own files already (the list lagged behind)
         "verify_limits",                             # flowgate.v02test.0053 0003-T: the one 검증 limits function
         "wait/action_guard",                     # the answered step's common guard

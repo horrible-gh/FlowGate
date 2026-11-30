@@ -100,13 +100,8 @@ def require(user: Optional[dict], project_id: Optional[str], permission_id: str)
 # ── workspace scope (design 2.2-B) ───────────────────────────────────────────
 
 def workspace_member_role(workspace_id: Optional[str], user_id: Optional[str]) -> Optional[str]:
-    if not workspace_id or not user_id:
-        return None
-    row = get_store()._fetch_one(
-        "SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
-        [workspace_id, user_id],
-    )
-    return (row or {}).get("role")
+    """The final member role: added directly or through an active team of the workspace."""
+    return _permission_service.workspace_member_role(workspace_id, user_id, get_store())
 
 
 # The deploy SQL mapping (design 2.4), used only by a schema that predates it.

@@ -8,7 +8,10 @@ DELETE /api/v1/workspaces/{wid}                             delete an empty work
 GET    /api/v1/workspaces/{wid}/member-candidates?q=        users that can be added
 POST   /api/v1/workspaces/{wid}/members                     add a member (owner/admin)
 PATCH  /api/v1/workspaces/{wid}/members/{uid}               change role admin/member
-DELETE /api/v1/workspaces/{wid}/members/{uid}               remove (also leaves its projects)
+DELETE /api/v1/workspaces/{wid}/members/{uid}               remove a directly added person (409
+                                                            member_via_team when in through a team only)
+GET/PUT/DELETE /api/v1/workspaces/{wid}/teams[/{tid}]       teams added to the workspace (teams_routes)
+*      /api/v1/teams...                                     system-wide teams (teams_routes)
 PUT    /api/v1/workspaces/{wid}/access/defaults             role default project access
 PUT    /api/v1/workspaces/{wid}/access/exceptions           per-person exception for one project
 PUT    /api/v1/workspaces/{wid}/policy                      AI mode, who may create projects
@@ -39,7 +42,7 @@ def _run(call):
     try:
         return call()
     except svc.WorkspaceError as exc:
-        raise HTTPException(status_code=exc.status, detail={"code": exc.code}) from None
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, **exc.details}) from None
 
 
 class WorkspaceCreate(BaseModel):
