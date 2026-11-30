@@ -70,7 +70,7 @@ RECLAIMED_PREFIX = "reclaimed_from:"
 
 
 def merge_session_claim_lease_sec() -> int:
-    return int(locks._env_num(LEASE_ENV, LEASE_DEFAULT_SEC, LEASE_MIN_SEC, LEASE_MAX_SEC))
+    return int(locks._fixed_num(LEASE_ENV, LEASE_DEFAULT_SEC, LEASE_MIN_SEC, LEASE_MAX_SEC))
 
 
 @dataclass

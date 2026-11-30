@@ -33,8 +33,11 @@ import os
 from flowgate.shared.ttl_cache import MISS as _MISS, TTLCache as _TTLCache  # noqa: F401
 
 
+from flowgate.shared import fixed_tuning as _fixed_tuning  # noqa: E402
+
+
 def _configured_ttl() -> float:
-    raw = os.environ.get("FLOWGATE_AUTH_CACHE_TTL")
+    raw = _fixed_tuning.override("FLOWGATE_AUTH_CACHE_TTL")      # fixed in code; a test run may override
     if raw is None or raw.strip() == "":
         return 5.0
     try:
@@ -59,7 +62,7 @@ def _token_ttl() -> float:
 
     FLOWGATE_TOKEN_CACHE_TTL=0 disables it (every verify hits the DB).
     """
-    raw = os.environ.get("FLOWGATE_TOKEN_CACHE_TTL")
+    raw = _fixed_tuning.override("FLOWGATE_TOKEN_CACHE_TTL")
     if raw is None or raw.strip() == "":
         return 0.0 if os.environ.get("TESTING") else _configured_ttl()
     try:

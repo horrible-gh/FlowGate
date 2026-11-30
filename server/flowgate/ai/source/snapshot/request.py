@@ -10,11 +10,12 @@ from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.ai.source.tools import registry as tool_registry
 from flowgate.ai.invoke.engine.provenance import resolve_run_provenance
 from flowgate.infra.db.connection import get_store
+from flowgate.shared import fixed_tuning as _fixed_tuning
 SCOPES={"single_file","selected_files","directory","whole_source"}
 SOURCE_KIND="current_worktree"
 # Same cap the merge-review reject prompt uses for its typed reason (GitMergeRejectDialog).
 REJECTION_REASON_MAX=4000
-SNAPSHOT_WAIT_SECONDS=max(0.0,min(30.0,float(os.getenv("FLOWGATE_SNAPSHOT_WAIT_SECONDS","20"))))
+SNAPSHOT_WAIT_SECONDS=max(0.0,min(30.0,float(_fixed_tuning.override("FLOWGATE_SNAPSHOT_WAIT_SECONDS") or "20")))
 SNAPSHOT_WAIT_SAFETY_SECONDS=5.0
 SNAPSHOT_WAIT_POLL_SECONDS=0.25
 class SnapshotRequestError(ValueError):
