@@ -129,8 +129,11 @@ export interface DocumentIoView {
   readonly download: DocumentIoButtonView
 }
 
+/** Documents the server writes itself: no text edit or upload (F81-23: the test report too). */
+export const documentLockedType = (typeCode: string | null | undefined): boolean => ['TR2', 'TSR'].includes((typeCode ?? '').trim().toUpperCase())
+
 const editable = (record: DocumentInfo | null): boolean =>
-  !!record && record.isEditable === true && record.groupDisposed !== true && record.typeCode !== 'TR2'
+  !!record && record.isEditable === true && record.groupDisposed !== true && !documentLockedType(record.typeCode)
 
 function uploadReason(info: DocumentIoInfo, busy: boolean): DocumentIoDisabledKey | null {
   if (busy) return 'uploading'
