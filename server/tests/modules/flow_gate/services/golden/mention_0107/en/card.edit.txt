@@ -6,6 +6,7 @@ Final format: Include rejection_response, rejection identity and expected_revisi
 
 ## Edit
 Read and edit source, then submit the result as a document. For TR, use Self-check.
+When you mention an instruction or report to the user, or point to another card's document in a report body, call it by its card number, e.g. F112-26(card title)'s report; never write document numbers such as `0061-T` or `0061-TR`. The Canvas `card_documents` tell which card holds a document.
 
 ## Values for this call
 Authorization: Bearer FAKE-GOLDEN-TOKEN

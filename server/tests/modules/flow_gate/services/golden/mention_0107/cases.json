@@ -1,5 +1,5 @@
 {
-  "description": "Fixed synthetic inputs. Limits count Unicode code points including material; each initial limit is chars + max(64, ceil(chars * 0.05)). Raising a limit requires a review reason. No live token or deployment verification. Card limits corrected after review 2883: replace raw catalog keys on the task line with localized first_write/rework phrases; same margin formula.",
+  "description": "Fixed synthetic inputs. Limits count Unicode code points including material; each initial limit is chars + max(64, ceil(chars * 0.05)). Raising a limit requires a review reason. No live token or deployment verification. Card limits corrected after review 2883: replace raw catalog keys on the task line with localized first_write/rework phrases; same margin formula. Card chars and limits raised by exactly the added line length after v02test.F95-4 (one card-number naming line in every card.read/card.edit asset); margins unchanged.",
   "cases": [
     {
       "file": "en/card.edit.txt",
@@ -37,8 +37,8 @@
         "self_check": "60s / 10"
       },
       "workspace": "/workspace/example",
-      "chars": 1218,
-      "max_chars": 1295
+      "chars": 1512,
+      "max_chars": 1589
     },
     {
       "file": "en/card.read.txt",
@@ -74,8 +74,8 @@
         "doc_type": "D"
       },
       "workspace": "/workspace/example",
-      "chars": 1060,
-      "max_chars": 1137
+      "chars": 1354,
+      "max_chars": 1431
     },
     {
       "file": "en/chat.edit.txt",
@@ -245,8 +245,8 @@
         "self_check": "60s / 10"
       },
       "workspace": "/workspace/example",
-      "chars": 896,
-      "max_chars": 973
+      "chars": 1050,
+      "max_chars": 1127
     },
     {
       "file": "ja/card.read.txt",
@@ -282,8 +282,8 @@
         "doc_type": "D"
       },
       "workspace": "/workspace/example",
-      "chars": 775,
-      "max_chars": 852
+      "chars": 929,
+      "max_chars": 1006
     },
     {
       "file": "ja/chat.edit.txt",
@@ -453,8 +453,8 @@
         "self_check": "60s / 10"
       },
       "workspace": "/workspace/example",
-      "chars": 896,
-      "max_chars": 973
+      "chars": 1062,
+      "max_chars": 1139
     },
     {
       "file": "ko/card.read.txt",
@@ -490,8 +490,8 @@
         "doc_type": "D"
       },
       "workspace": "/workspace/example",
-      "chars": 776,
-      "max_chars": 853
+      "chars": 942,
+      "max_chars": 1019
     },
     {
       "file": "ko/chat.edit.txt",
