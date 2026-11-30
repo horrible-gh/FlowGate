@@ -601,6 +601,7 @@ async function runPending() {
 .env-quiet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 12px 2px 0; font-size: 12px; color: #94a8c0; }
 .env-quiet b { color: #b8cbe0; font-weight: 600; }
 .env-form { display: grid; gap: 14px; }
+.fgs-formfield .fgs-error { margin: 0; }
 .env-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
 .env-confirm { display: grid; justify-items: center; gap: 12px; padding: 10px 0 4px; text-align: center; }
 .env-confirm p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
