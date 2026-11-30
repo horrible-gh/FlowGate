@@ -31,6 +31,7 @@ import { canvasHeaders, num, str, toQuestionWait, toRoleRunFields, toUncarriedCh
 import { FlowGraphApiError, toGraphError, serverRequestIdOf } from './flowGraphApi'
 import type { FlowRun, FlowRunNode, FlowRunTimeMachine, FlowRunTimeMachineRefusal } from './types'
 
+const rawList = (value: unknown): Raw[] => (Array.isArray(value) ? value.filter((v): v is Raw => !!v && typeof v === 'object') : [])
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [])
 
 function toRunNode(raw: Raw): FlowRunNode {
@@ -236,7 +237,13 @@ export async function resumeFlowRun(runId: string, reason?: string): Promise<Flo
 export function toFlowRunTimeMachine(raw: unknown, nodeKey: string): FlowRunTimeMachine {
   const body = raw && typeof raw === 'object' ? (raw as Raw) : {}
   const impact = body.impact && typeof body.impact === 'object' ? (body.impact as Raw) : {}
+  const conflict = body.conflict_session && typeof body.conflict_session === 'object' ? (body.conflict_session as Raw) : {}
   return {
+    conflictFiles: strings(conflict.files),
+    conflictMergeId: typeof conflict.merge_id === 'number' ? conflict.merge_id : null,
+    conflictNodeKey: str(conflict.node_key),
+    revertSteps: rawList(body.reverts).map((r) => ({ nodeKey: str(r.node_key) ?? '', revertCommit: str(r.revert_commit), outcome: str(r.outcome) })),
+    waitingNodeKeys: rawList(body.pending).map((p) => str(p.node_key) ?? '').filter(Boolean),
     operationId: str(body.operation_id),
     operationStatus: str(body.operation_status),
     nodeKey: str(body.node_key) ?? nodeKey,

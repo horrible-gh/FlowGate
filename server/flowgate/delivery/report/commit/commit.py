@@ -1490,6 +1490,10 @@ def commit_conflict_resolution(
     )
     result = dict(outcome.get("result") or {})
     kind, commit = result.get("kind"), result.get("commit")
+    if result.get("graph_time_machine"):
+        # F99-4: a Graph Time Machine conflict has no ledger row and no cancel run; its operation went on from the
+        # session's close notice (the rest restored, the revert commit made).
+        return {"ok": True, "result": result}
     if kind == db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE:
         # the merge commit carries the attempt's result into the group branch; its ledger row is the
         # attempt's result and stays as it is. The Graph integration goes on from the session's close notice
@@ -1562,6 +1566,9 @@ def abort_conflict_resolution(group_id: str, merge_id: int) -> dict[str, Any]:
     """
     outcome = git_service.abort_tr_conflict(group_id, merge_id)
     result = dict(outcome.get("result") or {})
+    if result.get("graph_time_machine"):
+        # F99-4: no ledger row; the operation compensated from the session's close notice.
+        return {"ok": True, "result": result}
     if result.get("kind") == db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE:
         # no cancel was attempted on the attempt's ledger row; its integration failed (conflict_aborted)
         # from the session's close notice.
