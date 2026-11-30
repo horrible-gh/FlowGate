@@ -282,7 +282,7 @@
           </button>
         </div>
       </div>
-      <RouterLink v-if="canInviteUsers" to="/settings/system/users?create=1" class="fgs-link">
+      <RouterLink v-if="canInviteUsers" to="/settings/manage/users?create=1" class="fgs-link">
         <SettingsIcon name="plus" size="sm" />{{ t('gui.settings.detail.new_account') }}
       </RouterLink>
       <p v-if="formError" class="fgs-error" role="alert">{{ formError }}</p>
