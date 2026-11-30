@@ -67,7 +67,7 @@
     </section>
 
     <!-- The selected team: its people, the roles it holds, rename / turn off -->
-    <section v-if="selected" ref="detailPanel" class="fgs-panel team-detail" data-panel="team-detail">
+    <section v-if="selected" ref="detailPanel" class="fgs-panel team-detail" data-panel="team-detail" :style="{ '--team-cover': `${coverTop}px` }">
       <div class="fgs-phead">
         <span class="fgs-tico sm"><SettingsIcon name="users" /></span>
         <h2 data-testid="team-detail-name">{{ selected.name }}</h2>
@@ -209,6 +209,12 @@ const selectedId = ref<string | null>(null)
 const detailPanel = ref<HTMLElement | null>(null)
 /** Height of the empty room under the team panel (see fitTail). */
 const tailHeight = ref(0)
+/**
+ * Height of the app's top bar lying over the top of the scroll area: the bar stuck to the window's top
+ * when the window itself scrolls (a window 1120px wide or less), 0 when the screen scrolls in its own box.
+ * Added to the panel's scroll-margin-top (--team-cover) so its title line stops below the bar.
+ */
+const coverTop = ref(0)
 /** The team table and the height of its sideways scrollbar (a narrow window), added to its 8-row height. */
 const teamsTable = ref<HTMLElement | null>(null)
 const tableBar = ref(0)
@@ -249,37 +255,114 @@ onMounted(() => {
 })
 onBeforeUnmount(() => window.removeEventListener('resize', measure))
 
-/** The nearest box around the element that scrolls up and down (SettingsShell's `.settings-shell-view`). */
-function scrollAreaOf(el: HTMLElement): HTMLElement | null {
+/** Room kept above the panel's title line when the screen scrolls down to it (scroll-margin-top in the style). */
+const TITLE_GAP = 16
+
+/**
+ * Whether a box between `box` and the page's body clips up and down (`overflow-y` hidden or clip). Then
+ * `box`'s height is held from outside and content past it scrolls inside `box`: on a window wider than
+ * 1120px App.vue's `.gui-route-content` (and `.gui-app-shell`) are `overflow: hidden` in a viewport-high
+ * grid; at 1120px or less both turn `overflow: visible` and the window scrolls instead.
+ */
+function heldFromAbove(box: HTMLElement): boolean {
+  for (let node = box.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+    const y = getComputedStyle(node).overflowY
+    if (y === 'hidden' || y === 'clip') return true
+  }
+  return false
+}
+
+/**
+ * Whether a box set to scroll up and down really does: its content is taller than the box, a box above it
+ * clips (heldFromAbove: its height is held from outside even when its content fits it exactly, to the
+ * pixel), or the box is taller than its content (its height is set from outside, so the content can grow
+ * past it). A box that just grows with its content never scrolls: on a window 1120px wide or less the app
+ * lets the window scroll and SettingsShell's `.settings-shell-view` keeps `overflow-y: auto` with a height
+ * that follows its content.
+ */
+function scrollsItself(box: HTMLElement): boolean {
+  if (box.scrollHeight > box.clientHeight + 1) return true
+  if (heldFromAbove(box)) return true
+  const content = box.lastElementChild
+  if (!content) return false
+  const style = getComputedStyle(box)
+  const inner = box.getBoundingClientRect().bottom - (parseFloat(style.borderBottomWidth) || 0) - (parseFloat(style.paddingBottom) || 0)
+  return content.getBoundingClientRect().bottom < inner - 1
+}
+
+/**
+ * Where the screen scrolls for the element: the nearest box around it that really scrolls up and down
+ * (SettingsShell's `.settings-shell-view` on a wide window), or `null` for the window itself. `frame` is
+ * the outermost box passed over on the way (the screen's frame whose bottom is the end of the page).
+ */
+function scrollAreaOf(el: HTMLElement): { area: HTMLElement | null; frame: HTMLElement | null } {
+  let frame: HTMLElement | null = null
   for (let node = el.parentElement; node; node = node.parentElement) {
     const y = getComputedStyle(node).overflowY
-    if (y === 'auto' || y === 'scroll') return node
+    if (y !== 'auto' && y !== 'scroll') continue
+    if (scrollsItself(node)) return { area: node, frame }
+    frame = node
   }
-  return null
+  return { area: null, frame }
+}
+
+/** Bottom of the app's top bar when it is stuck to the window's top (sticky or fixed), else 0. */
+function windowCover(): number {
+  const bar = document.querySelector<HTMLElement>('.gui-topbar')
+  if (!bar) return 0
+  const position = getComputedStyle(bar).position
+  if (position !== 'sticky' && position !== 'fixed') return 0
+  return Math.max(0, Math.ceil(bar.getBoundingClientRect().bottom))
 }
 
 /**
  * The team panel is the last thing on the screen, so a panel shorter than the visible area could never be
  * scrolled up to the top: the screen would stop at its bottom end. Leave just enough empty room under it
- * (the scroll area's height less the panel's scroll-margin-top, less what already lies from the panel's
- * top to the end of the screen). Measured from boxes, so it does not depend on how far the screen is
- * scrolled; 0 when the panel is tall enough or nothing is picked.
+ * (the visible height less the room above the title line, less what already lies from the panel's top to
+ * the end of the screen). Measured from boxes, so it does not depend on how far the screen is scrolled;
+ * 0 when the panel is tall enough or nothing is picked.
+ * - The screen scrolls in its own box: visible = the box's height; the end = its content's bottom + padding.
+ * - The window scrolls (1120px wide or less): visible = the window's height less the top bar stuck over it
+ *   (coverTop); the end = the bottom of the screen's frame.
+ * The room already there (tailHeight) is taken out first, so it never adds up.
  */
 function fitTail() {
   const panel = detailPanel.value
-  const area = panel ? scrollAreaOf(panel) : null
-  const content = area?.lastElementChild
-  if (!panel || !area || !content) {
+  if (!panel) {
     tailHeight.value = 0
+    coverTop.value = 0
     return
   }
-  const below =
-    content.getBoundingClientRect().bottom - tailHeight.value - panel.getBoundingClientRect().top + (parseFloat(getComputedStyle(area).paddingBottom) || 0)
-  const room = area.clientHeight - (parseFloat(getComputedStyle(panel).scrollMarginTop) || 0)
-  tailHeight.value = Math.max(0, Math.ceil(room - below))
+  const { area, frame } = scrollAreaOf(panel)
+  let visible: number
+  let end: number
+  if (area) {
+    const content = area.lastElementChild
+    coverTop.value = 0
+    if (!content) {
+      tailHeight.value = 0
+      return
+    }
+    visible = area.clientHeight
+    end = content.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(area).paddingBottom) || 0)
+  } else {
+    const box = frame ?? panel.parentElement
+    coverTop.value = windowCover()
+    if (!box) {
+      tailHeight.value = 0
+      return
+    }
+    visible = (document.documentElement.clientHeight || window.innerHeight) - coverTop.value
+    end = box.getBoundingClientRect().bottom
+  }
+  const below = end - tailHeight.value - panel.getBoundingClientRect().top
+  tailHeight.value = Math.max(0, Math.ceil(visible - TITLE_GAP - below))
 }
 
-/** Size the table's room for its sideways scrollbar and the room under the team panel (after a load, on resize). */
+/**
+ * Size the table's room for its sideways scrollbar and the room under the team panel (after a load, on
+ * resize: also when the window crosses 1120px and the scroll area changes). Never scrolls.
+ */
 function measure() {
   const table = teamsTable.value
   if (table) tableBar.value = Math.max(0, table.offsetHeight - table.clientHeight - 2 * table.clientTop)
@@ -287,9 +370,10 @@ function measure() {
 }
 
 /**
- * Pick a team and, once its panel is drawn, bring the panel's title line to the top of the screen
- * (also when the team was already picked). A short panel first gets the empty room under it that lets the
- * screen go that far (fitTail). Opening the screen or reading the list again never scrolls.
+ * Pick a team and, once its panel is drawn, bring the panel's title line to the top of the screen, 16px
+ * below the top bar when the window scrolls (also when the team was already picked). A short panel first
+ * gets the empty room under it that lets the screen go that far, and the panel's scroll-margin-top gets
+ * the top bar's height (fitTail). Opening the screen or reading the list again never scrolls.
  * jsdom has no scrollIntoView, hence the optional call.
  */
 async function showDetail(teamId: string) {
@@ -394,8 +478,9 @@ async function removeMemberOf(userId: string) {
 <style scoped>
 .team-detail {
   margin-top: 16px;
-  /* a little room above the title line when the screen scrolls down to the panel */
-  scroll-margin-top: 16px;
+  /* a little room (TITLE_GAP) above the title line when the screen scrolls down to the panel, below the
+   * app's top bar when the window scrolls with the bar stuck over it (--team-cover, set by fitTail) */
+  scroll-margin-top: calc(16px + var(--team-cover, 0px));
 }
 
 /* At most 8 team rows (border 2 + head 40 + 8 rows of 58, border-box), then the table scrolls inside
