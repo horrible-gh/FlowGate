@@ -145,7 +145,7 @@ def test_policy_accepts_the_real_layout(path, kind):
 @pytest.mark.parametrize("path", [
     # product source, wrong root or co-located file outside __tests__
     "server/app.py", "client/src/main/App.vue", "src/widgets/widget.ts",
-    "client/src/main/x.spec.ts", "server/modules/tests/test_x.py", "src/__tests__",
+    "client/src/main/x.spec.ts", "server/flowgate/tests/test_x.py", "src/__tests__",
     "Tests/test_a.py", "tests", "client/tests", "a/b/tests/test_x.py", "src/main/java/A.java",
     "client_gui/src/x.spec.ts",
     # extensions without a kind (also case-exact)

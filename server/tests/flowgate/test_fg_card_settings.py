@@ -126,7 +126,7 @@ def passive_person_results(env):
         return real_result(flow_id, node, doc_id) if followed(node) else None
 
     def reconcile(flow_id, run_row, row):
-        node = review_stage.legacy.node_of_key(flow_id, row["node_key"])
+        node = review_stage.run_reads.node_of_key(flow_id, row["node_key"])
         if node is not None and followed(node):
             real_reconcile(flow_id, run_row, row)
 

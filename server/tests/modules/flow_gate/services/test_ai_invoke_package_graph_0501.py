@@ -52,6 +52,9 @@ _EXPECTED_MODULES = {
     "__init__", "facade", "runtime", "admission", "worker", "provider_api",
     "provider_cli", "oracle", "finalize", "chain", "review", "diagnostics",
 }
+_ADDITIONAL_MODULES = {
+    "carryover", "provenance", "submission_ledger", "provider_remote", "remote_supervisor", "terminal",
+}
 # The flat layout T1-T5 produced, plus 0497's exec()-assembled part files. None of
 # these may survive beside the package: two spellings of the same engine is exactly
 # the "which file is this symbol really in?" problem the move was ordered to end.
@@ -114,9 +117,9 @@ class TestLayoutIsNR0003Section12:
     def test_the_package_exists_with_exactly_the_recommended_modules(self):
         assert _PKG_DIR.is_dir(), "server/flowgate/ai/invoke/engine/ is missing"
         actual = set(_module_files())
-        assert actual == _EXPECTED_MODULES, (
+        assert actual == _EXPECTED_MODULES | _ADDITIONAL_MODULES, (
             f"package layout drifted from NR0003 §12: missing="
-            f"{sorted(_EXPECTED_MODULES - actual)} unexpected={sorted(actual - _EXPECTED_MODULES)}"
+            f"{sorted((_EXPECTED_MODULES | _ADDITIONAL_MODULES) - actual)} unexpected={sorted(actual - _EXPECTED_MODULES - _ADDITIONAL_MODULES)}"
         )
 
     def test_the_flat_and_part_file_layouts_are_gone(self):

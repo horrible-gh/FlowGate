@@ -770,7 +770,9 @@ def get_document_outline(
         "max_level": level,
         "truncated": truncated,
         "items": items,
-    }, keep=ai_response_slim.OUTLINE_KEEP, whole=ai_response_slim.OUTLINE_WHOLE))
+        # The card this document belongs to (card_ref, card_name, slot, node_key); null for none (CH etc.).
+        "card": _document_card(doc),
+    }, keep=ai_response_slim.OUTLINE_KEEP + ("card",), whole=ai_response_slim.OUTLINE_WHOLE))
 
 
 @router.get("/document/{doc_id}/section")
@@ -917,10 +919,19 @@ def get_document_meta(
     resp["group_title"] = (group.get("title") if group and
                            group.get("project_id") == doc.get("project_id") else None)
     resp["answers_count"] = len(get_answers_for_document(doc_id) or [])
+    # The card this document belongs to (card_ref, card_name, slot, node_key); null for none (CH etc.).
+    resp["card"] = _document_card(doc)
     body["state"] = _content_state(doc, text)
     resp["body"] = body
     resp["content_state"] = body["state"]
-    return JSONResponse(content=ai_response_slim.for_ai(request, resp, keep=("group_title",)))
+    return JSONResponse(content=ai_response_slim.for_ai(request, resp, keep=("group_title", "card")))
+
+
+def _document_card(doc: dict) -> Optional[dict]:
+    """The ``card`` block of a document read: which card holds it, so an AI names it ``F77-12(card title)`` rather
+    than by its doc_id. None for a document no card holds; a single call, the list route does the whole group."""
+    from flowgate.flow.card.identity import document_cards
+    return document_cards.document_card(doc.get("doc_id"), doc.get("group_id"))
 
 
 _RELATIONS_REFERENCED_BY_MAX = 50

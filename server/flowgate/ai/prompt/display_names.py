@@ -12,11 +12,19 @@ from typing import Optional
 
 from flowgate.flow.card.identity import card_ids
 
+# How an instruction or report is named in anything the user reads. The one wording of this rule: the chat
+# guidance (NAMING_RULE) and the card run prompt (``blocks.cards.DISPLAY_IDS``) both carry this sentence, so the
+# two cannot drift apart. The server enforces it on reports and reviews (``card.identity.document_mentions``).
+DOCUMENT_RULE = ("In replies, reports and review comments, name an instruction or report by its card in your "
+                 "language (\"F12-3(작업 B)의 지시서\", \"F12-3(Task B)'s report\"), never by a document number "
+                 "(0061-T, 0061-TR, T0061): the server rejects those.")
+
 # One sentence for the chat system guidance and the Graph state read; English like the rest of the prompt.
 NAMING_RULE = ("Naming: when you mention a Flow or card to the user, write its number with its name, e.g. "
                "Flow F68(깃), card F77-12(card title) or \"F77(ID)'s card 12\". Never use the group number "
                "(0068) or a document id alone: Flows can share a name. API calls keep the stored ids "
-               "(flow_id/group_id, node_key, doc_id).")
+               "(flow_id/group_id, node_key, doc_id). " + DOCUMENT_RULE + " The "
+               "Canvas card_documents tell which card holds a document.")
 
 
 def _one_line(value: Optional[str]) -> str:
