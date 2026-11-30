@@ -276,10 +276,12 @@ describe('설정 › 팀', () => {
       const w = await open()
       // jsdom lays nothing out: give the shell's scroll area (a 768px window less the app's top bar) and the
       // boxes their sizes. The list panel ends at 620; the screen content ends where the team panel ends.
+      // A wide window: the shell's box really scrolls (its content is taller than the box).
       const area = w.element as HTMLElement
       area.style.overflowY = 'auto'
       area.style.paddingBottom = '48px'
       Object.defineProperty(area, 'clientHeight', { configurable: true, value: 700 })
+      Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 1400 })
       const tail = () => {
         const el = w.find('[data-testid="team-detail-tail"]')
         return el.exists() ? parseFloat((el.element as HTMLElement).style.height) : 0
@@ -296,10 +298,11 @@ describe('설정 › 팀', () => {
       try {
         await w.get('[data-team="t2"]').trigger('click')
         await flushPromises()
-        const panel = w.get('[data-panel="team-detail"]').element
-        const margin = parseFloat(getComputedStyle(panel).scrollMarginTop) || 0
+        const panel = w.get('[data-panel="team-detail"]').element as HTMLElement
+        const margin = 16 // scroll-margin-top: calc(16px + var(--team-cover)); no top bar over the shell's box
         // 700 visible, less the title's margin, less panel 260 + bottom padding 48 already under the panel's top
         expect(tail()).toBe(700 - margin - (260 + 48))
+        expect(panel.style.getPropertyValue('--team-cover')).toBe('0px')
         expect(w.get('[data-testid="team-detail-tail"]').attributes('aria-hidden')).toBe('true')
         expect(scrolled).toHaveLength(1)
         expect(scrolled[0].el).toBe(panel)
@@ -320,6 +323,167 @@ describe('설정 › 팀', () => {
       } finally {
         rects.mockRestore()
       }
+    })
+
+    // v02test.0090 F90-47 (review) — a wide window whose shell content fits the shell's box exactly or within
+    // 1px: nothing overflows yet, but the box is held by App.vue's clipping route box, so it is still the
+    // scroll area. The room is measured from the box (700), never from the window less the top bar.
+    it.each([0, 1])('a wide window whose content fits the box to %ipx still measures the room from the box', async (over) => {
+      const w = await open()
+      const area = w.element as HTMLElement
+      area.style.overflowY = 'auto'
+      area.style.paddingBottom = '48px'
+      const route = area.parentElement as HTMLElement // stands for .gui-route-content: overflow hidden above 1120px
+      route.style.overflowY = 'hidden'
+      Object.defineProperty(area, 'clientHeight', { configurable: true, value: 700 })
+      Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 700 + over })
+      const bar = document.createElement('header') // a stuck top bar must not count over the shell's box
+      bar.className = 'gui-topbar'
+      bar.style.position = 'sticky'
+      document.body.appendChild(bar)
+      const tail = () => {
+        const el = w.find('[data-testid="team-detail-tail"]')
+        return el.exists() ? parseFloat((el.element as HTMLElement).style.height) : 0
+      }
+      const panelHeight: Record<string, number> = { 디자인팀: 900, QA팀: 260 }
+      const box = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, x: 0, y: top, width: 0, height: bottom - top, toJSON: () => ({}) }) as DOMRect
+      // panel top 392 + QA팀 260 = 652 = 700 less padding 48: the content ends exactly at the box's inner bottom
+      const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const name = w.find('[data-testid="team-detail-name"]')
+        const panelBottom = 392 + (name.exists() ? panelHeight[name.text()] : 0)
+        if (this.matches('.gui-topbar')) return box(0, 84)
+        if (this.matches('[data-panel="team-detail"]')) return box(392, panelBottom)
+        if (this === area) return box(0, 700)
+        if (this === area.lastElementChild) return box(0, panelBottom + tail())
+        return box(0, 0)
+      })
+      try {
+        await w.get('[data-team="t2"]').trigger('click')
+        await flushPromises()
+        const panel = w.get('[data-panel="team-detail"]').element as HTMLElement
+        expect(panel.style.getPropertyValue('--team-cover')).toBe('0px')
+        // 700 visible, less 16 above the title, less panel 260 + padding 48 (not 768 − 84 − 16 − 308 from the window)
+        expect(tail()).toBe(700 - 16 - (260 + 48))
+        await w.get('[data-team="t2"]').trigger('click') // the same room again, not added up
+        await flushPromises()
+        expect(tail()).toBe(700 - 16 - (260 + 48))
+        window.dispatchEvent(new Event('resize'))
+        await flushPromises()
+        expect(tail()).toBe(700 - 16 - (260 + 48))
+        expect(panel.style.getPropertyValue('--team-cover')).toBe('0px')
+        expect(scrolled).toHaveLength(2)
+      } finally {
+        rects.mockRestore()
+        bar.remove()
+      }
+    })
+
+    // v02test.0090 F90-47 — a window 1120px wide or less: the window scrolls (the top bar stuck over its top)
+    // while the shell's box keeps overflow-y: auto but only grows with its content.
+    describe('when the window scrolls (1120px wide or less)', () => {
+      const box = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, x: 0, y: top, width: 0, height: bottom - top, toJSON: () => ({}) }) as DOMRect
+      const panelHeight: Record<string, number> = { 디자인팀: 900, QA팀: 260 }
+      let bar: HTMLElement
+      let restoreRects: (() => void) | null = null
+      beforeEach(() => {
+        bar = document.createElement('header')
+        bar.className = 'gui-topbar'
+        bar.style.position = 'sticky'
+        document.body.appendChild(bar)
+      })
+      afterEach(() => {
+        restoreRects?.()
+        restoreRects = null
+        bar.remove()
+      })
+
+      /** The shell (padding 40) grows with its content: panel top 620 in a 768px high window, bar 84 high. */
+      async function openGrowing() {
+        const w = await open()
+        const area = w.element as HTMLElement
+        area.style.overflowY = 'auto' // the computed value stays auto at this width
+        area.style.paddingBottom = '40px'
+        const tail = () => {
+          const el = w.find('[data-testid="team-detail-tail"]')
+          return el.exists() ? parseFloat((el.element as HTMLElement).style.height) : 0
+        }
+        const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+          const name = w.find('[data-testid="team-detail-name"]')
+          const panelBottom = 620 + (name.exists() ? panelHeight[name.text()] : 0)
+          if (this.matches('.gui-topbar')) return box(0, 84)
+          if (this.matches('[data-panel="team-detail"]')) return box(620, panelBottom)
+          if (this === area.lastElementChild) return box(0, panelBottom + tail())
+          if (this === area) return box(0, panelBottom + tail() + 40)
+          return box(0, 0)
+        })
+        restoreRects = () => rects.mockRestore()
+        return { w, area, tail }
+      }
+
+      it('passes over the box that does not scroll: the title line stops 16 below the top bar, with just enough room under a short panel', async () => {
+        expect(window.innerHeight).toBe(768)
+        const { w, tail } = await openGrowing()
+        await w.get('[data-team="t2"]').trigger('click')
+        await flushPromises()
+        const panel = w.get('[data-panel="team-detail"]').element as HTMLElement
+        // the bar's height measured from the screen goes into the panel's scroll-margin-top
+        expect(panel.style.getPropertyValue('--team-cover')).toBe('84px')
+        // 768 window less the bar 84, less 16 above the title, less panel 260 + shell padding 40 under its top
+        expect(tail()).toBe(768 - 84 - 16 - (260 + 40))
+        expect(scrolled).toHaveLength(1)
+        expect(scrolled[0].el).toBe(panel)
+        expect(scrolled[0].options).toEqual({ block: 'start', behavior: 'smooth' })
+
+        await w.get('[data-team="t2"]').trigger('click') // the same team again: the room does not add up
+        await flushPromises()
+        expect(tail()).toBe(768 - 84 - 16 - (260 + 40))
+
+        await w.get('[data-team="t1"]').trigger('click') // tall enough: no room at all
+        await flushPromises()
+        expect(w.find('[data-testid="team-detail-tail"]').exists()).toBe(false)
+        expect(scrolled).toHaveLength(3)
+      })
+
+      it('a top bar that is not stuck to the window covers nothing', async () => {
+        bar.style.position = 'static'
+        const { w, tail } = await openGrowing()
+        await w.get('[data-team="t2"]').trigger('click')
+        await flushPromises()
+        expect((w.get('[data-panel="team-detail"]').element as HTMLElement).style.getPropertyValue('--team-cover')).toBe('0px')
+        expect(tail()).toBe(768 - 16 - (260 + 40))
+      })
+
+      it('crossing 1120px measures the room again for the new scroll area, without scrolling', async () => {
+        const { w, area, tail } = await openGrowing()
+        await w.get('[data-team="t2"]').trigger('click')
+        await flushPromises()
+        expect(tail()).toBe(768 - 84 - 16 - (260 + 40))
+        expect(scrolled).toHaveLength(1)
+
+        // wider than 1120: the shell's box is pinned to 700 and really scrolls
+        Object.defineProperty(area, 'clientHeight', { configurable: true, value: 700 })
+        Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 1400 })
+        window.dispatchEvent(new Event('resize'))
+        await flushPromises()
+        const panel = w.get('[data-panel="team-detail"]').element as HTMLElement
+        expect(panel.style.getPropertyValue('--team-cover')).toBe('0px')
+        expect(tail()).toBe(700 - 16 - (260 + 40))
+
+        // back to 1120 or less: the box grows with its content again
+        Object.defineProperty(area, 'clientHeight', { configurable: true, value: 0 })
+        Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 0 })
+        window.dispatchEvent(new Event('resize'))
+        await flushPromises()
+        expect(panel.style.getPropertyValue('--team-cover')).toBe('84px')
+        expect(tail()).toBe(768 - 84 - 16 - (260 + 40))
+        expect(scrolled).toHaveLength(1) // resizing never scrolls
+      })
+
+      it('the panel keeps 16px plus the top bar above its title line in the scoped style', () => {
+        const source = readFileSync(resolve(__dirname, '../../../src/features/settings/views/TeamsView.vue'), 'utf8')
+        const style = source.slice(source.indexOf('<style scoped>')).replace(/\/\*[\s\S]*?\*\//g, '')
+        expect(style).toMatch(/\.team-detail\s*\{[^}]*scroll-margin-top:\s*calc\(16px \+ var\(--team-cover, 0px\)\);/)
+      })
     })
 
     it('on a narrow window the table adds its sideways scrollbar to the 8-row height', async () => {
