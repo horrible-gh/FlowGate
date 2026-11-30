@@ -347,7 +347,7 @@ export const issuePersonalAgentEnrollment = (id: string) =>
 export const deletePersonalAgent = (id: string) =>
   call(() => deleteRequest<unknown>(personalAgent(id)), 'action_failed')
 
-// ── Project lookup · "시스템" › "전체 프로젝트" (flowgate.v02.0076 T#5, D §2.3/§2.4/§2.8) ──────
+// ── Project lookup · project selection and its all-projects table (D §2.3/§2.4/§2.8) ──────
 // Three existing GETs and nothing else: the project list (status=all; the "활성" filter is the
 // screen's own display rule, not a server permission filter), one project's storage Root and one
 // project's Git config. No settings / paths GET, no /system/settings/storage-root, no legacy

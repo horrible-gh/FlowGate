@@ -60,7 +60,12 @@ const P_ME = {
   capabilities: wireBlock(SYSTEM_ACTIONS, null, Object.fromEntries(SYSTEM_ACTIONS.map((a) => [a, { reason: 'system_admin_only' }]))),
 }
 
-const LOADING_URLS = ['/settings/system/agents', '/settings/system/projects', '/settings/project/p1/paths', '/settings/project/p1/git', '/settings/system/users']
+// The former /settings/system/projects stays here: redirected, then judged like the new address.
+const LOADING_URLS = ['/settings/system/agents', '/settings/system/projects', '/settings/project/p1/paths', '/settings/project/p1/git']
+// Manage › Users at its address and at the former one (redirected first) are checked on their own (see below).
+const USERS_URLS = ['/settings/manage/users', '/settings/system/users']
+// The settings menu reads the lists whose rows carry the person's capabilities: permission reads, not a screen's request.
+const PERMISSION_LIST_READS = ['GET /api/v1/workspaces', 'GET /api/v1/projects?status=all']
 
 function users(): SystemUsersResponse {
   return {
@@ -84,10 +89,20 @@ const controlsIn = (root: string) => document.querySelectorAll(FORM_CONTROLS.map
 function expectNoManagementDom(): void {
   expect($('[data-panel="users"]')).toBeNull()
   expect($('[data-panel="system-agents"]')).toBeNull()
-  expect($('[data-panel="system-projects"]')).toBeNull()
+  expect($('[data-card="all-projects"]')).toBeNull()
   expect($('[data-panel^="project-"]')).toBeNull()
   expect($('.settings-shell-view')).toBeNull()
   expect(controlsIn('.gui-route-content')).toHaveLength(0)
+}
+
+/** Records whether an element matching `selector` was ever added to the page while it runs. */
+function watchFor(selector: string): { seen: () => boolean; stop: () => void } {
+  let seen = document.querySelector(selector) !== null
+  const observer = new MutationObserver(() => {
+    if (!seen && document.querySelector(selector) !== null) seen = true
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  return { seen: () => seen, stop: () => observer.disconnect() }
 }
 
 async function waitUntil(done: () => boolean): Promise<void> {
@@ -160,18 +175,41 @@ describe('V03 실제 초기 진입 — main.ts shows a neutral loading state unt
   // setup time to finish so an abandoned bootstrap cannot leak into the next case.
   }, 60000)
 
-  it('/settings/system/users, answer A → the view mounts and starts its GET only after the answer', async () => {
-    const router = await startApp('/settings/system/users')
-    expectStartupLoadingOnly(router, '/settings/system/users')
+  // Two separate checks. Before the answer: the startup loading state and GET /auth/me only. After the refusal:
+  // the overview with the notice, the Users view was never mounted, and GET /system/users was never sent; the
+  // permission list reads of the settings menu are allowed.
+  it.each(USERS_URLS)('%s, answer P → overview with the 접근 불가 notice; the Users view never mounts, no /system/users', async (url) => {
+    const router = await startApp(url)
+    expectStartupLoadingOnly(router, url)
+
+    const usersView = watchFor('[data-panel="users"]')
+    net.me!.resolve({ data: P_ME })
+    await waitUntil(() => $('.settings-hub') !== null)
+    usersView.stop()
+    expect(router.currentRoute.value.fullPath).toBe('/settings')
+    expect(location()).toBe('/app/settings')
+    expect($('[data-testid="app-startup-loading"]')).toBeNull()
+    expect($('.gui-app-shell .settings-hub')).not.toBeNull()
+    expect($('[data-testid="settings-access-notice"]')).not.toBeNull()
+    expect(usersView.seen()).toBe(false)
+    expectNoManagementDom()
+    expect(managementRequests().filter((r) => !PERMISSION_LIST_READS.includes(r))).toEqual([])
+    expect(net.requests).not.toContain('GET /api/v1/system/users')
+  }, 60000)
+
+  it('/settings/manage/users, answer A → the view mounts and starts its GET only after the answer', async () => {
+    const router = await startApp('/settings/manage/users')
+    expectStartupLoadingOnly(router, '/settings/manage/users')
 
     net.me!.resolve({ data: ADMIN_ME })
     await waitUntil(() => $('[data-panel="users"]') !== null)
-    expect(router.currentRoute.value.fullPath).toBe('/settings/system/users')
-    expect(location()).toBe('/app/settings/system/users')
+    expect(router.currentRoute.value.fullPath).toBe('/settings/manage/users')
+    expect(location()).toBe('/app/settings/manage/users')
     expect($('[data-testid="app-startup-loading"]')).toBeNull()
     expect($('.gui-app-shell [data-panel="users"]')).not.toBeNull()
     expect(net.requests[0]).toBe('GET /auth/me')
-    expect(managementRequests()).toEqual(['GET /api/v1/system/users'])
+    // Besides the permission list reads of the settings menu: the view's one GET.
+    expect(managementRequests().filter((r) => !PERMISSION_LIST_READS.includes(r))).toEqual(['GET /api/v1/system/users'])
   }, 15000)
 
   // flowgate.v02.0076 T#4 registered System Agent: like 사용자, its view and its one GET start only now.
@@ -192,17 +230,18 @@ describe('V03 실제 초기 진입 — main.ts shows a neutral loading state unt
   // flowgate.v02.0076 T#5 registered 전체 프로젝트 and the 프로젝트 sections: the same rule — the view,
   // the project list GET and then that project's one GET start only after the answer.
   it.each([
-    ['/settings/system/projects', '[data-panel="system-projects"]', ['GET /api/v1/projects?status=all']],
-    ['/settings/project/p1/paths', '[data-panel="project-paths"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/storage-root']],
-    ['/settings/project/p1/git', '[data-panel="project-git"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/git/config']],
-  ])('%s, answer A → the view mounts and starts its GETs only after the answer', async (url, panel, calls) => {
+    // the former address opens the project selection, where an administrator sees the all-projects table
+    ['/settings/system/projects', '[data-card="all-projects"]', ['GET /api/v1/projects?status=all'], '/settings/project'],
+    ['/settings/project/p1/paths', '[data-panel="project-paths"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/storage-root'], '/settings/project/p1/paths'],
+    ['/settings/project/p1/git', '[data-panel="project-git"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/git/config'], '/settings/project/p1/git'],
+  ])('%s, answer A → the view mounts and starts its GETs only after the answer', async (url, panel, calls, shown) => {
     const router = await startApp(url)
     expectStartupLoadingOnly(router, url)
 
     net.me!.resolve({ data: ADMIN_ME })
     await waitUntil(() => $(panel) !== null)
-    expect(router.currentRoute.value.fullPath).toBe(url)
-    expect(location()).toBe(`/app${url}`)
+    expect(router.currentRoute.value.fullPath).toBe(shown)
+    expect(location()).toBe(`/app${shown}`)
     expect($('[data-testid="app-startup-loading"]')).toBeNull()
     expect($(`.gui-app-shell ${panel}`)).not.toBeNull()
     expect(net.requests[0]).toBe('GET /auth/me')
@@ -285,13 +324,13 @@ describe('login redirect contract is unchanged', () => {
   })
 
   it('an invalid stored token: loading while /auth/me is out, then /login?next=… and nothing mounts', async () => {
-    await startWithFakeLocation('/settings/system/users')
+    await startWithFakeLocation('/settings/manage/users')
     expect($('#app [data-testid="app-startup-loading"]')).not.toBeNull()
     expect(net.requests).toEqual(['GET /auth/me'])
 
     net.me!.reject(Object.assign(new Error('401'), { response: { status: 401 } }))
     await waitUntil(() => redirectedTo !== '')
-    expect(redirectedTo).toBe(`/login?next=${encodeURIComponent('/app/settings/system/users')}`)
+    expect(redirectedTo).toBe(`/login?next=${encodeURIComponent('/app/settings/manage/users')}`)
     expect(sessionStorage.getItem('fg_access_token')).toBeNull()
     expect(window.__accessToken__).toBeUndefined()
     expect($('.gui-app-shell')).toBeNull()
@@ -301,9 +340,9 @@ describe('login redirect contract is unchanged', () => {
 
   it('no stored token: no /auth/me, no loading state, straight to /login?next=…', async () => {
     sessionStorage.clear()
-    await startWithFakeLocation('/settings/system/users')
+    await startWithFakeLocation('/settings/manage/users')
     await waitUntil(() => redirectedTo !== '')
-    expect(redirectedTo).toBe(`/login?next=${encodeURIComponent('/app/settings/system/users')}`)
+    expect(redirectedTo).toBe(`/login?next=${encodeURIComponent('/app/settings/manage/users')}`)
     expect($('[data-testid="app-startup-loading"]')).toBeNull()
     expect($('.gui-app-shell')).toBeNull()
     expect(net.requests).toEqual([])

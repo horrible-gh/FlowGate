@@ -83,13 +83,20 @@ const NON_ADMINS = [
 const ADMIN_URLS = [
   '/settings/system/general',
   '/settings/system/agents',
-  '/settings/system/users',
+  // former address: redirected first, then refused like the new one
   '/settings/system/projects',
   '/settings/project',
   '/settings/project/p1/general',
   '/settings/project/p1/paths',
   '/settings/project/p1/git',
 ]
+
+// Manage › Users, at its address and at the former one (redirected first). These are checked on their own:
+// on the way to the refusal the settings menu reads the two lists whose rows carry the person's capabilities
+// (GET /workspaces and GET /projects?status=all). Those are permission reads, not a request of the Users screen.
+const USERS_URLS = ['/settings/manage/users', '/settings/system/users']
+const PERMISSION_LIST_READS = ['GET /api/v1/workspaces', 'GET /api/v1/projects?status=all']
+const USERS_READ = 'GET /api/v1/system/users'
 
 const RETIRED_URLS = [
   '/settings/workspaces',
@@ -133,7 +140,7 @@ function expectNoManagementDom(w: VueWrapper): void {
   expect(w.find('[data-panel="users"]').exists()).toBe(false)
   expect(w.find('[data-panel="system-general"]').exists()).toBe(false)
   expect(w.find('[data-panel="system-agents"]').exists()).toBe(false)
-  expect(w.find('[data-panel="system-projects"]').exists()).toBe(false)
+  expect(w.find('[data-card="all-projects"]').exists()).toBe(false)
   expect(w.find('[data-panel^="project-"]').exists()).toBe(false)
   expect(w.find('.settings-shell-view').exists()).toBe(false)
   expect(w.findAll('form, input, select, textarea, table').length).toBe(0)
@@ -149,6 +156,12 @@ function expectNoRetiredOrInertEntries(w: VueWrapper): void {
   }
   expect(w.find('.disabled, [aria-disabled="true"], button[disabled]').exists()).toBe(false)
   expect(w.text()).not.toContain('준비 중')
+}
+
+/** A refused Users screen: nothing but the permission list reads went out, and never GET /system/users. */
+function expectOnlyPermissionListReads(requests: readonly string[]): void {
+  expect(requests.filter((r) => !PERMISSION_LIST_READS.includes(r))).toEqual([])
+  expect(requests).not.toContain(USERS_READ)
 }
 
 async function waitForRoute(fullPath: string): Promise<void> {
@@ -185,25 +198,30 @@ afterEach(() => {
 })
 
 describe('V01 메뉴 — hub, scope tabs and 시스템 sub-navigation', () => {
-  it('A: 내 설정에 에이전트, 프로젝트 선택, 시스템 › 일반 · 사용자 · 전체 프로젝트; no Workspace/retired/"준비 중" entry', async () => {
+  it('A: 내 설정에 에이전트, 관리 › 사용자, 프로젝트 선택, 시스템 › 일반 · 시스템 에이전트 · 음성 입력; no Workspace/retired/"준비 중" entry', async () => {
     setCurrentUser(ADMIN)
     const hub = await enterDirectly('/settings')
-    expect(hub.findAll('[data-scope-card]').map((c) => c.attributes('data-scope-card'))).toEqual(['me', 'project', 'system'])
+    expect(hub.findAll('[data-scope-card]').map((c) => c.attributes('data-scope-card'))).toEqual(['me', 'manage', 'project', 'system'])
+    expect(hub.get('[data-scope-card="manage"] a').attributes('href')).toBe('/app/settings/manage/users')
     expect(hub.get('[data-scope-card="project"] a').attributes('href')).toBe('/app/settings/project')
     expect(hub.get('[data-scope-card="project"]').findAll('.tag').map((t) => t.text())).toEqual(['프로젝트 선택'])
     expect(hub.get('[data-scope-card="me"] a').attributes('href')).toBe('/app/settings/me/account')
     expect(hub.get('[data-scope-card="me"]').findAll('.tag').map((t) => t.text())).toEqual(['계정 · 화면', '테마', '에이전트', '보안 · 세션'])
     expect(hub.get('[data-scope-card="system"] a').attributes('href')).toBe('/app/settings/system/general')
-    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', '시스템 에이전트', '음성 입력', '사용자', '전체 프로젝트'])
+    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', '시스템 에이전트', '음성 입력'])
     expectNoRetiredOrInertEntries(hub)
     expect(settingsRequests()).toEqual(HUB_ADMIN_READ) // the overview's only read: 확인 필요 (0077)
     hub.unmount()
 
-    const page = await enterDirectly('/settings/system/users')
-    expect(page.findAll('[data-scope]').map((t) => t.attributes('data-scope'))).toEqual(['me', 'project', 'system'])
-    expect(page.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'agents', 'voice', 'users', 'projects'])
-    // (mockup ⑩): the four pages under their group headings — headings only, no extra entry.
-    expect(page.findAll('.subnav-group').map((g) => g.text())).toEqual(['운영', '실행 자원', '계정 · 프로젝트'])
+    const users = await enterDirectly('/settings/manage/users')
+    expect(users.findAll('[data-scope]').map((t) => t.attributes('data-scope'))).toEqual(['me', 'manage', 'project', 'system'])
+    expect(users.get('.subnav [data-subnav="users"]').attributes('aria-current')).toBe('page')
+    users.unmount()
+
+    const page = await enterDirectly('/settings/system/general')
+    expect(page.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'agents', 'voice'])
+    // (mockup 10): the pages under their group headings — headings only, no extra entry.
+    expect(page.findAll('.subnav-group').map((g) => g.text())).toEqual(['운영', '실행 자원'])
     for (const href of hrefs(page)) expect(href).not.toMatch(/\/settings\/(workspaces|system\/security)/)
     for (const key of ['storage', 'environment', 'logs', 'security', 'info', 'workspace']) {
       expect(page.find(`[data-subnav="${key}"]`).exists()).toBe(false)
@@ -235,6 +253,19 @@ describe('V02 비관리자 direct URL — replaced by the overview before any vi
     })
   }
 
+  for (const [label, person] of NON_ADMINS) {
+    it.each(USERS_URLS)(`${label}: %s → /app/settings with the 접근 불가 notice; the Users view never mounts, no /system/users`, async (url) => {
+      setCurrentUser(person)
+      const w = await enterDirectly(url)
+      expect(router.currentRoute.value.fullPath).toBe('/settings')
+      expect(location()).toBe('/app/settings')
+      expect(w.get('[data-testid="settings-access-notice"]').text()).toContain('이 화면을 열 권한이 없어')
+      expect(w.find('[data-panel="users"]').exists()).toBe(false)
+      expectNoManagementDom(w)
+      expectOnlyPermissionListReads(net.requests)
+    })
+  }
+
   it('an in-app move to an admin URL is refused the same way (case-insensitive path)', async () => {
     setCurrentUser(NON_ADMINS[0][1])
     const w = await enterDirectly('/settings')
@@ -258,7 +289,10 @@ describe('V02 비관리자 direct URL — replaced by the overview before any vi
 })
 
 describe('V03 권한 로딩 — neutral loading only until /auth/me answers', () => {
-  const LOADING_URLS = ['/settings/system/agents', '/settings/system/projects', '/settings/project/p1/paths', '/settings/project/p1/git', '/settings/system/users', '/settings/system/general']
+  const LOADING_URLS = ['/settings/system/agents', '/settings/system/projects', '/settings/project/p1/paths', '/settings/project/p1/git', '/settings/system/general']
+  // The former addresses are redirected before the guard runs, so the URL already shows the new one.
+  const MOVED: Record<string, string> = { '/settings/system/users': '/settings/manage/users', '/settings/system/projects': '/settings/project' }
+  const shownAs = (url: string) => MOVED[url] ?? url
 
   async function enterWhileLoading(url: string): Promise<VueWrapper> {
     void loadCurrentUser().catch(() => undefined)
@@ -266,7 +300,7 @@ describe('V03 권한 로딩 — neutral loading only until /auth/me answers', ()
     await router.replace(url)
     const w = mountHost()
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe(url)
+    expect(router.currentRoute.value.fullPath).toBe(shownAs(url))
     expect(w.find('[data-testid="settings-loading"]').exists()).toBe(true)
     expect(w.find('.settings-hub').exists()).toBe(false)
     expectNoManagementDom(w)
@@ -285,13 +319,28 @@ describe('V03 권한 로딩 — neutral loading only until /auth/me answers', ()
     expect(settingsRequests()).toEqual([])
   })
 
-  it('system/users, answer A → the view mounts only now and starts its GET', async () => {
-    const w = await enterWhileLoading('/settings/system/users')
+  // Before the answer: the loading state and GET /auth/me only (enterWhileLoading). After the refusal: only the
+  // permission list reads, the Users view never mounts and GET /system/users is never sent.
+  it.each(USERS_URLS)('%s, answer P → overview with notice; the Users view never mounts, no /system/users', async (url) => {
+    const w = await enterWhileLoading(url)
+    net.me!.resolve({ data: ME_P })
+    await waitForRoute('/settings')
+    expect(location()).toBe('/app/settings')
+    expect(w.find('[data-testid="settings-loading"]').exists()).toBe(false)
+    expect(w.find('[data-testid="settings-access-notice"]').exists()).toBe(true)
+    expect(w.find('[data-panel="users"]').exists()).toBe(false)
+    expectNoManagementDom(w)
+    expectOnlyPermissionListReads(settingsRequests())
+  })
+
+  it('manage/users, answer A → the view mounts only now and starts its GET', async () => {
+    const w = await enterWhileLoading('/settings/manage/users')
     net.me!.resolve({ data: ME_ADMIN })
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/settings/system/users')
+    expect(router.currentRoute.value.fullPath).toBe('/settings/manage/users')
     expect(w.find('[data-panel="users"]').exists()).toBe(true)
-    expect(net.requests).toEqual(['GET /auth/me', 'GET /api/v1/system/users'])
+    // Besides the permission list reads of the settings menu: /auth/me, then the view's one GET.
+    expect(net.requests.filter((r) => !PERMISSION_LIST_READS.includes(r))).toEqual(['GET /auth/me', USERS_READ])
   })
 
   it('system/general, answer A → the view mounts only now and starts its two GETs', async () => {
@@ -313,7 +362,7 @@ describe('V03 권한 로딩 — neutral loading only until /auth/me answers', ()
   })
 
   it.each([
-    ['/settings/system/projects', '[data-panel="system-projects"]', ['GET /api/v1/projects?status=all']],
+    ['/settings/system/projects', '[data-card="all-projects"]', ['GET /api/v1/projects?status=all']],
     ['/settings/project/p1/paths', '[data-panel="project-paths"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/storage-root']],
     ['/settings/project/p1/git', '[data-panel="project-git"]', ['GET /api/v1/projects?status=all', 'GET /api/v1/projects/p1/git/config']],
   ])('%s, answer A → the view mounts only now: the list GET, then the one GET of that project', async (url, panel, calls) => {
@@ -323,7 +372,7 @@ describe('V03 권한 로딩 — neutral loading only until /auth/me answers', ()
       await new Promise((resolve) => setTimeout(resolve, 10))
       await flushPromises()
     }
-    expect(router.currentRoute.value.fullPath).toBe(url)
+    expect(router.currentRoute.value.fullPath).toBe(shownAs(url))
     expect(w.find(panel).exists()).toBe(true)
     expect(net.requests).toEqual(['GET /auth/me', ...calls])
   })
@@ -338,7 +387,7 @@ describe('V03 권한 로딩 — neutral loading only until /auth/me answers', ()
   })
 
   it('a failed /auth/me never opens an admin screen', async () => {
-    const w = await enterWhileLoading('/settings/system/users')
+    const w = await enterWhileLoading('/settings/manage/users')
     net.me!.reject(Object.assign(new Error('401'), { response: { status: 401 } }))
     await waitForRoute('/settings')
     expect(w.find('[data-testid="settings-access-notice"]').exists()).toBe(true)
@@ -431,19 +480,19 @@ describe('decideSettingsAccess', () => {
     expect(decideSettingsAccess(target('/settings'), nobody)).toEqual({ kind: 'allow' })
     expect(decideSettingsAccess(target('/settings/workspaces/w1', false), admin)).toEqual({ kind: 'home', notice: null })
     expect(decideSettingsAccess(target('/settings/system/security', false), nobody)).toEqual({ kind: 'home', notice: null })
-    expect(decideSettingsAccess(target('/settings/system/users', true, true), { ...nobody, status: 'loading', user: null })).toEqual({ kind: 'pending' })
-    expect(decideSettingsAccess(target('/settings/system/users', true, true), nobody)).toEqual({ kind: 'home', notice: 'no_permission' })
-    expect(decideSettingsAccess(target('/settings/system/users', true, true), admin)).toEqual({ kind: 'allow' })
+    expect(decideSettingsAccess(target('/settings/manage/users', true, true), { ...nobody, status: 'loading', user: null })).toEqual({ kind: 'pending' })
+    expect(decideSettingsAccess(target('/settings/manage/users', true, true), nobody)).toEqual({ kind: 'home', notice: 'no_permission' })
+    expect(decideSettingsAccess(target('/settings/manage/users', true, true), admin)).toEqual({ kind: 'allow' })
     expect(decideSettingsAccess(target('/settings/project/p1/git', false), admin)).toEqual({ kind: 'home', notice: null })
     expect(decideSettingsAccess(target('/settings/PROJECT', false), nobody)).toEqual({ kind: 'home', notice: 'no_permission' })
-    expect(decideSettingsAccess(target('/settings/system/users', true, true), { ...nobody, status: 'failed', user: null })).toEqual({ kind: 'home', notice: 'no_permission' })
-    expect(decideSettingsAccess(target('/settings/system/users', true, true), { ...nobody, status: 'idle', user: null })).toEqual({ kind: 'home', notice: 'no_permission' })
+    expect(decideSettingsAccess(target('/settings/manage/users', true, true), { ...nobody, status: 'failed', user: null })).toEqual({ kind: 'home', notice: 'no_permission' })
+    expect(decideSettingsAccess(target('/settings/manage/users', true, true), { ...nobody, status: 'idle', user: null })).toEqual({ kind: 'home', notice: 'no_permission' })
     expect(decideSettingsAccess(target('/settings/me/account', false), nobody)).toEqual({ kind: 'home', notice: null })
   })
 
   it('each screen needs its own action — a person with only system.user.read gets Users but not Agents', () => {
     const usersOnly = person(['system.user.read'], false)
-    expect(decideSettingsAccess(target('/settings/system/users'), usersOnly)).toEqual({ kind: 'allow' })
+    expect(decideSettingsAccess(target('/settings/manage/users'), usersOnly)).toEqual({ kind: 'allow' })
     expect(decideSettingsAccess(target('/settings/system/agents', true, true), usersOnly)).toEqual({ kind: 'home', notice: 'no_permission' })
     expect(decideSettingsAccess(target('/settings/system/general'), usersOnly)).toEqual({ kind: 'home', notice: 'no_permission' })
   })
@@ -452,7 +501,7 @@ describe('decideSettingsAccess', () => {
     const projectAdmin = person([], true)
     expect(decideSettingsAccess(target('/settings/project'), projectAdmin)).toEqual({ kind: 'allow' })
     expect(decideSettingsAccess(target('/settings/project/p1/git'), projectAdmin)).toEqual({ kind: 'allow' })
-    expect(decideSettingsAccess(target('/settings/system/users'), projectAdmin)).toEqual({ kind: 'home', notice: 'no_permission' })
+    expect(decideSettingsAccess(target('/settings/manage/users'), projectAdmin)).toEqual({ kind: 'home', notice: 'no_permission' })
     expect(decideSettingsAccess(target('/settings/project'), person([], undefined))).toEqual({ kind: 'pending' })
   })
 })

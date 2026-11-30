@@ -42,7 +42,7 @@ function makeRouter(): Router {
       { path: '/settings', name: 'settings', component: SettingsHubView },
       { path: '/settings/workspaces', component: WorkspaceListView },
       { path: '/settings/workspaces/:workspaceId', component: WorkspaceDetailView, props: true },
-      { path: '/settings/system/users', name: 'settings-system-users', component: SystemUsersView },
+      { path: '/settings/manage/users', name: 'settings-manage-users', component: SystemUsersView },
       { path: '/settings/system/security', component: SystemSecurityView },
       { path: '/:rest(.*)*', component: stub },
     ],
@@ -166,10 +166,11 @@ afterEach(() => {
 describe('환경 설정 hub (시안 11 #hub)', () => {
   // the cards come from the registered settings routes; Workspace and the
   // inert "준비 중" cards are gone. 내 설정 / 프로젝트 appear once their views' routes exist.
-  it('opens 시스템 for an administrator and shows no Workspace, inert or "준비 중" card', async () => {
+  it('opens 관리 › 사용자 for an administrator and shows no Workspace, inert or "준비 중" card', async () => {
     const { wrapper } = await mountAt('/settings')
-    expect(wrapper.findAll('[data-scope-card]').map((c) => c.attributes('data-scope-card'))).toEqual(['system'])
-    expect(wrapper.find('[data-scope-card="system"] a').attributes('href')).toBe('/app/settings/system/users')
+    // Users now sits under Manage (the only registered page here), so the administrator's card is Manage.
+    expect(wrapper.findAll('[data-scope-card]').map((c) => c.attributes('data-scope-card'))).toEqual(['manage'])
+    expect(wrapper.find('[data-scope-card="manage"] a').attributes('href')).toBe('/app/settings/manage/users')
     expect(wrapper.find('[data-scope-card="workspace"]').exists()).toBe(false)
     expect(wrapper.find('.openbtn.disabled').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('준비 중')
@@ -335,7 +336,7 @@ describe('워크스페이스 상세 (시안 12)', () => {
 describe('시스템 › 사용자 (시안 13)', () => {
   it('summarises and filters users by the tiles', async () => {
     m.listSystemUsers.mockResolvedValue(users())
-    const { wrapper } = await mountAt('/settings/system/users')
+    const { wrapper } = await mountAt('/settings/manage/users')
     expect(wrapper.get('[data-testid="users-total"]').text()).toBe('3')
     await wrapper.get('[data-testid="tile-2fa"]').trigger('click')
     expect(wrapper.findAll('[data-user]').map((r) => r.attributes('data-user'))).toEqual(['u2', 'u3'])
@@ -345,7 +346,7 @@ describe('시스템 › 사용자 (시안 13)', () => {
 
   it('opens the 2FA-missing filter from the 보안 link (#2fa=none)', async () => {
     m.listSystemUsers.mockResolvedValue(users())
-    const { wrapper } = await mountAt('/settings/system/users#2fa=none')
+    const { wrapper } = await mountAt('/settings/manage/users#2fa=none')
     expect(wrapper.get('[data-testid="chip-2fa"]').classes()).toContain('on')
     expect(wrapper.findAll('[data-user]')).toHaveLength(2)
   })
@@ -353,7 +354,7 @@ describe('시스템 › 사용자 (시안 13)', () => {
   it('locks the last administrator and disables a user after confirming', async () => {
     m.listSystemUsers.mockResolvedValue(users())
     m.disableSystemUser.mockResolvedValue({ ...users().users[1], state: 'disabled' })
-    const { wrapper } = await mountAt('/settings/system/users')
+    const { wrapper } = await mountAt('/settings/manage/users')
     await wrapper.get('[data-user="u1"]').trigger('click')
     expect(wrapper.get('[data-testid="drawer-admin"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="drawer-disable"]').attributes('disabled')).toBeDefined()
@@ -368,7 +369,7 @@ describe('시스템 › 사용자 (시안 13)', () => {
   it('creates an invited user and shows the invitation link to hand over', async () => {
     m.listSystemUsers.mockResolvedValue(users())
     m.createSystemUser.mockResolvedValue({ user: users().users[2], invite_path: '/login?invite=tok123' })
-    const { wrapper } = await mountAt('/settings/system/users')
+    const { wrapper } = await mountAt('/settings/manage/users')
     await wrapper.get('[data-testid="user-create"]').trigger('click')
     await wrapper.get('[data-testid="new-user-name"]').setValue('Han Seojun')
     await wrapper.get('[data-testid="new-user-email"]').setValue('han@example.com')
@@ -404,7 +405,7 @@ describe('시스템 › 사용자 (시안 13)', () => {
   it('shows the temporary password after a password reset', async () => {
     m.listSystemUsers.mockResolvedValue(users())
     m.resetPassword.mockResolvedValue({ user: users().users[1], temp_password: 'Tmp-Pass-123' })
-    const { wrapper } = await mountAt('/settings/system/users')
+    const { wrapper } = await mountAt('/settings/manage/users')
     await wrapper.get('[data-user="u2"]').trigger('click')
     await wrapper.get('[data-testid="drawer-password"]').trigger('click')
     await wrapper.get('[data-testid="confirm-ok"]').trigger('click')
@@ -421,7 +422,7 @@ describe('시스템 › 보안 (시안 14)', () => {
     const { wrapper } = await mountAt('/settings/system/security')
     expect(wrapper.get('[data-testid="tfa-missing"]').text()).toBe('1') // Choi Yuna (admin, not enrolled)
     expect(wrapper.get('[data-person="u2"]').classes()).toContain('out')
-    expect(wrapper.get('[data-testid="tfa-users-link"]').attributes('href')).toBe('/app/settings/system/users#2fa=none')
+    expect(wrapper.get('[data-testid="tfa-users-link"]').attributes('href')).toBe('/app/settings/manage/users#2fa=none')
 
     await wrapper.get('[data-tfa-scope="all"]').trigger('click')
     await flushPromises()

@@ -66,6 +66,7 @@
             :description="t('gui.settings.projects.not_found_id', { id: routeProjectId })"
             data-testid="project-not-found"
           />
+          <AllProjectsTable v-else-if="showAllProjects" :projects="projects" :row-to="projectPath" />
           <template v-else>
             <EmptyState :title="t('gui.settings.projects.select_hint')" data-testid="project-select-hint" />
             <p class="fgs-hintline filter-hint" data-testid="project-filter-hint">{{ t('gui.settings.projects.filter_hint') }}</p>
@@ -93,7 +94,10 @@
 //   The picker names projects by their name; the ID stays in the URL.
 // - The picker shows active projects by default; include inactive adds the inactive ones. This filter is
 //   the screen's display rule only — the server's list is not a permission filter (D §0.2).
-// - No project in the URL: a selection hint, and no detail GET.
+// - No project in the URL: a selection hint, and no detail GET. A system administrator
+//   (system.settings.read, judged by the same rule as the menus) sees the table of every project,
+//   active and inactive, in its place (../components/AllProjectsTable): the rows of the list GET above,
+//   with its own all / active / inactive filter, and a row opens the first section that project offers.
 // - A projectId in the URL is checked against the list's IDs. One that is not there is shown as
 //   Not found and no detail GET is sent for it. This is navigation / error handling, not a
 //   permission check — the server's checks stay what they are.
@@ -116,10 +120,12 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import SettingsIcon from '../SettingsIcon.vue'
+import AllProjectsTable from '../components/AllProjectsTable.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import type { SubnavItem } from '../components/SettingsSubnav.vue'
 import { allows, reportsCapabilities, useAccessLists } from '../capabilities'
+import { isSettingsRequirementMet } from '../access'
 import { useProjectList, type ReadError } from '../components/useProjectList'
 import type { SettingsIconName } from '../icons'
 import type { ProjectRow } from '../types'
@@ -181,6 +187,13 @@ const sectionNav = computed<SubnavItem[]>(() => {
   const base = `/settings/project/${encodeURIComponent(project.project_id)}`
   return SECTIONS.filter((s) => sectionShown(project.project_id, s.key)).map((s) => ({ key: s.key, label: t(s.labelKey), icon: s.icon, to: `${base}/${s.key}` }))
 })
+
+// Before a project is chosen a system administrator gets every project in a table instead of the hint.
+const showAllProjects = computed(() => isSettingsRequirementMet({ system: ['system.settings.read'] }))
+
+function projectPath(p: ProjectRow): string {
+  return `/settings/project/${encodeURIComponent(p.project_id)}/${defaultSection(p.project_id)}`
+}
 
 function optionLabel(p: ProjectRow): string {
   return p.is_active ? p.project_name : `${p.project_name} (${t('gui.settings.projects.inactive')})`

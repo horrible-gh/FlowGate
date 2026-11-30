@@ -8,7 +8,7 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
   under the scope shown the page's own sub-navigation) beside one content card — head (icon, title,
   one-line description, actions) and a body of sections / setting rows / tables (`settings.css`).
   The 0076 breadcrumb, scope tab row and sub-navigation title are gone. The overview uses the same
-  navigation without `SettingsShell`. System's pages are listed under Operations / Execution resources / Accounts / Projects.
+  navigation without `SettingsShell`. System's pages are listed under Operations / Execution resources.
 
 - Routes: every `/app/settings` screen is a lazily loaded child of `SettingsLayout`
   (`routing.ts`, registered in `app/router/index.ts`). The layout shows a neutral loading state
@@ -25,7 +25,8 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
   sub-navigation list a screen only once its route is registered and its `requires` (same rule as the route guard,
   `isSettingsRequirementMet`) is allowed by the server, so nothing is shown as
   "Coming soon" or disabled. Registered today: the overview, My settings › Account / Display / Security / Sessions,
-  Project (selection + General information / Storage paths / Git) and System › General / System Agent / Users / All projects.
+  Manage › Users / Teams / Workspaces, Project (selection — with the all-projects table for a system administrator — +
+  General information / Storage paths / Git) and System › General / System Agent / Voice input.
 - System › General (`SystemGeneralSettingsView`; flowgate.v02.0076 T#3, D §2.5), administrators only:
   - Storage Root: GET `/api/v1/system/storage-root` (configured_value / effective_value /
     effective_source / env_override), read only — no input, save or move, and `storage_root` is
@@ -92,7 +93,8 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
     once per entry (`components/useProjectList.ts`); the picker shows active projects by default and
     `Include inactive` adds the rest — a display rule, not a server permission filter. `__SYSTEM__` is dropped
     like every other list consumer does.
-  - No project in the URL: a selection hint, no detail GET. A projectId missing from the list:
+  - No project in the URL: a selection hint, no detail GET; a system administrator sees the all-projects table
+    in its place (below). A projectId missing from the list:
     Not found, no detail GET (navigation only, not a permission check). `/settings/project/p1`
     without a section is an unknown settings URL (the overview).
   - Only a listed project mounts its section view, keyed by the project, so switching project
@@ -118,12 +120,19 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
     that Reload / Retry send nothing.
   - Never sent from here: PATCH settings / paths, storage migrate, Git PUT / DELETE / test-connection /
     provision / reconnect / finalize, legacy `/projects` · `/list/projects` · `/project-settings/pick-folder`.
-- System › All projects (`SystemProjectsReadView`; T#5, D §2.8): the same list GET and handling,
-  active and inactive rows with a All / Active / Inactive display filter; a row opens
-  `/settings/project/:projectId/general`. No Root / Git GET on entry, no create / archive / restore /
-  delete. The server answers this list to any signed-in person (`get_current_user` only); the
-  administrator-only GUI does not close that existing 0075 gap.
-- System › Users (`SystemUsersView`, `/api/v1/system/users…`): T#3 removed the Workspace tile,
+- Project › Project selection, all-projects table (`components/AllProjectsTable.vue`, D §2.8; formerly
+  System › All projects): before a project is chosen, a system administrator (`system.settings.read`, the
+  menu rule) sees every project of the same list GET, active and inactive, with an All / Active / Inactive
+  display filter that sends nothing; a row opens the first section the person may open in that project.
+  Loading / failure / empty / lost-session handling is the selection area's. No Root / Git GET on entry,
+  no create / archive / restore / delete. Anyone else keeps the selection hint. The former
+  `/settings/system/projects` redirects to `/settings/project`. The server answers this list to any
+  signed-in person (`get_current_user` only); showing the table to administrators only does not close
+  that existing gap.
+- Manage › Users (`SystemUsersView`, `/settings/manage/users`, needs `system.user.read`;
+  `/api/v1/system/users…`): moved from System. The former `/settings/system/users` redirects there
+  keeping its query and hash (`?create=1`, `#2fa=none`). Unlike Teams / Workspaces it is offered on an
+  older server too (administrators), because it uses the existing API. T#3 removed the Workspace tile,
   filter, column, drawer chips and create-time picker; the create body has no `workspace_id`.
   After every change the list is read again; only when that GET succeeds is the change reported
   done. A failed re-read keeps its error above the last list (retry = that GET only, never the
