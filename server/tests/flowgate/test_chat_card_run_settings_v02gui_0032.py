@@ -205,7 +205,7 @@ def test_settings_alone_need_no_roles_and_a_running_card_or_stale_version_is_ref
     _refused(lambda: card_roles.change(_caller(), key, {"settings": {"review_count": 1},
                                                         "expected_settings_version": before[2] + 1}),
              409, "gate_context_changed")
-    monkeypatch.setattr(settings.legacy, "node_running", lambda *a: True)
+    monkeypatch.setattr(settings.run_reads, "node_running", lambda *a: True)
     _refused(lambda: card_roles.change(_caller(), key, {"settings": {"review_count": 1},
                                                         "expected_settings_version": before[2]}),
              409, "node_settings_locked")
