@@ -40,7 +40,7 @@ from test_fg_node_running_cause_0159 import (
     gate_policy,
     group_ai_leases,
     ledger,
-    legacy,
+    run_reads as legacy,
     loops,
     new_attempt,
     node,
@@ -216,7 +216,7 @@ def test_old_loop_guard_window_until_sweeper_closes(clock, decided, starts, fork
     # Exercise the unmodified broad start guard, even while R4 excludes the loop.
     run = run_store.active_run(FA)
     start_loop = Mock()
-    monkeypatch.setattr(legacy, "start_review_loop", start_loop)
+    monkeypatch.setattr(review_stage.auto_approval, "start_review_loop", start_loop)
     before = len(starts)
     assert review_stage.review_running(FA, key, doc) is False
     review_stage._start_person_review(FA, run, key, documents.get_by_id(doc), {"review_ai": B}, "u_kim", a2)

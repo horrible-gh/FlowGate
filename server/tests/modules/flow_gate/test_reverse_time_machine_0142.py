@@ -445,7 +445,7 @@ def test_restore_keeps_return_point_when_a_step_stays_pending(rt_store):
 def test_reopen_logs_an_audit_event(rt_store):
     """the rewind side previously wrote no workflow event, leaving a return point (and
     its later restore) with no audit trail. reopen must now log a workflow_reopen event."""
-    from flowgate.flow.workflow.repository import workflow_events as db_events
+    from flowgate.infra.db.connection import get_store
     from flowgate.workspace.document.core import routes as doc_routes
 
     ids = _seed_base_group(rt_store, "audit")
@@ -454,10 +454,7 @@ def test_reopen_logs_an_audit_event(rt_store):
         {"user_id": ids["user_id"], "is_admin": True},
     )
 
-    events = db_events.list_by_group(ids["group_id"]) if hasattr(db_events, "list_by_group") else None
-    if events is None:
-        from flowgate.infra.db.connection import get_store
-        events = get_store()._fetch_all(
-            "SELECT event_type FROM workflow_events WHERE group_id = ?", [ids["group_id"]],
-        )
+    events = get_store()._fetch_all(
+        "SELECT event_type FROM workflow_events WHERE group_id = ?", [ids["group_id"]],
+    )
     assert any((e.get("event_type") == "workflow_reopen") for e in events)
