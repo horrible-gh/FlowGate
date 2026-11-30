@@ -208,8 +208,15 @@ def _dispose(flow_id: str, rows: list[dict], user_id: Optional[str]) -> None:
         repository.delete(flow_id, row["node_key"], row["slot"], row["doc_type"])
     still_linked = repository.doc_ids(flow_id)
     for doc_id in dict.fromkeys(r["doc_id"] for r in rows if r["owned"]):
-        if doc_id not in still_linked and cs.is_disposable_draft(legacy.document(doc_id)):
+        doc = legacy.document(doc_id)
+        if doc_id not in still_linked and cs.is_disposable_draft(doc) and not _retired_tr2(doc):
             legacy.delete_document(doc_id, user_id)
+
+
+def _retired_tr2(doc) -> bool:
+    """F99-5: an existing TR2 is kept (read-only); unlinking its line does not delete it."""
+    from flowgate.delivery.report.tr2 import retirement  # noqa: PLC0415
+    return retirement.is_retired_report(doc)
 
 
 # ── AI delegation setting ──────────────────────────────────────────────
