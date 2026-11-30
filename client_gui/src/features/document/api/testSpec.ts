@@ -755,6 +755,11 @@ export async function testSpecRemarkUpdate(tsDocId: string, remarkId: string, bo
   return toTestSpecRemark(record(response.data).remark)
 }
 
+/** F81-23: the report's overall comment, written by a person (the result entry's `overall_comment`; no result sent). */
+export async function testSpecOverallCommentSave(tsDocId: string, comment: string): Promise<void> {
+  await postRequest<unknown>(`${API}/documents/test-results`, { doc_id: tsDocId, results: [], overall_comment: comment })
+}
+
 /** A partial rejection is a refusal too; never show it as a successful result entry. */
 export async function testSpecResultEnter(docId: string, result: TestSpecResultEntry): Promise<void> {
   const response = await postRequest<unknown>(`${API}/documents/test-results`, { doc_id: docId, results: [result] })
