@@ -383,7 +383,7 @@ class TestVersions:
         user = {"user_id": "u_team", "is_admin": 0}
         _user(db._conn.execute, "u_team")
         db._conn.commit()
-        team = role_service.create_team("ws_default", f"team-{uuid.uuid4().hex[:6]}")
+        team = role_service.create_team(f"team-{uuid.uuid4().hex[:6]}")
         role_service.add_team_member(team["team_id"], "u_team")
         start = _version(db.path, "u_team")
         assert not access.can(user, "pr2", "project.document.read")
@@ -415,7 +415,7 @@ class TestVersions:
         db._conn.commit()
         role_service.assign_role("u_mix", "pr2", "role_reviewer")
         assert access.can(user, "pr2", "project.document.approve")
-        team = role_service.create_team("ws_default", f"mix-{uuid.uuid4().hex[:6]}")
+        team = role_service.create_team(f"mix-{uuid.uuid4().hex[:6]}")
         role_service.add_team_member(team["team_id"], "u_mix")
         role_service.assign_team_role(team["team_id"], "pr2", "role_developer")
         detail = permission_service.role_detail("u_mix", "pr2")
@@ -1320,7 +1320,8 @@ class TestManagementApi:
         users_url = system_users.router.prefix + "/users"
         rbac_prefix = rbac_admin.router.prefix
         projects_prefix = project_settings.router.prefix
-        teams_url = ws_prefix + "/workspaces/ws_card5/teams"
+        teams_url = ws_prefix + "/teams"
+        workspace_teams_url = ws_prefix + "/workspaces/ws_card5/teams"
         grant_url = rbac_prefix + "/projects/p_card5/team-roles"
         caps_url = projects_prefix + "/projects/p_card5/capabilities"
         invite = call(SYSADMIN, "POST", users_url, json={
@@ -1340,6 +1341,40 @@ class TestManagementApi:
         team_id = team["team_id"]
         membership_url = f'{teams_url}/{team_id}/members/{target_id}'
         apply(SYSADMIN, "PUT", membership_url)
+        # a team belongs to no workspace: a project role needs the team added to the project's workspace
+        outside = call(P_ADMIN, "PUT", f"{grant_url}/{team_id}", params={"preview": True}, json={"role_id": "role_developer"})
+        assert outside.status_code == 403 and outside.json()["detail"]["code"] == "team_outside_workspace"
+        _, link = apply(SYSADMIN, "PUT", f"{workspace_teams_url}/{team_id}", json={"role": "member"})
+        assert link == {"workspace_id": "ws_card5", "team_id": team_id, "role": "member"}
+        listed = call(SYSADMIN, "GET", workspace_teams_url).json()["teams"]
+        assert [(row["team_id"], row["role"], row["member_count"]) for row in listed] == [(team_id, "member", 1)]
+        # the same team in a second workspace: its people are members of both, by the team's role there
+        from flowgate.account.identity.rbac import access as access_rule
+        other_link = f"{ws_prefix}/workspaces/ws_other_card5/teams/{team_id}"
+        assert access_rule.workspace_member_role("ws_other_card5", target_id) is None
+        apply(SYSADMIN, "PUT", other_link, json={"role": "admin"})
+        assert access_rule.workspace_member_role("ws_card5", target_id) == "member"
+        assert access_rule.workspace_member_role("ws_other_card5", target_id) == "admin"
+        members = call(SYSADMIN, "GET", ws_prefix + "/workspaces/ws_other_card5").json()["members"]
+        row = next(item for item in members if item["user_id"] == target_id)
+        assert row["role"] == "admin" and row["direct_role"] is None
+        assert row["sources"] == [{"kind": "team", "team_id": team_id, "name": "Card Five Team", "role": "admin"}]
+        via_team = call(SYSADMIN, "DELETE", f"{ws_prefix}/workspaces/ws_other_card5/members/{target_id}",
+                        params={"preview": True})
+        assert via_team.status_code == 409, via_team.text
+        assert via_team.json()["detail"] == {"code": "member_via_team",
+                                             "teams": [{"team_id": team_id, "name": "Card Five Team"}]}
+        detail = call(SYSADMIN, "GET", f"{teams_url}/{team_id}").json()
+        assert [item["user_id"] for item in detail["members"]] == [target_id]
+        assert {(item["workspace_id"], item["role"]) for item in detail["workspaces"]} == {
+            ("ws_card5", "member"), ("ws_other_card5", "admin")}
+        apply(SYSADMIN, "DELETE", membership_url)
+        assert access_rule.workspace_member_role("ws_other_card5", target_id) is None
+        apply(SYSADMIN, "PUT", membership_url)
+        assert access_rule.workspace_member_role("ws_other_card5", target_id) == "admin"
+        apply(SYSADMIN, "DELETE", other_link)
+        assert access_rule.workspace_member_role("ws_other_card5", target_id) is None
+        assert call(P_ADMIN, "POST", teams_url, params={"preview": True}, json={"name": "No"}).status_code == 403
         candidate_path = rbac_prefix + "/projects/p_card5/member-candidates"
         assert call(P_ADMIN, "GET", candidate_path).json()["teams"] == [{"team_id": team_id, "name": "Card Five Team"}]
         team_role_url = f"{grant_url}/{team_id}"
