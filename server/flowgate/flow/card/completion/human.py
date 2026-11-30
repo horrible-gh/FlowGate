@@ -163,6 +163,31 @@ def due(ctx, key):
     return _partial(ctx, row) is not None
 
 
+def _take_server_report(ctx, node, key, doc, attempt):
+    """Register the server's test report with the node token when this attempt has not taken it.
+
+    A person can record the results and approve the report while the attempt's own writer never
+    finished. The result commit accepts only a document its attempt registered, so the report is
+    taken here as a written result is. Reports an author wrote keep their author's attempt.
+    """
+    if not attempt or str(doc.get('type_code') or '').upper() != 'TSR':
+        return
+    owner = run_store.registered_document_attempt(ctx.flow_id, doc['doc_id'])
+    if owner and owner.get('attempt_id') == attempt:
+        return
+    from flowgate.flow.card.settings.stages import assignment as sa
+    issued_to = sa.issued_to_of(node, ctx.run)
+    token_id = sa.run_steps.live_dispatch_token(ctx.run_id, key)
+    if token_id is None:
+        fresh = sa.run_steps.issue_node_token(ctx.flow_id, ctx.project_id, sa.run_steps.root_doc_id(ctx),
+                                              issued_to, None, run_id=ctx.run_id, node=node, stage=sa.RESULT)
+        if fresh is None:
+            return
+        sa.run_steps.map_token(fresh['token_id'], ctx.run_id, key)
+        token_id = fresh['token_id']
+    sa.run_steps.register_result(doc['doc_id'], token_id, issued_to)
+
+
 def reconcile(ctx, key):
     if evidence(ctx.flow_id, ctx.node_rows.get(key)):
         ctx.human_approval = True
@@ -187,7 +212,8 @@ def reconcile(ctx, key):
         return
     doc, decision = found['doc'], found['decision']
     if row['status'] == 'open':
-        sa.legacy.set_stage(ctx.run_id, key, sa.RESULT,
+        _take_server_report(ctx, node, key, doc, attempt)
+        sa.run_steps.set_stage(ctx.run_id, key, sa.RESULT,
                             found['instruction']['doc_id'] if found['instruction'] else None)
         state = run_apply.read_run_state(ctx)
         change = resolve(ctx.revision, state, RunEvent('result_submitted', key, doc_id=doc['doc_id']),
