@@ -145,22 +145,22 @@ def test_directory_alias_cannot_delete_target(root):
 
 
 def test_recursive_refuses_a_real_source_directory(root):
-    (root / "server" / "modules").mkdir(parents=True)
-    (root / "server" / "modules" / "app.py").write_text("x = 1\n", encoding="utf-8")
+    (root / "server" / "flowgate").mkdir(parents=True)
+    (root / "server" / "flowgate" / "app.py").write_text("x = 1\n", encoding="utf-8")
 
     with pytest.raises(rts._OpError) as caught:
-        rts._exec_remove({"path": "server/modules", "recursive": True}, root)
+        rts._exec_remove({"path": "server/flowgate", "recursive": True}, root)
 
     assert caught.value.status == 422
     assert caught.value.details["reason"] == "not_tool_artifact"
     # A rejected request deletes nothing.
-    assert (root / "server" / "modules" / "app.py").exists()
+    assert (root / "server" / "flowgate" / "app.py").exists()
 
 
-@pytest.mark.parametrize("path", [".", "./", "./server", ".git", "server/./modules"])
+@pytest.mark.parametrize("path", [".", "./", "./server", ".git", "server/./flowgate"])
 def test_recursive_normalizes_dot_segments_and_protects_root_source_and_git(root, path):
-    (root / "server" / "modules").mkdir(parents=True)
-    source = root / "server" / "modules" / "app.py"
+    (root / "server" / "flowgate").mkdir(parents=True)
+    source = root / "server" / "flowgate" / "app.py"
     source.write_text("x = 1\n", encoding="utf-8")
     (root / ".git").mkdir()
     git_config = root / ".git" / "config"
@@ -226,5 +226,5 @@ def test_locked_message_says_retrying_will_not_help():
 
 
 def test_not_tool_artifact_message_names_the_path():
-    exc = rts._OpError(422, details={"reason": "not_tool_artifact", "path": "server/modules"})
-    assert "server/modules" in rts._op_error_message(exc, "ko")
+    exc = rts._OpError(422, details={"reason": "not_tool_artifact", "path": "server/flowgate"})
+    assert "server/flowgate" in rts._op_error_message(exc, "ko")
