@@ -50,6 +50,11 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'theme', scope: 'me', routeName: 'settings-me-theme', path: '/settings/me/theme', labelKey: 'gui.taskbar.theme', icon: 'gear' },
   { key: 'agents', scope: 'me', routeName: 'settings-me-agents', path: '/settings/me/agents', labelKey: 'gui.agent_screen.title', icon: 'bot' },
   { key: 'security', scope: 'me', routeName: 'settings-me-security', path: '/settings/me/security', labelKey: 'gui.settings.me_nav.security', icon: 'shield' },
+  // Manage > Users comes first in the manage scope. Same permission as before (system.user.read); not
+  // `modern`, so an administrator on an older server that sends no capabilities still reaches it.
+  // The old /settings/system/users address redirects here (app router). The former System > All projects
+  // entry is gone: its table now sits on the project selection screen for system.settings.read.
+  { key: 'users', scope: 'manage', requires: { system: ['system.user.read'] }, routeName: 'settings-manage-users', path: '/settings/manage/users', labelKey: 'gui.settings.users.title', icon: 'users' },
   { key: 'teams', scope: 'manage', modern: true, requires: { system: [], workspace: ['workspace.team.manage'] }, routeName: 'settings-manage-teams', path: '/settings/manage/teams', labelKey: 'gui.settings.manage_nav.teams', icon: 'users' },
   // 관리 › 워크스페이스 (설정) is a management entry: offered to someone who may manage a workspace, not to
   // every member who may only look at it (v02test.0090 C-2). The route itself still opens read-only for a
@@ -59,8 +64,6 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'general', scope: 'system', requires: SYSTEM_READ, routeName: 'settings-system-general', path: '/settings/system/general', labelKey: 'gui.settings.system_nav.general', icon: 'gear', groupKey: 'gui.settings.system_groups.ops' },
   { key: 'agents', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-agents', path: '/settings/system/agents', labelKey: 'gui.settings.system_nav.agents', icon: 'bot', groupKey: 'gui.settings.system_groups.resources' },
   { key: 'voice', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-voice', path: '/settings/system/voice', labelKey: 'gui.settings.system_nav.voice', icon: 'mic', groupKey: 'gui.settings.system_groups.resources' },
-  { key: 'users', scope: 'system', requires: { system: ['system.user.read'] }, routeName: 'settings-system-users', path: '/settings/system/users', labelKey: 'gui.settings.users.title', icon: 'users', groupKey: 'gui.settings.system_groups.accounts' },
-  { key: 'projects', scope: 'system', requires: SYSTEM_READ, routeName: 'settings-system-projects', path: '/settings/system/projects', labelKey: 'gui.settings.system_nav.projects', icon: 'folder', groupKey: 'gui.settings.system_groups.accounts' },
 ]
 
 /** The settings pages the signed-in person may open from a menu right now, in menu order. */

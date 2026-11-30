@@ -118,13 +118,20 @@ out after the MirageGlass deck `1jnmunhp` screen ⑩ "Environment Settings" by f
     that Reload / Retry send nothing.
   - Never sent from here: PATCH settings / paths, storage migrate, Git PUT / DELETE / test-connection /
     provision / reconnect / finalize, legacy `/projects` · `/list/projects` · `/project-settings/pick-folder`.
-- System › All projects (`SystemProjectsReadView`; T#5, D §2.8): the same list GET and handling,
-  active and inactive rows with a All / Active / Inactive display filter; a row opens
-  `/settings/project/:projectId/general`. No Root / Git GET on entry, no create / archive / restore /
-  delete. The server answers this list to any signed-in person (`get_current_user` only); the
-  administrator-only GUI does not close that existing 0075 gap.
-- System › Users (`SystemUsersView`, `/api/v1/system/users…`): T#3 removed the Workspace tile,
-  filter, column, drawer chips and create-time picker; the create body has no `workspace_id`.
+- All projects (merged into Project › Select project, `ProjectSettingsLayout`): with no project open,
+  a person with `system.settings.read` (or an administrator on an older server without capabilities)
+  also gets a read-only table of the picker's list — ID / name / description / active / modules, following
+  the picker's include-inactive filter; a row opens that project's first visible section. No extra
+  request, no Root / Git GET, no create / archive / restore / delete. Someone who reaches the selection
+  only through `project.settings.read` / `project.member.read` sees the picker and the hint, not the
+  table. The old `/settings/system/projects` address redirects to `/settings/project`; the separate
+  System › All projects screen and its menu entry are gone.
+- Manage › Users (`SystemUsersView` at `/settings/manage/users`, `/api/v1/system/users…`): moved from
+  System › Users with the same `system.user.read` requirement and the same view; the old
+  `/settings/system/users` address redirects there with its query and hash (`?create=1`, `#2fa=none`).
+  On an older server without capabilities an administrator still opens it (only the teams screen under
+  `/settings/manage` needs the new server API). The view has no Workspace tile,
+  filter, column, drawer chips or create-time picker; the create body has no `workspace_id`.
   After every change the list is read again; only when that GET succeeds is the change reported
   done. A failed re-read keeps its error above the last list (retry = that GET only, never the
   change), closes the drawer and shows a "not confirmed" warning instead of the success notice.

@@ -69,6 +69,37 @@
           <template v-else>
             <EmptyState :title="t('gui.settings.projects.select_hint')" data-testid="project-select-hint" />
             <p class="fgs-hintline filter-hint" data-testid="project-filter-hint">{{ t('gui.settings.projects.filter_hint') }}</p>
+            <div v-if="showsAllProjects" class="all-projects" data-testid="all-projects">
+              <div class="fgs-dtable" style="--cols: minmax(140px, 1fr) minmax(160px, 1.3fr) minmax(180px, 2fr) 90px minmax(140px, 1.3fr) 24px">
+                <div class="fgs-dtr head">
+                  <span>{{ t('gui.settings.projects.fields.id') }}</span>
+                  <span>{{ t('gui.settings.projects.fields.name') }}</span>
+                  <span>{{ t('gui.settings.projects.fields.description') }}</span>
+                  <span>{{ t('gui.settings.projects.fields.status') }}</span>
+                  <span>{{ t('gui.settings.projects.fields.modules') }}</span>
+                  <span />
+                </div>
+                <RouterLink
+                  v-for="p in options"
+                  :key="p.project_id"
+                  :to="rowPath(p)"
+                  class="fgs-dtr row"
+                  :class="{ dim: !p.is_active }"
+                  :data-project-row="p.project_id"
+                >
+                  <span class="mono">{{ p.project_id }}</span>
+                  <b class="name" :title="p.project_name">{{ p.project_name }}</b>
+                  <span class="desc">{{ p.description || '—' }}</span>
+                  <span><span class="fgs-pill" :class="p.is_active ? 'ok' : 'off'">{{ t(p.is_active ? 'gui.settings.projects.active' : 'gui.settings.projects.inactive') }}</span></span>
+                  <span class="mods">{{ p.modules.length ? p.modules.map((m) => m.name).join(', ') : '—' }}</span>
+                  <span class="fgs-chev"><SettingsIcon name="chev" size="sm" /></span>
+                </RouterLink>
+                <div v-if="!options.length" class="fgs-dtr row static" data-testid="projects-no-match">
+                  <span class="fgs-muted">{{ t('gui.settings.no_match') }}</span>
+                </div>
+              </div>
+              <div class="fgs-tablefoot">{{ t('gui.settings.projects.readonly_hint') }}</div>
+            </div>
           </template>
         </template>
       </div>
@@ -107,7 +138,7 @@
 //   or on the periodic check) drops the list, the picker and the section view together, with a
 //   notice; 다시 불러오기 / 다시 시도 / choosing a project then sends nothing (useLiveRequests).
 import { computed, onMounted, ref } from 'vue'
-import { RouterView, useRoute, useRouter } from 'vue-router'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCurrentUser } from '@/core/auth/currentUser'
 import Alert from '@/components/ui/Alert.vue'
@@ -120,6 +151,7 @@ import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import type { SubnavItem } from '../components/SettingsSubnav.vue'
 import { allows, reportsCapabilities, useAccessLists } from '../capabilities'
+import { isSettingsRequirementMet, type SettingsRequirement } from '../access'
 import { useProjectList, type ReadError } from '../components/useProjectList'
 import type { SettingsIconName } from '../icons'
 import type { ProjectRow } from '../types'
@@ -181,6 +213,19 @@ const sectionNav = computed<SubnavItem[]>(() => {
   const base = `/settings/project/${encodeURIComponent(project.project_id)}`
   return SECTIONS.filter((s) => sectionShown(project.project_id, s.key)).map((s) => ({ key: s.key, label: t(s.labelKey), icon: s.icon, to: `${base}/${s.key}` }))
 })
+
+// All-projects table (the former System > All projects screen, merged into this selection). It keeps
+// that screen's requirement: system.settings.read, or an administrator on an older server that sends no
+// capabilities (the shared rule in ../access). Someone who reaches this selection only through
+// project.settings.read / project.member.read gets the picker and the hint, not the table.
+// Rows are the picker's list (same include-inactive filter); read only, no extra request.
+const ALL_PROJECTS: SettingsRequirement = { system: ['system.settings.read'] }
+const showsAllProjects = computed(() => isSettingsRequirementMet(ALL_PROJECTS))
+
+/** A table row opens the first section the person may see in that project (a move inside this screen). */
+function rowPath(p: ProjectRow): string {
+  return `/settings/project/${encodeURIComponent(p.project_id)}/${defaultSection(p.project_id)}`
+}
 
 function optionLabel(p: ProjectRow): string {
   return p.is_active ? p.project_name : `${p.project_name} (${t('gui.settings.projects.inactive')})`
@@ -252,5 +297,37 @@ onMounted(() => {
 .filter-hint {
   margin: 10px 0 0;
   text-align: center;
+}
+
+.all-projects {
+  margin-top: 16px;
+}
+
+.mono {
+  font-family: var(--fg2-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.name {
+  /* A long project name stays on one line and ends with an ellipsis instead of pushing the next column. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desc,
+.mods {
+  color: #9fb3c9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.fgs-dtr {
+  color: inherit;
+  text-decoration: none;
 }
 </style>
