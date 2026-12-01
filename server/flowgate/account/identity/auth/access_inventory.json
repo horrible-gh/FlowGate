@@ -630,6 +630,7 @@
   "POST /api/v1/workflow/sequence-edit-request": "authenticated",
   "POST /api/v1/workspaces": "authenticated",
   "POST /api/v1/workspaces/{workspace_id}/members": "authenticated",
+  "POST /api/v1/workspaces/{workspace_id}/owner": "authenticated",
   "POST /api/v1/workspaces/{workspace_id}/policy/allowlist": "authenticated",
   "POST /api/v2/chat/documents": "authenticated",
   "POST /api/v2/chat/documents/{doc_id}/revisions": "project:project.document.read",
