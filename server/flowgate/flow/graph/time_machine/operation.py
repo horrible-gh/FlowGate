@@ -9,9 +9,13 @@ One operation, in this order (Git first, the DB after it; no Flow guard or DB tr
     refuses step / full commands, edits and other Time Machine requests (``require_no_operation``), and no integration
     of the Flow starts (``result_merge``) until the operation is finished;
 (b) the Git step (``git_revert``: a slot released by gate cleanup is provisioned at its recorded real end HEAD
-    before the normal cancel-session checks; the group's G protects the reverts) -> ``git_applied``; a revert that cannot be made
-    safely is compensated and the operation ends ``blocked`` (409 ``graph_time_machine_blocked``, reason
-    ``git_revert_blocked``, the branch as it was);
+    before the normal cancel-session checks; the group's G protects the restores) -> ``git_applied``. F99-4: each
+    target's files are restored from its reflection (반영결과) after checking they are still its "after"; a commit
+    without a recorded reflection refuses (``reflection_unrecorded`` / ``reflection_unavailable``); files that
+    differ go to the conflict window (``conflict``: the operation stays unfinished, the answer carries the
+    ``conflict_session``, and ``continue_after_conflict`` — the session's close notice — goes on once it is resolved
+    or given up). A step that cannot be finished is compensated and the operation ends ``blocked`` (409
+    ``graph_time_machine_blocked``, the branch as it was);
 (c) the DB step (``rewind``) in one Flow guard under the Stop gate's exclusive hold, with the ``completed`` entry;
     then, outside it, the worktrees of the attempts it invalidated are removed (``workspace.cleanup``).
 
@@ -50,6 +54,10 @@ log = logging.getLogger(__name__)
 
 IN_PROGRESS, PARTIAL_FAILED_CODE, BLOCKED_CODE = (
     "graph_time_machine_in_progress", "graph_time_machine_partial_failed", "graph_time_machine_blocked")
+# not a journal status: a Git step parked in the conflict window (the operation stays unfinished)
+CONFLICT_STATUS = "conflict"
+# blocked reasons answered with their own sentence (else ``git_revert_blocked``)
+_OWN_REASONS = (*git_revert.REFLECTION_REASONS, "staged_changes")
 
 
 def _unfinished(flow_id: str) -> list[dict]:
@@ -130,9 +138,27 @@ def _finish(flow_id: str, run_id: str, operation_id: str, plan: dict, actor: Opt
     ``recorded``: on a resume, the reverts of the journal's ``git_applied`` entry (checked against the branch)."""
     outcome = {"operation_id": operation_id, "flow_id": flow_id, "run_id": run_id, "node_key": plan["node_key"]}
     git = git_revert.apply(flow_id, operation_id, plan["commits"], resume=resume, recorded=recorded or [],
+                           context={"run_id": run_id},
                            **({"integration_head_inputs": plan["integration_head_inputs"]}
                               if plan.get("integration_head_inputs") else {}))
+    if git["status"] == git_revert.CONFLICT:
+        # parked in the conflict window: nothing journaled, the operation stays unfinished (the Flow refused) until
+        # the session closes (``continue_after_conflict``)
+        return {**outcome, "operation_status": CONFLICT_STATUS, "git": git,
+                "conflict_session": git.get("conflict_session"), "reverts": git.get("reverts") or [],
+                "pending": git.get("pending") or []}
     if git["status"] == git_revert.DEFERRED:
+        if resume:
+            # a conflict resolved (its commit made) but its session left open by a server stop: close it, go on
+            from flowgate.delivery.gate.merge.conflict import settle_time_machine_conflict
+            try:
+                tm = settle_time_machine_conflict(flow_id, operation_id)
+            except Exception:  # noqa: BLE001 — stays deferred; the next start tries again
+                log.warning("Graph Time Machine could not settle its conflict operation=%s", operation_id,
+                            exc_info=True)
+                tm = None
+            if tm:
+                return {**outcome, **continue_after_conflict(tm)}
         log.warning("Graph Time Machine recovery waits for the group's Git session flow=%s operation=%s: %s",
                     flow_id, operation_id, git.get("reason"))
         return {**outcome, "operation_status": None, "git": git}
@@ -210,14 +236,20 @@ def execute(group: dict, run_id: str, node_key: str, user_id: str, locale: str =
         journal.emit(ctx, operation_id, journal.STARTED, node_key=node_key, plan=plan)
         return assessment, plan
 
+    install()
     assessment, plan = with_flow_guard(flow_id, begin)
     outcome = _finish(flow_id, run_id, operation_id, plan, user_id)
     status = outcome["operation_status"]
     if status == journal.BLOCKED:
         git = outcome["git"]
-        raise _blocked(assessment, [{"code": "git_revert_blocked", **{k: git.get(k) for k in (
-            "reason", "sub", "commit_sha", "compensated")}}], locale,
+        code = git.get("reason") if git.get("reason") in _OWN_REASONS else "git_revert_blocked"
+        raise _blocked(assessment, [{"code": code, **{k: git.get(k) for k in (
+            "reason", "sub", "commit_sha", "compensated", "node_key")}}], locale,
             operation_id=operation_id, operation_status=status)
+    if status == CONFLICT_STATUS:
+        from flowgate.flow.graph.engine.run.service import run_payload
+        return {"time_machine": {**{k: v for k, v in outcome.items() if k != "git"}, "impact": assessment["impact"]},
+                "run": run_payload(run_id, with_nodes=True)}
     if status != journal.COMPLETED:
         raise GraphApiError(409, PARTIAL_FAILED_CODE, {**{k: v for k, v in outcome.items() if k != "git"},
                                                        "git": outcome.get("git"), "impact": assessment["impact"]})
@@ -226,9 +258,65 @@ def execute(group: dict, run_id: str, node_key: str, user_id: str, locale: str =
             "run": run_payload(run_id, with_nodes=True)}
 
 
+def continue_after_conflict(tm: dict) -> dict:
+    """A parked conflict's session closed (resolved: its commit is on the branch; given up: its files were put back):
+    the operation goes on from its journal — the rest restored and committed, or (given up) compensated -> blocked.
+    ``tm``: the session context's ``graph_time_machine`` (operation, flow, run). Returns the outcome."""
+    flow_id, run_id, operation_id = tm.get("flow_id"), tm.get("run_id"), tm.get("operation_id")
+    if not (flow_id and run_id and operation_id):
+        return {"operation_status": None, "reason": "context_incomplete"}
+    items = journal.entries(run_id, operation_id)
+    statuses = {e.get("operation_status") for e in items}
+    if statuses & {journal.COMPLETED, journal.BLOCKED}:
+        return {"operation_id": operation_id, "operation_status": "finished"}
+    plan = (journal.first(items, journal.STARTED) or {}).get("plan")
+    if not isinstance(plan, dict) or not isinstance(plan.get("commits"), list):
+        return {"operation_id": operation_id, "operation_status": None, "reason": "plan_missing"}
+    applied = journal.last(items, journal.GIT_APPLIED) or {}
+    recorded = [r for r in applied.get("reverts") or () if isinstance(r, dict)]
+    outcome = _finish(flow_id, run_id, operation_id, plan, None, resume=True, recorded=recorded)
+    log.info("Graph Time Machine after its conflict flow=%s operation=%s -> %s", flow_id, operation_id,
+             outcome.get("operation_status"))
+    return {k: v for k, v in outcome.items() if k != "git"}
+
+
+def _on_session_closed(merge_id: int, _status: str) -> None:
+    """``db_git.close_session``'s notice: a conflict session this operation parked goes on. Never raises."""
+    try:
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        session = db_git.get_session(merge_id)
+        tm = db_git.session_context(session).get(git_revert.CONTEXT_KEY) if session else None
+    except Exception:  # noqa: BLE001
+        log.warning("Graph Time Machine could not read closed session %s", merge_id, exc_info=True)
+        return
+    if not isinstance(tm, dict):
+        return
+    try:
+        continue_after_conflict(tm)
+    except Exception:  # noqa: BLE001 — the operation stays unfinished; the server start resumes it
+        log.exception("Graph Time Machine could not go on after session %s", merge_id)
+
+
+_installed = False
+
+
+def install() -> None:
+    """Once per process (the server start's ``recover``, or the first operation): the session close notice."""
+    global _installed
+    if _installed:
+        return
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    db_git.on_session_closed(_on_session_closed)
+    _installed = True
+
+
 def recover() -> None:
     """Server start, before the Graph execution recovery (which replays nothing of a Flow still unfinished here):
     every unfinished operation goes on from its journal."""
+    try:
+        install()
+    except Exception:  # noqa: BLE001
+        log.warning("Graph Time Machine session close notice not installed", exc_info=True)
     for flow_id, op in journal.unfinished():
         try:
             items = journal.entries(op["run_id"], op["operation_id"])
@@ -245,3 +333,4 @@ def recover() -> None:
                      outcome.get("operation_status"))
         except Exception:  # noqa: BLE001
             log.exception("Graph Time Machine recovery failed for %s", op.get("operation_id"))
+

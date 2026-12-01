@@ -260,6 +260,11 @@ def delete_document(doc_id: str, actor_user_id: str) -> None:
     if str(initial.get("type_code") or "").upper() != "TR2":
         _delete_document_row(initial, actor_user_id)
         return
+    from flowgate.delivery.report.tr2 import retirement
+    if retirement.is_retired_report(initial):
+        # F99-5: an existing TR2 is read-only and its data is kept. Every caller (REST, the RPC
+        # alias, card line disposal) is refused here before the lock and before any row change.
+        raise retirement.http_exception("document_delete")
 
     project_id = initial.get("project_id")
     group_id = initial.get("group_id")

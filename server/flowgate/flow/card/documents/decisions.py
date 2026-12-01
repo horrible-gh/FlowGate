@@ -257,6 +257,17 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
         assert held_guard() == ("flow", flow_id)
         return decide()
     if body['action'] == 'reject':
+        # F99-5: a TR2 waiting for its approval is not rejected into a new proposal round
+        # (no TR2 can be saved any more). An approved TR2's rejection is a Time Machine
+        # rewind of its applied change and stays with document_rejection below.
+        from flowgate.delivery.report.tr2 import retirement
+        if retirement.is_retired():
+            pending = with_flow_guard(flow_id, lambda: decide(validate_only=True))
+            if isinstance(pending, list) and any(
+                    d.get("type_code") == retirement.RETIRED_REPORT_TYPE
+                    and d.get("doc_review_status") not in ("approved", "wf_done")
+                    for _s, d, _c in pending):
+                context.refuse("document_decision_effect_refused", detail=f"{retirement.RETIRED_CODE}: review")
         from flowgate.flow.graph.time_machine import document_rejection
         recovered = document_rejection.execute(group, node_key, slot, body, user_id,
                                                lambda: decide(validate_only=True), digest)

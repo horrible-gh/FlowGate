@@ -16,6 +16,14 @@ from flowgate.ai.providers import connection_test as connection
 from flowgate.ai.invoke.engine import runtime
 from flowgate.ai.invoke.engine.providers import remote as provider_remote
 from flowgate.ai.invoke.engine.providers import cli as provider_cli
+from flowgate.workspace.project.settings.command_template import (
+    UnresolvedVariableError,
+    combine_masks,
+    resolve_for_run,
+)
+
+# error_code of a request stopped before any Job because a ${NAME} is not registered
+UNKNOWN_VARIABLE = "unknown_variable"
 
 # (CH): the final turn returns the whole draft and is the slowest one. A remote Agent's queue and
 # start-up time no longer count against this: TIMEOUT starts when the Job is STARTED (see _remote).
@@ -177,11 +185,17 @@ def _remote(provider, text, user_id, request_id):
     if not template:
         raise ValueError("remote_agent_workdir_unset")
     command = settings.normalize_cli_command(provider["kind"], provider.get("cli_command") or "")
+    # ${NAME} in the command and the directory is resolved before any Job exists; an unknown
+    # variable raises UnresolvedVariableError (unknown_variable with the names, see _worker)
+    command, command_mask = resolve_for_run(command)
     svc = agent_jobs.AgentJobService()
     job, attempt = "job_" + secrets.token_urlsafe(20), "att_" + secrets.token_urlsafe(20)
+    workdir, workdir_mask = provider_remote.job_workdir_masked(template, job)
+    # a substituted registered variable may come back in the reply: it is masked
+    mask = combine_masks(command_mask, workdir_mask)
     owner = agent_jobs.retrieval_owner_for(request_id)
     svc.enqueue_remote_cli(command_line=command, stdin_text=provider_cli._cli_stdin(provider["kind"], text),
-        cwd=provider_remote.job_workdir(template, job), timeout_seconds=TIMEOUT,
+        cwd=workdir, timeout_seconds=TIMEOUT,
         job_id=job, attempt_id=attempt, target_agent_id=target,
         requested_by_user_id=requester, ai_run_id=request_id, retrieval_owner=owner)
     # (CH): TIMEOUT counts from STARTED. Before that the server itself ends a Job nobody claimed
@@ -205,8 +219,8 @@ def _remote(provider, text, user_id, request_id):
                 stdout = result.get("stdout") or ""
                 if kind == "gemini" and provider_cli._agy_result(stdout)[1]:
                     raise ValueError("remote_execution_failed")
-                return provider_cli._cli_last_message(kind, stdout,
-                    Path("__remote_no_last_message_file__")) or ""
+                return mask(provider_cli._cli_last_message(kind, stdout,
+                    Path("__remote_no_last_message_file__")) or "")
             now = time.monotonic()
             if deadline is None and row["status"] == "STARTED":
                 deadline = now + TIMEOUT
@@ -242,6 +256,10 @@ def _execute(provider, text, user_id, request_id):
 def _worker(request_id, user_id, provider, text):
     try:
         result = {"status": "completed", "reply": _ask(provider, text, user_id, request_id)}
+    except UnresolvedVariableError as exc:
+        # The CLI command or the Agent working directory names an unknown ${NAME}: no Job
+        # was created. Only the variable names leave -- never a value, prompt or reply.
+        result = {"status": "failed", "error_code": UNKNOWN_VARIABLE, "names": exc.names, "message": str(exc)}
     except Exception as exc:
         # Transport diagnostics can contain prompts or credentials. Return a code only.
         code = str(exc) if isinstance(exc, ValueError) and str(exc) in {

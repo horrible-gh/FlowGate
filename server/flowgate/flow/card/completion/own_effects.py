@@ -237,12 +237,28 @@ def _tr2(flow_id: str, doc_id: str, revision: int, issuer: str, permissions, wri
     def hook(_fresh: dict) -> None:                      # inside the TR2's finalize transaction
         out["written"] = write()
 
+    from flowgate.delivery.report.tr2 import retirement  # noqa: PLC0415
+    from flowgate.delivery.report.tr2 import service as tr2_service  # noqa: PLC0415
+    # F99-5: a card whose result is a TR2 no longer applies the proposal. An applied revision (above)
+    # still completes. Otherwise the call still enters ``approve`` so its request-key replay and the
+    # rollback of an interrupted (stale in_progress) attempt run first; ``approve`` then refuses the
+    # new attempt with ``tr2_retired`` before any attempt, backup or source change, and the hook
+    # (the completion write) never runs. That refusal is returned as a refused effect.
     for attempt in range(2):
         digest = hashlib.sha256(f"{doc_id}:{revision}:{attempt}".encode("utf-8")).hexdigest()
         try:
             _tr2_apply(flow_id, doc_id, revision, issuer, permissions,
                        TR2_REQUEST_KEY_PREFIX + digest[:TR2_REQUEST_KEY_LEN], hook)
+            if retirement.is_retired() and "written" not in out:
+                # a replayed answer with no completion written here: never treat it as applied
+                raise EffectRefused(retirement.RETIRED_CODE, "TR2 apply proposals are retired")
             return out.get("written")
+        except tr2_service.Tr2ValidationError as exc:
+            if exc.code == retirement.RETIRED_CODE:
+                raise EffectRefused(retirement.RETIRED_CODE, "TR2 apply proposals are retired") from exc
+            if attempt == 0 and _retryable_tr2(exc):
+                continue
+            raise
         except Exception as exc:  # noqa: BLE001 — a retryable refusal is tried once more with a new key
             if attempt == 0 and _retryable_tr2(exc):
                 continue
