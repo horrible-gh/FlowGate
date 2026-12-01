@@ -3425,6 +3425,11 @@ export default {
       added: '{name} · 追加しました',
       role_changed: 'ロールを変更しました',
       removed: '{name} · ワークスペースから外しました',
+      transfer_owner: 'オーナーの委任',
+      transfer_owner_short: '委任',
+      transfer_owner_title: '{name} にオーナーを委任',
+      transfer_owner_message: '{name} が Owner になり、現在のオーナーは Admin になります。',
+      owner_transferred: 'オーナーを委任しました。',
     },
     users: {
       title: 'ユーザー',
@@ -4195,6 +4200,7 @@ export default {
       remove: '{name} をワークスペースから外す',
       default: '{role} の既定アクセスを {access} に',
       exception: '{name} の {project} アクセス例外を変更',
+      transfer_owner: '{name} をワークスペースのオーナーにする',
     },
     impact: {
       apply: '適用',
@@ -4252,6 +4258,7 @@ export default {
     },
     errors: {
       member_via_team: 'チームから参加した人なので、直接変更・削除できません。',
+      already_owner: 'すでにこのワークスペースのオーナーです。',
       team_not_in_workspace: 'このワークスペースに追加されたチームではありません。',
       load_failed: '読み込めませんでした。',
       save_failed: '保存できませんでした。',
