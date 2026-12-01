@@ -1,11 +1,14 @@
 """Policy for advisory TR self-check commands.  No command string is parsed."""
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 POLICY_VERSION = "tr-selfcheck-v2"
 OPERATORS = frozenset({"|", "||", "&&", ";", ">", ">>", "<", "&"})
@@ -163,16 +166,72 @@ def validate_cwd(worktree: Path, cwd: str) -> Path:
     return target
 
 
+def registered_dirs() -> list[str]:
+    """The folders registered on the System settings PATH screen, in their saved order.
+
+    Read on each call so an edit applies to the next command. When the store is not ready or
+    the query fails there are none (one warning line), as ``process_runner._registered_env``.
+    """
+    try:
+        from flowgate.workspace.project.repository import system_paths
+
+        return list(system_paths.list_dirs() or [])
+    except Exception as exc:
+        logger.warning("controlled PATH: registered PATH folders unavailable, using defaults only (%s)",
+                       type(exc).__name__)
+        return []
+
+
+def _path_entry(*forms: Path) -> Path | None:
+    """The first of ``forms`` that is one PATH entry (its text holds no ``os.pathsep``)."""
+    for form in forms:
+        if os.pathsep not in str(form):
+            return form
+    return None
+
+
 def controlled_path(worktree: Path, host_path: str | None = None) -> tuple[str, list[Path]]:
+    """The PATH a Self-check / chat / spec run command is resolved and run with.
+
+    Order: the registered PATH folders (saved order) -> the worktree's ``.venv`` / ``venv`` /
+    ``node_modules/.bin`` -> ``host_path`` (the server PATH when None). A folder appears once,
+    at its first place; folders are compared by their resolved path. A registered folder must
+    be an absolute path to an existing directory and may lie outside the worktree; the worktree
+    folders found automatically must still resolve inside it.
+
+    Each folder must stay one PATH entry. A registered folder goes in as registered (the System
+    settings screen refuses ``os.pathsep`` in it), not as its resolved path: a link whose target
+    name holds ``os.pathsep`` would otherwise split into several entries. The other folders keep
+    their resolved path and fall back to the path they were given when the resolved one would
+    split; a folder neither form can express is left out.
+    """
     root = worktree.resolve(strict=True)
+    safe: list[Path] = []
+    seen: set[Path] = set()
+
+    def keep(resolved: Path, *forms: Path) -> None:
+        entry = _path_entry(*forms)
+        if entry is not None and resolved not in seen:
+            seen.add(resolved)
+            safe.append(entry)
+
+    for raw in registered_dirs():
+        if not isinstance(raw, str) or not raw or "\0" in raw or not Path(raw).is_absolute():
+            continue
+        try:
+            registered = Path(raw)
+            resolved = registered.resolve(strict=True)
+            if resolved.is_dir():
+                keep(resolved, registered)
+        except (OSError, ValueError):
+            pass
     folders = [root / name / ("Scripts" if os.name == "nt" else "bin") for name in (".venv", "venv")]
     folders.append(root / "node_modules" / ".bin")
-    safe: list[Path] = []
     for folder in folders:
         try:
             resolved = folder.resolve(strict=True)
             if resolved.is_dir() and (resolved == root or root in resolved.parents):
-                safe.append(resolved)
+                keep(resolved, resolved, folder)
         except OSError:
             pass
     for raw in (host_path if host_path is not None else os.environ.get("PATH", "")).split(os.pathsep):
@@ -180,8 +239,8 @@ def controlled_path(worktree: Path, host_path: str | None = None) -> tuple[str, 
             continue
         try:
             resolved = Path(raw).resolve(strict=True)
-            if resolved.is_dir() and resolved not in safe:
-                safe.append(resolved)
+            if resolved.is_dir():
+                keep(resolved, resolved, Path(raw))
         except OSError:
             pass
     return os.pathsep.join(map(str, safe)), safe
