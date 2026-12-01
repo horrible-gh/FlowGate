@@ -171,6 +171,26 @@ def member_counts() -> dict[str, int]:
     return counts
 
 
+def delete_blockers() -> dict[str, dict[str, int]]:
+    """Per workspace, what besides projects keeps it from being deleted, counted the way
+    workspaces.service.delete_workspace counts it: `members` are the direct members other than
+    the owner, `teams` the teams added to it. A workspace with neither has no entry."""
+    counts: dict[str, dict[str, int]] = {}
+    for (workspace_id, _uid), entry in _memberships().items():
+        if entry["direct_role"] in ("admin", "member"):
+            counts.setdefault(workspace_id, {"members": 0, "teams": 0})["members"] += 1
+    from flowgate.account.identity.rbac import permission as _permission
+
+    if not _permission._caps(_store())["workspace_teams"]:  # a schema before migration 217 has no teams
+        return counts
+    for row in _store()._fetch_all(
+        "SELECT wt.workspace_id, COUNT(*) AS cnt FROM workspace_teams wt "
+        "JOIN teams t ON t.team_id = wt.team_id GROUP BY wt.workspace_id"
+    ):
+        counts.setdefault(row["workspace_id"], {"members": 0, "teams": 0})["teams"] = int(row["cnt"])
+    return counts
+
+
 def owners() -> dict[str, dict]:
     rows = _store()._fetch_all(
         "SELECT m.workspace_id, m.user_id, u.username, u.email FROM workspace_members m "

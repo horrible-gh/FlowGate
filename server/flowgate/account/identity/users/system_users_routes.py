@@ -11,7 +11,8 @@ POST /api/v1/system/users/{uid}/tfa-reset          delete the 2FA registration
 GET  /api/v1/system/security                       security policy + 2FA coverage
 PUT  /api/v1/system/security                       save part of the policy
 
-Errors answer {"detail": {"code": <reason>}}.
+Errors answer {"detail": {"code": <reason>, ...details}} (disable of a workspace owner:
+{"code": "workspace_owner", "workspaces": [{"workspace_id", "name"}]}).
 """
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ def _run(call):
     try:
         return call()
     except svc.SystemUserError as exc:
-        raise HTTPException(status_code=exc.status, detail={"code": exc.code}) from None
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, **exc.details}) from None
 
 
 class _LocalCreateFields(BaseModel):
