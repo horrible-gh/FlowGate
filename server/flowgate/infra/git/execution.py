@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 
 from flowgate.infra.db import operation_job as jobs
 from flowgate.infra.db.connection import now_iso
@@ -34,19 +35,14 @@ WAIT_CODES = frozenset(("git_busy", "group_lease_active", "run_already_active",
                        "branch_merge_claim_active", "graph_execution_active"))
 # flowgate.v02test.0120: the fetch before a push and the one of the final check fail now and then on a
 # passing remote / network fault (a retry by hand almost always went through). Seconds before each
-# automatic retry; a failure that would fail again (auth) stops at once.
+# automatic retry; a failure that would fail again (auth) stops at once. The retry waits inside the
+# same claim (no Git lock held, the lease renewer keeps running): parking the job in retry_wait made
+# each retry wait for the sweeper (FLOWGATE_SWEEP_TICK_SEC, 30 s), not these seconds.
 FETCH_RETRY_DELAYS = (2, 5)
 FETCH_NO_RETRY = frozenset(("auth",))
 
 _log = logging.getLogger(__name__)
-
-
-class _FetchRetry(Exception):
-    """Park the run for ``delay`` seconds and run the same step again (not a failed attempt)."""
-
-    def __init__(self, delay):
-        super().__init__(delay)
-        self.delay = delay
+_sleep = time.sleep
 
 
 def _json(value):
@@ -179,24 +175,25 @@ def _fail(code):
 def _fetch(ctx, ev):
     """Refresh the remote-tracking refs, retrying a passing fetch failure (flowgate.v02test.0120).
 
-    Each failure is logged with git's last line (it reached no log before). A retry raises
-    ``_FetchRetry``; the last failure keeps its cause in ``ev["detail"]`` for the stop reason."""
-    try:
-        remote_refresh.fetch_refs(ctx.job["project_id"], ctx.job["group_id"])
-    except GitServiceError as exc:
-        if exc.code != "git_error" or exc.details.get("stage") != "fetch":
-            raise
-        cause = exc.details.get("cause") or "unknown"
-        tries = int((ev.get("fetch_retry") or {}).get("count") or 0)
-        _log.warning("git_execution fetch failed: job=%s cause=%s try=%d git=%s",
-                     ctx.job_id, cause, tries + 1, exc.diagnostic)
-        if cause in FETCH_NO_RETRY or tries >= len(FETCH_RETRY_DELAYS):
-            ev.pop("fetch_retry", None)
-            ev["detail"] = cause
-            raise
-        ev["fetch_retry"] = {"count": tries + 1, "cause": cause}
-        raise _FetchRetry(FETCH_RETRY_DELAYS[tries])
-    ev.pop("fetch_retry", None)
+    Each failure is logged with git's last line (it reached no log before). A retry waits
+    ``FETCH_RETRY_DELAYS`` seconds in this claim and fetches again; the last failure keeps its
+    cause in ``ev["detail"]`` for the stop reason."""
+    for tries, delay in enumerate((*FETCH_RETRY_DELAYS, None)):
+        try:
+            remote_refresh.fetch_refs(ctx.job["project_id"], ctx.job["group_id"])
+            return
+        except GitServiceError as exc:
+            details = exc.details or {}
+            if exc.code != "git_error" or details.get("stage") != "fetch":
+                raise
+            cause = details.get("cause") or "unknown"
+            _log.warning("git_execution fetch failed: job=%s cause=%s try=%d git=%s",
+                         ctx.job_id, cause, tries + 1, exc.diagnostic)
+            if cause in FETCH_NO_RETRY or delay is None:
+                ev["detail"] = cause
+                raise
+        _sleep(delay)
+        store.ensure_lease(ctx)     # LeaseLost: another worker may own the run now - stop here
 
 
 def _advance(ctx, ev, step):
@@ -398,9 +395,6 @@ def run(ctx, entry):
         _save(ctx, "verify", ev)
         result = {"status": "remaining" if _remaining(ctx, p, ev) else "complete"}
         return store.RunResult(store.SUCCESS, result=result)
-    except _FetchRetry as retry:
-        _wait(ctx, ev, "fetch_retry", retry.delay)
-        return
     except GitServiceError as exc:
         if exc.code in WAIT_CODES:
             _wait(ctx, ev, exc.code)

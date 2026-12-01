@@ -167,7 +167,7 @@ import GitConflictCard from './GitConflictCard.vue'
 import GitAiResolvingCard from './GitAiResolvingCard.vue'
 import GitReviewCard from './GitReviewCard.vue'
 import GitIcon from './GitIcon.vue'
-import { executionSteps, type GitConflictAi, type GitExecution, type GitExecutionScope } from './gitExecution'
+import { executionSteps, type GitConflictAi, type GitExecutionScope } from './gitExecution'
 import type { WorktreeFile, WorktreeSelection } from './types'
 type Fix = 'settings' | 'station' | 'status' | 'files' | 'merge'
 type Row = 'commit' | 'merge' | 'push'
@@ -231,7 +231,9 @@ const FETCH_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?:
   auth: { ko: '원격 인증 실패 · Git 설정 확인', en: 'Remote authentication failed · check Git settings', ja: 'リモート認証失敗 · Git 設定を確認', fixes: ['settings'] },
   ref_lock: { ko: '다른 받아오기와 겹침 · 다시 시도', en: 'Overlapped another fetch · retry', ja: '別の取得と重なった · 再試行' },
 }
-function stopReason(p: Readonly<GitExecution> | null | undefined) {
+// Only the two fields it reads: `plan` is a readonly (deep) execution whose `steps` is a readonly array,
+// which does not fit `Readonly<GitExecution>` and broke `vue-tsc -b`.
+function stopReason(p: { readonly error?: string | null; readonly detail?: string | null } | null | undefined) {
   if (!p?.error) return undefined
   return (p.error === 'git_error' && p.detail ? FETCH_CAUSES[p.detail] : undefined) ?? REASONS[p.error]
 }

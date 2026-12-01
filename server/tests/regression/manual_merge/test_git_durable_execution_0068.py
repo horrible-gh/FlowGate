@@ -276,7 +276,8 @@ def test_push_with_unmeasured_remote_stays_status_unavailable(monkeypatch):
     assert exc.value.code == "status_unavailable"
 
 
-# flowgate.v02test.0120: a passing fetch failure around the push is retried on its own (2 s, then 5 s);
+# flowgate.v02test.0120: a passing fetch failure around the push is retried on its own (2 s, then 5 s)
+# inside the same claim - never parked in retry_wait, which waited for the 30 s sweeper instead;
 # an auth failure, a non-fetch git_error and the last failed retry stop with the cause as the detail.
 def _fetch_error(cause, stage="fetch"):
     return GitServiceError(500, "git_error", "Git command failed",
@@ -289,7 +290,7 @@ def _fetch_run(monkeypatch, outcomes, *, phase="push", completed=()):
     job = {"job_id": "parent", "group_id": "group", "project_id": "project", "phase": phase,
            "payload": json.dumps(p), "evidence": json.dumps({"completed": list(completed)})}
     ctx = SimpleNamespace(job=job, job_id="parent")
-    writes, fetches = [], []
+    writes, fetches, sleeps = [], [], []
 
     def write(_ctx, **kw):
         writes.append(kw)
@@ -304,55 +305,61 @@ def _fetch_run(monkeypatch, outcomes, *, phase="push", completed=()):
     monkeypatch.setattr(ex.store, "job_write", write)
     monkeypatch.setattr(ex.instance_registry, "add_seconds", lambda _now, seconds: seconds)
     monkeypatch.setattr(ex.remote_refresh, "fetch_refs", fetch)
+    monkeypatch.setattr(ex, "_sleep", sleeps.append)
     monkeypatch.setattr(ex.manual_merge, "merge_results_view", lambda _gid: {"results": []})
     monkeypatch.setattr(ex.manual_merge, "merge_view",
                         lambda _gid, _target=None: {"ahead_of_target": 0, "work_base_behind": 0})
     monkeypatch.setattr(ex.manual, "worktree_status", lambda _gid: {"counts": {
         "changed": 0, "staged": 0, "hidden": 0, "managed_dirty": 0}})
-    return ctx, job, writes, fetches
+    return ctx, job, writes, fetches, sleeps
 
 
 def test_push_fetch_failures_retry_then_continue(monkeypatch):
-    ctx, job, writes, fetches = _fetch_run(
+    ctx, job, writes, fetches, sleeps = _fetch_run(
         monkeypatch, [_fetch_error("timeout"), _fetch_error("network"), None, None])
-    assert ex.run(ctx, job_store.PUBLISH) is None
-    assert (writes[-1]["status"], writes[-1]["available_at"], writes[-1]["last_error_code"]) \
-        == ("retry_wait", 2, "fetch_retry")
-    assert job["evidence"]["fetch_retry"] == {"count": 1, "cause": "timeout"}
-    assert ex.run(ctx, job_store.PUBLISH) is None
-    assert (writes[-1]["status"], writes[-1]["available_at"]) == ("retry_wait", 5)
-    assert "attempt_count" not in writes[-1]
-    result = ex.run(ctx, job_store.PUBLISH)
+    result = ex.run(ctx, job_store.PUBLISH)       # one claim: no hand-off to the sweeper
     assert result.cls == job_store.SUCCESS and result.result == {"status": "complete"}
+    assert sleeps == [2, 5]
+    assert not any(w.get("status") == "retry_wait" for w in writes)
     assert job["evidence"]["completed"] == ["push"]
     assert "fetch_retry" not in job["evidence"] and "detail" not in job["evidence"]
     assert len(fetches) == 4                      # 3 before the push, 1 in the final check
 
 
 def test_push_fetch_stops_with_cause_after_two_retries(monkeypatch):
-    ctx, job, writes, fetches = _fetch_run(monkeypatch, [_fetch_error("network")] * 3)
-    assert ex.run(ctx, job_store.PUBLISH) is None
-    assert ex.run(ctx, job_store.PUBLISH) is None
+    ctx, job, writes, fetches, sleeps = _fetch_run(monkeypatch, [_fetch_error("network")] * 3)
     result = ex.run(ctx, job_store.PUBLISH)
     assert (result.cls, result.code) == (job_store.PERMANENT, "git_error")
-    assert job["evidence"]["detail"] == "network" and "fetch_retry" not in job["evidence"]
+    assert sleeps == [2, 5]
+    assert not any(w.get("status") == "retry_wait" for w in writes)
+    assert job["evidence"]["detail"] == "network"
     assert len(fetches) == 3
 
 
 @pytest.mark.parametrize("error", [_fetch_error("auth"), _fetch_error("unknown", stage=None)])
 def test_push_fetch_auth_or_other_git_error_stops_at_once(monkeypatch, error):
-    ctx, job, writes, fetches = _fetch_run(monkeypatch, [error])
+    ctx, job, writes, fetches, sleeps = _fetch_run(monkeypatch, [error])
     result = ex.run(ctx, job_store.PUBLISH)
     assert (result.cls, result.code) == (job_store.PERMANENT, "git_error")
     assert not any(w.get("status") == "retry_wait" for w in writes)
-    assert len(fetches) == 1
+    assert sleeps == [] and len(fetches) == 1
 
 
 def test_final_check_fetch_is_retried_after_the_push(monkeypatch):
-    ctx, job, writes, fetches = _fetch_run(monkeypatch, [_fetch_error("unknown"), None],
-                                           phase="verify", completed=["push"])
-    assert ex.run(ctx, job_store.PUBLISH) is None
-    assert (writes[-1]["status"], writes[-1]["available_at"]) == ("retry_wait", 2)
+    ctx, job, writes, fetches, sleeps = _fetch_run(monkeypatch, [_fetch_error("unknown"), None],
+                                                   phase="verify", completed=["push"])
     result = ex.run(ctx, job_store.PUBLISH)
     assert result.cls == job_store.SUCCESS and result.result == {"status": "complete"}
-    assert len(fetches) == 2
+    assert sleeps == [2] and len(fetches) == 2
+
+
+def test_fetch_retry_stops_when_the_lease_is_lost_while_waiting(monkeypatch):
+    ctx, job, writes, fetches, sleeps = _fetch_run(monkeypatch, [_fetch_error("timeout"), None, None])
+
+    def ensure_lease(_ctx):
+        if sleeps:
+            raise job_store.LeaseLost(_ctx.job_id)
+    monkeypatch.setattr(ex.store, "ensure_lease", ensure_lease)
+    with pytest.raises(job_store.LeaseLost):
+        ex.run(ctx, job_store.PUBLISH)
+    assert sleeps == [2] and len(fetches) == 1    # no fetch for a run another worker may own
