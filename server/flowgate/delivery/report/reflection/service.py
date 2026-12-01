@@ -145,7 +145,46 @@ def _card_state(group_id: str, node_key: str) -> dict:
                                          created_at=a.get("ended_at") or a.get("created_at")))
     # newest first; a stable sort keeps the stored rows' id order among equal times
     commits.sort(key=lambda c: c.get("created_at") or "", reverse=True)
+    _mark_repeats(commits)
     return {"available": available, "commits": commits}
+
+
+_MERGE_KINDS = ("merge", "conflict_resolution")
+
+
+def _final_after(commits: list[dict]) -> dict[str, Optional[str]]:
+    """Each path's last after content (sha256; None = deleted) over ``commits`` (oldest first)."""
+    final: dict[str, Optional[str]] = {}
+    for c in commits:
+        for f in c["files"]:
+            final[f["path_b64"]] = f["after"]["sha256"]
+    return final
+
+
+def _mark_repeats(commits: list[dict]) -> None:
+    """A merge's file is ``repeats_work`` (the window lists it once, under the work) when its after content is
+    the final content of that path in the work this merge brought in; only what the merge changed stays shown.
+
+    The work a merge brought in: the card's work / revert commits of the merge's attempt (``attempt_id``); a merge
+    with no attempt: the work / revert commits since the card's previous merge. An older work's content does not
+    count (a path that was A in an earlier work, B in this one and A after the merge stays shown).
+    Each commit gets ``repeated_file_count``."""
+    oldest_first = list(reversed(commits))
+    since_merge: list[dict] = []
+    for c in oldest_first:
+        if c["commit_kind"] not in _MERGE_KINDS:
+            since_merge.append(c)
+            for f in c["files"]:
+                f["repeats_work"] = False
+        else:
+            attempt = c.get("attempt_id")
+            brought = ([w for w in oldest_first if w["commit_kind"] not in _MERGE_KINDS
+                        and w.get("attempt_id") == attempt] if attempt else since_merge)
+            work = _final_after(brought)
+            for f in c["files"]:
+                f["repeats_work"] = f["path_b64"] in work and work[f["path_b64"]] == f["after"]["sha256"]
+            since_merge = []
+        c["repeated_file_count"] = sum(1 for f in c["files"] if f["repeats_work"])
 
 
 def card_commits(group_id: str, node_key: str) -> list[dict]:
@@ -160,11 +199,38 @@ def revert_blockers(group_id: str, node_key: str) -> list[dict]:
     return [c for c in card_commits(group_id, node_key) if not c["recorded"]]
 
 
+def _net_change(entries: list[dict]) -> Optional[str]:
+    """One path's change over the card (``entries`` oldest first): the first before against the last after,
+    by content. None when there is no net change (added then deleted, or back to its first content)."""
+    first, last = entries[0]["before"], entries[-1]["after"]
+    if first["exists"] and last["exists"]:
+        return None if first["sha256"] == last["sha256"] else "M"
+    if last["exists"]:
+        return "A"
+    if first["exists"]:
+        return "D"
+    return None
+
+
 def _summary(commits: list[dict], available: bool) -> dict:
-    counts = {k: sum(c["counts"][k] for c in commits) for k in store.CHANGE_TYPES}
+    """``work_count``: the card's commits but its merges (``merge`` and ``conflict_resolution``: the Graph's
+    conflict resolution commit is the card's merge commit; a merge only brings the work into the branch).
+    ``file_count`` / ``counts``: each path once over the whole card, by its net change; a path with none (added
+    then deleted, or restored to its first content) is not counted. ``commit_count`` (every listed commit),
+    ``unrecorded_count``, ``missing_count`` and ``revertible`` count the merges too."""
+    by_path: dict[str, list[dict]] = {}
+    for c in reversed(commits):                           # oldest first
+        for f in c["files"]:
+            by_path.setdefault(f["path_b64"], []).append(f)
+    counts = {k: 0 for k in store.CHANGE_TYPES}
+    for entries in by_path.values():
+        change = _net_change(entries)
+        if change is not None:
+            counts[change] += 1
     unrecorded = [c for c in commits if not c["recorded"]]
-    return {"commit_count": len(commits), "file_count": sum(c["file_count"] for c in commits),
-            "counts": counts, "unrecorded_count": len(unrecorded),
+    return {"commit_count": len(commits),
+            "work_count": sum(1 for c in commits if c["commit_kind"] not in _MERGE_KINDS),
+            "file_count": sum(counts.values()), "counts": counts, "unrecorded_count": len(unrecorded),
             "missing_count": sum(1 for c in unrecorded if c["source"] != "stored"),
             "store_available": available, "revertible": not unrecorded}
 
