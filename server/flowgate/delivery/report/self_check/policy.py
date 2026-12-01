@@ -42,6 +42,11 @@ INTERPRETERS = {
     "perl": {"-e"}, "ruby": {"-e"}, "php": {"-r"},
 }
 HOST_KEYS = ("SYSTEMROOT", "WINDIR", "PATHEXT", "LANG", "LC_ALL", "LC_CTYPE", "JAVA_HOME", "DOTNET_ROOT", "GOROOT")
+# Names the callers set themselves after scrubbed_env(): the chat command environment()
+# (interaction/chat/session|runtime/command_policy.py) sets GIT_TERMINAL_PROMPT=0 and the Self-check
+# run sets proof.MARKER_ENV. A registered variable with one of these names, in any letter case, is
+# left out so the caller's value is the only spelling (names are case-insensitive on Windows).
+CALLER_KEYS = ("GIT_TERMINAL_PROMPT", "FG_SELFCHECK_RUN_ID")
 
 # the host-wide resource cap. Every Self-check run of a host
 # (same instance_registry.node_key) reserves R logical processors (at least 1, whatever the
@@ -303,17 +308,44 @@ def slot_pool_env(run_root: Path, slots: int) -> dict[str, str]:
     return {SLOT_DIR_ENV: str(pool), SLOTS_ENV: str(slots)}
 
 
+def registered_variables() -> dict[str, str]:
+    """The variables registered on the System settings Variables tab, server-secret names
+    (process_runner's child_env rule) and values a child process cannot carry left out.
+    Read on each call so an edit applies to the next run; empty when the lookup fails."""
+    try:
+        from flowgate.infra.process.process_runner import _is_server_secret
+        from flowgate.workspace.project.repository import env_vars
+        values = dict(env_vars.get_all_as_map() or {})
+    except Exception:
+        return {}
+    return {key: value for key, value in values.items()
+            if isinstance(key, str) and isinstance(value, str) and key and "=" not in key
+            and "\0" not in key and "\0" not in value and not _is_server_secret(key.upper())}
+
+
 def scrubbed_env(path_value: str, run_root: Path, host: dict[str, str] | None = None) -> dict[str, str]:
+    # Without an explicit ``host`` the registered variables are applied over the inherited
+    # HOST_KEYS (one spelling per upper-cased name); the isolation keys set below always win and
+    # neither they nor CALLER_KEYS take a registered value in any spelling.
+    registered = registered_variables() if host is None else {}
     host = os.environ if host is None else host
     env = {key: host[key] for key in HOST_KEYS if key in host and len(host[key]) < 4096 and "\0" not in host[key]}
     folders = {name: run_root / name for name in ("home", "tmp", "cache", "config", "data", "bin")}
     for folder in folders.values():
         folder.mkdir(parents=True, exist_ok=True)
-    env.update({"PATH": path_value, "HOME": str(folders["home"]), "USERPROFILE": str(folders["home"]),
+    fixed = {"PATH": path_value, "HOME": str(folders["home"]), "USERPROFILE": str(folders["home"]),
         "APPDATA": str(folders["config"]), "LOCALAPPDATA": str(folders["data"]),
         "XDG_CACHE_HOME": str(folders["cache"]), "XDG_CONFIG_HOME": str(folders["config"]),
         "XDG_DATA_HOME": str(folders["data"]), "TMP": str(folders["tmp"]), "TEMP": str(folders["tmp"]),
         "TMPDIR": str(folders["tmp"]), "PIP_CACHE_DIR": str(folders["cache"] / "pip"),
         "NPM_CONFIG_CACHE": str(folders["cache"] / "npm"), "GOBIN": str(folders["bin"]),
-        "PIP_REQUIRE_VIRTUALENV": "1"})
+        "PIP_REQUIRE_VIRTUALENV": "1"}
+    fixed_names = {key.upper() for key in fixed} | {key.upper() for key in CALLER_KEYS}
+    applied: dict[str, tuple[str, str]] = {}
+    for key, value in registered.items():
+        if key.upper() not in fixed_names:
+            applied[key.upper()] = (key, value)
+    env = {key: value for key, value in env.items() if key.upper() not in applied}
+    env.update(applied.values())
+    env.update(fixed)
     return env
