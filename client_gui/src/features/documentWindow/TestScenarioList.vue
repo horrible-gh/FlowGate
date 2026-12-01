@@ -13,7 +13,7 @@
         </tr></thead>
         <tbody>
           <tr v-if="!rows.length"><td :colspan="interactive ? 6 : 5" class="tsl-empty" data-test="test-scenario-empty">{{ t(k('empty')) }}</td></tr>
-          <tr v-for="row in rows" :key="row.caseId" data-test="test-scenario-row" :data-case="row.caseId" :data-result="row.result" :class="{ 'tsl-row--open': interactive }" @dblclick="interactive && emit('open', row.caseId)">
+          <tr v-for="row in sortedRows" :key="row.caseId" data-test="test-scenario-row" :data-case="row.caseId" :data-result="row.result" :class="{ 'tsl-row--open': interactive }" @dblclick="interactive && emit('open', row.caseId)">
             <td class="tsl-id">{{ row.caseId }}</td>
             <td class="tsl-title">{{ row.title }}</td>
             <td><span class="tsl-result" :class="`tsl-result--${pending.has(row.caseId) ? 'running' : row.result}`" :title="resultTip(row)" data-test="test-scenario-result">{{ pending.has(row.caseId) ? t(k('result_running')) : t(k(`result_${row.result}`)) }}</span></td>
@@ -55,6 +55,12 @@ const { t } = useI18n()
 const k = (key: string) => `gui.document_window.test.scenario.${key}`
 const RESULTS: readonly TestCaseResult[] = ['pass', 'fail', 'skip', 'not_run']
 const pending = computed(() => new Set(props.pendingCaseIds))
+// F81: the list is drawn in case-id order, not in the order the scenario document lists its cases (an AI that
+// rewrites a scenario may slot a new TC-038 next to TC-018). Numbers compare as numbers (TC-2 before TC-10) and ids
+// with the same prefix stay together; equal ids keep the document order. The document itself and the run order are
+// left as they are.
+const caseIdOrder = new Intl.Collator(undefined, { numeric: true })
+const sortedRows = computed(() => [...props.rows].sort((a, b) => caseIdOrder.compare(a.caseId, b.caseId)))
 const counts = computed<TestScenarioCounts>(() => props.counts ?? {
   total: props.rows.length,
   pass: props.rows.filter((row) => row.result === 'pass').length,
