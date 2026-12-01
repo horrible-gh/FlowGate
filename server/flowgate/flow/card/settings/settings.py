@@ -240,7 +240,8 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
         else:
             try:
                 checked = fields.check_value(field, value, repeat_choices=flow_access.repeat_choices(user_id),
-                                             team_exists=flow_access.team_exists, ai_exists=flow_access.ai_exists)
+                                             team_exists=lambda team: flow_access.team_exists(team, user_id),
+                                             ai_exists=flow_access.ai_exists)
             except fields.InvalidValue as exc:
                 raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
                     {"field": "value", "reason": exc.reason}]}, message="The value does not fit this setting.")

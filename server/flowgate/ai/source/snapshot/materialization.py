@@ -42,9 +42,10 @@ JOURNAL_OWNER = "snapshot"  # delete journal owner (storage_fs.JOURNAL_OWNERS)
 # events with no real human/AI-run actor record this instead of a free-text label, so
 # workflow_events.actor_user_id (NOT NULL REFERENCES users(user_id)) never rejects the insert.
 SYSTEM_ACTOR_USER_ID = "u-system"
+from flowgate.shared import fixed_tuning as _fixed_tuning  # noqa: E402 -- sweep timings are fixed in code
 SNAPSHOT_TTL_HOURS = max(1, int(os.getenv("FLOWGATE_SNAPSHOT_TTL_HOURS", "24")))
 SNAPSHOT_SWEEP_INTERVAL_SECONDS = max(
-    60, int(os.getenv("FLOWGATE_SNAPSHOT_SWEEP_INTERVAL_SECONDS", "900"))
+    60, int(_fixed_tuning.override("FLOWGATE_SNAPSHOT_SWEEP_INTERVAL_SECONDS") or "900")
 )
 SNAPSHOT_MAX_FILES = max(1, int(os.getenv("FLOWGATE_SNAPSHOT_MAX_FILES", "20000")))
 SNAPSHOT_MAX_FILE_BYTES = max(
@@ -54,10 +55,10 @@ SNAPSHOT_MAX_TOTAL_BYTES = max(
     1, int(os.getenv("FLOWGATE_SNAPSHOT_MAX_TOTAL_BYTES", str(500 * 1024 * 1024)))
 )
 SNAPSHOT_CLEANUP_MAX_ATTEMPTS = max(
-    1, int(os.getenv("FLOWGATE_SNAPSHOT_CLEANUP_MAX_ATTEMPTS", "5"))
+    1, int(_fixed_tuning.override("FLOWGATE_SNAPSHOT_CLEANUP_MAX_ATTEMPTS") or "5")
 )
 ORPHAN_GRACE_SECONDS = max(
-    60, int(os.getenv("FLOWGATE_SNAPSHOT_ORPHAN_GRACE_SECONDS", "3600"))
+    60, int(_fixed_tuning.override("FLOWGATE_SNAPSHOT_ORPHAN_GRACE_SECONDS") or "3600")
 )
 
 INTERNAL_GARBAGE_NAMES = frozenset({

@@ -4,15 +4,17 @@ Group = name/description + members + custom roles + member-role mapping + option
 Supervisor. Runtime slots are a separate sub-resource (`runtime-binding`); team ON/OFF and
 the default team are `state`.
 
-Groups belong to no project (CH0006 (4)): one list for every signed-in user on the AI 관리
-screen and in the Start dialog of any project.
+Groups belong to no project (CH0006 (4)). F90-49: a group has an owner, fixed at creation
+(`owner_scope` of the create request). An administrator's group ('system') holds system AI only;
+everyone reads it and starts with it, and only system.settings.manage edits it. A user's own group
+('user') holds system AI and its owner's own AI, and only its owner reads, edits or starts with it:
+for anyone else, administrators included, it does not exist (404 ai_group_not_found).
 
-Who may edit follows the owner of the member AI: a group of system AI is an
-administrator's group (system.settings.manage) that everyone reads and starts with, and every write
-route below is administrator-only. the earlier change the discussion: a user's own remote-CLI AI (runs on
-its owner's Agent) can be a member, a runtime slot or a role-profile assignment, chosen by its
-owner; every route reads the group for the signed-in user (ai_group_service.viewer), so another
-user sees that AI as unavailable and a run started by them refuses it.
+Every route runs for the signed-in user (ai_group_service.viewer, with whether they hold
+system.settings.manage). The read routes list or return what that user may see; the write routes
+are open to every signed-in user and the service decides in one place (_editable_row: 404 when not
+visible, 403 ai_group_edit_forbidden when visible but not editable). Every group in a response
+carries `owner_scope` and `can_edit` for that user.
 """
 from __future__ import annotations
 
@@ -22,12 +24,14 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 
 from flowgate.account.identity.auth.middleware import get_current_user
-from flowgate.account.identity.rbac.decorators import require_permission
+from flowgate.account.identity.rbac import decorators as rbac
 from flowgate.ai.groups import service as svc
 from flowgate.ai.groups import role_profile as profiles
 
 router = APIRouter(tags=['AiGroups'])
-_manage = require_permission('system.settings.manage')
+MANAGE_PERMISSION = 'system.settings.manage'
+# Every write route takes the signed-in user; who may edit is the service's judgment.
+_manage = get_current_user
 
 
 class AIGroupCreate(BaseModel):
@@ -36,6 +40,8 @@ class AIGroupCreate(BaseModel):
     group_type: Literal['general', 'role'] = 'general'
     name: str
     description: str | None = None
+    # Omitted: 'system' for a user holding system.settings.manage, else 'user'. Fixed afterwards.
+    owner_scope: Literal['system', 'user'] | None = None
 
 
 class AIGroupUpdate(BaseModel):
@@ -90,9 +96,13 @@ def _error(exc: svc.AIGroupError) -> JSONResponse:
         'error': {'code': exc.code, 'message': str(exc)}})
 
 
+def _can_manage(user) -> bool:
+    return bool(user) and rbac._has_permission(user, MANAGE_PERMISSION, None)
+
+
 def _call(user, fn, *args, **kwargs):
     try:
-        with svc.viewer((user or {}).get('user_id')):
+        with svc.viewer((user or {}).get('user_id'), _can_manage(user)):
             return fn(*args, **kwargs)
     except svc.AIGroupError as exc:
         return _error(exc)
@@ -110,7 +120,7 @@ def get_ai_group(ai_group_id: str, user=Depends(get_current_user)):
 
 @router.post('/ai-groups', status_code=201)
 def create_ai_group(body: AIGroupCreate, user=Depends(_manage)):
-    return _call(user, svc.create_group, body.model_dump())
+    return _call(user, svc.create_group, body.model_dump(exclude_none=True))
 
 
 @router.put('/ai-groups/{ai_group_id}')
@@ -126,11 +136,8 @@ def set_ai_group_state(ai_group_id: str, body: AIGroupStateInput, user=Depends(_
 
 @router.delete('/ai-groups/{ai_group_id}', status_code=204)
 def delete_ai_group(ai_group_id: str, user=Depends(_manage)):
-    try:
-        svc.delete_group(ai_group_id)
-    except svc.AIGroupError as exc:
-        return _error(exc)
-    return Response(status_code=204)
+    result = _call(user, svc.delete_group, ai_group_id)
+    return result if isinstance(result, JSONResponse) else Response(status_code=204)
 
 
 @router.post('/ai-groups/{ai_group_id}/members', status_code=201)

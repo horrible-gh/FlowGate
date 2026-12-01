@@ -135,7 +135,7 @@ def test_failed_group_read_leaves_no_row_and_draft_commits(env, monkeypatch):
     from flowgate.infra.db.connection import get_store
     save_defaults()
     group_count(2)
-    def broken():
+    def broken(*_):
         return get_store()._fetch_all("SELECT * FROM missing_group_profiles", [])
     monkeypatch.setattr(card_init, "creation_group_profiles", broken)
     key = placed(env, FA)

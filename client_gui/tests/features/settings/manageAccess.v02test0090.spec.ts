@@ -217,7 +217,7 @@ describe('the settings menu', () => {
     expect(pages(w)).toEqual([
       'me:account', 'me:theme', 'me:agents', 'me:security',
       'manage:users', 'manage:teams', 'manage:workspace', 'project:project',
-      'system:general', 'system:agents', 'system:voice',
+      'system:general', 'system:run', 'system:connection', 'system:startup', 'system:agents', 'system:voice',
     ])
     expect(w.get('[data-page="manage:workspace"]').attributes('data-path')).toBe('/settings/workspaces') // two workspaces: the list
   })
@@ -292,7 +292,7 @@ describe('the settings menu', () => {
   it('an older server keeps the old menu: administrators get 관리 › 사용자, 프로젝트 and 시스템, nobody gets the new screens, nothing is read', async () => {
     setCurrentUser({ username: 'admin', email: null, isAdmin: true })
     const w = await render()
-    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security', 'manage:users', 'project:project', 'system:general', 'system:agents', 'system:voice'])
+    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security', 'manage:users', 'project:project', 'system:general', 'system:run', 'system:connection', 'system:startup', 'system:agents', 'system:voice'])
     expect(m.listWorkspaces).not.toHaveBeenCalled()
     expect(m.listAllProjects).not.toHaveBeenCalled()
     resetSettingsAccess()

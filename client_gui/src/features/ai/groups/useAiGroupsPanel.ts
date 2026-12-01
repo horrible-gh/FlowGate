@@ -17,8 +17,10 @@ import {
 import {
   formatScore,
   type AiGroup,
+  type AiGroupCreateInput,
   type AiGroupInput,
   type AiGroupType,
+  type AiOwnerScope,
   type AiGroupMember,
   type AiGroupRole,
   type AiGroupRoleInput,
@@ -30,22 +32,48 @@ import { systemCan } from '@shared/permissions/capabilities'
 import { inProfileQueue } from './roleProfileValues'
 
 export interface AiGroupsPanelProps {
+  // System AI the viewer may use. A shared (system) group offers only these.
   providers: ProviderItem[]
+  // The viewer's own AI (내 AI). Only the viewer's own groups offer them.
+  ownProviders?: ProviderItem[]
   initialGroups: AiGroup[]
+}
+
+/** Whose group: missing owner_scope (an older answer) is an administrator's shared group. */
+export function groupOwner(group: Pick<AiGroup, 'owner_scope'>): AiOwnerScope {
+  return group.owner_scope === 'user' ? 'user' : 'system'
 }
 
 // A team: members (AI connections), user-defined roles mapped onto members, an optional
 // Supervisor, a default flag and an ON/OFF switch. Every change is saved as it is made.
 export function useAiGroupsPanel(props: AiGroupsPanelProps, emit: (event: 'changed') => void) {
   const { t } = useI18n()
-  // Every group holds system AI only (a user's own AI cannot join yet), so only whoever the server lets manage system settings edits.
-  const canEdit = computed(() => systemCan('system.settings.manage'))
+  // F90-50: the list holds the administrator's shared groups and the viewer's own groups. Whether one group can be
+  // changed is the server's per-group can_edit; an older answer without it falls back to "own group, or a shared group
+  // for whoever may manage system settings". Only a manager may create a shared group.
+  const isManager = computed(() => systemCan('system.settings.manage'))
+  function canEditGroup(group: AiGroup): boolean {
+    return group.can_edit ?? (groupOwner(group) === 'user' || isManager.value)
+  }
+  // A new group is shared for a manager (the dialog lets them pick 내 그룹), the viewer's own otherwise.
+  const defaultOwnerScope = computed<AiOwnerScope>(() => (isManager.value ? 'system' : 'user'))
 
   const groups = ref<AiGroup[]>([...props.initialGroups])
-  const preferredId = (items: AiGroup[]) => (items.find(g => g.group_type === 'role') ?? items[0])?.ai_group_id ?? null
+  const roleGroupOf = (items: AiGroup[], owner: AiOwnerScope) => items.find(g => g.group_type === 'role' && groupOwner(g) === owner)
+  // First entry: my role group, then the shared role group, then the first group.
+  const preferredId = (items: AiGroup[]) => (roleGroupOf(items, 'user') ?? roleGroupOf(items, 'system') ?? items[0])?.ai_group_id ?? null
   const selectedId = ref<string | null>(preferredId(groups.value))
+  // Any role group at all (the "no role group" notice), and the one of each owner (one each at most).
   const roleGroup = computed(() => groups.value.find(g => g.group_type === 'role'))
-  const roleLookupRequired = ref(false)
+  const myRoleGroup = computed(() => roleGroupOf(groups.value, 'user'))
+  const sharedRoleGroup = computed(() => roleGroupOf(groups.value, 'system'))
+  // Owners whose role group a 409 ai_role_group_exists proved, each kept until a read finds that owner's role group
+  // (never POST again meanwhile). Kept per owner: a later conflict of the other owner must not release this one.
+  const roleLookupOwners = ref<AiOwnerScope[]>([])
+  const roleLookupRequired = computed(() => roleLookupOwners.value.length > 0)
+  // Owners that already have a role group: the creation dialog disables the role type for them.
+  const roleGroupOwners = computed<AiOwnerScope[]>(() => (['system', 'user'] as const).filter(owner =>
+    !!roleGroupOf(groups.value, owner) || roleLookupOwners.value.includes(owner)))
   const roleLookupError = ref('')
   let explicitSelection = false
   let alive = true
@@ -86,11 +114,24 @@ export function useAiGroupsPanel(props: AiGroupsPanelProps, emit: (event: 'chang
   }
 
   const selected = computed(() => groups.value.find((g) => g.ai_group_id === selectedId.value) ?? null)
+  // Every edit control follows the selected group's own answer.
+  const canEdit = computed(() => !!selected.value && canEditGroup(selected.value))
+
+  // With both my role group and the shared one, say which one my cards use (the server copies mine first).
+  const roleUsageNote = computed(() => {
+    const group = selected.value
+    if (!group || group.group_type !== 'role' || !myRoleGroup.value || !sharedRoleGroup.value) return ''
+    return t(groupOwner(group) === 'user' ? 'gui.role_profiles.role_used_mine' : 'gui.role_profiles.role_not_used_mine')
+  })
+
+  function ownerLabel(group: AiGroup): string {
+    return t(groupOwner(group) === 'user' ? 'gui.role_profiles.owner_user' : 'gui.role_profiles.owner_system')
+  }
 
   const filteredGroups = computed(() => {
     const q = searchQuery.value.trim().toLowerCase()
     if (!q) return groups.value
-    return groups.value.filter((g) => `${g.name} ${g.description || ''} ${t(g.group_type === 'role' ? 'gui.role_profiles.role_group' : 'gui.role_profiles.general_group')}`.toLowerCase().includes(q))
+    return groups.value.filter((g) => `${g.name} ${g.description || ''} ${t(g.group_type === 'role' ? 'gui.role_profiles.role_group' : 'gui.role_profiles.general_group')} ${ownerLabel(g)}`.toLowerCase().includes(q))
   })
 
   // Supervisor first, then the order the members were added in.
@@ -99,9 +140,17 @@ export function useAiGroupsPanel(props: AiGroupsPanelProps, emit: (event: 'chang
     return [...members.filter(isSupervisor), ...members.filter((m) => !isSupervisor(m))]
   })
 
+  // A shared group takes system AI only; my own group takes system AI and my AI (the server refuses others).
   const addableProviders = computed(() => {
-    const taken = new Set((selected.value?.members ?? []).map((m) => m.provider_id))
-    return props.providers.filter((p) => !taken.has(p.id))
+    const group = selected.value
+    if (!group) return []
+    const taken = new Set(group.members.map((m) => m.provider_id))
+    const system = props.providers.filter((p) => p.owner_scope !== 'user')
+    const systemIds = new Set(system.map((p) => p.id))
+    const pool = groupOwner(group) === 'user'
+      ? [...system, ...(props.ownProviders ?? []).filter((p) => !systemIds.has(p.id))]
+      : system
+    return pool.filter((p) => !taken.has(p.id))
   })
 
   function isSupervisor(member: AiGroupMember): boolean {
@@ -176,7 +225,7 @@ export function useAiGroupsPanel(props: AiGroupsPanelProps, emit: (event: 'chang
   }
 
   function openCreate(groupType: AiGroupType = 'general'): void {
-    if (!canEdit.value || busy.value || (groupType === 'role' && (roleGroup.value || roleLookupRequired.value))) return
+    if (busy.value || (groupType === 'role' && roleGroupOwners.value.includes(defaultOwnerScope.value))) return
     groupDialog.defaultGroupType = groupType
     dialogError.value = null
     groupDialog.initial = null
@@ -185,27 +234,34 @@ export function useAiGroupsPanel(props: AiGroupsPanelProps, emit: (event: 'chang
   }
 
   function openEdit(): void {
-    if (!selected.value) return
+    if (!selected.value || !canEdit.value) return
     dialogError.value = null
     groupDialog.groupId = selected.value.ai_group_id
     groupDialog.initial = { name: selected.value.name, group_type: selected.value.group_type ?? 'general' }
     groupDialog.open = true
   }
 
-  async function onSaveGroup(input: AiGroupInput): Promise<void> {
-    if (!canEdit.value || busy.value) return
+  async function onSaveGroup(input: AiGroupCreateInput): Promise<void> {
+    if (busy.value) return
     const id = groupDialog.groupId
     if (groupDialog.initial && id) {
-      const ok = await run(() => inProfileQueue(id, () => updateAiGroup(id, input)), 'dialog')
+      const target = groups.value.find((g) => g.ai_group_id === id)
+      if (!target || !canEditGroup(target)) return
+      // The owner is fixed at creation; PUT refuses owner_scope.
+      const changes: AiGroupCreateInput = { ...input }
+      delete changes.owner_scope
+      const ok = await run(() => inProfileQueue(id, () => updateAiGroup(id, changes)), 'dialog')
       if (ok) groupDialog.open = false
       return
     }
-    if (input.group_type === 'role' && roleLookupRequired.value) return
+    const owner = input.owner_scope ?? defaultOwnerScope.value
+    if (owner === 'system' && !isManager.value) return
+    if (input.group_type === 'role' && roleLookupOwners.value.includes(owner)) return
     const stamp = selectionEpoch
     busy.value = true
     dialogError.value = null
     try {
-      const created = await createAiGroup(input)
+      const created = await createAiGroup({ ...input, owner_scope: owner })
       if (!alive) return
       replaceGroup(created, false)
       if (stamp === selectionEpoch) selectGroup(created.ai_group_id)
@@ -216,9 +272,9 @@ export function useAiGroupsPanel(props: AiGroupsPanelProps, emit: (event: 'chang
       if (input.group_type === 'role' && err instanceof AiRequestError && err.code === 'ai_role_group_exists') {
         // This conflict proves a role already exists: retries must only read it,
         // never repeat POST, even when the follow-up GET fails.
-        roleLookupRequired.value = true
+        if (!roleLookupOwners.value.includes(owner)) roleLookupOwners.value = [...roleLookupOwners.value, owner]
         groupDialog.open = false
-        await findExistingRole(stamp)
+        await findExistingRole(stamp, owner)
       } else {
         dialogError.value = err instanceof Error ? err.message : t('gui.ai.groups.save_failed')
       }
@@ -227,26 +283,32 @@ export function useAiGroupsPanel(props: AiGroupsPanelProps, emit: (event: 'chang
     }
   }
 
-  async function findExistingRole(stamp: number): Promise<void> {
+  // One read answers every pending owner: only the owners whose role group it holds are released, the rest stay
+  // blocked (and the notice keeps offering a retry) until a later read finds theirs.
+  async function findExistingRole(stamp: number, prefer: AiOwnerScope): Promise<void> {
     roleLookupError.value = ''
     try {
       const refreshed = await listAiGroups()
       if (!alive) return
-      const existing = refreshed.find(g => g.group_type === 'role')
-      if (!existing) throw new Error(t('gui.role_profiles.role_lookup_missing'))
-      acceptGroups(refreshed)
-      if (stamp === selectionEpoch) selectGroup(existing.ai_group_id)
-      roleLookupRequired.value = false
-      emit('changed')
+      const found = roleLookupOwners.value.filter(owner => !!roleGroupOf(refreshed, owner))
+      if (found.length) {
+        acceptGroups(refreshed)
+        roleLookupOwners.value = roleLookupOwners.value.filter(owner => !found.includes(owner))
+        const existing = roleGroupOf(refreshed, found.includes(prefer) ? prefer : found[0])
+        if (existing && stamp === selectionEpoch) selectGroup(existing.ai_group_id)
+        emit('changed')
+      }
+      if (roleLookupOwners.value.length) throw new Error(t('gui.role_profiles.role_lookup_missing'))
     } catch (err: unknown) {
       if (alive) roleLookupError.value = err instanceof Error ? err.message : t('gui.ai.groups.load_failed')
     }
   }
 
   async function retryRoleLookup(): Promise<void> {
-    if (busy.value) return
+    const owner = roleLookupOwners.value[0]
+    if (busy.value || !owner) return
     busy.value = true
-    try { await findExistingRole(selectionEpoch) }
+    try { await findExistingRole(selectionEpoch, owner) }
     finally { busy.value = false }
   }
 
@@ -365,9 +427,15 @@ export function useAiGroupsPanel(props: AiGroupsPanelProps, emit: (event: 'chang
 
   return {
     canEdit,
+    isManager,
+    defaultOwnerScope,
     groups,
     selectedId,
     roleGroup,
+    roleGroupOwners,
+    roleUsageNote,
+    groupOwner,
+    ownerLabel,
     roleLookupRequired,
     roleLookupError,
     searchQuery,

@@ -607,7 +607,7 @@ def start_ai_invoke(body: AiInvokeStartRequest, request: Request):
         if body.mode != "continuous":
             return _validation_failed([{"loc": "requested_ai_group_id", "msg": "requires continuous mode"}])
         try:
-            ai_group_service.validate_start(body.requested_ai_group_id)
+            ai_group_service.validate_start(body.requested_ai_group_id, user_id)
         except ai_group_service.AIGroupError as exc:
             return JSONResponse(status_code=exc.status, content={"code": exc.code, "message": str(exc)})
         available = ai_group_service._available(user_id)

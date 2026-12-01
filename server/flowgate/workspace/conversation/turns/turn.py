@@ -904,10 +904,8 @@ _DRY_RUN_MAX_DEFAULT = 5
 
 def _dry_run_limit() -> int:
     """Per-token dry-run attempt limit, shared with inbox (4-6: no new chat-only env var)."""
-    try:
-        return int(os.environ.get("FLOWGATE_INBOX_DRYRUN_MAX", _DRY_RUN_MAX_DEFAULT))
-    except (ValueError, TypeError):
-        return _DRY_RUN_MAX_DEFAULT
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    return inbox_routes._dryrun_max()
 
 
 def dry_run_append(

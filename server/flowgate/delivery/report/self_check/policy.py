@@ -228,13 +228,22 @@ def _env_int(name: str, host: dict | None) -> int | None:
         return None
 
 
+def _saved(key: str) -> int | None:
+    from flowgate.account.settings.system import runtime_values
+    return runtime_values.stored_int(key)
+
+
 def host_capacity(host: dict[str, str] | None = None) -> tuple[int, int]:
     """``(cap, serial reserve)`` of this host. A configured cap above the logical processor count
     is the processor count (D 3.5 (1)); the reserve stays inside the cap."""
     processors = len(processor_ids()) or 1
-    configured = _env_int(HOST_LIMIT_ENV, host)
+    # A value saved on the System > AI run screen wins over the environment (which an explicit
+    # ``host`` mapping still overrides: that is a caller naming its own values).
+    saved = None if host is not None else _saved("selfcheck_host_limit")
+    configured = saved if saved is not None else _env_int(HOST_LIMIT_ENV, host)
     cap = max(1, min(configured if configured and configured > 0 else HOST_LIMIT_DEFAULT, processors))
-    reserve = _env_int(SERIAL_RESERVE_ENV, host)
+    reserve = None if host is not None else _saved("selfcheck_serial_reserve")
+    reserve = _env_int(SERIAL_RESERVE_ENV, host) if reserve is None else reserve
     reserve = SERIAL_RESERVE_DEFAULT if reserve is None else reserve
     return cap, max(0, min(reserve, cap - 1))
 

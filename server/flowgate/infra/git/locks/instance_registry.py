@@ -30,7 +30,8 @@ DEAD = "dead"
 # ── parameters (L 1.2; FLOWGATE_ env override, clamped) ──────────────────────
 
 def _env_int(name: str, default: int, low: int, high: int) -> int:
-    raw = os.environ.get(name)
+    from flowgate.shared import fixed_tuning
+    raw = fixed_tuning.override(name)                 # fixed in code; a test run may override
     if raw is None or raw == "":
         return default
     try:
