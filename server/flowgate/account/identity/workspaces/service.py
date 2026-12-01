@@ -217,13 +217,15 @@ def _revoke_workspace_roles(ws: dict, user_id: str) -> None:
 
 # ── views ────────────────────────────────────────────────────────────────────
 
-def _summary(ws: dict, user: dict, member_counts: dict, project_counts: dict, owners: dict) -> dict:
+def _summary(ws: dict, user: dict, member_counts: dict, project_counts: dict, owners: dict,
+             delete_blockers: dict) -> dict:
     from flowgate.account.identity.rbac import capabilities
 
     owner = owners.get(ws["workspace_id"])
     projects = project_counts.get(ws["workspace_id"], 0)
     if ws.get("is_default"):
         projects += project_counts.get(None, 0)
+    blockers = delete_blockers.get(ws["workspace_id"]) or {}
     return {
         "workspace_id": ws["workspace_id"],
         "name": ws["name"],
@@ -231,6 +233,10 @@ def _summary(ws: dict, user: dict, member_counts: dict, project_counts: dict, ow
         "is_default": bool(ws.get("is_default")),
         "member_count": member_counts.get(ws["workspace_id"], 0),
         "project_count": projects,
+        # what delete_workspace would refuse on (same counts as its workspace_not_empty details),
+        # so the list can lock the delete button and say why before the request is sent
+        "delete_blockers": {"projects": projects, "members": blockers.get("members", 0),
+                            "teams": blockers.get("teams", 0)},
         "ai_policy_mode": ws.get("ai_policy_mode") or "off",
         "owner": {"user_id": owner["user_id"], "username": owner["username"], "email": public_email(owner.get("email"))}
         if owner else None,
@@ -244,8 +250,9 @@ def _summary(ws: dict, user: dict, member_counts: dict, project_counts: dict, ow
 def list_workspaces(user: dict) -> dict:
     ensure_default_workspace()
     member_counts, project_counts, owners = _db.member_counts(), _db.project_counts(), _db.owners()
+    delete_blockers = _db.delete_blockers()
     items = [
-        _summary(ws, user, member_counts, project_counts, owners)
+        _summary(ws, user, member_counts, project_counts, owners, delete_blockers)
         for ws in _db.list_all() if can_view(user, ws)
     ]
     return {"workspaces": items, "can_create": _is_sys_admin(user)}
@@ -255,7 +262,7 @@ def get_detail(user: dict, workspace_id: str) -> dict:
     ensure_default_workspace()
     ws = _require(workspace_id)
     _check(can_view(user, ws))
-    summary = _summary(ws, user, _db.member_counts(), _db.project_counts(), _db.owners())
+    summary = _summary(ws, user, _db.member_counts(), _db.project_counts(), _db.owners(), _db.delete_blockers())
     from flowgate.account.identity.rbac import access
 
     all_projects = _projects_of(ws)

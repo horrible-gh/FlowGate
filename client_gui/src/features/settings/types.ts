@@ -24,6 +24,11 @@ export interface WorkspaceSummary {
   is_default: boolean
   member_count: number
   project_count: number
+  /**
+   * What keeps the workspace from being deleted, counted as the server's delete does: projects, direct
+   * members other than the owner, teams added to it. Missing on a server that predates it.
+   */
+  delete_blockers?: { projects: number; members: number; teams: number }
   ai_policy_mode: 'off' | 'allowlist'
   owner: WorkspaceOwner | null
   my_role: WorkspaceRole | null

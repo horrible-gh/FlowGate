@@ -119,6 +119,13 @@ function detailedMessage(code: string | null, details: Readonly<Record<string, u
   return null
 }
 
+/**
+ * Why a workspace cannot be deleted, from the counts its list row carries (`delete_blockers`): the same
+ * wording as the server's workspace_not_empty refusal. null when nothing is left.
+ */
+export const workspaceNotEmptyMessage = (counts: Readonly<Record<string, unknown>>): string | null =>
+  detailedMessage('workspace_not_empty', counts)
+
 async function call<T>(request: () => Promise<{ data: T }>, fallbackKey: string): Promise<T> {
   try {
     return (await request()).data
