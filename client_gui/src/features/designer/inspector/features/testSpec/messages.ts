@@ -20,6 +20,7 @@ export default {
     empty: {
       after_run: '실행 후',
       omitted: '생략',
+      blank: '비어 있음',
     },
     title: '테스트 실행',
     run: '▶ 실행',
@@ -149,6 +150,7 @@ export default {
     empty: {
       after_run: 'After run',
       omitted: 'Omitted',
+      blank: 'Empty',
     },
     title: 'Test run',
     run: '▶ Run',
@@ -278,6 +280,7 @@ export default {
     empty: {
       after_run: '実行後',
       omitted: '省略',
+      blank: '空',
     },
     title: 'テスト実行',
     run: '▶ 実行',

@@ -3,9 +3,9 @@
     <InspectorPaneState v-if="card?.test.status.value === 'loading' && !view" state="loading" />
     <InspectorPaneState v-if="card?.test.errorKey.value" state="error" :message="t(k(card.test.errorKey.value))" retryable @retry="card?.reload()" />
     <div class="test-card-lines" data-test="inspector-slot-list">
-      <InspectorSlotRow v-if="brief.shown" :name="t(k('slot.brief'))" :id="brief.id" :class="{ 'is-empty': !brief.written }" data-slot="brief" :data-doc="brief.id ?? undefined" :data-omitted="brief.written ? undefined : 'true'" :openable="brief.written" @open="openBrief">
+      <InspectorSlotRow v-if="brief.shown" :name="t(k('slot.brief'))" :id="brief.id" :class="{ 'is-empty': !brief.written }" data-slot="brief" :data-doc="brief.id ?? undefined" :openable="brief.written" @open="openBrief">
         <template #summary>
-          <InspectorStatusChip :label="brief.written ? t(k('card.written')) : t(k('empty.omitted'))" :tone="brief.written ? 'success' : 'neutral'" data-test="test-card-brief-state" :data-state="brief.written ? 'written' : 'omitted'" />
+          <InspectorStatusChip :label="brief.written ? t(k('card.written')) : t(k('empty.blank'))" :tone="brief.written ? 'success' : 'neutral'" data-test="test-card-brief-state" :data-state="brief.written ? 'written' : 'blank'" />
         </template>
         <InspectorOpenButton v-if="brief.written" :title="t(k('open_hint'))" data-test="test-card-brief-open" @click="openBrief" />
         <IconButton :label="t('gui.designer.inspector.slot.edit')" :title="t('gui.designer.inspector.slot.edit')" variant="secondary" size="sm" :disabled="!brief.editable" data-test="test-card-brief-edit" @click="editBrief">✎</IconButton>
@@ -59,10 +59,8 @@ import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Dropdown from '../../../../../components/ui/Dropdown.vue'
 import IconButton from '../../../../../components/ui/IconButton.vue'
-import { TEST_BRIEF_SLOT, testBriefWritten } from '../../../center/graph/testCardLines'
 import { INSPECTOR_HOST } from '../../inspectorHost'
-import { inspectorCardNodeKey } from '../../inspectorTarget'
-import { openCardLineAction, openDocument, useCardDocumentDecisions } from '../../openDocument'
+import { useCardDocumentDecisions } from '../../openDocument'
 import InspectorDocumentDecision from '../../parts/InspectorDocumentDecision.vue'
 import InspectorAiButton from '../../parts/InspectorAiButton.vue'
 import InspectorHistoryButton from '../../parts/InspectorHistoryButton.vue'
@@ -73,7 +71,8 @@ import InspectorPaneState from '../../parts/InspectorPaneState.vue'
 import InspectorReason from '../../parts/InspectorReason.vue'
 import type { InspectorTarget } from '../../inspectorTarget'
 import { cardDocumentContext, DocumentIoGroup, openDocumentHistory } from '../../openDocument'
-import { type TestCardWindowKind } from './testCardSession'
+import { editTestBrief, openTestBrief, testBriefLine } from './testBrief'
+import { testBriefSettingOmitted, type TestCardWindowKind } from './testCardSession'
 import { testCardPresentation, type TestSpecSlotTone } from './testSpecModel'
 import { useTestCard } from './useTestCard'
 const props = defineProps<{ target: InspectorTarget }>()
@@ -102,22 +101,11 @@ function openWindow(kind: TestCardWindowKind) {
   if (!canOpen(kind)) return
   card.value?.openWindow(kind)
 }
-// F81-22: the short 지시서 (slot `brief`) above the scenario: 생략 until it has text, ✎ writes it (no approval, no review).
-const brief = computed(() => {
-  const line = props.target.cardDocuments.find((item) => item.slot === TEST_BRIEF_SLOT) ?? null
-  const stored = inspectorCardNodeKey(props.target) !== null
-  return { shown: stored, id: line?.docId ?? null, written: testBriefWritten(line), editable: stored && props.target.readOnly === null }
-})
-function openBrief() {
-  const id = brief.value.id
-  if (id && brief.value.written) openDocument(id, 'view', { card: cardDocumentContext(props.target, id, TEST_BRIEF_SLOT) })
-}
-function editBrief() {
-  if (!brief.value.editable) return
-  const id = brief.value.id
-  if (id) { openDocument(id, 'edit', { card: cardDocumentContext(props.target, id, TEST_BRIEF_SLOT) }); return }
-  openCardLineAction(props.target, { name: t(k('slot.brief')), nameKey: k('slot.brief'), cardSlot: TEST_BRIEF_SLOT }, 'write', host)
-}
+// F81-30: the short 지시서 (slot `brief`) above the scenario: no line when omitted in settings; used, 비어 있음 until it
+// has text. ✎ writes it (no approval, no review).
+const brief = computed(() => testBriefLine(props.target, testBriefSettingOmitted(card.value)))
+function openBrief() { openTestBrief(props.target, brief.value) }
+function editBrief() { editTestBrief(props.target, brief.value, t(k('slot.brief')), host) }
 // F81: the scenario and the report lines, under the 지시서.
 interface Line { key: 'scenario' | 'report'; kind: TestCardWindowKind; id: string | null; blank: boolean; label: string; tone: TestSpecSlotTone }
 /**

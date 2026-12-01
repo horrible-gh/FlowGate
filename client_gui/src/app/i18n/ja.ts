@@ -396,6 +396,8 @@ export default {
       open_card_document: '{kind}を開く: {title}',
       card_document_empty: '{label}（空）',
       card_document_scenario: 'シナリオ',
+      card_document_brief: '指示書',
+      card_document_brief_blank: '{kind} · 空 — 押して書く',
       latest_definition_notice: '最新定義 {latest} を表示中。実行はリビジョン {revision} を維持します。保護されたカードと入力は変更できません。',
       pinned_revision_notice: '実行に固定されたリビジョン {revision} を表示中（最新 {latest}）。この画面では編集できません。最新リビジョンに追加されたカードは表示されません。',
       past_revision_notice: 'リビジョン {revision} を表示中（最新 {latest}）。この画面では編集できません。最新リビジョンに追加されたカードは表示されません。',
