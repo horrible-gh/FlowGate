@@ -438,11 +438,28 @@ def settle_run(ctx) -> None:
                                CAUSE_COMPLETED if value == IDLE_COMPLETED else CAUSE_IDLE)
         if value == IDLE_COMPLETED:
             _end_cleanup(ctx)
+        _tell_stopped(ctx, str(value))
     elif action == "running":
         _assert_one(engine.set_run_status(ctx.run_id, engine.IDLE, engine.RUNNING), "work resumed")
         ctx.run["idle_reason"] = None
         engine.emit_run_status(ctx, engine.IDLE, engine.RUNNING, CAUSE_WORK_RESUMED)
-    elif engine.set_idle_reason(ctx.run_id, str(value)) == 1:
-        ctx.run["idle_reason"] = str(value)
-        if value == IDLE_COMPLETED:
-            _end_cleanup(ctx)
+    else:
+        before = ctx.run.get("idle_reason")
+        if engine.set_idle_reason(ctx.run_id, str(value)) == 1:
+            ctx.run["idle_reason"] = str(value)
+            if value == IDLE_COMPLETED:
+                _end_cleanup(ctx)
+            if before == IDLE_GATE_PUBLISH:
+                _tell_stopped(ctx, str(value))                   # F95: the apply work it waited on is over
+
+
+# F95: a stop the chat that started the run wakes up for. ``gate_publish`` is the apply work of a confirm still going
+# on (its end settles the run again); a Stop never comes here (``stopped`` is set by the Stop itself).
+_NO_WAKE = (IDLE_GATE_PUBLISH, IDLE_STOPPED)
+
+
+def _tell_stopped(ctx, reason: str) -> None:
+    if reason in _NO_WAKE:
+        return
+    from flowgate.flow.graph.ports import run_stop_hooks
+    run_stop_hooks.stopped(ctx.flow_id, ctx.run_id, reason)

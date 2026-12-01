@@ -1543,7 +1543,7 @@ export default {
         read_only: 'AI가 소스를 읽기만 합니다. 명령은 실행하지 않습니다',
         execute: 'AI가 테스트·빌드 등 명령을 실행할 수 있습니다. 소스와 문서는 수정하지 않습니다',
         edit: 'AI가 소스를 수정할 수 있습니다',
-        edit_once: '다음 AI 호출 한 번만 소스를 수정할 수 있습니다',
+        edit_once: '이번 일이 끝날 때까지 소스를 수정할 수 있습니다',
       },
       // flowgate.v02.0061 T#14 — the Flow's Graph run only allows switching to read mode.
       source_locked: '이 흐름의 Graph 실행 중(실행·일시정지·중지 중)이거나 실행 상태를 확인하기 전에는 읽기 모드로만 전환할 수 있습니다',
@@ -1603,6 +1603,10 @@ export default {
       context_checkpoint_recent: '체크포인트 + 최대 X턴',
       // flowgate.v02test.0108 F108-6 — 명령 실행 제한 (대화 tab) / 채팅 최대 시간 (AI tab) and their [숫자][단위▾] units.
       command_limit: '명령 실행 제한',
+      // F95 — 카드 후속 처리 (대화 tab): [3][회까지 ▾ / 안 함].
+      card_followup: '카드 후속 처리',
+      card_followup_times: '회까지',
+      card_followup_none: '안 함',
       chat_limit: '채팅 최대 시간',
       duration_unit_none: '제한 없음',
       duration_unit_hour: '시간',

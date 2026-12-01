@@ -17,6 +17,7 @@ from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.ai.invoke import response_slim as ai_response_slim
 
 from flowgate.interaction.chat.control import authz, card_roles, placement_roles, service, recovery
+from flowgate.interaction.chat.runtime import card_followup
 
 router = APIRouter(prefix="/api/v2/chat", tags=["ChatControl"])
 
@@ -69,8 +70,10 @@ async def post_run(flow_id: str, request: Request):
     raw = await request.body()
 
     def handle():
-        scope, group = authz.from_bearer(_bearer(request), flow_id)
-        return service.start(group, scope.user_id, _body(raw))
+        caller = authz.caller_from_bearer(_bearer(request), flow_id, write=True)
+        result = service.start(caller.group, caller.scope.user_id, _body(raw))
+        card_followup.arm(caller)                    # F95: this chat is called again when the run stops
+        return result
 
     return await run_in_threadpool(response, request, handle, 201)
 
@@ -129,7 +132,9 @@ async def post_card_retry(flow_id: str, node_key: str, request: Request):
     raw = await request.body()
     def handle():
         caller = authz.caller_from_bearer(_bearer(request), flow_id, write=True)
-        return recovery.change(caller, _body(raw), node_key)
+        result = recovery.change(caller, _body(raw), node_key)
+        card_followup.arm(caller)
+        return result
     return await run_in_threadpool(response, request, handle)
 
 
@@ -138,5 +143,7 @@ async def post_flow_restart(flow_id: str, request: Request):
     raw = await request.body()
     def handle():
         caller = authz.caller_from_bearer(_bearer(request), flow_id, write=True)
-        return recovery.change(caller, _body(raw))
+        result = recovery.change(caller, _body(raw))
+        card_followup.arm(caller)
+        return result
     return await run_in_threadpool(response, request, handle)

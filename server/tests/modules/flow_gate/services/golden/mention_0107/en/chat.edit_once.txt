@@ -5,7 +5,7 @@ Submit/complete: once, at the end, after the required work.
 Final format: Follow the turn body/based_on_seq contract / Keep the assigned probe on the last line of submitted body/content
 
 ## Mode: Edit once
-Read and edit source and documents and run commands for this call. The next conversation returns to read mode.
+Read and edit source and documents and run commands for this call. If you run cards, this carries on to the calls made when they stop; when the work is over it returns to read mode.
 Posting one reply turn to this conversation (POST https://example.invalid/flowgate/api/v1/conversation/demo.test.0001.0002-CH/turn) is required in every mode and is not a document edit.
 
 ## Values for this call

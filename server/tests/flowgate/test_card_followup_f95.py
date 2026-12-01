@@ -1,0 +1,247 @@
+"""F95: the chat that started a card run wakes up when the run stops (카드 후속 처리)."""
+import sqlite3
+from types import SimpleNamespace
+
+import pytest
+
+from flowgate.workspace.conversation.repository import user_conversation_settings as settings_db
+from flowgate.interaction.chat.repository import user_chat_source_access as access
+from flowgate.interaction.chat.runtime import card_followup as followup
+from flowgate.interaction.chat.runtime import doc_settings as settings
+from flowgate.flow.graph.ports import run_stop_hooks
+
+USER, PROJECT, FLOW, CHAT = "u1", "fgp", "fgp.v02.0001", "fgp.v02.0001.0002-CH"
+T0 = "2026-12-01T00:00:00Z"
+
+
+class Store:
+    def __init__(self, connection):
+        self.db = connection
+        self.db.row_factory = sqlite3.Row
+
+    def _execute(self, sql, params=()):
+        cursor = self.db.execute(sql, params)
+        self.db.commit()
+        return cursor
+
+    def _execute_affected(self, sql, params=()):
+        cursor = self.db.execute(sql, params)
+        self.db.commit()
+        return cursor.rowcount
+
+    def _fetch_one(self, sql, params=()):
+        row = self.db.execute(sql, params).fetchone()
+        return dict(row) if row else None
+
+    def table_exists(self, name):
+        return self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [name]).fetchone() is not None
+
+
+@pytest.fixture
+def store(migrated_sqlite_db, monkeypatch):
+    db = sqlite3.connect(str(migrated_sqlite_db("card_followup_f95.db")), check_same_thread=False)
+    value = Store(db)
+    for module in (settings_db, access, followup):
+        monkeypatch.setattr(module, "get_store", lambda: value)
+    yield value
+    db.close()
+
+
+@pytest.fixture
+def woken(store, monkeypatch):
+    """Wake-ups run inline; ``calls`` records each chat start, the run reads idle."""
+    calls = []
+
+    class InlineThread:
+        def __init__(self, target, args, **_kw):
+            self.target, self.args = target, args
+
+        def start(self):
+            self.target(*self.args)
+
+    monkeypatch.setattr(followup.threading, "Thread", InlineThread)
+    monkeypatch.setattr(followup, "SETTLE_GRACE_SEC", 0)
+    monkeypatch.setattr(followup, "START_RETRY_SEC", 0)
+    state = {"idle": True}
+    monkeypatch.setattr(followup, "_run_idle", lambda run_id: state["idle"])
+
+    def start_chat(row, run_id, reason, number, limit, locale="ko"):
+        calls.append({"run_id": run_id, "reason": reason, "number": number, "limit": limit, "chat": row["chat_doc_id"]})
+        return f"ai-wake-{len(calls)}"
+
+    monkeypatch.setattr(followup, "start_chat", start_chat)
+    return SimpleNamespace(calls=calls, state=state)
+
+
+def caller(ai_run_id="ai-user-1", source_access="read_write", chat=CHAT):
+    return SimpleNamespace(scope=SimpleNamespace(user_id=USER, project_id=PROJECT, ai_run_id=ai_run_id),
+                           token={"source_access": source_access, "ai_run_id": ai_run_id, "doc_ref": chat},
+                           chat_doc_id=chat, group={"group_id": FLOW})
+
+
+def mode():
+    return access.resolve_source_access_mode(USER, PROJECT, FLOW)
+
+
+# ── 카드 후속 처리 setting ─────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("value", [None, 0, 1, 3, 10])
+def test_setting_round_trip(store, value):
+    assert settings.save_settings(USER, CHAT, {"card_followup_limit": value}, project_id=None)["card_followup_limit"] == value
+    assert settings.card_followup_limit_safe(USER, CHAT) == (3 if value is None else value)
+
+
+@pytest.mark.parametrize("value", [-1, 11, True, 1.5, "3"])
+def test_setting_refuses_bad_values(store, value):
+    with pytest.raises(settings.ChatDocSettingsError) as caught:
+        settings.save_settings(USER, CHAT, {"card_followup_limit": value}, project_id=None)
+    assert caught.value.field == "card_followup_limit"
+
+
+def test_setting_default_is_three(store):
+    assert settings.get_settings(USER, CHAT)["card_followup_limit"] is None
+    assert settings.card_followup_limit_safe(USER, CHAT) == 3
+    assert settings.card_followup_limit_safe(None, CHAT) == 3
+
+
+# ── arm ────────────────────────────────────────────────────────────────────
+
+def test_edit_chat_arms(store):
+    access.upsert(USER, PROJECT, FLOW, "edit", T0)
+    followup.arm(caller())
+    row = followup.get(FLOW)
+    assert (row["chat_doc_id"], row["armed_mode"], row["state"], row["wakes_used"]) == (CHAT, "edit", "armed", 0)
+    assert mode() == "edit"
+
+
+def test_edit_once_chat_keeps_edit_once_until_the_work_is_over(store):
+    access.upsert(USER, PROJECT, FLOW, "read_only", T0)          # the call's claim already turned it to read only
+    followup.arm(caller())
+    assert followup.get(FLOW)["armed_mode"] == "edit_once"
+    assert mode() == "edit_once"
+
+
+def test_read_chat_never_arms(store):
+    access.upsert(USER, PROJECT, FLOW, "read_only", T0)
+    followup.arm(caller(source_access="read"))
+    assert followup.get(FLOW) is None
+
+
+# ── wake ───────────────────────────────────────────────────────────────────
+
+def test_stop_wakes_the_chat_once(woken):
+    access.upsert(USER, PROJECT, FLOW, "edit", T0)
+    followup.arm(caller())
+    followup.on_run_stopped(FLOW, "run-1", "completed")
+    followup.on_run_stopped(FLOW, "run-1", "completed")          # the same stop told twice
+    assert woken.calls == [{"run_id": "run-1", "reason": "completed", "number": 1, "limit": 3, "chat": CHAT}]
+    row = followup.get(FLOW)
+    assert (row["state"], row["wakes_used"], row["last_wake_ai_run_id"]) == ("done", 1, "ai-wake-1")
+
+
+def test_woken_call_keeps_the_count_and_a_user_call_starts_over(woken):
+    access.upsert(USER, PROJECT, FLOW, "edit", T0)
+    followup.arm(caller())
+    followup.on_run_stopped(FLOW, "run-1", "error")
+    followup.arm(caller(ai_run_id="ai-wake-1"))                  # the woken call ran the card again
+    assert followup.get(FLOW)["wakes_used"] == 1
+    followup.on_run_stopped(FLOW, "run-1", "completed")
+    assert [c["number"] for c in woken.calls] == [1, 2]
+    followup.arm(caller(ai_run_id="ai-user-2"))                  # the user's own call
+    assert followup.get(FLOW)["wakes_used"] == 0
+
+
+def test_spent_count_wakes_nobody_and_edit_once_goes_back_to_read(woken):
+    access.upsert(USER, PROJECT, FLOW, "read_only", T0)
+    settings.save_settings(USER, CHAT, {"card_followup_limit": 1}, project_id=None)
+    followup.arm(caller())
+    followup.on_run_stopped(FLOW, "run-1", "error")
+    assert mode() == "edit_once"                                 # the start stub claimed nothing; a real call would
+    followup.arm(caller(ai_run_id="ai-wake-1"))
+    followup.on_run_stopped(FLOW, "run-1", "error")
+    assert len(woken.calls) == 1
+    assert followup.get(FLOW)["state"] == "done"
+    assert mode() == "read_only"
+
+
+def test_off_wakes_nobody(woken):
+    access.upsert(USER, PROJECT, FLOW, "edit", T0)
+    settings.save_settings(USER, CHAT, {"card_followup_limit": 0}, project_id=None)
+    followup.arm(caller())
+    followup.on_run_stopped(FLOW, "run-1", "completed")
+    assert woken.calls == []
+    assert mode() == "edit"
+
+
+def test_user_turned_to_read_during_the_run(woken):
+    access.upsert(USER, PROJECT, FLOW, "edit", T0)
+    followup.arm(caller())
+    access.upsert(USER, PROJECT, FLOW, "read_only", T0)
+    followup.on_run_stopped(FLOW, "run-1", "completed")
+    assert woken.calls == []
+    followup.arm(caller(source_access="read"))
+    assert followup.get(FLOW)["state"] == "done"
+
+
+def test_run_working_again_gives_the_wake_up_back(woken):
+    access.upsert(USER, PROJECT, FLOW, "edit", T0)
+    followup.arm(caller())
+    woken.state["idle"] = False
+    followup.on_run_stopped(FLOW, "run-1", "merge_conflict")
+    row = followup.get(FLOW)
+    assert (row["state"], row["wakes_used"], woken.calls) == ("armed", 0, [])
+    woken.state["idle"] = True
+    followup.on_run_stopped(FLOW, "run-1", "completed")
+    assert [c["reason"] for c in woken.calls] == ["completed"]
+
+
+def test_refused_start_is_retried_then_given_up(woken, monkeypatch):
+    access.upsert(USER, PROJECT, FLOW, "read_only", T0)
+    followup.arm(caller())
+    tries = []
+
+    class Busy(Exception):
+        status_code = 409                                         # e.g. the starting call still holds the chat
+
+    def refused(*_a, **_kw):
+        tries.append(1)
+        raise Busy()
+
+    monkeypatch.setattr(followup, "start_chat", refused)
+    monkeypatch.setattr(followup, "START_ATTEMPTS", 3)
+    followup.on_run_stopped(FLOW, "run-1", "completed")
+    assert len(tries) == 3
+    row = followup.get(FLOW)
+    assert (row["state"], row["wakes_used"]) == ("done", 0)
+    assert mode() == "read_only"
+
+
+def test_wake_section_says_why_and_stays_quiet():
+    text = followup.wake_section(FLOW, "run-1", "error", 2, 3)
+    assert "오류 (error)" in text and "2/3" in text
+    assert "깨어났습니다" in text                                  # only as the thing not to write
+    assert followup.wake_section(FLOW, "run-1", "hold", 1, 3, "en").startswith("## Called again")
+
+
+# ── the settlement's port ──────────────────────────────────────────────────
+
+def test_port_calls_the_handler_and_swallows_its_failure(monkeypatch):
+    seen = []
+    run_stop_hooks.register(lambda *a: seen.append(a))
+    try:
+        run_stop_hooks.stopped(FLOW, "run-1", "completed")
+        run_stop_hooks.register(lambda *a: 1 / 0)
+        run_stop_hooks.stopped(FLOW, "run-1", "completed")
+    finally:
+        run_stop_hooks.register(None)
+    assert seen == [(FLOW, "run-1", "completed")]
+
+
+@pytest.mark.parametrize("reason,told", [("completed", True), ("error", True), ("needs_intervention", True),
+                                         ("gate_publish", False), ("stopped", False)])
+def test_settle_tells_stops_except_publish_and_stop(monkeypatch, reason, told):
+    from flowgate.flow.graph.run.execution import settle
+    seen = []
+    monkeypatch.setattr(run_stop_hooks, "stopped", lambda *a: seen.append(a))
+    settle._tell_stopped(SimpleNamespace(flow_id=FLOW, run_id="run-1"), reason)
+    assert seen == ([(FLOW, "run-1", reason)] if told else [])
