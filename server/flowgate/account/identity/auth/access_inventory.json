@@ -618,6 +618,7 @@
   "POST /api/v1/system/users/{user_id}/tfa-reset": "authenticated",
   "POST /api/v1/teams": "authenticated",
   "POST /api/v1/teams/{team_id}/disable": "authenticated",
+  "POST /api/v1/teams/{team_id}/enable": "authenticated",
   "POST /api/v1/terminal/sessions": "authenticated",
   "POST /api/v1/token/issue": "authenticated",
   "POST /api/v1/users": "authenticated",
