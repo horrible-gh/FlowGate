@@ -62,8 +62,17 @@ const agent = (id: string) => `${API}/system/agents/${encodeURIComponent(id)}`
 const project = (id: string) => `${API}/projects/${encodeURIComponent(id)}`
 
 export class SettingsRequestError extends Error {
-  /** `status` is the HTTP status when there was a response (401 / 403 / 500 …), else null. */
-  constructor(message: string, readonly code: string | null, readonly status: number | null = null) {
+  /**
+   * `status` is the HTTP status when there was a response (401 / 403 / 500 …), else null.
+   * `details` holds the other fields of the error body next to `code` (e.g. workspace_not_empty's counts);
+   * empty when there were none.
+   */
+  constructor(
+    message: string,
+    readonly code: string | null,
+    readonly status: number | null = null,
+    readonly details: Readonly<Record<string, unknown>> = {},
+  ) {
     super(message)
     this.name = 'SettingsRequestError'
   }
@@ -75,15 +84,52 @@ function codeOf(error: unknown): string | null {
   return code ?? (status === 403 ? 'forbidden' : null)
 }
 
+/** The error body's fields other than `code` ({"detail": {"code", …}} or {"error": {"code", …}}). */
+function detailsOf(error: unknown): Readonly<Record<string, unknown>> {
+  const rest: Record<string, unknown> = { ...normalizeApiError(error).source }
+  delete rest.code
+  return Object.freeze(rest)
+}
+
+const countOf = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0)
+
+/**
+ * A refusal whose body carries more than the code, worded with those fields; null when the fields are missing
+ * (the code's plain message is shown then).
+ * - workspace_not_empty: the projects / members / teams still there, leaving out the ones at 0.
+ * - workspace_owner: the workspaces whose Owner the person is (hand them over first).
+ */
+function detailedMessage(code: string | null, details: Readonly<Record<string, unknown>>): string | null {
+  const t = (key: string, params: Record<string, unknown>) => String(i18n.global.t(key, params))
+  if (code === 'workspace_not_empty') {
+    const fields = (['projects', 'members', 'teams'] as const).filter((field) => countOf(details[field]) > 0)
+    if (!fields.length) return null
+    const list = fields.map((field) => t(`gui.settings.workspaces.not_empty_${field}`, { n: countOf(details[field]) })).join(', ')
+    // Korean picks the particle by the last item (…명이 / …개가): a list ending in members has its own wording.
+    return t(fields[fields.length - 1] === 'members' ? 'gui.settings.workspaces.not_empty_counts_members' : 'gui.settings.workspaces.not_empty_counts', { list })
+  }
+  if (code === 'workspace_owner') {
+    const rows = Array.isArray(details.workspaces) ? details.workspaces : []
+    const names = rows
+      .map((row) => (row && typeof row === 'object' ? (row as { name?: unknown; workspace_id?: unknown }) : null))
+      .map((row) => (typeof row?.name === 'string' && row.name ? row.name : typeof row?.workspace_id === 'string' ? row.workspace_id : ''))
+      .filter(Boolean)
+    return names.length ? t('gui.settings.users.workspace_owner_names', { names: names.join(', ') }) : null
+  }
+  return null
+}
+
 async function call<T>(request: () => Promise<{ data: T }>, fallbackKey: string): Promise<T> {
   try {
     return (await request()).data
   } catch (error) {
     const code = codeOf(error)
+    const details = detailsOf(error)
     const key = code ? `gui.settings.errors.${code}` : ''
     const fallback = String(i18n.global.t(`gui.settings.errors.${fallbackKey}`))
-    const message = key && i18n.global.te(key) ? String(i18n.global.t(key)) : extractApiErrorMessage(error, fallback)
-    throw new SettingsRequestError(message, code, normalizeApiError(error).status)
+    const message =
+      detailedMessage(code, details) ?? (key && i18n.global.te(key) ? String(i18n.global.t(key)) : extractApiErrorMessage(error, fallback))
+    throw new SettingsRequestError(message, code, normalizeApiError(error).status, details)
   }
 }
 
@@ -129,7 +175,10 @@ export const changeMemberRole = (id: string, userId: string, role: Exclude<Works
 export const removeMember = (id: string, userId: string): ChangeRequest<WorkspaceDetail> => (mode) =>
   call(() => deleteRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
 
-/** Hand the workspace's Owner to a direct member; the current owner becomes Admin (workspace.admin). */
+/**
+ * Hand the workspace's Owner to a member; the current owner becomes Admin (workspace.admin). Someone in only
+ * through a team is accepted too: they become a direct Owner and stay in the team.
+ */
 export const transferOwner = (id: string, userId: string): ChangeRequest<WorkspaceDetail> => (mode) =>
   call(() => postRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/owner`, mode), { user_id: userId }), 'save_failed')
 
@@ -159,6 +208,10 @@ export const renameTeam = (teamId: string, name: string): ChangeRequest<Team> =>
 
 export const disableTeam = (teamId: string): ChangeRequest<Team> => (mode) =>
   call(() => postRequest<ChangeAnswer<Team>>(changePath(`${team(teamId)}/disable`, mode), {}), 'save_failed')
+
+/** Turn a disabled team back on: the same request and answer as disableTeam. */
+export const enableTeam = (teamId: string): ChangeRequest<Team> => (mode) =>
+  call(() => postRequest<ChangeAnswer<Team>>(changePath(`${team(teamId)}/enable`, mode), {}), 'save_failed')
 
 export const addTeamMember = (teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
   call(() => putRequest<ChangeAnswer<unknown>>(changePath(`${team(teamId)}/members/${encodeURIComponent(userId)}`, mode), {}), 'save_failed')
