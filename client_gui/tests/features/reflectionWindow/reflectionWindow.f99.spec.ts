@@ -11,9 +11,10 @@ const keysOf = (value: unknown, prefix = ''): string[] =>
     : [prefix]
 
 describe('반영결과 화면 (F99-3)', () => {
-  it('summary: "커밋 3 · 7파일 M4 A2 D1" numbers come from the API, flat or nested', () => {
-    const flat = { commit_count: 3, file_count: 7, counts: { M: 4, A: 2, D: 1 }, unrecorded_count: 1, store_available: true }
-    expect(reflectionSummaryParams(toReflectionSummary(flat))).toEqual({ commits: 3, files: 7, kinds: 'M4 A2 D1' })
+  it('summary: "작업 2 · 7파일 M4 A2 D1" numbers come from the API, flat or nested', () => {
+    const flat = { commit_count: 3, work_count: 2, file_count: 7, counts: { M: 4, A: 2, D: 1 }, unrecorded_count: 1, store_available: true }
+    expect(reflectionSummaryParams(toReflectionSummary(flat))).toEqual({ commits: 2, files: 7, kinds: 'M4 A2 D1' })
+    expect(toReflectionSummary(flat).commitCount).toBe(3)
     expect(toReflectionSummary({ summary: flat }).unrecordedCount).toBe(1)
     expect(reflectionSummaryParams(toReflectionSummary({ commit_count: 1, file_count: 1, counts: { M: 1 } })).kinds).toBe('M1')
     expect(reflectionEmpty(toReflectionSummary({ commit_count: 0 }))).toBe(true)
@@ -50,6 +51,23 @@ describe('반영결과 화면 (F99-3)', () => {
     expect(list.commits[0].errorCode).toBe('not_recorded')
     expect(list.commits[1].short).toBe('aaaaaaa')
     expect(list.summary.storeAvailable).toBe(false)
+  })
+
+  it('plain card: "작업 1 · 5파일"; the merge lists none of the work files again, only what it changed', () => {
+    const files = ['a', 'b', 'c', 'd', 'e'].map((name, index) => ({ file_id: index + 1, path: `${name}.txt`, change_type: 'M', before: { exists: true }, after: { exists: true } }))
+    const list = toReflectionList({
+      summary: { commit_count: 2, work_count: 1, file_count: 5, counts: { M: 5 }, unrecorded_count: 0 },
+      commits: [
+        { commit_sha: 'b'.repeat(40), commit_kind: 'merge', recorded: true, files: files.map((file, index) => ({ ...file, file_id: index + 10, repeats_work: index > 0 })) },
+        { commit_sha: 'a'.repeat(40), commit_kind: 'work', recorded: true, files },
+      ],
+    })
+    expect(reflectionSummaryParams(list.summary)).toEqual({ commits: 1, files: 5, kinds: 'M5' })
+    expect(String(APP_MESSAGES.ko.reflection_window.line.summary).replace('{commits}', '1').replace('{files}', '5').replace(' {kinds}', '')).toBe('작업 1 · 5파일')
+    expect(list.commits.map((commit) => [commit.kind, commit.files.map((file) => file.path), commit.repeatedFileCount])).toEqual([
+      ['merge', ['a.txt'], 4],
+      ['work', ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt'], 0],
+    ])
   })
 
   it('file: a new file has an empty 반영 전; a binary file has no text', () => {
