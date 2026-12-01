@@ -34,7 +34,7 @@
     <div class="reflection-window" data-test="reflection-window" :data-state="state" :data-node="win.card.nodeKey">
       <div class="reflection-bar">
         <span class="reflection-summary" :title="summaryText" data-test="reflection-summary">
-          <template v-if="list && list.summary.commitCount > 0">{{ t(k('summary_head'), { commits: list.summary.workCount, files: list.summary.fileCount }) }}<ReflectionChangeBadge v-for="kind in kinds" :key="kind.type" class="reflection-summary-kind" :type="kind.type" :count="kind.n" /></template>
+          <template v-if="list && list.summary.commitCount > 0">{{ t(k(reflectionSummaryKey(list.summary, 'summary_head')), reflectionSummaryParams(list.summary)) }}<ReflectionChangeBadge v-for="kind in kinds" :key="kind.type" class="reflection-summary-kind" :type="kind.type" :count="kind.n" /></template>
           <template v-else>{{ summaryText }}</template>
         </span>
         <span class="reflection-bar-actions" @mousedown.stop>
@@ -81,7 +81,7 @@ import IconButton from '@/components/ui/IconButton.vue'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import { reflectionListRead, reflectionZipDownload, type ReflectionCommit, type ReflectionFile, type ReflectionList } from './reflectionApi'
 import ReflectionChangeBadge from './ReflectionChangeBadge.vue'
-import { reflectionKindCounts, reflectionKindKnown, reflectionSummaryParams, reflectionTimeText, type ReflectionErrorKey } from './reflectionModel'
+import { reflectionKindCounts, reflectionKindKnown, reflectionSummaryKey, reflectionSummaryParams, reflectionTimeText, type ReflectionErrorKey } from './reflectionModel'
 import {
   closeReflectionResultWindow, openReflectionDiffWindow, reflectionErrorOf, setReflectionResultMinimized, type ReflectionResultWin,
 } from './reflectionWindows'
@@ -123,7 +123,7 @@ const summaryText = computed(() => {
   const summary = list.value?.summary
   if (!summary) return ''
   if (summary.commitCount === 0) return t(k('summary_none'))
-  return t(k('summary'), reflectionSummaryParams(summary)).trim()
+  return t(k(reflectionSummaryKey(summary, 'summary')), reflectionSummaryParams(summary)).trim()
 })
 
 /** The M / A / D numbers of the summary, for the coloured badges. */

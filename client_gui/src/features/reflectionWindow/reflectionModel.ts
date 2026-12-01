@@ -7,10 +7,16 @@ export const REFLECTION_KINDS = ['work', 'merge', 'conflict_resolution', 'revert
 
 export const reflectionKindKnown = (kind: string): boolean => (REFLECTION_KINDS as readonly string[]).includes(kind)
 
-/** "작업 1 · 5파일 M4 A1": the work commits (merges not counted), each file once; the kinds that did not occur are left out. */
-export function reflectionSummaryParams(summary: ReflectionSummary): { commits: number; files: number; kinds: string } {
+/** "작업 1 · 5파일 M4 A1": the work commits (merges and reverts not counted), each file once; the kinds that did not occur are left out.
+ *  `reverts` is the revert commits, shown only by the `*_reverted` words (see `reflectionSummaryKey`). */
+export function reflectionSummaryParams(summary: ReflectionSummary): { commits: number; reverts: number; files: number; kinds: string } {
   const kinds = (['M', 'A', 'D'] as const).filter((type) => summary.counts[type] > 0).map((type) => `${type}${summary.counts[type]}`)
-  return { commits: summary.workCount, files: summary.fileCount, kinds: kinds.join(' ') }
+  return { commits: summary.workCount, reverts: summary.revertCount, files: summary.fileCount, kinds: kinds.join(' ') }
+}
+
+/** The summary's words: "작업 1 · 5파일" or, once the card was reverted, "작업 1 · 되돌림 1 · 0파일" (`<base>_reverted`). */
+export function reflectionSummaryKey(summary: ReflectionSummary, base: 'summary' | 'summary_head'): string {
+  return summary.revertCount > 0 ? `${base}_reverted` : base
 }
 
 /** The summary's change types with their numbers, for the coloured badges ("M4 A2 D1"); the kinds that did not occur are left out. */

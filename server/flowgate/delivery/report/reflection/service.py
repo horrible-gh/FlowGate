@@ -150,6 +150,7 @@ def _card_state(group_id: str, node_key: str) -> dict:
 
 
 _MERGE_KINDS = ("merge", "conflict_resolution")
+_REVERT_KIND = "revert"
 
 
 def _final_after(commits: list[dict]) -> dict[str, Optional[str]]:
@@ -214,10 +215,12 @@ def _net_change(entries: list[dict]) -> Optional[str]:
 
 def _summary(commits: list[dict], available: bool) -> dict:
     """``work_count``: the card's commits but its merges (``merge`` and ``conflict_resolution``: the Graph's
-    conflict resolution commit is the card's merge commit; a merge only brings the work into the branch).
+    conflict resolution commit is the card's merge commit; a merge only brings the work into the branch) and its
+    reverts. ``revert_count``: the card's ``revert`` commits (the Time Machine's), shown apart (work 1 · revert 1)
+    so a run that was reverted does not read as two works.
     ``file_count`` / ``counts``: each path once over the whole card, by its net change; a path with none (added
     then deleted, or restored to its first content) is not counted. ``commit_count`` (every listed commit),
-    ``unrecorded_count``, ``missing_count`` and ``revertible`` count the merges too."""
+    ``unrecorded_count``, ``missing_count`` and ``revertible`` count the merges and the reverts too."""
     by_path: dict[str, list[dict]] = {}
     for c in reversed(commits):                           # oldest first
         for f in c["files"]:
@@ -229,7 +232,8 @@ def _summary(commits: list[dict], available: bool) -> dict:
             counts[change] += 1
     unrecorded = [c for c in commits if not c["recorded"]]
     return {"commit_count": len(commits),
-            "work_count": sum(1 for c in commits if c["commit_kind"] not in _MERGE_KINDS),
+            "work_count": sum(1 for c in commits if c["commit_kind"] not in _MERGE_KINDS + (_REVERT_KIND,)),
+            "revert_count": sum(1 for c in commits if c["commit_kind"] == _REVERT_KIND),
             "file_count": sum(counts.values()), "counts": counts, "unrecorded_count": len(unrecorded),
             "missing_count": sum(1 for c in unrecorded if c["source"] != "stored"),
             "store_available": available, "revertible": not unrecorded}

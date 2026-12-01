@@ -19,7 +19,7 @@
     >
       <template #summary>
         <span class="reflection-line-summary" :title="summaryText ?? undefined" data-test="inspector-slot-summary">
-          <template v-if="summary && summary.commitCount > 0">{{ t(k('summary_head'), { commits: summary.workCount, files: summary.fileCount }) }}<ReflectionChangeBadge v-for="kind in kinds" :key="kind.type" class="reflection-line-kind" :type="kind.type" :count="kind.n" data-test="inspector-reflection-kind" /></template>
+          <template v-if="summary && summary.commitCount > 0">{{ t(k(reflectionSummaryKey(summary, 'summary_head')), reflectionSummaryParams(summary)) }}<ReflectionChangeBadge v-for="kind in kinds" :key="kind.type" class="reflection-line-kind" :type="kind.type" :count="kind.n" data-test="inspector-reflection-kind" /></template>
           <template v-else>{{ summaryText }}</template>
         </span>
       </template>
@@ -57,8 +57,8 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IconButton from '@/components/ui/IconButton.vue'
 import {
-  openReflectionResultWindow, ReflectionChangeBadge, reflectionEmpty, reflectionKindCounts, reflectionSummaryParams, reflectionZipDownload,
-  useReflectionSummary,
+  openReflectionResultWindow, ReflectionChangeBadge, reflectionEmpty, reflectionKindCounts, reflectionSummaryKey, reflectionSummaryParams,
+  reflectionZipDownload, useReflectionSummary,
 } from '@/features/reflectionWindow'
 import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'
 import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
@@ -101,7 +101,7 @@ const kinds = computed(() => (summary.value ? reflectionKindCounts(summary.value
 const summaryText = computed(() => {
   const value = summary.value
   if (!value) return error.value ? t(`gui.reflection_window.error.${error.value}`) : null
-  return value.commitCount === 0 ? t(k('none')) : t(k('summary'), reflectionSummaryParams(value)).trim()
+  return value.commitCount === 0 ? t(k('none')) : t(k(reflectionSummaryKey(value, 'summary')), reflectionSummaryParams(value)).trim()
 })
 
 /** A failed download says so for a moment; a failed read says so. */

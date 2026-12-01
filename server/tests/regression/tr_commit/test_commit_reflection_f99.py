@@ -138,8 +138,9 @@ def test_reflection_records_each_kind_and_contents(env, tmp_path, monkeypatch):
 
     view = service.listing("g1", "n1")
     assert [c["commit_kind"] for c in view["commits"]] == ["revert", "merge", "work"]
-    # the merge repeats the work's 4 files: each path counted once, the merge not counted as work
-    assert view["summary"] == {"commit_count": 3, "work_count": 2, "file_count": 4, "counts": {"M": 1, "A": 2, "D": 1},
+    # the merge repeats the work's 4 files: each path counted once, the merge not counted as work, the revert apart
+    assert view["summary"] == {"commit_count": 3, "work_count": 1, "revert_count": 1, "file_count": 4,
+                               "counts": {"M": 1, "A": 2, "D": 1},
                                "unrecorded_count": 1, "missing_count": 0, "store_available": True,
                                "revertible": False}
     assert view["commits"][1]["repeated_file_count"] == 4 and view["commits"][2]["repeated_file_count"] == 0
@@ -229,7 +230,8 @@ def test_conflict_resolution_merge_is_not_counted_as_work(env):
 
     view = service.listing("g1", "n1")
     assert [c["commit_kind"] for c in view["commits"]] == ["conflict_resolution", "work"]
-    assert view["summary"] == {"commit_count": 2, "work_count": 1, "file_count": 2, "counts": {"M": 1, "A": 1, "D": 0},
+    assert view["summary"] == {"commit_count": 2, "work_count": 1, "revert_count": 0, "file_count": 2,
+                               "counts": {"M": 1, "A": 1, "D": 0},
                                "unrecorded_count": 0, "missing_count": 0, "store_available": True,
                                "revertible": True}
     merged = view["commits"][0]
@@ -310,7 +312,8 @@ def test_paths_with_no_net_change_are_not_counted(env):
     assert record.record_commit(commit_sha=work2, commit_kind="work", **common)["file_count"] == 2
 
     view = service.listing("g1", "n1")
-    assert view["summary"] == {"commit_count": 2, "work_count": 2, "file_count": 1, "counts": {"M": 1, "A": 0, "D": 0},
+    assert view["summary"] == {"commit_count": 2, "work_count": 2, "revert_count": 0, "file_count": 1,
+                               "counts": {"M": 1, "A": 0, "D": 0},
                                "unrecorded_count": 0, "missing_count": 0, "store_available": True,
                                "revertible": True}
     # each commit still lists every file it changed
@@ -318,7 +321,44 @@ def test_paths_with_no_net_change_are_not_counted(env):
         [["back.txt", "tmp.txt"], ["back.txt", "keep.txt", "tmp.txt"]]
 
 
+def test_a_revert_is_counted_apart_from_the_work(env):
+    """Run, revert, run again: "work 1 · revert 1 · 0 files", then "work 2 · revert 1 · 2 files" (a revert is not
+    a second work; the files stay the net change over the card)."""
+    _fake, root = env()
+    (root / "keep.txt").write_text("1\n")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "base")
+    (root / "keep.txt").write_text("2\n")
+    (root / "new.txt").write_text("n\n")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "work 1")
+    work1 = _git(root, "rev-parse", "HEAD")
+    _git(root, "revert", "--no-edit", work1)
+    reverted = _git(root, "rev-parse", "HEAD")
+    common = dict(group_id="g1", node_key="n1", root=root, project_id="p1")
+    assert record.record_commit(commit_sha=work1, commit_kind="work", **common)["file_count"] == 2
+    assert record.record_commit(commit_sha=reverted, commit_kind="revert", **common)["file_count"] == 2
+
+    summary = service.summary("g1", "n1")
+    assert (summary["commit_count"], summary["work_count"], summary["revert_count"], summary["file_count"]) == \
+        (2, 1, 1, 0)
+    assert summary["revertible"] is True
+
+    (root / "keep.txt").write_text("2\n")
+    (root / "new.txt").write_text("n\n")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "work 2")
+    work2 = _git(root, "rev-parse", "HEAD")
+    assert record.record_commit(commit_sha=work2, commit_kind="work", **common)["file_count"] == 2
+
+    view = service.listing("g1", "n1")
+    assert sorted(c["commit_kind"] for c in view["commits"]) == ["revert", "work", "work"]
+    assert (view["summary"]["commit_count"], view["summary"]["work_count"], view["summary"]["revert_count"],
+            view["summary"]["file_count"], view["summary"]["counts"]) == (3, 2, 1, 2, {"M": 1, "A": 1, "D": 0})
+
+
 def test_non_utf8_paths_stay_distinct(env):
+
     _fake, root = env()
     (root / "base.txt").write_text("b\n")
     _git(root, "add", "-A")

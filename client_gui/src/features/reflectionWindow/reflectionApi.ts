@@ -25,8 +25,10 @@ export interface ReflectionCounts { readonly M: number; readonly A: number; read
 export interface ReflectionSummary {
   /** Every listed commit, merges included (0: the card has no commit). */
   readonly commitCount: number
-  /** The commits but the merges: the number the summary shows. */
+  /** The commits but the merges and the reverts: the "작업" number the summary shows. */
   readonly workCount: number
+  /** The Time Machine's revert commits, shown apart ("작업 1 · 되돌림 1"); 0 when none (or an older server). */
+  readonly revertCount: number
   /** Each path once over the whole card. */
   readonly fileCount: number
   readonly counts: ReflectionCounts
@@ -90,6 +92,7 @@ export function toReflectionSummary(raw: unknown): ReflectionSummary {
   return {
     commitCount: count(row.commit_count),
     workCount: typeof row.work_count === 'number' ? count(row.work_count) : count(row.commit_count),
+    revertCount: count(row.revert_count),
     fileCount: count(row.file_count),
     counts: { M: count(counts.M), A: count(counts.A), D: count(counts.D) },
     unrecordedCount: count(row.unrecorded_count),
