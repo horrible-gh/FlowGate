@@ -52,7 +52,7 @@ import { toInspectorTarget } from '../inspector/inspectorTarget'
 import { openMergeWindow } from '../inspector/features/merge/mergeWindows'
 import { OPEN_CARD_EVENT } from '../inspector/features/verification/verificationModel'
 import { openDocument } from '../inspector/openDocument'
-import { requestTestCardReport, requestTestCardScenario } from '../inspector/features/testSpec/testCardSession'
+import { requestTestCardBrief, requestTestCardReport, requestTestCardScenario } from '../inspector/features/testSpec/testCardSession'
 import { isTestCardLines } from '../center/graph/testCardLines'
 import { cardDocumentButtons, type CardDocumentOpen } from '../center/canvas/cardDocumentButtons'
 import type { CanvasViewport } from '../center/canvasView'
@@ -234,8 +234,15 @@ function openCardDocument(flowId: string, requested: CardDocumentOpen) {
   if (load?.status !== 'ready') return
   const node = load.graph.nodes.find(item => item.id === requested.nodeId)
   if (!node) return
-  const doc = cardDocumentButtons(node).find(item => item.docId === requested.docId && !!item.scenario === !!requested.scenario)
+  const doc = cardDocumentButtons(node, flowId).find(item => item.docId === requested.docId && !!item.scenario === !!requested.scenario && !!item.brief === !!requested.brief)
   if (!doc) return
+  // F81-30: the test card's 지시서 opens as the Inspector's 지시서 line does (written: the document, blank: ✎'s window).
+  if (doc.brief) {
+    const projectId = props.center.state.projectId
+    if (projectId) requestTestCardBrief({ projectId, flowId, nodeKey: node.id })
+    props.center.selectNode(flowId, node.id)
+    return
+  }
   // F81-9: a TS document always opens as the scenario — the card is selected and its scenario window opens (the
   // Inspector's TestCardWindowHost), never a 지시서 document window.
   if (doc.scenario) {
