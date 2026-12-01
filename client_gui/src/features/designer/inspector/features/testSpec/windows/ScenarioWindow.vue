@@ -19,7 +19,7 @@
       <Button size="sm" :disabled="!card.can('caseAdd').enabled" :title="reason('caseAdd')" data-test="scenario-add" @click="card.openWindow('case', '__new__')">{{ t(k('add')) }}</Button>
       </span>
     </template>
-    <div class="scenario" data-test="scenario-window">
+    <div ref="scenarioRoot" class="scenario" data-test="scenario-window">
       <h3>{{ t(k('cases')) }}</h3>
       <template v-if="card.formatErrors.value.length"><p class="errors">{{ t(k('errors'), { n: card.formatErrors.value.length }) }}</p><ul class="errors" data-test="scenario-errors"><li v-for="(error, i) in card.formatErrors.value" :key="i">{{ error.caseId }} · {{ error.field }} · {{ error.message }}</li></ul></template>
       <InspectorPaneState v-if="card.test.status.value === 'error'" state="error" retryable @retry="card.reload()" />
@@ -44,7 +44,7 @@
   </ModelessShell>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import Button from '@/components/ui/Button.vue'
@@ -60,10 +60,23 @@ import type { TestCardCommand } from '../useTestCard'
 import { joinFrontmatter, splitFrontmatter } from '@/features/document'
 import type { TsBase } from '@/features/documentWindow'
 import { sessionDraft, useScenarioWindow, type RawDraft } from './scenarioWindowModel'
+import { SCENARIO_RESULT_FOCUS } from '../testCardSession'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.window.scenario.${key}`
 const { card, shell, state, close, geometry, current } = useScenarioWindow(() => props.target, 'scenario')
+const scenarioRoot = ref<HTMLElement | null>(null)
+// [결과 기록 ↗]: the first case without a result (else the first case) takes the focus once the list is drawn.
+watch(() => !!state.value?.open && state.value.caseId === SCENARIO_RESULT_FOCUS && !card.value?.writing.value, async (due) => {
+  if (!due) return
+  await nextTick()
+  const root = scenarioRoot.value
+  const button = root?.querySelector<HTMLElement>('tr[data-result="not_run"] [data-test="test-scenario-open"]')
+    ?? root?.querySelector<HTMLElement>('[data-test="test-scenario-open"]')
+  button?.scrollIntoView({ block: 'nearest' })
+  button?.focus()
+  if (state.value) state.value.caseId = null
+}, { immediate: true })
 const reading = ref(false), readError = ref(''), rawConflict = ref(false)
 const toasts = ref<ToastHostItem[]>([])
 const raw = computed(() => sessionDraft<RawDraft>(card.value!.drafts, 't2:raw', () => ({ docId: '', baseline: '', text: '', loaded: false, open: false, tsBase: null, latest: null, latestBase: null })))

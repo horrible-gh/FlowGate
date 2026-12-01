@@ -15,7 +15,7 @@ export default {
       approved: '검수 소진 후 승인',
     },
     "result_check": "결과 확인",
-    "test_zone": {"case_write": "케이스 작성", "test_run": "테스트 실행", "work_ai": "작업 AI", "time_title": "테스트 실행 시간 설정"},
+    "test_zone": {"case_write": "케이스 작성", "test_run": "테스트 실행", "work_ai": "작업 AI", "time_title": "테스트 실행 시간 설정", "brief": "지시서 작성", "instruction_ai": "지시 AI", "brief_gear_title": "지시 AI 설정", "brief_written": "작성된 지시서 사용", "brief_omitted": "생략 (설정 탭)", "sum_instruction": "지시 {name}", "sum_work": "작업 {name}", "sum_review": "검수 {name}", "changed": "기본값에서 바꾼 설정 있음"},
     // flowgate.v02test.0081: the test card's AI judgement mode and the tooltips of its time settings.
     ai_judge_mode: { case_count: '케이스 수', fixed: '고정' },
     test_time: {
@@ -152,7 +152,7 @@ export default {
       approved: 'Approved after reviews ran out',
     },
     "result_check": "Result confirmation",
-    "test_zone": {"case_write": "Case writing", "test_run": "Test run", "work_ai": "Work AI", "time_title": "Test run time settings"},
+    "test_zone": {"case_write": "Case writing", "test_run": "Test run", "work_ai": "Work AI", "time_title": "Test run time settings", "brief": "Brief writing", "instruction_ai": "Instruction AI", "brief_gear_title": "Instruction AI settings", "brief_written": "Uses the written brief", "brief_omitted": "Skipped (Settings tab)", "sum_instruction": "Instruction {name}", "sum_work": "Work {name}", "sum_review": "Review {name}", "changed": "Changed from the defaults"},
     // flowgate.v02test.0081: the test card's AI judgement mode and the tooltips of its time settings.
     ai_judge_mode: { case_count: 'Case count', fixed: 'Fixed' },
     test_time: {
@@ -283,7 +283,7 @@ export default {
       approved: '検収回数消化後に承認',
     },
     "result_check": "結果確認",
-    "test_zone": {"case_write": "ケース作成", "test_run": "テスト実行", "work_ai": "作業AI", "time_title": "テスト実行の時間設定"},
+    "test_zone": {"case_write": "ケース作成", "test_run": "テスト実行", "work_ai": "作業AI", "time_title": "テスト実行の時間設定", "brief": "指示書作成", "instruction_ai": "指示AI", "brief_gear_title": "指示AIの設定", "brief_written": "作成済みの指示書を使用", "brief_omitted": "省略（設定タブ）", "sum_instruction": "指示 {name}", "sum_work": "作業 {name}", "sum_review": "レビュー {name}", "changed": "既定値から変更した設定あり"},
     // flowgate.v02test.0081: the test card's AI judgement mode and the tooltips of its time settings.
     ai_judge_mode: { case_count: 'ケース数', fixed: '固定' },
     test_time: {

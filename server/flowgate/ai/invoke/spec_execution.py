@@ -44,6 +44,8 @@ ADMISSION_REQUEST = "request"
 
 # Run phases, kept in result_meta.phase; "queued" is a running row not yet picked.
 PHASE_QUEUED = "queued"
+# F81: admitted while the Group has no worktree; held off the worker until it is made.
+PHASE_WORKTREE = "preparing_worktree"
 PHASE_PREPARING = "preparing"
 PHASE_EXECUTING = "executing"
 PHASE_FINALIZING = "finalizing"
@@ -110,6 +112,185 @@ def run_availability(doc: dict, execution_token: dict | None = None) -> dict:
     return {"run_available": True, "run_block_reason": None}
 
 
+GIT_DISABLED = "git_integration_disabled"
+WORKTREE_PREPARE_FAILED = "worktree_prepare_failed"
+WORKTREE_RETRY_DELAYS = (10, 30, 60)
+WORKTREE_MERGE_POLL_SEC = 5
+WORKTREE_MERGE_WAIT_MAX_SEC = 3600
+_WARM_COOLDOWN_SEC = 60
+_worktree_lock = threading.Lock()
+_preparing_groups: set = set()
+_warmed_at: dict = {}
+
+
+def _git_enabled(project_id: str | None) -> bool:
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    if not project_id:
+        return False
+    try:
+        cfg = db_git.get_config(project_id)
+    except Exception:  # noqa: BLE001 -- same reading as the AI admission gate
+        return False
+    return bool(cfg and cfg.get("enabled"))
+
+
+def _warm_worktree(doc: dict) -> None:
+    """Start making the Group worktree in the background; repeated calls are ignored."""
+    from flowgate.delivery.gate.merge import review as git_service
+    group_id = doc.get("group_id")
+    if not group_id:
+        return
+    now = time.monotonic()
+    with _worktree_lock:
+        if group_id in _preparing_groups or now - _warmed_at.get(group_id, -_WARM_COOLDOWN_SEC) < _WARM_COOLDOWN_SEC:
+            return
+        _warmed_at[group_id] = now
+    try:
+        git_service.ensure_worktree_async(doc["project_id"], "", group_id)
+    except Exception:  # noqa: BLE001 -- display path
+        pass
+
+
+def display_availability(doc: dict) -> dict:
+    """The detail view's answer: only a project without Git integration cannot run.
+
+    A missing worktree is not a refusal: ▶ admits the run and the server makes the
+    worktree first. Reading the detail already starts making it.
+    """
+    if run_availability(doc)["run_available"]:
+        return {"run_available": True, "run_block_reason": None, "worktree_ready": True}
+    if not _git_enabled(doc.get("project_id")):
+        return {"run_available": False, "run_block_reason": GIT_DISABLED, "worktree_ready": False}
+    _warm_worktree(doc)
+    return {"run_available": True, "run_block_reason": None, "worktree_ready": False}
+
+
+def _merge_in_progress(project_id: str, group_id: str) -> bool:
+    from flowgate.delivery.gate.merge import review as git_service
+    try:
+        if git_service.get_branch_merge_group_claim(group_id) is not None:
+            return True
+        return git_service.open_merge_session_of_project(project_id) is not None
+    except Exception:  # noqa: BLE001 -- unknown is not a merge; the retry budget applies
+        return False
+
+
+def _worktree_cause(group_id: str) -> str:
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    try:
+        state = db_git.get_state(group_id) or {}
+    except Exception:  # noqa: BLE001
+        state = {}
+    return str(state.get("provision_error") or "worktree_missing")
+
+
+def _held_status(run_id: str) -> str | None:
+    """'running' while the run still waits for its worktree, else the row's status."""
+    run = db_test_runs.get_run(run_id) or {}
+    status = run.get("status")
+    if status == "running" and test_spec_service.load_result_meta(
+            run.get("result_meta")).get("phase") != PHASE_WORKTREE:
+        return "released"
+    return status
+
+
+def _finish_cancelled_hold(doc: dict, run_id: str) -> None:
+    from flowgate.delivery.verify.runs import service as runner
+    with runner._get_run_lock(run_id):
+        merge_run_meta(run_id, phase=PHASE_FINISHED, worktree_wait=None)
+        db_test_runs.cas_cancelling_to_cancelled(run_id, error="cancelled_by_user")
+    runner._emit_finished(doc, db_test_runs.get_run(run_id) or {"run_id": run_id}, None)
+    _stop_chain_without_result(doc, run_id)
+
+
+def _release_held_run(doc: dict, run_id: str) -> None:
+    from flowgate.delivery.verify.runs import service as runner
+    with runner._get_run_lock(run_id):
+        if _held_status(run_id) != "running":
+            return
+        merge_run_meta(run_id, phase=PHASE_QUEUED, worktree_wait=None)
+        db_test_runs.release_run(run_id)
+    runner._emit_phase(doc, {"run_id": run_id}, PHASE_QUEUED)
+
+
+def _give_up_held_run(doc: dict, run_id: str, cause: str) -> None:
+    """Three failures: no run happened. Cases stay waiting; the cause goes to the admins."""
+    from flowgate.delivery.verify.runs import service as runner
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.flow.workflow.repository import events as db_events
+    with runner._get_run_lock(run_id):
+        if _held_status(run_id) != "running":
+            return
+        merge_run_meta(run_id, phase=PHASE_FINISHED, worktree_wait=None,
+                       prepare_refused={"error": WORKTREE_PREPARE_FAILED, "reasons": cause})
+        db_test_runs.finish_run(run_id=run_id, status="failed", error=WORKTREE_PREPARE_FAILED)
+    group_id, project_id = doc.get("group_id"), doc.get("project_id")
+    try:
+        state = db_git.get_state(group_id) or {}
+        if not state.get("provision_error"):
+            db_git.upsert_provision_failure(group_id, project_id, state.get("branch") or "",
+                                            "test_run_prepare: " + cause)
+        db_events.insert_event(doc["doc_id"], "test_run_worktree_prepare_failed",
+                               note=json.dumps({"run_id": run_id, "cause": cause}, ensure_ascii=False))
+    except Exception:  # noqa: BLE001 -- the run's terminal state is already written
+        runner.logger.warning("recording worktree failure for %s failed", run_id, exc_info=True)
+    runner._emit_finished(doc, db_test_runs.get_run(run_id) or {"run_id": run_id}, None)
+    _stop_chain_without_result(doc, run_id)
+    runner._unregister_active_run(run_id)
+
+
+def _prepare_worktree(doc: dict, run_id: str) -> None:
+    """Make the Group worktree for a held run, then hand the run to the worker.
+
+    An open merge of the Flow is waited out; any other failure is retried after 10s,
+    30s and 1m before the run is given up.
+    """
+    from flowgate.delivery.verify.runs import service as runner
+    from flowgate.delivery.gate.merge import review as git_service
+    project_id, group_id = doc["project_id"], doc["group_id"]
+    active = runner._register_active_run(run_id)
+    delays = list(WORKTREE_RETRY_DELAYS)
+    merge_deadline = None
+    cause = "worktree_missing"
+    with _worktree_lock:
+        _preparing_groups.add(group_id)
+    try:
+        while True:
+            status = _held_status(run_id)
+            if status == "cancelling":
+                _finish_cancelled_hold(doc, run_id)
+                runner._unregister_active_run(run_id)
+                return
+            if status != "running":
+                return
+            if _merge_in_progress(project_id, group_id):
+                merge_deadline = merge_deadline or time.monotonic() + WORKTREE_MERGE_WAIT_MAX_SEC
+                if time.monotonic() < merge_deadline:
+                    merge_run_meta(run_id, worktree_wait="merge")
+                    active.cancel_event.wait(WORKTREE_MERGE_POLL_SEC)
+                    continue
+                cause = "merge_wait_timeout"
+            else:
+                git_service.ensure_worktree(project_id, "", group_id, trigger="test_run_prepare")
+                if run_availability(doc)["run_available"]:
+                    _release_held_run(doc, run_id)
+                    return
+                if _merge_in_progress(project_id, group_id):
+                    continue
+                cause = _worktree_cause(group_id)
+            if not delays:
+                break
+            merge_run_meta(run_id, worktree_wait="retry")
+            active.cancel_event.wait(delays.pop(0))
+        _give_up_held_run(doc, run_id, cause)
+    except Exception:  # noqa: BLE001 -- a held run must never stay held
+        runner.logger.warning("worktree prepare failed for %s", run_id, exc_info=True)
+        _give_up_held_run(doc, run_id, "internal_error")
+    finally:
+        with _worktree_lock:
+            _preparing_groups.discard(group_id)
+
+
 def admission_blocker(doc_id: str) -> dict | None:
     """The run that keeps a new run out: one in progress, or a FAIL awaiting its origin."""
     running = db_test_runs.get_running_by_doc(doc_id)
@@ -123,7 +304,7 @@ def admission_blocker(doc_id: str) -> dict | None:
 
 def _insert_run(doc: dict, all_cases: list[dict], selected: list[dict], *, runner_id: str,
                 locale: str, triggered_via: str, admission: str,
-                chain_context: dict | None) -> dict:
+                chain_context: dict | None, phase: str = PHASE_QUEUED) -> dict:
     """Caller holds the admission lock and has checked ``admission_blocker``."""
     selected_ids = [case["case_id"] for case in selected]
     return db_test_runs.insert_run(
@@ -134,7 +315,7 @@ def _insert_run(doc: dict, all_cases: list[dict], selected: list[dict], *, runne
                 "expect": case.get("expected") or ""} for case in selected],
         locale=locale, contract_version=2,
         result_meta=json.dumps({"run_kind": RUN_KIND, "admission": admission,
-                                "phase": PHASE_QUEUED, "basis_id": None, "test_basis": None,
+                                "phase": phase, "basis_id": None, "test_basis": None,
                                 "selected_case_ids": selected_ids, "spec_cases": all_cases,
                                 "chain": chain_context}, ensure_ascii=False),
     )
@@ -250,15 +431,23 @@ def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
     all_cases = parsed["cases"]
     selected = _select(all_cases, case_id, doc_id)
     availability = run_availability(doc, execution_token)
+    hold = False
     if not availability["run_available"]:
-        raise runner._http_error(409, availability["run_block_reason"], doc_id=doc_id)
+        if not _git_enabled(doc.get("project_id")):
+            raise runner._http_error(409, GIT_DISABLED, doc_id=doc_id)
+        if execution_token:
+            raise runner._http_error(409, availability["run_block_reason"], doc_id=doc_id)
+        hold = True
     with runner._admission_lock:
         blocker = admission_blocker(doc_id)
         if blocker:
             raise runner._http_error(409, blocker["error"], run_id=blocker["run_id"])
         run = _insert_run(doc, all_cases, selected, runner_id=runner_id, locale=locale,
                           triggered_via=triggered_via, admission=ADMISSION_REQUEST,
-                          chain_context=chain_context)
+                          chain_context=chain_context,
+                          phase=PHASE_WORKTREE if hold else PHASE_QUEUED)
+        if hold:
+            db_test_runs.hold_run(run["run_id"])
         if execution_token and execution_token.get("token_id"):
             meta = test_spec_service.load_result_meta(run.get("result_meta"))
             meta["execution_token_id"] = execution_token["token_id"]
@@ -269,7 +458,11 @@ def admit(doc_id: str, *, case_id: str | None, runner_id: str, locale: str,
         except Exception:  # noqa: BLE001 -- the run still records; finalize assembles the report
             runner.logger.warning("opening the report for %s failed", run["run_id"], exc_info=True)
     runner._emit_started(doc, run)
-    return {**runner._run_response(run), "basis_id": None,
+    if hold:
+        runner._emit_phase(doc, run, PHASE_WORKTREE)
+        threading.Thread(target=_prepare_worktree, args=(doc, run["run_id"]), daemon=True,
+                         name="test-run-worktree").start()
+    return {**runner._run_response(run), "basis_id": None, "phase": PHASE_WORKTREE if hold else PHASE_QUEUED,
             "selected_case_ids": [case["case_id"] for case in selected]}
 
 
@@ -567,6 +760,8 @@ def execute(run: dict) -> None:
         db_test_runs.finish_run(run_id=run_id, status="failed", error="doc_not_found")
         return
     meta = test_spec_service.load_result_meta(run.get("result_meta"))
+    if meta.get("phase") == PHASE_WORKTREE:
+        return  # still held for its worktree; released runs are picked again
     spec_cases = meta["spec_cases"]
     selected_ids = set(meta["selected_case_ids"])
     active = runner._register_active_run(run_id)

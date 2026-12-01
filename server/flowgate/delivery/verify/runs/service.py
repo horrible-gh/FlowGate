@@ -1105,6 +1105,7 @@ def shape_run(run: dict, *, include_cases: bool = False) -> dict:
             out["selected_case_ids"] = meta.get("selected_case_ids") or []
             out["reported_case_ids"] = meta.get("reported_case_ids") or []
             out["prepare_refused"] = meta.get("prepare_refused")
+            out["worktree_wait"] = meta.get("worktree_wait")
     if include_cases:
         items = [_shape_case_item(case) for case in db_test_runs.list_cases(run["run_id"])]
         out["setup"] = [item for item in items if item["kind"] in {"setup", "service", "wait"}]
@@ -2117,8 +2118,8 @@ def describe_test_document(doc: dict) -> dict:
                      "doc_title": doc.get("title") or "",
                      "intro": test_spec_service.brief_parts(content)[1]}
         if contract == test_spec_service.CONTRACT_SPEC:
-            from flowgate.ai.invoke.spec_execution import run_availability
-            out.update(run_availability(doc))
+            from flowgate.ai.invoke.spec_execution import display_availability
+            out.update(display_availability(doc))
             parsed = test_spec_service.parse_spec(content)
             latest = db_test_runs.latest_spec_run(doc["doc_id"])
             out.update({
@@ -2153,6 +2154,7 @@ def describe_test_document(doc: dict) -> dict:
             out["active_run"] = (shape_run(running, include_cases=True) if running and
                                  running.get("contract_version") == test_spec_service.CONTRACT_SPEC
                                  else None)
+            out["run_phase"] = (out["active_run"] or {}).get("phase")
             # PENDING is a display state -- the Cases the live run has not reported.
             out["pending_case_ids"] = []
             if out["active_run"] is not None:
@@ -2241,7 +2243,8 @@ def describe_test_document(doc: dict) -> dict:
                 for key in ("test_basis", "basis_valid", "basis_verdict", "basis_source",
                             "effective_result",
                             "stale_previous_result", "run_history", "active_run", "progress",
-                            "pending_case_ids", "last_execution", "run_available", "run_block_reason"):
+                            "pending_case_ids", "last_execution", "run_available", "run_block_reason",
+                            "run_phase"):
                     out[key] = ts_view.get(key)
                 # the TSR body offers [run again] only while its TS may run.
                 out["ts_review_status"] = ts_view.get("doc_review_status")

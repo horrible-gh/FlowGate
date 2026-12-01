@@ -126,8 +126,10 @@ export interface TestSpecRun {
   readonly runId: string
   /** `running` | `cancelling` | `passed` | `failed` | `cancelled`. */
   readonly status: string | null
-  /** spec execution phase: `queued` | `preparing` | `executing` | `finalizing` | `finished`. */
+  /** spec execution phase: `queued` | `preparing_worktree` | `preparing` | `executing` | `finalizing` | `finished`. */
   readonly phase: string | null
+  /** F81-32: while `preparing_worktree`, what it waits for — `merge` (the Flow's merge) | `retry` | null. */
+  readonly worktreeWait?: string | null
   /** Server-computed verdict: `PASS` | `FAIL` | `BLOCKED` | `NOT_RUN`. */
   readonly overall: string | null
   /** `spec_execution` (a server run) or a result record. */
@@ -194,7 +196,7 @@ export interface TestSpecView {
   readonly scenario?: TestScenarioReport | null
   /**
    * F81: whether the server can run this TS now (`run_available`); an answer without the field (an earlier server)
-   * reads as true. `runBlockReason` is why not (`managed_worktree_missing`: the Flow has no working folder).
+   * reads as true. `runBlockReason` is why not (`git_integration_disabled`); a missing working folder is prepared by the server.
    */
   readonly runAvailable?: boolean
   readonly runBlockReason?: string | null
@@ -271,6 +273,7 @@ export function toTestSpecRun(raw: unknown): TestSpecRun | null {
     runId,
     status: text(row.status),
     phase: text(row.phase),
+    worktreeWait: text(row.worktree_wait),
     overall: text(row.overall),
     runKind: text(row.run_kind),
     caseTotal: whole(row.case_total),

@@ -256,8 +256,8 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
       const found = view.value?.cases.find((c) => c.caseId === caseId)
       if (!found) return item('guard.no_case')
       if (operation === 'rerunCase' && (found.executionMode !== 'automated' || view.value?.caseCapabilities[caseId!] !== 'case_selectable')) return item('guard.case_unavailable')
-      // F81: no working folder — a case's ▶ is off too (results and evidence stay possible).
-      if (operation === 'rerunCase' && view.value?.runAvailable === false) return item('reason.worktree_missing')
+      // F81: a project without Git integration runs no code — a case's ▶ is off too (results and evidence stay possible).
+      if (operation === 'rerunCase' && view.value?.runAvailable === false) return item('reason.git_disabled')
     }
     if (operation === 'rewriteAll' && test.runState.value.active) return item('reason.run_active')
     if (['caseSave', 'caseDelete'].includes(operation) && !presentation.value.hasScenario
@@ -440,6 +440,8 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
   }
 }
 export type TestCardContext = ReturnType<typeof createTestCardSession>
+/** The scenario window's `caseId` when it opens for result entry ([결과 기록 ↗]): focus the first case without a result. */
+export const SCENARIO_RESULT_FOCUS = '__results__'
 /** F81-30: the card's `instruction` setting (its 지시서) as read now: true omitted, false used, null while unread. */
 export function testBriefSettingOmitted(card: TestCardContext | null | undefined): boolean | null {
   const field = card?.settings?.node?.value?.fields?.instruction

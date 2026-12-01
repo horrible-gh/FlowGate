@@ -364,6 +364,8 @@ export interface SettingsNode {
    */
   readonly mergeTargetsKept?: boolean
   readonly lockReason?: string | null
+  /** F81-29: a test card's brief — omitted (its 지시서 작성 zone is off) and written (its 지시 AI is not called). */
+  readonly brief?: { readonly omitted: boolean; readonly written: boolean } | null
   readonly cardKind: string | null
   /** A running card: its settings cannot change now. */
   readonly locked: boolean
@@ -394,7 +396,8 @@ export function toSettingsNode(raw: unknown): SettingsNode {
     ...('push_remote_check_required' in data ? { pushRemoteCheckRequired: data.push_remote_check_required === true } : {}),
     ...(typeof data.settings_version === 'number' ? { settingsVersion: data.settings_version } : {}),
     ...(data.merge_targets_kept === true ? { mergeTargetsKept: true } : {}),
-    ...('lock_reason' in data ? { lockReason: text(data.lock_reason) } : {}) }
+    ...('lock_reason' in data ? { lockReason: text(data.lock_reason) } : {}),
+    ...('brief' in data ? { brief: data.brief && typeof data.brief === 'object' ? { omitted: record(data.brief).omitted === true, written: record(data.brief).written === true } : null } : {}) }
 }
 
 /** Reads a card's settings. */
