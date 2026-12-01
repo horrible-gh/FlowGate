@@ -14,14 +14,14 @@ from __future__ import annotations
 
 from typing import Optional
 
-from modules.flow_gate.graph_workflow.domain.frontier import RunEvent, resolve
-from modules.flow_gate.graph_workflow.domain.graph_model import COMMAND_NODE_TYPE
-from modules.flow_gate.graph_workflow.domain.run_policies import policies_of
-from modules.flow_gate.graph_workflow.store import run_store
+from flowgate.flow.graph.model.frontier import RunEvent, resolve
+from flowgate.flow.graph.model.graph_model import COMMAND_NODE_TYPE
+from flowgate.flow.graph.model.run_policies import policies_of
+from flowgate.flow.graph.store import run_store
 
-from .node_dispatch import COMMAND_ISSUED_TO
-from .run_apply import apply_decision, load_context, read_run_state, settle_run
-from .run_service import _guarded_run
+from flowgate.flow.graph.engine.nodes.dispatch import COMMAND_ISSUED_TO
+from .apply import apply_decision, load_context, read_run_state, settle_run
+from .service import _guarded_run
 
 SUCCEEDED_EVENT = "commands_succeeded"
 FAILED_CODE = "command_failed"

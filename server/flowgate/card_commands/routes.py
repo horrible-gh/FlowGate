@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Request
 
 from flowgate.card_commands import service
-from flowgate.card_settings import legacy_adapter as legacy
+from flowgate.flow.card.settings.runtime import flow_access as legacy
 
 router = APIRouter(prefix="/api/v1", tags=["CardCommands"])
 

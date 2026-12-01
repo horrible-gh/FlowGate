@@ -13,8 +13,8 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from modules.flow_gate.db.connection import get_store
-from modules.flow_gate.graph_workflow.services import command_node_service
+from flowgate.infra.db.connection import get_store
+from flowgate.flow.graph.engine.run import command_node_service
 
 from flowgate.card_commands import repository, service
 

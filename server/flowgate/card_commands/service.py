@@ -11,14 +11,14 @@ import threading
 from pathlib import Path
 from typing import Any, Optional
 
-from modules.flow_gate.db.connection import get_store
-from modules.flow_gate.graph_workflow.domain.graph_model import COMMAND_NODE_TYPE
-from modules.flow_gate.graph_workflow.services import canvas_events
-from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+from flowgate.infra.db.connection import get_store
+from flowgate.flow.graph.model.graph_model import COMMAND_NODE_TYPE
+from flowgate.flow.graph.canvas import canvas_events
+from flowgate.flow.graph.engine.errors import GraphApiError
+from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
 from flowgate.card_commands import repository, runner
-from flowgate.card_settings import repository as card_repository
+from flowgate.flow.card.settings import repository as card_repository
 
 _log = logging.getLogger(__name__)
 
@@ -165,8 +165,8 @@ def _worktree(project_id: Optional[str], flow_id: str) -> tuple[Optional[Path], 
     ``ensure_worktree`` an AI card's start does). A project without Git integration runs in its base source folder,
     as its AI cards do. Never raises: a run without a folder records the reason on its first command.
     """
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.infra.storage import paths as storage_paths
     try:
         path, reason = git_service.effective_src_root_ex(project_id, flow_id)
         if path is None and reason == git_service.SRC_ROOT_INTEGRATION_OFF:

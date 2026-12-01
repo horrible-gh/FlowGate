@@ -8,8 +8,8 @@ import sys
 import pytest
 
 from flowgate.card_commands import repository, runner, service
-from modules.flow_gate.graph_workflow.domain import draft_request, frontier
-from modules.flow_gate.graph_workflow.domain.graph_model import Graph, GraphEdge, GraphNode, NODE_TYPES, node_kind
+from flowgate.flow.graph.model import draft_request, frontier
+from flowgate.flow.graph.model.graph_model import Graph, GraphEdge, GraphNode, NODE_TYPES, node_kind
 
 pytestmark = pytest.mark.area("card.settings")
 
@@ -131,7 +131,7 @@ def test_no_worktree_names_the_reason():
 
 
 def _folder_lookup(monkeypatch, answers, ensured=None, outcome="ok", state=None):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     calls = list(answers)
     monkeypatch.setattr(git_service, "effective_src_root_ex", lambda _p, _f: calls.pop(0))
     monkeypatch.setattr(git_service, "ensure_worktree",
@@ -161,7 +161,7 @@ def test_a_worktree_that_cannot_be_made_names_why(monkeypatch):
 
 
 def test_without_git_integration_the_project_source_folder_is_used(monkeypatch, tmp_path):
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
     ensured = []
     _folder_lookup(monkeypatch, [(None, "git_integration_off")], ensured)
     monkeypatch.setattr(storage_paths, "resolve_project_src_root", lambda *_a, **_k: tmp_path)

@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from modules.flow_gate.db.connection import get_store
+from flowgate.infra.db.connection import get_store
 
 COMMANDS_TABLE = "graph_node_commands"
 RUNS_TABLE = "graph_node_command_runs"

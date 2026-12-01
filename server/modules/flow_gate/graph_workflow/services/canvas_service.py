@@ -169,7 +169,7 @@ def _project(flow_id: str, state: str, snap: FlowSnapshot, row_keys, protected, 
 def _with_command_cards(flow_id: str, proj: Projection) -> Projection:
     """A command card (node type ``exec``) carries its ``commands`` block: how many commands it holds and its last
     run (``command_card_wire``; None when no handler is registered or the block cannot be read)."""
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
     for node in proj.nodes:
         if (node.get("graph_node") or {}).get("node_type") == "exec":
             node["commands"] = graph_execution_hooks.call("command_card_wire", flow_id, node["node_key"])

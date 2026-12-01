@@ -152,6 +152,13 @@ describe('fixes after the first trial (0105)', () => {
     expect(commandCardViewLocked({ readOnly: 'revision', editLock: 'unknown' })).toBe(true)
     expect(commandCardViewLocked({ readOnly: 'archived', editLock: 'run' })).toBe(true)
     expect(commandCardViewLocked({ readOnly: 'conflict', editLock: 'run' })).toBe(true)
+    // the latest revision: confirmed and not run, a run stopped at this card with an error (idle), a run that ended
+    expect(commandCardViewLocked({ readOnly: 'revision', editLock: null, viewsLatest: true })).toBe(false)
+    expect(commandCardViewLocked({ readOnly: 'revision', editLock: 'unknown', viewsLatest: true })).toBe(false)
+    // a past revision outside a run, an archived Flow and an ownership conflict stay locked
+    expect(commandCardViewLocked({ readOnly: 'revision', editLock: null, viewsLatest: false })).toBe(true)
+    expect(commandCardViewLocked({ readOnly: 'archived', editLock: null, viewsLatest: true })).toBe(true)
+    expect(commandCardViewLocked({ readOnly: 'conflict', editLock: null, viewsLatest: true })).toBe(true)
     expect(commandCardViewLocked(null)).toBe(false)
   })
 

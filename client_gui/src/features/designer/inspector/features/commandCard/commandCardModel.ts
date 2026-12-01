@@ -188,14 +188,17 @@ export function commandCardFailure(error: { code: string | null; status: number 
 
 /**
  * Whether the selected view keeps a person from changing or running the card's commands (✎ · ▶ · [다시 실행]).
- * While the Flow's Graph run goes on, the Canvas shows the run's revision (`readOnly` `revision`, `editLock` `run`),
- * but the commands are the card's own, not the revision's: a card the run stopped at is fixed and run again while the
- * run waits, and the server takes both. An archived Flow, an ownership conflict and a past revision opened outside a
- * run stay locked.
+ * The commands are the card's own, not the revision's, and the server takes a change or a run in any run state, so a
+ * revision view stays open when it shows the Flow's latest revision (`viewsLatest`: confirmed and not run yet, a run
+ * that stopped at this card with an error, a run that ended) or the revision the Flow's Graph run goes on with
+ * (`editLock` `run`). An archived Flow, an ownership conflict and a past revision stay locked.
  */
-export function commandCardViewLocked(target: { readonly readOnly: string | null; readonly editLock?: string | null } | null | undefined): boolean {
+export function commandCardViewLocked(
+  target: { readonly readOnly: string | null; readonly editLock?: string | null; readonly viewsLatest?: boolean } | null | undefined,
+): boolean {
   if (!target?.readOnly) return false
-  return !(target.readOnly === 'revision' && target.editLock === 'run')
+  if (target.readOnly !== 'revision') return true
+  return !(target.viewsLatest === true || target.editLock === 'run')
 }
 
 const WORKTREE_UNAVAILABLE = /^worktree_unavailable(?::\s*([\s\S]*))?$/

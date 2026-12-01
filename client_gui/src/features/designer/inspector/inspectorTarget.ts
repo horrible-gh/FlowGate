@@ -104,6 +104,11 @@ export interface InspectorTarget {
   readonly rootBound: boolean
   readonly ownership: string | null
   readonly viewMode: string | null
+  /**
+   * the Canvas shows the Flow's draft or its latest revision, not a past one (a revision view whose revision is the
+   * Flow's latest). Absent = not known (treated as a past revision).
+   */
+  readonly viewsLatest?: boolean
   readonly readOnly: InspectorReadOnly
   /** Settings only; structure/documents retain readOnly. Missing context fails closed on revisions. */
   readonly settingsReadOnly?: InspectorReadOnly
@@ -277,6 +282,7 @@ export function toInspectorTarget(selection: FlowGraphSelection | null | undefin
     rootBound: node.definition?.rootBound === true,
     ownership,
     viewMode,
+    viewsLatest: viewMode !== 'revision' || (graph.viewRevisionNo != null && graph.viewRevisionNo === graph.latestRevisionNo),
     readOnly: selection.flowReadOnly ? 'archived' : inspectorReadOnly(ownership, viewMode),
     // a card's settings follow the server's capability in every view (revision, an older revision,
     // draft, with or without a Canvas run) — the view never turns the AI tab off; only an ownership conflict does here.

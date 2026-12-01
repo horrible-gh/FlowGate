@@ -39,7 +39,7 @@ def split(line: str) -> list[str]:
 
 def redact(text: Optional[str]) -> str:
     """The stored form of an output: the server's own masking, then every ``token=`` / ``password=`` like value."""
-    from modules.flow_gate.services.tr_self_check_service import _redact
+    from flowgate.delivery.report.self_check.service import _redact
     return _SECRET_RE.sub(lambda m: m.group(1) + MASK, _redact(text or ""))
 
 
@@ -102,8 +102,8 @@ def run(commands: list, results: list, worktree: Optional[Path],
     """Run ``commands`` in order, filling ``results`` in place. ``progress(results, succeeded)`` is called when a
     command starts and when it ends. Answers ``(run status, succeeded count, the 1-based command it stopped at)``.
     Without a ``worktree`` the first command fails with ``worktree_unavailable: <missing>`` (the screen words it)."""
-    from modules.flow_gate.services import tr_self_check_policy as policy
-    from modules.flow_gate.storage import filesystem as storage_fs
+    from flowgate.delivery.report.self_check import policy
+    from flowgate.infra.storage import filesystem as storage_fs
 
     succeeded, stopped_at = 0, None
     runtime = Path(tempfile.mkdtemp(prefix="flowgate-cmdcard-"))

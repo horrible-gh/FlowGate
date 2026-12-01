@@ -167,8 +167,10 @@ def _needs_intervention(ctx, row: dict) -> bool:
     after its automatic rework, an assigned stage in review that waits for a person; an open card a person writes (0083
     WP-2 / the earlier implementation revision), an assigned stage that waits for a person, an AI question nobody answered."""
     node_type = _node_type(ctx, row["node_key"])
-    if node_type in (engine.GATE_NODE_TYPE, COMMAND_NODE_TYPE):
+    if node_type == COMMAND_NODE_TYPE:
         return False                                    # a command card: the server runs it, or it failed (``_failed``)
+    if node_type == engine.GATE_NODE_TYPE:
+        return False
     from flowgate.card_intervention.judge import question_pending
     if question_pending(ctx.flow_id, row):
         return False  # the loop waits on Q, not its previous failure or assignment
@@ -234,11 +236,17 @@ def _asks(ctx, row: dict) -> bool:
 
 
 def _failed(ctx, row: dict) -> bool:
+    """An open card that failed. A command card has failed when its commands stopped on a failure (its open row
+    carries an error code); any other card is judged by ``_writer_failed``."""
+    if _node_type(ctx, row["node_key"]) == COMMAND_NODE_TYPE:
+        return row["status"] == "open" and bool(row.get("dispatch_error_code"))
+    return _writer_failed(ctx, row)
+
+
+def _writer_failed(ctx, row: dict) -> bool:
     """An open non-gate with a failed dispatch or a finished writer missing its result. the earlier implementation (T-A1): a writer that
     ended asking and waits for its answers (``write_failure`` ``question_pending``) has not failed: no ``error``."""
     from flowgate.graph_run.execution import QUESTION_PENDING, write_failure
-    if _node_type(ctx, row["node_key"]) == COMMAND_NODE_TYPE:
-        return row["status"] == "open" and bool(row.get("dispatch_error_code"))    # its commands stopped on a failure
     return row["status"] == "open" and _node_type(ctx, row["node_key"]) != engine.GATE_NODE_TYPE and (
         row.get("dispatch_token_issued") is None or bool(row.get("dispatch_error_code"))
         or write_failure(row) not in (None, "", QUESTION_PENDING) or _assignment_unreadable(ctx, row))
