@@ -15,11 +15,14 @@ import threading
 import pytest
 
 from tests.regression.graph_workflow.test_graph_attempt_runs_0061 import db, MIGRATIONS  # shared SQLite execution fixture
-from flowgate.graph_run import execution_store, fencing, result_commit, workspace
-from modules.flow_gate.db import tr_commit_ledger
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services import git_service, tr_commit_service
-from modules.flow_gate.services.git import commit, lock_manager
+from flowgate.flow.graph.run.execution import store as execution_store, fencing, workspace
+from flowgate.flow.graph.run.result import commit as result_commit
+from flowgate.delivery.report.repository import tr_commit_ledger
+from flowgate.flow.graph.store import run_store
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.delivery.report.commit import commit as tr_commit_service
+from flowgate.delivery.gate.merge import commit
+from flowgate.infra.git.locks import manager as lock_manager
 
 BASE = "a" * 40
 RESULT = "b" * 40

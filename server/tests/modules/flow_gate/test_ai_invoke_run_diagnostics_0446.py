@@ -38,10 +38,10 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import ai_invoke_runs as db_runs  # noqa: E402
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import invoke_mention_service as ims  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.prompt import invoke_mention as ims  # noqa: E402
 
 MIGRATIONS = _SERVER_DIR / "sql" / "migrations"
 DIALECTS = ("sqlite", "postgres", "mysql")
@@ -65,9 +65,9 @@ OTHER_DOC = "flowgate.default.0446.0007-CH"
     ("FAILED", "server_expired", "settling"),
 ])
 def test_remote_execution_phase_uses_job_state(monkeypatch, state, cause, expected):
-    from modules.flow_gate.services.ai_invoke.diagnostics import _execution_status
-    from modules.flow_gate.services.agent_jobs import AgentJobService
-    from modules.flow_gate.services.agent_registry import AgentService
+    from flowgate.ai.invoke.engine.diagnostics import _execution_status
+    from flowgate.ai.agents.jobs import AgentJobService
+    from flowgate.ai.agents.registry import AgentService
     monkeypatch.setattr(AgentJobService, "__init__", lambda self: None)
     monkeypatch.setattr(AgentService, "__init__", lambda self: None)
     monkeypatch.setattr(AgentJobService, "get_ai_job", lambda *args: {
@@ -207,7 +207,7 @@ class TestRunRowRoundTrip:
     def test_multilingual_tails_kind_sentence_and_file_list_survive_verbatim(self, live_db):
         stdout = "빌드 로그 마지막 줄\nビルドの最終行\nlast line ✅"
         stderr = "치명적 오류: 세션이 끊겼습니다\nfatal: session lost"
-        files = ["server/modules/flow_gate/services/ai_invoke_service.py",
+        files = ["server/flowgate/ai/invoke/service.py",
                  "client/src/main/components/AiInvokeDialog.vue"]
         db_runs.upsert(_row(
             "aiv_20260821_000001",
@@ -430,7 +430,7 @@ def finalize_env(monkeypatch, tmp_path, live_db):
     """Everything `_finalize_run` reaches outside the record it is writing."""
     monkeypatch.setattr(svc, "peek_auto_resume", lambda _g: None)
     monkeypatch.setattr(svc, "_broadcast", lambda *_a, **_k: None)
-    from modules.flow_gate.db import group_ai_leases as db_leases
+    from flowgate.ai.invoke.repository import group_ai_leases as db_leases
     monkeypatch.setattr(db_leases, "release", lambda *_a, **_k: True)
     with svc._runs_lock:
         svc._runs.clear()
@@ -470,7 +470,7 @@ def _live_run(tmp_path, run_id="aiv_20260821_000011", **over):
     }
     run.update(over)
     # Production finalization now requires the immutable execution owner (0138).
-    from modules.flow_gate.db import ai_run_identity
+    from flowgate.ai.invoke.repository import ai_run_identity
     import uuid
     ai_run_identity.initialize()
     run["execution_nonce"] = str(uuid.uuid4())
@@ -529,7 +529,7 @@ class TestFinalizeWritesTheDiagnosticsRow:
 
     def test_the_orphaned_lease_record_saves_with_null_diagnostics(self, live_db, monkeypatch):
         # A lease row carries no run at all, so every new column is absent by construction.
-        from modules.flow_gate.db import tokens as db_tokens
+        from flowgate.account.identity.repository import tokens as db_tokens
         monkeypatch.setattr(db_tokens, "get_by_id", lambda _t: None, raising=False)
 
         svc._record_orphaned_lease_run(
@@ -708,7 +708,7 @@ def _handoff(**over):
         "timeout_diagnosis": ("No document registration, source change or effective Self-check progress during the last "
                               "41 min of 78 min total."),
         "source_dirty": True,
-        "source_dirty_files": ["server/modules/flow_gate/services/ai_invoke_service.py"],
+        "source_dirty_files": ["server/flowgate/ai/invoke/service.py"],
     }
     base.update(over)
     return base
@@ -723,7 +723,7 @@ class TestPreviousRunBlock:
         assert text.startswith(f"## {ims._PREV_RUN_HEADING[locale]}\n---\n")
         assert "aiv_20260821_000003" in text
         assert "41 min of 78 min total." in text
-        assert "`server/modules/flow_gate/services/ai_invoke_service.py`" in text
+        assert "`server/flowgate/ai/invoke/service.py`" in text
         assert ims._PREV_RUN_GUIDE[locale] in text
 
     def test_no_handoff_renders_nothing_at_all(self):
@@ -800,7 +800,7 @@ BASE_MENTION = "## 사용자 메세지\n---\nedit mention body\n\n## 토큰\nBea
 @pytest.fixture
 def rework(monkeypatch):
     """The real `build_rework_mention` with only the document lookup stubbed."""
-    from modules.flow_gate.api.v1 import ai_invoke_routes
+    from flowgate.ai.invoke import routes as ai_invoke_routes
 
     monkeypatch.setattr(ai_invoke_routes.db_docs, "get_by_id", lambda _d: {
         "doc_id": DOC, "rejection_reason": "표가 비어 있다", "rejection_history": [],
@@ -817,8 +817,8 @@ class TestReworkPromptComposition:
                             timeout_diagnosis=("No document registration or source change "
                                                "during the last 41 min of 78 min total."),
                             source_dirty=True,
-                            source_dirty_files=["server/modules/flow_gate/services/"
-                                                "ai_invoke_service.py"]))
+                            source_dirty_files=["server/flowgate/ai/invoke/"
+                                                "service.py"]))
 
         prompt = rework(base=BASE_MENTION, doc_ref=DOC, group_id=GROUP,
                         reject_reason=None, locale="ko")
@@ -826,7 +826,7 @@ class TestReworkPromptComposition:
         assert "## Revision Request" in prompt
         assert "## 직전 AI 실행" in prompt
         assert "41 min of 78 min total." in prompt
-        assert "`server/modules/flow_gate/services/ai_invoke_service.py`" in prompt
+        assert "`server/flowgate/ai/invoke/service.py`" in prompt
         assert prompt.endswith(BASE_MENTION)
         assert (prompt.index("## Revision Request")
                 < prompt.index("## 직전 AI 실행")
@@ -923,7 +923,7 @@ class TestReworkPromptComposition:
         assert "tok_20260820_000099" not in prompt
 
     def test_a_rework_with_no_rejection_reason_still_gets_the_block(self, live_db, monkeypatch):
-        from modules.flow_gate.api.v1 import ai_invoke_routes
+        from flowgate.ai.invoke import routes as ai_invoke_routes
         monkeypatch.setattr(ai_invoke_routes.db_docs, "get_by_id", lambda _d: {"doc_id": DOC})
         db_runs.upsert(_row("aiv_20260821_000038", end_reason="timeout", stop_code="timeout",
                             timeout_kind="no_progress", source_dirty=False))
@@ -952,8 +952,7 @@ class TestOtherScopesAreUntouched:
     """§4-5: the block belongs to `action_scope="rework"` only."""
 
     def test_only_rework_prompt_and_hint_reach_the_handoff_builder(self):
-        source = (_SERVER_DIR / "modules" / "flow_gate" / "api" / "v1"
-                  / "ai_invoke_routes.py").read_text(encoding="utf-8")
+        source = (_SERVER_DIR / "flowgate" / "ai" / "invoke" / "routes.py").read_text(encoding="utf-8")
         # One use builds the existing rework prompt block; the other is the read-only dialog
         # hint. No non-rework start scope gets a handoff lookup.
         assert source.count("ai_invoke_service.previous_timeout_handoff(") == 2
@@ -965,9 +964,10 @@ class TestOtherScopesAreUntouched:
         # there, never invoked by orchestration logic there" is a property of the whole
         # engine, so read every module of the package -- globbed, not listed, so a future
         # module cannot be added outside this guard's view.
-        _pkg = _SERVER_DIR / "modules" / "flow_gate" / "services" / "ai_invoke"
+        # The package is flowgate/ai/invoke/engine; rglob takes its providers/ transports too.
+        _pkg = _SERVER_DIR / "flowgate" / "ai" / "invoke" / "engine"
         source = "".join(
-            path.read_text(encoding="utf-8") for path in sorted(_pkg.glob("*.py"))
+            path.read_text(encoding="utf-8") for path in sorted(_pkg.rglob("*.py"))
         )
         # Defined there, never invoked there: the continuous/self-chain mention builder in
         # this module must not acquire the block through a back door. Three occurrences are

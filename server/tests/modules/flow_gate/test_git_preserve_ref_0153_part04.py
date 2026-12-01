@@ -141,7 +141,7 @@ def test_push_timeout_then_restart_on_another_instance_reuses_the_ref(env):
     env.remote(lambda a: git(['rev-parse', 'main'], r.bare))
     # The completed row is closed by the attempt close in production; the sweep's
     # completed-row finisher is outside this contract.
-    from modules.flow_gate.services.git import cleanup
+    from flowgate.delivery.gate.merge import cleanup
     env.monkeypatch.setattr(cleanup, '_finish_completed_review', lambda *a, **kw: None)
     gs.startup_recovery()
     after = saved(mid)

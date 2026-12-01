@@ -55,7 +55,7 @@ from test_fg_idle_approval_0083 import (
 )
 
 def test_defers_keeps_every_wait_but_the_wakeable_idle_run_revised_0061_t2():
-    from modules.flow_gate.graph_workflow.domain.frontier import Decision, NodeRun, RunState, defers, virtual
+    from flowgate.flow.graph.model.frontier import Decision, NodeRun, RunState, defers, virtual
 
     def state(status, wakes=False):
         return RunState(status, {"a": NodeRun("a", "review", "d")}, approval_wakes=wakes)
@@ -66,7 +66,7 @@ def test_defers_keeps_every_wait_but_the_wakeable_idle_run_revised_0061_t2():
     assert defers(state("paused")) is True and defers(state("paused", wakes=True)) is True
     assert virtual(state("idle", wakes=True), Decision()).approval_wakes is True
 def test_r_ai_cards_still_approve_by_themselves_with_no_person_s_approval(env, decided, monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     # T-3: the card approval is removed; no v0.1 approval (a person's) is taken either
     approvals = []
@@ -126,7 +126,7 @@ def test_the_last_card_s_approval_held_for_its_merge_completes_the_run_once_merg
 @pytest.mark.parametrize("state", ["step", "paused", "stopped", "time_machine"])
 def test_a_step_paused_stopped_or_time_machine_run_still_waits_after_an_approval_held_for_its_merge(pre_feature_attempts, 
         env, decided, monkeypatch, group_tree, state, wait):
-    from flowgate.graph_time_machine import operation
+    from flowgate.flow.graph.time_machine import operation
 
     mode = "step" if state == "step" else None
     (t1, t2), result, attempt_id, commit = _person_waits_on_code(env, group_tree, [("T", LEE), ("T", AI)],

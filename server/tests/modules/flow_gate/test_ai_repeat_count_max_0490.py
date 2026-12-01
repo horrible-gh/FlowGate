@@ -2,7 +2,7 @@
 ceiling SSOT (ai_repeat_count_max) — the review's server-provable cases.
 
 Uses the same lightweight monkeypatch technique test_source_mode_0147.py uses for
-source_mode_service: the DB layer (modules.flow_gate.db.system_settings) is patched
+source_mode_service: the DB layer (flowgate.account.settings.repository.system_settings) is patched
 with a small in-memory dict, and both system_settings_service (`_db`) and
 ai_execution_policy_service (`_system_settings`) see the same patched module object
 because they import it, not a copy of it. get_repeat_count_max() itself is never
@@ -25,20 +25,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.api.v1 import ai_invoke_routes as routes
-from modules.flow_gate.db import system_settings as db_system_settings
-from modules.flow_gate.services import ai_invoke_service
-from modules.flow_gate.services import workflow_decision_service
-from modules.flow_gate.settings import ai_execution_policy_service as policy
-from modules.flow_gate.settings import system_settings_service as settings_service
-from modules.flow_gate.settings.routers import system as system_router
+from flowgate.ai.invoke import routes
+from flowgate.account.settings.repository import system_settings as db_system_settings
+from flowgate.ai.invoke import service as ai_invoke_service
+from flowgate.flow.workflow.decision import service as workflow_decision_service
+from flowgate.ai.providers import execution_policy as policy
+from flowgate.account.settings.system import service as settings_service
+from flowgate.account.settings.system import routes as system_router
 
 
 @pytest.fixture
 def fake_settings(monkeypatch):
     """An in-memory stand-in for the system_settings table, keyed like the real rows."""
-    from modules.flow_gate.db import user_ai_preferences
-    from modules.flow_gate.settings import ai_settings_service
+    from flowgate.ai.providers.repository import user_ai_preferences
+    from flowgate.account.settings.ai import service as ai_settings_service
     monkeypatch.setattr(user_ai_preferences, "get", lambda user: {"title_provider": "auto", "repeat_count_max": None})
     monkeypatch.setattr(ai_settings_service, "resolve_global", lambda: {"providers": []})
     store: dict[str, dict] = {}
@@ -297,12 +297,14 @@ def test_read_path_tracks_the_live_ceiling_on_both_sides(fake_settings):
     # WRITE: a value beyond today's ceiling is refused for a new request.
     with pytest.raises(ValueError, match="invalid_review_count_value"):
         workflow_decision_service.normalize_continuation_review_count_overrides({"5": 15})
-    # READ: the same out-of-range value degrades to the feature default rather than
-    # crashing an unmanned chain — symmetric with the write-path refusal, and with
-    # the pre-existing hand-edited-row tests' behavior at the (lower) default ceiling.
-    assert ai_invoke_service.resolve_review_count({"5": 15}, 5) == 0
-    assert ai_invoke_service._resolve_restart_max_attempts(15) == 2
-    # Raising the ceiling widens both sides together — nothing is hardcoded at 5.
+    # READ (v02test.0096 F96-11): a stored pick is read back against 1..30, not the stored
+    # default — a personal ceiling may be above it, and the read must not demote such a pick.
+    assert ai_invoke_service.resolve_review_count({"5": 15}, 5) == 15
+    assert ai_invoke_service._resolve_restart_max_attempts(15) == 16
+    # Beyond the hard maximum a hand-edited value still degrades to the feature default.
+    assert ai_invoke_service.resolve_review_count({"5": 31}, 5) == 0
+    assert ai_invoke_service._resolve_restart_max_attempts(31) == 2
+    # Raising the stored default widens the write side — nothing is hardcoded at 5.
     db_system_settings.set_value("ai_repeat_count_max", "15", "integer")
     assert ai_invoke_service.resolve_review_count({"5": 15}, 5) == 15
     assert ai_invoke_service._resolve_restart_max_attempts(15) == 16

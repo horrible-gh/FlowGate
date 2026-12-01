@@ -20,11 +20,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.db import connection
-from modules.flow_gate.db import tr_self_check_runs as runs_db
-from modules.flow_gate.services import tr_self_check_policy as policy
-from modules.flow_gate.services import tr_self_check_queue as queue
-from modules.flow_gate.services import tr_self_check_service as service
+from flowgate.infra.db import connection
+from flowgate.delivery.report.repository import tr_self_check_runs as runs_db
+from flowgate.delivery.report.self_check import policy
+from flowgate.delivery.report.self_check import queue
+from flowgate.delivery.report.self_check import service
 
 P, P2 = "p_0053q", "p_0053q2"
 G, G2 = "g_0053q_1", "g_0053q2_1"
@@ -123,7 +123,7 @@ def env(store, worktree, tmp_path, monkeypatch):
                         lambda *a, **k: acquired.append((a, k)) or SimpleNamespace(ok=False, kind="busy"))
     monkeypatch.setattr(service.lock_manager, "acquire_group",
                         lambda *a, **k: acquired.append((a, k)) or (_ for _ in ()).throw(AssertionError("G")))
-    from modules.flow_gate.services.git import instance_registry
+    from flowgate.infra.git.locks import instance_registry
     monkeypatch.setattr(instance_registry, "node_key", lambda: HOST)
     monkeypatch.setattr(instance_registry, "current_instance_id", lambda: "inst_0053q")
 
@@ -209,7 +209,7 @@ def test_the_run_tests_the_snapshot_taken_at_enqueue_not_the_later_worktree(env)
 
 
 def test_the_group_lock_stays_free_while_a_queue_run_executes(env):
-    from modules.flow_gate.services.git import lock_manager
+    from flowgate.infra.git.locks import manager as lock_manager
     row = env.admit(DOCS[P][0], args=("slow.py",))
     worker = threading.Thread(target=queue.dispatch_once, daemon=True)
     worker.start()
@@ -266,7 +266,7 @@ def test_the_wait_limit_requeues_once_then_fails(env, monkeypatch):
     assert not Path(row["snapshot_path"]).exists()
 
 
-def test_queued_requests_survive_a_restart_and_an_interrupted_run_is_queued_again(env, monkeypatch):
+def test_queued_requests_survive_restart_but_interrupted_execution_is_ended(env, monkeypatch):
     waiting = env.admit(DOCS[P][0])
     interrupted = _row(env.admit(DOCS[P][1])["self_check_run_id"])
     # The "previous process" claimed and started the second one, then died.
@@ -286,14 +286,13 @@ def test_queued_requests_survive_a_restart_and_an_interrupted_run_is_queued_agai
                         lambda _row, terminate=True: SimpleNamespace(decision=service.proof.RELEASE, reason=None))
     service.recover()
     back = _row(interrupted["self_check_run_id"])
-    assert (back["status"], back["recovery_state"], back["owner_instance_id"]) == ("queued", "none", None)
-    assert back["snapshot_path"] == interrupted["snapshot_path"] and Path(back["snapshot_path"]).is_dir()
+    assert (back["status"], back["recovery_state"], back["error_code"]) == ("failed", "recovered", "interrupted_by_restart")
+    assert not Path(back["snapshot_path"]).exists()
     assert _row(waiting["self_check_run_id"])["status"] == "queued"        # the waiting one stayed
-    assert queue.dispatch_once() and queue.dispatch_once()
-    for run in (waiting, interrupted):
-        done = _row(run["self_check_run_id"])
-        assert (done["status"], done["exit_code"]) == ("completed", 0), done
-        assert "value=uncommitted" in done["stdout_tail"]
+    assert queue.dispatch_once() and not queue.dispatch_once()
+    done = _row(waiting["self_check_run_id"])
+    assert (done["status"], done["exit_code"]) == ("completed", 0), done
+    assert "value=uncommitted" in done["stdout_tail"]
 
 
 def test_a_claim_whose_lease_lapsed_before_any_spawn_goes_back_to_the_queue(env):

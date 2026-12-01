@@ -40,10 +40,10 @@ SEQ = [{"id": 1, "type": "D", "label": "설계"}, {"id": 2, "type": "T", "label"
 
 @pytest.fixture()
 def env(monkeypatch):
-    from modules.flow_gate.api.v1 import workflow_decision_routes as routes
-    from modules.flow_gate.db import _SqliteDbAdapter, _SqliteTxnAdapter
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.graph_workflow.services import canvas_events
+    from flowgate.flow.workflow.decision import routes
+    from flowgate.infra.db import _SqliteDbAdapter, _SqliteTxnAdapter
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.flow.graph.canvas import canvas_events
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         path = f.name
@@ -91,10 +91,10 @@ def _sql(db, sql, params=()):
 
 
 def _seed(db):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     db_projects.create({"project_id": "flowgate", "project_name": "flowgate"})
     _sql(db, "INSERT INTO users (user_id, username, email, password, created_at, updated_at) "
@@ -113,9 +113,9 @@ def root(flow):
 
 
 def _make_graph(flow):
-    from modules.flow_gate.graph_workflow.services import confirm_service
-    from modules.flow_gate.graph_workflow.store import definition_store
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.flow.graph.engine.nodes import confirm as confirm_service
+    from flowgate.flow.graph.store import definition_store
+    from flowgate.infra.db.connection import get_store
 
     with get_store().transaction():
         definition_store.create_draft(flow, None, "u_kim")
@@ -183,7 +183,7 @@ def test_decide_on_graph_flow_is_refused_flat(env):
 
 
 def test_decide_on_conflict_flow_is_refused(env):
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     ws.insert_sequence(root(FG))                            # abnormal data: both records
     res = decide(env, FG)
@@ -241,8 +241,8 @@ def test_sequence_patch_refused_on_graph_and_unchanged_otherwise(env, monkeypatc
 # ── inbox registration / review decision delegation ──────────────────────────
 
 def test_document_events_reach_the_result_binder_only_for_graph_flows(env, monkeypatch):
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.graph_workflow.services import result_binder
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.flow.graph.engine.run import result_binder
 
     seen = []
     monkeypatch.setattr(result_binder, "on_document_event", lambda kind, flow, payload: seen.append((kind, flow)))
@@ -262,11 +262,12 @@ def test_document_events_reach_the_result_binder_only_for_graph_flows(env, monke
 # ── assignment race ─────────────────────────────────────────────
 
 def test_decide_and_confirmation_racing_on_one_flow_never_both_win(env):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.services import confirm_service, v01_contact
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-    from modules.flow_gate.graph_workflow.store import definition_store
-    from modules.flow_gate.services.workflow_decision_service import decide_workflow
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.engine.nodes import confirm as confirm_service
+    from flowgate.flow.graph.engine import v01_contact
+    from flowgate.flow.graph.engine.errors import GraphApiError
+    from flowgate.flow.graph.store import definition_store
+    from flowgate.flow.workflow.decision.service import decide_workflow
 
     with get_store().transaction():
         definition_store.create_draft(FA, None, "u_kim")
@@ -305,8 +306,8 @@ def test_decide_and_confirmation_racing_on_one_flow_never_both_win(env):
 
 
 def test_graph_confirm_is_refused_after_v01_decide_through_the_route(env):
-    from modules.flow_gate.graph_workflow.services import confirm_service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.flow.graph.engine.nodes import confirm as confirm_service
+    from flowgate.flow.graph.engine.errors import GraphApiError
 
     assert decide(env, FA).status_code == 201
     with pytest.raises(GraphApiError) as exc:

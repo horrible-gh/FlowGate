@@ -92,8 +92,9 @@ def test_6_b_a_revision_rejected_and_submitted_again_is_the_same_revision_and_is
     Its submission mark differs from seq 2's basis (``rejection_count`` 1) and the shared ``submission_judged`` counts
     it a new submission (left as it is) — yet it is the revision already asked and reviewed: repeated step / full
     commands open no ``seq`` and no loop. A new unreviewed revision is asked once."""
-    from flowgate.card_settings import assigned_review, legacy_adapter
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings.runtime import run_reads
+    from flowgate.workspace.document.repository import documents as db_documents
 
     a, _a2, result, latest = _spent(env, monkeypatch, starts, "step", follow=False)
     command(env, "step")
@@ -109,9 +110,9 @@ def test_6_b_a_revision_rejected_and_submitted_again_is_the_same_revision_and_is
     assert int(_doc(result)["revision_no"]) == latest
     assert _mark(result) == {"doc_id": result, "revision_no": latest, "rejection_count": 1}
     assert _mark(result) != _basis(rr2)                             # the submission mark moved, the revision did not
-    assert legacy_adapter.submission_judged(result) is False        # the shared resubmission judgement, unchanged
-    run_id = legacy_adapter.active_run(FA)["run_id"]
-    assert assigned_review.command_review_due(FA, run_id, legacy_adapter.node_run(run_id, a)) is None
+    assert run_reads.submission_judged(result) is False        # the shared resubmission judgement, unchanged
+    run_id = run_reads.active_run(FA)["run_id"]
+    assert assigned_review.command_review_due(FA, run_id, run_reads.node_run(run_id, a)) is None
     for mode in ("step", "full", "step", "full"):
         _read(env)                                                  # the screen's read between the commands
         command(env, mode)                                          # the same revision: asked and reviewed already
@@ -126,21 +127,22 @@ def test_6_b_a_revision_rejected_and_submitted_again_is_the_same_revision_and_is
     assert _basis(one(env, a, "result_review", 3)) == {"doc_id": result, "revision_no": latest + 1,
                                                        "rejection_count": 1}
 def test_7_a_held_card_takes_no_re_review(env, decided, monkeypatch, starts):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_steps
 
     a, _a2, result, _latest = _spent(env, monkeypatch, starts, "step", follow=False)
     stored(a, "hold", True)
-    assert a in legacy_adapter.held_nodes(FA)
+    assert a in run_steps.held_nodes(FA)
     command(env, "step")
     assert len(_reviews(env, a)) == 1 and len(_loops(starts)) == 1
     stored(a, "hold", False)                                        # released: the next command asks it
     command(env, "step")
     assert len(_reviews(env, a)) == 2 and len(_loops(starts)) == 2
 def test_7_a_time_machine_operation_takes_no_re_review(env, decided, monkeypatch, starts):
-    from flowgate.card_settings import assigned_review, legacy_adapter
-    from flowgate.graph_time_machine import operation
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings.runtime import run_reads
+    from flowgate.flow.graph.time_machine import operation
 
     a, _a2, result, _latest = _spent(env, monkeypatch, starts, "step", follow=False)
     monkeypatch.setattr(operation, "busy", lambda flow_id: True)
-    assigned_review.command_review(FA, legacy_adapter.active_run(FA)["run_id"])
+    assigned_review.command_review(FA, run_reads.active_run(FA)["run_id"])
     assert len(_reviews(env, a)) == 1 and len(_loops(starts)) == 1

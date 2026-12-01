@@ -23,7 +23,7 @@ def _body(doc_type: str, *, dry_run: bool = False) -> dict:
 
 
 def _patch_validation(monkeypatch, head):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     token = {
         "token_id": "tok-0374",
@@ -63,7 +63,7 @@ def _patch_validation(monkeypatch, head):
 @pytest.mark.parametrize("dry_run", [True, False])
 def test_repeated_t_tr_head_rejects_tr_before_any_storage(monkeypatch, dry_run):
     """The the review incident: a second T head cannot accept a stale TR identity."""
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _patch_validation(monkeypatch, {"id": 18, "type": "T"})
     reserve = MagicMock()
@@ -90,7 +90,7 @@ def test_repeated_t_tr_head_rejects_tr_before_any_storage(monkeypatch, dry_run):
 
 
 def test_matching_head_dry_run_passes_and_reports_executed_check(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _patch_validation(monkeypatch, {"id": 18, "type": "T"})
     reserve = MagicMock()
@@ -108,8 +108,8 @@ def test_matching_head_dry_run_passes_and_reports_executed_check(monkeypatch):
 
 def test_matching_head_real_submit_reaches_step75_and_links_slot(monkeypatch, tmp_path):
     """A matching real submit retains the existing Step 7.5 registration behavior."""
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     _patch_validation(monkeypatch, {"id": 18, "type": "T"})
     stored = tmp_path / "T9001_document.md"
@@ -143,7 +143,7 @@ def test_matching_head_real_submit_reaches_step75_and_links_slot(monkeypatch, tm
 
 @pytest.mark.parametrize("doc_type", ["M", "CH"])
 def test_auto_complete_types_bypass_head_comparison(monkeypatch, doc_type):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     get_head, _increment = _patch_validation(monkeypatch, {"id": 18, "type": "T"})
     response = post_inbox(
@@ -157,7 +157,7 @@ def test_auto_complete_types_bypass_head_comparison(monkeypatch, doc_type):
 
 
 def test_group_without_workflow_head_keeps_legacy_creation_path(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     get_head, _increment = _patch_validation(monkeypatch, None)
     response = post_inbox(

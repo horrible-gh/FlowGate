@@ -19,13 +19,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import self_check_routes as routes
-from modules.flow_gate.db import connection
-from modules.flow_gate.db import tokens as db_tokens
-from modules.flow_gate.db import tr_self_check_runs as runs_db
-from modules.flow_gate.services import api_server_tools as tools
-from modules.flow_gate.services import token_service
-from modules.flow_gate.services import tr_self_check_service as service
+from flowgate.delivery.report.self_check import routes
+from flowgate.infra.db import connection
+from flowgate.account.identity.repository import tokens as db_tokens
+from flowgate.delivery.report.repository import tr_self_check_runs as runs_db
+from flowgate.ai.source.tools import api_server as tools
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.delivery.report.self_check import service
 
 _MIGRATIONS = Path(__file__).resolve().parents[3] / "sql" / "migrations"
 _MIGRATION_NAME = "141_tr_self_check_draft_owner.sql"
@@ -50,7 +50,7 @@ def store(db_path, monkeypatch):
     real = object.__new__(connection.FlowGateStore)
     real._db = SQLiteWrapper(db_path)
     real._sq = None
-    import modules.flow_gate.db.connection as _conn
+    import flowgate.infra.db.connection as _conn
     previous = _conn.get_store
     patched = [importlib.import_module(n) for n in _STORE_MODULES]
     for module in patched:
@@ -80,8 +80,8 @@ def store(db_path, monkeypatch):
             pass
 
 
-_STORE_MODULES = ("modules.flow_gate.db.connection", "modules.flow_gate.db.tr_self_check_runs",
-                  "modules.flow_gate.db.tokens")
+_STORE_MODULES = ("flowgate.infra.db.connection", "flowgate.delivery.report.repository.tr_self_check_runs",
+                  "flowgate.account.identity.repository.tokens")
 
 
 def _open_token(store, token_id):
@@ -344,7 +344,7 @@ def test_concurrent_start_and_registration_never_strand_a_draft_row(thread_store
 def test_start_maps_a_closed_owner_to_forbidden_and_leaves_nothing(monkeypatch, tmp_path):
     """the request is queued without any Group lock; an owner closed by the time the
     queued row is inserted is 403 and its snapshot is removed again."""
-    from modules.flow_gate.services import tr_self_check_queue as queue
+    from flowgate.delivery.report.self_check import queue
     monkeypatch.setattr(service.db_projects, "tr_self_check_enabled", lambda _p: True)
     monkeypatch.setattr(service, "_worktree", lambda _t: tmp_path)
     monkeypatch.setattr(service, "_probe", lambda _root: {})
@@ -384,7 +384,8 @@ def test_start_maps_a_closed_owner_to_forbidden_and_leaves_nothing(monkeypatch, 
 
 @pytest.fixture
 def admitted(monkeypatch):
-    from modules.flow_gate.services import graph_source_hooks, remote_tool_service
+    from flowgate.flow.graph.ports import graph_source_hooks
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     # start_draft asks whether the token is mapped to a Graph attempt; this DB-less
     # fixture's token is an ordinary (unmapped) one -- the group worktree path under test.
     monkeypatch.setattr(graph_source_hooks, "binding", lambda _token: None)
@@ -621,5 +622,5 @@ def test_rest_user_read_and_cancel_check_the_runs_project(monkeypatch):
     client = _client(monkeypatch, user)
     assert client.get(DRAFT_RUNS + "/scr_d").json()["status"] == "running"
     assert client.post(DRAFT_RUNS + "/scr_d/cancel").json()["status"] == "cancelled"
-    assert perms == [(P, "perm_document_read"), (P, "perm_document_update")]
+    assert perms == [(P, "project.document.read"), (P, "project.document.update")]
     assert client.get(DRAFT_RUNS + "/scr_missing").status_code == 404

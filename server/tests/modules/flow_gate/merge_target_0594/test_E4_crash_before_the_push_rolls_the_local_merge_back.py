@@ -52,8 +52,8 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_E4_crash_before_the_push_rolls_the_local_merge_back(proj, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(1)
     proj.local_branch("develop")

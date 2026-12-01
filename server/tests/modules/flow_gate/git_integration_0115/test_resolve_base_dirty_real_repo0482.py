@@ -69,8 +69,8 @@ from test_git_integration_0115 import TestResolveBaseDirtyRealRepo0482 as _Scena
 
 class TestResolveBaseDirtyRealRepo0482(_Scenario):
     def test_resolve_base_dirty_commits_selected_paths_with_the_given_message(self, resolve_base_dirty_origin, monkeypatch):
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services import remote_tool_service
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.ai.source.tools import remote_tool as remote_tool_service
 
         base = resolve_base_dirty_origin["base"]
         (base / "a.txt").write_text("edited alpha\n", encoding="utf-8")
@@ -112,9 +112,9 @@ class TestResolveBaseDirtyRealRepo0482(_Scenario):
 
 
     def test_resolve_base_dirty_lock_busy_when_project_already_locked(self, resolve_base_dirty_origin, monkeypatch):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services import remote_tool_service
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.ai.source.tools import remote_tool as remote_tool_service
 
         base = resolve_base_dirty_origin["base"]
         (base / "a.txt").write_text("edited again\n", encoding="utf-8")

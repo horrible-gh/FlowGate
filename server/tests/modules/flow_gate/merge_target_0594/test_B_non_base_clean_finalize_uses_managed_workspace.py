@@ -52,9 +52,9 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_B_non_base_clean_finalize_uses_managed_workspace(proj, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid = proj.group(1)
     proj.local_branch("develop")

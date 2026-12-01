@@ -22,8 +22,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import dashboard_routes
-from modules.flow_gate.services import ai_invoke_service, dashboard_service
+from flowgate.workspace.project.dashboard import routes as dashboard_routes
+from flowgate.ai.invoke import service as ai_invoke_service
+from flowgate.workspace.project.dashboard import service as dashboard_service
 
 
 # ── 2. AI section final-state derivation ──────────────────────────────────────
@@ -315,7 +316,7 @@ def test_route_notifications_denies_without_permission(monkeypatch):
     response = client.get("/api/v1/projects/flowgate/notifications")
 
     assert response.status_code == 403
-    assert "perm_document_read" in response.json()["error_message"]
+    assert "project.document.read" in response.json()["error_message"]
     assert response.headers["cache-control"] == "no-store"
 
 
@@ -325,7 +326,7 @@ def test_route_notifications_seen_denies_without_permission(monkeypatch):
     response = client.post("/api/v1/projects/flowgate/notifications/seen")
 
     assert response.status_code == 403
-    assert "perm_document_read" in response.json()["error_message"]
+    assert "project.document.read" in response.json()["error_message"]
     assert response.headers["cache-control"] == "no-store"
 
 

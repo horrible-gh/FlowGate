@@ -344,7 +344,7 @@ def test_synthetic_alias_call_with_untrusted_argument_is_still_caught():
 
 def test_git_service_materialize_pending_conversation_run_has_no_fresh_message_literal():
     """The real guard, run against the actual source."""
-    path = _SERVER_DIR / "modules" / "flow_gate" / "services" / "git_service.py"
+    path = _SERVER_DIR / "flowgate" / "delivery" / "gate" / "merge" / "review.py"
     tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
     for name in _GUARDED_FUNCTIONS:
         func = _find_function(tree, name)

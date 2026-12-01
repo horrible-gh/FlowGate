@@ -32,9 +32,9 @@ from fastapi.testclient import TestClient
 from scratch_support import remove_tree, session_scratch
 
 from app import app
-from modules.flow_gate.db import projects as db_projects
-from modules.flow_gate.services import git_service
-from modules.flow_gate.api.v1 import tree_routes as tr
+from flowgate.workspace.project.repository import projects as db_projects
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.workspace.project.tree import routes as tr
 
 PID = "proj-del-tr0005"
 PROJECT_NAME = "del-project"
@@ -185,7 +185,7 @@ def test_delete_rejects_symlink_component(monkeypatch):
 # ── authorization ────────────────────────────────────────────────────────────
 
 def test_delete_forbidden_without_delete_permission(monkeypatch):
-    # a user JWT without perm_document_delete is rejected.
+    # a user JWT without project.document.delete is rejected.
     client = _client(monkeypatch, is_user_jwt=True, can_delete=False)
     (ROOT / "keep.md").write_text("k", encoding="utf-8")
     res = client.request("DELETE", _url(), json={"path": "keep.md", "type": "file"})
@@ -196,7 +196,7 @@ def test_delete_forbidden_without_delete_permission(monkeypatch):
 
 def test_delete_worker_token_without_delete_permission_is_rejected(monkeypatch):
     # worker/outbound tokens (and cross-project tokens) must ALSO be gated
-    # by perm_document_delete — not just perm_document_read. is_user_jwt=False models a
+    # by project.document.delete — not just project.document.read. is_user_jwt=False models a
     # worker token; can_delete=False models a token whose issued_to user lacks delete on
     # THIS project (e.g. a token bound to a different project).
     client = _client(monkeypatch, is_user_jwt=False, can_delete=False)
@@ -214,7 +214,7 @@ GID = "flowgate.default.0267"
 
 def _stub_group(monkeypatch, *, worktree: Path | None, exists: bool = True) -> None:
     """Point the group lookup + worktree resolver at a controlled fixture."""
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
     monkeypatch.setattr(
         db_groups, "get_by_id",

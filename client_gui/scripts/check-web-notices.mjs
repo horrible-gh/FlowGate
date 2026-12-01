@@ -44,7 +44,7 @@ assert(packageRoot(resolve('node_modules/vue/dist/vue.runtime.esm-bundler.js') +
 assert.throws(() => collectNotices([resolve('node_modules/missing/module.js')], root))
 const licenseWindow = read('src/features/licenses/LicenseInfoWindow.vue')
 assert(licenseWindow.includes('THIRD_PARTY_NOTICES.txt') && licenseWindow.includes('LICENSE.txt'), 'license window must load both notice files')
-const catalog = JSON.parse(read('../server/modules/flow_gate/services/voice_catalog.json'))
+const catalog = JSON.parse(read('../server/flowgate/workspace/voice/voice_catalog.json'))
 const requiredLicenseKeys = ['window_title', 'close', 'tab_project', 'col_component', 'col_file', 'col_license', 'col_source', 'source_link', 'open_for', 'open', 'summary', 'pending', 'direct_download', 'project_third_party', 'project_license', 'loading', 'load_failed', 'nav_title']
 const licenseConsumers = [
   'src/features/licenses/LicenseInfoWindow.vue', 'src/features/licenses/LicenseInfoLink.vue',

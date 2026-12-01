@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.api.v1.git_routes import router
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services.git_service import GitServiceError
+from flowgate.delivery.gate.git_routes import router
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.delivery.gate.merge.review import GitServiceError
 
 
 from group_lock_stub import group_store, stub_work_base_floor  # noqa: F401
@@ -215,7 +215,7 @@ def _patch_group_update(
     monkeypatch.setattr(git_service, "git_available", lambda: True)
 
     monkeypatch.setattr(git_service, "resolve_group_work_base_ref", lambda *_a, **_k: cfg["base_branch"])
-    from modules.flow_gate.services.git import finalize as finalize_service
+    from flowgate.delivery.gate.merge.finalize import service as finalize_service
     monkeypatch.setattr(finalize_service, "_guard_group_update_ai_idle", lambda _gid: None)
 
     def _fake_create_session(group_id, files, *, kind, context):
@@ -297,7 +297,7 @@ def test_update_from_base_creates_session_for_real_content_conflict(tmp_path, mo
 
     monkeypatch.setattr(git_service.db_git, "create_session", create_session)
     monkeypatch.setattr(git_service, "resolve_group_work_base_ref", lambda *_a, **_k: "main")
-    from modules.flow_gate.services.git import finalize as finalize_service
+    from flowgate.delivery.gate.merge.finalize import service as finalize_service
     monkeypatch.setattr(finalize_service, "_guard_group_update_ai_idle", lambda _gid: None)
     result = git_service.update_from_base(group_id)
 

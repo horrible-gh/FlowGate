@@ -23,8 +23,8 @@ os.environ["FLOWGATE_TOKEN_PEPPER_test1"] = "test-pepper-value-123"
 _SERVER_DIR = Path(__file__).resolve().parents[6]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1.events import publisher as pub  # noqa: E402
-from modules.flow_gate.api.v1.events.publisher import (  # noqa: E402
+from flowgate.infra.events import publisher as pub  # noqa: E402
+from flowgate.infra.events.publisher import (  # noqa: E402
     FlowEvent,
     broadcast_event,
     publish_event,

@@ -34,11 +34,11 @@ os.environ.setdefault("ALLOWED_ORIGIN", "")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import workflow_sequences as db_wfseq  # noqa: E402
-from modules.flow_gate.services import work_plan_apply_service as apply_svc  # noqa: E402
-from modules.flow_gate.services import work_plan_sequence_service as pour_svc  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as decision_svc  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq  # noqa: E402
+from flowgate.flow.workplan.plan import apply as apply_svc  # noqa: E402
+from flowgate.flow.workplan.plan import sequence as pour_svc  # noqa: E402
+from flowgate.flow.workflow.decision import service as decision_svc  # noqa: E402
 
 PROJECT = "flowgate"
 GROUP = "flowgate.default.0444"
@@ -429,7 +429,7 @@ def test_build_candidates_reads_the_provider_view_once_and_warns(real_sequence, 
         calls.append(project_id)
         return {"providers": [dict(row) for row in REGISTRY]}
 
-    from modules.flow_gate.settings import ai_settings_service
+    from flowgate.account.settings.ai import service as ai_settings_service
     monkeypatch.setattr(ai_settings_service, "resolve_effective", resolve_effective)
 
     result = pour_svc.build_candidates(
@@ -451,7 +451,7 @@ def test_build_candidates_reads_the_provider_view_once_and_warns(real_sequence, 
 
 
 def test_provider_view_of_is_the_three_valued_contract_this_relies_on(real_sequence, monkeypatch):
-    from modules.flow_gate.settings import ai_settings_service
+    from flowgate.account.settings.ai import service as ai_settings_service
     monkeypatch.setattr(ai_settings_service, "resolve_effective",
                         lambda pid: (_ for _ in ()).throw(RuntimeError("settings down")))
     assert decision_svc.provider_view_of(PROJECT) == {"readable": False, "providers": {}}

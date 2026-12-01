@@ -21,11 +21,11 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import git_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services.git import branches as branch_service
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.delivery.gate import git_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.delivery.gate.merge.branches import catalog as branch_service
+from flowgate.infra.git.credentials import GitServiceError
 
 
 _SCHEMA_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
@@ -98,7 +98,7 @@ def attempt_db(tmp_path_factory):
         except Exception:
             pass
     db._conn.commit()
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -139,7 +139,7 @@ def repo(tmp_path, monkeypatch, attempt_db):
     monkeypatch.setattr(git_service.db_git, "list_open_sessions", lambda: [])
     # the delete guard also asks which live groups pin a branch as their
     # Base Branch; none do in these catalog/delete scenarios.
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
     monkeypatch.setattr(db_groups, "list_open_groups_by_work_base", lambda project_id, ref: [])
     subprocess.run(["git", "branch", "slot-live"], cwd=root, check=True)
     return root

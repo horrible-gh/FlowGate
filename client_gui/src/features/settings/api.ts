@@ -7,13 +7,20 @@ import i18n from '@shared/i18n'
 import type {
   AgentEnrollment,
   AiMode,
+  ChangeAnswer,
+  ChangeMode,
+  ChangePreview,
+  ChangeRequest,
   CreateUserInput,
   MemberCandidate,
   PolicyResource,
   ProjectAccess,
   ProjectCreatePolicy,
+  ProjectDirectMember,
   ProjectGitConfigView,
+  ProjectMemberCandidates,
   ProjectStorageRoot,
+  ProjectTeamRole,
   ResourceType,
   SecurityPolicy,
   ScratchUnit,
@@ -24,11 +31,20 @@ import type {
   SystemSettingRow,
   SystemStorageRoot,
   SystemUser,
+  SystemUserDetail,
   SystemUsersResponse,
+  Team,
+  TeamCatalogDetail,
+  TeamCatalogEntry,
+  TeamDetail,
+  TeamListResponse,
   UserCredentialResult,
   WorkspaceDetail,
   WorkspaceListResponse,
   WorkspaceRole,
+  WorkspaceTeam,
+  WorkspaceTeamLink,
+  WorkspaceTeamRole,
 } from './types'
 
 const API = '/api/v1'
@@ -82,23 +98,119 @@ export const deleteWorkspace = (id: string) =>
 export const listMemberCandidates = async (id: string, q: string) =>
   (await call(() => getRequest<{ users: MemberCandidate[] }>(`${ws(id)}/member-candidates`, { q }), 'load_failed')).users
 
-export const addMember = (id: string, userId: string, role: Exclude<WorkspaceRole, 'owner'>) =>
-  call(() => postRequest<WorkspaceDetail>(`${ws(id)}/members`, { user_id: userId, role }), 'save_failed')
+// ── Access changes (v02test.0090): preview first, then apply with the revision ────────────
+// Every change of who may do what — workspace members and defaults, teams, project roles — goes
+// through the server's common change path. The same method, path and body are sent twice: first with
+// `?preview=true` (nothing is written; the answer is { revision, impact }), then with
+// `?revision=<that number>` (applied; the answer is { revision, result }). When someone changed
+// access in between the server answers 409 revision_conflict and the screen previews again.
 
-export const changeMemberRole = (id: string, userId: string, role: Exclude<WorkspaceRole, 'owner'>) =>
-  call(() => patchRequest<WorkspaceDetail>(`${ws(id)}/members/${encodeURIComponent(userId)}`, { role }), 'save_failed')
+/** The path of one access-change call in the given mode. */
+function changePath(path: string, mode: ChangeMode): string {
+  return `${path}${'preview' in mode ? '?preview=true' : `?revision=${encodeURIComponent(String(mode.revision))}`}`
+}
 
-export const removeMember = (id: string, userId: string) =>
-  call(() => deleteRequest<WorkspaceDetail>(`${ws(id)}/members/${encodeURIComponent(userId)}`), 'save_failed')
+export const isPreview = <T>(answer: ChangeAnswer<T>): answer is ChangePreview => 'impact' in answer
 
-export const setDefaultAccess = (id: string, defaults: Partial<Record<WorkspaceRole, ProjectAccess>>) =>
-  call(() => putRequest<WorkspaceDetail>(`${ws(id)}/access/defaults`, defaults), 'save_failed')
+export const addMember = (id: string, userId: string, role: Exclude<WorkspaceRole, 'owner'>): ChangeRequest<WorkspaceDetail> => (mode) =>
+  call(() => postRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/members`, mode), { user_id: userId, role }), 'save_failed')
 
-export const setProjectAccess = (id: string, projectId: string, userId: string, access: ProjectAccess | 'default') =>
+export const changeMemberRole = (id: string, userId: string, role: Exclude<WorkspaceRole, 'owner'>): ChangeRequest<WorkspaceDetail> => (mode) =>
+  call(() => patchRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/members/${encodeURIComponent(userId)}`, mode), { role }), 'save_failed')
+
+export const removeMember = (id: string, userId: string): ChangeRequest<WorkspaceDetail> => (mode) =>
+  call(() => deleteRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
+
+export const setDefaultAccess = (id: string, defaults: Partial<Record<WorkspaceRole, ProjectAccess>>): ChangeRequest<WorkspaceDetail> => (mode) =>
+  call(() => putRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/access/defaults`, mode), defaults), 'save_failed')
+
+export const setProjectAccess = (id: string, projectId: string, userId: string, access: ProjectAccess | 'default'): ChangeRequest<WorkspaceDetail> => (mode) =>
   call(
-    () => putRequest<WorkspaceDetail>(`${ws(id)}/access/exceptions`, { project_id: projectId, user_id: userId, access }),
+    () => putRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/access/exceptions`, mode), { project_id: projectId, user_id: userId, access }),
     'save_failed',
   )
+
+// ── Teams (설정 › 팀) ─────────────────────────────────────────────────────────────
+// A team belongs to no workspace: /api/v1/teams. Changing one is for system administrators only.
+const teams = `${API}/teams`
+const team = (teamId: string) => `${teams}/${encodeURIComponent(teamId)}`
+
+export const listTeams = () => call(() => getRequest<TeamListResponse>(teams), 'load_failed')
+
+export const getTeam = (teamId: string) => call(() => getRequest<TeamDetail>(team(teamId)), 'load_failed')
+
+export const createTeam = (name: string): ChangeRequest<Team> => (mode) =>
+  call(() => postRequest<ChangeAnswer<Team>>(changePath(teams, mode), { name }), 'save_failed')
+
+export const renameTeam = (teamId: string, name: string): ChangeRequest<Team> => (mode) =>
+  call(() => patchRequest<ChangeAnswer<Team>>(changePath(team(teamId), mode), { name }), 'save_failed')
+
+export const disableTeam = (teamId: string): ChangeRequest<Team> => (mode) =>
+  call(() => postRequest<ChangeAnswer<Team>>(changePath(`${team(teamId)}/disable`, mode), {}), 'save_failed')
+
+export const addTeamMember = (teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
+  call(() => putRequest<ChangeAnswer<unknown>>(changePath(`${team(teamId)}/members/${encodeURIComponent(userId)}`, mode), {}), 'save_failed')
+
+export const removeTeamMember = (teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
+  call(() => deleteRequest<ChangeAnswer<unknown>>(changePath(`${team(teamId)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
+
+// ── Teams added to a workspace (v02test.0090 F90-45) ─────────────────────────────────
+// Teams live outside the workspaces (/teams); a workspace adds a team with a role (admin | member,
+// never owner) and its people become members. Adding / changing / taking out goes through the
+// common change path like the other access changes.
+const workspaceTeam = (workspaceId: string, teamId: string) => `${ws(workspaceId)}/teams/${encodeURIComponent(teamId)}`
+
+/** The teams added to the workspace with their people (workspace.member.manage). */
+export const listWorkspaceTeams = async (workspaceId: string) =>
+  (await call(() => getRequest<{ teams: WorkspaceTeam[] }>(`${ws(workspaceId)}/teams`), 'load_failed')).teams
+
+/** Every team, to pick the one to add (system admin, or workspace.member.manage on some workspace). */
+export const listTeamCatalog = async () =>
+  (await call(() => getRequest<{ teams: TeamCatalogEntry[] }>(`${API}/teams`), 'load_failed')).teams
+
+export const getTeamCatalogDetail = (teamId: string) =>
+  call(() => getRequest<TeamCatalogDetail>(`${API}/teams/${encodeURIComponent(teamId)}`), 'load_failed')
+
+/** Add the team to the workspace, or change its role when it is already in. */
+export const setWorkspaceTeam = (workspaceId: string, teamId: string, role: WorkspaceTeamRole): ChangeRequest<WorkspaceTeamLink> => (mode) =>
+  call(() => putRequest<ChangeAnswer<WorkspaceTeamLink>>(changePath(workspaceTeam(workspaceId, teamId), mode), { role }), 'save_failed')
+
+export const removeWorkspaceTeam = (workspaceId: string, teamId: string): ChangeRequest<WorkspaceTeamLink> => (mode) =>
+  call(() => deleteRequest<ChangeAnswer<WorkspaceTeamLink>>(changePath(workspaceTeam(workspaceId, teamId), mode)), 'save_failed')
+
+// ── Project members (설정 › 프로젝트 › 멤버): the /rbac routes ───────────────────────
+const rbacProject = (projectId: string) => `/rbac/projects/${encodeURIComponent(projectId)}`
+
+export const listProjectMembers = (projectId: string) =>
+  call(() => getRequest<ProjectDirectMember[]>(`${rbacProject(projectId)}/members`), 'load_failed')
+
+export const listProjectTeamRoles = async (projectId: string) =>
+  (await call(() => getRequest<{ teams: ProjectTeamRole[] }>(`${rbacProject(projectId)}/team-roles`), 'load_failed')).teams
+
+/** Only for someone who may manage the project's members (403 otherwise). */
+export const getProjectMemberCandidates = (projectId: string) =>
+  call(() => getRequest<ProjectMemberCandidates>(`${rbacProject(projectId)}/member-candidates`), 'load_failed')
+
+export const assignProjectUserRole = (projectId: string, userId: string, roleId: string): ChangeRequest<unknown> => (mode) =>
+  call(
+    () => postRequest<ChangeAnswer<unknown>>(changePath(`/rbac/users/${encodeURIComponent(userId)}/roles`, mode), { project_id: projectId, role_id: roleId }),
+    'save_failed',
+  )
+
+export const revokeProjectUserRole = (projectId: string, userId: string): ChangeRequest<unknown> => (mode) =>
+  call(
+    () => deleteRequest<ChangeAnswer<unknown>>(changePath(`/rbac/users/${encodeURIComponent(userId)}/roles/${encodeURIComponent(projectId)}`, mode)),
+    'save_failed',
+  )
+
+export const assignProjectTeamRole = (projectId: string, teamId: string, roleId: string): ChangeRequest<unknown> => (mode) =>
+  call(
+    () => putRequest<ChangeAnswer<unknown>>(changePath(`${rbacProject(projectId)}/team-roles/${encodeURIComponent(teamId)}`, mode), { role_id: roleId }),
+    'save_failed',
+  )
+
+export const revokeProjectTeamRole = (projectId: string, teamId: string): ChangeRequest<unknown> => (mode) =>
+  call(() => deleteRequest<ChangeAnswer<unknown>>(changePath(`${rbacProject(projectId)}/team-roles/${encodeURIComponent(teamId)}`, mode)), 'save_failed')
 
 export const setWorkspacePolicy = (id: string, patch: { ai_mode?: AiMode; project_create?: ProjectCreatePolicy }) =>
   call(() => putRequest<WorkspaceDetail>(`${ws(id)}/policy`, patch), 'save_failed')
@@ -125,12 +237,26 @@ export const revokeResource = (id: string, resourceType: ResourceType, resourceI
 export const listSystemUsers = () =>
   call(() => getRequest<SystemUsersResponse>(`${API}/system/users`), 'load_failed')
 
-/** Only the four fields the server reads; workspace_id is never sent. */
+/** One person with the teams they are in and the final role on each project (v02test.0090). */
+export const getSystemUser = (id: string) =>
+  call(() => getRequest<SystemUserDetail>(user(id)), 'load_failed')
+
+/**
+ * A FlowGate account: only the four fields the server reads; workspace_id is never sent.
+ * An OS user (v02test.0090): auth_source 'os' with the OS account name, the name, is_admin and the
+ * email only when one was typed (optional); never start or a password.
+ */
 export const createSystemUser = (input: CreateUserInput) =>
   call(
-    () => postRequest<UserCredentialResult>(`${API}/system/users`, {
-      name: input.name, email: input.email, start: input.start, is_admin: input.is_admin,
-    }),
+    () => postRequest<UserCredentialResult>(
+      `${API}/system/users`,
+      input.auth_source === 'os'
+        ? {
+            auth_source: 'os', username: input.username ?? '', name: input.name, is_admin: input.is_admin,
+            ...(input.email ? { email: input.email } : {}),
+          }
+        : { name: input.name, email: input.email, start: input.start, is_admin: input.is_admin },
+    ),
     'save_failed',
   )
 
@@ -154,9 +280,10 @@ export const resetTfa = (id: string) =>
 
 // ── System › "일반" (flowgate.v02.0076 T#3, D §2.5) ─────────────────────────────
 // Two read contracts — the Root of GET /system/storage-root (never /system/settings/storage-root)
-// and the rows of GET /system/settings — and two separate saves on PATCH /system/settings: the
+// and the rows of GET /system/settings — and separate saves on PATCH /system/settings: the
 // Scratch value/unit pair together in one request (the server writes it in one transaction), and
-// ai_repeat_count_max alone. Nothing else rides along; storage_root is never in `updates`.
+// attach_read_max_mb alone. Nothing else rides along; storage_root is never in `updates`.
+// (v02test.0096 F96-11: ai_repeat_count_max is no longer edited from this screen.)
 
 export const getSystemStorageRoot = () =>
   call(() => getRequest<SystemStorageRoot>(`${API}/system/storage-root`), 'load_failed')
@@ -170,12 +297,6 @@ export const saveScratchRetention = async (value: string, unit: ScratchUnit) =>
     () => patchRequest<{ updated?: SystemSettingRow[] }>(`${API}/system/settings`, {
       updates: { scratch_ttl_value: value, scratch_ttl_unit: unit },
     }),
-    'save_failed',
-  )).updated
-
-export const saveRepeatCountMax = async (value: string) =>
-  (await call(
-    () => patchRequest<{ updated?: SystemSettingRow[] }>(`${API}/system/settings`, { updates: { ai_repeat_count_max: value } }),
     'save_failed',
   )).updated
 
@@ -255,7 +376,7 @@ export const issuePersonalAgentEnrollment = (id: string) =>
 export const deletePersonalAgent = (id: string) =>
   call(() => deleteRequest<unknown>(personalAgent(id)), 'action_failed')
 
-// ── Project lookup · "시스템" › "전체 프로젝트" (flowgate.v02.0076 T#5, D §2.3/§2.4/§2.8) ──────
+// ── Project lookup · project selection and its all-projects table (D §2.3/§2.4/§2.8) ──────
 // Three existing GETs and nothing else: the project list (status=all; the "활성" filter is the
 // screen's own display rule, not a server permission filter), one project's storage Root and one
 // project's Git config. No settings / paths GET, no /system/settings/storage-root, no legacy

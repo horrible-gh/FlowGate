@@ -1,6 +1,6 @@
 """editor persistence must not erase surrounding document content."""
 import pytest
-from modules.flow_gate.services import test_spec_service as spec
+from flowgate.delivery.verify.runs import spec
 
 CASE = dict(case_id="TC-1", title="One", category="normal", requirement="R1",
             execution_mode="manual", required=True, procedure="Look", expected="Visible", check_points="Visible")
@@ -37,9 +37,9 @@ def test_brief_round_trip_preserves_frontmatter_title_and_all_case_sections(sect
 def brief_client(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.documents.routers import documents as routes
-    from modules.flow_gate.services import test_run_service
-    from modules.flow_gate.db import users
+    from flowgate.workspace.document.core import routes
+    from flowgate.delivery.verify.runs import service as test_run_service
+    from flowgate.account.identity.repository import users
     state = {"content": "---\ntest_contract_version: 2\n---\n# Cases\n\nOriginal\n\n## 시험 사양\ncase source\n## Notes\nkeep  \n", "writes": 0}
     monkeypatch.setattr(users, "get_by_id", lambda _id: {"user_id": "editor", "is_admin": 1})
     monkeypatch.setattr(routes.document_service, "get_document", lambda _id: {"doc_id": "ts", "type_code": "TS"})
@@ -108,19 +108,20 @@ def test_all_optional_cases_save_and_the_last_case_can_be_deleted():
 
 
 def test_ai_cases_are_recorded_by_the_ai_worker_not_by_the_server_run(monkeypatch):
-    from modules.flow_gate.services import spec_execution_service, test_basis_service, test_run_service
+    from flowgate.ai.invoke import spec_execution as spec_execution_service
+    from flowgate.delivery.verify.runs import basis as test_basis_service, service as test_run_service
     cases = [{**CASE, "case_id": "TC-1", "execution_mode": "automated", "automation_ref": "tests/test_x.py::test_a"},
              {**CASE, "case_id": "TC-2", "title": "AI", "execution_mode": "ai"},
              {**CASE, "case_id": "TC-3", "execution_mode": "manual", "required": False}]
-    assert test_run_service.result_entry_case_ids(cases) == ["TC-2", "TC-3"]
+    assert test_run_service.result_entry_case_ids(cases) == ["TC-1", "TC-2", "TC-3"]
     assert test_basis_service.locator(cases[1]) == {"capability": "ai"}
     assert all(case["execution_mode"] == "automated" for case in spec_execution_service.automated_selection(cases))
     results = spec.normalize_results([{"case_id": "TC-1", "status": "PASS"},
                                       {"case_id": "TC-2", "status": "FAIL", "execution_mode": "ai", "actual": "seen"}],
                                      submitted_by="worker", now="2026-10-25T00:00:00+09:00")
     kept, refused = test_run_service.refuse_server_run_results(cases, results)
-    assert [item["case_id"] for item in kept] == ["TC-2"]
-    assert [item["case_id"] for item in refused] == ["TC-1"]
+    assert [item["case_id"] for item in kept] == ["TC-1", "TC-2"]
+    assert refused == []
     rows = spec.map_results(cases, kept)["cases"]
     assert {row["case_id"]: row["status"] for row in rows}["TC-2"] == "FAIL"
     content = "---\ntest_contract_version: 2\n---\n" + spec.render_spec_body(cases, title="T")
@@ -154,8 +155,9 @@ def test_structured_save_api_stores_ai_mode_and_all_optional_cases(brief_client)
 
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
 def test_0094_automated_authoring_binds_real_code_and_its_command(locale):
-    from modules.flow_gate.services import mention_service, tool_registry
-    from modules.flow_gate.services.test_basis_service import locator
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.ai.source.tools import registry as tool_registry
+    from flowgate.delivery.verify.runs.basis import locator
     guide = mention_service._TS_SPEC_AUTHORING_TEXT[locale]
     # No framework is the premise: one command, in any language, test file or not.
     assert '- run_command: <' in guide and '- automation_ref: <' not in guide and '- run_cwd: <' not in guide

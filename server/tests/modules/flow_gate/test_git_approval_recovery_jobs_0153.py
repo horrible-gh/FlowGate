@@ -9,9 +9,10 @@ from tests.modules.flow_gate.test_final_approval_conflict_intent_0555 import (
     project, origin_repo, patch_store, tmp_db, live_instance, PROJECT, USER, _seed_final_approval_group,
     _make_conflict_material, _final_approve, _resolve, _review_status, _intent, job_of,
 )
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import recovery, approval_freeze
-from modules.flow_gate.db.connection import get_store
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.gate.merge.finalize import recovery
+from flowgate.delivery.gate.publish import approval_freeze
+from flowgate.infra.db.connection import get_store
 
 
 @pytest.mark.parametrize('action,kind', [
@@ -36,10 +37,10 @@ def test_J1_real_handoff_job_is_not_requeued_and_other_group_is_unchanged(origin
     assert job['status'] == 'succeeded'
     assert job['result'] == 'handed_off_to_conflict_review'
     assert approval_freeze.freeze_claim_owner(group) is None
-    from modules.flow_gate.db import operation_job as jobs
+    from flowgate.infra.db import operation_job as jobs
     gs.db_git.register_worktree(other, PROJECT, other.replace('.', '_'))
     other_job = {key: job[key] for key in jobs._INSERT_COLUMNS if key in job}
-    from modules.flow_gate.db import git_concurrency
+    from flowgate.delivery.gate.repository import git_concurrency
     other_instance = 'inst_' + uuid.uuid4().hex
     git_concurrency.insert_instance(other_instance, 'other-live-node', 4242, None, '2099-01-01T00:00:00+00:00')
     other_job.update(job_id='opj_' + uuid.uuid4().hex[:24], group_id=other, status='freezing', phase='start',

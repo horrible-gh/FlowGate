@@ -25,8 +25,8 @@ from pathlib import Path
 import pytest
 
 import selfcheck_evidence as plugin
-from modules.flow_gate.services import tr_self_check_baseline as baseline
-from modules.flow_gate.services import tr_self_check_result as result_block
+from flowgate.delivery.report.self_check import baseline
+from flowgate.delivery.report.self_check import result as result_block
 
 _TESTS_DIR = Path(__file__).resolve().parents[1]
 

@@ -40,7 +40,7 @@ from tests.regression.manual_merge.test_manual_merge_push_target_0066 import (
 def test_a_completed_push_does_not_pin_a_later_request_after_the_remote_rewinds(proj, monkeypatch):
     """Rework P2: merge_only -> E11 succeeds -> origin rewound below M -> E12 -> E10 pushable
     -> the same merge_id is a new job that fetches, re-validates and pushes again."""
-    from modules.flow_gate.services.git import remote_refresh
+    from flowgate.infra.git import remote_refresh
     gid = group(proj, 1)
     proj.local_branch("develop")
     work(proj, gid, "a.txt", "a\n")
@@ -82,7 +82,7 @@ def test_a_remote_branch_deleted_after_the_push_is_missing_and_recreated(proj, f
     """Rework P2: fetch.prune=false, E9 push=true, then origin deletes the branch. E12/E10
     show remote_branch_missing and a pushable row; E11 (with or without that Fetch first)
     re-creates the branch instead of answering already_published from a stale ref."""
-    from modules.flow_gate.services.git import remote_refresh
+    from flowgate.infra.git import remote_refresh
     gid = group(proj, 1)
     proj.local_branch("develop")
     _git(["config", "fetch.prune", "false"], cwd=proj.base)

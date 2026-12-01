@@ -38,11 +38,11 @@ sys.path.insert(0, str(_SERVER_DIR))
 from fastapi import FastAPI, HTTPException  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from modules.flow_gate.api.v1 import ai_invoke_routes as routes  # noqa: E402
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services.ai_invoke import admission  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as wds  # noqa: E402
+from flowgate.ai.invoke import routes  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.invoke.engine import admission  # noqa: E402
+from flowgate.flow.workflow.decision import service as wds  # noqa: E402
 
 PY = sys.executable
 GROUP = "flowgate.default.0252"
@@ -979,7 +979,7 @@ class TestPauseIdentityAndRestoreRegression:
         # resume_chain must read the surviving value back and carry it into the
         # review-gate bundle so a pending rework step resolves to the real work
         # executor, not the header/default selection.
-        from modules.flow_gate.services.ai_invoke import chain as chain_module
+        from flowgate.ai.invoke.engine import chain as chain_module
         captured: dict = {}
 
         def _fake_resolve_gate(bundle):
@@ -1106,7 +1106,7 @@ class TestResumeRoute:
         assert denied.status_code == 403
         assert denied.json() == {
             "code": "permission_denied",
-            "message": "perm_document_read required",
+            "message": "project.run required",
         }
 
     def test_existing_404_and_409_contracts_remain_verbatim(
@@ -1148,7 +1148,7 @@ class TestResumeRoute:
 class TestActiveAll:
     def test_reload_discards_reopened_workflow_system_stop_after_single_success(
             self, fake_env, monkeypatch):
-        from modules.flow_gate.db import ai_invoke_runs as db_runs
+        from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 
         single = _start(fake_env, mode="single")
         _wait_finished(single["run_id"])
@@ -1273,7 +1273,7 @@ class TestActiveAll:
         staleness check must reuse the same get_sequence_snapshots_for_member_docs
         batch read active_all() already made -- not re-read the sequence/items for
         this doc_ref a second time through _sequence_completion_state."""
-        from modules.flow_gate.db import ai_invoke_runs as db_runs
+        from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 
         fake_env["chain"]["providers"] = [_provider("unused")]
         fake_env["paused"].upsert(
@@ -1409,10 +1409,10 @@ class TestActiveAll:
 class TestInboxBoundaryHook:
     @staticmethod
     def _call_chain(monkeypatch, fake_env, target_seq, completed_seq, ai_run_id=None):
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         monkeypatch.setattr(
-            "modules.flow_gate.db.workflow_sequences.get_item_by_result_doc_id",
+            "flowgate.flow.workflow.repository.workflow_sequences.get_item_by_result_doc_id",
             lambda doc_id: {"item_seq": completed_seq},
         )
         monkeypatch.setattr(inbox_routes.db_docs, "get_by_id",

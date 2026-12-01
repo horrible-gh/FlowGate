@@ -82,7 +82,7 @@ def test_inventory_has_no_unclassified_or_unguarded_raw_writer():
                 body = function(path,name)
                 if not ('document_using_file' in body and "'xb'" in body and 'track_new_file' in body):
                     issues.append(f'{path}:{name}: nonexclusive snapshot')
-    for path in (ROOT/'server/flowgate/card_document_edit').glob('*.py'):
+    for path in (ROOT/'server/flowgate/flow/card/document_edit').rglob('*.py'):
         if raw_writers(path.read_text(encoding='utf-8')):
             if path.relative_to(ROOT).as_posix() not in MANIFEST:
                 issues.append(f'{path.name}: unclassified module')
@@ -91,14 +91,14 @@ def test_inventory_has_no_unclassified_or_unguarded_raw_writer():
 
 def test_revision_entry_points_delegate_to_the_single_storage_boundary():
     entries = {
-      'server/modules/flow_gate/api/inbox_routes.py': {'_handle_edit':'card_edit'},
-      'server/modules/flow_gate/documents/routers/work_plan.py': {'save_work_plan':'dedicated_write','restore_work_plan_revision':'dedicated_write','_heal_unwritten_plan':'dedicated_write'},
-      'server/modules/flow_gate/documents/tr2_service.py': {'_save':'dedicated_write','_backfill_current_snapshot':'dedicated_write'},
-      'server/modules/flow_gate/documents/body_recovery.py': {'recover_one':'dedicated_write','_apply':'write_gate'},
-      'server/modules/flow_gate/documents/root_conversion.py': {'execute_root_conversion':'dedicated_write','stage_converted_file':'dedicated_write'},
-      'server/modules/flow_gate/documents/document_service.py': {'convert_by_number_swap':'dedicated_write','update_document':'write_gate'},
-      'server/modules/flow_gate/db/documents.py': {'update':'write_gate','create':'write_gate'},
-      'server/modules/flow_gate/documents/routers/documents.py': {'_save_write_checks':'write_gate','stage_body_save':'write_gate'},
+      'server/flowgate/workspace/document/inbox/routes.py': {'_handle_edit':'card_edit'},
+      'server/flowgate/flow/workplan/plan/routes.py': {'save_work_plan':'dedicated_write','restore_work_plan_revision':'dedicated_write','_heal_unwritten_plan':'dedicated_write'},
+      'server/flowgate/delivery/report/tr2/service.py': {'_save':'dedicated_write','_backfill_current_snapshot':'dedicated_write'},
+      'server/flowgate/workspace/document/core/body_recovery.py': {'recover_one':'dedicated_write','_apply':'write_gate'},
+      'server/flowgate/workspace/document/core/roots/conversion.py': {'execute_root_conversion':'dedicated_write','stage_converted_file':'dedicated_write'},
+      'server/flowgate/workspace/document/core/service.py': {'convert_by_number_swap':'dedicated_write','update_document':'write_gate'},
+      'server/flowgate/workspace/document/repository/documents.py': {'update':'write_gate','create':'write_gate'},
+      'server/flowgate/workspace/document/core/routes.py': {'_save_write_checks':'write_gate','stage_body_save':'write_gate'},
     }
     forbidden = ('revision_no = revision_no + 1', 'doc_edited', 'record_body_saved', 'publish_canvas_changed', '_broadcast_document_refresh')
     for path, names in entries.items():
@@ -108,16 +108,16 @@ def test_revision_entry_points_delegate_to_the_single_storage_boundary():
             # _apply is the retained NON_CARD recovery implementation; it is guarded explicitly.
             if name not in {'_apply','convert_by_number_swap'}:
                 assert not any(value in source for value in forbidden), (path,name)
-    tr2 = (ROOT/'server/modules/flow_gate/documents/tr2_service.py').read_text(encoding='utf-8')
+    tr2 = (ROOT/'server/flowgate/delivery/report/tr2/service.py').read_text(encoding='utf-8')
     assert 'def _cas_bump(' not in tr2 and 'def _record_snapshot(' not in tr2
-    deploy = function('server/flowgate/work_plan_deploy/service.py','_write')
+    deploy = function('server/flowgate/flow/workplan/deploy/service.py','_write')
     assert 'deployment_bridge.fill' in deploy and 'stage_body_save' not in deploy
-    store = function('server/flowgate/card_document_edit/store.py','commit_revision')
+    store = function('server/flowgate/flow/card/document_edit/write/store.py','commit_revision')
     assert 'revision(ctx, inp)' in store and '_commit_revision' in store
 
 
 def test_state_only_allowlist_does_not_gain_body_columns():
-    source = function('server/modules/flow_gate/db/documents.py','update_document_fields')
+    source = function('server/flowgate/workspace/document/repository/documents.py','update_document_fields')
     # Explicit allowlist is an additional independent boundary to the generic update gate.
     tree = ast.parse(source)
     literal_sets = [n for n in ast.walk(tree) if isinstance(n,(ast.Set,ast.List,ast.Tuple))]

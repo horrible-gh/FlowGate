@@ -8,7 +8,7 @@ from tests.modules.flow_gate.test_inbox_origin_write_0410 import seed_data as or
 
 @pytest.fixture(scope="module")
 def seed_data(tmp_db, patch_store):
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.graph.ports import card_document_ports
     def gate(operation, *args, **kwargs):
         return nullcontext() if operation == "paths_scope" else args[-1]()
     with patch.object(card_document_ports, "write_gate", side_effect=gate):
@@ -16,8 +16,9 @@ def seed_data(tmp_db, patch_store):
 
 
 def test_inbox_new_document_returns_reuse_and_keeps_run_provenance(seed_data, tmp_path, monkeypatch):
-    from modules.flow_gate.services import q_service, ai_invoke_service
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.question import q as q_service
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.workspace.document.repository import documents
     from starlette.testclient import TestClient
     seen = {}
     precheck = {"status": "reused_answer", "added_item_ids": [], "precheck_id": "qpc_fixture"}
@@ -30,7 +31,7 @@ def test_inbox_new_document_returns_reuse_and_keeps_run_provenance(seed_data, tm
         kwargs["json"]["questions"] = [{"body": "테스트 서버 커밋 확인", "rejected_answer_id": 17, "reuse_rejection_reason": "현재 R과 다름"}]
         return original_post(client, *args, **kwargs)
     monkeypatch.setattr(TestClient, "post", with_questions)
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path.resolve()))
     raw = token_service.issue(project="owproj", group_id="owproj-__ALL__-0001", action_scope="new",
         doc_ref="owproj-__ALL__-0001-R0001", issued_to="usr_ow_001", ai_run_id="aiv_b1_fixture")["raw_token"]
@@ -45,10 +46,12 @@ def test_inbox_new_document_returns_reuse_and_keeps_run_provenance(seed_data, tm
 
 
 def test_next_empty_forwards_reason_options_and_returns_precheck(monkeypatch, tmp_path):
-    from modules.flow_gate.documents.routers import documents as routes
-    from modules.flow_gate.services import q_service
-    from modules.flow_gate.db import connection, documents, workflow_sequences as wf
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.workspace.document.core import routes
+    from flowgate.workspace.question import q as q_service
+    from flowgate.infra.db import connection
+    from flowgate.workspace.document.repository import documents
+    from flowgate.flow.workflow.repository import workflow_sequences as wf
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
     from starlette.requests import Request
     seen = {}
     expected = {"status": "existing_answer_requires_reason", "added_item_ids": [], "precheck_id": "qpc_fixture"}
@@ -82,7 +85,7 @@ def test_next_empty_forwards_reason_options_and_returns_precheck(monkeypatch, tm
     monkeypatch.setattr(q_service, "add_questions", common)
     body = routes.NextEmptyDocumentCreate(project_id="p", group_id=prev["group_id"], prev_doc_id=prev["doc_id"],
         type_code="DS", title="B1 next document", questions=[payload])
-    result = routes.create_next_empty_document(Request({"type": "http", "headers": []}), body, current_user={"user_id": "u1"})
+    result = routes.create_next_empty_document(Request({"type": "http", "headers": []}), body, current_user={"user_id": "u1", "is_admin": True})
     assert seen["questions"] == [{"title": None, **payload}]
     assert seen["document_accompanied"] is True
     assert result["data"]["question_precheck"] == expected

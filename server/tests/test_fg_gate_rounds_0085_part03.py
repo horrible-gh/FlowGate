@@ -57,11 +57,11 @@ from tests.test_fg_gate_rounds_0085 import (
 @pytest.mark.parametrize('failure', ['git', 'db'])
 def test_abandoned_round_retains_reset_on_failure_then_allows_settings_revision_and_new_confirm(
         git_env, monkeypatch, failure):
-    from flowgate.gate_decisions import repository as repo, rounds
-    from flowgate.graph_time_machine import git_revert
-    from modules.flow_gate.graph_workflow.store import definition_store
-    from flowgate.graph_run.editing import protect_definition
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.delivery.gate.decisions import repository as repo, rounds
+    from flowgate.flow.graph.time_machine import git_revert
+    from flowgate.flow.graph.store import definition_store
+    from flowgate.flow.graph.run.editing import protect_definition
+    from flowgate.flow.graph.engine.errors import GraphApiError
     r = git_env
     env, g, t, run_id, did, job_id, sha, _ = _parked_after_merge(r, monkeypatch)
     external = _rev(r['base'], 'refs/heads/main')
@@ -111,7 +111,7 @@ def test_abandoned_round_retains_reset_on_failure_then_allows_settings_revision_
         tm = _rewind(env, run_id, g)['time_machine']
     else:
         monkeypatch.setattr(repo, 'move', original)
-        from flowgate.graph_time_machine.operation import recover
+        from flowgate.flow.graph.time_machine.operation import recover
         recover()
         tm = {'operation_id': _decision(env, did)['time_machine_ref']}
     assert _decision(env, did)['recovery_reset_required'] == 0

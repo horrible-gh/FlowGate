@@ -38,15 +38,15 @@ sys.path.insert(0, str(_SERVER_DIR))
 
 from fastapi import HTTPException  # noqa: E402
 
-from modules.flow_gate.api import inbox_routes  # noqa: E402
-from modules.flow_gate.api.v1 import ai_invoke_routes as routes  # noqa: E402
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.db import users as db_users  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import invoke_mention_service  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as wds  # noqa: E402
-from modules.flow_gate.workflow import pipeline_service  # noqa: E402
-from modules.flow_gate.workflow.transition_rules import get_doc_review_rule  # noqa: E402
+from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: E402
+from flowgate.ai.invoke import routes  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.account.identity.repository import users as db_users  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.prompt import invoke_mention as invoke_mention_service  # noqa: E402
+from flowgate.flow.workflow.decision import service as wds  # noqa: E402
+from flowgate.flow.workflow.pipeline import service as pipeline_service  # noqa: E402
+from flowgate.flow.workflow.pipeline.transition_rules import get_doc_review_rule  # noqa: E402
 
 GROUP = "flowgate.default.0414"
 SPINE = "flowgate.default.0414.0001-R"
@@ -507,7 +507,7 @@ def world(monkeypatch):
     monkeypatch.setattr(svc.db_wfseq, "get_sequence_for_member_doc", lambda doc_id: {"id": 1})
     monkeypatch.setattr(svc.db_wfseq, "get_sequence_items", lambda seq_id: list(w.items))
     monkeypatch.setattr(svc.db_docs, "get_by_id", lambda doc_id: w.docs.get(doc_id))
-    # svc.db_docs IS modules.flow_gate.db.documents, the same module pipeline_service holds,
+    # svc.db_docs IS flowgate.workspace.document.repository.documents, the same module pipeline_service holds,
     # so the real transition_document_review reads and writes THIS World. That is what lets
     # the tests below assert on a rejection_history production actually produced.
     monkeypatch.setattr(svc.db_docs, "update", lambda doc_id, updates: w.update_doc(doc_id, updates))
@@ -525,7 +525,7 @@ def world(monkeypatch):
     # World asks anything: no document has a question container.
     # The hand-off's own-question probe lists the group's open containers first and parks
     # the chain when it cannot read them: the group has none.
-    from modules.flow_gate.db import questions as db_questions
+    from flowgate.workspace.question.repository import questions as db_questions
     monkeypatch.setattr(db_questions, "get_container_by_doc", lambda doc_id: None)
     monkeypatch.setattr(db_questions, "list_open_doc_ids_by_group", lambda group_id: [])
     return w
@@ -817,7 +817,7 @@ class TestValueResolution:
     def test_a_hand_edited_out_of_range_count_reads_as_no_review(self):
         """The write path is 422-guarded, so this can only come from an edited row; it must
         degrade rather than crash an unmanned chain."""
-        assert svc.resolve_review_count({"5": 4}, 5) == 0
+        assert svc.resolve_review_count({"5": 31}, 5) == 0
         assert svc.resolve_review_count({"5": True}, 5) == 0
 
     def test_round_limit_marks_minus_one_unbounded(self):
@@ -974,12 +974,12 @@ class TestAutoReject:
         assert text.startswith(svc.REVIEW_REJECT_HEADING)
 
     def test_the_cap_matches_the_response_it_shares_a_screen_with(self):
-        from modules.flow_gate.workflow import pipeline_service
+        from flowgate.flow.workflow.pipeline import service as pipeline_service
 
         assert svc.REVIEW_REASON_MAX_CHARS == pipeline_service.AI_RESPONSE_MAX_LEN
 
     def test_missing_reject_permission_stops_the_chain(self, monkeypatch):
-        from modules.flow_gate.workflow.routers import workflow as wf_routes
+        from flowgate.flow.workflow.pipeline import routes as wf_routes
 
         monkeypatch.setattr(wf_routes, "_get_user_permissions", lambda user: {"document.approve"})
         monkeypatch.setattr(db_users, "get_by_id", lambda uid: {"user_id": uid, "is_admin": 0})
@@ -989,8 +989,8 @@ class TestAutoReject:
         assert svc.is_resumable(svc.REVIEW_REJECT_DENIED_STOP_CODE) is False
 
     def test_a_failing_transition_stops_the_chain(self, monkeypatch):
-        from modules.flow_gate.workflow import pipeline_service
-        from modules.flow_gate.workflow.routers import workflow as wf_routes
+        from flowgate.flow.workflow.pipeline import service as pipeline_service
+        from flowgate.flow.workflow.pipeline import routes as wf_routes
 
         monkeypatch.setattr(wf_routes, "_get_user_permissions", lambda user: {"document.reject"})
         monkeypatch.setattr(db_users, "get_by_id", lambda uid: {"user_id": uid, "is_admin": 1})
@@ -1005,8 +1005,8 @@ class TestAutoReject:
         assert "Invalid review transition" in result["detail"]
 
     def test_a_successful_rejection_uses_the_single_writer(self, monkeypatch):
-        from modules.flow_gate.workflow import pipeline_service
-        from modules.flow_gate.workflow.routers import workflow as wf_routes
+        from flowgate.flow.workflow.pipeline import service as pipeline_service
+        from flowgate.flow.workflow.pipeline import routes as wf_routes
 
         seen: dict = {}
         monkeypatch.setattr(wf_routes, "_get_user_permissions", lambda user: {"document.reject"})
@@ -1085,7 +1085,7 @@ class TestStopCodesAndMention:
     def test_build_review_mention_itself_is_untouched(self):
         """The human [멘트복사] path shares that builder, so the clause is appended by the
         engine and never baked into the shared text."""
-        from modules.flow_gate.services import mention_service
+        from flowgate.ai.prompt.mention import service as mention_service
         import inspect
 
         source = inspect.getsource(mention_service.build_review_mention)
@@ -1237,9 +1237,10 @@ class TestCarriers:
         # listed file by file -- a hardcoded list is exactly the "physical filenames became
         # a test contract" problem the review named, and it silently stops covering a module
         # the next split adds.
-        _pkg = _SERVER_DIR / "modules" / "flow_gate" / "services" / "ai_invoke"
-        for path in list(sorted(_pkg.glob("*.py"))) + [
-            _SERVER_DIR / "modules" / "flow_gate" / "api" / "inbox_routes.py",
+        # The package is flowgate/ai/invoke/engine; rglob takes its providers/ transports too.
+        _pkg = _SERVER_DIR / "flowgate" / "ai" / "invoke" / "engine"
+        for path in list(sorted(_pkg.rglob("*.py"))) + [
+            _SERVER_DIR / "flowgate" / "workspace" / "document" / "inbox" / "routes.py",
         ]:
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
@@ -2225,7 +2226,7 @@ class TestParkHandoffNotifyScope0466:
 
     def _park_and_capture(self, monkeypatch, paused, stop_code):
         monkeypatch.setattr(svc.db_group_ai_leases, "release", lambda *a, **kw: None)
-        from modules.flow_gate.workflow import event_logger
+        from flowgate.flow.workflow.pipeline import event_logger
 
         signals: list[dict] = []
         monkeypatch.setattr(event_logger, "log_continuous_work_failed",
@@ -2951,12 +2952,12 @@ class TestBaselineLockGoodBadSentinel0501:
     def no_merge_claim(self, monkeypatch):
         # Isolated provider-selection world has no concurrent merge sessions.
         monkeypatch.setattr(svc.git_service, "get_branch_merge_group_claim", lambda group_id: None)
-        from modules.flow_gate.db import operation_job
+        from flowgate.infra.db import operation_job
         monkeypatch.setattr(operation_job, "get_group_freeze_claim", lambda group_id: None)
-        from modules.flow_gate.db import ai_run_identity
+        from flowgate.ai.invoke.repository import ai_run_identity
         monkeypatch.setattr(svc, "_next_run_id", lambda: "run_0501_provider_selection")
         monkeypatch.setattr(ai_run_identity, "claim", lambda record: None)
-        from modules.flow_gate.db import ai_providers
+        from flowgate.ai.providers.repository import ai_providers
         rows = {row["id"]: row for row in self._providers()}
         monkeypatch.setattr(ai_providers, "get_runnable_row", lambda pid, user: rows.get(pid))
 
@@ -2996,7 +2997,7 @@ class TestBaselineLockGoodBadSentinel0501:
                             lambda pid, branch, *, group_id: src_root)
         monkeypatch.setattr(svc, "_create_scratch", lambda pid, run_id, execution_nonce: src_root)
         monkeypatch.setattr(svc, "_cleanup_retained_scratches", lambda pid: None)
-        from modules.flow_gate.services import invoke_mention_service
+        from flowgate.ai.prompt import invoke_mention as invoke_mention_service
         monkeypatch.setattr(invoke_mention_service, "issue_rework_request", lambda **kw: {
             "raw_token": "raw", "token_id": "tok_0501_good_bad",
             "scratch_dir": str(src_root), "mention": "fix it",
@@ -3050,7 +3051,7 @@ class TestBaselineLockGoodBadSentinel0501:
                             lambda pid, branch, *, group_id: src_root)
         monkeypatch.setattr(svc, "_create_scratch", lambda pid, run_id, execution_nonce: src_root)
         monkeypatch.setattr(svc, "_cleanup_retained_scratches", lambda pid: None)
-        from modules.flow_gate.services import invoke_mention_service
+        from flowgate.ai.prompt import invoke_mention as invoke_mention_service
         monkeypatch.setattr(invoke_mention_service, "issue_rework_request", lambda **kw: {
             "raw_token": "raw", "token_id": "tok_0501_good_bad_unpinned",
             "scratch_dir": str(src_root), "mention": "fix it",
@@ -3295,7 +3296,7 @@ class TestSettleExtraction:
         row settle_completed_step receives is 'revised' — ('revised', 'approve') has to be a
         legal transition or every finite chain would park on approve_failed instead of
         moving on, which is the exact failure the memo would see as \"still not fixed\"."""
-        from modules.flow_gate.workflow.transition_rules import get_doc_review_rule
+        from flowgate.flow.workflow.pipeline.transition_rules import get_doc_review_rule
 
         assert get_doc_review_rule("rejected", "submit") == "revised"
         assert get_doc_review_rule("revised", "approve") == "approved"
@@ -3332,8 +3333,8 @@ def real_gate_exec(monkeypatch, world, gate_exec):
     """gate_exec's spawn captures, with _auto_reject restored to the real function and
     just enough of transition_document_review's dependencies patched (state-preserving,
     2.3) that it writes review_id-tagged rejection_history into world.docs."""
-    from modules.flow_gate.workflow import pipeline_service as ps
-    from modules.flow_gate.workflow.routers import workflow as wf_router
+    from flowgate.flow.workflow.pipeline import service as ps
+    from flowgate.flow.workflow.pipeline import routes as wf_router
 
     def _update(doc_id, fields):
         doc = world.docs.setdefault(doc_id, {})
@@ -3409,7 +3410,7 @@ class TestT0005ReviewIdAnchor:
         assert len({item["review_id"] for item in history}) == 2, "one item per row"
 
     def test_a3_a_pass_after_rework_finds_the_document_still_revised(self, world, real_gate_exec):
-        from modules.flow_gate.workflow.transition_rules import get_doc_review_rule
+        from flowgate.flow.workflow.pipeline.transition_rules import get_doc_review_rule
 
         world.fill(5, "doc-5")
         world.review("doc-5", "issues", revision_no=0)
@@ -3456,7 +3457,7 @@ class TestT0005ReviewIdAnchor:
         mark_revised puts the document back at pending_review WITHOUT bumping the
         revision -- exactly the state a landed rework does NOT produce -- so the old
         status-only + revision-match guard alone re-opens it for a second rejection."""
-        from modules.flow_gate.workflow import pipeline_service as ps
+        from flowgate.flow.workflow.pipeline import service as ps
 
         world.fill(5, "doc-5")
         world.review("doc-5", "issues", revision_no=0,
@@ -3768,9 +3769,9 @@ def lifecycle(monkeypatch, world, paused, tmp_path):
     paused-chain table, so what runs here is the production code path from _finalize_run
     through _maybe_auto_resume_hop, run_review_gate, _settle_gate_pass and _park_handoff.
     """
-    from modules.flow_gate.db import ai_invoke_runs as db_runs
-    from modules.flow_gate.workflow import event_logger
-    from modules.flow_gate.db import ai_run_identity
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
+    from flowgate.flow.workflow.pipeline import event_logger
+    from flowgate.ai.invoke.repository import ai_run_identity
     # Owned synthetic run; real nonce refusals have separate integration coverage.
     monkeypatch.setattr(ai_run_identity, "assert_owner", lambda *a, **kw: None)
 
@@ -4022,10 +4023,11 @@ class TestGateStopReachesEverySurfaceAfterFinalize:
 
 @pytest.mark.parametrize("rework", [False, True])
 def test_edit_and_rework_include_no_sequence_trigger_chain_qa_0110(monkeypatch, rework):
-    from modules.flow_gate.api import token_routes
-    from modules.flow_gate.services import mention_service, q_service
+    from flowgate.account.identity.tokens import routes as token_routes
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.workspace.question import q as q_service
 
-    from flowgate.card_document_edit import target as card_target
+    from flowgate.flow.card.document_edit import target as card_target
     # These in-memory legacy documents have no Graph card bindings.
     monkeypatch.setattr(card_target, "classify_card_slot", lambda doc: card_target.NON_CARD)
 

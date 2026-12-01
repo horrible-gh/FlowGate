@@ -39,7 +39,7 @@ ROOT_DOC = "wpprj-__ALL__-0402-R0001"
 # ── Part 1: expansion and canonical form (no DB) ─────────────────────────────
 
 def _plan(**over):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     counted = over.pop("counted_types", ["DS", "D", "P", "L", "DB", "N", "T", "TS"])
     counts = over.pop("counts", {"DS": 1, "D": 2, "P": 1, "L": 1, "DB": 0, "N": 1, "T": 3, "TS": 1})
@@ -85,7 +85,7 @@ def _legacy_client_steps(counted_types, quantities):
     previous body never had is ``card_id_unknown``. A body with no card_id at all in the fixed
     order inherits the previous ids and gets server-assigned ids for the new cards.
     """
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     steps = wp.expand_steps(counted_types, quantities)
     for step in steps:
@@ -95,7 +95,7 @@ def _legacy_client_steps(counted_types, quantities):
 
 def test_expand_steps_matches_the_designed_order():
     """DS · D · D · P · L · N · NR · T · TR ×3 · TS · TSR — 15 steps."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     steps = _plan()["steps"]
     assert [s["key"] for s in steps] == [
@@ -126,7 +126,7 @@ def test_set_steps_are_paired_and_tsr_is_locked():
 
 def test_canonical_dump_is_stable():
     """decision 3·4: fixed key order, 2-space indent, one trailing newline."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     text = wp.dumps(wp.validate(_plan()))
     assert text.endswith("}\n")
@@ -144,7 +144,7 @@ def test_canonical_dump_is_stable():
 
 
 def test_future_x_fields_are_preserved_and_typos_are_not():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _plan()
     body["x_experiment"] = {"a": 1}
@@ -163,14 +163,14 @@ def test_future_x_fields_are_preserved_and_typos_are_not():
 # ── Part 2: validation verdicts ──────────────────────────────────────────────
 
 def _codes(exc):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     return [e["code"] for e in wp.render_errors(exc.errors, "ko")]
 
 
 def test_locked_step_rejects_provider_and_note():
     """the screen locks the row, and the server refuses it too."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _plan()
     tsr = [s for s in body["steps"] if s["key"] == "TSR#1"][0]
@@ -189,7 +189,7 @@ def test_locked_step_rejects_provider_and_note():
 
 
 def test_provider_must_be_a_candidate():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _plan()
     body["steps"][1]["provider_id"] = "aip_gemini"
@@ -200,7 +200,7 @@ def test_provider_must_be_a_candidate():
 
 def test_duplicate_key_stops_before_the_quantity_comparison():
     """decision 5: one mistake must not be reported as two."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _plan()
     body["steps"].append(dict(body["steps"][1]))
@@ -216,7 +216,7 @@ def test_duplicate_key_stops_before_the_quantity_comparison():
      ("2", "count_not_integer"), (2.0, "count_not_integer")],
 )
 def test_count_boundaries(count, expected):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _plan(counted_types=["D"], counts={"D": 1})
     body["quantities"]["D"]["count"] = count
@@ -230,7 +230,7 @@ def test_count_boundaries(count, expected):
 
 
 def test_note_limits():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _plan(counted_types=["D"], counts={"D": 1})
     body["steps"][0]["note"] = "가" * wp.NOTE_MAX_CHARS
@@ -250,7 +250,7 @@ def test_note_limits():
 
 
 def test_binding_and_version_gates():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _plan()
     body["binding"] = "mandatory"
@@ -266,7 +266,7 @@ def test_binding_and_version_gates():
 
 
 def test_steps_must_match_quantities():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _plan(counted_types=["T"], counts={"T": 2})
     body["steps"] = body["steps"][:2]
@@ -276,7 +276,7 @@ def test_steps_must_match_quantities():
 
 
 def test_error_messages_follow_the_locale():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _plan()
     body["steps"][1]["provider_id"] = "aip_gemini"
@@ -290,7 +290,7 @@ def test_error_messages_follow_the_locale():
 
 def test_inbox_message_says_where_the_json_broke():
     """P0009 §5.2: "잘못된 형식입니다" alone makes an unattended worker repeat itself."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     raw = "# 작업계획\n\n| 타입 | 장수 |\n"
     try:
@@ -306,7 +306,7 @@ def test_inbox_message_says_where_the_json_broke():
 # ── Part 3: derived views and change summary ─────────────────────────────────
 
 def test_assignment_summary_uses_the_current_provider_name():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _plan()
     body["steps"][1]["provider_id"] = "aip_sonnet"
@@ -321,7 +321,7 @@ def test_assignment_summary_uses_the_current_provider_name():
 
 
 def test_change_summary_reports_what_changed():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     before = wp.validate(_plan())
     after_body = _plan(counts={"DS": 1, "D": 2, "P": 1, "L": 1, "DB": 0, "N": 1, "T": 4, "TS": 1})
@@ -346,7 +346,7 @@ def test_change_summary_reports_what_changed():
 
 def test_template_is_json_and_valid():
     """an AI can send the template back unchanged and be accepted."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     payload = wp.template_payload("ko")
     assert payload["body_format"] == "json"
@@ -360,7 +360,7 @@ def test_template_body_stays_zero_count():
     zero-count template body itself (the review corrected revision — count 0 stays 0; the examples
     live in the separate `examples` field instead).
     """
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = json.loads(wp.template_body())
     assert body["steps"] == []
@@ -373,7 +373,7 @@ def test_help_template_examples_match_make_step_and_cover_all_pair_roles():
     """canonical step examples must come from
     make_step itself, not hand-authored JSON (corrected revision R6 drift guard).
     """
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     examples = wp.canonical_step_examples()
     assert examples["single"] == wp.make_step("D", 1, None, "single")
@@ -397,7 +397,7 @@ def test_help_template_examples_validate_when_inserted_into_a_body():
     """Each canonical example must sit inside an otherwise-valid body without
     tripping validate() — proving the shape is usable, not just structurally similar.
     """
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     def envelope(counted_type, unit, steps):
         return {
@@ -430,7 +430,7 @@ def test_help_template_examples_validate_when_inserted_into_a_body():
 # ── Part 4: type registration and the audited type sets ───────────
 
 def test_work_plan_is_not_auto_complete():
-    from modules.flow_gate.documents.constants import (
+    from flowgate.workspace.document.core.constants import (
         AUTO_COMPLETE_TYPES,
         FILELESS_APPROVABLE_TYPES,
         HEAD_TYPE_GUARD_EXEMPT_TYPES,
@@ -451,7 +451,8 @@ def test_work_plan_is_not_auto_complete():
 
 
 def test_work_plan_reaches_the_review_and_linter_type_sets():
-    from modules.flow_gate import linter, process_service
+    from flowgate.workspace.document.core import header_lint as linter
+    from flowgate.workspace.document.workflow import process as process_service
 
     assert "WP" in linter.VALID_TYPES
     assert "WP" in process_service.REVIEW_REQUEST_TYPES
@@ -460,7 +461,7 @@ def test_work_plan_reaches_the_review_and_linter_type_sets():
 
 
 def test_type_annotation_marks_countable_types():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     rows = wp.annotate_types([
         {"type_code": "D", "series": "design"},
@@ -574,7 +575,7 @@ def tmp_db(tmp_path_factory):
 def patch_store(tmp_db):
     """Swap the STORE object, not get_store — patching the function leaks into modules
     imported later in the same session (a "passes alone, fails together" trap)."""
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original = conn_mod.STORE
     prev_pepper = os.environ.get("FLOWGATE_TOKEN_PEPPER_ACTIVE_ID")
@@ -611,10 +612,11 @@ def storage_root(tmp_path_factory, patch_store):
 
 @pytest.fixture(scope="module")
 def seed(tmp_db, patch_store):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
 
     projects.create({"project_id": PROJECT, "project_name": "WP Test"})
     users.create({
@@ -634,7 +636,7 @@ def seed(tmp_db, patch_store):
     # silently stopped covering the very check it was hiding.
     for perm in (
         "document.create", "document.read", "document.update",
-        "perm_document_create", "perm_document_read", "perm_document_update",
+        "project.document.create", "project.document.read", "project.document.update",
     ):
         store._execute(
             "INSERT OR IGNORE INTO permissions (permission_id, permission_name, created_at) VALUES (?,?,?)",
@@ -650,7 +652,7 @@ def seed(tmp_db, patch_store):
     )
     # The permission set is cached for 30 minutes per (user, project); drop it so this
     # module's first check reads the rows just inserted rather than an older empty set.
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.account.identity.rbac import permission as permission_service
 
     permission_service.clear_all_cache()
     db_groups.create({
@@ -668,8 +670,8 @@ def _client():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
 
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers.work_plan import router
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.flow.workplan.plan.routes import router
 
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
@@ -679,9 +681,9 @@ def _client():
 
 def _assert_exact_r0(doc_id: str, canonical: Path):
     """Return the sole r0 row after proving it is the canonical creation bytes."""
-    from modules.flow_gate.db import document_revisions as db_revisions
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workplan.plan import service as wp
 
     rows = db_revisions.list_by_doc_revision(doc_id, 0)
     assert len(rows) == 1
@@ -695,12 +697,12 @@ def _assert_exact_r0(doc_id: str, canonical: Path):
 
 
 def test_human_create_read_save_roundtrip(seed, storage_root):
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     client = _client()
     parent_before = dict(db_docs.get_by_id(ROOT_DOC))
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0002-WP",
     ):
         resp = client.post("/api/v1/documents/work-plan", json={
@@ -826,7 +828,7 @@ def test_save_http_localizes_validation_from_x_locale(
     """header -> route locale -> validator -> localized HTTP response."""
     client = _client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value=doc_code,
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -859,7 +861,7 @@ def test_save_http_validation_errors_carry_substituted_params():
     stay exactly as before for existing consumers."""
     client = _client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0999-WP",
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -911,7 +913,7 @@ def test_empty_selection_error_params_stay_locale_independent():
     assert empty_selection["params"] == {"what_key": "counted_types"}
     assert "수량을 확인할 타입" in empty_selection["msg"]
 
-    from modules.flow_gate.services import work_plan_service as wp_service
+    from flowgate.flow.workplan.plan import service as wp_service
 
     rerendered = wp_service.render_errors(
         [{
@@ -931,7 +933,7 @@ def test_capability_warning_findings_distinguishes_unassigned_from_incapable():
     """provider_id=None is a normal unassigned WP state and
     must not be treated like a specified-but-incapable/unknown/disabled provider by the
     capability confirmation gate."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     effective = {
         "providers": [
@@ -949,7 +951,7 @@ def test_capability_warning_findings_distinguishes_unassigned_from_incapable():
         return [t, tr]
 
     with patch(
-        "modules.flow_gate.settings.ai_settings_service.resolve_effective",
+        "flowgate.account.settings.ai.service.resolve_effective",
         return_value=effective,
     ):
         # 1. Both unassigned: no findings at all, so no ack is required to save.
@@ -990,7 +992,7 @@ def test_capability_warning_findings_distinguishes_unassigned_from_incapable():
 def test_human_create_applies_quantities_defaults_and_type_providers(seed):
     client = _client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0991-WP",
     ):
         resp = client.post("/api/v1/documents/work-plan", json={
@@ -1023,7 +1025,7 @@ def test_human_create_applies_quantities_defaults_and_type_providers(seed):
 def test_human_create_assigns_work_provider_to_report_pair_but_not_locked_tsr(seed):
     client = _client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0992-WP",
     ):
         resp = client.post("/api/v1/documents/work-plan", json={
@@ -1071,11 +1073,11 @@ def test_save_accepts_registered_provider_outside_candidates_but_rejects_unknown
     }
     with (
         patch(
-            "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+            "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
             return_value="0994-WP",
         ),
         patch(
-            "modules.flow_gate.settings.ai_settings_service.resolve_effective",
+            "flowgate.account.settings.ai.service.resolve_effective",
             return_value=effective,
         ),
     ):
@@ -1134,7 +1136,7 @@ def test_human_create_legacy_request_defaults_unspecified_types_to_zero(seed):
     no sequence yet (this fixture's ROOT_DOC) — never a guessed 1."""
     client = _client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0993-WP",
     ):
         resp = client.post("/api/v1/documents/work-plan", json={
@@ -1156,14 +1158,14 @@ def test_human_create_uses_workflow_type_counts_when_quantities_omitted(seed, st
     workflow_type_counts derivation over the bare 0 fallback, when the group's sequence
     already has decided items to derive from. An explicit request value still wins, and
     a type with neither an explicit value nor a derivation still lands at 0."""
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     # A group_id of its own, not the shared GROUP: get_pending_head_by_group scopes by
     # group_id alone, and this sequence deliberately stays pending forever (it never
     # includes "WP"), so sharing GROUP would make it shadow the pending head other
     # GROUP-scoped slot-filling tests expect (module-scoped seed/tmp_db fixtures share
     # one DB across this whole file).
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
     derivation_group = f"{GROUP}-derivation"
     root = f"{derivation_group}-R0901"
@@ -1181,7 +1183,7 @@ def test_human_create_uses_workflow_type_counts_when_quantities_omitted(seed, st
 
         client = _client()
         with patch(
-            "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+            "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
             return_value="0995-WP",
         ):
             resp = client.post("/api/v1/documents/work-plan", json={
@@ -1203,7 +1205,7 @@ def test_suggest_returns_the_documented_shape(seed, storage_root):
     """§4.9: only the changed cells, and a basis the server can actually name."""
     client = _client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0006-WP",
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -1228,12 +1230,12 @@ def test_suggest_returns_the_documented_shape(seed, storage_root):
 def test_a_work_plan_body_satisfies_the_approval_body_guard(seed, storage_root):
     """the plan uses the EXISTING review pipeline, so its JSON body has to
     read as a real body — otherwise every approval would fail with "빈 본문"."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.workflow.pipeline_service import _require_document_body_for_approval
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.pipeline.service import _require_document_body_for_approval
 
     client = _client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0007-WP",
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -1255,10 +1257,10 @@ def test_regenerate_recovers_a_work_plan_as_json(seed, storage_root):
     from fastapi import FastAPI
     from starlette.testclient import TestClient
 
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers.documents import router as documents_router
-    from modules.flow_gate.documents.routers.work_plan import router as wp_router
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.core.routes import router as documents_router
+    from flowgate.flow.workplan.plan.routes import router as wp_router
+    from flowgate.flow.workplan.plan import service as wp
 
     app = FastAPI()
     app.include_router(wp_router, prefix="/api/v1")
@@ -1267,7 +1269,7 @@ def test_regenerate_recovers_a_work_plan_as_json(seed, storage_root):
     client = TestClient(app, raise_server_exceptions=False)
 
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0008-WP",
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -1291,8 +1293,8 @@ def test_regenerate_recovers_a_work_plan_as_json(seed, storage_root):
 
 def test_help_serves_the_work_plan_template(seed):
     """the one type whose body an AI cannot guess must have a template."""
-    from modules.flow_gate.services import help_catalog
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.interaction.help import help_catalog
+    from flowgate.flow.workplan.plan import service as wp
 
     base = {
         "locale": "ko", "action_scope": "new", "principal_kind": "worker_token",
@@ -1322,7 +1324,7 @@ def test_help_serves_the_work_plan_template(seed):
 
 
 def test_ai_handoff_points_to_the_work_plan_body_template(seed):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     mention = mention_service.build_mention(
         project=PROJECT, module="default", group="0402",
@@ -1342,7 +1344,7 @@ def test_ai_handoff_points_to_the_work_plan_body_template(seed):
     ("ja", "正規 JSON"),
 ])
 def test_submit_help_explains_the_work_plan_body_contract(seed, locale, needle):
-    from modules.flow_gate.services import help_catalog
+    from flowgate.interaction.help import help_catalog
 
     payload = help_catalog._content_submit({
         "locale": locale, "action_scope": "new", "doc_type": "WP",
@@ -1370,7 +1372,7 @@ def test_human_create_refuses_an_empty_selection(seed):
 
     client = _client()
     with mock_patch(
-        "modules.flow_gate.documents.routers.work_plan._providers",
+        "flowgate.flow.workplan.plan.routes._providers",
         return_value=[{"id": "aip_opus", "name": "Claude Opus", "kind": "claude",
                        "exec_type": "cli", "enabled": True}],
     ):
@@ -1388,7 +1390,7 @@ def _inbox_client():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
 
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     app = FastAPI()
     app.include_router(inbox_routes.router)
@@ -1396,7 +1398,7 @@ def _inbox_client():
 
 
 def _token(tmp_path):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     result = token_service.issue(
         project=PROJECT, group_id=GROUP, action_scope="new",
@@ -1409,7 +1411,7 @@ def _inbox_post(tmp_path, content, doc_code="0003-WP", doc_type="WP", locale=Non
     headers = {"Authorization": f"Bearer {_token(tmp_path)}"}
     if locale:
         headers["X-Locale"] = locale
-    with patch("modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+    with patch("flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
                return_value=doc_code):
         return _inbox_client().post(
             "/api/v1/inbox",
@@ -1423,7 +1425,7 @@ def _inbox_post(tmp_path, content, doc_code="0003-WP", doc_type="WP", locale=Non
 
 
 def _inbox_edit(tmp_path, doc_id, content, *, locale=None):
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     token = token_service.issue(
         project=PROJECT, group_id=GROUP, action_scope="edit",
@@ -1442,7 +1444,7 @@ def _inbox_edit(tmp_path, doc_id, content, *, locale=None):
 
 
 def test_ai_inbox_creates_a_json_work_plan(seed, storage_root, tmp_path):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     raw_plan = _plan()
     for step in raw_plan["steps"]:
@@ -1501,8 +1503,8 @@ def test_ai_inbox_creates_a_json_work_plan(seed, storage_root, tmp_path):
 def test_ai_inbox_edit_reuses_derived_title_and_frozen_creation_locale(
     seed, storage_root, tmp_path,
 ):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workplan.plan import service as wp
 
     initial = wp.validate(
         _plan(counted_types=["D", "T"], counts={"D": 2, "T": 1}),
@@ -1551,9 +1553,9 @@ def test_ai_inbox_edit_reuses_derived_title_and_frozen_creation_locale(
 def test_ai_inbox_edit_cas_loser_rolls_back_body_and_keeps_title_meta(
     seed, storage_root, tmp_path,
 ):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.workplan.plan import service as wp
 
     initial = wp.validate(
         _plan(counted_types=["D", "T"], counts={"D": 2, "T": 1}),
@@ -1592,7 +1594,7 @@ def test_ai_inbox_edit_cas_loser_rolls_back_body_and_keeps_title_meta(
 
 
 def test_ai_inbox_refuses_markdown_and_rule_breaks(seed, tmp_path):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     markdown = _inbox_post(tmp_path, "# 작업계획\n\n| 타입 | 장수 |\n|---|---|\n| D | 2 |\n")
     assert markdown.status_code == 400
@@ -1627,7 +1629,7 @@ def _sequence_sql():
     they borrow the base implementation (which falls back to the sqlite query files)
     for the duration of the case and hand it back afterwards.
     """
-    from modules.flow_gate.db.connection import FlowGateStore, get_store
+    from flowgate.infra.db.connection import FlowGateStore, get_store
 
     store_cls = type(get_store())
     with patch.object(store_cls, "_sql", FlowGateStore._sql):
@@ -1640,7 +1642,7 @@ def _decide_sequence(root_doc_id: str, types: list[str]) -> int:
     No mock of get_pending_head_by_group here on purpose: the point of the test is
     that the route reads the head the database actually holds.
     """
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     db_wfseq.insert_sequence(root_doc_id)
     seq = db_wfseq.get_sequence_by_doc_id(root_doc_id)
@@ -1659,8 +1661,8 @@ def test_human_create_fills_a_pending_WP_slot(seed, storage_root):
     The AI path already fills its head at inbox step 7.5. Previously the human dialog
     left the WP step pending forever and created an orphaned member plan instead.
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     root = f"{GROUP}-R0900"
     db_docs.create({
@@ -1673,7 +1675,7 @@ def test_human_create_fills_a_pending_WP_slot(seed, storage_root):
 
         client = _client()
         with patch(
-            "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+            "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
             return_value="0901-WP",
         ):
             resp = client.post("/api/v1/documents/work-plan", json={
@@ -1697,8 +1699,8 @@ def test_human_create_fills_a_pending_WP_slot(seed, storage_root):
 
 def test_human_create_leaves_a_non_WP_head_alone(seed, storage_root):
     """Preserve advisory behavior: do not take a head slot belonging to another type."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     root = f"{GROUP}-R0910"
     db_docs.create({
@@ -1711,7 +1713,7 @@ def test_human_create_leaves_a_non_WP_head_alone(seed, storage_root):
 
         client = _client()
         with patch(
-            "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+            "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
             return_value="0911-WP",
         ):
             resp = client.post("/api/v1/documents/work-plan", json={
@@ -1733,10 +1735,10 @@ def test_ai_inbox_is_not_blocked_by_a_mismatched_workflow_head(seed, tmp_path):
     in the same test proves the guard still bites for a step document — otherwise this
     would pass just as well with the guard removed entirely.
     """
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     head = {"id": 1, "type": "DS", "label": "설계지시", "status": "pending"}
-    with patch("modules.flow_gate.api.inbox_routes.db_wfseq.get_pending_head_by_group",
+    with patch("flowgate.workspace.document.inbox.routes.db_wfseq.get_pending_head_by_group",
                return_value=head):
         resp = _inbox_post(tmp_path, wp.dumps(wp.validate(_plan())), doc_code="0004-WP")
         assert resp.status_code == 201, resp.text
@@ -1764,7 +1766,7 @@ def _seed_providers():
     Verify what auto_plan_body actually reads by seeding real tables and using the
     real resolver instead of replacing the settings service.
     """
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.infra.db.connection import get_store, now_iso
 
     store = get_store()
     now = now_iso()
@@ -1799,9 +1801,9 @@ def _full_client():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
 
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers.documents import router as documents_router
-    from modules.flow_gate.documents.routers.work_plan import router as wp_router
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.core.routes import router as documents_router
+    from flowgate.flow.workplan.plan.routes import router as wp_router
 
     app = FastAPI()
     app.include_router(wp_router, prefix="/api/v1")
@@ -1812,7 +1814,7 @@ def _full_client():
 
 def test_workflow_type_counts_folds_the_report_half_into_its_set():
     """A paired report is not a new set; preserve counts even if the instruction slot was removed."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     items = [{"type": t} for t in ("WP", "D", "D", "T", "TR", "TS", "TSR", "AC")]
     assert wp.workflow_type_counts(items) == {"D": 2, "T": 1, "TS": 1}
@@ -1822,7 +1824,7 @@ def test_workflow_type_counts_folds_the_report_half_into_its_set():
 
 def test_unwritten_plan_is_only_the_never_written_file():
     """Recover only files that never held a plan; leave any existing content untouched."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     assert wp.is_unwritten_plan("") is True
     assert wp.is_unwritten_plan("---\ntype: WP\ntitle: ww\n---\n") is True
@@ -1836,7 +1838,7 @@ def test_next_empty_creates_a_plan_that_opens_as_a_table(seed, storage_root):
     This was the reported Expecting value: line 1 column 1 failure. Derive counts
     from the group sequence and providers from project execution/type-assignment rules.
     """
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     _seed_providers()
     root = f"{GROUP}-R0920"
@@ -1849,7 +1851,7 @@ def test_next_empty_creates_a_plan_that_opens_as_a_table(seed, storage_root):
     with _sequence_sql():
         _decide_sequence(root, ["WP", "D", "D", "T", "TR", "TS", "TSR"])
         with patch(
-            "modules.flow_gate.documents.routers.documents.numbering_service.reserve_document",
+            "flowgate.workspace.document.core.routes.numbering_service.reserve_document",
             return_value="0921-WP",
         ):
             created = client.post("/api/v1/documents/next-empty", json={
@@ -1906,7 +1908,7 @@ def test_next_empty_creates_a_plan_that_opens_as_a_table(seed, storage_root):
 
 def test_next_empty_still_writes_markdown_for_other_types(seed, storage_root):
     """Only work plans differ; other blank document types retain the existing Markdown skeleton."""
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     root = f"{GROUP}-R0930"
     db_docs.create({
@@ -1918,7 +1920,7 @@ def test_next_empty_still_writes_markdown_for_other_types(seed, storage_root):
     with _sequence_sql():
         _decide_sequence(root, ["N", "NR"])
         with patch(
-            "modules.flow_gate.documents.routers.documents.numbering_service.reserve_document",
+            "flowgate.workspace.document.core.routes.numbering_service.reserve_document",
             return_value="0931-N",
         ):
             created = client.post("/api/v1/documents/next-empty", json={
@@ -1939,9 +1941,9 @@ def test_an_already_broken_plan_heals_the_first_time_it_is_opened(seed, storage_
     never held a plan, create canonical content on opening and repoint the document.
     Preserve the previous Markdown file.
     """
-    from modules.flow_gate.db import document_revisions as db_revisions
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.storage import paths as storage_paths
 
     _seed_providers()
     root = f"{GROUP}-R0940"
@@ -1988,9 +1990,9 @@ def test_an_already_broken_plan_heals_the_first_time_it_is_opened(seed, storage_
 
 def test_a_broken_plan_with_content_is_never_overwritten(seed, storage_root):
     """Never overwrite a partially written broken plan; hand it to the source view."""
-    from modules.flow_gate.db import document_revisions as db_revisions
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.storage import paths as storage_paths
 
     doc_id = f"{GROUP}.0951-WP"
     path = storage_paths.document_path(
@@ -2017,7 +2019,7 @@ def test_a_broken_plan_with_content_is_never_overwritten(seed, storage_root):
 
 
 def test_template_includes_real_candidates_and_note_rules(monkeypatch):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     monkeypatch.setattr(wp, "_effective_chain", lambda _project: {
         "providers": [{
@@ -2049,8 +2051,8 @@ def test_template_includes_real_candidates_and_note_rules(monkeypatch):
 
 
 def test_work_plan_fill_mention_contains_three_scopes_and_note_instruction(monkeypatch):
-    from modules.flow_gate.services import mention_service
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.flow.workplan.plan import service as wp
 
     monkeypatch.setattr(
         mention_service,
@@ -2100,7 +2102,7 @@ def test_work_plan_fill_mention_contains_three_scopes_and_note_instruction(monke
 def test_suggest_scope_validates_and_echoes_the_exact_boundary(seed, storage_root):
     client = _client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0012-WP",
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -2155,9 +2157,9 @@ def test_suggest_selects_every_registered_provider_from_an_empty_candidate_snaps
         {"id": "aip_sonnet", "name": "Claude Sonnet", "kind": "claude", "exec_type": "cli", "enabled": True},
     ]
     with mock_patch(
-        "modules.flow_gate.documents.routers.work_plan._providers", return_value=providers,
+        "flowgate.flow.workplan.plan.routes._providers", return_value=providers,
     ), mock_patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0591-WP",
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -2197,14 +2199,14 @@ def test_suggest_selects_every_registered_provider_from_an_empty_candidate_snaps
     ],
 )
 def test_derived_title_uses_canonical_totals_and_normalized_locale(locale, expected):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     body = _plan(counted_types=["D", "T"], counts={"D": 2, "T": 1})
     assert wp.derived_title(body, locale) == expected
 
 
 def test_title_locale_is_stored_first_then_inferred_once_for_legacy_rows():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     assert wp.resolve_title_locale(
         {"work_plan": {"title_locale": "en"}},
@@ -2221,12 +2223,12 @@ def test_title_locale_is_stored_first_then_inferred_once_for_legacy_rows():
 
 
 def test_title_body_revision_and_locale_move_as_one_state(seed, storage_root):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workplan.plan import service as wp
 
     client = _full_client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0996-WP",
     ):
         created_response = client.post(
@@ -2256,7 +2258,7 @@ def test_title_body_revision_and_locale_move_as_one_state(seed, storage_root):
     )
     published = []
     with patch(
-        "flowgate.card_document_edit.contacts.broadcast_event_threadsafe",
+        "flowgate.flow.card.document_edit.write.contacts.broadcast_event_threadsafe",
         side_effect=published.append,
     ):
         saved_response = client.put(
@@ -2341,7 +2343,7 @@ def test_title_body_revision_and_locale_move_as_one_state(seed, storage_root):
         failed_body["counted_types"], failed_body["quantities"],
     )
     with patch(
-        "modules.flow_gate.storage.files.replace_restorably",
+        "flowgate.infra.storage.files.replace_restorably",
         side_effect=OSError("simulated write failure"),
     ):
         failed = client.put(
@@ -2358,10 +2360,10 @@ def test_title_body_revision_and_locale_move_as_one_state(seed, storage_root):
 # ── the earlier change the earlier implementation: durable r0 recovery contract ──────────────────
 
 def test_r0_snapshot_survives_first_save_without_duplicate_or_overwrite(seed, storage_root):
-    from modules.flow_gate.db import document_revisions as db_revisions
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import work_plan_service as wp
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workplan.plan import service as wp
+    from flowgate.infra.storage import paths as storage_paths
 
     doc_id = f"{GROUP}-WP0599"
     canonical = storage_root / "r0-contract" / "document.json"
@@ -2426,11 +2428,11 @@ def test_r0_snapshot_survives_first_save_without_duplicate_or_overwrite(seed, st
 
 
 def test_revision_snapshot_fails_closed_for_missing_corrupt_and_ambiguous(seed, storage_root):
-    from modules.flow_gate.db import document_revisions as db_revisions
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db.connection import get_store, now_iso
-    from modules.flow_gate.services import work_plan_service as wp
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.db.connection import get_store, now_iso
+    from flowgate.flow.workplan.plan import service as wp
+    from flowgate.infra.storage import paths as storage_paths
 
     def make_doc(suffix: str, seq: int):
         doc_id = f"{GROUP}-WP0599{suffix}"
@@ -2491,14 +2493,14 @@ def test_created_r0_restores_before_first_save_and_preserves_broken_raw(
     """Creation -> unreadable r0 listing -> guarded CAS restore -> current+1."""
     from fastapi import HTTPException
 
-    from modules.flow_gate.db import document_revisions as db_revisions
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_events as db_events
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_events as db_events
+    from flowgate.flow.workplan.plan import service as wp
 
     client = _client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0603-WP",
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -2539,7 +2541,7 @@ def test_created_r0_restores_before_first_save_and_preserves_broken_raw(
     assert canonical.read_text(encoding="utf-8") == broken_raw
 
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.document_service.is_final_approved",
+        "flowgate.flow.workplan.plan.routes.document_service.is_final_approved",
         return_value=True,
     ):
         guarded = client.post(
@@ -2550,7 +2552,7 @@ def test_created_r0_restores_before_first_save_and_preserves_broken_raw(
     assert db_docs.get_by_id(doc_id)["revision_no"] == 0
 
     with patch(
-        "modules.flow_gate.documents.routers.documents._reject_if_group_disposed",
+        "flowgate.workspace.document.core.routes._reject_if_group_disposed",
         side_effect=HTTPException(status_code=409, detail="disposed"),
     ):
         disposed = client.post(
@@ -2560,7 +2562,7 @@ def test_created_r0_restores_before_first_save_and_preserves_broken_raw(
     assert disposed.status_code == 409
 
     with patch(
-        "modules.flow_gate.documents.routers.documents._reject_if_group_ai_running",
+        "flowgate.workspace.document.core.routes._reject_if_group_ai_running",
         side_effect=HTTPException(status_code=409, detail="ai running"),
     ):
         ai_running = client.post(
@@ -2599,11 +2601,11 @@ def test_created_r0_restores_before_first_save_and_preserves_broken_raw(
 
 def test_r0_restore_after_first_save_keeps_0597_revision_history(seed, storage_root):
     """The ordinary 0597 N -> N+1 before-image row remains unchanged."""
-    from modules.flow_gate.db import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
 
     client = _client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0605-WP",
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -2642,12 +2644,12 @@ def test_r0_restore_after_first_save_keeps_0597_revision_history(seed, storage_r
 
 
 def test_restore_listing_fails_closed_for_ambiguous_revision(seed, storage_root):
-    from modules.flow_gate.db import document_revisions as db_revisions
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
+    from flowgate.infra.db.connection import get_store, now_iso
 
     client = _client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0604-WP",
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -2685,10 +2687,10 @@ def test_restore_listing_fails_closed_for_ambiguous_revision(seed, storage_root)
 # ── the earlier change the earlier implementation: connected recovery regression ────────────────
 
 def _create_connected_r0(client, storage_root, doc_code: str):
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value=doc_code,
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -2708,7 +2710,7 @@ def _create_connected_r0(client, storage_root, doc_code: str):
 
 
 def test_connected_first_save_keeps_one_original_r0(seed, storage_root):
-    from modules.flow_gate.db import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
 
     client = _client()
     payload, canonical, initial_bytes, r0, baseline = _create_connected_r0(
@@ -2731,8 +2733,8 @@ def test_connected_first_save_keeps_one_original_r0(seed, storage_root):
 def test_closed_work_plan_blocks_save_and_r0_restore_without_mutation(
     seed, storage_root,
 ):
-    from modules.flow_gate.db import document_revisions as db_revisions
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import documents as db_docs
 
     client = _client()
     payload, canonical, initial_bytes, r0, baseline = _create_connected_r0(
@@ -2775,10 +2777,10 @@ def test_closed_work_plan_blocks_save_and_r0_restore_without_mutation(
 def test_restore_bad_r0_backup_fails_closed_without_partial_mutation(
     seed, storage_root, failure, doc_code, expected_reason, monkeypatch,
 ):
-    from modules.flow_gate.db import document_revisions as db_revisions
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.db.connection import get_store
+    from flowgate.infra.storage import paths as storage_paths
 
     client = _client()
     payload, canonical, initial_bytes, r0, baseline = _create_connected_r0(
@@ -2832,14 +2834,14 @@ def test_restore_bad_r0_backup_fails_closed_without_partial_mutation(
 
 def test_unreadable_revision_restore_contract(seed, storage_root):
     """Connected regression: unreadable listing -> CAS restore -> N+1 history."""
-    from modules.flow_gate.db import document_revisions as db_revisions
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db.connection import now_iso
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.db.connection import now_iso
+    from flowgate.flow.workplan.plan import service as wp
 
     client = _client()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0990-WP",
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -2896,7 +2898,7 @@ def test_unreadable_revision_restore_contract(seed, storage_root):
     # The restore endpoint must preserve the existing final-approval edit guard.
     # Exercise the connected HTTP route while the real is_document_editable() decides.
     with patch(
-        "modules.flow_gate.documents.routers.work_plan.document_service.is_final_approved",
+        "flowgate.flow.workplan.plan.routes.document_service.is_final_approved",
         return_value=True,
     ):
         final_approved = client.post(
@@ -2968,8 +2970,8 @@ def test_unreadable_revision_restore_contract(seed, storage_root):
 
 def test_revision_brief_fails_closed_for_untrusted_backup(seed, storage_root):
     """An out-of-root backup is listed as unavailable and its path never leaks."""
-    from modules.flow_gate.db import document_revisions as db_revisions
-    from modules.flow_gate.db.connection import now_iso
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
+    from flowgate.infra.db.connection import now_iso
 
     doc_id = "wpprj-__ALL__-0402.0990-WP"
     db_revisions.create({
@@ -2983,7 +2985,7 @@ def test_revision_brief_fails_closed_for_untrusted_backup(seed, storage_root):
     response = _client().get(f"/api/v1/documents/{doc_id}/work-plan")
     # The canonical is readable after the preceding restore; inspect the helper through a
     # temporary unreadable current body to exercise the actual HTTP recovery listing.
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     row = db_docs.get_by_id(doc_id)
     canonical = storage_root / row["file_path"]
     original = canonical.read_text(encoding="utf-8")
@@ -3002,7 +3004,7 @@ def test_revision_brief_fails_closed_for_untrusted_backup(seed, storage_root):
 @pytest.fixture(autouse=True)
 def dedicated_document_write_ports_0127(monkeypatch):
     # Direct service/route fixtures reproduce the composition root's required ports.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration as document_edit
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration as document_edit
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     document_edit.register()

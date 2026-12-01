@@ -79,9 +79,9 @@ def test_the_registered_queries_carry_the_three_columns_both_ways():
     assert "source_wp_card_id" in queries["insert_sequence_item"]
     assert "wsi.source_wp_card_id" in queries["get_sequence_items"]
 
-from modules.flow_gate.services import work_plan_apply_service as wpa
-from modules.flow_gate.services import work_plan_sequence_service as wpseq
-from modules.flow_gate.services import workflow_decision_service as wds
+from flowgate.flow.workplan.plan import apply as wpa
+from flowgate.flow.workplan.plan import sequence as wpseq
+from flowgate.flow.workflow.decision import service as wds
 
 
 # ── the plan — the example group every scenario shares ───────────────────────
@@ -631,7 +631,7 @@ class _ExecutionSettingsStore:
 
 @pytest.fixture
 def execution_settings_db(monkeypatch, migrated_sqlite_db):
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     db_path = migrated_sqlite_db("sequence_execution_settings_0554.db")
     store = _ExecutionSettingsStore(db_path)

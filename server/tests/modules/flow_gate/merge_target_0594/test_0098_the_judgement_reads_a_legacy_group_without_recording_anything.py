@@ -52,9 +52,9 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_0098_the_judgement_reads_a_legacy_group_without_recording_anything(proj, check_budget):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = _legacy_group(proj, 58)
     proj.local_branch("develop")

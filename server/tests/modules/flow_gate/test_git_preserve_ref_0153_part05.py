@@ -132,18 +132,19 @@ def test_release_delete_is_audited_on_the_session(env, outcome):
 def test_no_automatic_path_deletes_preserve_refs():
     """§5.2/§5.4: only preserve.release_preserved_ref deletes, and nothing calls it. No
     other product module deletes under the prefix or sweeps the whole refs/flowgate/."""
-    server = Path(gs.__file__).resolve().parents[3]
+    # gs is server/flowgate/delivery/gate/merge/review.py; parents[4] is server/.
+    server = Path(gs.__file__).resolve().parents[4]
+    assert (server / 'flowgate' / 'infra' / 'git' / 'preserve.py').is_file()
     offenders = []
-    for top in ('modules', 'flowgate'):
-        for path in (server / top).rglob('*.py'):
-            if path.name == 'preserve.py':
-                continue
-            text = path.read_text(encoding='utf-8', errors='replace')
-            if 'release_preserved_ref' in text or 'PRESERVE_REF_PREFIX' in text:
+    for path in (server / 'flowgate').rglob('*.py'):
+        if path.name == 'preserve.py':
+            continue
+        text = path.read_text(encoding='utf-8', errors='replace')
+        if 'release_preserved_ref' in text or 'PRESERVE_REF_PREFIX' in text:
+            offenders.append(str(path))
+        for quote in ('"', "'"):
+            if f'refs/flowgate/{quote}' in text or f'refs/flowgate/preserve/{quote}' in text:
                 offenders.append(str(path))
-            for quote in ('"', "'"):
-                if f'refs/flowgate/{quote}' in text or f'refs/flowgate/preserve/{quote}' in text:
-                    offenders.append(str(path))
     assert offenders == []
 def test_preserve_ref_alone_keeps_commit_and_parents_through_external_gc(env):
     r = env.repo

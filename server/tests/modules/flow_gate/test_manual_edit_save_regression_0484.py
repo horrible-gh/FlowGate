@@ -55,7 +55,7 @@ def _stub_route(monkeypatch, documents_router, doc: dict, existing_body: str):
 def _patch_client(documents_router) -> TestClient:
     """Real HTTP client over the documents router (the earlier implementation: through the door,
     not the function — mirrors ``tests/inbox_client.py``'s rationale)."""
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.account.identity.auth.middleware import get_current_user
 
     app = FastAPI()
     app.include_router(documents_router.router, prefix="/api/v1")
@@ -65,7 +65,7 @@ def _patch_client(documents_router) -> TestClient:
 
 @pytest.mark.parametrize("edit_kind", ["header", "body"])
 def test_tr_manual_save_retry_saves_without_required_sections(monkeypatch, tmp_path, edit_kind):
-    from modules.flow_gate.documents.routers import documents as documents_router
+    from flowgate.workspace.document.core import routes as documents_router
 
     edited_content = _EDITS[edit_kind]
 
@@ -86,7 +86,7 @@ def test_tr_manual_save_retry_saves_without_required_sections(monkeypatch, tmp_p
 
 @pytest.mark.parametrize("edit_kind", ["header", "body"])
 def test_tr_manual_save_retry_rpc_alias_saves_without_required_sections(monkeypatch, tmp_path, edit_kind):
-    from modules.flow_gate.documents.routers import documents as documents_router
+    from flowgate.workspace.document.core import routes as documents_router
 
     edited_content = _EDITS[edit_kind]
 
@@ -109,7 +109,7 @@ def test_tr_manual_save_retry_rpc_alias_saves_without_required_sections(monkeypa
 @pytest.mark.parametrize("doc_type", ["N", "NR"])
 @pytest.mark.parametrize("edit_kind", ["header", "body"])
 def test_non_tr_manual_save_retry_still_saves(monkeypatch, tmp_path, doc_type, edit_kind, rpc):
-    from modules.flow_gate.documents.routers import documents as documents_router
+    from flowgate.workspace.document.core import routes as documents_router
 
     edited_content = _EDITS[edit_kind]
 
@@ -130,7 +130,7 @@ def test_non_tr_manual_save_retry_still_saves(monkeypatch, tmp_path, doc_type, e
 
 @pytest.mark.parametrize("rpc", [False, True])
 def test_legacy_markdown_survives_read_and_header_edit(monkeypatch, tmp_path, rpc):
-    from modules.flow_gate.documents.routers import documents as documents_router
+    from flowgate.workspace.document.core import routes as documents_router
 
     legacy = _ORIGINAL + "\n## \ub2e8\uacc4\ubcc4 \ud655\uc778\n\n### Old checklist\n- Step: incomplete\n"
     changed = legacy.replace("title: old title", "title: corrected title")

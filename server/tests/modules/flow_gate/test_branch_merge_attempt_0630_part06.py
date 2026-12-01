@@ -44,7 +44,7 @@ from tests.modules.flow_gate.test_branch_merge_attempt_0630 import (
 )
 
 def test_17_large_conflict_mention_omits_chunk_text_and_is_project_scoped(proj):
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
     p = proj
     big_target = "".join(f"target line {i} {'x' * 60}\n" for i in range(200))
     big_source = "".join(f"source line {i} {'y' * 60}\n" for i in range(200))
@@ -52,7 +52,7 @@ def test_17_large_conflict_mention_omits_chunk_text_and_is_project_scoped(proj):
     p.branch("feature")
     p.commit_on("develop", {"same.txt": big_target})
     p.commit_on("feature", {"same.txt": big_source})
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     out = svc.merge_branches(p.pid, "feature", "develop", push=False)
     mention = token_routes._build_conflict_mention(
         group_id=None, project_id=p.pid, merge_id=out["merge_id"], scratch_dir="",
@@ -64,13 +64,13 @@ def test_17_large_conflict_mention_omits_chunk_text_and_is_project_scoped(proj):
     assert "owner: branch_merge" in mention and "group: None" not in mention
     assert len(mention) < 20_000
 def test_18_eol_only_conflict_goes_to_review_without_an_ai_run(proj):
-    from modules.flow_gate.services.git import branch_merge
+    from flowgate.delivery.gate.merge.branches import merge as branch_merge
     p = proj
     p.branch("develop")
     p.branch("feature")
     p.commit_on("develop", {"same.txt": b"base\r\n"}, "crlf")
     p.commit_on("feature", {"same.txt": b"base\nadded\n"}, "append")
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     out = svc.merge_branches(p.pid, "feature", "develop", push=False)
     if out["status"] == "merged":
         pytest.skip("this git merged the EOL change cleanly; no EOL-only conflict to test")
@@ -96,8 +96,8 @@ def test_19_duplicate_approve_is_idempotent(proj):
     assert first["status"] == "merged" and second["status"] == "already_applied"
     assert p.sha("refs/heads/develop") == head
 def test_20_21_open_attempt_pins_source_and_target(proj):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.git.credentials import GitServiceError
     p = proj
     out, _before = p.conflict()
     assert svc.check_branch_delete(p.pid, "feature") == "branch_in_use"

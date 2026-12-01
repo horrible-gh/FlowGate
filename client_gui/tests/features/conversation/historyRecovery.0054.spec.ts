@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { createConversationSession, type ConversationSession } from '@/features/conversation/conversationSession'
 import { createFakeSource, turn } from './fakeConversationSource'
 const scope={projectId:'p',groupId:'p.m.0001'}
@@ -22,17 +22,20 @@ it('pages beyond 100 and does not fetch details for 140 proven replies',async()=
   expect(fake.source.fetchRun).not.toHaveBeenCalled()
   expect(session.state.activities.some(a=>a.kind==='status'&&a.code==='run_history_unconfirmed')).toBe(false)
 })
-it('names a genuinely failed run, supports dismiss, and retries it',async()=>{
+it('logs a genuinely failed run to the console only, never to the timeline, and retries it',async()=>{
+  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{})
   const fake=createFakeSource({chats:[{id:chat,title:'Chat',updatedAt:null}],turns:{[chat]:[]}})
   fake.source.listRuns.mockResolvedValue({items:[{runId:'failed-run',docRef:chat}],total:1,hasMore:false})
   fake.source.fetchRun.mockRejectedValue(new Error('offline'))
   session=createConversationSession({source:fake.source})
   await session.setScope(scope);await flushPromises()
-  expect(session.state.activities).toContainEqual(expect.objectContaining({code:'run_history_unconfirmed',text:'failed-run'}))
-  session.dismissHistoryWarning()
   expect(session.state.activities.some(a=>a.kind==='status'&&a.code==='run_history_unconfirmed')).toBe(false)
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining(`${chat}; unconfirmed runs: failed-run`))
+  warn.mockClear()
   fake.source.fetchRun.mockResolvedValue({runId:'failed-run',docRef:chat,actionScope:'chat',groupId:scope.groupId,status:'finished',endReason:'exited',outcome:'none',exitCode:0})
   await session.recover({history:true})
   expect(session.state.activities.some(a=>a.kind==='status'&&a.code==='run_history_unconfirmed')).toBe(false)
+  expect(warn).not.toHaveBeenCalled()
+  warn.mockRestore()
   expect(fake.source.startChatRun).not.toHaveBeenCalled()
 })

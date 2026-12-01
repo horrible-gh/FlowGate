@@ -25,11 +25,15 @@ import { notifyGetRetry } from './requestRecovery'
 import { createConnectionRecovery } from './connectionRecovery'
 import { connectionLost, setConnectionLost } from './connectionStatus'
 import { createConnectionGate } from './connectionGate'
+import { SUPPRESS_FORBIDDEN_FLAG, isQuietForbiddenPath, reportForbidden } from './permissions/forbidden'
+import { reportRequestLeaving } from './permissions/requestSignal'
 
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean
   /** B4: how many times this GET was already re-sent after a transient failure. */
   _getRetryCount?: number
+  /** This call shows its own refusal: the common "no permission" box is not raised for its 403. */
+  fgSuppressForbidden?: boolean
 }
 
 export const getBaseUrl = (): string =>
@@ -373,7 +377,20 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return prepareRequest(config)
 })
 
+/**
+ * 0090 (F90-28): a read the person did not start — a timer or a pushed event refreshing something already on show
+ * (the designer bell's 5-second poll). It goes out like any other GET but is not reported as a request leaving, so it
+ * does not start a permission round: the round is for "whatever the person does first after a change"
+ * (shared/permissions/requestSignal.ts), and a timer firing is not something the person did. Without this, every poll
+ * tick re-read /auth/me and the workspace list for as long as a project stayed open.
+ */
+export interface BackgroundReadOption { background?: boolean }
+
 function prepareRequest(config: InternalAxiosRequestConfig): InternalAxiosRequestConfig {
+  // The next request after the permission answers have grown old asks for them again (shared/permissions/capabilities).
+  if (!(config as InternalAxiosRequestConfig & BackgroundReadOption).background) {
+    try { reportRequestLeaving(config.url || "") } catch { /* a listener must never hold a request back */ }
+  }
   const match = /^\/api\/v1\/projects\/([^/?]+)\/(groups\/tree|git\/groups\/[^/?]+\/tree)$/.exec((config.url || '').split('?')[0]!)
   try {
   if (config.method?.toLowerCase() === 'get' && match) {
@@ -838,6 +855,17 @@ api.interceptors.response.use(
 
     if (isRecoveryFailure(error)) connectionRecovery.start()
 
+    // A 403 is the server saying "not you": the permission answers this screen holds may be stale, and the
+    // person must see that instead of an empty list or a spinner. Raised once here for every caller; a call
+    // that words its own refusal sets `fgSuppressForbidden`, and a few probes are quiet by nature.
+    if (error.response?.status === 403) {
+      const path = originalRequest?.url ?? ''
+      const body = error.response.data as { detail?: unknown } | undefined
+      reportForbidden(path, body?.detail, {
+        silent: originalRequest?.[SUPPRESS_FORBIDDEN_FLAG] === true || isQuietForbiddenPath(path),
+      })
+    }
+
     if (error.response?.status !== 401 || !originalRequest || originalRequest._retry) {
       return Promise.reject(error)
     }
@@ -889,7 +917,9 @@ export const postRequest = async <T>(path: string, data: unknown, config?: Axios
 // still pending gets that pending promise. The entry is dropped as soon as the
 // request settles, so sequential refetches (e.g. re-reading status right after
 // a finalize POST) always hit the server.
-const inflightGets = new Map<string, Promise<AxiosResponse<unknown>>>()
+// `reported`: whether this network call has already been reported as a request leaving (prepareRequest). A call
+// started by a background read is not; see getRequest for the person's request that joins it.
+const inflightGets = new Map<string, { request: Promise<AxiosResponse<unknown>>; reported: boolean }>()
 
 const getRequestKey = (path: string, params: Record<string, unknown>): string => {
   const keys = Object.keys(params).sort()
@@ -900,18 +930,29 @@ const getRequestKey = (path: string, params: Record<string, unknown>): string =>
 
 // `config` (optional) carries per-request extras such as headers (the earlier change: the Canvas
 // tab id header). It is not part of the dedupe key: a caller sends the same extras for the same GET.
+// `background: true` marks a read the person did not start (see BackgroundReadOption).
 export const getRequest = async <T>(
   path: string,
   params: Record<string, unknown> = {},
-  config: Omit<AxiosRequestConfig, 'params'> = {},
+  config: Omit<AxiosRequestConfig, 'params'> & BackgroundReadOption = {},
 ): Promise<AxiosResponse<T>> => {
   const key = getRequestKey(path, params)
+  const background = config.background === true
   const inflight = inflightGets.get(key)
-  if (inflight) return inflight as Promise<AxiosResponse<T>>
+  if (inflight) {
+    // 0090 (F90-28): the person asks for a GET whose twin a background read (the bell's poll) already has on the
+    // wire. The answer is still shared, but the person's request must give the same signal it gives when it goes
+    // out itself — prepareRequest never runs for it — so the permission round starts as it always did.
+    if (!background && !inflight.reported) {
+      inflight.reported = true
+      try { reportRequestLeaving(path) } catch { /* a listener must never hold a request back */ }
+    }
+    return inflight.request as Promise<AxiosResponse<T>>
+  }
   const request = api.get<T>(path, { ...config, params }).finally(() => {
     inflightGets.delete(key)
   })
-  inflightGets.set(key, request as Promise<AxiosResponse<unknown>>)
+  inflightGets.set(key, { request: request as Promise<AxiosResponse<unknown>>, reported: !background })
   return request
 }
 

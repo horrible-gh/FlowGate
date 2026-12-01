@@ -1,8 +1,7 @@
-"""FlowGate v0.2 application package.
+"""FlowGate server application package.
 
-New and substantially reworked server code lives here; the existing
-``modules.flow_gate`` tree stays where it is. Dependencies point one way only:
-``flowgate`` may reuse ``modules.flow_gate``, never the reverse (the AI invoke engine
-reaches this package through ``modules.flow_gate.services.chat_run_hooks`` handlers that
-the composition root registers).
+All server code lives here, grouped by domain (``account``, ``ai``, ``app``, ``delivery``,
+``flow``, ``infra``, ``interaction``, ``shared``, ``workspace``); the legacy flow_gate tree
+was moved into these packages. The AI invoke engine reaches the card handlers through
+``flowgate.ai.invoke.chat_run_hooks`` handlers that the composition root registers.
 """

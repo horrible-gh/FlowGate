@@ -1,7 +1,7 @@
 """The shared credential redaction rule (decision 6).
 
-Moved here unchanged from ``flowgate/conversation/chat_errors.py`` so the server log table
-(``modules.flow_gate.services.server_logs``) masks exactly what a chat error masks. ``chat_errors.redact`` keeps its
+Moved here unchanged from ``flowgate/interaction/chat/session/chat_errors.py`` so the server log table
+(``flowgate.infra.process.server_logs``) masks exactly what a chat error masks. ``chat_errors.redact`` keeps its
 own name and behaviour on top of this: same patterns, same ``***`` mask, same 4000-character cut there.
 
 The rule stays identical to the client's ``redactChatError`` (client_gui/src/features/conversation/chatErrors.ts).

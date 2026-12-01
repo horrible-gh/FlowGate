@@ -8,12 +8,13 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate import process_service
-from modules.flow_gate.db import groups as db_groups
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services.git import group_work_base, worktree as worktree_service
-from modules.flow_gate.services.git.credentials import GitServiceError
-from modules.flow_gate.workflow.routers import workflow
+from flowgate.workspace.document.workflow import process as process_service
+from flowgate.workspace.project.repository import groups as db_groups
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.infra.git.base import group_work as group_work_base
+from flowgate.infra.git.worktree import service as worktree_service
+from flowgate.infra.git.credentials import GitServiceError
+from flowgate.flow.workflow.pipeline import routes as workflow
 
 
 from group_lock_stub import group_store as lock_store  # noqa: F401  (this module has its own group_store)
@@ -447,40 +448,6 @@ def test_outbox_create_rejects_disallowed_work_base_refs(
     assert result["errors"][0]["code"] == expected_code
 
 
-def test_outbox_create_route_forwards_work_base_ref(monkeypatch):
-    from starlette.requests import Request
-
-    from modules.flow_gate.api.v1 import legacy_misc_routes
-
-    captured = {}
-    monkeypatch.setattr(
-        legacy_misc_routes.process_service,
-        "create_requirement",
-        lambda **kwargs: captured.update(kwargs) or {"status": "success"},
-    )
-    request = Request({"type": "http", "headers": [(b"x-locale", b"ko")]})
-
-    response = legacy_misc_routes.api_outbox_create(
-        request=request,
-        project="p",
-        module="default",
-        title="Requirement",
-        slug="",
-        priority="medium",
-        body="",
-        owner="admin",
-        group_id="",
-        new_group_name="New group",
-        work_base_ref="flowgate-v0.2",
-        doc_type="R",
-        template="default",
-    )
-
-    assert response.status_code == 200
-    assert captured["work_base_ref"] == "flowgate-v0.2"
-    assert captured["new_group_name"] == "New group"
-
-
 def test_connected_worktree_lifecycle_uses_durable_group_base(
     repo, monkeypatch, tmp_path
 ):
@@ -562,7 +529,7 @@ def test_connected_worktree_lifecycle_uses_durable_group_base(
     assert git_service.ensure_worktree(project_id, "default", selected_group) == "failed"
     # the failed fetch leaves the provision job in retry_wait; let its backoff elapse (the
     # Runner's retry or the next source access is the "later" attempt of H2)
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     with get_store().transaction():
         get_store()._execute("UPDATE operation_job SET available_at = ? WHERE project_id = ?",
                              ["2000-01-01T00:00:00+00:00", project_id])
@@ -656,7 +623,7 @@ def test_work_base_migration_owns_ordinal_119_in_every_dialect():
     one identical file name per dialect, and the ledger carries any database that
     already applied the branch under its old 118 name.
     """
-    from modules.flow_gate.db.migration_renames import RENAMES
+    from flowgate.infra.db.migration_renames import RENAMES
 
     for dialect in _DIALECTS:
         directory = _MIGRATIONS / dialect
@@ -672,7 +639,7 @@ def test_work_base_migration_owns_ordinal_119_in_every_dialect():
 
 def test_work_base_rename_carries_an_already_applied_ledger(tmp_path):
     """A preview/dev database that ran this branch under 118 must skip 119 on reboot."""
-    from modules.flow_gate.db.migration_renames import apply_migration_renames
+    from flowgate.infra.db.migration_renames import apply_migration_renames
 
     db_path = tmp_path / "applied-118.db"
     with sqlite3.connect(db_path) as conn:
@@ -720,7 +687,7 @@ def group_store(migrated_sqlite_db, monkeypatch):
 
 @pytest.fixture
 def branch_repo(tmp_path, monkeypatch):
-    from modules.flow_gate.services.git import branches as branch_service
+    from flowgate.delivery.gate.merge.branches import catalog as branch_service
 
     root = tmp_path / "branch-repo"
     root.mkdir()
@@ -852,8 +819,8 @@ def _git_routes_client(user: dict):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.delivery.gate import git_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
 
     app = FastAPI()
     app.include_router(git_routes.router)
@@ -862,11 +829,11 @@ def _git_routes_client(user: dict):
 
 
 def test_requirement_author_reads_options_but_not_the_branch_manager_catalog(monkeypatch):
-    """The defect: a worker-role author (perm_document_create, no project.settings.read)
+    """The defect: a worker-role author (project.document.create, no project.settings.read)
     got 403 from /git/branches and the Git-project dialog could not create at all."""
-    from modules.flow_gate.api.v1 import git_routes
+    from flowgate.delivery.gate import git_routes
 
-    granted = {("p", "perm_document_create")}
+    granted = {("p", "project.document.create")}
     checked = []
 
     def has_permission(user_id, project_id, permission):
@@ -874,7 +841,7 @@ def test_requirement_author_reads_options_but_not_the_branch_manager_catalog(mon
         return (project_id, permission) in granted
 
     monkeypatch.setattr(
-        "modules.flow_gate.rbac.decorators._permission_service.has_permission", has_permission
+        "flowgate.account.identity.rbac.decorators._permission_service.has_permission", has_permission
     )
     monkeypatch.setattr(
         git_routes.git_service, "list_group_work_base_options",
@@ -890,7 +857,7 @@ def test_requirement_author_reads_options_but_not_the_branch_manager_catalog(mon
     ok = client.get("/api/v1/projects/p/git/work-base-options")
     assert ok.status_code == 200
     assert ok.json()["pid"] == "p"
-    assert ("worker", "p", "perm_document_create") in checked
+    assert ("worker", "p", "project.document.create") in checked
     assert client.get("/api/v1/projects/p/git/branches").status_code == 403
     # an unrelated project where the user holds no role exposes nothing.
     assert client.get("/api/v1/projects/secret/git/work-base-options").status_code == 403
@@ -916,7 +883,7 @@ def test_diff_call_sites_use_the_pinned_group_work_base_not_project_base(repo, m
     gives the group its own stored ``work_base_ref`` so the resolution chain is
     actually exercised end to end, through real git history rather than a stub.
     """
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     # team-integration: a rolling branch that already carries a sibling group's
     # merged file ("sibling.py") on top of the shared "main" ancestor.
@@ -976,17 +943,18 @@ def test_diff_call_sites_use_the_pinned_group_work_base_not_project_base(repo, m
 
 
 def test_seeded_author_role_contract_matches_the_options_permission(migrated_sqlite_db):
-    """role_worker is the seeded requirement author: it creates documents but does not
-    read project settings, which is exactly why the dialog cannot use the catalog."""
+    """role_worker, the seeded requirement author, reads as the fixed role role_developer: it
+    creates documents, which the options route checks, and with the fixed roles it also reads
+    the Git branch catalog (project.git.read) but does not manage the repository settings."""
     with sqlite3.connect(migrated_sqlite_db("rbac-seed-0613.db")) as conn:
-        worker = {
+        developer = {
             row[0] for row in conn.execute(
-                "SELECT permission_id FROM role_permissions WHERE role_id = 'role_worker'"
+                "SELECT permission_id FROM role_permissions WHERE role_id = 'role_developer'"
             )
         }
-    assert "perm_document_create" in worker
-    assert "project.settings.read" not in worker
-    assert "perm_project_settings_read" not in worker
+    assert "project.document.create" in developer
+    assert "project.git.read" in developer
+    assert "project.settings.edit" not in developer
 
 
 @pytest.mark.parametrize("branch_count", [0, 1, 60])

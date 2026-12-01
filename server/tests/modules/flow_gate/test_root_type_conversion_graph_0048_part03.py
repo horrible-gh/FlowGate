@@ -53,7 +53,7 @@ def test_v01_flow_keeps_the_converter_refusal(env, monkeypatch):
     assert doc_row(env, root(FV))["type_code"] == "R"
 @pytest.mark.parametrize("flow", [FG, FU])
 def test_disposed_group_is_refused_first(env, contact_calls, flow):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     db_documents.create({"doc_id": f"{flow}.0009-DC", "project_id": "flowgate", "module": "v02", "group_id": flow,
                          "type_code": "DC", "seq": 9, "title": "폐기", "status": "closed", "owner_id": USER})
@@ -63,7 +63,7 @@ def test_disposed_group_is_refused_first(env, contact_calls, flow):
     assert doc_row(env, root(flow))["type_code"] == "R"
 @pytest.mark.parametrize("flow", [FG, FU])
 def test_ai_run_in_progress_is_refused_first(env, contact_calls, monkeypatch, flow):
-    from modules.flow_gate.services import mutation_policy
+    from flowgate.workspace.document.core import mutation_policy
 
     lease = {"group_id": flow, "run_id": "run_live_1", "token_id": "tok_1", "action_scope": "edit"}
     monkeypatch.setattr(mutation_policy.db_leases, "get_active", lambda group_id: lease if group_id == flow else None)

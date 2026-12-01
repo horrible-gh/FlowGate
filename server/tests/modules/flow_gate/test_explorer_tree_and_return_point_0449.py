@@ -150,8 +150,8 @@ def _tree_db(*, groups_per_module: int, docs_per_group: int):
 def _group_tree(conn):
     from unittest.mock import patch
 
-    from modules.flow_gate.db import connection as _conn
-    from modules.flow_gate.process_service import get_group_tree
+    from flowgate.infra.db import connection as _conn
+    from flowgate.workspace.document.workflow.process import get_group_tree
 
     with patch.object(_conn, "STORE", _ReadOnlyStore(conn)):
         return get_group_tree(TREE_PROJECT)
@@ -471,7 +471,7 @@ def rp_store(tmp_path, monkeypatch, migrated_sqlite_db):
     monkeypatch.setenv("FLOWGATE_TOKEN_PEPPER_ACTIVE_ID", "t0449")
     monkeypatch.setenv("FLOWGATE_TOKEN_PEPPER_t0449", "0449-test-pepper-value")
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -493,11 +493,12 @@ def _seed_workflow_group(storage_root: Path, suffix: str, *, realise_all: bool):
     realised rows, every one approved), which makes the effective head None and the group head
     AC. ``realise_all=False`` leaves a trailing unrealised N row, so the head is that N.
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.storage import paths as storage_paths
 
     project_id = f"rp0449{suffix}"
     group_id = f"rp0449.default.{suffix}"
@@ -558,7 +559,7 @@ def _seed_workflow_group(storage_root: Path, suffix: str, *, realise_all: bool):
 
 def _approve(doc_id: str, actor: str):
     """Approve through the ordinary pipeline — the forward way home."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     return transition_document_review(
         doc_id=doc_id, action="approve", actor_user_id=actor,
@@ -575,8 +576,8 @@ class TestReturnPointHelpersHaveOneDefinition:
     """
 
     def test_the_router_names_resolve_to_the_service_functions(self):
-        from modules.flow_gate.documents.routers import documents as doc_routes
-        from modules.flow_gate.services import workflow_rework_service as service
+        from flowgate.workspace.document.core import routes as doc_routes
+        from flowgate.flow.workflow.decision import rework as service
 
         assert doc_routes._return_point_payload is service.return_point_payload
         assert doc_routes._group_workflow_root_doc is service.group_workflow_root_doc
@@ -586,7 +587,7 @@ class TestReturnPointHelpersHaveOneDefinition:
         import ast
 
         source = (
-            _SERVER_DIR / "modules" / "flow_gate" / "documents" / "routers" / "documents.py"
+            _SERVER_DIR / "flowgate" / "workspace" / "document" / "core" / "routes.py"
         ).read_text(encoding="utf-8")
         defined = {
             node.name
@@ -604,14 +605,14 @@ class TestReturnPointHelpersHaveOneDefinition:
 
 class TestReturnPointClearedByForwardReapproval:
     def test_reapproving_the_last_snapshot_document_clears_the_return_point(self, rp_store):
-        from modules.flow_gate.db import workflow_return_points as db_rp
-        from modules.flow_gate.documents.routers import documents as doc_routes
-        from modules.flow_gate.services import workflow_rework_service
+        from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+        from flowgate.workspace.document.core import routes as doc_routes
+        from flowgate.flow.workflow.decision import rework as workflow_rework_service
 
         ids = _seed_workflow_group(rp_store, "fwd", realise_all=True)
         reopened = doc_routes.reopen_workflow(
             doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         assert reopened["return_point"]["exists"] is True
         point = db_rp.get_by_group(ids["group_id"])
@@ -650,14 +651,14 @@ class TestReturnPointClearedByForwardReapproval:
         the live group. So the assertion above is driven by the new cleanup, not by the
         fixture happening to leave no return point behind.
         """
-        from modules.flow_gate.db import workflow_return_points as db_rp
-        from modules.flow_gate.documents.routers import documents as doc_routes
-        from modules.flow_gate.services import workflow_rework_service
+        from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+        from flowgate.workspace.document.core import routes as doc_routes
+        from flowgate.flow.workflow.decision import rework as workflow_rework_service
 
         ids = _seed_workflow_group(rp_store, "ctrl", realise_all=True)
         doc_routes.reopen_workflow(
             doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         monkeypatch.setattr(
             workflow_rework_service, "clear_return_point_if_complete", lambda *_a, **_k: False
@@ -671,17 +672,17 @@ class TestReturnPointClearedByForwardReapproval:
         assert db_rp.count_docs(point["id"]) == 3
 
     def test_the_read_api_never_reports_an_exhausted_ledger_as_active(self, rp_store):
-        from modules.flow_gate.documents.routers import documents as doc_routes
+        from flowgate.workspace.document.core import routes as doc_routes
 
         ids = _seed_workflow_group(rp_store, "read", realise_all=True)
         doc_routes.reopen_workflow(
             doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         for type_code in ("D", "L", "T"):
             _approve(ids[type_code], ids["user_id"])
 
-        payload = doc_routes.get_workflow_return_point(ids["B"], {"user_id": ids["user_id"]})
+        payload = doc_routes.get_workflow_return_point(ids["B"], {"user_id": ids["user_id"], "is_admin": True})
         assert payload["return_point"]["exists"] is False
         assert payload["return_point"]["current_min_seq"] is None
 
@@ -697,14 +698,14 @@ class TestReturnPointClearedByForwardReapproval:
         there, and the payload must still refuse to call it an active return point. It must
         also not delete it: a GET does not rewrite the ledger (item 5.4).
         """
-        from modules.flow_gate.db import workflow_return_points as db_rp
-        from modules.flow_gate.documents.routers import documents as doc_routes
-        from modules.flow_gate.services import workflow_rework_service
+        from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+        from flowgate.workspace.document.core import routes as doc_routes
+        from flowgate.flow.workflow.decision import rework as workflow_rework_service
 
         ids = _seed_workflow_group(rp_store, "legacy", realise_all=True)
         doc_routes.reopen_workflow(
             doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         monkeypatch.setattr(
             workflow_rework_service, "clear_return_point_if_complete", lambda *_a, **_k: False
@@ -714,7 +715,7 @@ class TestReturnPointClearedByForwardReapproval:
         point = db_rp.get_by_group(ids["group_id"])
         assert point is not None
 
-        payload = doc_routes.get_workflow_return_point(ids["B"], {"user_id": ids["user_id"]})
+        payload = doc_routes.get_workflow_return_point(ids["B"], {"user_id": ids["user_id"], "is_admin": True})
         assert payload["return_point"] == {
             "exists": False,
             "front_seq": None,
@@ -730,16 +731,16 @@ class TestReturnPointClearedByForwardReapproval:
 
     def test_a_live_rewind_is_still_reported_as_active(self, rp_store):
         """Negative control for the defence above: it keys on EXHAUSTED, not on "any ledger"."""
-        from modules.flow_gate.documents.routers import documents as doc_routes
+        from flowgate.workspace.document.core import routes as doc_routes
 
         ids = _seed_workflow_group(rp_store, "live", realise_all=True)
         doc_routes.reopen_workflow(
             doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         _approve(ids["D"], ids["user_id"])  # one down, two still pending
 
-        payload = doc_routes.get_workflow_return_point(ids["B"], {"user_id": ids["user_id"]})
+        payload = doc_routes.get_workflow_return_point(ids["B"], {"user_id": ids["user_id"], "is_admin": True})
         assert payload["return_point"]["exists"] is True
         assert payload["return_point"]["current_min_seq"] == 5
         assert payload["return_point"]["front_seq"] == 6
@@ -751,8 +752,8 @@ class TestReturnPointClearedByForwardReapproval:
         was never filled rather than exhausted, and restore still has its front_seq to aim at.
         0291's ``front_label`` contract reads exactly this shape, so the two must stay apart.
         """
-        from modules.flow_gate.db import workflow_return_points as db_rp
-        from modules.flow_gate.services import workflow_rework_service
+        from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+        from flowgate.flow.workflow.decision import rework as workflow_rework_service
 
         ids = _seed_workflow_group(rp_store, "empty", realise_all=True)
         db_rp.ensure(ids["group_id"], 6, "wf_done")
@@ -765,13 +766,13 @@ class TestReturnPointClearedByForwardReapproval:
         assert payload["restorable_count"] == 0
 
     def test_a_partially_reapproved_snapshot_keeps_its_baseline(self, rp_store):
-        from modules.flow_gate.db import workflow_return_points as db_rp
-        from modules.flow_gate.documents.routers import documents as doc_routes
+        from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+        from flowgate.workspace.document.core import routes as doc_routes
 
         ids = _seed_workflow_group(rp_store, "part", realise_all=True)
         doc_routes.reopen_workflow(
             doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         _approve(ids["D"], ids["user_id"])
 
@@ -781,13 +782,13 @@ class TestReturnPointClearedByForwardReapproval:
         assert db_rp.current_pending_min_seq(point["id"]) == 5
 
     def test_a_nested_rewind_preserves_the_first_baseline_and_root_prev_status(self, rp_store):
-        from modules.flow_gate.db import workflow_return_points as db_rp
-        from modules.flow_gate.documents.routers import documents as doc_routes
+        from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+        from flowgate.workspace.document.core import routes as doc_routes
 
         ids = _seed_workflow_group(rp_store, "nest", realise_all=True)
         doc_routes.reopen_workflow(
             doc_routes._ReopenBody(doc_id=ids["T"], target_seq=6),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         first = db_rp.get_by_group(ids["group_id"])
         assert first is not None
@@ -796,7 +797,7 @@ class TestReturnPointClearedByForwardReapproval:
         # A nested rewind, reaching further back while the first is still live.
         doc_routes.reopen_workflow(
             doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         nested = db_rp.get_by_group(ids["group_id"])
         assert nested is not None
@@ -815,15 +816,15 @@ class TestReturnPointClearedByForwardReapproval:
         The M below is not in the snapshot (it is an auto-complete type), so approving it must
         not be the event that clears a live ledger.
         """
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.db import workflow_return_points as db_rp
-        from modules.flow_gate.documents.routers import documents as doc_routes
-        from modules.flow_gate.services import workflow_rework_service
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+        from flowgate.workspace.document.core import routes as doc_routes
+        from flowgate.flow.workflow.decision import rework as workflow_rework_service
 
         ids = _seed_workflow_group(rp_store, "memo", realise_all=True)
         doc_routes.reopen_workflow(
             doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         assert db_rp.get_by_group(ids["group_id"]) is not None
 
@@ -853,15 +854,15 @@ class TestReturnPointClearedByForwardReapproval:
         does, and it is approved on the answerer's schedule, so it must not be the approval
         that decides a live rewind is finished. rev0's test covered M only.
         """
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.db import workflow_return_points as db_rp
-        from modules.flow_gate.documents.routers import documents as doc_routes
-        from modules.flow_gate.services import workflow_rework_service
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+        from flowgate.workspace.document.core import routes as doc_routes
+        from flowgate.flow.workflow.decision import rework as workflow_rework_service
 
         ids = _seed_workflow_group(rp_store, "answer", realise_all=True)
         doc_routes.reopen_workflow(
             doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         point = db_rp.get_by_group(ids["group_id"])
         assert point is not None
@@ -903,8 +904,8 @@ class TestReturnPointClearedByForwardReapproval:
         The omission was possible only because the set was re-spelled here instead of taken
         from the one place that already answers "is this type outside the slots".
         """
-        from modules.flow_gate.documents.constants import NON_SLOT_WORKFLOW_TYPES
-        from modules.flow_gate.services import workflow_rework_service
+        from flowgate.workspace.document.core.constants import NON_SLOT_WORKFLOW_TYPES
+        from flowgate.flow.workflow.decision import rework as workflow_rework_service
 
         non_restore = set(workflow_rework_service._RETURN_POINT_NON_RESTORE_TYPES)
         assert NON_SLOT_WORKFLOW_TYPES <= non_restore
@@ -921,11 +922,11 @@ class TestReturnPointClearedByForwardReapproval:
         snapshot and reopened it to ``pending_review`` — a document that occupies no slot,
         re-opened as though it were a workflow step.
         """
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.db import workflow_return_points as db_rp
-        from modules.flow_gate.db import connection as conn_mod
-        from modules.flow_gate.documents.routers import documents as doc_routes
-        from modules.flow_gate.services import workflow_rework_service
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+        from flowgate.infra.db import connection as conn_mod
+        from flowgate.workspace.document.core import routes as doc_routes
+        from flowgate.flow.workflow.decision import rework as workflow_rework_service
 
         ids = _seed_workflow_group(rp_store, "nosequence", realise_all=True)
 
@@ -955,7 +956,7 @@ class TestReturnPointClearedByForwardReapproval:
 
         result = doc_routes.reopen_workflow(
             doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
 
         # Not reopened…
@@ -978,18 +979,18 @@ class TestReturnPointClearedByForwardReapproval:
 
     def test_restore_to_front_still_works_when_nothing_was_reapproved(self, rp_store):
         """The restore path's own delete/root-status contract is untouched (item 5.3)."""
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.db import workflow_return_points as db_rp
-        from modules.flow_gate.documents.routers import documents as doc_routes
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+        from flowgate.workspace.document.core import routes as doc_routes
 
         ids = _seed_workflow_group(rp_store, "restore", realise_all=True)
         doc_routes.reopen_workflow(
             doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         restored = doc_routes.restore_workflow(
             doc_routes._RestoreBody(doc_id=ids["B"], destination_seq=None),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         assert restored["reached_front"] is True
         assert restored["return_point_cleared"] is True
@@ -1007,7 +1008,7 @@ class _FakeRequest:
 
 
 def _advance(ids: dict, monkeypatch, correlation: str | None = None):
-    from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
+    from flowgate.flow.workflow.decision import routes as wdr
 
     monkeypatch.setattr(wdr, "verify_bearer", lambda _r: {"issued_to": ids["user_id"], "_is_user_jwt": True})
     return wdr.post_workflow_advance_rpc(
@@ -1017,7 +1018,7 @@ def _advance(ids: dict, monkeypatch, correlation: str | None = None):
 
 
 def _token_issued_events(group_id: str) -> int:
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
 
     row = get_store()._fetch_one(
         "SELECT COUNT(*) AS n FROM workflow_events WHERE event_type = 'token_issued' AND group_id = ?",
@@ -1033,7 +1034,7 @@ def _leave_a_spent_return_point(ids: dict):
     stay approved and the ONLY difference between the two arms of the cross below is the
     presence of the ledger row.
     """
-    from modules.flow_gate.db import workflow_return_points as db_rp
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
 
     point = db_rp.ensure(ids["group_id"], 6, "wf_in_progress")
     db_rp.add_doc_if_absent(
@@ -1071,7 +1072,7 @@ class TestAdvanceHeadContract:
         progresses an AC head. The client branch that never calls it is pinned on the
         client side (MainPanel.acFinalApprovalRouting.0449.spec.ts).
         """
-        from modules.flow_gate.db import workflow_sequences as db_wfseq
+        from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
         ids = _seed_workflow_group(rp_store, "achead", realise_all=True)
         assert db_wfseq.get_effective_head(ids["sequence_id"]) is None
@@ -1083,7 +1084,7 @@ class TestAdvanceHeadContract:
         assert _token_issued_events(ids["group_id"]) == 0
 
     def test_a_lingering_return_point_does_not_change_the_AC_head_result_either(self, rp_store, monkeypatch):
-        from modules.flow_gate.db import workflow_sequences as db_wfseq
+        from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
         ids = _seed_workflow_group(rp_store, "acheadrp", realise_all=True)
         _leave_a_spent_return_point(ids)
@@ -1096,20 +1097,20 @@ class TestAdvanceHeadContract:
         assert _token_issued_events(ids["group_id"]) == 0
 
     def test_final_approval_is_the_endpoint_that_does_progress_an_AC_head(self, rp_store):
-        from modules.flow_gate.documents.routers import documents as doc_routes
+        from flowgate.workspace.document.core import routes as doc_routes
 
         ids = _seed_workflow_group(rp_store, "acfinal", realise_all=True)
 
         created = doc_routes.open_final_approval(
             doc_routes._GroupDocRef(doc_id=ids["B"]),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
 
         assert created["doc_id"].endswith("-AC")
         # Idempotent: asking again reuses the same un-approved AC rather than minting a new one.
         again = doc_routes.open_final_approval(
             doc_routes._GroupDocRef(doc_id=ids["B"]),
-            {"user_id": ids["user_id"]},
+            {"user_id": ids["user_id"], "is_admin": True},
         )
         assert again["doc_id"] == created["doc_id"]
         assert _token_issued_events(ids["group_id"]) == 0
@@ -1119,7 +1120,7 @@ class TestAdvanceRouteLogging:
     def test_a_refusal_is_recorded_with_its_code_and_a_correlation_id(self, rp_store, monkeypatch, caplog):
         ids = _seed_workflow_group(rp_store, "log409", realise_all=True)
 
-        with caplog.at_level(logging.INFO, logger="modules.flow_gate.api.v1.workflow_decision_routes"):
+        with caplog.at_level(logging.INFO, logger="flowgate.flow.workflow.decision.routes"):
             response = _advance(ids, monkeypatch, correlation="cid-0449-a")
 
         assert response.status_code == 409
@@ -1187,7 +1188,7 @@ class TestAdvanceUnexpected500IsRecorded:
         self, rp_store, monkeypatch, caplog
     ):
         """The lookup rev0 ran BEFORE it wrote anything at all."""
-        from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
+        from flowgate.flow.workflow.decision import routes as wdr
 
         ids = _seed_workflow_group(rp_store, "log500lookup", realise_all=False)
 
@@ -1203,7 +1204,7 @@ class TestAdvanceUnexpected500IsRecorded:
     def test_a_failure_in_the_instruction_mode_normalisation_still_leaves_the_pair(
         self, rp_store, monkeypatch, caplog
     ):
-        from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
+        from flowgate.flow.workflow.decision import routes as wdr
 
         ids = _seed_workflow_group(rp_store, "log500mode", realise_all=False)
         monkeypatch.setattr(
@@ -1218,7 +1219,7 @@ class TestAdvanceUnexpected500IsRecorded:
     def test_a_failure_in_the_disposed_group_check_still_leaves_the_pair(
         self, rp_store, monkeypatch, caplog
     ):
-        from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
+        from flowgate.flow.workflow.decision import routes as wdr
 
         ids = _seed_workflow_group(rp_store, "log500disposed", realise_all=False)
         monkeypatch.setattr(
@@ -1234,7 +1235,7 @@ class TestAdvanceUnexpected500IsRecorded:
         self, rp_store, monkeypatch, caplog
     ):
         """rev0's ``except ValueError`` let anything else past it unrecorded."""
-        from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
+        from flowgate.flow.workflow.decision import routes as wdr
 
         ids = _seed_workflow_group(rp_store, "log500approve", realise_all=False)
         monkeypatch.setattr(
@@ -1250,7 +1251,7 @@ class TestAdvanceUnexpected500IsRecorded:
         self, rp_store, monkeypatch, caplog
     ):
         """The one case rev0 did cover — kept, so the widening did not lose it."""
-        from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
+        from flowgate.flow.workflow.decision import routes as wdr
 
         ids = _seed_workflow_group(rp_store, "log500core", realise_all=False)
         monkeypatch.setattr(
@@ -1264,7 +1265,7 @@ class TestAdvanceUnexpected500IsRecorded:
 
     def test_a_500_carries_no_token_or_document_material(self, rp_store, monkeypatch, caplog):
         """Item 6.2 holds on the failure path too, not just the happy one."""
-        from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
+        from flowgate.flow.workflow.decision import routes as wdr
 
         ids = _seed_workflow_group(rp_store, "log500leak", realise_all=False)
         monkeypatch.setattr(
@@ -1297,7 +1298,7 @@ class TestTokenIssueRouteLogging:
         """The formatter has no parameter a secret could arrive through (item 6.2)."""
         import inspect
 
-        from modules.flow_gate.services import route_logging
+        from flowgate.infra.process import route_logging
 
         params = inspect.signature(route_logging.log_route_event).parameters
         assert set(params) == {
@@ -1310,8 +1311,8 @@ class TestTokenIssueRouteLogging:
         assert "fault" in params
 
     def test_token_issue_records_arrival_and_final_status(self, monkeypatch, caplog):
-        from modules.flow_gate.api import token_routes as tr
-        from modules.flow_gate.services import route_logging
+        from flowgate.account.identity.tokens import routes as tr
+        from flowgate.infra.process import route_logging
 
         body = tr.TokenIssueRequest(
             project="p0449", module="default", group="0449",
@@ -1325,7 +1326,7 @@ class TestTokenIssueRouteLogging:
         )
         monkeypatch.setattr(tr, "_issue_token", lambda *_a, **_k: response)
 
-        with caplog.at_level(logging.INFO, logger="modules.flow_gate.api.token_routes"):
+        with caplog.at_level(logging.INFO, logger="flowgate.account.identity.tokens.routes"):
             out = tr.issue_token(body, _FakeRequest(correlation="cid-0449-c"), {"user_id": "u"})
 
         assert out is response
@@ -1343,7 +1344,7 @@ class TestTokenIssueRouteLogging:
     def test_token_issue_records_a_refusal_without_reshaping_it(self, monkeypatch, caplog):
         from fastapi import HTTPException
 
-        from modules.flow_gate.api import token_routes as tr
+        from flowgate.account.identity.tokens import routes as tr
 
         body = tr.TokenIssueRequest(project="p0449", module="default", group="0449")
 
@@ -1352,7 +1353,7 @@ class TestTokenIssueRouteLogging:
 
         monkeypatch.setattr(tr, "_issue_token", _boom)
 
-        with caplog.at_level(logging.INFO, logger="modules.flow_gate.api.token_routes"):
+        with caplog.at_level(logging.INFO, logger="flowgate.account.identity.tokens.routes"):
             with pytest.raises(HTTPException) as excinfo:
                 tr.issue_token(body, _FakeRequest(), {"user_id": "u"})
 
@@ -1390,7 +1391,7 @@ class TestNoTracebackStepsAroundTheDeclaredFields:
     def test_an_advance_500_whose_cause_carries_a_secret_logs_no_traceback(
         self, rp_store, monkeypatch, caplog
     ):
-        from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
+        from flowgate.flow.workflow.decision import routes as wdr
 
         ids = _seed_workflow_group(rp_store, "log500tb", realise_all=False)
 
@@ -1410,7 +1411,7 @@ class TestNoTracebackStepsAroundTheDeclaredFields:
     def test_a_token_issue_500_whose_cause_carries_a_secret_logs_no_traceback(
         self, monkeypatch, caplog
     ):
-        from modules.flow_gate.api import token_routes as tr
+        from flowgate.account.identity.tokens import routes as tr
 
         body = tr.TokenIssueRequest(project="p0449", module="default", group="0449")
 
@@ -1419,7 +1420,7 @@ class TestNoTracebackStepsAroundTheDeclaredFields:
 
         monkeypatch.setattr(tr, "_issue_token", _boom)
 
-        with caplog.at_level(logging.INFO, logger="modules.flow_gate.api.token_routes"):
+        with caplog.at_level(logging.INFO, logger="flowgate.account.identity.tokens.routes"):
             with pytest.raises(RuntimeError):
                 tr.issue_token(body, _FakeRequest(correlation="cid-0449-tb2"), {"user_id": "u"})
 
@@ -1447,12 +1448,12 @@ class TestNoTracebackStepsAroundTheDeclaredFields:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from modules.flow_gate.api import token_routes as tr
-        from modules.flow_gate.auth.middleware import get_current_user
+        from flowgate.account.identity.tokens import routes as tr
+        from flowgate.account.identity.auth.middleware import get_current_user
 
         app = FastAPI()
         app.include_router(tr.router)
-        app.dependency_overrides[get_current_user] = lambda: {"user_id": "u"}
+        app.dependency_overrides[get_current_user] = lambda: {"user_id": "u", "is_admin": True}
 
         def _boom(*_a, **_k):
             raise RuntimeError(f"token mint rejected credential {self.SECRET}")
@@ -1489,7 +1490,7 @@ class TestNoTracebackStepsAroundTheDeclaredFields:
         Positive control for the two tests above — without this one, deleting the diagnostic
         entirely would also make them green.
         """
-        from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
+        from flowgate.flow.workflow.decision import routes as wdr
 
         ids = _seed_workflow_group(rp_store, "log500sig", realise_all=False)
 
@@ -1512,7 +1513,7 @@ class TestNoTracebackStepsAroundTheDeclaredFields:
         assert self.SECRET not in failed[0]
 
     def test_the_signature_helper_reports_types_and_coordinates_only(self):
-        from modules.flow_gate.services import route_logging
+        from flowgate.infra.process import route_logging
 
         try:
             try:

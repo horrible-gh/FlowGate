@@ -37,7 +37,7 @@ from tests.modules.flow_gate.test_tr2_lifecycle_0660 import (
 )
 
 def test_s3_step_after_the_reopened_head_cannot_be_approved(env):
-    from modules.flow_gate.documents import tr2_service
+    from flowgate.delivery.report.tr2 import service as tr2_service
     group = make_group("0612")
     client = full_api()
     _t2, tr2_id = _approved_tr2(env, group, client)
@@ -56,7 +56,7 @@ def test_s3_step_after_the_reopened_head_cannot_be_approved(env):
 def test_rc1_save_with_unready_worktree_answers_only_public_detail_keys(env):
     """An existing TR2 saved while its worktree is unregistered: the internal SRC_ROOT
     name (``worktree_unregistered``) stays in the log, the response names the public enum."""
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     group = make_group("0613")
     client = full_api()
     t2 = auto_approved_t2(group)
@@ -72,7 +72,7 @@ def test_rc1_save_with_unready_worktree_answers_only_public_detail_keys(env):
     assert "worktree_unregistered" not in saved.text
     assert doc_row(doc_id)["revision_no"] == 1
 def test_rc1_public_details_drop_every_undocumented_key():
-    from modules.flow_gate.documents.tr2_errors import error_payload
+    from flowgate.delivery.report.tr2.errors import error_payload
     for code, reason in (("tr2_git_unavailable", "worktree_provisioning"),
                          ("tr2_source_root_missing", "project_source_missing"),
                          ("tr2_worktree_provision_failed", "worktree_provision_failed"),
@@ -85,9 +85,9 @@ def test_rc3_second_reopen_while_cancel_pending_is_refused_until_the_retry(env, 
     """Blocked cancel, then a rewind to an EARLIER step: refused, and nothing in the group
     advances (approve / next step / final approval / forward restore / workflow edit /
     reapply) until the cancel retry succeeds. Only then does the earlier rewind run."""
-    from modules.flow_gate.db import tr_commit_ledger as db_ledger
-    from modules.flow_gate.db import workflow_return_points as db_rp
-    from modules.flow_gate.documents import tr2_service
+    from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+    from flowgate.delivery.report.tr2 import service as tr2_service
     group = make_group("0614")
     client = full_api()
     repo = env["repo"]

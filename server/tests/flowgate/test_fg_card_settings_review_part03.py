@@ -54,7 +54,7 @@ from test_fg_card_settings_review import (
 ])
 def test_pass_or_default_exhaustion_approves_but_other_stops_do_not(
         env, decided, monkeypatch, stop_reason, status, review):
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     key, result, _token = _in_review(env, monkeypatch, (("review_count", 2), ("review_ai", "aip_review")))
     ai_run_end_hooks.run_ended({"run_id": REVIEW_RUN, "group_id": FA, "doc_ref": result, "action_scope": "review",
@@ -63,8 +63,8 @@ def test_pass_or_default_exhaustion_approves_but_other_stops_do_not(
     assert (_node(env, key)[0], _review_status(result)) == (status, review)
 def test_a_card_review_rejection_is_no_node_event_and_the_card_is_locked_while_it_works(
         env, decided, monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.services import result_binder
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.engine.run import result_binder
 
     key, result, _token = _in_review(env, monkeypatch, (("review_count", 2), ("review_ai", "aip_review")))
     assert get_settings(env, FA, key)["locked"] is False                  # in review, no AI review yet
@@ -80,7 +80,7 @@ def test_a_card_review_rejection_is_no_node_event_and_the_card_is_locked_while_i
     assert _node(env, key) == ("review", result)                          # no node event
     assert get_settings(env, FA, key)["locked"] is False
 def test_the_review_loop_of_a_passed_result_is_read_from_its_row(env, decided, monkeypatch):
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     key, result, _token = _in_review(env, monkeypatch, (("review_count", 2), ("review_ai", "aip_review")))
     _loop_row(result, "review")
@@ -91,30 +91,30 @@ def test_the_review_loop_of_a_passed_result_is_read_from_its_row(env, decided, m
                                 "document_review_loop": {"current_stage": "review"}})   # the stale copy
     assert (_node(env, key)[0], _review_status(result)) == ("done", "approved")
 def test_the_engine_calls_the_run_end_port_after_the_release_and_the_port_is_stdlib_only():
-    src = (_SERVER_DIR / "modules" / "flow_gate" / "services" / "ai_invoke" / "finalize.py").read_text(encoding="utf-8")
+    src = (_SERVER_DIR / "flowgate" / "ai" / "invoke" / "engine" / "finalize.py").read_text(encoding="utf-8")
     body = src[src.index("def _finalize_run("):src.index("def _auto_resume_test_gate_chain(")]
     assert body.index('terminal.cleanup(run, handoff=respawn_pending, reason="normal_finish")') < \
         body.index("ai_run_end_hooks.run_ended(run)")
-    tree = ast.parse((_SERVER_DIR / "modules" / "flow_gate" / "services" / "ai_run_end_hooks.py").read_text(
+    tree = ast.parse((_SERVER_DIR / "flowgate" / "ai" / "invoke" / "run_end_hooks.py").read_text(
         encoding="utf-8"))
     imported = {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     imported |= {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     assert imported <= {"__future__", "logging", "threading", "typing"}
 def test_the_source_tools_ask_the_card_port_before_the_sequence_and_the_port_is_stdlib_only():
-    src = (_SERVER_DIR / "modules" / "flow_gate" / "services" / "remote_tool_service.py").read_text(encoding="utf-8")
+    src = (_SERVER_DIR / "flowgate" / "ai" / "source" / "tools" / "remote_tool.py").read_text(encoding="utf-8")
     body = src[src.index("def _worker_token_step_type_result("):src.index("def _worker_token_step_type(")]
     assert body.index("_SELF_SCOPED_WORK_TYPES") < body.index("worker_step_type_hooks.token_step_type(token_rec)") \
         < body.index("db_wfseq.get_sequence_for_member_doc")
-    tree = ast.parse((_SERVER_DIR / "modules" / "flow_gate" / "services" / "worker_step_type_hooks.py").read_text(
+    tree = ast.parse((_SERVER_DIR / "flowgate" / "ai" / "invoke" / "worker_step_type_hooks.py").read_text(
         encoding="utf-8"))
     imported = {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     imported |= {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     assert imported <= {"__future__", "threading", "typing"}
 def test_integration_registers_every_port_and_the_run_end_hook():
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
-    from modules.flow_gate.services import ai_run_end_hooks, worker_step_type_hooks
+    from flowgate.flow.graph.ports import card_settings_ports as ports
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks, worker_step_type_hooks
 
-    from flowgate.card_settings import integration
+    from flowgate.flow.card.settings import integration
 
     integration.unregister()
     try:

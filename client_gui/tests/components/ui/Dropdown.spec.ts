@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import Dropdown from '@/components/ui/Dropdown.vue'
+import { allocateOverlayZIndex } from '@/core/overlay/zIndex'
 
 // open/close, outside click, ESC, keyboard/focus. The menu is teleported to
 // <body>, so it is looked up on document rather than inside the mounted wrapper.
@@ -102,6 +103,43 @@ describe('components/ui/Dropdown (T0004)', () => {
 
     await trigger.trigger('click')
     expect(wrapper.get('.trigger').attributes('aria-expanded')).toBe('true')
+
+    wrapper.unmount()
+  })
+
+  // T0039: a menu opened inside a ModelessShell/ModalShell window (z-index from
+  // allocateOverlayZIndex, 10000+) used to sit on the fixed --fg2-overlay-z (9999) and
+  // render behind the window. The menu now takes its own allocation on open.
+  function menuZIndex(): number {
+    const menu = document.querySelector<HTMLElement>('.ui-dropdown-menu')
+    expect(menu).not.toBeNull()
+    return Number(menu!.style.zIndex)
+  }
+
+  it('opens above an overlay window that was allocated before it (T0039)', async () => {
+    const wrapper = mountDropdown()
+    const windowZ = allocateOverlayZIndex()
+
+    await wrapper.get('.trigger').trigger('click')
+
+    expect(menuZIndex()).toBeGreaterThan(windowZ)
+
+    wrapper.unmount()
+  })
+
+  it('takes a fresh z-index on every open so it re-lands above a window brought to front meanwhile (T0039)', async () => {
+    const wrapper = mountDropdown()
+
+    await wrapper.get('.trigger').trigger('click')
+    const firstZ = menuZIndex()
+    await wrapper.get('.trigger').trigger('click')
+    expect(document.querySelector('.ui-dropdown-menu')).toBeNull()
+
+    const windowZ = allocateOverlayZIndex()
+    expect(windowZ).toBeGreaterThan(firstZ)
+
+    await wrapper.get('.trigger').trigger('click')
+    expect(menuZIndex()).toBeGreaterThan(windowZ)
 
     wrapper.unmount()
   })

@@ -43,9 +43,10 @@ def _session(merge_id: int, project: str, branch: str, *, is_base: bool = False)
 
 @pytest.fixture
 def env(monkeypatch, tmp_path):
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.services.git import group_work_base, lock
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.infra.git.base import group_work as group_work_base
+    from flowgate.infra.git.locks import mutex as lock
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     basis = mt.CheckTargetBasis(project_id="p1", group_id="g1", cfg={}, base_root=Path("."),
                                 base_branch="main", work_base_ref="main", source_branch="g1_branch")

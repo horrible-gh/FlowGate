@@ -12,10 +12,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from flowgate.graph_run import execution_store as ledger, workspace
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services import git_service, graph_source_hooks as port
-from modules.flow_gate.services.git import base_slot, worktree, worktree_provision
+from flowgate.flow.graph.run.execution import store as ledger, workspace
+from flowgate.flow.graph.store import run_store
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.flow.graph.ports import graph_source_hooks as port
+from flowgate.infra.git.base import slot as base_slot
+from flowgate.infra.git.worktree import service as worktree, provision as worktree_provision
 from test_graph_attempt_workspaces_0061 import harness, repo, prepare, PROJECT  # noqa: F401 (fixtures)
 
 
@@ -24,13 +26,13 @@ def _write_gate(monkeypatch):
     """The owner marker write goes through the document write gate the server startup registers. Not under test here
     (these SQLite fixtures lack its document tables): a pass-through for each test, restored after."""
     from contextlib import nullcontext
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
+    from flowgate.flow.graph.ports import card_document_ports as ports
     monkeypatch.setitem(ports._handlers, ports.DOCUMENT_WRITE_GATE, lambda *_a, **_k: nullcontext())
 
 
 def _missing_group(repo, monkeypatch, ensure):
     """The group slot is absent at the first check, present once ``ensure`` answered 'ok'."""
-    from flowgate.gate_decisions import cleanup as gate_cleanup
+    from flowgate.delivery.gate.decisions.publish import cleanup as gate_cleanup
     root, state = repo.group, {"ready": False}
     monkeypatch.setattr(gate_cleanup, "restore_point", lambda *_: (None, None))
     monkeypatch.setattr(workspace.git, "effective_src_root", lambda *_: root if state["ready"] else None)
@@ -169,7 +171,7 @@ def test_provision_report_notes_reason(quiet, job, reason):
 # -- a kept git_busy request asks for its own settle, and fails past the last retry ----------------------------------
 
 def test_busy_start_retries_then_fails(repo, monkeypatch):
-    from flowgate.graph_run import execution
+    from flowgate.flow.graph.run.execution import service as execution
     timers, settled = [], []
 
     class Timer:
@@ -206,7 +208,7 @@ def test_busy_start_retries_then_fails(repo, monkeypatch):
 
 
 def test_busy_retry_skips_an_admitted_request(repo, monkeypatch):
-    from flowgate.graph_run import execution
+    from flowgate.flow.graph.run.execution import service as execution
     timers, settled = [], []
     monkeypatch.setattr(execution.threading, "Timer",
                         lambda delay, fn: timers.append(fn) or SimpleNamespace(daemon=False, start=lambda: None))

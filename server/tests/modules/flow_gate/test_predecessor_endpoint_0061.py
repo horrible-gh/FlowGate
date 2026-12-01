@@ -9,8 +9,8 @@ the token-path computation (same sequence, same effective head, same helper).
 """
 import json
 
-from modules.flow_gate.api.v1 import module_routes
-from modules.flow_gate.db import workflow_sequences as db_wfseq
+from flowgate.workspace.project.modules import routes as module_routes
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
 
 class _FakeRequest:
@@ -23,6 +23,9 @@ def _body(resp):
 
 def _wire(monkeypatch):
     monkeypatch.setattr(module_routes, "verify_bearer", lambda req: {"user_id": "tester"})
+    # The target's project check is covered by test_server_access_guard_v02test_0090.
+    monkeypatch.setattr(module_routes, "_doc_project", lambda did: "proj")
+    monkeypatch.setattr(module_routes, "can_read_project", lambda auth, project: True)
     monkeypatch.setattr(db_wfseq, "get_sequence_by_doc_id", lambda did: {"id": 7})
     monkeypatch.setattr(
         db_wfseq, "get_effective_head", lambda sid: {"id": 5, "type": "TR"}

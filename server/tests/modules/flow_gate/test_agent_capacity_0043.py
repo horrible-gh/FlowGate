@@ -4,9 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 import pytest
 from pydantic import ValidationError
-from modules.flow_gate.api.v1.agent_routes import AgentCreate, AgentPatch
-from modules.flow_gate.services import agent_jobs as jobs
-from modules.flow_gate.services.agent_registry import AgentService
+from flowgate.ai.agents.routes import AgentCreate, AgentPatch
+from flowgate.ai.agents import jobs
+from flowgate.ai.agents.registry import AgentService
 from test_agent_jobs_0636 import Store, add_agent, enqueue, result, NOW, setup
 
 @pytest.mark.parametrize("value", [0,33,-1,True,1.5,"4",None])
@@ -80,7 +80,7 @@ def test_full_online_agent_does_not_fail_queued_ai_after_two_minutes(setup,monke
 
 @pytest.mark.parametrize("ai", [False, True])
 def test_expired_job_holds_capacity_until_lease_plus_grace(setup, monkeypatch, ai):
-    from modules.flow_gate.services import agent_registry as registry
+    from flowgate.ai.agents import registry
     store, svc, creds = setup
     AgentService(store).patch("agt_a", {"max_concurrent_jobs": 1})
     enqueue(svc, job_id="expired", attempt_id="a", target_agent_id="agt_a")
@@ -105,7 +105,7 @@ def test_expired_job_holds_capacity_until_lease_plus_grace(setup, monkeypatch, a
 
 
 def test_cancel_timeout_keeps_original_future_lease(setup, monkeypatch):
-    from modules.flow_gate.services import agent_registry as registry
+    from flowgate.ai.agents import registry
     store, svc, creds = setup
     AgentService(store).patch("agt_a", {"max_concurrent_jobs": 1})
     enqueue(svc, job_id="cancel", attempt_id="a", target_agent_id="agt_a")

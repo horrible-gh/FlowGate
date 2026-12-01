@@ -15,7 +15,7 @@ from tests.modules.flow_gate.test_git_merge_target_0594 import patch_store, proj
 
 
 def _refresh(pid, gid=None):
-    from modules.flow_gate.services.git import remote_refresh
+    from flowgate.infra.git import remote_refresh
     return remote_refresh.fetch_refs(pid, gid)
 
 
@@ -44,14 +44,14 @@ def test_fetch_refs_moves_only_remote_tracking_refs_under_r(proj, monkeypatch):
     assert domains == ["R"]
     assert held_locks(proj.pid) == []
     # the recovery fetch keeps its own contract: it fast-forwards
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     assert svc.manual_fetch(proj.pid)["result"]["advanced"] is True
     assert rev(proj.base, "main") != local_main
 
 
 @needs_git
 def test_fetch_refs_syncs_origin_url_and_reports_failures(proj, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     group(proj, 1)                                          # provisions the base checkout
     _git(["remote", "set-url", "origin", "file:///nowhere/at/all.git"], cwd=proj.base)
     _refresh(proj.pid)
@@ -70,7 +70,7 @@ def test_fetch_refs_syncs_origin_url_and_reports_failures(proj, monkeypatch):
 
 @needs_git
 def test_fetch_refs_group_view_matches_the_merge_results(proj):
-    from modules.flow_gate.services.git import manual_merge
+    from flowgate.delivery.gate.merge.branches import manual as manual_merge
     gid = group(proj, 1)
     proj.local_branch("develop")
     work(proj, gid, "a.txt", "a\n")
@@ -88,7 +88,7 @@ def test_fetch_refs_group_view_matches_the_merge_results(proj):
 
 @needs_git
 def test_fetch_refs_prunes_a_branch_deleted_on_origin_and_manual_fetch_is_unchanged(proj, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     from tests.manual_merge_0066_support import spy_git, try_rev
     group(proj, 1)
     _git(["config", "fetch.prune", "false"], cwd=proj.base)
@@ -105,7 +105,7 @@ def test_fetch_refs_prunes_a_branch_deleted_on_origin_and_manual_fetch_is_unchan
 
 @needs_git
 def test_fetch_refs_refuses_when_git_is_off(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     group(proj, 1)
     cfg = svc.db_git.get_config(proj.pid)
     svc.save_config(proj.pid, {"repo_url": cfg["repo_url"], "provider": "generic",

@@ -11,8 +11,9 @@ import json
 
 import pytest
 
-from modules.flow_gate.services import api_server_tools, help_catalog
-from modules.flow_gate.services import tr_self_check_service as service
+from flowgate.ai.source.tools import api_server as api_server_tools
+from flowgate.interaction.help import help_catalog
+from flowgate.delivery.report.self_check import service
 
 LOCALES = ("ko", "en", "ja")
 
@@ -20,7 +21,7 @@ LOCALES = ("ko", "en", "ja")
 @pytest.fixture(autouse=True)
 def _no_database(monkeypatch):
     """visibility asks template_provision whether the type is a design type; keep it DB-free."""
-    from modules.flow_gate import template_provision
+    from flowgate.workspace.project.templates import provision as template_provision
     monkeypatch.setattr(template_provision, "is_design_type", lambda code: code in {"T", "TS", "TSR", "N", "NR"})
 
 SELF_CHECK_ERROR_CODES = {
@@ -48,7 +49,7 @@ def _content(locale="en"):
 # ── H1 visibility ────────────────────────────────────────────────────────────
 
 def _listed_leaves(ctx):
-    from modules.flow_gate.services.help import render
+    from flowgate.interaction.help import render
     return {row["name"] for row in render.enumerate_children("submit", ctx)}
 
 
@@ -82,7 +83,7 @@ def test_hidden_everywhere_else(overrides):
 
 
 def test_catalog_registration_is_complete():
-    from modules.flow_gate.services.help import tree
+    from flowgate.interaction.help import tree
     assert "tr_self_check" not in help_catalog.CATALOG_ORDER  # the flat name is gone ...
     assert "self_check" in tree.AREA_LEAVES["submit"]  # ... its contract is a leaf of `submit`
     assert help_catalog.ITEM_FORM["tr_self_check"] == "content"
@@ -129,7 +130,7 @@ def test_canonical_example_passes_the_real_validation(locale):
     # The example's timeout is the card's per-run verify limit (no token here → the default
     # limits), the same value the help lists as the field default and the one a run is capped
     # at — so copying the example never asks for more time than the run will get.
-    from flowgate.card_settings.verify_limits import default_limits
+    from flowgate.flow.card.settings.verify_limits import default_limits
     run_limit = default_limits().run_timeout_sec
     content = _content(locale)
     example = content["request"]["example"]
@@ -149,7 +150,7 @@ def test_command_string_example_is_documented_as_wrong(locale):
     assert request["invalid_example_note"]
     assert "args" in request["invalid_example_note"]
     # ...and it really is not a usable program name: it never resolves to an executable.
-    from modules.flow_gate.services import tr_self_check_policy as policy
+    from flowgate.delivery.report.self_check import policy
     assert " " in request["invalid_example"]["program"]
     with pytest.raises(policy.PolicyError):
         policy.resolve_command(request["invalid_example"]["program"], [], __import__("pathlib").Path("."), "")
@@ -202,7 +203,7 @@ def test_every_required_self_check_error_has_next_action_guidance(locale):
 
 
 def test_documented_error_codes_exist_in_the_service_or_policy_source():
-    from modules.flow_gate.services import tr_self_check_policy as policy
+    from flowgate.delivery.report.self_check import policy
     import inspect
     source = inspect.getsource(service) + inspect.getsource(policy)
     for row in _content("en")["errors"]:
@@ -243,8 +244,8 @@ def test_locales_are_actually_translated():
 # ── H10 index / bulk regression ──────────────────────────────────────────────
 
 def test_submit_area_lists_the_self_check_leaves_for_tr_authoring_only():
-    assert {"self_check", "check_http"} <= _listed_leaves(_ctx())
-    assert {"self_check", "check_http"} <= _listed_leaves(_ctx(action_scope="new"))
+    assert {"self_check", "check_errors"} <= _listed_leaves(_ctx())
+    assert {"self_check", "check_errors"} <= _listed_leaves(_ctx(action_scope="new"))
     assert "self_check" not in _listed_leaves(_ctx(action_scope="review"))
     # The old flat name is not an item for a worker any more.
     assert help_catalog.decide_visibility("tr_self_check", _ctx()).reason == "unknown_item"
@@ -254,14 +255,19 @@ def test_self_check_leaf_shape_is_the_usual_content_envelope():
     item = help_catalog.build_child("submit", "self_check", _ctx("ko"))
     assert item["name"] == "submit" and item["child"] == "self_check"
     assert item["form"] == "content"
-    assert item["content"]["role"]
+    assert item["content"]["request"]["edit"]["run"].startswith("POST ")
+    assert item["content"]["response"]["success_status"]["run"] == 202
+    assert item.get("content_source") != "legacy"
+    alias = help_catalog.build_child("submit", "check_http", _ctx("ko"))
+    assert alias["name_info"]["canonical"] == "submit/self_check"
+    assert alias["content"] == item["content"]
     json.dumps(item, ensure_ascii=False)
 
 
 # ── H13 raw HTTP contract (rejection rej_01M3S9M2ER93RHFT) ───────────────────
 
 def _registered_routes():
-    from modules.flow_gate.api.v1 import self_check_routes
+    from flowgate.delivery.report.self_check import routes as self_check_routes
     return {(method, route.path) for route in self_check_routes.router.routes
             for method in route.methods if method != "HEAD"}
 
@@ -278,7 +284,7 @@ def test_http_operations_match_the_registered_routes(locale):
 
 
 def _registered_draft_routes():
-    from modules.flow_gate.api.v1 import self_check_routes
+    from flowgate.delivery.report.self_check import routes as self_check_routes
     return {(method, route.path) for route in self_check_routes.draft_router.routes
             for method in route.methods if method != "HEAD"}
 
@@ -320,7 +326,7 @@ def _client(monkeypatch, bearer=None):
     """The real router, mounted alone; only the token and document lookups are stubbed."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import self_check_routes as routes
+    from flowgate.delivery.report.self_check import routes
 
     doc = {"project_id": "p1", "group_id": "g1"}
     monkeypatch.setattr(routes.selfcheck, "_document", lambda doc_id: doc)

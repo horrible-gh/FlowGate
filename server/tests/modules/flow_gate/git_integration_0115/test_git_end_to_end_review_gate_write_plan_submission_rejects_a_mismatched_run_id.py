@@ -73,9 +73,9 @@ class TestGitEndToEnd(_Scenario):
         # alone bind a resolve_conflict token to the MERGE, not to the specific
         # pending write TURN — a still-valid token for a stale/different run
         # must not be able to attach a plan to the CURRENT pending write turn.
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0135"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"

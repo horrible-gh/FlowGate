@@ -7,7 +7,7 @@ from test_git_integration_0115 import _git, needs_git  # noqa: F401 -- sets FLOW
 
 
 def _ap():
-    from modules.flow_gate.services.git import approval_publish as ap
+    from flowgate.delivery.gate.publish import approval as ap
     return ap
 
 
@@ -24,7 +24,7 @@ def _job(status, **over):
 
 
 def test_retry_wait_view_has_code_stage_cause_attempts_and_next_time():
-    from modules.flow_gate.services.git import job_store as store
+    from flowgate.delivery.gate.jobs import store
     view = _ap().job_view(_job("retry_wait"))
     assert view["last_error_code"] == "target_diverged"
     assert view["error_stage"] == "merge" and view["error_cause"] == "conflict_other"

@@ -108,7 +108,7 @@ def _make_store(conn: sqlite3.Connection):
 
 # ── transition_rules テスト ───────────────────────────────────────────────────
 
-from modules.flow_gate.workflow.transition_rules import (
+from flowgate.flow.workflow.pipeline.transition_rules import (
     check_permission,
     get_doc_rule,
     get_group_rule,
@@ -166,7 +166,7 @@ class TestTransitionRules:
 
 # ── event_logger tests ────────────────────────────────────────────────────────
 
-from modules.flow_gate.workflow.event_logger import (
+from flowgate.flow.workflow.pipeline.event_logger import (
     EVT_PROMPT_COPIED,
     EVT_STATE_CHANGED,
     log_event,
@@ -182,7 +182,7 @@ class TestEventLogger:
         """log_state_changed calls db_events.create with the correct arguments."""
         captured: list[dict] = []
 
-        import modules.flow_gate.workflow.event_logger as el
+        import flowgate.flow.workflow.pipeline.event_logger as el
 
         mock_mod = MagicMock()
         mock_mod.create = lambda data: (captured.append(data), {"id": 1})[1]
@@ -209,7 +209,7 @@ class TestEventLogger:
         """log_prompt_copied が prompt_copied イベントタイプで記録される。"""
         captured: list[dict] = []
 
-        import modules.flow_gate.workflow.event_logger as el
+        import flowgate.flow.workflow.pipeline.event_logger as el
 
         mock_mod = MagicMock()
         mock_mod.create = lambda data: (captured.append(data), {"id": 2})[1]
@@ -235,7 +235,7 @@ class TestEventLogger:
 
 # ── pipeline_service テスト ───────────────────────────────────────────────────
 
-from modules.flow_gate.workflow.pipeline_service import (
+from flowgate.flow.workflow.pipeline.service import (
     PermissionError as WFPermissionError,
     TransitionError,
     create_group,
@@ -255,10 +255,10 @@ def _setup_pipeline_mocks(
 
     各モジュールが import 時にキャッシュした get_store 参照をそれぞれ patch する。
     """
-    import modules.flow_gate.db.groups as db_g
-    import modules.flow_gate.db.documents as db_d
-    import modules.flow_gate.workflow.pipeline_service as ps
-    import modules.flow_gate.workflow.event_logger as el
+    import flowgate.workspace.project.repository.groups as db_g
+    import flowgate.workspace.document.repository.documents as db_d
+    import flowgate.flow.workflow.pipeline.service as ps
+    import flowgate.flow.workflow.pipeline.event_logger as el
 
     conn = db_conn_fixture
 
@@ -490,7 +490,7 @@ class TestTransitionDocument:
 
 # ── prompt_copy_service テスト ────────────────────────────────────────────────
 
-from modules.flow_gate.workflow.prompt_copy_service import (
+from flowgate.flow.workflow.pipeline.prompt_copy import (
     build_prompt,
     _expected_output_types,
 )
@@ -498,8 +498,8 @@ from modules.flow_gate.workflow.prompt_copy_service import (
 
 class TestPromptCopyService:
     def _patch_db(self, monkeypatch, doc: dict, group: dict | None, related: list[dict], vr_head: bool = False):
-        import modules.flow_gate.workflow.prompt_copy_service as ps
-        import modules.flow_gate.workflow.event_logger as el
+        import flowgate.flow.workflow.pipeline.prompt_copy as ps
+        import flowgate.flow.workflow.pipeline.event_logger as el
 
         mock_docs = MagicMock()
         mock_docs.get_by_id = MagicMock(return_value=doc)
@@ -581,7 +581,7 @@ class TestPromptCopyService:
         assert call_data["event_type"] == "prompt_copied"
 
     def test_build_prompt_not_found(self, monkeypatch):
-        import modules.flow_gate.workflow.prompt_copy_service as ps
+        import flowgate.flow.workflow.pipeline.prompt_copy as ps
         monkeypatch.setattr(ps.db_docs, "get_by_id", MagicMock(return_value=None))
         with pytest.raises(ValueError, match="not found"):
             build_prompt(doc_id="NONE", actor_user_id="u001")
@@ -634,8 +634,8 @@ class TestRegisterWorkflowResultReviewTransition:
     """
 
     def _patch(self, monkeypatch, doc: dict):
-        import modules.flow_gate.workflow.pipeline_service as ps
-        import modules.flow_gate.workflow.event_logger as el
+        import flowgate.flow.workflow.pipeline.service as ps
+        import flowgate.flow.workflow.pipeline.event_logger as el
 
         mock_wir = MagicMock()
         mock_wir.insert_result = MagicMock()
@@ -667,7 +667,7 @@ class TestRegisterWorkflowResultReviewTransition:
             }
         )
 
-        import modules.flow_gate.db.workflow_sequences as db_wfseq_mod
+        import flowgate.flow.workflow.repository.workflow_sequences as db_wfseq_mod
         monkeypatch.setattr(
             db_wfseq_mod, "claim_item_result_doc_id", mock_wfseq.claim_item_result_doc_id
         )
@@ -689,7 +689,7 @@ class TestRegisterWorkflowResultReviewTransition:
         instead of overwritten. What is asserted here is unchanged — this registration
         does put its document into slot 1.
         """
-        from modules.flow_gate.workflow.pipeline_service import register_workflow_result
+        from flowgate.flow.workflow.pipeline.service import register_workflow_result
         doc = {
             "id": 1, "doc_id": "P001-G001-R0001", "project_id": "P001",
             "group_id": "G001", "type_code": "R", "doc_review_status": None,
@@ -706,7 +706,7 @@ class TestRegisterWorkflowResultReviewTransition:
 
     def test_register_workflow_result_no_doc_review_write(self, monkeypatch):
         """register_workflow_result() does not write doc_review_status (DB004 §6.1)."""
-        from modules.flow_gate.workflow.pipeline_service import register_workflow_result
+        from flowgate.flow.workflow.pipeline.service import register_workflow_result
         doc = {
             "id": 1, "doc_id": "P001-G001-R0001", "project_id": "P001",
             "group_id": "G001", "type_code": "R", "doc_review_status": None,
@@ -723,7 +723,7 @@ class TestRegisterWorkflowResultReviewTransition:
 
     def test_submit_none_review_status_sets_pending_review(self, monkeypatch):
         """transition_document_review(submit): doc_review_status=None → pending_review (DB004 §6.1)."""
-        from modules.flow_gate.workflow.pipeline_service import transition_document_review
+        from flowgate.flow.workflow.pipeline.service import transition_document_review
         doc = {
             "id": 1, "doc_id": "P001-G001-R0001", "project_id": "P001",
             "group_id": "G001", "type_code": "R", "doc_review_status": None,
@@ -740,7 +740,7 @@ class TestRegisterWorkflowResultReviewTransition:
 
     def test_submit_rejected_review_status_sets_revised(self, monkeypatch):
         """transition_document_review(submit): doc_review_status=rejected → revised (DB004 §6.1)."""
-        from modules.flow_gate.workflow.pipeline_service import transition_document_review
+        from flowgate.flow.workflow.pipeline.service import transition_document_review
         doc = {
             "id": 1, "doc_id": "P001-G001-R0001", "project_id": "P001",
             "group_id": "G001", "type_code": "R", "doc_review_status": "rejected",
@@ -756,7 +756,7 @@ class TestRegisterWorkflowResultReviewTransition:
 
     def test_submit_approved_review_status_sets_pending_review(self, monkeypatch):
         """transition_document_review(submit): doc_review_status=approved → pending_review (M026 §8-1)."""
-        from modules.flow_gate.workflow.pipeline_service import transition_document_review
+        from flowgate.flow.workflow.pipeline.service import transition_document_review
         doc = {
             "id": 1, "doc_id": "P001-G001-R0001", "project_id": "P001",
             "group_id": "G001", "type_code": "R", "doc_review_status": "approved",
@@ -772,7 +772,7 @@ class TestRegisterWorkflowResultReviewTransition:
 
     def test_submit_pending_review_status_raises_transition_error(self, monkeypatch):
         """transition_document_review(submit): doc_review_status=pending_review -> TransitionError (no transition)."""
-        from modules.flow_gate.workflow.pipeline_service import transition_document_review, TransitionError
+        from flowgate.flow.workflow.pipeline.service import transition_document_review, TransitionError
         doc = {
             "id": 1, "doc_id": "P001-G001-R0001", "project_id": "P001",
             "group_id": "G001", "type_code": "R", "doc_review_status": "pending_review",
@@ -788,7 +788,7 @@ class TestRegisterWorkflowResultReviewTransition:
 
     def test_no_auto_transition_doc_review_exported(self):
         """Verify that _auto_transition_doc_review was removed from pipeline_service (guarantees T604 single-writer behavior)."""
-        import modules.flow_gate.workflow.pipeline_service as ps
+        import flowgate.flow.workflow.pipeline.service as ps
         assert not hasattr(ps, "_auto_transition_doc_review"), (
             "_auto_transition_doc_review must be removed; use transition_document_review(action='submit')"
         )
@@ -805,9 +805,9 @@ class TestRegisterDocumentResultEndpoint:
 
     def _make_mocks(self, monkeypatch, doc: dict, head_item: dict, seq: dict):
         """Shared mock patching."""
-        import modules.flow_gate.workflow.routers.workflow as wf_router
-        import modules.flow_gate.workflow.pipeline_service as ps
-        import modules.flow_gate.workflow.event_logger as el
+        import flowgate.flow.workflow.pipeline.routes as wf_router
+        import flowgate.flow.workflow.pipeline.service as ps
+        import flowgate.flow.workflow.pipeline.event_logger as el
 
         monkeypatch.setattr(wf_router, "db_docs", MagicMock(get_by_id=MagicMock(return_value=doc)))
 
@@ -836,7 +836,7 @@ class TestRegisterDocumentResultEndpoint:
         monkeypatch.setattr(el, "db_events", mock_events)
 
         mock_wfseq_mod = MagicMock()
-        import modules.flow_gate.db.workflow_sequences as db_wfseq_mod
+        import flowgate.flow.workflow.repository.workflow_sequences as db_wfseq_mod
         monkeypatch.setattr(db_wfseq_mod, "set_item_result_doc_id", MagicMock())
         # registration claims the slot conditionally; the stand-in reports
         # the slot as now holding the registered document (claim won).
@@ -859,8 +859,8 @@ class TestRegisterDocumentResultEndpoint:
     def test_register_result_triggers_doc_review_transition(self, monkeypatch):
         """register_document_result_endpoint calls transition_document_review(submit) to transition doc_review_status."""
         import asyncio
-        import modules.flow_gate.workflow.routers.workflow as wf_router
-        import modules.flow_gate.db.workflow_sequences as db_wseq_mod
+        import flowgate.flow.workflow.pipeline.routes as wf_router
+        import flowgate.flow.workflow.repository.workflow_sequences as db_wseq_mod
 
         doc = {
             "id": 1, "doc_id": "P001-G001-DS0001", "project_id": "P001",
@@ -883,7 +883,7 @@ class TestRegisterDocumentResultEndpoint:
 
         monkeypatch.setattr(wf_router, "transition_document_review", _spy_transition)
 
-        current_user = {"user_id": "u001", "permissions": ["document.update"]}
+        current_user = {"user_id": "u001", "is_admin": True, "permissions": ["document.update"]}
 
         async def _run():
             return await wf_router.register_document_result_endpoint(
@@ -904,8 +904,8 @@ class TestRegisterDocumentResultEndpoint:
     def test_register_result_sse_broadcast_on_transition(self, monkeypatch):
         """An SSE DOC_REVIEW_STATUS_CHANGED broadcast occurs when doc_review_status transitions (VR066 §8)."""
         import asyncio
-        import modules.flow_gate.workflow.routers.workflow as wf_router
-        import modules.flow_gate.db.workflow_sequences as db_wseq_mod
+        import flowgate.flow.workflow.pipeline.routes as wf_router
+        import flowgate.flow.workflow.repository.workflow_sequences as db_wseq_mod
 
         doc = {
             "id": 1, "doc_id": "P001-G001-DS0001", "project_id": "P001",
@@ -931,10 +931,10 @@ class TestRegisterDocumentResultEndpoint:
             lambda **kw: {**doc, "doc_review_status": "pending_review"},
         )
 
-        import modules.flow_gate.api.v1.events.publisher as pub_mod
+        import flowgate.infra.events.publisher as pub_mod
         monkeypatch.setattr(pub_mod, "broadcast_event", _mock_broadcast)
 
-        current_user = {"user_id": "u001", "permissions": ["document.update"]}
+        current_user = {"user_id": "u001", "is_admin": True, "permissions": ["document.update"]}
 
         async def _run():
             return await wf_router.register_document_result_endpoint(
@@ -965,7 +965,7 @@ class TestDecideWorkflowReviewStatus:
 
     def test_decide_sets_wf_in_progress(self, monkeypatch):
         """After calling decide_workflow, doc_review_status is updated to 'wf_in_progress'."""
-        import modules.flow_gate.services.workflow_decision_service as svc
+        import flowgate.flow.workflow.decision.service as svc
 
         doc = {
             "id": 1, "doc_id": "R001", "project_id": "P001",
@@ -1017,7 +1017,7 @@ class TestDecideWorkflowReviewStatus:
 
     def test_decide_already_decided_raises(self, monkeypatch):
         """If a sequence is already decided, ValueError is raised — there must be no state change."""
-        import modules.flow_gate.services.workflow_decision_service as svc
+        import flowgate.flow.workflow.decision.service as svc
 
         doc = {"id": 1, "doc_id": "R001", "project_id": "P001", "type_code": "R"}
 
@@ -1079,7 +1079,7 @@ class TestWorkflowDecideTransition:
         Mock decide_workflow to remove sequence-related dependencies,
         and verify that _transition_document actually updates the DB.
         """
-        import modules.flow_gate.api.v1.workflow_decision_routes as routes_mod
+        import flowgate.flow.workflow.decision.routes as routes_mod
 
         # verify_bearer は routes_mod にバインドされた参照を patch する
         # verify_bearer -> return a non-admin PM user token
@@ -1121,7 +1121,7 @@ class TestWorkflowDecideTransition:
 
     def test_route_does_not_transition_non_draft(self, pipeline_env, monkeypatch, db_conn):
         """A document already in open state is not transitioned by the route (no duplicate transition)."""
-        import modules.flow_gate.api.v1.workflow_decision_routes as routes_mod
+        import flowgate.flow.workflow.decision.routes as routes_mod
 
         # Set the document to open in advance
         db_conn.execute(
@@ -1225,8 +1225,8 @@ class TestChildCreatedTransitionRule:
         )
         db_conn.commit()
 
-        import modules.flow_gate.documents.routers.documents as doc_routes
-        import modules.flow_gate.db.documents as _db_docs
+        import flowgate.workspace.document.core.routes as doc_routes
+        import flowgate.workspace.document.repository.documents as _db_docs
 
         monkeypatch.setattr(
             doc_routes,
@@ -1251,7 +1251,7 @@ class TestChildCreatedTransitionRule:
         )
         db_conn.commit()
 
-        import modules.flow_gate.documents.routers.documents as doc_routes
+        import flowgate.workspace.document.core.routes as doc_routes
         doc_routes._try_close_parent_on_child_created("P001-G001-R0001", "u001")
 
         row = db_conn.execute(
@@ -1269,7 +1269,7 @@ class TestChildCreatedTransitionRule:
         )
         db_conn.commit()
 
-        import modules.flow_gate.documents.routers.documents as doc_routes
+        import flowgate.workspace.document.core.routes as doc_routes
         doc_routes._try_close_parent_on_child_created("P001-G001-R0001", "u001")
 
         row = db_conn.execute(
@@ -1298,18 +1298,18 @@ class TestRecentGroupDocsAnchor:
         db_conn.commit()
 
     def test_get_group_max_seq_tracks_latest(self, pipeline_env, db_conn):
-        import modules.flow_gate.db.documents as db_d
+        import flowgate.workspace.document.repository.documents as db_d
         assert db_d.get_group_max_seq("G001") == 1
         self._insert_memo(db_conn)
         assert db_d.get_group_max_seq("G001") == 2
 
     def test_get_group_max_seq_empty_group(self, pipeline_env):
-        import modules.flow_gate.db.documents as db_d
+        import flowgate.workspace.document.repository.documents as db_d
         assert db_d.get_group_max_seq("NO_SUCH_GROUP") == 0
 
     def test_recent_docs_anchored_at_parent_excludes_later_memo(self, pipeline_env, db_conn):
         """Documents the buggy anchor: before_seq=parent R seq drops the memo."""
-        import modules.flow_gate.db.documents as db_d
+        import flowgate.workspace.document.repository.documents as db_d
         self._insert_memo(db_conn)
         parent_seq = 1  # is the group minimum
         recent = db_d.fetch_recent_group_docs(group_id="G001", before_seq=parent_seq, limit=5)
@@ -1319,7 +1319,7 @@ class TestRecentGroupDocsAnchor:
 
     def test_recent_docs_anchored_at_group_max_includes_memo(self, pipeline_env, db_conn):
         """The fix: anchoring at group MAX(seq) surfaces the later memo."""
-        import modules.flow_gate.db.documents as db_d
+        import flowgate.workspace.document.repository.documents as db_d
         self._insert_memo(db_conn)
         before = db_d.get_group_max_seq("G001")
         recent = db_d.fetch_recent_group_docs(group_id="G001", before_seq=before, limit=5)

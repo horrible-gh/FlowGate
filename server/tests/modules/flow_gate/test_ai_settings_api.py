@@ -67,16 +67,16 @@ def mock_db(test_db_path):
     store = TestStore(test_db_path)
     import importlib
 
-    import modules.flow_gate.db.connection as _conn
+    import flowgate.infra.db.connection as _conn
     _real_get_store = _conn.get_store
     _modules = [
         importlib.import_module(_name)
         for _name in (
-            "modules.flow_gate.db.connection",
-            "modules.flow_gate.db.system_settings",
-            "modules.flow_gate.db.projects",
-            "modules.flow_gate.db.ai_providers",
-            "modules.flow_gate.rbac.decorators",
+            "flowgate.infra.db.connection",
+            "flowgate.account.settings.repository.system_settings",
+            "flowgate.workspace.project.repository.projects",
+            "flowgate.ai.providers.repository.ai_providers",
+            "flowgate.account.identity.rbac.decorators",
         )
     ]
     for _m in _modules:
@@ -133,7 +133,7 @@ def _api(name="claude api", key="sk-ant-api03-EXAMPLEKEY-J3zQ", **kw):
 
 class TestSystemScope:
     def test_initial_empty_state(self):
-        from modules.flow_gate.settings.ai_settings_service import get_system_settings
+        from flowgate.account.settings.ai.service import get_system_settings
 
         result = get_system_settings()
         assert result["ok"] is True
@@ -141,11 +141,11 @@ class TestSystemScope:
         assert result["default_provider_id"] is None
         assert result["updated_at"] is None
         assert result["catalog"]["exec_types"] == ["cli", "api"]
-        assert result["catalog"]["kinds"]["cli"] == ["claude", "copilot", "codex", "custom"]
+        assert result["catalog"]["kinds"]["cli"] == ["claude", "copilot", "codex", "gemini", "custom"]
         assert result["catalog"]["kinds"]["api"] == ["claude", "openai", "custom"]
 
     def test_save_two_providers_issues_ids_and_default(self):
-        from modules.flow_gate.settings.ai_settings_service import save_system_settings
+        from flowgate.account.settings.ai.service import save_system_settings
 
         result = save_system_settings([_cli(), _api()], None, 0)
         assert result["ok"] is True
@@ -160,7 +160,7 @@ class TestSystemScope:
         assert result["providers"][1]["api_key_hint"] == "J3zQ"
 
     def test_key_kept_on_omit_and_reorder(self, mock_db):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             get_provider_secret, save_system_settings,
         )
 
@@ -178,7 +178,7 @@ class TestSystemScope:
         assert get_provider_secret(None, api_id) == "sk-ant-api03-EXAMPLEKEY-J3zQ"
 
     def test_key_deleted_on_empty_string(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             get_provider_secret, save_system_settings,
         )
 
@@ -190,7 +190,7 @@ class TestSystemScope:
         assert get_provider_secret(None, api_id) is None
 
     def test_dropped_row_is_deleted(self, mock_db):
-        from modules.flow_gate.settings.ai_settings_service import save_system_settings
+        from flowgate.account.settings.ai.service import save_system_settings
 
         first = save_system_settings([_cli(), _api()], None, 0)
         cli_id = first["providers"][0]["id"]
@@ -202,7 +202,7 @@ class TestSystemScope:
         assert [r["provider_id"] for r in rows] == [cli_id]
 
     def test_blank_api_base_url_falls_back_to_kind_default(self):
-        from modules.flow_gate.settings.ai_settings_service import save_system_settings
+        from flowgate.account.settings.ai.service import save_system_settings
 
         result = save_system_settings([_api(api_base_url=None)], None, 0)
         assert result["providers"][0]["api_base_url"] == "https://api.anthropic.com"
@@ -216,7 +216,7 @@ class TestSystemScope:
 
 class TestValidation:
     def test_collects_all_errors(self):
-        from modules.flow_gate.settings.ai_settings_service import validate_settings
+        from flowgate.account.settings.ai.service import validate_settings
 
         errors = validate_settings(
             [_api(name="", api_model=None)], None, 0, None
@@ -226,13 +226,13 @@ class TestValidation:
         assert ("api_model", "required_for_api") in reasons
 
     def test_duplicate_name_case_insensitive(self):
-        from modules.flow_gate.settings.ai_settings_service import validate_settings
+        from flowgate.account.settings.ai.service import validate_settings
 
         errors = validate_settings([_cli(name="Claude"), _cli(name="claude")], None, 0, None)
         assert any(e["reason"] == "duplicate_name" for e in errors)
 
     def test_unknown_kind_and_exec_type(self):
-        from modules.flow_gate.settings.ai_settings_service import validate_settings
+        from flowgate.account.settings.ai.service import validate_settings
 
         errors = validate_settings(
             [_cli(kind="openai"), _cli(exec_type="ssh")], None, 0, None
@@ -241,13 +241,13 @@ class TestValidation:
         assert any(e["reason"] == "unknown_exec_type" for e in errors)
 
     def test_cli_requires_command(self):
-        from modules.flow_gate.settings.ai_settings_service import validate_settings
+        from flowgate.account.settings.ai.service import validate_settings
 
         errors = validate_settings([_cli(command="  ")], None, 0, None)
         assert any(e["reason"] == "required_for_cli" for e in errors)
 
     def test_bad_default_index_and_id(self):
-        from modules.flow_gate.settings.ai_settings_service import validate_settings
+        from flowgate.account.settings.ai.service import validate_settings
 
         errors = validate_settings([_cli()], None, 5, None)
         assert any(e["reason"] == "bad_default" for e in errors)
@@ -257,7 +257,7 @@ class TestValidation:
     def test_cli_command_length_boundary(self):
         # the cap was 500, which a real `claude` one-liner carrying sandbox
         # settings already exceeded. Pin both sides of the raised limit.
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             CLI_COMMAND_MAX,
             validate_settings,
         )
@@ -269,13 +269,13 @@ class TestValidation:
         assert over == [{"index": 0, "field": "cli_command", "reason": "too_long"}]
 
     def test_cli_command_accepts_sandboxed_claude_oneliner(self):
-        from modules.flow_gate.settings.ai_settings_service import validate_settings
+        from flowgate.account.settings.ai.service import validate_settings
 
         assert len(_B0001_CLI_COMMAND) == 524  # the length that used to trip the cap
         assert validate_settings([_cli(command=_B0001_CLI_COMMAND)], None, 0, None) == []
 
     def test_too_many_providers(self):
-        from modules.flow_gate.settings.ai_settings_service import validate_settings
+        from flowgate.account.settings.ai.service import validate_settings
 
         providers = [_cli(name=f"p{i}") for i in range(300)]
         assert validate_settings(providers, None, None, None) == []
@@ -283,13 +283,13 @@ class TestValidation:
         assert errors == [{"field": "providers", "reason": "too_many"}]
 
     def test_inherit_and_disabled_skip_provider_checks(self):
-        from modules.flow_gate.settings.ai_settings_service import validate_settings
+        from flowgate.account.settings.ai.service import validate_settings
 
         assert validate_settings(None, None, None, "inherit") == []
         assert validate_settings(None, None, None, "disabled") == []
 
     def test_unknown_mode(self):
-        from modules.flow_gate.settings.ai_settings_service import validate_settings
+        from flowgate.account.settings.ai.service import validate_settings
 
         errors = validate_settings([_cli()], None, 0, "sometimes")
         assert any(e["reason"] == "unknown_mode" for e in errors)
@@ -297,12 +297,12 @@ class TestValidation:
 
 class TestProjectTriState:
     def _seed_global(self):
-        from modules.flow_gate.settings.ai_settings_service import save_system_settings
+        from flowgate.account.settings.ai.service import save_system_settings
 
         return save_system_settings([_cli(), _api()], None, 0)
 
     def test_default_is_inherit(self):
-        from modules.flow_gate.settings.ai_settings_service import get_project_settings
+        from flowgate.account.settings.ai.service import get_project_settings
 
         self._seed_global()
         result = get_project_settings("proj_001")
@@ -313,7 +313,7 @@ class TestProjectTriState:
         assert "catalog" in result
 
     def test_custom_mode_uses_project_list(self):
-        from modules.flow_gate.settings.ai_settings_service import save_project_settings
+        from flowgate.account.settings.ai.service import save_project_settings
 
         self._seed_global()
         result = save_project_settings(
@@ -327,7 +327,7 @@ class TestProjectTriState:
         assert result["effective"]["default_provider_id"] == result["providers"][0]["id"]
 
     def test_disabled_preserves_custom_list(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             get_project_settings, save_project_settings,
         )
 
@@ -361,7 +361,7 @@ class TestProjectTriState:
         assert back["providers"][0]["id"] == custom_id
 
     def test_inherit_transition_keeps_list(self, mock_db):
-        from modules.flow_gate.settings.ai_settings_service import save_project_settings
+        from flowgate.account.settings.ai.service import save_project_settings
 
         self._seed_global()
         save_project_settings(
@@ -378,7 +378,7 @@ class TestProjectTriState:
         assert len(rows) == 1  # list preserved
 
     def test_effective_excludes_disabled_rows_and_falls_back(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             resolve_effective, save_system_settings,
         )
 
@@ -395,14 +395,14 @@ class TestProjectTriState:
         assert effective["default_provider_id"] == api_id
 
     def test_empty_global_inherit_gives_empty_chain(self):
-        from modules.flow_gate.settings.ai_settings_service import resolve_effective
+        from flowgate.account.settings.ai.service import resolve_effective
 
         effective = resolve_effective("proj_001")
         assert effective["providers"] == []
         assert effective["default_provider_id"] is None
 
     def test_unknown_project_raises(self):
-        from modules.flow_gate.settings.ai_settings_service import resolve_effective
+        from flowgate.account.settings.ai.service import resolve_effective
 
         with pytest.raises(LookupError, match="Project not found: nope"):
             resolve_effective("nope")
@@ -412,8 +412,8 @@ class TestRouterContract:
     def _make_client(self):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from modules.flow_gate.auth.middleware import get_current_user
-        from modules.flow_gate.settings.routers.ai_settings import router
+        from flowgate.account.identity.auth.middleware import get_current_user
+        from flowgate.account.settings.ai.routes import router
 
         app = FastAPI()
         app.include_router(router, prefix="/api/v1")

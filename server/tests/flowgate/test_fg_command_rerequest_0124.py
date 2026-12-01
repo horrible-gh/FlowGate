@@ -90,7 +90,7 @@ def _loops(starts):
 
 
 def _run():
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.store import run_store
 
     return run_store.current_run(FA)
 
@@ -107,9 +107,9 @@ def _counts(env):
 
 def _passes(env, monkeypatch, key, result, loop_run):
     """The re-requested loop (the latest seq of ``key``'s result review) passes the result."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
     latest = max((r for r in assignments(env, key) if r["stage"] == "result_review"), key=lambda r: r["seq"])
     _loop_row(result, loop_run, "review")
     _loop_end(env, latest["intent_exec_id"], result, loop_run, "review_passed")
@@ -119,7 +119,7 @@ def _passes(env, monkeypatch, key, result, loop_run):
 # ── the pure judgement ──────────────────────────────────────────────────────
 
 def test_only_a_spent_review_budget_is_requested_again_by_a_command_and_nothing_is_retried_automatically():
-    from flowgate.card_intervention import reasons
+    from flowgate.flow.card.intervention import reasons
 
     for stop in ("retry_exhausted", "review_count_exhausted", "total_timeout"):
         assert reasons.command_rerequest_due("review_not_passed:" + stop) is True
@@ -139,7 +139,8 @@ def test_a_step_requests_the_spent_review_again_as_seq_2_with_its_assignment_and
     a, a2, a3, result, first = _spent(env, monkeypatch, starts)
     # §6.1: the reproduced state
     assert (first["stage_state"], first["verdict"]) == ("done", "not_passed:retry_exhausted")
-    assert _wire(env, a)["intervention"] == {"kind": "needs_intervention", "reason": SPENT}
+    held = {k: v for k, v in _wire(env, a)["intervention"].items() if k != "stop_detail"}   # F98-4: an added field
+    assert held == {"kind": "needs_intervention", "reason": SPENT}
     assert (_run_row(env)["status"], _run_row(env)["idle_reason"]) == ("idle", "needs_intervention")
     before = dict(first)
     counts = _counts(env)
@@ -195,9 +196,9 @@ def test_the_re_requested_rework_hop_carries_the_last_rejection_and_the_card_mem
     """§6.3: the rejected result (as the loop's automatic rejection leaves it) with a memo for AI reading — the command's
     loop is the card's own (``legacy.start_review_loop`` with the card's node): its rework hop's mention carries the
     last rejection reason and the memo."""
-    from modules.flow_gate.api import token_routes
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.account.identity.tokens import routes as token_routes
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     monkeypatch.setattr(token_routes, "_build_mention_for_token", lambda **kw: "STANDARD MENTION")
     a, _a2, _a3, result, _first = _spent(env, monkeypatch, starts)
@@ -227,8 +228,8 @@ def _first_hops(monkeypatch):
     """The first hop of every review loop the admission is asked to start, as the admission decides it at that moment
     (``review.compute_review_baseline`` of the loop's document: ``starts_with_rework`` -> rework, else review); the
     start itself is the suite's recorder. An engine replay of the same requested execution is no new start."""
-    from modules.flow_gate.services import ai_invoke_service
-    from modules.flow_gate.services.ai_invoke import review as loop_review
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.ai.invoke.engine import review as loop_review
 
     hops, recorder = [], ai_invoke_service.start_run
 
@@ -247,17 +248,17 @@ def _first_hops(monkeypatch):
 # ── NR §6.6: what a command never starts ─────────────────────────────────────
 
 def _hold(env, key):
-    from flowgate.card_settings.fields import HOLD
+    from flowgate.flow.card.settings.fields import HOLD
 
     stored(key, HOLD.name, True)
 
 
 def _reason(env, a, result, first, reason):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     basis = {"doc_id": result, "revision_no": int(first["basis_revision_no"]),
              "rejection_count": int(first["basis_rejection_count"])}
-    legacy_adapter.record_submission_wait(FA, a, result, reason, basis, attempt_id=first["attempt_id"])
+    auto_approval.record_submission_wait(FA, a, result, reason, basis, attempt_id=first["attempt_id"])
 
 
 EXCLUDED = {
@@ -301,9 +302,9 @@ def _card_spent(env, monkeypatch, starts, key, n, stop):
     """The card ``key``'s AI (X) writes its result as the engine runs it, its run end opens B's review loop (the
     assigned path), and that loop stops with ``stop`` — real rows of the card alone (``_executions_ended`` would end the
     other cards' executions too, so only this card's work execution is ended). -> (result, its seq 1)."""
-    from flowgate.graph_run import execution_store as ledger_store
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.run.execution import store as ledger_store
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.account.identity.tokens import service as token_service
 
     work, loop = f"air_fan_work_{n}", f"air_fan_review_{n}"
     [job] = [j for j in env["jobs"] if j.get("node_key") == key and j.get("provider_id") == X]
@@ -341,7 +342,7 @@ def _card_spent(env, monkeypatch, starts, key, n, stop):
 def _refuse_starts(monkeypatch):
     """Every AI invoke admission refuses with its own code; -> (the list of refused review loops, the recorder to put
     back). An engine replay of the same requested execution is no new start."""
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     tried, recorder = [], ai_invoke_service.start_run
 

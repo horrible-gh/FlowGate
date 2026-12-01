@@ -29,65 +29,49 @@
 // refreshWorkBase(); never on render, a window / tab change, an E1 / E8 re-read or polling. Its
 // context is watched synchronously (not with the batched context watcher): every project / Flow /
 // gate change voids the value and the running read at once, A → B → A within one turn too.
-import { computed, effectScope, inject, reactive, readonly, ref, watch, type ComputedRef, type DeepReadonly, type InjectionKey } from 'vue'
-import type { FlowChangeEntry, ProjectGitStatus } from '@/features/project'
+import { subscribeAiProvidersChanged } from '@shared/aiProvidersChanged'
+import { effectScope, inject, reactive, readonly, ref, watch, type DeepReadonly, type InjectionKey } from 'vue'
 import { worktreeErrorOf } from './api'
-import { executeGit, newExecution, type GitExecution, type GitExecutionScope } from './gitExecution'
 import type { GitCenterDiffSession } from './gitCenterDiff'
 import { createHttpGitSource, type GitSource, type GitWorktreeSource } from './gitSource'
-import type { GitConfirmRequest, GitSession } from './gitSession'
-import type {
-  GitCenterDiffRefresh,
-  ManualMergeResult,
-  ManualMergeTarget,
-  ManualMergeView,
-  MergeResultRow,
-  MergeResultsView,
-  WorktreeFile,
-  WorktreeNotice,
-  WorktreeSelection,
-  WorktreeStatus,
-  WorktreeStatusAfter,
-} from './types'
+import type { GitConfirmRequest } from './gitSession'
 import {
-  buildSections,
-  hiddenStagedCount,
-  isSelectable,
-  pruneSelection,
-  selectAllTargets,
-  stagedProtectedRows,
-  stageTargets,
-  unstageTargets,
-  WORKTREE_FOLDER_PAGE,
-  type WorktreeFilter,
-  type WorktreeFolderMode,
-  type WorktreeSectionView,
-} from './worktreeList'
-import { worktreeReasons, type WorktreeButton, type WorktreeReason } from './worktreeReasons'
+  REREAD_CODES,
+  type GitWorktreeSession,
+  type GitWorktreeSessionOptions,
+  type WorktreeCore,
+  type WorktreeInfoPane,
+  type WorktreeMarks,
+  type WorktreeMergeSnapshot,
+  type WorktreeNoticeArea,
+  type WorktreePushSnapshot,
+  type WorktreeState,
+  type WorktreeTicket,
+} from './gitWorktreeModel'
+import type { ManualMergeResult, WorktreeNotice } from './types'
+import { createWorktreeExecution } from './worktreeExecution'
+import { createWorktreeFileActions } from './worktreeFileActions'
+import type { WorktreeButton } from './worktreeReasons'
+import { createWorktreeReads } from './worktreeReads'
+import { createWorktreeScreen } from './worktreeScreen'
+import { createWorktreeViews } from './worktreeViews'
+import { createWorktreeWorkBase } from './worktreeWorkBase'
 
-/** The server's normalized commit subject maximum (COMMIT_SUBJECT_MAX); the server decides. */
-export const WORKTREE_MESSAGE_MAX = 200
-
-/**
- * server events after which the worktree area reads again (refresh:
- * E1 / E8 / E10). An AI run of the Flow (a card worker or a chat run) changes working files with no
- * Git action of this panel, so without them the area kept the E1 answer read before the run — e.g.
- * "변경 파일 0" over 16 uncommitted files. `ai_invoke_finished` is any run of the group ending;
- * `chat_run_changes` is a chat run's changed-file record stored (finalize). The subscriber also
- * reads again on a stream reconnect, when events may have been missed.
- */
-export const WORKTREE_REFRESH_EVENTS: readonly string[] = ['ai_invoke_finished', 'chat_run_changes']
-
-type Load = 'idle' | 'loading' | 'ready' | 'error'
-
-/**
- * Where a notice line is drawn: under the changed-files header, under the commit line, in the
- * Base apply body (merge / Fetch) or in the follow-up push part.
- */
-export type WorktreeNoticeArea = 'files' | 'commit' | 'apply' | 'push'
-
-/** The inline pane of the Base apply body (`상태` / `Diff`); one at a time. */
-export type WorktreeInfoPane = 'status' | 'diff'
+export { WORKTREE_MESSAGE_MAX, WORKTREE_REFRESH_EVENTS } from './gitWorktreeModel'
+export type {
+  GitWorktreeSession,
+  GitWorktreeSessionOptions,
+  WorktreeApplySummary,
+  WorktreeCommitSnapshot,
+  WorktreeInfoPane,
+  WorktreeMergeSnapshot,
+  WorktreeNoticeArea,
+  WorktreePushSnapshot,
+  WorktreeState,
+  WorktreeSuggestion,
+  WorktreeTargetList,
+  WorktreeTicket,
+} from './gitWorktreeModel'
 
 // Refusal codes with their own notice text (gui.git.worktree.notice.*); others read "failed".
 export const WORKTREE_NOTICE_CODES: readonly string[] = [
@@ -121,236 +105,6 @@ export const APPLY_NOTICE_CODES: readonly string[] = [
   'git_error',
   'git_unavailable',
 ]
-
-// Refusals after which the list on screen may be wrong: E1 is read again (never the request).
-const REREAD_CODES: readonly string[] = [
-  'path_not_changed',
-  'new_path_use_remove',
-  'existing_path_use_revert',
-  'nothing_staged',
-]
-
-const SESSION_CARDS: readonly string[] = ['conflict', 'ai', 'review', 'unsupported']
-
-export interface WorktreeSuggestion {
-  // The staged snapshot the draft was made from.
-  indexToken: string | null
-  inputTruncated: boolean
-}
-
-export interface WorktreeState {
-  execution: GitExecution | null
-  status: WorktreeStatus | null
-  statusLoad: Load
-  // Why the last E1 read failed: network keeps the last answer, forbidden / failed show a line.
-  statusError: 'network' | 'forbidden' | 'failed' | null
-  // E8 — the judgment for `mergeTarget` (null = not read, or voided until the new one comes).
-  merge: ManualMergeView | null
-  mergeTarget: string | null
-  // The target list survives a voided judgment so the selector stays.
-  mergeTargets: ManualMergeTarget[]
-  mergeLoad: Load
-  // E10
-  results: MergeResultsView | null
-  resultsLoad: Load
-  // The default AI of the project (§3-5 rank 12); null = none or not read.
-  providerId: string | null
-  // The one worktree action in flight (stage / unstage / revert / remove / commit / suggest).
-  busy: string | null
-  // A 403 on a worktree request: every write stays disabled for the session.
-  forbidden: boolean
-  filesOpen: boolean
-  searchOpen: boolean
-  menuOpen: boolean
-  lockOpen: boolean
-  search: string
-  filter: WorktreeFilter
-  folderMode: WorktreeFolderMode
-  folderToggles: Record<string, boolean>
-  limits: Record<string, number>
-  selected: string[]
-  message: string
-  suggestion: WorktreeSuggestion | null
-  notices: Partial<Record<WorktreeNoticeArea, WorktreeNotice>>
-  // ── Base apply ──
-  applyOpen: boolean
-  // `머지 후 Push`: unchecked at first, kept while the Flow stays (§3-4(3)).
-  pushAfterMerge: boolean
-  infoPane: WorktreeInfoPane | null
-  // The E8 / E10 numbers of the answers on screen: a confirm dialog fixes them (⑥).
-  mergeSeq: number
-  resultsSeq: number
-  // The `Diff` pane list with the target it was read for (⑦); null while none is on screen. Its
-  // search and pages are the `Diff` tab's own screen state.
-  targetList: WorktreeTargetList | null
-  targetListLoad: Load
-  // The follow-up push row picked when there are two or more; null = the newest.
-  pushChoice: number | null
-  // The E10 row an `already_recorded` refusal points at.
-  highlightMergeId: number | null
-  // §3-4(4-1): after a refused merge + push the re-read judgment of the target decides the line.
-  rejectHint: 'pending' | 'recovery' | 'rewound' | null
-  // ── Flow work base ──
-  // The server's effective work base of the current Flow; null while unread, reading, failed or
-  // when the server has none (shown as `—`). Never the project base, never an earlier answer.
-  workBase: string | null
-  workBaseLoad: Load
-}
-
-/** The `/changes?base=` list of the `Diff` pane and the target it was read for. */
-export interface WorktreeTargetList {
-  target: string
-  changes: FlowChangeEntry[]
-}
-
-/** The context an action was asked in: project, Flow group and the session generation (①). */
-export interface WorktreeTicket {
-  projectId: string
-  groupId: string
-  generation: number
-}
-
-/**
- * What a commit confirm dialog showed: its count and the E1 index token sent with the commit,
- * and the context it was opened in.
- */
-export interface WorktreeCommitSnapshot {
-  count: number
-  indexToken: string | null
-  message: string
-  ticket: WorktreeTicket
-}
-
-/**
- * What a merge confirm dialog showed and fixes (⑥): the target, the E8 answer it was made from,
- * its commit count and recovery flag, and whether it pushes.
- */
-export interface WorktreeMergeSnapshot {
-  target: string
-  e8Seq: number
-  ahead: number
-  recovery: boolean
-  push: boolean
-  ticket: WorktreeTicket
-}
-
-/** What a follow-up push confirm dialog showed and fixes: the record, its commit, the E10 answer. */
-export interface WorktreePushSnapshot {
-  mergeId: number
-  mergeCommit: string
-  target: string
-  isProjectBase: boolean
-  e10Seq: number
-  ticket: WorktreeTicket
-}
-
-/** The one-word state of the folded Base apply header (§3-4(1)); null = nothing to say. */
-export interface WorktreeApplySummary {
-  kind: 'merging' | 'conflict' | 'remote_pending' | 'checking' | 'ahead' | 'recovery' | 'nothing' | 'unknown'
-  n?: number
-}
-
-export interface GitWorktreeSession {
-  readonly state: DeepReadonly<WorktreeState>
-  /** §3-1 row 6: Git is confirmed on, a Flow is active and the source has a worktree. */
-  readonly gateOpen: ComputedRef<boolean>
-  readonly sections: ComputedRef<WorktreeSectionView[]>
-  readonly hiddenStaged: ComputedRef<number>
-  readonly reasons: ComputedRef<Record<WorktreeButton, WorktreeReason>>
-  /** The draft was made from another Stage than the one shown now. */
-  readonly suggestionStale: ComputedRef<boolean>
-  /** `counts.changed` for the tab badge; null while the area is hidden or unread (§3-8). */
-  readonly changedCount: ComputedRef<number | null>
-  /** The folded Base apply header word (§3-4(1)). */
-  readonly applySummary: ComputedRef<WorktreeApplySummary | null>
-  /** E10 rows a follow-up push may send (newest first) and the one it would send now. */
-  readonly pushCandidates: ComputedRef<DeepReadonly<MergeResultRow>[]>
-  readonly pushRow: ComputedRef<DeepReadonly<MergeResultRow> | null>
-  /** The 0033 session's git/status (Base remote state for the `상태` pane and the push dialog). */
-  readonly projectGit: ComputedRef<DeepReadonly<ProjectGitStatus> | null>
-
-  clearExecution(): void
-  execute(scope: GitExecutionScope, selection?: WorktreeSelection, resume?: boolean, commitRemaining?: boolean): Promise<void>
-  updateFromBase(): Promise<void>
-  reconstruct(): Promise<void>
-  refresh(): void
-  /** The current context while the gate is open; null otherwise. */
-  ticket(): WorktreeTicket | null
-  /** Still the same project, Flow and generation, gate open, not disposed (reactive). */
-  isCurrent(ticket: WorktreeTicket): boolean
-  toggleFiles(): void
-  toggleSearch(): void
-  toggleMenu(): void
-  toggleLock(): void
-  setSearch(search: string): void
-  setFilter(filter: WorktreeFilter): void
-  setFolderMode(mode: WorktreeFolderMode): void
-  toggleFolder(folder: string, open: boolean): void
-  showMore(key: string): void
-  setSelected(path: string, selected: boolean): void
-  toggleSelectAll(): void
-  /** the folder checkbox: checks / unchecks these paths (selectable ones only). */
-  selectPaths(paths: readonly string[], selected: boolean): void
-  clearSelection(): void
-
-  stagePath(path: string): Promise<void>
-  unstagePath(path: string): Promise<void>
-  stageSelected(): Promise<void>
-  unstageSelected(): Promise<void>
-  stageAll(): Promise<void>
-  unstageAll(): Promise<void>
-  /** With a ticket (a confirm dialog), nothing is sent unless it is still current. */
-  revert(path: string, ticket?: WorktreeTicket | null): Promise<void>
-  remove(path: string, ticket?: WorktreeTicket | null): Promise<void>
-  setMessage(message: string): void
-  commitSnapshot(): WorktreeCommitSnapshot | null
-  commit(snapshot: WorktreeCommitSnapshot): Promise<void>
-  suggest(ticket?: WorktreeTicket | null): Promise<void>
-  dismissNotice(area: WorktreeNoticeArea): void
-
-  // ── Base apply ──
-  toggleApply(): void
-  /** ⑤: the old judgment goes at once, the new target is read; ⑦ ⑧ follow. */
-  setMergeTarget(target: string): void
-  setPushAfterMerge(push: boolean): void
-  toggleInfo(pane: WorktreeInfoPane): void
-  setPushChoice(mergeId: number): void
-  mergeSnapshot(): WorktreeMergeSnapshot | null
-  /** Sends nothing unless the context and the judgment the dialog showed are still on screen. */
-  merge(snapshot: WorktreeMergeSnapshot): Promise<void>
-  pushSnapshot(): WorktreePushSnapshot | null
-  pushResult(snapshot: WorktreePushSnapshot): Promise<void>
-  fetchRemote(): Promise<void>
-  /**
-   * (D row 3): the header / Git refresh, an external refresh or the Git tab
-   * activated again read the Flow work base again. The value empties until the answer; a read
-   * already running for the same context and generation is shared. Nothing while the gate is
-   * closed. E1 order, the E8 target and open confirm tickets are left as they are.
-   */
-  refreshWorkBase(): Promise<void>
-  dispose(): void
-}
-
-export interface GitWorktreeSessionOptions {
-  git: GitSession
-  source?: GitSource
-  /** `git-center-diff-refresh`: the panel hands it to its Center Diff — the `Diff` tab detail. */
-  onCenterDiffRefresh?: (request: GitCenterDiffRefresh) => void
-}
-
-/**
- * the Flow work base read running for one context: project, Flow and the
- * work-base generation (bumped on every context / gate change, see `wbGen`).
- */
-interface WorkBaseRequest {
-  projectId: string
-  groupId: string
-  generation: number
-  seq: number
-  promise: Promise<void>
-}
-
-const fingerprint = (status: WorktreeStatus | null) => (status ? `${status.worktreeToken ?? ''}|${status.head ?? ''}` : null)
 
 export function createGitWorktreeSession(options: GitWorktreeSessionOptions): GitWorktreeSession {
   const git = options.git
@@ -399,122 +153,90 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     workBaseLoad: 'idle',
   })
 
-  let disposed = false
-  // ① Bumped per project / Flow switch, whenever the gate closes and on dispose. `generation`
-  // mirrors it so a held ticket (an open dialog) sees the change.
-  let gen = 0
+  const marks: WorktreeMarks = {
+    disposed: false,
+    // ① Bumped per project / Flow switch, whenever the gate closes and on dispose. `generation`
+    // mirrors it so a held ticket (an open dialog) sees the change.
+    gen: 0,
+    // ② One sequence for E1 reads and E2–E6 writes; the status of an older number never applies.
+    e1Seq: 0,
+    appliedSeq: 0,
+    // ④ The latest E8 / E10 request; only its answer applies.
+    e8Seq: 0,
+    e10Seq: 0,
+    // ⑦ The latest `Diff` pane list request.
+    listSeq: 0,
+    // §3-4(4-1): E8 answers asked after this number settle the hint of a refused merge push.
+    rejectFrom: 0,
+    // A merge target a person chose (the first default-target answer must not override it).
+    targetChosen: false,
+  }
   const generation = ref(0)
   function nextGeneration(): void {
-    gen += 1
-    generation.value = gen
+    marks.gen += 1
+    generation.value = marks.gen
   }
-  // ② One sequence for E1 reads and E2–E6 writes; the status of an older number never applies.
-  let e1Seq = 0
-  let appliedSeq = 0
-  // ④ The latest E8 / E10 request; only its answer applies.
-  let e8Seq = 0
-  let e10Seq = 0
-  // ⑦ The latest `Diff` pane list request.
-  let listSeq = 0
-  // §3-4(4-1): E8 answers asked after this number settle the hint of a refused merge push.
-  let rejectFrom = 0
-  // A merge target a person chose (the first default-target answer must not override it).
-  let targetChosen = false
   let providersFor: string | null = null
-  // ③ Reads asked for while a write runs, sent once afterwards (and coalesced otherwise).
-  const pendingReads = { e1: false, e8: false, e10: false, list: false }
-  let flushQueued = false
-  // the work-base generation — bumped synchronously on every project / Flow /
-  // gate change and on dispose, apart from `gen` (whose context watcher runs batched and may see
-  // A → B → A as no change) — the latest read, the one running (shared in its generation), the
-  // generation a read was already sent for and a gate-opening read waiting for the turn to end.
-  let wbGen = 0
-  let wbSeq = 0
-  let wbRequest: WorkBaseRequest | null = null
-  let wbReadGen = -1
-  let wbQueued = false
 
   const projectId = () => git.state.projectId
   const groupId = () => git.state.flow?.groupId ?? null
 
-  // ── Gate (§3-1) ────────────────────────────────────────────────────────────────────
-
-  const gateOpen = computed(() => {
-    const g = git.state
-    if (g.statusLoad !== 'ready' || !g.status || g.status.enabled !== true) return false
-    if (!g.projectId || !g.flow?.groupId) return false
-    return !!wsrc()
+  const {
+    gateOpen,
+    sections,
+    hiddenStaged,
+    pushCandidates,
+    pushRow,
+    reasons,
+    applySummary,
+    projectGit,
+    suggestionStale,
+    changedCount,
+  } = createWorktreeViews(git, state, wsrc)
+  const core: WorktreeCore = { git, options, state, marks, src, wsrc, projectId, groupId, gateOpen }
+  const { pendingReads, applyAfter, flushReads, requestReads } = createWorktreeReads(core)
+  const { stopExecutionPoll, readExecution, execute, reconstruct, updateFromBase } = createWorktreeExecution(core, {
+    ticket,
+    isCurrent,
+    reportError,
+    setNotice,
+    afterRemote,
+    write,
+    noticeCodes: WORKTREE_NOTICE_CODES,
   })
-
-  // ── Derived views ──────────────────────────────────────────────────────────────────
-
-  const sections = computed(() =>
-    buildSections(state.status as WorktreeStatus | null, {
-      search: state.search,
-      filter: state.filter,
-      folderMode: state.folderMode,
-      folderToggles: state.folderToggles,
-      limits: state.limits,
-    }),
-  )
-
-  const hiddenStaged = computed(() => hiddenStagedCount(state.status as WorktreeStatus | null))
-
-  // Rows a follow-up push may send, newest first; the picked one, else the newest (§3-4(5)).
-  const pushCandidates = computed(() => (state.results?.results ?? []).filter((r) => r.pushAvailable))
-  const pushRow = computed(
-    () => pushCandidates.value.find((r) => r.mergeId === state.pushChoice) ?? pushCandidates.value[0] ?? null,
-  )
-
-  const reasons = computed(() =>
-    worktreeReasons({
-      readOnly: git.state.readOnly,
-      forbidden: state.forbidden,
-      busy: !!state.busy || !!git.state.busy,
-      status: state.status as WorktreeStatus | null,
-      sessionCard: SESSION_CARDS.includes(git.groupCard.value ?? ''),
-      hiddenStaged: hiddenStaged.value,
-      stagedProtectedRows: stagedProtectedRows(state.status as WorktreeStatus | null),
-      message: state.message,
-      providerId: state.providerId,
-      merge: {
-        checking: state.mergeLoad === 'idle' || state.mergeLoad === 'loading',
-        failed: state.mergeLoad === 'error',
-        target: state.mergeTarget,
-        view: state.merge as ManualMergeView | null,
-      },
-      push: { results: state.results as MergeResultsView | null, row: pushRow.value as MergeResultRow | null },
-    }),
-  )
-
-  // §3-4(1), first rule that hits. Only the E8 judgment of the chosen target gives the number;
-  // the display-only committed range never does.
-  const applySummary = computed<WorktreeApplySummary | null>(() => {
-    const groupState = state.status?.gitState.status ?? state.results?.groupStatus ?? null
-    if (groupState === 'merging' || state.busy === 'merge') return { kind: 'merging' }
-    if (groupState === 'conflict') return { kind: 'conflict' }
-    const candidates = state.results?.pushCandidates ?? 0
-    if (candidates > 0) return { kind: 'remote_pending', n: candidates }
-    if (state.status && !state.status.worktreeAvailable) return null
-    if (state.mergeLoad === 'loading') return { kind: 'checking' }
-    if (state.mergeLoad === 'error') return { kind: 'unknown' }
-    const merge = state.merge
-    if (state.mergeLoad !== 'ready' || !merge || !state.mergeTarget || merge.aheadOfTarget === null) return null
-    if (merge.aheadOfTarget > 0) return { kind: 'ahead', n: merge.aheadOfTarget }
-    return { kind: merge.recovery ? 'recovery' : 'nothing' }
-  })
-
-  const projectGit = computed(() => git.state.status)
-
-  const suggestionStale = computed(
-    () => !!state.suggestion && !!state.status && state.suggestion.indexToken !== state.status.indexToken,
-  )
-
-  const changedCount = computed(() => {
-    const status = state.status
-    if (!gateOpen.value || !status?.worktreeAvailable) return null
-    return status.counts.changed
-  })
+  const { voidWorkBase, queueWorkBaseRead, readWorkBase } = createWorktreeWorkBase(core)
+  const {
+    toggleFiles,
+    toggleSearch,
+    toggleMenu,
+    toggleLock,
+    setSearch,
+    setFilter,
+    setFolderMode,
+    toggleFolder,
+    showMore,
+    setSelected,
+    toggleSelectAll,
+    selectPaths,
+    clearSelection,
+    setMessage,
+    toggleApply,
+    setPushAfterMerge,
+  } = createWorktreeScreen(state)
+  const allowed = (button: WorktreeButton) => !reasons.value[button].disabled
+  const {
+    stagePath,
+    unstagePath,
+    stageSelected,
+    unstageSelected,
+    stageAll,
+    unstageAll,
+    revert,
+    remove,
+    commitSnapshot,
+    commit,
+    suggest,
+  } = createWorktreeFileActions(state, { write, applyAfter, setNotice, ticket, isCurrent, allowed })
 
   // ── Notices ────────────────────────────────────────────────────────────────────────
 
@@ -549,53 +271,10 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
 
   // ── Context and gate ───────────────────────────────────────────────────────────────
 
-  let executionTimer: ReturnType<typeof setTimeout> | null = null
-  let executionRead = 0
-  function stopExecutionPoll(): void {
-    ++executionRead
-    if (executionTimer !== null) clearTimeout(executionTimer)
-    executionTimer = null
-  }
-
-  async function readExecution(): Promise<void> {
-    const held = ticket()
-    const api = wsrc()
-    if (!held || !api?.loadExecution) return
-    stopExecutionPoll()
-    const seq = executionRead
-    try {
-      const execution = await api.loadExecution(held.groupId)
-      if (!isCurrent(held) || seq !== executionRead) return
-      const wasRunning = state.execution?.status === 'running'
-      const before = state.execution
-      state.execution = execution
-      if (execution?.status === 'running' && !execution.mergeId) state.busy = 'execution'
-      else if (state.busy === 'execution') state.busy = null
-      if (wasRunning && execution?.status !== 'running') afterRemote({ e1: true, e8: true, e10: true })
-      // flowgate.v02test.0068: the run parked on a conflict session. The conflict card comes from git/status, which
-      // this poll does not read — it used to appear only after a tab switch. Read it when the wait starts, when
-      // the session's AI starts / fails, and on every poll for as long as the card of that session is not shown.
-      const waitsOn = execution?.status === 'running' ? execution.mergeId ?? null : null
-      if (waitsOn != null && !git.state.busy) {
-        const shown = SESSION_CARDS.includes(git.groupCard.value ?? '') && git.pendingRow.value?.mergeId === waitsOn
-        const aiChanged = (before?.conflictAi?.state ?? null) !== (execution?.conflictAi?.state ?? null)
-        if (!shown || before?.mergeId !== waitsOn || aiChanged) void git.refresh()
-      }
-    } catch (error) {
-      if (!isCurrent(held) || seq !== executionRead) return
-      // A disconnected browser cannot declare a server job stopped.
-      reportError('apply', error)
-    } finally {
-      if (isCurrent(held) && seq === executionRead && !state.forbidden) {
-        executionTimer = setTimeout(() => { void readExecution() }, 2500)
-      }
-    }
-  }
-
   function clearServer(): void {
     stopExecutionPoll()
     nextGeneration()
-    appliedSeq = 0
+    marks.appliedSeq = 0
     pendingReads.e1 = pendingReads.e8 = pendingReads.e10 = pendingReads.list = false
     state.status = null
     state.statusLoad = 'idle'
@@ -633,7 +312,7 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     state.message = ''
     state.suggestion = null
     state.mergeTarget = null
-    targetChosen = false
+    marks.targetChosen = false
     state.applyOpen = false
     state.pushAfterMerge = false
     state.infoPane = null
@@ -644,315 +323,27 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     }
   }
 
-  // ── Reads ──────────────────────────────────────────────────────────────────────────
 
-  // Applies an E1 status of sequence `seq` unless a newer one is already on screen (②).
-  function applyStatus(status: WorktreeStatus, seq: number): boolean {
-    if (seq < appliedSeq) return false
-    appliedSeq = seq
-    const before = fingerprint(state.status as WorktreeStatus | null)
-    state.status = status
-    state.statusLoad = 'ready'
-    state.statusError = null
-    state.selected = pruneSelection(state.selected, status)
-    const after = fingerprint(status)
-    if (before !== null && before !== after) dependentsChanged()
-    return true
-  }
-
-  // §3-2-3: the merge judgment of the chosen target is void until it is read again; an open `Diff`
-  // pane reads the same target again (its list stays, "갱신 중"); an open Center Diff of this group
-  // reads again. E10 does not depend on the workspace.
-  function dependentsChanged(): void {
-    const gid = groupId()
-    state.merge = null
-    if (state.mergeLoad !== 'idle') state.mergeLoad = 'loading'
-    requestReads({ e8: true, list: state.infoPane === 'diff' })
-    if (gid) options.onCenterDiffRefresh?.({ groupId: gid, closeCompare: false })
-  }
-
-  // A worktree write answered: its refreshed status applies, or E1 is read again (status_error).
-  function applyAfter(result: WorktreeStatusAfter, seq: number): void {
-    if (result.status) applyStatus(result.status, seq)
-    else requestReads({ e1: true })
-  }
-
-  async function readStatus(): Promise<void> {
-    const wt = wsrc()
-    const gid = groupId()
-    if (!wt || !gid || disposed) return
-    const myGen = gen
-    const seq = ++e1Seq
-    if (!state.status) state.statusLoad = 'loading'
-    try {
-      const status = await wt.loadStatus(gid)
-      if (myGen !== gen || disposed) return
-      applyStatus(status, seq)
-    } catch (error) {
-      if (myGen !== gen || disposed || seq < appliedSeq) return
-      const err = worktreeErrorOf(error)
-      if (err.network && state.status) {
-        // Keep the last answer; the area says it could not read again (§3-2-1).
-        state.statusError = 'network'
-        return
-      }
-      if (err.httpStatus === 403 || err.code === 'forbidden') state.forbidden = true
-      state.statusError = err.network ? 'network' : err.httpStatus === 403 || err.code === 'forbidden' ? 'forbidden' : 'failed'
-      if (state.statusError === 'failed') {
-        state.status = null
-        state.selected = []
-      }
-      state.statusLoad = state.status ? 'ready' : 'error'
-    }
-  }
-
-  async function readMerge(): Promise<void> {
-    const wt = wsrc()
-    const gid = groupId()
-    if (!wt || !gid || disposed) return
-    const myGen = gen
-    const seq = ++e8Seq
-    // null = the default target (work base); its answer then picks the selection.
-    const target = state.mergeTarget
-    state.mergeLoad = 'loading'
-    try {
-      const view = await wt.loadManualMerge(gid, target)
-      if (myGen !== gen || disposed || seq !== e8Seq || target !== state.mergeTarget) return
-      state.mergeTargets = view.targets
-      state.mergeSeq = seq
-      settleRejectHint(seq, view)
-      const eligible = (name: string | null) => view.targets.some((t) => t.name === name && t.eligible)
-      if (target === null && !targetChosen) {
-        // The first answer picks the default target when it can be chosen. A `Diff` pane opened
-        // before it asked for a list there was no target for: it reads that target's list now.
-        state.mergeTarget = eligible(view.defaultTarget) ? view.defaultTarget : null
-        if (state.mergeTarget && state.infoPane === 'diff') requestReads({ list: true })
-      } else if (target === null || !eligible(target)) {
-        // No target chosen, or the chosen one is gone / no longer eligible: no judgment, no_target.
-        if (target !== null) dropTarget()
-        state.merge = null
-        state.mergeLoad = 'ready'
-        return
-      }
-      state.merge = view
-      state.mergeLoad = 'ready'
-    } catch {
-      if (myGen !== gen || disposed || seq !== e8Seq || target !== state.mergeTarget) return
-      settleRejectHint(seq, null)
-      state.merge = null
-      state.mergeLoad = 'error'
-    }
-  }
-
-  // The chosen target left the candidates: the selection empties and the pane list with it.
-  function dropTarget(): void {
-    state.mergeTarget = null
-    state.targetList = null
-    state.targetListLoad = 'idle'
-  }
-
-  // §3-4(4-1): only a judgment read after the refusal settles the line; a failed read says nothing.
-  function settleRejectHint(seq: number, view: ManualMergeView | null): void {
-    if (state.rejectHint !== 'pending' || seq <= rejectFrom) return
-    if (view?.recovery) state.rejectHint = 'recovery'
-    else if (view && (view.aheadOfTarget ?? 0) > 0) state.rejectHint = 'rewound'
-    else state.rejectHint = null
-  }
-
-  async function readResults(): Promise<void> {
-    const wt = wsrc()
-    const gid = groupId()
-    if (!wt || !gid || disposed) return
-    const myGen = gen
-    const seq = ++e10Seq
-    if (!state.results) state.resultsLoad = 'loading'
-    try {
-      const results = await wt.loadMergeResults(gid)
-      if (myGen !== gen || disposed || seq !== e10Seq) return
-      state.results = results
-      state.resultsSeq = seq
-      state.resultsLoad = 'ready'
-      if (state.pushChoice !== null && !results.results.some((r) => r.mergeId === state.pushChoice && r.pushAvailable)) {
-        state.pushChoice = null
-      }
-    } catch {
-      if (myGen !== gen || disposed || seq !== e10Seq) return
-      state.resultsLoad = 'error'
-    }
-  }
-
-  // ⑦ The `Diff` pane list of the chosen target; an answer applies only while that target is
-  // still chosen and it is the latest request. A new target never shows the old list meanwhile.
-  async function readTargetList(): Promise<void> {
-    const wt = wsrc()
-    const pid = projectId()
-    const gid = groupId()
-    if (!wt || !pid || !gid || disposed || state.infoPane !== 'diff') return
-    const target = state.mergeTarget
-    if (!target) {
-      state.targetList = null
-      state.targetListLoad = 'idle'
-      return
-    }
-    const myGen = gen
-    const seq = ++listSeq
-    if (state.targetList && state.targetList.target !== target) state.targetList = null
-    state.targetListLoad = 'loading'
-    try {
-      const set = await wt.loadTargetChanges(pid, gid, target)
-      if (myGen !== gen || disposed || seq !== listSeq || target !== state.mergeTarget) return
-      state.targetList = { target, changes: set.changes }
-      state.targetListLoad = 'ready'
-    } catch {
-      if (myGen !== gen || disposed || seq !== listSeq || target !== state.mergeTarget) return
-      state.targetList = null
-      state.targetListLoad = 'error'
-    }
-  }
-
+  let providerRequest = 0
+  const stopProviderChanges = subscribeAiProvidersChanged(() => {
+    if (marks.disposed) return
+    providersFor = null
+    void loadProviders()
+  })
   async function loadProviders(): Promise<void> {
     const pid = projectId()
     if (!pid || providersFor === pid) return
     providersFor = pid
+    const request = ++providerRequest
     try {
       const providers = await src().fetchProviders(pid)
-      if (disposed || projectId() !== pid) return
+      if (marks.disposed || projectId() !== pid || request !== providerRequest) return
       const id = providers.defaultProviderId
       state.providerId = id && providers.providerIds.includes(id) ? id : null
     } catch {
       // No list = no default AI (rank 12); asked again on the next gate opening.
-      if (projectId() === pid) providersFor = null
+      if (projectId() === pid && request === providerRequest) providersFor = null
     }
-  }
-
-  function flushReads(): void {
-    flushQueued = false
-    if (disposed || state.busy) return
-    if (!gateOpen.value) {
-      pendingReads.e1 = pendingReads.e8 = pendingReads.e10 = pendingReads.list = false
-      return
-    }
-    const reads = { ...pendingReads }
-    pendingReads.e1 = pendingReads.e8 = pendingReads.e10 = pendingReads.list = false
-    if (reads.e1) void readStatus()
-    if (reads.e8) void readMerge()
-    if (reads.e10) void readResults()
-    if (reads.list) void readTargetList()
-  }
-
-  // Reads asked for in one turn go out once; during a write they wait for its answer (③).
-  function requestReads(reads: { e1?: boolean; e8?: boolean; e10?: boolean; list?: boolean }): void {
-    if (disposed) return
-    pendingReads.e1 ||= !!reads.e1
-    pendingReads.e8 ||= !!reads.e8
-    pendingReads.e10 ||= !!reads.e10
-    pendingReads.list ||= !!reads.list
-    if (state.busy || flushQueued) return
-    flushQueued = true
-    void Promise.resolve().then(flushReads)
-  }
-
-  // An open `Diff` pane reads its list again with the rest.
-  async function execute(scope: GitExecutionScope, selection: WorktreeSelection = { all: true }, resume = false, commitRemaining = false): Promise<void> {
-    const held = ticket()
-    const api = wsrc()
-    if (!held || !api || git.state.readOnly || state.forbidden || state.busy || git.state.busy) return
-    if (SESSION_CARDS.includes(git.groupCard.value ?? '')) return
-    if (api.startExecution) {
-      if (state.execution?.status === 'running') return
-      stopExecutionPoll()
-      state.busy = 'execution'
-      try {
-        const execution = await api.startExecution(held.groupId, {
-          scope, target: state.mergeTarget, message: state.message, provider_id: state.providerId,
-          ...selection, request_id: crypto.randomUUID(),
-          ...(resume && state.execution?.jobId ? { resume_from: state.execution.jobId } : {}),
-          commit_remaining: commitRemaining,
-        })
-        if (isCurrent(held)) state.execution = execution
-      } catch (error) {
-        if (isCurrent(held)) reportError('apply', error)
-      } finally {
-        if (isCurrent(held)) {
-          state.busy = null
-          void readExecution()
-          afterRemote({ e1: true, e8: true, e10: true })
-        }
-      }
-      return
-    }
-    const plan = resume && state.execution?.status === 'stopped'
-      ? state.execution : newExecution(scope, state.mergeTarget)
-    if (resume && commitRemaining && plan.error === 'uncommitted_changes') plan.steps.splice(plan.cursor, 0, 'commit')
-    state.execution = plan
-    state.busy = 'execution'
-    ++e1Seq
-    try {
-      await executeGit(state.execution, api, { ...held, message: state.message,
-        providerId: state.providerId, selection, current: () => isCurrent(held) })
-    } finally {
-      if (isCurrent(held)) {
-        state.busy = null
-        afterRemote({ e1: true, e8: true, e10: true })
-      }
-    }
-  }
-
-  async function reconstruct(): Promise<void> {
-    const held = ticket()
-    const api = wsrc()
-    const row = git.pendingRow.value
-    if (!held || !api?.reconstruct || !row || typeof row.mergeId !== 'number' || row.finalApprovalBound || git.state.conflict?.graphMerge
-      || !git.conflictActionable.value || git.state.readOnly || state.forbidden || state.busy || git.state.busy) return
-    state.busy = 'execution'
-    ++e1Seq
-    let resume = false
-    try {
-      await src().abortMerge(held.groupId, row.mergeId)
-      if (!isCurrent(held)) return
-      const result = await api.reconstruct(held.groupId)
-      if (!isCurrent(held)) return
-      if (state.execution) {
-        // Reconstruction changes the work HEAD, so its merge must be checked again.
-        // The original commit step remains complete.
-        const plan = state.execution
-        const update = plan.steps.indexOf('update')
-        if (update >= 0) {
-          plan.cursor = update
-          plan.completed = plan.steps.slice(0, update)
-        }
-        plan.status = 'stopped'
-        plan.error = result.status === 'conflict' ? 'merge_conflict' : null
-        resume = result.status === 'updated'
-      }
-      const noticeCode = result.status === 'conflict' ? 'merge_conflict' : 'updated'
-      setNotice('apply', { code: noticeCode })
-    } catch (error) {
-      if (!isCurrent(held)) return
-      const code = worktreeErrorOf(error).code ?? 'request_failed'
-      if (state.execution) { state.execution.status = 'stopped'; state.execution.error = code }
-      setNotice('apply', { code: WORKTREE_NOTICE_CODES.includes(code) ? code : 'failed' })
-    } finally {
-      if (isCurrent(held)) {
-        state.busy = null
-        await git.refresh()
-        afterRemote({ e1: true, e8: true, e10: true })
-      }
-    }
-    if (resume && isCurrent(held) && state.execution) await execute(state.execution.scope, { all: true }, true)
-  }
-
-  async function updateFromBase(): Promise<void> {
-    if (git.state.readOnly || state.forbidden || SESSION_CARDS.includes(git.groupCard.value ?? '')) return
-    if ((state.status?.counts.changed ?? 1) > 0) return
-    return write('apply', 'update', async (api, gid) => {
-      if (!api.updateFromBase) throw new Error('update_unavailable')
-      return api.updateFromBase(gid)
-    }, result => {
-      const noticeCode = result.status === 'conflict' ? 'merge_conflict' : result.status === 'no_change' ? 'update_no_change' : 'updated'
-      setNotice('apply', { code: noticeCode })
-      afterRemote({ e1: true, e8: true, e10: true })
-    })
   }
 
   function refresh(): void {
@@ -960,86 +351,12 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     if (gateOpen.value) requestReads({ e1: true, e8: true, e10: true, list: state.infoPane === 'diff' })
   }
 
-  // ── Flow work base ─────────────────────────────
-  // A read is tied to its project, Flow, work-base generation and number: only the latest read of
-  // the current context applies, so an answer from before a switch (A → B → A too), a closed gate
-  // or dispose changes no value, failure or loading state. The answer applies only while the
-  // project, Flow and open gate it was asked for are still the current ones, and must name that
-  // project and Flow; a mismatch, a malformed answer and every failure (403 / 404 / network)
-  // empty the value — never the last one, never the project base. Its `gitEnabled` decides
-  // nothing here (the gate keeps the git/status judgment). Nothing retries on its own, and no
-  // E1 / E8 sequence, target or confirm ticket is touched.
-
-  // A context / gate change or dispose: the value, its state and the running read go at once.
-  function voidWorkBase(): void {
-    wbGen += 1
-    wbRequest = null
-    state.workBase = null
-    state.workBaseLoad = 'idle'
-  }
-
-  // The gate opened for a context: one read at the end of the turn, unless one was already sent
-  // in this generation (a refreshWorkBase() right after the switch) — A → B → A in one turn reads
-  // only the last A, and a switch followed by a refresh reads the new Flow once.
-  function queueWorkBaseRead(): void {
-    if (wbQueued) return
-    wbQueued = true
-    void Promise.resolve().then(() => {
-      wbQueued = false
-      if (wbReadGen !== wbGen) void readWorkBase()
-    })
-  }
-
-  function readWorkBase(): Promise<void> {
-    const wt = wsrc()
-    const pid = projectId()
-    const gid = groupId()
-    if (!wt || !pid || !gid || disposed || !gateOpen.value) return Promise.resolve()
-    const running = wbRequest
-    if (running && running.generation === wbGen && running.projectId === pid && running.groupId === gid) {
-      return running.promise
-    }
-    const request: WorkBaseRequest = { projectId: pid, groupId: gid, generation: wbGen, seq: ++wbSeq, promise: Promise.resolve() }
-    const current = () =>
-      request.generation === wbGen &&
-      request.seq === wbSeq &&
-      !disposed &&
-      gateOpen.value &&
-      projectId() === pid &&
-      groupId() === gid
-    wbRequest = request
-    wbReadGen = wbGen
-    state.workBase = null
-    state.workBaseLoad = 'loading'
-    request.promise = (async () => {
-      try {
-        const answer = await wt.loadWorkBase(gid)
-        if (!current()) return
-        const ref = answer?.effectiveWorkBaseRef
-        if (answer?.projectId !== pid || answer.groupId !== gid || !(ref === null || typeof ref === 'string')) {
-          state.workBase = null
-          state.workBaseLoad = 'error'
-          return
-        }
-        state.workBase = ref?.trim() ? ref : null
-        state.workBaseLoad = 'ready'
-      } catch {
-        if (!current()) return
-        state.workBase = null
-        state.workBaseLoad = 'error'
-      } finally {
-        if (wbRequest === request) wbRequest = null
-      }
-    })()
-    return request.promise
-  }
-
   // ── Tickets: the context a dialog was opened in ────────────────────────────────────
 
   function ticket(): WorktreeTicket | null {
     const pid = projectId()
     const gid = groupId()
-    if (disposed || !gateOpen.value || !pid || !gid) return null
+    if (marks.disposed || !gateOpen.value || !pid || !gid) return null
     return { projectId: pid, groupId: gid, generation: generation.value }
   }
 
@@ -1047,7 +364,7 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     return (
       generation.value === held.generation &&
       gateOpen.value &&
-      !disposed &&
+      !marks.disposed &&
       projectId() === held.projectId &&
       groupId() === held.groupId
     )
@@ -1102,100 +419,6 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     )
   })
 
-  // ── Screen state ───────────────────────────────────────────────────────────────────
-
-  function toggleFiles(): void {
-    state.filesOpen = !state.filesOpen
-    state.menuOpen = false
-    // Folding the list closes search / filter and clears them; the selection stays (§3-7).
-    if (!state.filesOpen) {
-      state.searchOpen = false
-      state.search = ''
-      state.filter = 'all'
-    }
-  }
-
-  function toggleSearch(): void {
-    state.searchOpen = !state.searchOpen
-    if (!state.searchOpen) {
-      state.search = ''
-      state.filter = 'all'
-    }
-  }
-
-  function toggleMenu(): void {
-    state.menuOpen = !state.menuOpen
-  }
-
-  function toggleLock(): void {
-    state.lockOpen = !state.lockOpen
-  }
-
-  function setSearch(search: string): void {
-    state.search = search
-  }
-
-  function setFilter(filter: WorktreeFilter): void {
-    state.filter = filter
-  }
-
-  function setFolderMode(mode: WorktreeFolderMode): void {
-    state.folderMode = mode
-    state.folderToggles = {}
-    state.menuOpen = false
-  }
-
-  // By folder path: the same folder folds in both sections.
-  function toggleFolder(folder: string, open: boolean): void {
-    state.folderToggles = { ...state.folderToggles, [folder]: !open }
-  }
-
-  function showMore(key: string): void {
-    state.limits = { ...state.limits, [key]: (state.limits[key] ?? WORKTREE_FOLDER_PAGE) + WORKTREE_FOLDER_PAGE }
-  }
-
-  function setSelected(path: string, selected: boolean): void {
-    const file = state.status?.files.find((f) => f.path === path)
-    if (selected) {
-      if (!file || !isSelectable(file as WorktreeFile) || state.selected.includes(path)) return
-      state.selected = [...state.selected, path]
-    } else {
-      state.selected = state.selected.filter((p) => p !== path)
-    }
-  }
-
-  // `전체 선택` checks what matches the search and filter; a second press clears those again.
-  function toggleSelectAll(): void {
-    const targets = selectAllTargets(state.status as WorktreeStatus | null, state.search, state.filter)
-    if (!targets.length) return
-    const all = targets.every((p) => state.selected.includes(p))
-    state.selected = all
-      ? state.selected.filter((p) => !targets.includes(p))
-      : [...state.selected, ...targets.filter((p) => !state.selected.includes(p))]
-  }
-
-  // The folder checkbox (0067-R §4-2): a selection only — what each path may do is still its row's.
-  function selectPaths(paths: readonly string[], selected: boolean): void {
-    const set = new Set(paths)
-    if (!selected) {
-      state.selected = state.selected.filter((p) => !set.has(p))
-      return
-    }
-    const have = new Set(state.selected)
-    const add = (state.status?.files ?? [])
-      .filter((f) => set.has(f.path) && !have.has(f.path) && isSelectable(f as WorktreeFile))
-      .map((f) => f.path)
-    if (add.length) state.selected = [...state.selected, ...add]
-  }
-
-  function clearSelection(): void {
-    state.selected = []
-  }
-
-  function setMessage(message: string): void {
-    state.message = message.slice(0, WORKTREE_MESSAGE_MAX)
-  }
-
   // ── Actions ────────────────────────────────────────────────────────────────────────
 
   // One worktree action at a time; no write while the 0033 session runs one either (§3-3).
@@ -1214,11 +437,11 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
   ): Promise<void> {
     const wt = wsrc()
     const gid = groupId()
-    if (!wt || !gid || disposed || !gateOpen.value || state.busy || git.state.busy) return
+    if (!wt || !gid || marks.disposed || !gateOpen.value || state.busy || git.state.busy) return
     if (held && !isCurrent(held)) return
-    const myGen = gen
-    const current = () => myGen === gen && !disposed
-    const seq = ++e1Seq
+    const myGen = marks.gen
+    const current = () => myGen === marks.gen && !marks.disposed
+    const seq = ++marks.e1Seq
     state.busy = key
     dismissNotice(area)
     try {
@@ -1227,157 +450,17 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     } catch (error) {
       if (current()) (fail ?? ((e: unknown) => reportError(area, e)))(error)
     } finally {
-      if (myGen === gen) state.busy = null
+      if (myGen === marks.gen) state.busy = null
     }
     if (current()) flushReads()
   }
 
-  const token = () => state.status?.worktreeToken ?? null
-
-  function changeIndex(unstage: boolean, selection: WorktreeSelection, done: () => void): Promise<void> {
-    return write(
-      'files',
-      unstage ? 'unstage' : 'stage',
-      (wt, gid) => (unstage ? wt.unstage(gid, selection, token()) : wt.stage(gid, selection, token())),
-      (result, seq) => {
-        applyAfter(result, seq)
-        done()
-        if ('all' in selection && !unstage) {
-          const s = result.skipped
-          const skipped = s.managed + s.hidden + s.excludedNew + s.unsupported
-          if (skipped > 0) setNotice('files', { code: 'skipped', params: { n: skipped } })
-        }
-        if ('all' in selection && unstage && result.appliedHiddenCount > 0) {
-          setNotice('files', { code: 'hidden_released', params: { n: result.appliedHiddenCount } })
-        }
-        if (!result.status) setNotice('files', { code: 'status_reread' })
-      },
-    )
-  }
-
-  const allowed = (button: WorktreeButton) => !reasons.value[button].disabled
-  const rowOf = (path: string) => state.status?.files.find((f) => f.path === path) ?? null
-  const deselect = (paths: readonly string[]) => {
-    state.selected = state.selected.filter((p) => !paths.includes(p))
-  }
-
-  function stagePath(path: string): Promise<void> {
-    if (!allowed('stage') || !rowOf(path)?.canStage) return Promise.resolve()
-    return changeIndex(false, { paths: [path] }, () => deselect([path]))
-  }
-
-  function unstagePath(path: string): Promise<void> {
-    const row = rowOf(path)
-    if (!allowed('unstage') || !row?.staged || !row.canUnstage) return Promise.resolve()
-    return changeIndex(true, { paths: [path] }, () => deselect([path]))
-  }
-
-  function stageSelected(): Promise<void> {
-    const paths = stageTargets(state.selected, state.status as WorktreeStatus | null)
-    if (!allowed('stage') || !paths.length) return Promise.resolve()
-    return changeIndex(false, { paths }, () => (state.selected = []))
-  }
-
-  function unstageSelected(): Promise<void> {
-    const paths = unstageTargets(state.selected, state.status as WorktreeStatus | null)
-    if (!allowed('unstage') || !paths.length) return Promise.resolve()
-    return changeIndex(true, { paths }, () => (state.selected = []))
-  }
-
-  // The whole group, whatever the search, filter or folding shows (§3-3).
-  function stageAll(): Promise<void> {
-    if (!allowed('stage')) return Promise.resolve()
-    return changeIndex(false, { all: true }, () => undefined)
-  }
-
-  // Also releases Stage on entries the list never shows (§3-6(1)); row flags do not apply.
-  function unstageAll(): Promise<void> {
-    if (!allowed('unstageAll')) return Promise.resolve()
-    return changeIndex(true, { all: true }, () => undefined)
-  }
-
-  function changeFiles(remove: boolean, path: string, held?: WorktreeTicket | null): Promise<void> {
-    if (held && !isCurrent(held)) return Promise.resolve()
-    const row = rowOf(path)
-    if (!allowed('stage') || !row || !(remove ? row.canRemove : row.canRevert)) return Promise.resolve()
-    return write(
-      'files',
-      remove ? 'remove' : 'revert',
-      (wt, gid) => (remove ? wt.remove(gid, [path], token()) : wt.revert(gid, [path], token())),
-      (result, seq) => {
-        applyAfter(result, seq)
-        deselect([path])
-        const changed = result.results.some((r) => r.result !== 'not_changed')
-        if (!changed) setNotice('files', { code: 'path_not_changed' })
-        else if (!result.status) setNotice('files', { code: 'status_reread' })
-      },
-      held,
-    )
-  }
-
-  function revert(path: string, held?: WorktreeTicket | null): Promise<void> {
-    return changeFiles(false, path, held)
-  }
-
-  function remove(path: string, held?: WorktreeTicket | null): Promise<void> {
-    return changeFiles(true, path, held)
-  }
-
-  /** What the commit confirm dialog shows and fixes (count, index token, message, context). */
-  function commitSnapshot(): WorktreeCommitSnapshot | null {
-    const status = state.status
-    const held = ticket()
-    if (!status || !held || !allowed('commit')) return null
-    return { count: status.counts.staged ?? 0, indexToken: status.indexToken, message: state.message, ticket: held }
-  }
-
-  // Only in the context the dialog was opened in: never another Flow's or project's index.
-  function commit(snapshot: WorktreeCommitSnapshot): Promise<void> {
-    if (!isCurrent(snapshot.ticket) || !allowed('commit')) return Promise.resolve()
-    return write(
-      'commit',
-      'commit',
-      (wt, gid) => wt.commit(gid, snapshot.message, snapshot.indexToken),
-      (result, seq) => {
-        state.message = ''
-        state.suggestion = null
-        state.selected = []
-        applyAfter(result, seq)
-        setNotice('commit', { code: 'committed', params: { commit: result.commit ?? '', n: result.committedCount } })
-      },
-      snapshot.ticket,
-    )
-  }
-
-  // A draft only: the line is filled, nothing is committed (§3-3 AI 🤖).
-  function suggest(held?: WorktreeTicket | null): Promise<void> {
-    if (held && !isCurrent(held)) return Promise.resolve()
-    const providerId = state.providerId
-    if (!allowed('ai') || !providerId) return Promise.resolve()
-    return write(
-      'commit',
-      'suggest',
-      (wt, gid) => wt.suggestCommitMessage(gid, providerId),
-      (draft) => {
-        state.message = draft.suggested.slice(0, WORKTREE_MESSAGE_MAX)
-        state.suggestion = { indexToken: draft.indexToken, inputTruncated: draft.inputTruncated }
-      },
-      held,
-    )
-  }
-
   // ── Base apply ─────────────────────────────────────────────────────────
-
-  // Folding closes the `상태` / `Diff` pane (§3-7 section open).
-  function toggleApply(): void {
-    state.applyOpen = !state.applyOpen
-    if (!state.applyOpen) state.infoPane = null
-  }
 
   function setMergeTarget(target: string): void {
     if (!gateOpen.value || target === state.mergeTarget) return
     if (!state.mergeTargets.some((t) => t.name === target && t.eligible)) return
-    targetChosen = true
+    marks.targetChosen = true
     state.mergeTarget = target
     // ⑤ The old target's judgment leaves at once: "확인 중" until the new one is in.
     state.merge = null
@@ -1394,9 +477,6 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     requestReads({ e8: true, list: state.infoPane === 'diff' })
   }
 
-  function setPushAfterMerge(push: boolean): void {
-    state.pushAfterMerge = push
-  }
 
   // One pane at a time; opening `Diff` reads the chosen target's list.
   function toggleInfo(pane: WorktreeInfoPane): void {
@@ -1471,7 +551,7 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
       // New merge rewound or an unpushed merge kept: only the re-read judgment can tell (4-1).
       setNotice('apply', { code: 'merge_push_rejected', tone: 'error' })
       state.rejectHint = 'pending'
-      rejectFrom = e8Seq
+      marks.rejectFrom = marks.e8Seq
       return afterRemote({ e1: true, e8: true, e10: true })
     }
     if (code === 'nothing_to_merge') {
@@ -1592,8 +672,9 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
   }
 
   function dispose(): void {
+    stopProviderChanges()
     stopExecutionPoll()
-    disposed = true
+    marks.disposed = true
     nextGeneration()
     voidWorkBase()
     scope.stop()

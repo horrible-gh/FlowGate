@@ -17,9 +17,9 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import mention_service  # noqa: E402
-from modules.flow_gate.settings import scratch_retention
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.prompt.mention import service as mention_service  # noqa: E402
+from flowgate.account.settings.system import scratch_retention
 
 
 @pytest.fixture(autouse=True)
@@ -210,7 +210,7 @@ def test_symlink_candidate_never_deletes_external_sentinel(monkeypatch, tmp_path
     except OSError:
         monkeypatch.setattr(svc, "_is_reparse_or_symlink", lambda p: p == candidate)
         candidate.mkdir()
-    from modules.flow_gate.storage import filesystem as storage_fs
+    from flowgate.infra.storage import filesystem as storage_fs
     real_remove = storage_fs.remove_managed_tree
     def dangerous_following_delete(path, root):
         resolved = Path(path).resolve()
@@ -225,7 +225,7 @@ def test_symlink_candidate_never_deletes_external_sentinel(monkeypatch, tmp_path
 
 def test_delete_exception_and_partial_failure_are_retained(monkeypatch, tmp_path):
     run_id, scratch = _new(monkeypatch, tmp_path)
-    monkeypatch.setattr("modules.flow_gate.storage.filesystem.remove_managed_tree",
+    monkeypatch.setattr("flowgate.infra.storage.filesystem.remove_managed_tree",
                         lambda *_a, **_k: (_ for _ in ()).throw(OSError("secret")))
     assert svc._delete_owned_scratch("project-0475", run_id, scratch, execution_nonce=_nonce("project-0475", run_id)) == (False, "delete_failed")
     assert scratch.exists()

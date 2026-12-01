@@ -66,6 +66,7 @@
             :description="t('gui.settings.projects.not_found_id', { id: routeProjectId })"
             data-testid="project-not-found"
           />
+          <AllProjectsTable v-else-if="showAllProjects" :projects="projects" :row-to="projectPath" />
           <template v-else>
             <EmptyState :title="t('gui.settings.projects.select_hint')" data-testid="project-select-hint" />
             <p class="fgs-hintline filter-hint" data-testid="project-filter-hint">{{ t('gui.settings.projects.filter_hint') }}</p>
@@ -93,7 +94,10 @@
 //   The picker names projects by their name; the ID stays in the URL.
 // - The picker shows active projects by default; include inactive adds the inactive ones. This filter is
 //   the screen's display rule only — the server's list is not a permission filter (D §0.2).
-// - No project in the URL: a selection hint, and no detail GET.
+// - No project in the URL: a selection hint, and no detail GET. A system administrator
+//   (system.settings.read, judged by the same rule as the menus) sees the table of every project,
+//   active and inactive, in its place (../components/AllProjectsTable): the rows of the list GET above,
+//   with its own all / active / inactive filter, and a row opens the first section that project offers.
 // - A projectId in the URL is checked against the list's IDs. One that is not there is shown as
 //   Not found and no detail GET is sent for it. This is navigation / error handling, not a
 //   permission check — the server's checks stay what they are.
@@ -109,36 +113,44 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useCurrentUser } from '@/core/auth/currentUser'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import SettingsIcon from '../SettingsIcon.vue'
+import AllProjectsTable from '../components/AllProjectsTable.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import type { SubnavItem } from '../components/SettingsSubnav.vue'
+import { allows, reportsCapabilities, useAccessLists } from '../capabilities'
+import { isSettingsRequirementMet } from '../access'
 import { useProjectList, type ReadError } from '../components/useProjectList'
 import type { SettingsIconName } from '../icons'
 import type { ProjectRow } from '../types'
 
-type Section = 'general' | 'paths' | 'git'
+type Section = 'general' | 'paths' | 'git' | 'members'
 
 const SECTIONS: { key: Section; icon: SettingsIconName; labelKey: string }[] = [
   { key: 'general', icon: 'folder', labelKey: 'gui.settings.project_nav.general' },
   { key: 'paths', icon: 'storage', labelKey: 'gui.settings.project_nav.paths' },
   { key: 'git', icon: 'code', labelKey: 'gui.settings.project_nav.git' },
+  { key: 'members', icon: 'users', labelKey: 'gui.settings.project_nav.members' },
 ]
 const SECTION_OF_ROUTE: Record<string, Section> = {
   'settings-project-general': 'general',
   'settings-project-paths': 'paths',
   'settings-project-git': 'git',
+  'settings-project-members': 'members',
 }
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { projects, loading, error, lost, load } = useProjectList()
+const { user } = useCurrentUser()
+const accessLists = useAccessLists()
 
 const includeInactive = ref(false)
 const removedId = ref<string | null>(null)
@@ -156,12 +168,32 @@ const inactiveCount = computed(() => projects.value?.filter((p) => !p.is_active)
 const options = computed(() =>
   (projects.value ?? []).filter((p) => includeInactive.value || p.is_active || p.project_id === selected.value?.project_id))
 
+// v02test.0090: the sections a project offers follow the capabilities the server sent for it — the
+// three settings pages need project.settings.read, 멤버 needs project.member.read. A server that sends
+// none (older) offers the three settings pages and no 멤버, as before.
+function sectionShown(projectId: string, key: Section): boolean {
+  if (!reportsCapabilities(user.value)) return key !== 'members'
+  const caps = accessLists.projects.value.find((p) => p.project_id === projectId)?.capabilities
+  return allows(caps, key === 'members' ? 'project.member.read' : 'project.settings.read')
+}
+
+function defaultSection(projectId: string): Section {
+  return SECTIONS.find((s) => sectionShown(projectId, s.key))?.key ?? 'general'
+}
+
 const sectionNav = computed<SubnavItem[]>(() => {
   const project = selected.value
   if (!project) return []
   const base = `/settings/project/${encodeURIComponent(project.project_id)}`
-  return SECTIONS.map((s) => ({ key: s.key, label: t(s.labelKey), icon: s.icon, to: `${base}/${s.key}` }))
+  return SECTIONS.filter((s) => sectionShown(project.project_id, s.key)).map((s) => ({ key: s.key, label: t(s.labelKey), icon: s.icon, to: `${base}/${s.key}` }))
 })
+
+// Before a project is chosen a system administrator gets every project in a table instead of the hint.
+const showAllProjects = computed(() => isSettingsRequirementMet({ system: ['system.settings.read'] }))
+
+function projectPath(p: ProjectRow): string {
+  return `/settings/project/${encodeURIComponent(p.project_id)}/${defaultSection(p.project_id)}`
+}
 
 function optionLabel(p: ProjectRow): string {
   return p.is_active ? p.project_name : `${p.project_name} (${t('gui.settings.projects.inactive')})`
@@ -174,7 +206,8 @@ function errorTitle(err: ReadError): string {
 function choose(id: string) {
   if (!id || id === selected.value?.project_id) return
   removedId.value = null
-  void router.push(`/settings/project/${encodeURIComponent(id)}/${section.value ?? 'general'}`)
+  const keep = section.value && sectionShown(id, section.value) ? section.value : defaultSection(id)
+  void router.push(`/settings/project/${encodeURIComponent(id)}/${keep}`)
 }
 
 /** The list GET again; a selected project missing from the new list is cleared. */

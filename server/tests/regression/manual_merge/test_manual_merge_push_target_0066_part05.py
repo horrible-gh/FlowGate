@@ -38,7 +38,7 @@ from tests.regression.manual_merge.test_manual_merge_push_target_0066 import (
 
 @needs_git
 def test_a_merge_of_another_target_waits_for_the_running_push(proj, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     gid = group(proj, 1)
     _two_targets(proj)
     work(proj, gid, "a.txt", "a\n")
@@ -69,7 +69,7 @@ def test_a_merge_of_another_target_waits_for_the_running_push(proj, monkeypatch)
     assert _origin(proj, "develop") == row["merge_commit"]
 @needs_git
 def test_frozen_group_blocks_the_push_job_until_released(proj, monkeypatch):
-    from modules.flow_gate.db import operation_job as db_jobs
+    from flowgate.infra.db import operation_job as db_jobs
     gid = group(proj, 1)
     proj.local_branch("develop")
     work(proj, gid, "a.txt", "a\n")
@@ -85,8 +85,8 @@ def test_frozen_group_blocks_the_push_job_until_released(proj, monkeypatch):
 @needs_git
 @pytest.mark.parametrize("case", ["keeps_h1", "moved_off_h1", "pushed"])
 def test_resume_pushes_only_the_pinned_head(proj, monkeypatch, case):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import finalize_publish
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.publish import finalize as finalize_publish
     gid = group(proj, 1)
     proj.local_branch("develop")
     work(proj, gid, "a.txt", "a\n")
@@ -150,8 +150,8 @@ def test_push_rejection_is_a_500_and_changes_nothing(proj, monkeypatch):
 def test_routes_validate_and_answer(proj, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.delivery.gate import git_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
     gid = group(proj, 1)
     work(proj, gid, "a.txt", "a\n")
     app = FastAPI()

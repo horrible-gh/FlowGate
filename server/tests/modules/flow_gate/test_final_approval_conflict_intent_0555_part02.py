@@ -43,7 +43,7 @@ class TestFinalApprovalConflictIntent0555:
     @pytest.fixture(scope="class")
     def flow(self, origin_repo):
         """C1 once, then C2→C5 continue the same conflict the way a person would."""
-        from modules.flow_gate.db import git_integration as db_git
+        from flowgate.delivery.gate.repository import git_integration as db_git
 
         root_id, ac_id = _seed_final_approval_group(self.GROUP)
         _make_conflict_material(self.GROUP, origin_repo, self.PATH, self.OURS, self.THEIRS)
@@ -80,9 +80,9 @@ class TestFinalApprovalConflictIntent0555:
 
     # ── C4 + C9 ───────────────────────────────────────────────────────────────
     def test_c4_review_approve_commits_the_parked_approval_under_the_lock(self, flow, monkeypatch):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.workflow import pipeline_service
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.flow.workflow.pipeline import service as pipeline_service
 
         merge_id = flow["payload"]["git"]["result"]["merge_id"]
         before = _origin_head(flow["origin"])
@@ -153,8 +153,8 @@ class TestFinalApprovalConflictIntent0555:
 
     # ── C5 ────────────────────────────────────────────────────────────────────
     def test_c5_same_attempt_id_resend_adds_no_commit_and_no_second_approval(self, flow, monkeypatch):
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.workflow import pipeline_service
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.flow.workflow.pipeline import service as pipeline_service
 
         merge_id = flow["payload"]["git"]["result"]["merge_id"]
         monkeypatch.setattr(
@@ -182,8 +182,8 @@ class TestFinalApprovalConflictIntent0555:
     def test_c6_abort_discards_the_intent(self, origin_repo):
         """abort throws the parked approval away instead of carrying it over."""
         self.GROUP = f"{PROJECT}.default.0141"
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         root_id, ac_id = _seed_final_approval_group(self.GROUP)
         _make_conflict_material(
@@ -211,9 +211,9 @@ class TestFinalApprovalConflictIntent0555:
     def test_c7_target_mismatch_leaves_git_merged_and_approves_nothing(self, origin_repo):
         """The intent is re-validated, never guessed around."""
         self.GROUP = f"{PROJECT}.default.0142"
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         root_id, ac_id = _seed_final_approval_group(self.GROUP)
         _make_conflict_material(
@@ -255,10 +255,10 @@ class TestFinalApprovalConflictIntent0555:
     ):
         """A merged Git with a failed approval transaction, and its recovery."""
         self.GROUP = f"{PROJECT}.default.0143"
-        from modules.flow_gate.db import documents as db_docs
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.workflow import pipeline_service
+        from flowgate.workspace.document.repository import documents as db_docs
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.flow.workflow.pipeline import service as pipeline_service
 
         root_id, ac_id = _seed_final_approval_group(self.GROUP)
         _make_conflict_material(
@@ -318,8 +318,8 @@ class TestFinalApprovalConflictIntent0555:
     def test_c10_concurrent_review_approve_commits_once(self, origin_repo):
         """Two simultaneous review approvals still approve exactly once."""
         self.GROUP = f"{PROJECT}.default.0144"
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         root_id, ac_id = _seed_final_approval_group(self.GROUP)
         _make_conflict_material(

@@ -10,10 +10,10 @@ from pathlib import Path
 import pytest
 
 from group_lock_stub import group_store  # noqa: F401
-from modules.flow_gate.db import tr2_approval_attempts as db_attempts
-from modules.flow_gate.documents import tr2_precheck
-from modules.flow_gate.services import tr2_file_policy as policy
-from modules.flow_gate.storage.safe_path import (
+from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
+from flowgate.delivery.report.tr2 import precheck as tr2_precheck
+from flowgate.delivery.report.tr2 import file_policy as policy
+from flowgate.infra.storage.safe_path import (
     MutationPathAliasError,
     resolve_mutation_target_no_alias,
 )
@@ -50,7 +50,7 @@ def test_ownership_rows_is_uncapped_and_keeps_terminal_live_shape(monkeypatch):
             seen["params"] = params
             return []
 
-    from modules.flow_gate.db import tr_commit_ledger as db_ledger
+    from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
     monkeypatch.setattr(db_ledger, "get_store", lambda: Store())
     assert db_ledger.ownership_rows("flowgate.default.0641") == []
     assert "LIMIT" not in seen["sql"].upper()
@@ -354,7 +354,7 @@ def test_historical_backfill_zero_contract():
     seed = (sqlite_dir / "113_seed_t2_tr2_doctypes.sql").read_text(encoding="utf-8")
     attempts = (sqlite_dir / "114_tr2_approval_attempts.sql").read_text(encoding="utf-8")
     approval = (
-        root / "modules" / "flow_gate" / "documents" / "tr2_approval_service.py"
+        root / "flowgate" / "delivery" / "report" / "tr2" / "approval_service.py"
     ).read_text(encoding="utf-8")
     assert "TR2" in seed
     assert "tr2_approval_attempts" not in seed

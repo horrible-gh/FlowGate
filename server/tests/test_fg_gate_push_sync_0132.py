@@ -34,7 +34,7 @@ NON_BASE = "review/selected"
 @pytest.fixture()
 def pushes(git_env, monkeypatch):
     """Every push the product runs (its args), with a forced push or a ``reset --hard`` failing the test."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     real, seen = svc._run_git, []
 
     def guarded(args, **kwargs):
@@ -77,7 +77,7 @@ def _advance(r, branch, name, text="remote\n"):
 
 
 def _due(job_id):
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     with get_store().transaction():
         get_store()._execute("UPDATE operation_job SET available_at = ? WHERE job_id = ?",
                              ["2000-01-01T00:00:00+00:00", job_id])
@@ -86,7 +86,7 @@ def _due(job_id):
 def _target(r, target):
     if target == "base":
         return "main"
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
     _git(["branch", NON_BASE, "main"], cwd=r["base"])
     mt.reset_check_targets()        # a branch made outside FlowGate: forget the list from before
     return NON_BASE
@@ -156,7 +156,7 @@ def _checkpoint(env, did):
 def _on_push(monkeypatch, moves):
     """Before the ``n``-th product push (1-based, counted from now) run ``moves[n]()`` (the remote moves ahead).
     Returns the ``_run_git`` it wrapped (to put back)."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     real, count = svc._run_git, []
 
     def racing(args, **kwargs):
@@ -174,8 +174,8 @@ def _on_push(monkeypatch, moves):
 def _stop_holds(env, run_id, g, did):
     """What the Stop's settle step (``stop._settle_gate_decisions``, run inside its guard) does with this gate: it
     stays held, the decision unchanged."""
-    from flowgate.graph_run import stop
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.flow.graph.run import stop
+    from flowgate.infra.db.connection import get_store
     before = _decision(env, did)["status"]
     with get_store().transaction():
         held, notes = stop._settle_gate_decisions(run_id)

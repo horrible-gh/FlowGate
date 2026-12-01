@@ -17,11 +17,15 @@ from tests.modules.flow_gate.test_git_preserve_ref_0153 import (  # noqa: F401
     open_session, approve_ready, approve, merge_commit, approved, on, push_timeout, PROJECT,
 )
 from tests.modules.flow_gate import test_final_approval_conflict_intent_0555 as fa
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import recovery, approval_intent, branch_merge_publish as bmp
-from modules.flow_gate.services.git import merge_target, session_claim, lock_manager, instance_registry
-from modules.flow_gate.db import documents, git_concurrency as gc
-from modules.flow_gate.db.connection import get_store
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.gate.merge.finalize import recovery
+from flowgate.delivery.gate.publish import approval_intent, branch_merge as bmp
+from flowgate.delivery.gate.merge.finalize import target as merge_target
+from flowgate.delivery.gate.merge import session_claim
+from flowgate.infra.git.locks import manager as lock_manager, instance_registry
+from flowgate.workspace.document.repository import documents
+from flowgate.delivery.gate.repository import git_concurrency as gc
+from flowgate.infra.db.connection import get_store
 
 REAL_OWNER = gs._review_session_of_owner
 REAL_VALIDATE = gs._validate_review_changed_paths
@@ -45,8 +49,8 @@ def real(env, monkeypatch):
         project_id=PROJECT, base_branch='main', target_branch='main', is_project_base=True,
         root=env.repo.work, merge_id=int(row['merge_id']), legacy=True, managed_workspace=False))
     monkeypatch.setattr(fa, 'PROJECT', PROJECT)
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
-    from flowgate.card_document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports as ports
+    from flowgate.flow.card.document_edit import integration
     monkeypatch.setattr(ports, '_handlers', dict(ports._handlers))
     integration.register()
     root, ac = fa._seed_final_approval_group(env.group)

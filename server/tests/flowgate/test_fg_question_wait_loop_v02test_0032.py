@@ -16,8 +16,8 @@ os.environ.setdefault("ALLOWED_ORIGIN", "http://localhost")
 os.environ.setdefault("CONTEXT", "/flowgate")
 os.environ.setdefault("DB_TYPE", "sqlite")
 
-from flowgate.card_settings import question_wait as wait
-from flowgate.card_settings import stage_assignment as sa
+from flowgate.flow.card.settings.wait import question as wait
+from flowgate.flow.card.settings.stages import assignment as sa
 
 FLOW = "flow"
 NODE = {"node_key": "card", "node_type": "document", "doc_type": "T"}
@@ -39,15 +39,15 @@ def _loop_run(stop_reason="review_count_exhausted"):
 def held(monkeypatch):
     state = {"assignment": {"actor": sa.AI, "verdict": None, "seq": 1}, "latest": {"seq": 1}, "legacy": False,
              "active": False, "ref": REF}
-    monkeypatch.setattr(wait.legacy, "instruction_node_of_document", lambda fid, doc: None)
-    monkeypatch.setattr(wait.legacy, "node_of_result", lambda fid, doc: NODE)
-    monkeypatch.setattr(wait.legacy, "review_loop_active", lambda doc: state["active"])
-    monkeypatch.setattr(wait.legacy, "assignment_of_exec", lambda exec_id: state["ref"])
+    monkeypatch.setattr(wait.run_reads, "instruction_node_of_document", lambda fid, doc: None)
+    monkeypatch.setattr(wait.run_reads, "node_of_result", lambda fid, doc: NODE)
+    monkeypatch.setattr(wait.run_reads, "review_loop_active", lambda doc: state["active"])
+    monkeypatch.setattr(wait.run_steps, "assignment_of_exec", lambda exec_id: state["ref"])
     monkeypatch.setattr(sa, "is_legacy_attempt", lambda attempt_id: state["legacy"])
     monkeypatch.setattr(sa.store, "read", lambda *a: state["assignment"])
     monkeypatch.setattr(sa, "current_review_assignment", lambda attempt_id, stage: state["latest"])
     # no parked mid-loop wait unless a test stores one
-    from flowgate.card_settings import question_loop_wait
+    from flowgate.flow.card.settings.wait import question_loop as question_loop_wait
     state["wait"] = None
     monkeypatch.setattr(question_loop_wait, "wait_of_run", lambda run_id: state["wait"])
     monkeypatch.setattr(question_loop_wait, "resume_due", lambda wait: wait["status"] == "waiting")
@@ -60,7 +60,7 @@ def test_exhausted_loop_with_held_verdict_waits_as_review(held, stop):
 
 
 def test_passed_loop_still_waits_without_reading_the_assignment(held, monkeypatch):
-    monkeypatch.setattr(wait.legacy, "assignment_of_exec", lambda exec_id: pytest.fail("not read"))
+    monkeypatch.setattr(wait.run_steps, "assignment_of_exec", lambda exec_id: pytest.fail("not read"))
     assert wait._waiting(FLOW, _loop_run("review_passed")) == ("review", NODE, None)
 
 
@@ -109,10 +109,10 @@ def test_unreadable_assignment_is_not_waiting(held, monkeypatch):
 def test_dispatch_waiting_puts_the_rework_question_to_a_responder(held, monkeypatch):
     item = {"id": 628, "asker_ai_run_id": "loop-run", "anchor_doc_id": "doc-T", "asker_actual_provider_id": "worker"}
     dispatched = []
-    monkeypatch.setattr(wait.legacy, "flow_ai_busy", lambda fid: False)
-    monkeypatch.setattr(wait.legacy, "active_run_id", lambda fid: "graph-run")
+    monkeypatch.setattr(wait.question_reads, "flow_ai_busy", lambda fid: False)
+    monkeypatch.setattr(wait.run_reads, "active_run_id", lambda fid: "graph-run")
     monkeypatch.setattr(wait, "open_questions_in_flow", lambda fid: [item])
-    monkeypatch.setattr(wait.legacy, "ai_run_record", lambda run_id: _loop_run())
+    monkeypatch.setattr(wait.run_reads, "ai_run_record", lambda run_id: _loop_run())
     monkeypatch.setattr(wait, "_dispatch", lambda fid, node, run, items, by_instr: dispatched.append(
         (node["node_key"], [i["id"] for i in items], by_instr)) or True)
     wait._dispatch_waiting(FLOW)
@@ -120,12 +120,12 @@ def test_dispatch_waiting_puts_the_rework_question_to_a_responder(held, monkeypa
 
 
 def test_answers_let_the_held_verdict_be_consumed(held, monkeypatch):
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
     calls = []
-    monkeypatch.setattr(wait.legacy, "ai_run_record", lambda run_id: _loop_run())
+    monkeypatch.setattr(wait.run_reads, "ai_run_record", lambda run_id: _loop_run())
     monkeypatch.setattr(wait, "open_questions", lambda fid, run_id: [])
-    monkeypatch.setattr(wait.legacy, "wake_graph_run", lambda fid: True)
-    monkeypatch.setattr(wait.legacy, "settle_graph_run", lambda fid: calls.append("settle"))
+    monkeypatch.setattr(wait.question_reads, "wake_graph_run", lambda fid: True)
+    monkeypatch.setattr(wait.run_reads, "settle_graph_run", lambda fid: calls.append("settle"))
     monkeypatch.setattr(review_stage, "_after_review", lambda fid, run, answered=False: calls.append(
         ("after_review", run["run_id"], answered)))
     wait._answered(FLOW, "loop-run")
@@ -147,12 +147,12 @@ def test_loop_question_role_falls_back_when_the_asker_is_ambiguous_or_unknown():
 
 
 def test_dispatch_hands_the_rework_role_to_the_candidates(monkeypatch):
-    from flowgate.ai_roles import qa_adapter
+    from flowgate.ai.roles import qa_adapter
     seen = []
-    monkeypatch.setattr(wait.legacy, "flow_ai_busy", lambda fid: False)
+    monkeypatch.setattr(wait.question_reads, "flow_ai_busy", lambda fid: False)
     monkeypatch.setattr(qa_adapter, "candidates", lambda fid, node, asker, role: seen.append((asker, role)) or (
         [], "responder_not_designated", False, "qa_new"))
-    monkeypatch.setattr(wait.legacy, "mark_question_responder_failed", lambda *a: True)
+    monkeypatch.setattr(wait.question_reads, "mark_question_responder_failed", lambda *a: True)
     item = {"id": 628, "anchor_doc_id": "doc-T", "asker_actual_provider_id": "worker"}
     assert wait._dispatch(FLOW, NODE, _loop_run(), [item], False) is False
     assert seen == [("worker", "execution")]

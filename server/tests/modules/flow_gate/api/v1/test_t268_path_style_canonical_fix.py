@@ -34,7 +34,7 @@ def _make_test_app():
     from fastapi import FastAPI
     app = FastAPI()
 
-    from modules.flow_gate.api.v1 import document_routes
+    from flowgate.workspace.document.core import v1_routes as document_routes
     app.include_router(document_routes.router)
 
     return app
@@ -56,11 +56,11 @@ class TestPathStyleCanonicalReconstruction:
         After the T268 fix: reconstruct segments first, then validate ? no 422.
         """
         with patch(
-            "modules.flow_gate.api.v1.document_routes.verify_bearer",
+            "flowgate.workspace.document.core.v1_routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             with patch(
-                "modules.flow_gate.api.v1.document_routes.db_docs.get_by_id",
+                "flowgate.workspace.document.core.v1_routes.db_docs.get_by_id",
                 return_value=None,  # Document not found
             ):
                 resp = self.client.get(
@@ -92,14 +92,14 @@ class TestPathStyleCanonicalReconstruction:
             "updated_at": "2026-05-18T00:00:00",
         }
         with patch(
-            "modules.flow_gate.api.v1.document_routes.verify_bearer",
+            "flowgate.workspace.document.core.v1_routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             with patch(
-                "modules.flow_gate.api.v1.document_routes.db_docs.get_by_id",
+                "flowgate.workspace.document.core.v1_routes.db_docs.get_by_id",
                 return_value=mock_doc,
             ), patch(
-                "modules.flow_gate.api.v1.document_routes.get_answers_for_document",
+                "flowgate.workspace.document.core.v1_routes.get_answers_for_document",
                 return_value=[],
             ):
                 resp = self.client.get(
@@ -134,14 +134,14 @@ class TestPathStyleCanonicalReconstruction:
             "updated_at": "2026-05-18T00:00:00",
         }
         with patch(
-            "modules.flow_gate.api.v1.document_routes.verify_bearer",
+            "flowgate.workspace.document.core.v1_routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             with patch(
-                "modules.flow_gate.api.v1.document_routes.db_docs.get_by_id",
+                "flowgate.workspace.document.core.v1_routes.db_docs.get_by_id",
                 return_value=mock_doc,
             ), patch(
-                "modules.flow_gate.api.v1.document_routes.get_answers_for_document",
+                "flowgate.workspace.document.core.v1_routes.get_answers_for_document",
                 return_value=[],
             ):
                 resp = self.client.get(
@@ -159,7 +159,7 @@ class TestPathStyleCanonicalReconstruction:
     def test_scenario_2b_canonical_1segment_invalid_returns_422(self):
         """Scenario 2B: invalid format on the canonical 1-segment endpoint ? 422."""
         with patch(
-            "modules.flow_gate.api.v1.document_routes.verify_bearer",
+            "flowgate.workspace.document.core.v1_routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             resp = self.client.get(
@@ -177,7 +177,7 @@ class TestPathStyleCanonicalReconstruction:
         Example: uppercase project, malformed group, lowercase type code in doc, etc.
         """
         with patch(
-            "modules.flow_gate.api.v1.document_routes.verify_bearer",
+            "flowgate.workspace.document.core.v1_routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             # project with uppercase (invalid)
@@ -193,7 +193,7 @@ class TestPathStyleCanonicalReconstruction:
     def test_scenario_3b_invalid_segment_group_returns_422(self):
         """Scenario 3B: group segment is not numeric-only ? validator rejects after reconstruction."""
         with patch(
-            "modules.flow_gate.api.v1.document_routes.verify_bearer",
+            "flowgate.workspace.document.core.v1_routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             # group with letters (invalid numeric)
@@ -209,7 +209,7 @@ class TestPathStyleCanonicalReconstruction:
     def test_scenario_3c_invalid_segment_doc_returns_422(self):
         """Scenario 3C: doc segment has a lowercase type code ? validator rejects after reconstruction."""
         with patch(
-            "modules.flow_gate.api.v1.document_routes.verify_bearer",
+            "flowgate.workspace.document.core.v1_routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             # doc type code lowercase (invalid)
@@ -228,7 +228,7 @@ class TestPathStyleCanonicalReconstruction:
         The current implementation only supports __ALL__.
         """
         with patch(
-            "modules.flow_gate.api.v1.document_routes.verify_bearer",
+            "flowgate.workspace.document.core.v1_routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             resp = self.client.get(
@@ -258,14 +258,14 @@ class TestPathStyleCanonicalReconstruction:
             "updated_at": "2026-05-18T00:00:00",
         }
         with patch(
-            "modules.flow_gate.api.v1.document_routes.verify_bearer",
+            "flowgate.workspace.document.core.v1_routes.verify_bearer",
             return_value={"user_id": "u1"},
         ):
             with patch(
-                "modules.flow_gate.api.v1.document_routes.db_docs.get_by_id",
+                "flowgate.workspace.document.core.v1_routes.db_docs.get_by_id",
                 return_value=mock_doc,
             ), patch(
-                "modules.flow_gate.api.v1.document_routes.get_answers_for_document",
+                "flowgate.workspace.document.core.v1_routes.get_answers_for_document",
                 return_value=[],
             ):
                 resp = self.client.get(

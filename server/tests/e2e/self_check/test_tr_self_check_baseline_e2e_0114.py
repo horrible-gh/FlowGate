@@ -20,12 +20,12 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.db import connection
-from modules.flow_gate.db import tr_self_check_anchors as db_anchors
-from modules.flow_gate.services import token_service
-from modules.flow_gate.services import tr_self_check_queue as queue
-from modules.flow_gate.services import tr_self_check_result as result_block
-from modules.flow_gate.services import tr_self_check_service as service
+from flowgate.infra.db import connection
+from flowgate.delivery.report.repository import tr_self_check_anchors as db_anchors
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.delivery.report.self_check import queue
+from flowgate.delivery.report.self_check import result as result_block
+from flowgate.delivery.report.self_check import service
 
 P, G = "p_0114e", "g_0114e_1"
 SEQ_DOC, T_DOC, TR_DOC = "d_0114e_b", "d_0114e_t", "d_0114e_tr"

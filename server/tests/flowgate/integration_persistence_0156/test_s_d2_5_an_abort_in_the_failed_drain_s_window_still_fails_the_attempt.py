@@ -92,7 +92,8 @@ def test_s_d2_5_an_abort_in_the_failed_drain_s_window_still_fails_the_attempt(en
     ``_again``, which the failed drain's cleanup drops. The close is still the attempt's: ``failed``
     (``conflict_aborted``), no second session, no merge — and the integration in progress is never reclaimed while
     the drain owns the Flow (``_recover_one`` never called in the window)."""
-    from flowgate.graph_run import result_merge, stop as stop_module
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.run import stop as stop_module
     sc = scene(env, repo, conflict=True)
     rec = record("S-D2-5_window", sc)
     Inject(monkeypatch, TARGETS["b"], on_fire=lambda: rec.step("inject"))    # transient: later records work

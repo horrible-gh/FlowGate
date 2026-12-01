@@ -1,0 +1,147 @@
+// Display archive of the open Flow: the toolbar and the clicked-row menu share this action. The server rechecks under
+// its Flow guard.
+import { computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useProjectStore, type FlowArchiveState } from '@/features/project'
+import { flowArchiveReason } from '../archive/flowArchiveReason'
+import type { DesignerCenterSession } from '../center/designerCenterSession'
+import { runPhaseOf, type DesignerRunPhase } from '../top/designerTop'
+
+export interface FlowArchiveDeps {
+  readonly center: DesignerCenterSession
+  readonly projectId: ComputedRef<string | null>
+  /** The open Flow's run phase as the run buttons show it. */
+  readonly runPhase: ComputedRef<DesignerRunPhase>
+  /** Bumped so the Project Explorer re-reads its tree. */
+  readonly explorerRefreshToken: Ref<number>
+  menuToast(message: string | (() => string), tone: 'success' | 'warning' | 'danger'): void
+  renameFlowTab(pid: string, flowId: string, name: string): void
+}
+
+export function useFlowArchive(deps: FlowArchiveDeps) {
+  const { center, projectId, runPhase, explorerRefreshToken, menuToast, renameFlowTab } = deps
+  const projectStore = useProjectStore()
+  const { t, te } = useI18n()
+  const archiveState = ref<FlowArchiveState | null>(null)
+  let archiveReadSeq = 0
+  // v02test.0083: only a Flow actually running (or stopping) keeps the toolbar's Archive off on the client; a paused,
+  // stopped or never-run Flow follows the server's `eligible` alone.
+  function archiveRunActiveFor(flowId: string): boolean {
+    const phase = center.state.activeFlowId === flowId
+      ? runPhase.value : runPhaseOf(center.runStatus(flowId).run?.status)
+    return phase === 'running' || phase === 'stopping' || center.state.runs[flowId]?.action === 'stop'
+  }
+  const archiveRunActive = computed(() => {
+    const flowId = center.state.activeFlowId
+    return flowId !== null && archiveRunActiveFor(flowId)
+  })
+  // F83-5: the same text the project tree's right-click Archive item shows (one shared rule).
+  const archiveReason = computed(() => flowArchiveReason(archiveState.value, archiveRunActive.value, t, te))
+  async function refreshArchiveState() {
+    const flowId = center.state.activeFlowId
+    const seq = ++archiveReadSeq
+    archiveState.value = null
+    if (!flowId) return
+    try {
+      const state = await projectStore.readFlowArchive(flowId)
+      if (seq === archiveReadSeq && center.state.activeFlowId === flowId) archiveState.value = state
+    } catch { /* Fail closed; a run change, tree event or reopening retries. */ }
+  }
+  watch(() => [center.state.activeFlowId, center.activeRunStatus.value.run?.runId,
+    center.activeRunStatus.value.run?.status, center.activeRunStatus.value.run?.idleReason,
+    center.activeRunStatus.value.run?.lastEventSeq], () => { void refreshArchiveState() }, { immediate: true })
+
+  async function changeArchive(flowId: string, archived: boolean) {
+    const pid = projectId.value
+    if (!pid || projectStore.archiveBusy[flowId]) return
+    try {
+      if (archived && archiveRunActiveFor(flowId)) return
+      const result = await projectStore.setFlowArchived(pid, flowId, archived)
+      if (projectId.value !== pid) return
+      center.setFlowArchived(flowId, result.archived)
+      // Supersede any tree read started before this change; it must not unlock the archived Flow.
+      await refreshArchiveTree(pid)
+    } catch {
+      menuToast(() => t('gui.designer.archive.failed'), 'warning')
+      void refreshArchiveState()
+    }
+  }
+  // v02test.0083: a Flow that is not completed (`completed === false`, or absent) is archived only after one confirmation.
+  const archiveConfirmFlowId = ref<string | null>(null)
+  async function archiveCompleted(flowId: string): Promise<boolean> {
+    if (center.state.activeFlowId === flowId && archiveState.value) return archiveState.value.completed
+    return (await projectStore.readFlowArchive(flowId)).completed
+  }
+  async function archiveFlow(flowId: string) {
+    if (archiveRunActiveFor(flowId)) return
+    let completed: boolean
+    try { completed = await archiveCompleted(flowId) } catch {
+      menuToast(() => t('gui.designer.archive.failed'), 'warning')
+      return
+    }
+    if (completed) await changeArchive(flowId, true)
+    else archiveConfirmFlowId.value = flowId
+  }
+  function confirmArchive() {
+    const flowId = archiveConfirmFlowId.value
+    archiveConfirmFlowId.value = null
+    if (flowId) void changeArchive(flowId, true)
+  }
+  function archiveActiveFlow() {
+    const flowId = center.state.activeFlowId
+    if (flowId && archiveState.value?.eligible && !archiveRunActive.value) void archiveFlow(flowId)
+  }
+
+  let archiveEvents: (() => void) | null = null
+  let archiveTreeSeq = 0
+  async function refreshArchiveTree(pid: string) {
+    const seq = ++archiveTreeSeq
+    // Lock immediately on another session's event, before the authoritative tree read.
+    for (const tab of center.state.tabs) center.setFlowArchived(tab.flowId, null)
+    projectStore.invalidateGroupTree(pid)
+    explorerRefreshToken.value += 1
+    try {
+      const nodes = await projectStore.fetchGroupTree(pid, { includeTerminal: true, includeArchived: true, force: true })
+      if (seq !== archiveTreeSeq || projectId.value !== pid) return
+      const flows = new Map(nodes.filter((n) => n.kind === 'group').map((n) => [n.id, n]))
+      for (const tab of [...center.state.tabs]) {
+        const flow = flows.get(tab.flowId)
+        if (flow) {
+          center.setFlowArchived(tab.flowId, !!flow.archivedAt)
+          renameFlowTab(pid, tab.flowId, flow.title || flow.label)
+        }
+        else {
+          center.closeFlow(tab.flowId)
+          projectStore.forgetRecentFlow(tab.flowId)
+        }
+      }
+    } catch { /* A failed read cannot remove tabs or recent entries. */ }
+    void refreshArchiveState()
+  }
+  watch(projectId, (pid) => {
+    archiveEvents?.()
+    archiveEvents = null
+    archiveTreeSeq += 1
+    if (pid) {
+      if (projectStore.recentFlows.some((flow) => flow.projectId === pid)) void refreshArchiveTree(pid)
+      archiveEvents = projectStore.subscribeProjectEvents(pid, {
+        events: ['group_view_refresh'],
+        event: () => { void refreshArchiveTree(pid) },
+        resync: () => { void refreshArchiveTree(pid) },
+      })
+    }
+  }, { immediate: true })
+  onBeforeUnmount(() => { archiveEvents?.(); archiveReadSeq += 1; archiveTreeSeq += 1 })
+
+  return {
+    archiveState,
+    archiveRunActive,
+    archiveRunActiveFor,
+    archiveReason,
+    archiveConfirmFlowId,
+    changeArchive,
+    archiveFlow,
+    confirmArchive,
+    archiveActiveFlow,
+  }
+}

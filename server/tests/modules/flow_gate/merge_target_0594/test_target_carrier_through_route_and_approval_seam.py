@@ -55,11 +55,11 @@ def test_target_carrier_through_route_and_approval_seam(proj):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api import inbox_routes  # noqa: F401 — installs the archive seam
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.workflow.routers.workflow import DocumentBodyRequest
+    from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: F401 — installs the archive seam
+    from flowgate.delivery.gate import git_routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.flow.workflow.pipeline.routes import DocumentBodyRequest
 
     assert getattr(svc, "_flowgate_git_archive_installed", False)
     assert DocumentBodyRequest(doc_id="x", git_action="merge", git_target_branch="develop").git_target_branch == "develop"

@@ -307,7 +307,7 @@ export async function settingsRunRead(groupId: string): Promise<SettingsRun> {
   return toSettingsRun(response.data)
 }
 
-// the card (Node) settings the earlier implementation stores (server/flowgate/card_settings), read by the
+// the card (Node) settings the earlier implementation stores (server/flowgate/flow/card/settings), read by the
 // documents tab for the one value it shows: a card whose instruction is omitted has no instruction line (v7).
 //   node      GET   /api/v1/flows/{flow_id}/nodes/{node_key}/settings -> { ok, flow_id, node_key, card_kind,
 //             locked, fields: { <name>: { value, stored, default, choices } } } — `value` is the stored

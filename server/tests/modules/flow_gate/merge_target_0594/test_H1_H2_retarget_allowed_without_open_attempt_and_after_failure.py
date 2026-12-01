@@ -52,9 +52,9 @@ from test_git_merge_target_0594 import (
 
 @needs_git
 def test_H1_H2_retarget_allowed_without_open_attempt_and_after_failure(proj, tmp_path):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid = proj.group(1)
     proj.local_branch("develop")
@@ -78,7 +78,7 @@ def test_H1_H2_retarget_allowed_without_open_attempt_and_after_failure(proj, tmp
     assert failed == []
     state = db_git.get_state(gid)
     assert state["status"] == "awaiting_choice"
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     row = get_store()._fetch_one(
         "SELECT * FROM git_merge_session WHERE group_id = ? ORDER BY merge_id DESC", [gid],
     )

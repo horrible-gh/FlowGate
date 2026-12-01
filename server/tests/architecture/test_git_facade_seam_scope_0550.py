@@ -46,19 +46,31 @@ import ast
 from pathlib import Path
 
 _SERVER_DIR = Path(__file__).resolve().parents[2]
-_MODULES_DIR = _SERVER_DIR / "modules"
-_SERVICES_DIR = _MODULES_DIR / "flow_gate" / "services"
-_GIT_PKG_DIR = _SERVICES_DIR / "git"
+_FLOWGATE_DIR = _SERVER_DIR / "flowgate"
+# The former flat `git/` package, now split over these four directories. They hold
+# exactly its modules, plus the facade itself (excluded below) and package initializers.
+_GIT_PKG_DIRS = (
+    _FLOWGATE_DIR / "infra" / "git",
+    _FLOWGATE_DIR / "delivery" / "gate" / "merge",
+    _FLOWGATE_DIR / "delivery" / "gate" / "publish",
+    _FLOWGATE_DIR / "delivery" / "gate" / "jobs",
+)
+_FACADE_PATH = _FLOWGATE_DIR / "delivery" / "gate" / "merge" / "review.py"
 _TESTS_DIR = _SERVER_DIR / "tests"
 
 # Physical module list, globbed rather than hardcoded (design choice 1 above).
 # git_service.py itself (the facade) is not a target: patching its own __dict__ is
 # exactly what a facade-attribute patch already changes, so it can never be "unreached".
 _GIT_MODULE_PATHS = tuple(
-    sorted(p for p in _GIT_PKG_DIR.glob("*.py") if p.stem != "__init__")
+    sorted(
+        p
+        for root in _GIT_PKG_DIRS
+        for p in root.rglob("*.py")
+        if p.stem != "__init__" and p != _FACADE_PATH and "__pycache__" not in p.parts
+    )
 )
 
-_FACADE_DOTTED_PREFIX = "modules.flow_gate.services.git_service."
+_FACADE_DOTTED_PREFIX = "flowgate.delivery.gate.merge.review."
 
 
 # A: names patched by tests.
@@ -74,14 +86,14 @@ def _git_service_aliases(tree: ast.AST) -> set[str]:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 name = alias.name
-                if name == "modules.flow_gate.services.git_service" or name.endswith(
+                if name == "flowgate.delivery.gate.merge.review" or name.endswith(
                     ".git_service"
                 ):
                     aliases.add(alias.asname or name.rsplit(".", 1)[-1])
         elif isinstance(node, ast.ImportFrom):
             for alias in node.names:
-                if alias.name == "git_service":
-                    aliases.add(alias.asname or "git_service")
+                if node.module == "flowgate.delivery.gate.merge" and alias.name == "review":
+                    aliases.add(alias.asname or "review")
     return aliases
 
 
@@ -150,7 +162,7 @@ def _scan_test_source(label: str, source: str) -> tuple[set[str], dict, list]:
                 else:
                     unresolved.append((label, node.lineno))
             # Form 2: a bare dotted-string patch target, e.g.
-            # mock.patch("modules.flow_gate.services.git_service._run_git"), decorator
+            # mock.patch("flowgate.delivery.gate.merge.review._run_git"), decorator
             # form included (ast.walk descends into decorator_list). Alias-independent
             # by design -- the string names the facade module directly.
             if node.args and isinstance(node.args[0], ast.Constant):
@@ -229,7 +241,7 @@ def _scan_operational_source(label: str, source: str) -> tuple[set[str], dict, l
 
 def _scan_operational_modules() -> tuple[set[str], dict, list]:
     rebound, sites, unresolved = set(), {}, []
-    for path in sorted(_MODULES_DIR.glob("**/*.py")):
+    for path in sorted(_FLOWGATE_DIR.glob("**/*.py")):
         label = str(path.relative_to(_SERVER_DIR))
         found, found_sites, found_unresolved = _scan_operational_source(
             label, path.read_text(encoding="utf-8-sig")
@@ -393,7 +405,7 @@ def test_no_facade_patch_target_is_early_bound_in_a_git_module():
             f"read bare at {_format_locations(v['bare_call_sites'])}, "
             f"patched by test(s) at {_format_locations(v['patched_at'])} "
             f"-- fix: remove the top-level import and call `_gs.{v['name']}(...)` "
-            f"(lazy `from modules.flow_gate.services import git_service as _gs`) "
+            f"(lazy `from flowgate.delivery.gate.merge import review as _gs`) "
             f"instead of the bare name."
         )
     assert not violations, (
@@ -414,7 +426,7 @@ def test_no_facade_patch_target_is_reached_bare_inside_its_module():
             f"called bare at {_format_locations(v['bare_call_sites'])}, "
             f"patched by test(s) at {_format_locations(v['patched_at'])} "
             f"-- fix: call `_gs.{v['name']}(...)` "
-            f"(lazy `from modules.flow_gate.services import git_service as _gs`) "
+            f"(lazy `from flowgate.delivery.gate.merge import review as _gs`) "
             f"at every call site listed above, instead of the bare name."
         )
     assert not violations, (
@@ -508,7 +520,7 @@ def test_the_seam_scan_itself_is_not_vacuous():
     #    nothing everywhere (a scanner that always returns empty sets would make both
     #    seam tests vacuously green).
     fake_test_source = (
-        "from modules.flow_gate.services import git_service as svc\n"
+        "from flowgate.delivery.gate.merge import review as svc\n"
         "\n"
         "def test_x(monkeypatch):\n"
         "    monkeypatch.setattr(svc, \"_mutation_probe_name\", lambda: None)\n"
@@ -521,7 +533,7 @@ def test_the_seam_scan_itself_is_not_vacuous():
     assert fake_sites["_mutation_probe_name"] == [("<synthetic-test>", 4)]
 
     fake_operational_source = (
-        "from modules.flow_gate.services import git_service as svc\n"
+        "from flowgate.delivery.gate.merge import review as svc\n"
         "\n"
         "def install(value):\n"
         "    svc._mutation_probe_name = value\n"

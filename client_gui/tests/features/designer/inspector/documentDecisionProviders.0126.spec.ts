@@ -102,7 +102,7 @@ describe('0126 each provider forwards the selected card to the real decision row
   })
 })
 
-it('TestSpecTab renders decisions only on instruction/report and preserves edit, run, cancel, history and scenario actions', async () => {
+it('TestSpecTab (F81) shows ✓/✕ at the end of the scenario and report lines; the scenario line decides its TS in the instruction slot', async () => {
   const selected = target('TS', ['instruction', 'scenario', 'report'])
   const run = vi.fn(), cancel = vi.fn(), rewriteAll = vi.fn(), openWindow = vi.fn()
   const availability = ref({ cancel: { visible: false, enabled: true, reason: null } })
@@ -112,23 +112,24 @@ it('TestSpecTab renders decisions only on instruction/report and preserves edit,
     test: { status: ref('ready'), errorKey: ref(null), form: ref('graph'), runState: ref({ key: 'ready', done: 0, total: 1 }),
       counts: ref(null), availability, history: ref([{ runId: 'old-run', statusKey: 'state.passed', at: '2026-11-04' }]), busy: ref(null), failure: ref(null) },
     can: () => ({ enabled: true, reason: null }), openReason: () => null, openWindow, run, cancel, rewriteAll, reload: vi.fn(), reportRecentlyConfirmed: ref(false),
+    cases: ref([{ caseId: 'TC-1' }]),
   }
   await open(TestSpecTab, selected)
-  const instruction = wrapper!.get('[data-slot="instruction"]'), scenario = wrapper!.get('[data-slot="scenario"]'), report = wrapper!.get('[data-slot="report"]')
+  // F81: two lines only (scenario, report); there is no instruction line and no brief button.
+  expect(wrapper!.find('[data-slot="instruction"]').exists()).toBe(false)
+  expect(wrapper!.find('[data-test="test-card-brief"]').exists()).toBe(false)
+  const scenario = wrapper!.get('[data-slot="scenario"]'), report = wrapper!.get('[data-slot="report"]')
   expect(wrapper!.findAll('[data-test="inspector-document-decision"]')).toHaveLength(2)
-  expect(scenario.find('[data-test="inspector-document-decision"]').exists()).toBe(false)
-  expect(instruction.get('[data-test="test-card-brief"]').text()).toBe('✎')
   expect(report.get('[data-test="test-spec-run"]').text()).toBe('▶')
   expect(report.get('[data-test="test-card-run-history"]').text()).toBe('↺')
   expect(scenario.find('[data-test="test-card-review-history"]').exists()).toBe(true)
   expect(scenario.find('[data-test="test-card-scenario-open"]').exists()).toBe(true)
-  await instruction.get('[data-test="test-card-brief"]').trigger('click')
-  expect(openWindow).toHaveBeenCalledWith('brief')
   await scenario.get('[data-test="test-card-scenario-ai"]').trigger('click')
   expect(rewriteAll).toHaveBeenCalledTimes(1)
   await report.get('[data-test="test-spec-run"]').trigger('click')
   expect(run).toHaveBeenCalledTimes(1)
-  for (const [slot, row] of [['instruction', instruction], ['report', report]] as const) {
+  // The scenario line's ✓ goes to the server's instruction slot (the TS), the report line's to the report slot.
+  for (const [slot, row] of [['instruction', scenario], ['report', report]] as const) {
     const b = row.get('[data-test="inspector-document-decision"]')
     expect(b.attributes('disabled')).toBeUndefined()
     expect(b.attributes('title')).toBe(b.attributes('aria-label'))
@@ -143,5 +144,59 @@ it('TestSpecTab renders decisions only on instruction/report and preserves edit,
   await report.get('[data-test="test-spec-cancel"]').trigger('click')
   expect(cancel).toHaveBeenCalledTimes(1)
   expect(report.find('[data-test="test-card-run-history"]').exists()).toBe(true)
-  expect(scenario.find('[data-test="inspector-document-decision"]').exists()).toBe(false)
+  expect(scenario.find('[data-test="inspector-document-decision"]').exists()).toBe(true)
+})
+
+function testCard(cases: { caseId: string }[], hasScenario = cases.length > 0) {
+  return {
+    view: ref(null), presentation: ref({ stage: hasScenario ? 3 : 1, hasScenario, canFollow: false, resultState: { key: 'none' }, stateKey: 'stage.waiting', tone: 'neutral', pending: 0 }),
+    instructionOmitted: ref(false), writing: ref(null), reviewHistory: { data: ref({ reviews: [], rejections: [] }) },
+    test: { status: ref('ready'), errorKey: ref(null), form: ref('graph'), runState: ref({ key: 'none', done: 0, total: 0 }),
+      counts: ref(null), availability: ref({ cancel: { visible: false, enabled: true, reason: null } }), history: ref([]), busy: ref(null), failure: ref(null) },
+    can: () => ({ enabled: true, reason: null }), openReason: () => null, openWindow: vi.fn(), run: vi.fn(), cancel: vi.fn(), rewriteAll: vi.fn(), reload: vi.fn(),
+    reportRecentlyConfirmed: ref(false), cases: ref(cases),
+  }
+}
+
+describe('F81-9 scenario ✓ and the case count', () => {
+  it('turns the scenario ✓ off with "no cases" when the scenario has 0 cases (the report ✓ is untouched)', async () => {
+    fixture.card = testCard([])
+    await open(TestSpecTab, target('TS', ['instruction', 'scenario', 'report']))
+    const b = wrapper!.get('[data-slot="scenario"]').get('[data-test="inspector-document-decision"]')
+    expect(b.attributes('data-action')).toBe('approve')
+    expect(b.attributes('disabled')).toBeDefined()
+    expect(b.attributes('title')).toContain('케이스가 없어 승인할 수 없습니다')
+    await b.trigger('click'); await flushPromises()
+    expect(fixture.post).not.toHaveBeenCalled()
+    expect(wrapper!.get('[data-slot="report"]').get('[data-test="inspector-document-decision"]').attributes('disabled')).toBeUndefined()
+  })
+  it('keeps 0 cases off even if the presentation still says there is a scenario (cases are what the window lists)', async () => {
+    fixture.card = testCard([], true)
+    await open(TestSpecTab, target('TS', ['instruction', 'scenario', 'report']))
+    expect(wrapper!.get('[data-slot="scenario"]').get('[data-test="inspector-document-decision"]').attributes('disabled')).toBeDefined()
+  })
+  it('a ✕ (reject) of an approved scenario stays available with 0 cases', async () => {
+    fixture.card = testCard([])
+    const selected = target('TS', ['instruction', 'scenario', 'report'])
+    raw.documents.instruction.doc_review_status = 'approved'
+    await open(TestSpecTab, selected)
+    const b = wrapper!.get('[data-slot="scenario"]').get('[data-test="inspector-document-decision"]')
+    expect(b.attributes('data-action')).toBe('reject')
+    expect(b.attributes('disabled')).toBeUndefined()
+  })
+  it('shows the server\'s 409 refusal (0 cases) as an error', async () => {
+    fixture.card = testCard([{ caseId: 'TC-1' }])
+    await open(TestSpecTab, target('TS', ['instruction', 'scenario', 'report']))
+    fixture.post.mockRejectedValueOnce({ response: { status: 409, data: { error: { code: 'scenario_has_no_cases', message: '케이스가 없어 승인할 수 없습니다' } } } })
+    await wrapper!.get('[data-slot="scenario"]').get('[data-test="inspector-document-decision"]').trigger('click'); await flushPromises()
+    expect(wrapper!.get('[data-test="document-decision-failure"]').text()).toContain('케이스가 없어 승인할 수 없습니다')
+  })
+  it('decides the scenario in the `scenario` slot once the server\'s decision read names it', async () => {
+    fixture.card = testCard([{ caseId: 'TC-1' }])
+    const selected = target('TS', ['scenario', 'report'])
+    raw.documents.scenario = { doc_id: 'doc_instruction', revision_no: 2, doc_review_status: null }
+    await open(TestSpecTab, selected)
+    await wrapper!.get('[data-slot="scenario"]').get('[data-test="inspector-document-decision"]').trigger('click'); await flushPromises()
+    expect(fixture.post).toHaveBeenLastCalledWith('/api/v1/flows/f_provider/nodes/gn_provider/documents/scenario/decision', expect.objectContaining({ doc_id: 'doc_instruction' }))
+  })
 })

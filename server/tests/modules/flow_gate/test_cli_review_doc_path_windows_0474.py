@@ -17,8 +17,8 @@ from tests.integration.ai_run_identity.scratch_contract_fixture import (
 )
 
 from inbox_client import post_inbox as route_post_inbox
-from modules.flow_gate.services import ai_invoke_service as svc
-from modules.flow_gate.services.ai_invoke import oracle
+from flowgate.ai.invoke import service as svc
+from flowgate.ai.invoke.engine import oracle
 from tests.modules.flow_gate.test_review_doc_path_0393 import DOC_ID, PROJECT, review_env  # noqa: F401
 
 
@@ -119,7 +119,7 @@ def test_windows_real_cli_process_posts_only_doc_path_and_preserves_unicode(
             "action_scope": "review", "doc_ref": DOC_ID, "scratch_dir": str(token_scratch),
             "ai_run_id": "air_review_0393", "expires_at": "2036-09-12T00:00:00+09:00",
         }
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
         monkeypatch.setattr(inbox_routes.token_service, "verify", lambda _raw: inbox_token)
 
         command = subprocess.list2cmdline([sys.executable, str(script)])

@@ -102,7 +102,7 @@ def t820_db():
 @pytest.fixture(scope="module", autouse=True)
 def t820_store(t820_db):
     mock_db, _ = t820_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -123,11 +123,12 @@ def t820_store(t820_db):
 
 @pytest.fixture(scope="module")
 def t820_seed(t820_db):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db.connection import get_store, now_iso
 
     mock_db, _ = t820_db
     now = now_iso()
@@ -224,7 +225,7 @@ def t820_seed(t820_db):
 
 
 def _issue_new_token(tmp_path, seed: dict, *, doc_type: str = "NR") -> str:
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     with patch.object(
         token_service,
@@ -261,7 +262,7 @@ def _post_inbox_new(client, raw_token: str, seed: dict, *, doc_type: str):
 def t820_client():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     app = FastAPI()
     app.include_router(inbox_routes.router)
@@ -270,7 +271,7 @@ def t820_client():
 
 def test_get_pending_head_by_group_finds_null_result_slot(t820_seed):
     """Real SQL: pending NR head with result_doc_id IS NULL; in_progress query returns None."""
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     pending = db_wfseq.get_pending_head_by_group(
         t820_seed["group_id"], t820_seed["project_id"]
@@ -287,21 +288,21 @@ def test_get_pending_head_by_group_finds_null_result_slot(t820_seed):
 
 def test_inbox_new_nr_first_registration_pending_review(t820_seed, t820_client, tmp_path):
     """POST inbox new (NR) -> child doc_review_status == pending_review (real Step 7.5)."""
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     raw = _issue_new_token(tmp_path, t820_seed, doc_type="NR")
 
     with patch(
-        "modules.flow_gate.api.inbox_routes.get_storage_root",
+        "flowgate.workspace.document.inbox.routes.get_storage_root",
         return_value=tmp_path,
     ), patch(
-        "modules.flow_gate.api.inbox_routes.document_path",
+        "flowgate.workspace.document.inbox.routes.document_path",
         return_value=tmp_path / "docs" / "NR8201_document.md",
     ), patch(
-        "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+        "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
         return_value="NR8201",
     ), patch(
-        "modules.flow_gate.rbac.permission_service.has_permission",
+        "flowgate.account.identity.rbac.permission.has_permission",
         return_value=True,
     ):
         resp = _post_inbox_new(t820_client, raw, t820_seed, doc_type="NR")
@@ -314,7 +315,7 @@ def test_inbox_new_nr_first_registration_pending_review(t820_seed, t820_client, 
     assert doc is not None
     assert doc["doc_review_status"] == "pending_review"
 
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     item = db_wfseq.get_item_by_result_doc_id(doc_id)
     assert item is not None
@@ -323,10 +324,10 @@ def test_inbox_new_nr_first_registration_pending_review(t820_seed, t820_client, 
 
 def test_inbox_new_m_fast_path_approved(t820_seed, t820_db, t820_client, tmp_path):
     """M-type inbox new -> doc_review_status == approved (regression)."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.services import token_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.account.identity.tokens import service as token_service
 
     project_id = t820_seed["project_id"]
     m_group_id = "testprj-__ALL__-0002"
@@ -362,16 +363,16 @@ def test_inbox_new_m_fast_path_approved(t820_seed, t820_db, t820_client, tmp_pat
         )["raw_token"]
 
     with patch(
-        "modules.flow_gate.api.inbox_routes.get_storage_root",
+        "flowgate.workspace.document.inbox.routes.get_storage_root",
         return_value=tmp_path,
     ), patch(
-        "modules.flow_gate.api.inbox_routes.document_path",
+        "flowgate.workspace.document.inbox.routes.document_path",
         return_value=tmp_path / "docs" / "M8201_document.md",
     ), patch(
-        "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+        "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
         return_value="M8201",
     ), patch(
-        "modules.flow_gate.rbac.permission_service.has_permission",
+        "flowgate.account.identity.rbac.permission.has_permission",
         return_value=True,
     ):
         resp = t820_client.post(
@@ -402,10 +403,10 @@ def test_inbox_memo_final_slot_does_not_finalize_parent(t820_seed, t820_db, t820
     bypassing the AC gate and the 'all steps approved' guard (documents.py:819-827
     already deferred to AC; the inbox path had diverged).
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.services import token_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.account.identity.tokens import service as token_service
 
     project_id = t820_seed["project_id"]
     group_id = "testprj-__ALL__-0003"
@@ -465,16 +466,16 @@ def test_inbox_memo_final_slot_does_not_finalize_parent(t820_seed, t820_db, t820
         )["raw_token"]
 
     with patch(
-        "modules.flow_gate.api.inbox_routes.get_storage_root",
+        "flowgate.workspace.document.inbox.routes.get_storage_root",
         return_value=tmp_path,
     ), patch(
-        "modules.flow_gate.api.inbox_routes.document_path",
+        "flowgate.workspace.document.inbox.routes.document_path",
         return_value=tmp_path / "docs" / "M8301_document.md",
     ), patch(
-        "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+        "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
         return_value="M8301",
     ), patch(
-        "modules.flow_gate.rbac.permission_service.has_permission",
+        "flowgate.account.identity.rbac.permission.has_permission",
         return_value=True,
     ):
         resp = t820_client.post(

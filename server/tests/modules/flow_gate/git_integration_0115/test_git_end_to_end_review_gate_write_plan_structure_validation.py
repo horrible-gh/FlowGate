@@ -72,7 +72,7 @@ class TestGitEndToEnd(_Scenario):
         # Structural validation (the Q&A-bound
         # schema) rejects a malformed plan and gates test-path operations behind
         # allow_test_edits, independent of any live tree state.
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         with pytest.raises(svc.GitServiceError) as exc:
             svc._validate_write_plan_structure({"schema_version": "wrong"}, allow_test_edits=False)

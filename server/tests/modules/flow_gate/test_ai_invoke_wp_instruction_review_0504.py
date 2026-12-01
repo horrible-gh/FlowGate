@@ -33,9 +33,10 @@ import test_ai_invoke_review_gate_0414 as g
 from test_ai_invoke_restart_count_0443 import client  # noqa: F401 -- fixture
 from test_ai_invoke_review_gate_0414 import world  # noqa: F401 -- fixture
 
-from modules.flow_gate.services import ai_invoke_service as svc
-from modules.flow_gate.services.ai_invoke import chain as chain_module
-from modules.flow_gate.services.ai_invoke import finalize, review, runtime, terminal
+from flowgate.ai.invoke import service as svc
+from flowgate.ai.invoke.engine import chain as chain_module
+from flowgate.ai.invoke.engine import finalize, review, runtime
+from flowgate.ai.invoke.engine.providers import terminal
 
 GROUP = g.GROUP
 SPINE = g.SPINE
@@ -334,7 +335,7 @@ def start_env(monkeypatch, world, wp):
             world.fill(6, T_DOC, status=wp["t_status"])
         return []
 
-    from modules.flow_gate.db import ai_invoke_paused_chains as db_paused
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
 
     monkeypatch.setattr(svc.db_wfseq, "get_effective_head", head)
     monkeypatch.setattr(review, "_materialize_work_plan_instruction_before_gate", materialize)
@@ -434,7 +435,7 @@ class PausedRows:
             self.rows.pop(group_id)
 
     def release_owned(self, group_id, *, paused_by, paused_at, stop_kind, stop_run_id):
-        from modules.flow_gate.db import ai_invoke_paused_chains as db_paused
+        from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
 
         row = self.rows.get(group_id)
         if row is None:
@@ -453,7 +454,7 @@ class PausedRows:
 def durable_start(monkeypatch, start_env):
     """start_env with the REAL queue: request_auto_resume writes the memory queue AND its
     durable hop_handoff row (stop_run_id NULL -- no run of the start's own exists yet)."""
-    from modules.flow_gate.db import ai_invoke_paused_chains as db_paused
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
 
     store = PausedRows()
     for name in ("get_by_group", "upsert", "delete_system_stop", "release_owned"):
@@ -468,7 +469,7 @@ def durable_start(monkeypatch, start_env):
 
 
 def _paused_row(group_id):
-    from modules.flow_gate.db import ai_invoke_paused_chains as db_paused
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
 
     return db_paused.get_by_group(group_id)
 
@@ -626,7 +627,7 @@ class TestStartRouteWiring:
 
     @pytest.fixture
     def routed(self, monkeypatch):
-        from modules.flow_gate.api.v1 import ai_invoke_routes
+        from flowgate.ai.invoke import routes as ai_invoke_routes
 
         seen = {"helper": [], "start_run": []}
 
@@ -638,7 +639,7 @@ class TestStartRouteWiring:
         return seen
 
     def _helper(self, monkeypatch, seen, result=None, exc=None):
-        from modules.flow_gate.api.v1 import ai_invoke_routes
+        from flowgate.ai.invoke import routes as ai_invoke_routes
 
         def helper(**kw):
             seen["helper"].append(kw)
@@ -783,7 +784,7 @@ class TestHandoffFailureRecord:
 
 class TestChainCompletedRecord:
     def test_7b_the_gate_completion_marks_the_run(self, monkeypatch):
-        from modules.flow_gate.api import inbox_routes
+        from flowgate.workspace.document.inbox import routes as inbox_routes
 
         released = []
         monkeypatch.setattr(inbox_routes, "settle_completed_step",

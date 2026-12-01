@@ -1,38 +1,5 @@
-/**
- * JWT-based permission utility (for UI guard purposes).
- * Independent of server-side validation; do not rely on this for security decisions.
- */
-
-interface JwtPayload {
-  sub?: string
-  username?: string
-  roles?: string[]
-  is_admin?: boolean
-  jti?: string
-  type?: string
-  iat?: number
-  exp?: number
-}
-
-function decodeJwtPayload(): JwtPayload | null {
-  const token =
-    (window as any).__accessToken__ || sessionStorage.getItem('fg_access_token') || ''
-  if (!token) return null
-  const segs = token.split('.')
-  if (segs.length < 2) return null
-  try {
-    const b64 = segs[1].replace(/-/g, '+').replace(/_/g, '/')
-    const json = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))
-    return JSON.parse(json) as JwtPayload
-  } catch {
-    return null
-  }
-}
-
-export function isAdminFromToken(): boolean {
-  const p = decodeJwtPayload()
-  return !!p?.is_admin
-}
+// (The old JWT `is_admin` reading helper is gone: what a person may do comes from the server's capabilities,
+// shared/permissions — flowgate.v02test.0090.)
 
 // the only allow-listed internal prefix a post-login `next` query param may point
 // at. Anything outside it (external origin, protocol-relative, or another path) is rejected
@@ -77,6 +44,29 @@ export function resolveSafeReturnPath(rawNext: string | null | undefined): strin
  * If a login session exists, the user is considered to have document.read permission.
  * Actual permission validation is performed on the server side (D020 §2-7 Step 4).
  */
+// v02test.0090 (OS sign-in): which route this browser's session signed in through. An OS user can only sign in
+// with /auth/os-login and a FlowGate account only with /auth/login, so the route tells the account kind exactly.
+// The app reads it when /auth/me does not carry `auth_source` (a server without that field). It sits next to the
+// refresh token (localStorage for "remember me", else sessionStorage) and goes away with it.
+export type SignInMethod = 'local' | 'os'
+
+export const SIGN_IN_METHOD_KEY = 'fg_sign_in_method'
+
+export function rememberSignInMethod(method: SignInMethod, persistent: boolean): void {
+  forgetSignInMethod()
+  ;(persistent ? localStorage : sessionStorage).setItem(SIGN_IN_METHOD_KEY, method)
+}
+
+export function readSignInMethod(): SignInMethod | null {
+  const value = sessionStorage.getItem(SIGN_IN_METHOD_KEY) ?? localStorage.getItem(SIGN_IN_METHOD_KEY)
+  return value === 'os' || value === 'local' ? value : null
+}
+
+export function forgetSignInMethod(): void {
+  localStorage.removeItem(SIGN_IN_METHOD_KEY)
+  sessionStorage.removeItem(SIGN_IN_METHOD_KEY)
+}
+
 export function hasDocumentReadPermission(): boolean {
   const token =
     (window as any).__accessToken__ || sessionStorage.getItem('fg_access_token') || ''

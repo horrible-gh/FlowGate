@@ -189,6 +189,25 @@ svg { display: block; }
 .fg-login-primary:active, .fg-login-secondary:active { transform: translateY(1px); }
 .fg-login-secondary { background: rgba(26, 49, 73, 0.69); color: #f0f6ff; border: 1px solid #365675; margin-top: 19px; }
 .fg-login-secondary:hover:not(:disabled) { background: rgba(40, 70, 103, 0.85); border-color: #6387ae; }
+.fg-login-secondary:disabled { opacity: 0.55; cursor: not-allowed; }
+/* v02test.0090 OS sign-in: why the OS button is off, and which sign-in the form is in. */
+.fg-login-os-reason { margin: 8px 0 0; color: var(--fg-login-muted); font-size: 13px; line-height: 1.5; text-align: center; }
+.fg-login-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  border: 1px solid #365675;
+  border-radius: 9px;
+  background: rgba(26, 49, 73, 0.69);
+  color: #f0f6ff;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.fg-login-mode svg { flex: none; margin-top: 1px; color: #57a0ff; }
+.fg-login-mode strong { display: block; font-weight: 690; }
+.fg-login-mode span { color: #a9bacb; }
 .fg-login-link {
   justify-self: center;
   margin-top: 16px;

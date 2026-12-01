@@ -41,8 +41,8 @@ class Store:
 
 @pytest.fixture
 def world(monkeypatch):
-    from modules.flow_gate.db import ai_groups as repo
-    from modules.flow_gate.services import ai_group_service as svc
+    from flowgate.ai.groups.repository import ai_groups as repo
+    from flowgate.ai.groups import service as svc
     store = Store()
     monkeypatch.setattr(repo, 'get_store', lambda: store)
     monkeypatch.setattr(repo, 'now_iso', lambda: '2026-09-29T00:00:00Z')
@@ -114,7 +114,8 @@ def test_broken_references_and_start_provenance_survive_delete(world):
     assert store.db.execute('SELECT requested_ai_group_id FROM ai_invoke_runs WHERE run_id=?', ('run',)).fetchone()[0] == group_id
     with pytest.raises(svc.AIGroupError) as deleted:
         svc.validate_start('p', group_id)
-    assert (deleted.value.code, deleted.value.status) == ('ai_group_not_found', 409)
+    # F90-49: a deleted group and another user's own group answer alike (404).
+    assert (deleted.value.code, deleted.value.status) == ('ai_group_not_found', 404)
 
 
 def test_save_rejects_unavailable_and_requires_executor(world):
@@ -129,7 +130,7 @@ def test_save_rejects_unavailable_and_requires_executor(world):
 
 
 def test_finished_run_binds_requested_group_without_fk(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs
     captured = {}
     class Capture:
         def _execute(self, sql, params):
@@ -145,32 +146,28 @@ def test_finished_run_binds_requested_group_without_fk(monkeypatch):
     assert 'requested_ai_group_id' in captured['sql']
 
 
-def test_routes_reads_open_writes_administrator_only(monkeypatch):
-    """#48: a group of system AI is read by every signed-in user and edited by an
-    administrator only (system.settings.manage, no project)."""
-    from fastapi import HTTPException
-    from starlette.requests import Request
-    from modules.flow_gate.api.v1.ai_group_routes import router
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.rbac import decorators
+def test_routes_take_the_signed_in_user_and_ask_the_manage_permission_once(monkeypatch):
+    """#48 / F90-49: every route takes the signed-in user; writes are no longer administrator-only
+    routes. Whether the user may edit an administrator's group is system.settings.manage (no
+    project), asked once per request and handed to the service, which judges every write."""
+    from flowgate.ai.groups import routes
+    from flowgate.ai.groups import service as svc
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.rbac import decorators
     seen = []
     monkeypatch.setattr(decorators, '_has_permission',
                         lambda user, permission, project: seen.append((permission, project)) or False)
-    request = Request({'type': 'http', 'method': 'POST', 'path': '/',
-                       'headers': [], 'query_string': b'', 'path_params': {}})
-    for route in router.routes:
-        checker = route.dependant.dependencies[0].call
-        if 'GET' in route.methods:
-            assert checker is get_current_user
-            continue
-        with pytest.raises(HTTPException) as denied:
-            checker(request, user={'user_id': 'u', 'is_admin': False})
-        assert denied.value.status_code == 403
-        assert seen[-1] == ('system.settings.manage', None)
+    for route in routes.router.routes:
+        assert route.dependant.dependencies[0].call is get_current_user
+    captured = {}
+    routes._call({'user_id': 'u', 'is_admin': False},
+                 lambda: captured.update(viewer=svc._viewer.get(), manage=svc._can_manage()))
+    assert captured == {'viewer': 'u', 'manage': False}
+    assert seen == [('system.settings.manage', None)]
 
 
 def test_pause_row_preserves_group_and_reworker_snapshot(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_paused_chains as paused
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains as paused
     db = sqlite3.connect(':memory:')
     columns = [
         'group_id TEXT PRIMARY KEY', 'doc_ref TEXT', 'mode TEXT', 'paused_by TEXT',

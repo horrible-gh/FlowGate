@@ -42,15 +42,15 @@ import pytest
 
 from tests.e2e.self_check.test_tr_self_check_draft_e2e_0638 import DRAFT_RUNS, G, P, RAW, SEQ_DOC, _as, _row, flow  # noqa: F401 -- fixture
 
-from modules.flow_gate.db import git_concurrency as gdb
-from modules.flow_gate.db import tr_self_check_runs as db_runs
-from modules.flow_gate.db.connection import now_iso
-from modules.flow_gate.services import tr_self_check_executor as executor
-from modules.flow_gate.services import tr_self_check_proof as proof
-from modules.flow_gate.services import tr_self_check_service as service
-from modules.flow_gate.services import tr_self_check_supervisor as supervisor
-from modules.flow_gate.services.git import instance_registry as registry
-from modules.flow_gate.services.git import lock_manager
+from flowgate.delivery.gate.repository import git_concurrency as gdb
+from flowgate.delivery.report.repository import tr_self_check_runs as db_runs
+from flowgate.infra.db.connection import now_iso
+from flowgate.delivery.report.self_check import executor
+from flowgate.delivery.report.self_check import proof
+from flowgate.delivery.report.self_check import service
+from flowgate.delivery.report.self_check import supervisor
+from flowgate.infra.git.locks import instance_registry as registry
+from flowgate.infra.git.locks import manager as lock_manager
 
 
 @pytest.fixture
@@ -204,7 +204,7 @@ def test_a_spawn_that_fails_after_creating_processes_ends_nothing_unproved(world
         # Nothing was learnt and the tree cannot be seen (Job / marker scan unreadable).
         live, learnt = None, {}
         monkeypatch.setattr(proof, "windows_job_state", lambda name, **kw: proof.UNKNOWN)
-        monkeypatch.setattr(proof, "marker_scan", lambda run_id: (proof.UNKNOWN, ()))
+        monkeypatch.setattr(proof, "marker_scan", lambda run_id, started_at=None: (proof.UNKNOWN, ()))
 
     def failing_spawn(*args, **kwargs):
         raise executor.OwnershipError("selfcheck_process_owner_unavailable", ownership=learnt)

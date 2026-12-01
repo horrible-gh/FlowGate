@@ -2,19 +2,19 @@ import json
 from types import SimpleNamespace as NS
 import pytest
 from fastapi import HTTPException
-from flowgate.ai_roles import qa_adapter as qa, role_store
+from flowgate.ai.roles import qa_adapter as qa, role_store
 from tests.flowgate.test_fg_ai_roles_l3_qa import routing, NODE  # noqa: F401
 from tests.modules.flow_gate.test_q_responder_startup_0111 import env as responder_env, question, dispatch, finish, script  # noqa: F401
 from tests.modules.flow_gate.test_qa_container import store as original_store, DOC
-from modules.flow_gate.services import question_policy, question_search, question_policy_assistant as assistant
-from modules.flow_gate.db import user_question_policies as policies
+from flowgate.workspace.question import policy as question_policy, search as question_search, policy_assistant as assistant
+from flowgate.workspace.question.repository import user_question_policies as policies
 
 
 @pytest.fixture
 def env(monkeypatch, tmp_path, migrated_sqlite_db):
     # Use the durable allocator paired with the fixture's identity DB. The old
     # synthetic IDs were never reserved and are now rejected before invocation.
-    from modules.flow_gate.db import ai_run_identity
+    from flowgate.ai.invoke.repository import ai_run_identity
     from tests.modules.flow_gate import test_ai_invoke_no_output_retry_0359 as base
     generator = responder_env.__wrapped__(monkeypatch, tmp_path, migrated_sqlite_db)
     value = next(generator)
@@ -30,7 +30,7 @@ def env(monkeypatch, tmp_path, migrated_sqlite_db):
 
 @pytest.fixture
 def store(monkeypatch):
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.graph.ports import card_document_ports
     monkeypatch.setattr(card_document_ports, "write_gate", lambda operation, data, action: action())
     yield from original_store.__wrapped__()
 
@@ -75,7 +75,7 @@ def test_no_retry_after_decision_or_stop(env, question, monkeypatch, action, exp
 
 
 def test_two_failures_do_not_use_defaults_or_retry_on_replay(env, question, monkeypatch):
-    from flowgate.card_settings import question_wait
+    from flowgate.flow.card.settings.wait import question as question_wait
     _, row = question
     launches = script(monkeypatch, row, "content_failure", second="fast_fail")
     run = finish(dispatch(default_tail=False, responder_candidates=[("aip_2", "card_instruction_role")]), row)
@@ -97,14 +97,14 @@ def test_policy_roundtrip_unicode_clear_and_limit(store):
 
 
 def test_policy_owner_card_starter_vs_chat_user(store, monkeypatch):
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.store import run_store
     monkeypatch.setattr(run_store, "active_run", lambda _: {"started_by": "starter"})
     assert question_policy.owner("recipient", "f", card=True) == "starter"
     assert question_policy.owner("chat-user", "f") == "chat-user"
 
 
 def test_answer_prompt_policy_replaces_default_and_includes_search(store, monkeypatch):
-    from modules.flow_gate.services import q_answer_invoke_service as answer
+    from flowgate.ai.invoke import q_answer_invoke as answer
     monkeypatch.setattr(answer, "_source_tool_block", lambda *a: [])
     monkeypatch.setattr(answer, "_document_lookup_block", lambda *a: [])
     policies.save("u1", "DB 구조는 나에게 질문")
@@ -123,7 +123,7 @@ def test_answer_prompt_policy_replaces_default_and_includes_search(store, monkey
 
 
 def test_search_only_answered_project_scoped_literal_and_paged(store):
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     ids = q_service.add_questions(DOC, [{"body": "100%_ answer?"}, {"body": "100%_ second?"},
                                      {"body": "unanswered"}], asker_kind="human", created_by="u1")["added_item_ids"]
     for item in ids[:2]:
@@ -137,7 +137,7 @@ def test_search_only_answered_project_scoped_literal_and_paged(store):
 
 
 def test_search_keywords_across_fields_codes_and_pagination(store):
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     ids = q_service.add_questions(DOC, [
         {"title": "빈 폴더", "body": "삭제 도구 not_tool_artifact"},
         {"title": "빈 디렉터리", "body": "not_tool_artifact 거절"},
@@ -253,14 +253,14 @@ def test_assistant_explicit_selection_owner_and_no_auto_save(monkeypatch):
 
 
 def test_search_http_token_binding_and_read_permission(monkeypatch):
-    from modules.flow_gate.api.v1 import q_tapi_routes as route
-    from modules.flow_gate.services.ai_invoke.worker import _BearerOnlyRequest
+    from flowgate.workspace.question import tapi_routes as route
+    from flowgate.ai.invoke.engine.worker import _BearerOnlyRequest
     monkeypatch.setattr(route.token_service, "verify", lambda token: {"doc_ref": DOC, "issued_to": "u1"})
     monkeypatch.setattr(route.db_documents, "get_by_id", lambda doc: {"project_id": "p"})
     monkeypatch.setattr(route, "has_permission", lambda *args: False)
     request = _BearerOnlyRequest("fake")
     assert route.search_answers(request, DOC, "term", 10, None).status_code == 403
-    monkeypatch.setattr(route, "has_permission", lambda user, project, perm: (user, project, perm) == ("u1", "p", "perm_document_read"))
+    monkeypatch.setattr(route, "has_permission", lambda user, project, perm: (user, project, perm) == ("u1", "p", "project.document.read"))
     monkeypatch.setattr(question_search, "search", lambda project, *args: {"project": project, "items": []})
     assert route.search_answers(request, DOC, "term", 10, None)["project"] == "p"
     assert route.search_answers(request, "p.none.0002.0001-D", "term", 10, None).status_code == 403
@@ -269,8 +269,10 @@ def test_search_http_token_binding_and_read_permission(monkeypatch):
 @pytest.mark.parametrize("operation,data", [("answer_question", {"body": "answer"}),
                                            ("escalate_question", {"reason": "Policy requires user choice"})])
 def test_api_responder_completion_uses_bound_question(monkeypatch, operation, data):
-    from modules.flow_gate.services import ai_invoke_service as svc, api_server_tools, question_tools
-    from modules.flow_gate.services.ai_invoke import worker
+    from flowgate.ai.invoke import service as svc
+    from flowgate.ai.source.tools import api_server as api_server_tools
+    from flowgate.workspace.question import tools as question_tools
+    from flowgate.ai.invoke.engine import worker
     from tests.modules.flow_gate.test_ai_api_chat_turn_0489 import _run
     run = _run(); run.update(action_scope="edit", docs_target=1)
     monkeypatch.setattr(svc.ai_settings_service, "get_provider_secret", lambda *args: "test-key")
@@ -326,7 +328,7 @@ class _Clock:
 
 def _remote_env(monkeypatch, states):
     """A remote Agent whose Job goes through `states`: a list of (seconds_from_enqueue, status, started)."""
-    from modules.flow_gate.services import agent_jobs
+    from flowgate.ai.agents import jobs as agent_jobs
     clock, calls = _Clock(), {"cancel": 0}
 
     class Svc:

@@ -99,7 +99,7 @@ def _clear(conn) -> None:
 
 @pytest.fixture
 def store(all_migrations_db, monkeypatch):
-    from modules.flow_gate.db import connection
+    from flowgate.infra.db import connection
 
     monkeypatch.setattr(connection, "STORE", _TestStore(all_migrations_db))
     conn = all_migrations_db
@@ -120,7 +120,7 @@ def store(all_migrations_db, monkeypatch):
 
 def test_a_running_run_on_the_ts_is_visible_from_the_group(store):
     """The query the sibling TR's action bar ultimately depends on."""
-    from modules.flow_gate.db import test_runs as db_test_runs
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 
     _seed_run(store, "trun_9441_1", TS_DOC, status="running", created_at="2026-08-26T10:00:00+09:00")
 
@@ -137,7 +137,7 @@ def test_a_running_run_on_the_ts_is_visible_from_the_group(store):
 
 def test_another_group_is_not_locked_by_this_run(store):
     """Negative control. Without the group filter every screen in the project would lock."""
-    from modules.flow_gate.db import test_runs as db_test_runs
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 
     _seed_run(store, "trun_9441_2", TS_DOC, status="running", created_at="2026-08-26T10:00:00+09:00")
 
@@ -147,7 +147,7 @@ def test_another_group_is_not_locked_by_this_run(store):
 @pytest.mark.parametrize("status", ["running", "cancelling"])
 def test_both_active_statuses_count(store, status):
     """'cancelling' is still an in-flight run — the kill/cleanup has not landed yet."""
-    from modules.flow_gate.db import test_runs as db_test_runs
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 
     _seed_run(store, "trun_9441_3", TS_DOC, status=status, created_at="2026-08-26T10:00:00+09:00")
 
@@ -158,7 +158,7 @@ def test_both_active_statuses_count(store, status):
 @pytest.mark.parametrize("status", ["passed", "failed", "cancelled"])
 def test_a_terminal_run_unlocks_the_group(store, status):
     """The other direction of the regression: a finished run must not lock forever."""
-    from modules.flow_gate.db import test_runs as db_test_runs
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 
     _seed_run(store, "trun_9441_4", TS_DOC, status=status, created_at="2026-08-26T10:00:00+09:00")
 
@@ -166,7 +166,7 @@ def test_a_terminal_run_unlocks_the_group(store, status):
 
 
 def test_the_newest_active_run_wins_when_two_are_in_flight(store):
-    from modules.flow_gate.db import test_runs as db_test_runs
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 
     _seed_run(store, "trun_9441_5", TS_DOC, status="running", created_at="2026-08-26T10:00:00+09:00")
     _seed_run(store, "trun_9441_6", TR_DOC, status="cancelling", created_at="2026-08-26T11:00:00+09:00")
@@ -177,7 +177,8 @@ def test_the_newest_active_run_wins_when_two_are_in_flight(store):
 @pytest.mark.parametrize("group_id", ["", None])
 def test_a_missing_group_id_answers_none_without_touching_the_store(monkeypatch, group_id):
     """A document with no group (a loose file) must not be able to lock anything."""
-    from modules.flow_gate.db import connection, test_runs as db_test_runs
+    from flowgate.infra.db import connection
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 
     def _boom():
         raise AssertionError("the store must not be consulted for an empty group id")
@@ -192,7 +193,7 @@ def test_a_missing_group_id_answers_none_without_touching_the_store(monkeypatch,
 
 
 def test_load_group_test_run_reports_active_with_the_owning_document(store):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     _seed_run(store, "trun_9441_7", TS_DOC, status="running", created_at="2026-08-26T10:00:00+09:00")
 
@@ -206,7 +207,7 @@ def test_load_group_test_run_reports_active_with_the_owning_document(store):
 
 
 def test_load_group_test_run_is_inactive_with_no_run(store):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     assert test_run_service.load_group_test_run(GROUP) == {
         "active": False, "run_id": None, "doc_id": None, "status": None,
@@ -221,7 +222,7 @@ def test_load_group_test_run_fails_closed_to_unconfirmed_on_a_db_error(monkeypat
     action bar. A DB error is not a confirmation of anything; it must answer ``None``
     (unconfirmed) so DocHeader/MainPanel's fail-closed default keeps every sibling locked.
     """
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     def _raise(_group_id):
         raise RuntimeError("db down")
@@ -242,7 +243,7 @@ def _fake_user():
 
 def test_get_document_ships_group_test_run_for_a_sibling_document(monkeypatch):
     """The TR is not the document running the test, yet its payload says the group is busy."""
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.core import routes as doc_routes
 
     doc = {
         "doc_id": TR_DOC,
@@ -263,7 +264,7 @@ def test_get_document_ships_group_test_run_for_a_sibling_document(monkeypatch):
         asked.append(group_id)
         return {"active": True, "run_id": "trun_9441_8", "doc_id": TS_DOC, "status": "running"}
 
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     monkeypatch.setattr(test_run_service, "load_group_test_run", _fake_group_load)
 
@@ -278,8 +279,8 @@ def test_get_document_ships_group_test_run_for_a_sibling_document(monkeypatch):
 
 def test_get_document_always_carries_the_key_even_when_idle(monkeypatch):
     """The client reads `group_test_run.active`; an absent key would read as undefined."""
-    from modules.flow_gate.documents.routers import documents as doc_routes
-    from modules.flow_gate.services import test_run_service
+    from flowgate.workspace.document.core import routes as doc_routes
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     doc = {"doc_id": TR_DOC, "project_id": "flowgate", "group_id": GROUP, "type_code": "TR"}
     monkeypatch.setattr(doc_routes.document_service, "get_document", lambda _id: doc)
@@ -305,8 +306,8 @@ def test_get_document_group_test_run_fails_closed_to_unconfirmed_not_false(monke
     (not the service's), by making `load_group_test_run` itself raise, so both independent
     fail-closed layers are pinned to the same `None` (unconfirmed) answer.
     """
-    from modules.flow_gate.documents.routers import documents as doc_routes
-    from modules.flow_gate.services import test_run_service
+    from flowgate.workspace.document.core import routes as doc_routes
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     doc = {"doc_id": TR_DOC, "project_id": "flowgate", "group_id": GROUP, "type_code": "TR"}
     monkeypatch.setattr(doc_routes.document_service, "get_document", lambda _id: doc)
@@ -332,7 +333,7 @@ def test_end_to_end_the_sibling_document_payload_reports_the_run_from_the_real_d
     for real: route -> test_run_service.load_group_test_run -> db_test_runs.get_active_by_group
     -> the JOIN against the seeded documents/test_runs rows.
     """
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.core import routes as doc_routes
 
     _seed_run(store, "trun_9441_9", TS_DOC, status="running", created_at="2026-08-26T10:00:00+09:00")
 

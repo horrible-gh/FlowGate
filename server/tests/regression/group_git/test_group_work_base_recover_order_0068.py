@@ -20,7 +20,7 @@ from tests.regression.group_git.test_group_work_base_scope_0665 import (  # noqa
 
 def _seed_documents_directly(monkeypatch):
     """The TR rows below are seeded straight into the store (no card edit in play)."""
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
+    from flowgate.flow.graph.ports import card_document_ports as ports
 
     def passthrough(_operation, *args, **_kwargs):
         return next(a for a in reversed(args) if callable(a))()
@@ -28,7 +28,7 @@ def _seed_documents_directly(monkeypatch):
 
 
 def test_recovery_uses_the_earliest_group_commit_not_the_lowest_ledger_id(proj, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     _seed_documents_directly(monkeypatch)
     gid = proj.group(68, work_base="v0.2")
     fork = _state(gid)["work_base_sha"]

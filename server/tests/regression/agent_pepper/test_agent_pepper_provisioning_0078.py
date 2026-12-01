@@ -39,8 +39,8 @@ import pytest
 os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("FLOWGATE_AGENT_PEPPER", "test-only-pepper")
 
-from modules.flow_gate.services import agent_registry as ar  # noqa: E402
-from modules.flow_gate.api.v1 import agent_routes as routes  # noqa: E402
+from flowgate.ai.agents import registry as ar  # noqa: E402
+from flowgate.ai.agents import routes  # noqa: E402
 
 SERVER = Path(__file__).resolve().parents[3]
 REPO = SERVER.parent
@@ -705,7 +705,7 @@ def test_registered_agent_survives_a_restart_with_the_same_pepper_only(registry,
 
 class TestBootWarning:
     def _capture(self, monkeypatch):
-        import startup
+        from flowgate.app import lifecycle as startup
         seen = []
         monkeypatch.setattr(startup.logger, "warning", lambda m, *a, **k: seen.append(str(m)))
         return startup, seen
@@ -722,7 +722,7 @@ class TestBootWarning:
                    "VALUES('c1','agt_x',?,'primary','2026-01-01T00:00:00Z')", ("0" * 64,))
         db.commit()
         startup, seen = self._capture(monkeypatch)
-        import modules.flow_gate.db.connection as connection
+        import flowgate.infra.db.connection as connection
         monkeypatch.setattr(connection, "get_store", lambda: _store(db))
         monkeypatch.delenv("FLOWGATE_AGENT_PEPPER", raising=False)
         startup.check_agent_pepper()
@@ -731,5 +731,5 @@ class TestBootWarning:
         assert "1 registered Agent credential" in seen[0] and "ORIGINAL" in seen[0]
 
     def test_boot_sequence_runs_the_check(self):
-        source = (SERVER / "startup.py").read_text(encoding="utf-8")
+        source = (SERVER / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
         assert "check_agent_pepper()" in source.split("def run_all")[1]

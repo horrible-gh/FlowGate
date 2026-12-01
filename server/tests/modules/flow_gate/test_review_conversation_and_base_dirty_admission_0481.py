@@ -34,7 +34,7 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import project_ai_leases  # noqa: E402
+from flowgate.ai.invoke.repository import project_ai_leases  # noqa: E402
 
 
 class _Request:
@@ -71,7 +71,7 @@ def test_every_startable_scope_is_accepted_by_the_tokens_check_constraint():
     `sqlite3.IntegrityError: CHECK constraint failed`. Nothing compared the two lists, so
     the next scope to be added would repeat it; this is that comparison.
     """
-    from modules.flow_gate.api.v1 import ai_invoke_routes
+    from flowgate.ai.invoke import routes as ai_invoke_routes
 
     minted = {
         ai_invoke_routes._TOKEN_SCOPE.get(scope, scope)
@@ -86,7 +86,7 @@ def test_every_startable_scope_is_accepted_by_the_tokens_check_constraint():
 # ── 2. a project-scoped run takes no group lease and mints a group-less token ──
 
 def _admission_stubs(monkeypatch, issued: dict, refuse_group_lease: bool = True):
-    from modules.flow_gate.services.ai_invoke import admission
+    from flowgate.ai.invoke.engine import admission
 
     def _no_group_lease(*_a, **_kw):
         raise AssertionError("a project-scoped run must not touch the group lease")
@@ -149,7 +149,7 @@ def test_a_raw_start_failure_does_not_strand_the_project_lease(monkeypatch):
     """
     import sqlite3
 
-    from modules.flow_gate.api.v1 import ai_invoke_routes
+    from flowgate.ai.invoke import routes as ai_invoke_routes
 
     monkeypatch.setattr(ai_invoke_routes, "_require_user", lambda _r: {"issued_to": "u", "is_admin": True})
     monkeypatch.setattr(ai_invoke_routes.db_projects, "get_by_id", lambda _p: {"id": _p})
@@ -175,7 +175,7 @@ def test_a_raw_start_failure_does_not_strand_the_project_lease(monkeypatch):
 
 
 def test_run_lease_lost_also_releases_the_acquiring_lease(monkeypatch):
-    from modules.flow_gate.api.v1 import ai_invoke_routes
+    from flowgate.ai.invoke import routes as ai_invoke_routes
 
     monkeypatch.setattr(ai_invoke_routes, "_require_user", lambda _r: {"issued_to": "u", "is_admin": True})
     monkeypatch.setattr(ai_invoke_routes.db_projects, "get_by_id", lambda _p: {"id": _p})
@@ -214,7 +214,7 @@ _BRIEF = {
 
 
 def _conversation_mention(monkeypatch, **kwargs) -> str:
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
 
     monkeypatch.setattr(
         token_routes.git_service, "review_conversation_brief",
@@ -257,9 +257,9 @@ def test_review_conversation_mention_is_not_a_resolver_prompt(monkeypatch):
 
 
 def test_review_conversation_write_turn_still_gets_the_write_plan_channel(monkeypatch):
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
 
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
 
     monkeypatch.setattr(db_git, "get_session", lambda _m: None)
     mention = _conversation_mention(monkeypatch, write_requested_by_human=True)
@@ -276,8 +276,8 @@ def test_a_conversation_turn_may_not_submit_a_resolution(monkeypatch):
     fail the identity check — so the human got "…결과를 버렸습니다(stale_run). 다시
     지시하십시오." instead of the answer that had actually arrived.
     """
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.delivery.gate.repository import git_integration as db_git
 
     session = {"merge_id": 7, "group_id": "p1.default.0001"}
     monkeypatch.setattr(

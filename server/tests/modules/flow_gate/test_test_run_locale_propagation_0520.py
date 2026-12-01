@@ -58,7 +58,7 @@ def test_migration_099_adds_test_runs_locale_column_and_round_trips(test_db):
 # -- Sec.5/Sec.18 validate_and_create_run -> insert_run: the run admits with its locale --
 
 def _wire_validate_and_create_run(monkeypatch, tmp_path, *, inserted):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     src_root = tmp_path / "src"
     src_root.mkdir()
@@ -123,7 +123,7 @@ class _FakeRequest:
 
 
 def test_ui_session_route_uses_the_x_locale_header(monkeypatch):
-    from modules.flow_gate.api.v1 import test_run_routes as routes
+    from flowgate.delivery.verify.runs import routes
 
     monkeypatch.setattr(
         routes, "verify_bearer",
@@ -147,7 +147,7 @@ def test_ui_session_route_uses_the_x_locale_header(monkeypatch):
 
 
 def test_ui_session_route_falls_back_to_ko_without_the_header(monkeypatch):
-    from modules.flow_gate.api.v1 import test_run_routes as routes
+    from flowgate.delivery.verify.runs import routes
 
     monkeypatch.setattr(
         routes, "verify_bearer",
@@ -174,7 +174,7 @@ def test_repair_token_route_prefers_continuation_locale_over_the_header(monkeypa
     the request header, the same priority every other continuation-token consumer in
     this codebase already uses (inbox_routes.py).
     """
-    from modules.flow_gate.api.v1 import test_run_routes as routes
+    from flowgate.delivery.verify.runs import routes
 
     monkeypatch.setattr(
         routes, "verify_bearer",
@@ -203,7 +203,7 @@ def test_repair_token_route_prefers_continuation_locale_over_the_header(monkeypa
 
 def test_repair_token_route_falls_back_to_the_header_without_a_stored_locale(monkeypatch):
     """Legacy repair tokens (NULL continuation_locale) fall back to the request header."""
-    from modules.flow_gate.api.v1 import test_run_routes as routes
+    from flowgate.delivery.verify.runs import routes
 
     monkeypatch.setattr(
         routes, "verify_bearer",
@@ -245,7 +245,7 @@ def _run(run_id="trun_x", locale=None):
 @pytest.fixture
 def exec_env(monkeypatch, tmp_path):
     """Drive _execute_run_inner with every case green (mirrors test_tsr_slot_0257.exec_env)."""
-    from modules.flow_gate.services import test_run_service as svc
+    from flowgate.delivery.verify.runs import service as svc
 
     calls = {"finish": []}
     src_root = tmp_path / "src"
@@ -360,8 +360,8 @@ def _worker_token_rec(continuation_locale=None):
 
 
 def _wire_inbox_test_run(monkeypatch, *, continuation_locale=None):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import test_run_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     monkeypatch.setattr(
         inbox_routes.token_service, "verify",
@@ -438,7 +438,7 @@ def test_inbox_worker_token_dry_run_message_follows_the_header_without_continuat
     monkeypatch,
 ):
     from inbox_client import post_inbox
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _wire_inbox_test_run(monkeypatch, continuation_locale=None)
     monkeypatch.setattr(inbox_routes.token_service, "increment_dry_run", lambda _tid: None)
@@ -459,7 +459,7 @@ def test_inbox_worker_token_dry_run_message_follows_the_header_without_continuat
 
 def test_inbox_worker_token_dry_run_continuation_locale_outranks_the_header(monkeypatch):
     from inbox_client import post_inbox
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     _wire_inbox_test_run(monkeypatch, continuation_locale="en")
     monkeypatch.setattr(inbox_routes.token_service, "increment_dry_run", lambda _tid: None)

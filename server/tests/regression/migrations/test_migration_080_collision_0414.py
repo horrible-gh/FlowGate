@@ -60,7 +60,7 @@ os.environ.setdefault("DB_TYPE", "sqlite3")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 _MIGRATIONS_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
 
-from modules.flow_gate.db.migration_renames import (  # noqa: E402
+from flowgate.infra.db.migration_renames import (  # noqa: E402
     RENAMES,
     apply_migration_renames,
 )

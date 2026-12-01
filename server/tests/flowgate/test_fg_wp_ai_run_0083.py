@@ -6,7 +6,7 @@ Now ``settings.uses_ai`` judges a plan card's writer — an explicit person assi
 (``run_ai``), else an explicit AI assignee, else a person — ``fields.run_plan`` hands the AI writer its work AI, time
 limit and restarts, and ``fields.after_result`` gives its AI result the review / approval of a run card. The review
 engine and the Graph run state (``graph_run/*``) are not changed: the review, its rework, the approval and the
-propagation are the existing ones (``review_stage._after_work`` / ``_after_review``, ``legacy_adapter.approve``).
+propagation are the existing ones (``review_stage._after_work`` / ``_after_review``, ``auto_approval.approve``).
 
 The reported case (gn_5kjgdqmwjpq7): a WP whose work AI was aip_ozi33p (Claude Opus 5.5) was handed
 to a person — open / active, no job. Covered here:
@@ -90,8 +90,9 @@ def _run_status(env):
 def _start_ai_run(monkeypatch, job, run_id=WP_RUN, tokens=1):
     """The node's AI start as the engine runs it (``ai_node_starter``), the AI invoke admission recorded: the start's
     own issuer mints the run's token(s) and maps them to the node. -> (mention head types, the start call, issued)."""
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
-    from modules.flow_gate.services import ai_invoke_service, mention_service
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     heads, calls, issued = [], [], []
     monkeypatch.setattr(mention_service, "build_mention_from_token_rec",
@@ -111,7 +112,7 @@ def _start_ai_run(monkeypatch, job, run_id=WP_RUN, tokens=1):
 
 def _wp_json():
     """A valid WP body in its canonical form (the same validator the inbox runs)."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     counted = ["T"]
     quantities = {"T": {"unit": wp.WORK_PLAN_TYPE_UNITS["T"], "count": 1}}
@@ -124,8 +125,8 @@ def _wp_json():
 
 def _wp_result(seq):
     """A registered WP (its canonical JSON body) waiting for review."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.infra.storage.paths import get_storage_root
 
     doc_id = _doc(FA, seq, "WP")
     rel = f"docs/{doc_id}_document.json"
@@ -138,8 +139,8 @@ def _wp_result(seq):
 
 def _register(token_id, doc_id, typ):
     """The AI registers its result as the inbox does: the Graph contact, then its token's consume."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.account.identity.tokens import service as token_service
 
     v01_contact.after_inbox_registered(FA, doc_id, typ, token_id)
     token_service.consume(token_id, "flowgate", doc_id)
@@ -163,13 +164,13 @@ def _ai_wp_in_review(env, monkeypatch, cards, settings):
 
 def _grant_document_create():
     """u_kim registers documents in the project (the inbox's own RBAC check, run for real as in the WP suite)."""
-    from modules.flow_gate.db.connection import get_store, now_iso
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.infra.db.connection import get_store, now_iso
+    from flowgate.account.identity.rbac import permission as permission_service
 
     store, now = get_store(), now_iso()
     store._execute("INSERT OR IGNORE INTO roles (role_id, role_name, created_at, updated_at) VALUES (?,?,?,?)",
                    ["role_wp_0083", "WP writer", now, now])
-    for perm in ("perm_document_create", "perm_document_read"):
+    for perm in ("project.document.create", "project.document.read"):
         store._execute("INSERT OR IGNORE INTO permissions (permission_id, permission_name, created_at) VALUES (?,?,?)",
                        [perm, perm, now])
         store._execute("INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?,?)",
@@ -183,7 +184,7 @@ def _inbox(raw_token, content):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     app = FastAPI()
     app.include_router(inbox_routes.router)
@@ -249,7 +250,7 @@ AI_ASSIGNEE = {"kind": "ai", "user_id": None, "provider_id": "aip_assignee"}
 def test_b_the_wp_writer_follows_person_then_work_ai_then_ai_assignee_then_person(
         env, decided, assignee, run_ai, writer):
     """revised: the plan card's writer order (CH seq 5). Run / test cards keep their own judgement."""
-    from flowgate.card_settings import settings
+    from flowgate.flow.card.settings import settings
 
     [wp] = _cards(env, [("WP", assignee)], {0: (("run_ai", run_ai),)} if run_ai else None)
     _start(env)
@@ -271,7 +272,7 @@ def test_b_the_wp_writer_follows_person_then_work_ai_then_ai_assignee_then_perso
 # ── (c) review -> automatic approval -> the next card ───────────────────────
 
 def test_c_a_wp_review_that_passes_approves_it_and_opens_the_next_card(env, decided, monkeypatch):
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     (wp, t2), result = _ai_wp_in_review(env, monkeypatch, [("WP", None), ("T", AI)],
                                         {0: (("run_ai", OPUS), ("review_count", 1), ("review_ai", "aip_review"), ("after_review_exhausted", "stop"))})
@@ -308,7 +309,7 @@ def test_c_a_wp_without_a_review_is_approved_at_once_and_opens_the_next_card(env
 
 def test_c_a_wp_review_that_does_not_pass_leaves_the_card_to_a_person(env, decided, monkeypatch):
     """The review stage's own rule, unchanged: a review that ends any other way waits for the card approval."""
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     (wp, t2), result = _ai_wp_in_review(env, monkeypatch, [("WP", None), ("T", AI)],
                                         {0: (("run_ai", OPUS), ("review_count", 1), ("review_ai", "aip_review"), ("after_review_exhausted", "stop"))})
@@ -385,9 +386,10 @@ def test_e_the_reported_open_wp_of_a_person_goes_to_its_work_ai_on_one_resume(pr
     """The state the reported case left (gn_5kjgdqmwjpq7): the WP opened for a person before this
     fix (a plan card never used AI) — a person's token, open / active, no job, the work AI stored. With the
     fixed judgement one resume reassigns it (``go_on_command`` -> ``needs_ai_dispatch``), no data repair."""
-    from flowgate.card_settings import fields, settings
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
-    from modules.flow_gate.graph_workflow.services import node_dispatch, run_service
+    from flowgate.flow.card.settings import fields, settings
+    from flowgate.flow.graph.ports import card_settings_ports as ports
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
+    from flowgate.flow.graph.engine.run import service as run_service
 
     _opus(env)
     [wp] = _cards(env, [("WP", None)], {0: (("run_ai", OPUS),)})
@@ -441,8 +443,8 @@ def test_r_run_cards_still_approve_by_themselves_and_open_the_next_card(env, dec
 # (T) pre-feature contract: USES_AI of an unassigned RUN/TEST card was AI; with the feature on it is card_execution_is_ai (T, L-1: a legacy card with nothing set needs setup) — test_fg_ai_roles_l1_resolve.py / l2 G-9
 def test_r_run_and_test_cards_keep_their_judgement(pre_feature_attempts, env):
     """RUN / TEST: unassigned -> AI (the project default when the card names none); requirement / check: none."""
-    from flowgate.card_settings import fields as f
-    from flowgate.card_settings import settings
+    from flowgate.flow.card.settings import fields as f
+    from flowgate.flow.card.settings import settings
 
     def row(doc_type, kind=None, node_type="document"):
         return {"node_key": "gn_none", "node_type": node_type, "doc_type": doc_type, "assignee_kind": kind}

@@ -1,16 +1,16 @@
 """Help tree contracts: reachability, visibility, budgets and legacy assembly."""
 import json
 import pytest
-from modules.flow_gate.services import help_catalog
-from modules.flow_gate.services.help import render, tree, visibility
-from flowgate.chat_control import tools
+from flowgate.interaction.help import help_catalog
+from flowgate.interaction.help import render, tree, visibility
+from flowgate.interaction.chat.control import tools
 
 
 @pytest.fixture(autouse=True)
 def suppliers(monkeypatch):
-    from modules.flow_gate import template_provision
-    from modules.flow_gate.db import documents, templates
-    from modules.flow_gate.services import question_policy
+    from flowgate.workspace.project.templates import provision as template_provision
+    from flowgate.workspace.document.repository import documents, templates
+    from flowgate.workspace.question import policy as question_policy
     monkeypatch.setattr(template_provision, "has_body_template", lambda code: False)
     monkeypatch.setattr(templates, "list_document_types", lambda **kwargs: [])
     monkeypatch.setattr(documents, "get_documents_by_group_id", lambda *args: [])
@@ -61,6 +61,14 @@ def test_leaf_budgets(locale, scope):
             if size(payload) > 2200:
                 failures.append((area + "/" + leaf, size(payload)))
     assert not failures, failures
+
+
+def test_card_state_help_explains_applied_chat_mode():
+    content = render.build_child("cards", "state", context())["content"]
+    assert content["method"] == "GET"
+    assert "Read-only" in content["note"]
+    assert "applied chat_mode" in content["note"]
+    assert "Failed edit_once yields read_only" in content["note"]
 
 
 def test_old_flat_names_are_gone_and_bulk_visibility():
@@ -116,10 +124,12 @@ def _original_card_contract(api_base, raw_token):
         "`roles` per card is yours to choose (omitted roles take the defaults; `defaults_used` in the answer lists",
         "them). Another user's or a disabled AI: 422 ai_not_selectable and nothing is placed.",
         "`settings` per card: review_count (0 none, -1 until it passes, 1..max), restart and time_limit (minutes;",
-        "T only), verify_max_runs (verifications, 1 or more) and verify_run_minutes (1..30; both T only, null = the",
-        "default 3 / 2 minutes). Decide the review count yourself; a value the card cannot take is 422 with its `choices`.",
+        "not TS), verify_max_runs (verifications, 1 or more) and verify_run_minutes (1..30; not TS, null = the",
+        "default 10 / 1 minute). Decide the review count yourself; a value the card cannot take is 422 with its `choices`.",
         tools.TOPOLOGY_GUIDE,
-        "Without links: places up to 5 work cards (T, or TS) in one chain and ends it in a confirm card",
+        "doc_type: T work (default), TS test, N research, D basic design, P protocol, L logic, DB DB design: the",
+        "palette card of that type (label omitted: its palette name). The retired work plan card cannot be placed.",
+        "Without links: places up to 5 work cards in one chain and ends it in a confirm card",
         "(the anchor's unstarted confirm card, else a new one). Without `after` the server picks the only",
         "work card -> unstarted confirm card edge, else the only tail; otherwise 409 chat_cards_anchor_ambiguous",
         "lists candidates. A Flow with no card yet starts the chain with a start card of its bug/requirement",
@@ -154,7 +164,7 @@ def _original_card_contract(api_base, raw_token):
         "group's role profile to the card: only when the user names the group (roles sent with it win).",
         '{"settings": {"review_count": 2}, "expected_settings_version": <from GET>} changes the run settings',
         "(review_count, restart, time_limit, verify_max_runs, verify_run_minutes; a value from its `choices`, null = default; with or without roles, one",
-        "save). 422 setting_not_applicable (a TS card has only review_count) / not_a_choice.",
+        "save). 422 setting_not_applicable (a TS card has only review_count) / not_a_choice. Any placed type.",
         "",
         "flow_id is this chat's group id. Edit mode only: reading mode answers 403 chat_edit_mode_required.",
         "You are not woken when the run stops: report what you started and ask the user to message you when it",
@@ -170,8 +180,8 @@ def test_card_contract_is_unchanged():
 def test_http_api_and_bulk_leaf_paths(monkeypatch, locale, scope):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import help_routes
-    from modules.flow_gate.services import api_server_tools
+    from flowgate.interaction.help import routes as help_routes
+    from flowgate.ai.source.tools import api_server as api_server_tools
     ctx = context(locale, scope)
     monkeypatch.setattr(help_routes, "verify_bearer", lambda request: {})
     monkeypatch.setattr(help_catalog, "resolve_context", lambda *args: ctx)

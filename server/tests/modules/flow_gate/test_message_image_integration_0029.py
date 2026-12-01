@@ -12,12 +12,12 @@ import pytest
 
 from test_message_images_0029 import env, PNG, USER_ROW, restore_lazy_agent_environment  # noqa: F401
 from _fg_conversation_support import CHAT_DOC, GROUP, PROJECT, fg_store  # noqa: F401
-from modules.flow_gate.db import ai_invoke_runs, group_ai_leases
-from modules.flow_gate.services import conversation_query_service as query
-from modules.flow_gate.services import invoke_mention_service as mentions
-from modules.flow_gate.services import message_image_delivery as delivery
-from modules.flow_gate.services.ai_invoke import finalize, worker
-from modules.flow_gate.services import terminal_prompt
+from flowgate.ai.invoke.repository import ai_invoke_runs, group_ai_leases
+from flowgate.workspace.conversation.turns import query
+from flowgate.ai.prompt import invoke_mention as mentions
+from flowgate.workspace.conversation.media import image_delivery as delivery
+from flowgate.ai.invoke.engine import finalize, worker
+from flowgate.ai.prompt import terminal_prompt
 from terminal_prompt_assertions import assert_terminal
 
 CLAUDE = dict(id="claude", exec_type="cli", kind="claude", exec_location="local")
@@ -107,7 +107,7 @@ def test_unsupported_ai_leaves_a_durable_record_and_no_file(env, tmp_path, monke
 
 
 def test_flow_attachment_listing_does_not_show_message_images(env, monkeypatch):
-    from modules.flow_gate.documents.attachments import flow
+    from flowgate.workspace.document.attachments import flow
     _, client = env
     _send_with_image(client, monkeypatch, lease=False)
     assert flow.listing(GROUP, USER_ROW)["attachments"] == []
@@ -115,7 +115,7 @@ def test_flow_attachment_listing_does_not_show_message_images(env, monkeypatch):
 
 @pytest.mark.parametrize("provider", [CLAUDE, CODEX], ids=["remote_claude", "remote_codex"])
 def test_remote_upload_to_authenticated_download(env, tmp_path, monkeypatch, provider):
-    from modules.flow_gate.api.v1 import conversation_routes as routes
+    from flowgate.workspace.conversation.turns import routes
     from fastapi import HTTPException
     _, client = env
     client.app.include_router(routes.router)

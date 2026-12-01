@@ -5,8 +5,8 @@ from contextlib import contextmanager
 import json
 from pathlib import Path
 
-from modules.flow_gate.services import work_plan_apply_service as apply_svc
-from modules.flow_gate.services import workflow_decision_service as decision_svc
+from flowgate.flow.workplan.plan import apply as apply_svc
+from flowgate.flow.workflow.decision import service as decision_svc
 
 
 OWNER = "flowgate.default.0434.0001-B"

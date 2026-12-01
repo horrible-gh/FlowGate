@@ -12,10 +12,11 @@ from tests.modules.flow_gate.test_git_approval_recovery_0153 import (
     fail_push, names, git, git_rc, ref_value, parents_of, pending, terminal, fa,
 )
 from tests.modules.flow_gate.test_git_reconcile_0153 import remote_commit
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import recovery, approval_intent, branch_merge_publish as bmp
-from modules.flow_gate.services.git import session_claim
-from modules.flow_gate.db import merge_request_binding as bindings
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.gate.merge.finalize import recovery
+from flowgate.delivery.gate.publish import approval_intent, branch_merge as bmp
+from flowgate.delivery.gate.merge import session_claim
+from flowgate.delivery.gate.repository import merge_request_binding as bindings
 
 
 def test_A2_concurrent_approval_is_serialized_before_git(real):

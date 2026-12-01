@@ -50,15 +50,38 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
-_SERVICES_DIR = _SERVER_DIR / "modules" / "flow_gate" / "services"
+# The services directory the engine package sat in is now flowgate/ai/invoke (the
+# package itself is flowgate/ai/invoke/engine, its transports engine/providers/).
+_SERVICES_DIR = _SERVER_DIR / "flowgate" / "ai" / "invoke"
 # moved the engine into the ai_invoke/ package;
 # the three files T4 created kept their contents and lost the redundant prefix.
-_PKG_DIR = _SERVICES_DIR / "ai_invoke"
-_PROVIDER_API_PATH = _PKG_DIR / "provider_api.py"
-_PROVIDER_CLI_PATH = _PKG_DIR / "provider_cli.py"
+_PKG_DIR = _SERVICES_DIR / "engine"
+_PROVIDER_API_PATH = _PKG_DIR / "providers" / "api.py"
+_PROVIDER_CLI_PATH = _PKG_DIR / "providers" / "cli.py"
 _WORKER_PATH = _PKG_DIR / "worker.py"
+# The move spelled the package's sibling imports absolutely
+# (`from flowgate.ai.invoke.engine import oracle`); the guard below reads those the same
+# way it reads a relative `from . import oracle`.
+_PKG = "flowgate.ai.invoke.engine"
+_PROVIDER_ALIASES = {"api": "provider_api", "cli": "provider_cli", "remote": "provider_remote"}
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+
+def _package_relative(node: ast.ImportFrom):
+    """(dotted path below the engine package, names) for a sibling import, else None."""
+    module = node.module or ""
+    if node.level:
+        rel = module
+    elif module == _PKG or module.startswith(_PKG + "."):
+        rel = module[len(_PKG):].lstrip(".")
+    else:
+        return None
+    if rel == "providers":
+        return "", {_PROVIDER_ALIASES.get(a.name, a.name) for a in node.names}
+    if rel.startswith("providers."):
+        rel = _PROVIDER_ALIASES.get(rel.split(".")[1], rel.split(".")[1])
+    return rel, {a.name for a in node.names}
+
+from flowgate.ai.invoke import service as svc  # noqa: E402
 
 
 def _api_run(**over):
@@ -253,13 +276,14 @@ class TestImportDependencyGuard:
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
                 module = node.module or ""
-                if node.level:
-                    reached = ({a.name for a in node.names} if not module
-                               else {module.split(".")[0]})
+                sibling = _package_relative(node)
+                if sibling is not None:
+                    rel, names = sibling
+                    reached = names if not rel else {rel.split(".")[0]}
                     assert not (reached & self._FORBIDDEN_PACKAGE_MODULES), (
                         f"{path.name} imports forbidden package module(s) {reached}"
                     )
-                    if module.split(".")[0] == "runtime":
+                    if rel.split(".")[0] == "runtime":
                         taken = {a.name for a in node.names}
                         assert not (taken & self._FORBIDDEN_RUNTIME_NAMES), (
                             f"{path.name} reaches the run registry: "

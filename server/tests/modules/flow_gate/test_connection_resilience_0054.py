@@ -6,9 +6,9 @@ from unittest.mock import Mock
 import pytest
 from fastapi import HTTPException
 from psycopg2 import OperationalError
-from modules.flow_gate.db.resilience import _checkout
-from modules.flow_gate.auth import middleware
-from modules.flow_gate.services import token_service, token_scratch
+from flowgate.infra.db.resilience import _checkout
+from flowgate.account.identity.auth import middleware
+from flowgate.account.identity.tokens import service as token_service, scratch as token_scratch
 
 class Conn:
     closed = False
@@ -46,7 +46,7 @@ def test_persistent_outage_is_bounded_and_every_connection_discarded():
 def test_auth_outage_503_even_in_testing(monkeypatch):
     monkeypatch.setattr(middleware, 'decode_token', lambda _: {'type':'access','jti':'id'})
     monkeypatch.setattr(middleware, 'is_blacklisted', Mock(side_effect=OperationalError('down')))
-    from modules.flow_gate.auth import auth_preamble
+    from flowgate.account.identity.auth import preamble as auth_preamble
     monkeypatch.setattr(auth_preamble,'prefetch',lambda *args:None)
     with pytest.raises(HTTPException) as error: middleware.verify_token('test')
     assert error.value.status_code==503
@@ -54,7 +54,7 @@ def test_auth_outage_503_even_in_testing(monkeypatch):
 def test_real_auth_revocation_stays_401(monkeypatch):
     monkeypatch.setattr(middleware, 'decode_token', lambda _: {'type':'access','jti':'id'})
     monkeypatch.setattr(middleware, 'is_blacklisted', lambda _:True)
-    from modules.flow_gate.auth import auth_preamble
+    from flowgate.account.identity.auth import preamble as auth_preamble
     monkeypatch.setattr(auth_preamble,'prefetch',lambda *args:None)
     with pytest.raises(HTTPException) as error: middleware.verify_token('test')
     assert error.value.status_code==401
@@ -62,8 +62,8 @@ def test_real_auth_revocation_stays_401(monkeypatch):
 def test_db_failure_logs_request_id_without_exception_secrets(caplog):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.request_observability import RequestIdMiddleware
-    from modules.flow_gate.db.resilience import auth_unavailable
+    from flowgate.infra.observability import RequestIdMiddleware
+    from flowgate.infra.db.resilience import auth_unavailable
 
     app = FastAPI()
     app.add_middleware(RequestIdMiddleware)
@@ -89,7 +89,7 @@ def test_route_db_outage_is_503_and_other_errors_stay_500():
     """0060: a route that loses the DB after the cached auth check must answer 503, not 500."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.request_observability import RequestIdMiddleware, unhandled_error_response
+    from flowgate.infra.observability import RequestIdMiddleware, unhandled_error_response
 
     app = FastAPI()
     app.add_exception_handler(Exception, unhandled_error_response)
@@ -150,7 +150,7 @@ def _read_failure(kind, wrapper=RuntimeError):
 def _recovery_client(router):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.request_observability import RequestIdMiddleware, unhandled_error_response
+    from flowgate.infra.observability import RequestIdMiddleware, unhandled_error_response
 
     app = FastAPI()
     app.include_router(router)
@@ -173,7 +173,7 @@ def _assert_read_failure(response, kind):
 @pytest.mark.parametrize("kind", ["db", "wrapped_db", "ordinary"])
 @pytest.mark.parametrize("stage", ["watermark", "service"])
 def test_notification_db_outages_reach_recovery(monkeypatch, endpoint, kind, stage):
-    from modules.flow_gate.api.v1 import dashboard_routes as routes
+    from flowgate.workspace.project.dashboard import routes
 
     client = _recovery_client(routes.router)
     client.app.dependency_overrides[routes._dashboard_current_user] = lambda: {"user_id": "u1"}
@@ -199,8 +199,8 @@ def test_notification_db_outages_reach_recovery(monkeypatch, endpoint, kind, sta
 @pytest.mark.parametrize("endpoint", ["body", "path", "outline", "download"])
 @pytest.mark.parametrize("kind", ["db", "wrapped_db", "ordinary"])
 def test_document_db_outages_reach_recovery(monkeypatch, endpoint, kind):
-    from modules.flow_gate.api.v1 import document_routes as routes
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.workspace.document.core import v1_routes as routes
+    from flowgate.flow.graph.ports import card_document_ports
 
     doc_id = "flowgate.v02test.0060.0001-R"
     doc = {"doc_id": doc_id, "project_id": "flowgate", "revision_no": 1}

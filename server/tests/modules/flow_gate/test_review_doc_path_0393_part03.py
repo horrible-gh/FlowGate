@@ -55,7 +55,7 @@ def test_sending_both_a_file_and_inline_content_is_refused(review_env):
 def test_the_error_wording_matches_the_document_paths(review_env):
     """"use the same wording as the new/edit paths". Two implementations of the same
     contract drift apart the moment their strings differ, so the strings are pinned here."""
-    from flowgate.card_document_edit import legacy_edit
+    from flowgate.flow.card.document_edit.legacy import edit as legacy_edit
     source = Path(inbox_routes.__file__).read_text(encoding="utf-8")
     legacy = Path(legacy_edit.__file__).read_text(encoding="utf-8")
     # L#2 §2.2/2.6: edit moved to its service; new and review remain in inbox.

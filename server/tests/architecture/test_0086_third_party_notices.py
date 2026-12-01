@@ -111,7 +111,7 @@ class NoticeTests(unittest.TestCase):
 
 class VoiceLicenseContractTests(unittest.TestCase):
     def test_all_locales_cover_catalog_notice_and_component_keys(self):
-        catalog = json.loads((ROOT / 'server/modules/flow_gate/services/voice_catalog.json').read_text(encoding='utf-8'))
+        catalog = json.loads((ROOT / 'server/flowgate/workspace/voice/voice_catalog.json').read_text(encoding='utf-8'))
         required = {'window_title', 'close', 'tab_project', 'col_component', 'col_file', 'col_license',
                     'col_source', 'source_link', 'open_for', 'open', 'summary', 'pending', 'direct_download',
                     'project_third_party', 'project_license', 'loading', 'load_failed', 'nav_title'}

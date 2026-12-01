@@ -80,7 +80,7 @@ def rt_store(tmp_path, monkeypatch):
     storage_root.mkdir()
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(storage_root))
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -101,10 +101,11 @@ USER_ID = "usr_rt0142"
 
 
 def _seed_base_group(storage_root: Path, suffix: str = "") -> dict[str, str]:
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.storage import paths as storage_paths
 
     project_id = PROJECT_ID + suffix
     group_id = GROUP_ID + suffix
@@ -166,14 +167,14 @@ def _seed_base_group(storage_root: Path, suffix: str = "") -> dict[str, str]:
 
 
 def test_reopen_records_return_point_and_full_restore_clears_it(rt_store):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_return_points as db_rp
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+    from flowgate.workspace.document.core import routes as doc_routes
 
     ids = _seed_base_group(rt_store)
     reopened = doc_routes.reopen_workflow(
         doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-        {"user_id": ids["user_id"]},
+        {"user_id": ids["user_id"], "is_admin": True},
     )
 
     assert reopened["ok"] is True
@@ -186,7 +187,7 @@ def test_reopen_records_return_point_and_full_restore_clears_it(rt_store):
 
     restored = doc_routes.restore_workflow(
         doc_routes._RestoreBody(doc_id=ids["R"], destination_seq=None),
-        {"user_id": ids["user_id"]},
+        {"user_id": ids["user_id"], "is_admin": True},
     )
 
     assert restored["ok"] is True
@@ -199,15 +200,15 @@ def test_reopen_records_return_point_and_full_restore_clears_it(rt_store):
 
 
 def test_restore_stops_at_first_changed_document_and_keeps_return_point(rt_store):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_return_points as db_rp
-    from modules.flow_gate.documents.routers import documents as doc_routes
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+    from flowgate.workspace.document.core import routes as doc_routes
+    from flowgate.infra.storage import paths as storage_paths
 
     ids = _seed_base_group(rt_store, "b")
     doc_routes.reopen_workflow(
         doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-        {"user_id": ids["user_id"]},
+        {"user_id": ids["user_id"], "is_admin": True},
     )
 
     p_doc = db_docs.get_by_id(ids["P"])
@@ -217,7 +218,7 @@ def test_restore_stops_at_first_changed_document_and_keeps_return_point(rt_store
 
     restored = doc_routes.restore_workflow(
         doc_routes._RestoreBody(doc_id=ids["R"], destination_seq=None),
-        {"user_id": ids["user_id"]},
+        {"user_id": ids["user_id"], "is_admin": True},
     )
 
     assert restored["restored"] == [ids["D"], ids["L"]]
@@ -236,11 +237,12 @@ def _seed_group_with_phantom(storage_root: Path, suffix: str) -> dict:
     group's seq space but never filled a sequence slot. The reverse time-machine must ignore
     the phantom entirely (0142 rework — it previously got swept into the rewind, inflating the
     restorable count and getting reset to pending_review spuriously)."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.storage import paths as storage_paths
 
     project_id = "rtp" + suffix
     group_id = "rtp.default.0094" + suffix
@@ -288,8 +290,8 @@ def test_phantom_non_sequence_doc_is_excluded_from_rewind_and_restore(rt_store):
     """the group-0094 boundary bug: a phantom doc (TR) that is not part of
     the workflow sequence must not be rewound, snapshotted, or counted. The restore count must
     match the 8 real steps, never 9."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core import routes as doc_routes
 
     ids = _seed_group_with_phantom(rt_store, "x")
     docs = ids["docs"]
@@ -297,7 +299,7 @@ def test_phantom_non_sequence_doc_is_excluded_from_rewind_and_restore(rt_store):
 
     reopened = doc_routes.reopen_workflow(
         doc_routes._ReopenBody(doc_id=docs[2], target_seq=2),
-        {"user_id": ids["user_id"]})
+        {"user_id": ids["user_id"], "is_admin": True})
 
     # 8 real steps, not 9 — the phantom is excluded from the snapshot.
     assert reopened["return_point"]["restorable_count"] == 8
@@ -308,7 +310,7 @@ def test_phantom_non_sequence_doc_is_excluded_from_rewind_and_restore(rt_store):
     # A full restore walks exactly the 8 real steps in seq order (phantom absent).
     restored = doc_routes.restore_workflow(
         doc_routes._RestoreBody(doc_id=docs[1], destination_seq=None),
-        {"user_id": ids["user_id"]})
+        {"user_id": ids["user_id"], "is_admin": True})
     assert restored["reached_front"] is True
     assert restored["return_point_cleared"] is True
     assert phantom not in restored["restored"]
@@ -321,9 +323,9 @@ def test_mid_flight_rewind_records_return_point_and_restores_in_progress(rt_stor
     is available. Restoring to front re-declares the root wf_in_progress (its pre-rewind status), never
     a false wf_done, and a step that was genuinely pending stays pending. This is the case the old
     wf_done-only gate suppressed, hiding the reverse time machine from every in-progress workflow."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_return_points as db_rp
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+    from flowgate.workspace.document.core import routes as doc_routes
 
     ids = _seed_base_group(rt_store, "mid")
     # Make the workflow mid-flight: the P step is a pending head and the root is NOT done.
@@ -333,7 +335,7 @@ def test_mid_flight_rewind_records_return_point_and_restores_in_progress(rt_stor
 
     reopened = doc_routes.reopen_workflow(
         doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-        {"user_id": ids["user_id"]},
+        {"user_id": ids["user_id"], "is_admin": True},
     )
 
     # A return point IS now recorded over the approved baseline (D, L, T). The pending P step is not
@@ -349,7 +351,7 @@ def test_mid_flight_rewind_records_return_point_and_restores_in_progress(rt_stor
 
     restored = doc_routes.restore_workflow(
         doc_routes._RestoreBody(doc_id=ids["R"], destination_seq=None),
-        {"user_id": ids["user_id"]},
+        {"user_id": ids["user_id"], "is_admin": True},
     )
 
     # The walk reaches front and clears the point, but the root is restored to wf_in_progress
@@ -369,15 +371,15 @@ def test_stale_return_point_is_discarded_on_fresh_rewind(rt_store):
     them through the pipeline instead of using restore) no longer describes an active rewind. A new
     rewind must discard that stale point and capture a fresh baseline, never extend the old one (which
     would keep an outdated snapshot and a stale root_prev_status)."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_return_points as db_rp
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+    from flowgate.workspace.document.core import routes as doc_routes
 
     ids = _seed_base_group(rt_store, "stale")
     # First rewind to seq 4 → snapshot D, L, P, T (4 steps).
     doc_routes.reopen_workflow(
         doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-        {"user_id": ids["user_id"]},
+        {"user_id": ids["user_id"], "is_admin": True},
     )
     first = db_rp.get_by_group(ids["group_id"])
     assert first is not None
@@ -393,7 +395,7 @@ def test_stale_return_point_is_discarded_on_fresh_rewind(rt_store):
     # never extending the old 4-step snapshot.
     reopened = doc_routes.reopen_workflow(
         doc_routes._ReopenBody(doc_id=ids["T"], target_seq=5),
-        {"user_id": ids["user_id"]},
+        {"user_id": ids["user_id"], "is_admin": True},
     )
     assert reopened["return_point"]["restorable_count"] == 3
     fresh = db_rp.get_by_group(ids["group_id"])
@@ -406,20 +408,20 @@ def test_restore_keeps_return_point_when_a_step_stays_pending(rt_store):
     every snapshot doc is actually approved. A pre-existing polluted return point whose prev_status
     was itself pending_review must NOT be cleared into a wf_done-over-pending state, which is what
     laundered the pollution forward and made restore a permanent no-op."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_return_points as db_rp
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+    from flowgate.workspace.document.core import routes as doc_routes
 
     ids = _seed_base_group(rt_store, "poll")
     doc_routes.reopen_workflow(
         doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-        {"user_id": ids["user_id"]},
+        {"user_id": ids["user_id"], "is_admin": True},
     )
     rp = db_rp.get_by_group(ids["group_id"])
     assert rp is not None
     # Simulate a legacy-polluted snapshot: the L step's recorded baseline is pending_review, so
     # "restoring" it is a no-op that leaves L pending even after a full walk to front.
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     get_store()._execute(
         "UPDATE workflow_return_point_docs SET prev_status = 'pending_review' "
         "WHERE return_point_id = ? AND doc_id = ?",
@@ -428,7 +430,7 @@ def test_restore_keeps_return_point_when_a_step_stays_pending(rt_store):
 
     restored = doc_routes.restore_workflow(
         doc_routes._RestoreBody(doc_id=ids["R"], destination_seq=None),
-        {"user_id": ids["user_id"]},
+        {"user_id": ids["user_id"], "is_admin": True},
     )
 
     # The walk reaches front, but L is still pending → do NOT finalize.
@@ -443,19 +445,16 @@ def test_restore_keeps_return_point_when_a_step_stays_pending(rt_store):
 def test_reopen_logs_an_audit_event(rt_store):
     """the rewind side previously wrote no workflow event, leaving a return point (and
     its later restore) with no audit trail. reopen must now log a workflow_reopen event."""
-    from modules.flow_gate.db import workflow_events as db_events
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.infra.db.connection import get_store
+    from flowgate.workspace.document.core import routes as doc_routes
 
     ids = _seed_base_group(rt_store, "audit")
     doc_routes.reopen_workflow(
         doc_routes._ReopenBody(doc_id=ids["T"], target_seq=4),
-        {"user_id": ids["user_id"]},
+        {"user_id": ids["user_id"], "is_admin": True},
     )
 
-    events = db_events.list_by_group(ids["group_id"]) if hasattr(db_events, "list_by_group") else None
-    if events is None:
-        from modules.flow_gate.db.connection import get_store
-        events = get_store()._fetch_all(
-            "SELECT event_type FROM workflow_events WHERE group_id = ?", [ids["group_id"]],
-        )
+    events = get_store()._fetch_all(
+        "SELECT event_type FROM workflow_events WHERE group_id = ?", [ids["group_id"]],
+    )
     assert any((e.get("event_type") == "workflow_reopen") for e in events)

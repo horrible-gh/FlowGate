@@ -28,7 +28,7 @@ os.environ["FLOWGATE_TOKEN_PEPPER_test1"] = "test-pepper-value-123"
 _SERVER_DIR = Path(__file__).resolve().parents[6]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1.events import sse_routes  # noqa: E402
+from flowgate.infra.events import sse_routes  # noqa: E402
 
 
 @pytest.mark.asyncio
@@ -48,13 +48,13 @@ async def test_sse_idle_heartbeat_is_observable_ping_event():
         "totp_pending": False,
     }
 
-    with patch("modules.flow_gate.api.v1.events.sse_routes.decode_token", return_value=decoded), \
-         patch("modules.flow_gate.api.v1.events.sse_routes.is_blacklisted", return_value=False), \
-         patch("modules.flow_gate.api.v1.events.sse_routes._load_user",
+    with patch("flowgate.infra.events.sse_routes.decode_token", return_value=decoded), \
+         patch("flowgate.infra.events.sse_routes.is_blacklisted", return_value=False), \
+         patch("flowgate.infra.events.sse_routes._load_user",
                return_value={"user_id": "usr_test_hb", "is_active": True}), \
-         patch("modules.flow_gate.api.v1.events.sse_routes.subscribe", new=AsyncMock(return_value=empty_queue)), \
-         patch("modules.flow_gate.api.v1.events.sse_routes.unsubscribe", new=AsyncMock()), \
-         patch("modules.flow_gate.api.v1.events.sse_routes._SSE_HEARTBEAT_TIMEOUT", 0.05):
+         patch("flowgate.infra.events.sse_routes.subscribe", new=AsyncMock(return_value=empty_queue)), \
+         patch("flowgate.infra.events.sse_routes.unsubscribe", new=AsyncMock()), \
+         patch("flowgate.infra.events.sse_routes._SSE_HEARTBEAT_TIMEOUT", 0.05):
         resp = await sse_routes.sse_stream(request, token="good-jwt")
         gen = resp.body_iterator
         try:

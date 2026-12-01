@@ -3,7 +3,7 @@
 Real SQLite (questions / question_items / answers, documents, tokens), the real Flow document guard and the real
 ``q_service.register_answer``, through both transports: the API chat tool (call ledger) and the CLI chat HTTP route.
 The chat fixture is the 0127 one (token verify replaced by a live-row lookup; authz still reads the token row).
-Q#600: the user's ``perm_document_create`` alone decides — reading mode answers too. One answer per question.
+Q#600: the user's ``project.document.create`` alone decides — reading mode answers too. One answer per question.
 """
 import sys
 from pathlib import Path
@@ -14,11 +14,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_card_document_edit_0127 import env, F, D  # noqa: F401
 from test_card_document_chat_adapter_0127 import chat, error  # noqa: F401
 from test_card_document_chat_0127 import RUN_ID, TOKEN_ID
-from flowgate.card_document_edit import call_ledger, chat_authz, chat_questions
-from modules.flow_gate.db import answers as db_answers
-from modules.flow_gate.db import documents, groups
-from modules.flow_gate.db import question_items as db_question_items
-from modules.flow_gate.db import questions as db_questions
+from flowgate.flow.card.document_edit.write import call_ledger
+from flowgate.flow.card.document_edit.chat import authz as chat_authz, questions as chat_questions
+from flowgate.workspace.question.repository import answers as db_answers
+from flowgate.workspace.document.repository import documents
+from flowgate.workspace.project.repository import groups
+from flowgate.workspace.question.repository import question_items as db_question_items
+from flowgate.workspace.question.repository import questions as db_questions
 
 ASKER = "air_card_asker"
 H = {"Authorization": "Bearer chat"}
@@ -31,8 +33,8 @@ def answer_url(doc_id, item_id):
 
 @pytest.fixture
 def q(chat, monkeypatch):
-    from modules.flow_gate.rbac import permission_service
-    from modules.flow_gate.services import q_service
+    from flowgate.account.identity.rbac import permission as permission_service
+    from flowgate.workspace.question import q as q_service
     allowed = {"value": True}
     monkeypatch.setattr(permission_service, "has_permission", lambda *a: allowed["value"])
     events = []
@@ -99,8 +101,8 @@ def test_descriptors_are_call_handler_tools_and_the_mention_states_the_rules():
 
 
 def test_tools_are_offered_in_reading_mode_and_reach_the_cli_mention(clean_chat_hooks):
-    from flowgate.conversation import integration
-    from modules.flow_gate.services import chat_run_hooks
+    from flowgate.interaction.chat.session import integration
+    from flowgate.ai.invoke import chat_run_hooks
     integration.register()
     names = [t["name"] for t in chat_run_hooks.chat_tools({"action_scope": "chat"})]
     assert {"list_card_questions", "answer_card_question"} <= set(names)
@@ -110,7 +112,7 @@ def test_tools_are_offered_in_reading_mode_and_reach_the_cli_mention(clean_chat_
 
 @pytest.fixture
 def clean_chat_hooks():
-    from modules.flow_gate.services import chat_run_hooks
+    from flowgate.ai.invoke import chat_run_hooks
     saved = dict(chat_run_hooks._handlers)
     chat_run_hooks.clear()
     yield
@@ -168,13 +170,13 @@ def test_api_answer_is_stored_as_the_chat_runs_ai_answer_once(q, monkeypatch, ki
     again = api(q, chat_questions.ANSWER_TOOL, {"doc_id": D, "item_id": item["id"], "body": "SQLite"})
     assert again[0] == 200 and again[1]["replayed"] is True and len(stored(item["id"])) == 1
     # the run-end follow-up finds the chat's answer by its run
-    from flowgate.card_settings import legacy_adapter
-    assert legacy_adapter.askers_answered_as_author(RUN_ID) == {ASKER}
+    from flowgate.flow.card.settings.runtime import question_reads
+    assert question_reads.askers_answered_as_author(RUN_ID) == {ASKER}
     assert [i["id"] for i in db_question_items.list_by_answer_run(RUN_ID)] == [item["id"]]
 
 
 def test_an_answer_by_someone_else_refuses_a_second_answer(q):
-    from modules.flow_gate.services import q_service
+    from flowgate.workspace.question import q as q_service
     [item] = ask(D, ["Which DB?"], asker_kind="human")
     q_service.register_answer(D, item["id"], "Postgres", author_kind="human", author_id="user")
     out = api(q, chat_questions.ANSWER_TOOL, {"doc_id": D, "item_id": item["id"], "body": "SQLite"})
@@ -207,7 +209,7 @@ def test_scope_permission_and_ownership_refusals_store_nothing(q):
                  404, "document_not_found")
     q.allowed["value"] = False
     assert error(api(q, chat_questions.ANSWER_TOOL, {"doc_id": D, "item_id": item["id"], "body": "x"}),
-                 403, "permission_denied")["required"] == "perm_document_create"
+                 403, "permission_denied")["required"] == "project.document.create"
     assert stored(item["id"]) == [] and stored(foreign_item["id"]) == []
 
 
@@ -233,7 +235,7 @@ def test_a_finished_or_cancelling_run_answers_nothing(q):
     assert error(api(q, chat_questions.ANSWER_TOOL, {"doc_id": D, "item_id": item["id"], "body": "x"}),
                  409, "chat_document_run_finished")
     q.run["status"] = "running"
-    from flowgate.card_document_edit import chat_gate
+    from flowgate.flow.card.document_edit.chat import gate as chat_gate
     chat_gate.close(RUN_ID, chat_gate.FINISHED, 0)          # the run's finalize closed its gate
     out = as_result(q.env.client.post(answer_url(D, item["id"]), headers=H, json={"body": "x"}))
     assert error(out, 409, "chat_document_run_finished") and stored(item["id"]) == []
@@ -242,11 +244,11 @@ def test_a_finished_or_cancelling_run_answers_nothing(q):
 # ── the card's resume (question_wait) ────────────────────────────────────────
 
 def test_follow_takes_a_chat_runs_answers_and_only_a_chat_runs(monkeypatch):
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import question_wait
+    from flowgate.flow.card.settings.runtime import question_reads
+    from flowgate.flow.card.settings.wait import question as question_wait
     answered = []
-    monkeypatch.setattr(legacy, "askers_answered_by", lambda run_id: set())
-    monkeypatch.setattr(legacy, "askers_answered_as_author", lambda run_id: {ASKER} if run_id == "chat_run" else set())
+    monkeypatch.setattr(question_reads, "askers_answered_by", lambda run_id: set())
+    monkeypatch.setattr(question_reads, "askers_answered_as_author", lambda run_id: {ASKER} if run_id == "chat_run" else set())
     monkeypatch.setattr(question_wait, "_answered", lambda flow_id, asker: answered.append((flow_id, asker)))
     monkeypatch.setattr(question_wait, "_dispatch_waiting", lambda flow_id: None)
     question_wait.follow({"run_id": "chat_run", "group_id": F, "action_scope": "edit"})
@@ -256,7 +258,7 @@ def test_follow_takes_a_chat_runs_answers_and_only_a_chat_runs(monkeypatch):
 
 
 def test_the_person_answer_hook_still_skips_ai_answers(monkeypatch):
-    from flowgate.card_settings import question_wait
+    from flowgate.flow.card.settings.wait import question as question_wait
     monkeypatch.setattr(question_wait, "_answered", lambda *a: pytest.fail("an AI answer resumed at once"))
     question_wait.on_question_answered({"author_kind": "ai", "group_id": F, "asker_ai_run_id": ASKER})
 
@@ -270,26 +272,28 @@ def test_the_person_answer_hook_still_skips_ai_answers(monkeypatch):
     (("running", None), [{"id": 2}], "waiting_other_questions"),
 ])
 def test_chat_answer_outlook(monkeypatch, run_state, open_items, state):
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import question_wait, repository
+    from flowgate.flow.card.settings.runtime import run_reads, question_reads
+    from flowgate.flow.card.settings.wait import question as question_wait
+    from flowgate.flow.card.settings import repository
     monkeypatch.setattr(repository, "available", lambda: True)
-    monkeypatch.setattr(legacy, "graph_owned", lambda flow_id: True)
-    monkeypatch.setattr(legacy, "ai_run_record", lambda run_id: {"run_id": run_id, "group_id": F})
+    monkeypatch.setattr(run_reads, "graph_owned", lambda flow_id: True)
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda run_id: {"run_id": run_id, "group_id": F})
     monkeypatch.setattr(question_wait, "_waiting", lambda flow_id, run: ("work", {"node_key": "n"}, None))
     monkeypatch.setattr(question_wait, "open_questions", lambda flow_id, run_id: list(open_items))
-    monkeypatch.setattr(legacy, "graph_run_state", lambda flow_id: run_state)
+    monkeypatch.setattr(question_reads, "graph_run_state", lambda flow_id: run_state)
     assert question_wait.chat_answer_outlook(F, ASKER)["state"] == state
 
 
 def test_chat_answer_outlook_without_a_waiting_card(monkeypatch):
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import question_wait, repository
+    from flowgate.flow.card.settings.runtime import run_reads
+    from flowgate.flow.card.settings.wait import question as question_wait
+    from flowgate.flow.card.settings import repository
     assert question_wait.chat_answer_outlook(F, None) == {"state": "not_waiting"}
     monkeypatch.setattr(repository, "available", lambda: True)
-    monkeypatch.setattr(legacy, "graph_owned", lambda flow_id: False)
+    monkeypatch.setattr(run_reads, "graph_owned", lambda flow_id: False)
     assert question_wait.chat_answer_outlook(F, ASKER) == {"state": "not_graph"}
-    monkeypatch.setattr(legacy, "graph_owned", lambda flow_id: True)
-    monkeypatch.setattr(legacy, "ai_run_record", lambda run_id: None)
+    monkeypatch.setattr(run_reads, "graph_owned", lambda flow_id: True)
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda run_id: None)
     assert question_wait.chat_answer_outlook(F, ASKER) == {"state": "not_waiting"}
-    monkeypatch.setattr(legacy, "ai_run_record", lambda run_id: 1 / 0)
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda run_id: 1 / 0)
     assert question_wait.chat_answer_outlook(F, ASKER) == {"state": "unknown"}

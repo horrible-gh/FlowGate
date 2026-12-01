@@ -6,12 +6,12 @@ from contextlib import contextmanager
 
 import pytest
 
-from modules.flow_gate.db import connection as db_connection
-from modules.flow_gate.db import workflow_sequences as db_wfseq
-from modules.flow_gate.documents.constants import STEP_NOTE_MAX_CHARS
-from modules.flow_gate.services import work_plan_sequence_service as wpseq
-from modules.flow_gate.services import work_plan_service as wp
-from modules.flow_gate.services import workflow_decision_service as wds
+from flowgate.infra.db import connection as db_connection
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.workspace.document.core.constants import STEP_NOTE_MAX_CHARS
+from flowgate.flow.workplan.plan import sequence as wpseq
+from flowgate.flow.workplan.plan import service as wp
+from flowgate.flow.workflow.decision import service as wds
 
 PROJECT = "flowgate"
 GROUP = "flowgate.default.0406"
@@ -139,7 +139,7 @@ def test_template_rules_note_guidance_matches_the_canonical_limit():
 
 
 def test_work_plan_fill_mention_note_guidance_matches_the_canonical_limit(monkeypatch):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     monkeypatch.setattr(mention_service, "get_type_name", lambda code, locale: code)
     body = wp.initial_body(["D"], [], "wpprj")

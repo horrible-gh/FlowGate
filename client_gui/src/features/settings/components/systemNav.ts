@@ -3,10 +3,11 @@ import { useI18n } from 'vue-i18n'
 import { useSettingsMenu } from '../settingsMenu'
 import type { SubnavItem } from './SettingsSubnav.vue'
 
-/** 시스템 sub-navigation (mockup ⑩, flowgate.v02.0077; pages of 0076 T#1 D §1.1): 운영 › 일반 ·
- *  실행 자원 › System Agent · Account · 프로젝트 › 사용자 · 전체 프로젝트, each listed once its screen is
- *  registered (../settingsMenu) and headed by its group. The retired Workspace · 저장소 · 작업 환경 ·
- *  로그 · security policy · 시스템 정보 entries are gone, and nothing is shown as a disabled "준비 중" item. */
+/** System sub-navigation (mockup 10): Operations › General · Resources › System Agent · Voice input, each
+ *  listed once its screen is registered (../settingsMenu) and headed by its group. Users moved to Manage
+ *  and the all-projects table to the project selection. The retired Workspace, storage, work
+ *  environment, logs, security policy and system information entries are gone, and nothing is shown as
+ *  a disabled "coming soon" item. */
 export function useSystemNav() {
   const { t } = useI18n()
   const menu = useSettingsMenu()

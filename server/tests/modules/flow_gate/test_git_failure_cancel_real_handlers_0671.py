@@ -34,17 +34,17 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection  # noqa: E402
-from modules.flow_gate.db import git_concurrency as gc  # noqa: E402
-from modules.flow_gate.db import operation_job as db_jobs  # noqa: E402
-from modules.flow_gate.services.git import base_publish  # noqa: E402
-from modules.flow_gate.services.git import finalize_publish as fp  # noqa: E402
-from modules.flow_gate.services.git import instance_registry as reg  # noqa: E402
-from modules.flow_gate.services.git import job_runner as runner  # noqa: E402
-from modules.flow_gate.services.git import job_store as jobs  # noqa: E402
-from modules.flow_gate.services.git import lock_manager as lm  # noqa: E402
-from modules.flow_gate.services.git import merge_target  # noqa: E402
-from modules.flow_gate.services.git.credentials import GitServiceError  # noqa: E402
+from flowgate.infra.db import connection  # noqa: E402
+from flowgate.delivery.gate.repository import git_concurrency as gc  # noqa: E402
+from flowgate.infra.db import operation_job as db_jobs  # noqa: E402
+from flowgate.delivery.gate.publish import base as base_publish  # noqa: E402
+from flowgate.delivery.gate.publish import finalize as fp  # noqa: E402
+from flowgate.infra.git.locks import instance_registry as reg  # noqa: E402
+from flowgate.delivery.gate.jobs import runner  # noqa: E402
+from flowgate.delivery.gate.jobs import store as jobs  # noqa: E402
+from flowgate.infra.git.locks import manager as lm  # noqa: E402
+from flowgate.delivery.gate.merge.finalize import target as merge_target  # noqa: E402
+from flowgate.infra.git.credentials import GitServiceError  # noqa: E402
 
 NOW = "2026-10-05T13:00:00+09:00"
 P = "p_0671fc"
@@ -64,7 +64,7 @@ def env(db_path, monkeypatch):
     s._sq = None
     import sys as _sys
     for name, module in list(_sys.modules.items()):
-        if name.startswith("modules.flow_gate.") and hasattr(module, "get_store"):
+        if name.startswith("flowgate.") and hasattr(module, "get_store"):
             monkeypatch.setattr(module, "get_store", lambda s=s: s)
     with s.transaction():
         for table in ("resource_lock", "operation_job", "server_instance"):
@@ -81,7 +81,7 @@ def env(db_path, monkeypatch):
     monkeypatch.setattr(gc, "_current_instance_id", None)
     reg.register()
 
-    from modules.flow_gate.services import git_service as gs
+    from flowgate.delivery.gate.merge import review as gs
     monkeypatch.setattr(gs, "_project_of_group", lambda g: P)
     monkeypatch.setattr(gs, "complete_approve_git_action", lambda *a, **k: None)
     monkeypatch.setattr(gs, "realize_wf_done_transition", lambda *a, **k: None)

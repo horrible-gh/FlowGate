@@ -4,7 +4,7 @@ import AiSettingsView from '@/features/ai/AiSettingsView.vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
-import { setCurrentUser } from '@/core/auth/currentUser'
+import { setCurrentUserWithCaps as setCurrentUser } from '../../helpers/capabilities'
 import AiRoleMatrix from '@/features/ai/groups/AiRoleMatrix.vue'
 import AiGroupsPanel from '@/features/ai/groups/AiGroupsPanel.vue'
 import AiGroupEditDialog from '@/features/ai/groups/AiGroupEditDialog.vue'
@@ -321,7 +321,7 @@ describe('0120 first entry and role creation recovery', () => {
     const original = team('general','general')
     const wrapper = panel([original]); await submitRole(wrapper)
     expect(create).toHaveBeenCalledTimes(1)
-    expect(create).toHaveBeenCalledWith({ name: 'My roles', group_type: 'role' })
+    expect(create).toHaveBeenCalledWith({ name: 'My roles', group_type: 'role', owner_scope: 'system' })
     expect(wrapper.find('.role-matrix').exists()).toBe(false)
     expect((document.querySelector('.dialog-actions .ui-btn--primary') as HTMLButtonElement).disabled).toBe(true)
     ;(document.querySelector('.dialog-actions .ui-btn--primary') as HTMLButtonElement).click(); await flushPromises()
@@ -345,7 +345,7 @@ describe('0120 first entry and role creation recovery', () => {
     const input = document.querySelector('#ai-group-edit-name') as HTMLInputElement
     input.value='Ordinary'; input.dispatchEvent(new Event('input',{bubbles:true})); await flushPromises()
     ;(document.querySelector('.dialog-actions .ui-btn--primary') as HTMLButtonElement).click(); await flushPromises()
-    expect(create).toHaveBeenCalledWith({name:'Ordinary',group_type:'general'})
+    expect(create).toHaveBeenCalledWith({name:'Ordinary',group_type:'general',owner_scope:'system'})
     expect(wrapper.get('.group-detail-head h2').text()).toBe('new-general')
     expect(wrapper.find('.role-matrix').exists()).toBe(false)
   })
@@ -433,13 +433,14 @@ describe('0120 first entry and role creation recovery', () => {
     expect(wrapper.find('.role-matrix').exists()).toBe(false)
   })
 
-  it.each([false,true])('does not expose creation to non-administrators (empty=%s)', async empty => {
+  // F90-50: a non-administrator gets the notice and the button too; it makes their own role group (no write on entry).
+  it.each([false,true])('offers non-administrators their own role group and group creation (empty=%s)', async empty => {
     setCurrentUser({username:'reader',email:null,isAdmin:false})
     const create = vi.spyOn(api,'createAiGroup')
     const wrapper = panel(empty ? [] : [team('general','general')]); await flushPromises()
     expect(wrapper.get('.role-entry').text()).toContain('AI 역할 그룹이 없습니다.')
-    expect(wrapper.find('.role-entry button').exists()).toBe(false)
-    expect(wrapper.find('.detail-actions').exists()).toBe(false)
+    expect(wrapper.get('.role-entry button').text()).toBe('AI 역할 그룹 만들기')
+    expect(wrapper.find('.detail-actions button').exists()).toBe(true)
     expect(create).not.toHaveBeenCalled()
   })
 

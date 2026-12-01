@@ -62,7 +62,7 @@ class _FakeRequest:
 
 
 def _mention(head_type: str, **over):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     kwargs = dict(
         project=PROJECT, module="default", group="0405",
@@ -78,7 +78,7 @@ def _mention(head_type: str, **over):
 # ── 1. Section content ──
 
 def test_scope_section_body_follows_p0004(seed):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     section = mention_service._work_plan_scope_section(SCOPE, PROJECT, "ko")
     lines = section.split("\n")
@@ -102,7 +102,7 @@ def test_scope_section_body_follows_p0004(seed):
 
 def test_scope_section_draws_none_for_empty_arrays(seed):
     """Keep the section with both arrays empty: empty scope differs from missing scope guidance."""
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     section = mention_service._work_plan_scope_section(EMPTY_SCOPE, PROJECT, "ko")
     assert "장수를 셀 타입: (없음)" in section
@@ -112,7 +112,7 @@ def test_scope_section_draws_none_for_empty_arrays(seed):
 
 def test_a_stale_step_keys_field_is_ignored(seed):
     """legacy step_keys input must not restore the removed steps line."""
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     section = mention_service._work_plan_scope_section(
         {**SCOPE, "step_keys": ["DS#1", "TR#1", "ZZ"]}, PROJECT, "ko",
@@ -124,7 +124,7 @@ def test_a_stale_step_keys_field_is_ignored(seed):
 
 def test_scope_section_localises_without_a_steps_line(seed):
     """Remove the steps line and its trailing guidance in en and ja too."""
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     en = mention_service._work_plan_scope_section(SCOPE, PROJECT, "en")
     ja = mention_service._work_plan_scope_section(SCOPE, PROJECT, "ja")
@@ -136,7 +136,7 @@ def test_scope_section_localises_without_a_steps_line(seed):
 
 def test_scope_section_includes_the_planner_note_when_present(seed):
     """T0004 finding 1: preserve the UI note on the '전달 멘트' line."""
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     section = mention_service._work_plan_scope_section(SCOPE_WITH_NOTE, PROJECT, "ko")
     assert "전달 멘트: 기존 코드 스타일을 따르고 테스트를 함께 작성하십시오." in section
@@ -144,7 +144,7 @@ def test_scope_section_includes_the_planner_note_when_present(seed):
 
 def test_scope_section_note_defaults_to_none_when_absent(seed):
     """Both legacy omitted notes and empty strings render '(없음)'."""
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     without_key = mention_service._work_plan_scope_section(SCOPE, PROJECT, "ko")
     assert "전달 멘트: (없음)" in without_key
@@ -154,7 +154,7 @@ def test_scope_section_note_defaults_to_none_when_absent(seed):
 
 
 def test_scope_section_note_label_localises(seed):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     en = mention_service._work_plan_scope_section(SCOPE_WITH_NOTE, PROJECT, "en")
     ja = mention_service._work_plan_scope_section(SCOPE_WITH_NOTE, PROJECT, "ja")
@@ -171,14 +171,14 @@ def test_scope_section_note_label_localises(seed):
 # the provider_ids candidate multiselect.
 
 def test_scope_section_includes_the_default_provider_when_present(seed):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     section = mention_service._work_plan_scope_section(SCOPE_WITH_PROVIDER, PROJECT, "ko")
     assert "실행 프로바이더: aip_opus · aip_opus" in section
 
 
 def test_scope_section_default_provider_defaults_to_none_when_absent(seed):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     without_key = mention_service._work_plan_scope_section(SCOPE, PROJECT, "ko")
     assert "실행 프로바이더: (없음)" in without_key
@@ -189,7 +189,7 @@ def test_scope_section_default_provider_defaults_to_none_when_absent(seed):
 
 
 def test_scope_section_default_provider_label_localises(seed):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     en = mention_service._work_plan_scope_section(SCOPE_WITH_PROVIDER, PROJECT, "en")
     ja = mention_service._work_plan_scope_section(SCOPE_WITH_PROVIDER, PROJECT, "ja")
@@ -202,8 +202,8 @@ def test_scope_section_default_provider_label_localises(seed):
 
 
 def test_default_provider_uses_registered_display_name(seed, monkeypatch):
-    from modules.flow_gate.services import mention_service
-    from modules.flow_gate.settings import ai_settings_service
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.account.settings.ai import service as ai_settings_service
 
     monkeypatch.setattr(
         ai_settings_service, "resolve_effective",
@@ -215,7 +215,7 @@ def test_default_provider_uses_registered_display_name(seed, monkeypatch):
 
 def test_default_provider_renders_even_without_candidate_providers(seed):
     """Execution-provider selection is independent of provider_ids and renders with no candidates."""
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     scope = {"quantity_type_codes": ["DS"], "provider_ids": [], "provider_id": "aip_opus"}
     section = mention_service._work_plan_scope_section(scope, PROJECT, "ko")
@@ -231,7 +231,7 @@ def test_default_provider_renders_even_without_candidate_providers(seed):
 
 def test_scope_section_tells_the_worker_to_author_defaults_note_from_the_delivery_note(seed):
     """replace verbatim-copy instructions with new-authoring guidance."""
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     section = mention_service._work_plan_scope_section(SCOPE_WITH_NOTE, PROJECT, "ko")
     assert "그대로 옮겨 적으십시오" not in section
@@ -246,7 +246,7 @@ def test_scope_section_tells_the_worker_to_author_defaults_note_from_the_deliver
 
 def test_note_authoring_instruction_localises(seed):
     """en and ja must also omit verbatim-copy instructions."""
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     en = mention_service._work_plan_scope_section(SCOPE_WITH_NOTE, PROJECT, "en")
     ja = mention_service._work_plan_scope_section(SCOPE_WITH_NOTE, PROJECT, "ja")
@@ -258,7 +258,7 @@ def test_note_authoring_instruction_localises(seed):
 
 def test_execution_provider_rule_resolves_the_candidate_contradiction(seed):
     """An execution provider can be outside candidates; state which rule takes precedence."""
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     outside = {**SCOPE, "provider_id": "aip_outside"}
     section = mention_service._work_plan_scope_section(outside, PROJECT, "ko")
@@ -271,7 +271,7 @@ def test_execution_provider_rule_resolves_the_candidate_contradiction(seed):
 
 def test_execution_provider_rule_is_absent_without_an_execution_provider(seed):
     """Omit execution-provider guidance when none was selected, avoiding unnecessary mention text."""
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     section = mention_service._work_plan_scope_section(SCOPE, PROJECT, "ko")
     assert "단계 배정 후보가 아닙니다" not in section
@@ -281,7 +281,7 @@ def test_execution_provider_rule_is_absent_without_an_execution_provider(seed):
 
 
 def test_execution_provider_rule_localises(seed):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     en = mention_service._work_plan_scope_section(SCOPE_WITH_PROVIDER, PROJECT, "en")
     ja = mention_service._work_plan_scope_section(SCOPE_WITH_PROVIDER, PROJECT, "ja")
@@ -295,7 +295,7 @@ def test_template_rules_say_where_the_two_values_go(seed):
     rev1 had no defaults.provider_id rule and only defined defaults.note as a shared
     one-line note; it did not instruct workers how to use the delivery note.
     """
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     ko = "\n".join(wp.TEMPLATE_RULES["ko"])
     assert "그대로 옮겨 적습니다" not in ko
@@ -312,7 +312,7 @@ def test_template_rules_say_where_the_two_values_go(seed):
 
 def test_the_template_pointer_delivers_those_rules_to_the_worker(seed):
     """Deliver the rules through the design_template/WP response linked by the mention."""
-    from modules.flow_gate.services import help_catalog
+    from flowgate.interaction.help import help_catalog
 
     payload = help_catalog.build_child("design_template", "WP", _wp_help_ctx())
     rules = "\n".join(payload["content"]["rules"])
@@ -321,8 +321,8 @@ def test_the_template_pointer_delivers_those_rules_to_the_worker(seed):
 
 
 def test_provider_lines_use_registered_display_names(seed, monkeypatch):
-    from modules.flow_gate.services import mention_service
-    from modules.flow_gate.settings import ai_settings_service
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.account.settings.ai import service as ai_settings_service
 
     monkeypatch.setattr(
         ai_settings_service, "resolve_effective",
@@ -338,8 +338,8 @@ def test_provider_lines_use_registered_display_names(seed, monkeypatch):
 
 def test_unknown_provider_degrades_to_its_id(seed, monkeypatch):
     """Provider lookup failure still produces a mention, using the ID instead of a name."""
-    from modules.flow_gate.services import mention_service
-    from modules.flow_gate.settings import ai_settings_service
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.account.settings.ai import service as ai_settings_service
 
     def _boom(_project):
         raise RuntimeError("settings unavailable")
@@ -349,7 +349,7 @@ def test_unknown_provider_degrades_to_its_id(seed, monkeypatch):
 
 
 def test_scope_section_localises(seed):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     assert "## Work plan scope to delegate" in mention_service._work_plan_scope_section(
         EMPTY_SCOPE, PROJECT, "en")
@@ -385,7 +385,7 @@ def test_edit_mention_never_grows_the_section(seed):
 # ── 3. Propagate scope through /workflow/advance ──
 
 def test_advance_request_models_declare_work_plan_scope():
-    from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
+    from flowgate.flow.workflow.decision import routes as wdr
 
     body = wdr.AdvanceBodyRequest(doc_id=ROOT_DOC, work_plan_scope=SCOPE)
     assert body.work_plan_scope == SCOPE
@@ -394,7 +394,7 @@ def test_advance_request_models_declare_work_plan_scope():
 
 
 def test_advance_route_forwards_work_plan_scope(monkeypatch):
-    from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
+    from flowgate.flow.workflow.decision import routes as wdr
 
     captured: dict = {}
     monkeypatch.setattr(wdr, "verify_bearer", lambda _r: {"issued_to": "pm-1"})
@@ -417,7 +417,7 @@ def test_advance_route_forwards_work_plan_scope(monkeypatch):
 # ── 4. AI invocation: work_plan_proposal ──
 
 def test_proposal_scope_is_allowed_and_maps_to_a_new_token():
-    from modules.flow_gate.api.v1 import ai_invoke_routes as air
+    from flowgate.ai.invoke import routes as air
 
     assert "work_plan_proposal" in air._ALLOWED_SCOPES
     assert air._TOKEN_SCOPE["work_plan_proposal"] == "new"
@@ -426,7 +426,7 @@ def test_proposal_scope_is_allowed_and_maps_to_a_new_token():
 
 
 def test_proposal_start_request_carries_the_scope():
-    from modules.flow_gate.api.v1 import ai_invoke_routes as air
+    from flowgate.ai.invoke import routes as air
 
     body = air.AiInvokeStartRequest(
         project=PROJECT, module="default", group="0405", doc_ref=ROOT_DOC,
@@ -438,7 +438,7 @@ def test_proposal_start_request_carries_the_scope():
 
 
 def test_proposal_rejects_continuous_mode(monkeypatch):
-    from modules.flow_gate.api.v1 import ai_invoke_routes as air
+    from flowgate.ai.invoke import routes as air
 
     monkeypatch.setattr(air, "_require_user", lambda _r: {"issued_to": "usr_wp_001",
                                                           "_is_user_jwt": True})
@@ -463,11 +463,11 @@ def test_create_accepts_zero_for_unselected_types(seed, storage_root):
 
     client = _client()
     with mock_patch(
-        "modules.flow_gate.documents.routers.work_plan._providers",
+        "flowgate.flow.workplan.plan.routes._providers",
         return_value=[{"id": "aip_opus", "name": "Claude Opus", "kind": "claude",
                        "exec_type": "cli", "enabled": True}],
     ), mock_patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0405-WP",
     ):
         resp = client.post("/api/v1/documents/work-plan", json={
@@ -493,11 +493,11 @@ def test_non_ai_create_preserves_the_planner_note_verbatim_in_defaults(seed, sto
 
     client = _client()
     with mock_patch(
-        "modules.flow_gate.documents.routers.work_plan._providers",
+        "flowgate.flow.workplan.plan.routes._providers",
         return_value=[{"id": "aip_opus", "name": "Claude Opus", "kind": "claude",
                        "exec_type": "cli", "enabled": True}],
     ), mock_patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0407-WP",
     ):
         resp = client.post("/api/v1/documents/work-plan", json={
@@ -519,11 +519,11 @@ def test_create_still_accepts_an_empty_planner_note(seed, storage_root):
 
     client = _client()
     with mock_patch(
-        "modules.flow_gate.documents.routers.work_plan._providers",
+        "flowgate.flow.workplan.plan.routes._providers",
         return_value=[{"id": "aip_opus", "name": "Claude Opus", "kind": "claude",
                        "exec_type": "cli", "enabled": True}],
     ), mock_patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0408-WP",
     ):
         resp = client.post("/api/v1/documents/work-plan", json={
@@ -544,7 +544,7 @@ def test_create_still_rejects_a_negative_quantity(seed, storage_root):
 
     client = _client()
     with mock_patch(
-        "modules.flow_gate.documents.routers.work_plan._providers",
+        "flowgate.flow.workplan.plan.routes._providers",
         return_value=[{"id": "aip_opus", "name": "Claude Opus", "kind": "claude",
                        "exec_type": "cli", "enabled": True}],
     ):
@@ -565,9 +565,9 @@ def test_create_still_rejects_a_negative_quantity(seed, storage_root):
 @pytest.fixture(scope="module")
 def issued_wp_mention(seed, storage_root):
     """Real route, token, and mention: the actual body cited in the TR."""
-    from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
-    from modules.flow_gate.db.connection import FlowGateStore, get_store
-    from modules.flow_gate.services import workflow_decision_service as wds
+    from flowgate.flow.workflow.decision import routes as wdr
+    from flowgate.infra.db.connection import FlowGateStore, get_store
+    from flowgate.flow.workflow.decision import service as wds
 
     # The focused 0395 fixture disables registered SQL. Restore the production fallback
     # loader to exercise real workflow CRUD, as the 0395 integration tests do.
@@ -640,7 +640,7 @@ def _wp_help_ctx():
 
 def test_the_template_pointer_is_not_a_dead_link(seed):
     """The linked design_template/WP endpoint returns the real canonical JSON template."""
-    from modules.flow_gate.services import help_catalog
+    from flowgate.interaction.help import help_catalog
 
     ctx = _wp_help_ctx()
     assert help_catalog.decide_visibility("design_template", ctx).visible is True
@@ -652,7 +652,7 @@ def test_the_template_pointer_is_not_a_dead_link(seed):
 
 def test_the_submit_pointer_states_the_work_plan_body_format(seed):
     """The linked submit help specifies canonical JSON for WP tokens."""
-    from modules.flow_gate.services import help_catalog
+    from flowgate.interaction.help import help_catalog
 
     payload = help_catalog.build_item("submit", _wp_help_ctx())["content"]
     assert payload["content_format"]["format"] == "canonical_json"
@@ -665,9 +665,9 @@ def test_issued_wp_mention_carries_the_planner_note(seed, storage_root):
     The shared module fixture uses note-free SCOPE for other tests, so issue a separate
     advance request with SCOPE_WITH_NOTE here.
     """
-    from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
-    from modules.flow_gate.db.connection import FlowGateStore, get_store
-    from modules.flow_gate.services import workflow_decision_service as wds
+    from flowgate.flow.workflow.decision import routes as wdr
+    from flowgate.infra.db.connection import FlowGateStore, get_store
+    from flowgate.flow.workflow.decision import service as wds
 
     store = get_store()
     store._sql = FlowGateStore._sql.__get__(store, type(store))
@@ -717,7 +717,7 @@ def test_create_leaves_every_step_unassigned_when_defaults_provider_is_null(seed
     unassigned option. the earlier implementation task 3 leaves step/default assignment to WorkPlanEditor.vue
     after creation.
     """
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     candidates = wp.snapshot_candidates(
         ["aip_opus"],
@@ -747,7 +747,7 @@ def test_ai_authored_wp_body_preserves_defaults_note(seed):
     """AI-authored WP inbox submissions use the same validate() call as _handle_new;
     validation must preserve defaults.note.
     """
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     plan = wp.initial_body(
         ["DS", "T"],
@@ -776,7 +776,7 @@ def test_issued_token_is_a_new_scope_token(issued_wp_mention):
 
 def test_scope_tail_tells_the_worker_to_leave_the_provider_empty(seed):
     """With no candidates, instruct the worker to leave the provider empty instead of selecting a candidate."""
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     section = mention_service._work_plan_scope_section(
         {"quantity_type_codes": ["DS", "T"], "provider_ids": []}, PROJECT, "ko",
@@ -789,7 +789,7 @@ def test_scope_tail_tells_the_worker_to_leave_the_provider_empty(seed):
 
 
 def test_scope_tail_for_empty_candidates_localises(seed):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     empty = {"quantity_type_codes": ["DS"], "provider_ids": []}
     en = mention_service._work_plan_scope_section(empty, PROJECT, "en")
@@ -801,7 +801,7 @@ def test_scope_tail_for_empty_candidates_localises(seed):
 
 
 def test_scope_tail_is_unchanged_when_candidates_exist(seed):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     section = mention_service._work_plan_scope_section(SCOPE, PROJECT, "ko")
     assert "후보에 없는 공급자를 steps[].provider_id 에 적지 마십시오." in section
@@ -814,9 +814,9 @@ def test_create_accepts_empty_candidates_when_the_project_has_no_provider(seed, 
 
     client = _client()
     with mock_patch(
-        "modules.flow_gate.documents.routers.work_plan._providers", return_value=[],
+        "flowgate.flow.workplan.plan.routes._providers", return_value=[],
     ), mock_patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0406-WP",
     ):
         resp = client.post("/api/v1/documents/work-plan", json={
@@ -847,11 +847,11 @@ def test_create_now_accepts_empty_candidates_when_providers_exist(seed, storage_
 
     client = _client()
     with mock_patch(
-        "modules.flow_gate.documents.routers.work_plan._providers",
+        "flowgate.flow.workplan.plan.routes._providers",
         return_value=[{"id": "aip_opus", "name": "Claude Opus", "kind": "claude",
                        "exec_type": "cli", "enabled": True}],
     ), mock_patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0591-WP",
     ):
         resp = client.post("/api/v1/documents/work-plan", json={
@@ -875,13 +875,13 @@ def test_create_builds_an_all_zero_canonical_wp_with_nothing_picked(seed, storag
 
     client = _client()
     with mock_patch(
-        "modules.flow_gate.documents.routers.work_plan._providers",
+        "flowgate.flow.workplan.plan.routes._providers",
         return_value=[
             {"id": "aip_opus", "name": "Claude Opus", "kind": "claude", "exec_type": "cli", "enabled": True},
             {"id": "aip_sonnet", "name": "Claude Sonnet", "kind": "claude", "exec_type": "cli", "enabled": True},
         ],
     ), mock_patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0592-WP",
     ):
         resp = client.post("/api/v1/documents/work-plan", json={

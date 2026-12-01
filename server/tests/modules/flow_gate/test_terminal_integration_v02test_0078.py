@@ -29,9 +29,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import terminal_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.services import terminal_pty, terminal_sessions as ts
+from flowgate.workspace.terminal import routes as terminal_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.workspace.terminal import pty as terminal_pty, sessions as ts
 
 pytestmark = [pytest.mark.timeout(120), pytest.mark.standard]
 
@@ -80,8 +80,8 @@ def test_the_application_mounts_the_agreed_terminal_paths():
 
 
 def test_terminal_routes_are_not_group_writes_and_a_running_card_does_not_block_them(tmp_path, monkeypatch):
-    from modules.flow_gate.db import group_ai_leases
-    from modules.flow_gate.services import mutation_policy as policy
+    from flowgate.ai.invoke.repository import group_ai_leases
+    from flowgate.workspace.document.core import mutation_policy as policy
 
     for path, method in (("/flowgate/api/v1/terminal/sessions", "POST"),
                          ("/flowgate/api/v1/terminal/sessions/{session_id}", "DELETE")):
@@ -223,7 +223,7 @@ else:
 
 @pytest.fixture
 def real(tmp_path, monkeypatch, caplog):
-    from modules.flow_gate.db import workflow_events
+    from flowgate.flow.workflow.repository import workflow_events
 
     rows: list[dict] = []
     monkeypatch.setattr(workflow_events, "create", lambda data: rows.append(data) or data)

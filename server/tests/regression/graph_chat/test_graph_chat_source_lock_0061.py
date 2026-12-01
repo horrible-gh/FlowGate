@@ -1,7 +1,7 @@
 """(WP answer 2): a chat's edit / edit-once source access is refused while the Flow's Graph run
 is running, paused or stopping (409 ``graph_run_locked``); a read chat and an idle / absent run are not.
 
-The judgement is ``flowgate.graph_run.editing.chat_source_refusal`` (registered as the ``chat_source_refusal`` Graph
+The judgement is ``flowgate.flow.graph.run.editing.chat_source_refusal`` (registered as the ``chat_source_refusal`` Graph
 execution hook); ``token_service.issue`` asks it for a chat token only when the token would carry edit access, before
 the token row is written or an edit-once claim is taken. No database: the run read and the token storage are stubbed.
 """
@@ -13,10 +13,11 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from flowgate.graph_run import editing
-from modules.flow_gate.graph_workflow.api import graph_messages
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.services import graph_execution_hooks, token_scratch, token_service
+from flowgate.flow.graph.run import editing
+from flowgate.flow.graph.http import graph_messages
+from flowgate.flow.graph.store import run_store
+from flowgate.flow.graph.ports import graph_execution_hooks
+from flowgate.account.identity.tokens import scratch as token_scratch, service as token_service
 
 FLOW = "flowgate.v02.0061"
 PROJECT = "project-0061"
@@ -60,7 +61,7 @@ def test_an_unknown_locale_falls_back_to_korean(monkeypatch):
 
 
 def test_the_judgement_is_the_registered_hook():
-    from flowgate.graph_run import execution
+    from flowgate.flow.graph.run.execution import service as execution
     assert execution._ACTIONS["chat_source_refusal"] is editing.chat_source_refusal
 
 
@@ -75,9 +76,9 @@ class _Store:
 @pytest.fixture
 def issuing(monkeypatch, tmp_path, migrated_sqlite_db):
     """Stub token rows; give the real scratch write gate an isolated reference DB."""
-    from modules.flow_gate.db import connection, _SqliteDbAdapter, _SqliteTxnAdapter
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration
+    from flowgate.infra.db import connection, _SqliteDbAdapter, _SqliteTxnAdapter
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration
     db = connection.FlowGateStore.__new__(connection.FlowGateStore)
     db._db, db._sq = _SqliteDbAdapter(migrated_sqlite_db("l3verify-chat-source-lock.db")), None
     monkeypatch.setattr(connection, "STORE", db)
@@ -112,7 +113,7 @@ def test_an_edit_chat_of_a_locked_flow_is_refused_before_anything_is_written(iss
     root, written, calls = issuing
     monkeypatch.setattr(token_service, "_resolve_chat_source_access", lambda *_: resolved)
     monkeypatch.setattr(run_store, "active_run", _run("paused"))
-    from modules.flow_gate.db import user_chat_source_access
+    from flowgate.interaction.chat.repository import user_chat_source_access
     monkeypatch.setattr(user_chat_source_access, "claim", lambda *_: pytest.fail("no edit-once claim"))
 
     with pytest.raises(HTTPException) as refused:

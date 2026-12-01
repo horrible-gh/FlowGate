@@ -24,7 +24,6 @@ from test_fg_review_retry_verdict_0128 import (
     env,
     json,
     ledger,
-    legacy,
     node_run,
     one,
     os,
@@ -33,6 +32,7 @@ from test_fg_review_retry_verdict_0128 import (
     sa,
     wired,
 )
+from flowgate.flow.graph.canvas import flow_guard as legacy
 
 def test_retry_false_does_not_restore_failed_assignment(env, decided, monkeypatch):
     key, doc, a = _failed(env, monkeypatch, "result_review")

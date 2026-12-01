@@ -93,10 +93,10 @@ def test_a_person_s_save_of_the_rejected_ai_result_opens_no_seq_and_the_command_
     submission. So the save / a read opens nothing, the command's ``seq`` 2 takes the saved document's mark as its
     basis, and its first hop is the one ``compute_review_baseline`` gives for that state: rework (the AI reworks the
     person's edit with the last rejection reason)."""
-    from flowgate.card_settings import stage_assignment as sa
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.documents.routers import documents
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.workspace.document.core import routes as documents
+    from flowgate.infra.storage.paths import get_storage_root
 
     a, _a2, _a3, result, first = _spent(env, monkeypatch, starts)
     why = "Name every error code of table v2."
@@ -154,7 +154,7 @@ def test_a_command_requests_every_admitted_card_of_a_flow_again_and_nothing_of_a
     (``total_timeout``) admitted, c (``review_verdict_hold``) excluded. One command: a and b each get their ``seq`` 2 with
     its ledger request and loop start, both are the step's targets; c is asked too (every review row is) and gets
     nothing — no ``seq``, no ledger request, no loop start, still waiting with its own reason."""
-    from flowgate.card_settings import assigned_review
+    from flowgate.flow.card.settings.review import assigned as assigned_review
 
     a, b, c = _fan(env)
     command(env, "full")
@@ -193,6 +193,6 @@ def test_a_command_requests_every_admitted_card_of_a_flow_again_and_nothing_of_a
     assert one(env, c, "result_review", 2) is None and one(env, c, "result_review", 1) == firsts[c]
     assert len([l for l in ledger(env) if l["attempt_id"] == firsts[c]["attempt_id"]]) == requests_of_c
     assert node_run(env, c)["status"] == "review"
-    assert _wire(env, c)["intervention"] == {"kind": "needs_intervention",
-                                             "reason": "review_not_passed:review_verdict_hold"}
+    held = {k: v for k, v in _wire(env, c)["intervention"].items() if k != "stop_detail"}   # F98-4: an added field
+    assert held == {"kind": "needs_intervention", "reason": "review_not_passed:review_verdict_hold"}
     assert _run()["step_node_keys"] == (sorted([a, b]) if mode == "step" else None)

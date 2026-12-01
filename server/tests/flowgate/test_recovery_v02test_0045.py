@@ -11,10 +11,11 @@ from unittest.mock import Mock
 import pytest
 from test_fg_card_settings import legacy_cards, FA, _sql, db_path, decided, env, node, put_draft
 from test_chat_control_v02test_0023 import _group, _draft, _ai_card, _write_instruction, gate_policy
-from flowgate.chat_control import service
-from flowgate.graph_run import recovery, recovery_basis as basis, recovery_store as store, workspace
-from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-from modules.flow_gate.graph_workflow.store import run_store
+from flowgate.interaction.chat.control import service
+from flowgate.flow.graph.run.recovery import service as recovery, basis, store
+from flowgate.flow.graph.run.execution import workspace
+from flowgate.flow.graph.engine.errors import GraphApiError
+from flowgate.flow.graph.store import run_store
 
 pytestmark = pytest.mark.usefixtures("legacy_cards")
 HEAD = "b" * 40
@@ -35,7 +36,7 @@ def restore_agent_pepper():
 def running(env, decided, gate_policy, monkeypatch):
     put_draft(env, FA, 0, [node("tmp_r", "R")])
     key = service.place(_group(), "u_kim", {"cards": [{}]})["cards"][0]["node_key"]
-    from flowgate.card_documents import repository
+    from flowgate.flow.card.documents import repository
     instruction = next(r["doc_id"] for r in repository.rows(FA, [key]) if r["slot"] == "instruction")
     _write_instruction(instruction, "Implement the requested change.")
     _ai_card(key)
@@ -58,7 +59,7 @@ def body(state, node=True, key="request-1"):
 
 def hold_result(state):
     db, aid, rid, key = state["db"], state["attempt_id"], state["run_id"], state["key"]
-    from flowgate.card_documents import repository
+    from flowgate.flow.card.documents import repository
     doc = next(r["doc_id"] for r in repository.rows(FA, [key]) if r["slot"] == "report")
     _write_instruction(doc, "Previous result, held for review.")
     _sql(db, "UPDATE documents SET doc_review_status = 'rejected' WHERE doc_id = ?", [doc])
@@ -101,7 +102,7 @@ def test_retry_preserves_held_report_and_creates_one_attempt(running):
     assert old["status"] == "invalidated" and old["input_commit"] == OLD
     assert any(doc in r["payload_json"] for r in _sql(running["db"], "SELECT payload_json FROM graph_run_events WHERE cause = 'explicit_retry'"))
     assert _sql(running["db"], "SELECT doc_review_status FROM documents WHERE doc_id = ?", [doc])[0]["doc_review_status"] == "rejected"
-    from flowgate.card_documents import repository
+    from flowgate.flow.card.documents import repository
     fresh = next(r["doc_id"] for r in repository.rows(FA, [running["key"]]) if r["slot"] == "report")
     assert fresh != doc
     assert not any(r["result_doc_id"] == doc for r in run_store.node_runs(first["run_id"]))
@@ -203,7 +204,7 @@ def test_workspace_uses_pinned_retry_and_refuses_changed_predecessor(running, mo
 
 
 def test_new_tools_are_registered_and_both_transports_authenticate(monkeypatch):
-    from flowgate.chat_control import recovery_tools, authz, routes, tools
+    from flowgate.interaction.chat.control import recovery_tools, authz, routes, tools
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     names = {d["name"] for d in tools.descriptors()}
@@ -234,7 +235,7 @@ def test_pending_restart_blocks_other_commands(running, monkeypatch):
     monkeypatch.setattr(workspace, "cleanup_for_stop", lambda aid: False)
     request = body(running, node=False)
     assert recovery.restart(_group(), "u_kim", request, lambda: None)["pending"]
-    from modules.flow_gate.graph_workflow.services import run_service
+    from flowgate.flow.graph.engine.run import service as run_service
     with pytest.raises(GraphApiError) as caught:
         run_service.start_run(_group(), "u_kim", None, "full")
     assert caught.value.code == "recovery_in_progress"
@@ -269,8 +270,8 @@ def test_start_with_stale_context_does_not_resume_old_attempt(running):
 def test_retry_context_includes_card_settings_version(running):
     hold_result(running)
     request = body(running)
-    from flowgate.card_settings import repository
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     with_flow_guard(FA, lambda: repository.bump_version(FA, running["key"]))
     with pytest.raises(GraphApiError) as caught:
         recovery.retry(_group(), "u_kim", running["key"], request, lambda: None)
@@ -325,8 +326,8 @@ def test_concurrent_restart_has_only_one_new_run(running, monkeypatch):
 
 def test_chat_adapter_keeps_recheck_tickets_until_exit(monkeypatch):
     from types import SimpleNamespace
-    from flowgate.chat_control import recovery as chat, authz
-    from flowgate.card_document_edit import chat_authz, chat_gate
+    from flowgate.interaction.chat.control import recovery as chat, authz
+    from flowgate.flow.card.document_edit.chat import authz as chat_authz, gate as chat_gate
     caller = SimpleNamespace(scope=SimpleNamespace(user_id="user", project_id="project"),
                              group={"group_id": FA}, token={}, run={})
     tickets, released = [], []
@@ -350,8 +351,8 @@ def test_chat_adapter_keeps_recheck_tickets_until_exit(monkeypatch):
 
 
 def test_foreign_flow_rejected_before_target_lookup(monkeypatch):
-    from flowgate.chat_control import authz
-    from flowgate.graph_read import authz as graph
+    from flowgate.interaction.chat.control import authz
+    from flowgate.flow.graph.read import authz as graph
     monkeypatch.setattr(graph.chat_authz, "token_live", lambda token: graph.chat_authz.LIVE)
     monkeypatch.setattr(graph.chat_authz, "check_run_token_binding", lambda *a: None)
     monkeypatch.setattr(graph, "_live", lambda *a: None)
@@ -361,3 +362,29 @@ def test_foreign_flow_rejected_before_target_lookup(monkeypatch):
         authz.read_caller({"action_scope": "chat", "group_id": FA}, "foreign.flow", {})
     assert caught.value.status == 403 and caught.value.code == "flow_access_denied"
     forbidden.assert_not_called()
+
+
+@pytest.mark.parametrize("instruction", ["omit", "use"])
+def test_restart_empty_instruction_obeys_omit_without_changing_refusal(running, monkeypatch, instruction):
+    from test_fg_card_settings import setting
+    from flowgate.flow.card.documents import repository
+
+    hold_result(running)
+    key = running["key"]
+    doc = next(r["doc_id"] for r in repository.rows(FA, [key]) if r["slot"] == "instruction")
+    _write_instruction(doc, "")
+    setting(running, FA, key, "instruction", instruction)
+    monkeypatch.setattr(workspace, "cleanup_for_stop", lambda aid: True)
+    request = body(running, node=False)
+    if instruction == "use":
+        with pytest.raises(GraphApiError) as caught:
+            recovery.restart(_group(), "u_kim", request, lambda: None)
+        assert (caught.value.status, caught.value.code) == (409, "chat_run_instruction_missing")
+        assert caught.value.params == {"node_keys": [key]}
+        assert run_store.current_run(FA)["run_id"] == running["run_id"]
+        assert store.request(FA, request["request_id"]) is None
+    else:
+        result = recovery.restart(_group(), "u_kim", request, lambda: None)
+        assert result["new_run_id"] != running["run_id"] and not result["pending"]
+        assert next(r["doc_id"] for r in repository.rows(FA, [key]) if r["slot"] == "instruction") == doc
+        assert next(n for n in run_store.node_runs(result["new_run_id"]) if n["node_key"] == key)["stage"] == "result"

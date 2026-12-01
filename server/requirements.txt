@@ -41,3 +41,12 @@ PyYAML==6.0.3
 # An already-installed server picks it up with `pip install -r server/requirements.txt`.
 pywinpty==3.1.2; sys_platform == "win32"
 psutil==7.2.2; sys_platform == "win32"
+# flowgate.v02test.0090 (F90-41, T0074): OS account login backends loaded by
+# server/flowgate/account/identity/auth/os_auth.py -- win32security.LogonUser on Windows,
+# pam.pam().authenticate / pam_acct_mgmt on Linux. Without them OS login stays off
+# (os_auth._backend / available() is False).
+# pywin32 312 ships CPython 3.9-3.15 wheels (win32/x64/ARM64). python-pam 2.1.1 has no
+# runtime dependency (2.0.2 imports six without declaring it, so no separate six pin is
+# needed) and needs Python >= 3.11 (the Dockerfile and CI run 3.12).
+pywin32==312; sys_platform == "win32"
+python-pam==2.1.1; sys_platform == "linux"

@@ -20,11 +20,15 @@ import type {
   AiRoleProfileOptions,
   RoleProfileRole,
   RoleProfileValue,
-  AiGroupInput,
+  AiGroupCreateInput,
   AiGroupRoleInput,
   AiGroupStateInput,
   AiGroupUpdateInput,
   AiProbeResult,
+  CliModelCatalog,
+  CliPresetComposeInput,
+  CliPresetComposeResult,
+  CliPresetParseResult,
   MyAiPreferences,
   MyAiPreferencesUpdate,
   ProviderItem,
@@ -82,6 +86,8 @@ function aiErrorMessage(error: unknown, fallbackKey: string, fieldErrors: AiFiel
   const { code, network, status } = normalizeApiError(error)
   if (network) return String(i18n.global.t('error.network'))
   if (status === 401) return String(i18n.global.t('error.unauthorized'))
+  // An AI group refusal names its reason (e.g. ai_group_edit_forbidden); any other 403 stays generic.
+  if (status === 403 && code && i18n.global.te(`gui.ai.errors.${code}`)) return String(i18n.global.t(`gui.ai.errors.${code}`))
   if (status === 403) return String(i18n.global.t('error.forbidden'))
   if (code === 'provider_in_use') return String(i18n.global.t('common.toast.ai_provider_in_use'))
   // the first AI setup was refused because cards of the Flow run - name them.
@@ -180,6 +186,33 @@ export async function probeSystemAi(provider: ProviderItem): Promise<AiProbeResu
   )
 }
 
+// CLI model catalog and composition (flowgate.v02test.0097): the connection editor draws its
+// kind/version/model/effort lists from the server and lets the server build the command and name.
+export async function fetchCliModelCatalog(): Promise<CliModelCatalog> {
+  const data = await call(
+    () => getRequest<{ catalog?: CliModelCatalog }>(`${API}/ai-settings/cli-model-catalog`),
+    'gui.ai.providers.catalog_load_failed',
+  )
+  return data.catalog ?? {}
+}
+
+export async function composeCliPreset(input: CliPresetComposeInput): Promise<CliPresetComposeResult> {
+  return call(
+    () => postRequest<CliPresetComposeResult>(`${API}/ai-settings/cli-preset-compose`, input),
+    'gui.ai.providers.compose_failed',
+  )
+}
+
+export async function parseCliPreset(cliCommand: string, kind?: string): Promise<CliPresetParseResult> {
+  return call(
+    () => postRequest<CliPresetParseResult>(`${API}/ai-settings/cli-preset-parse`, {
+      cli_command: cliCommand,
+      ...(kind ? { kind } : {}),
+    }),
+    'gui.ai.providers.compose_failed',
+  )
+}
+
 // Read-only system AI for users who are not administrators (the "AI 관리" list shows both owners).
 export async function fetchVisibleSystemAi(): Promise<VisibleSystemAi> {
   return call(() => getRequest<VisibleSystemAi>('/api/v1/system/ai-providers'), 'gui.ai.request_failed.system_load')
@@ -225,14 +258,6 @@ export async function fetchCurrentConnectionTest(projectId: string, providerId: 
   )
 }
 
-// Repeat-count ceiling: the system setting ai_repeat_count_max (system.settings.manage).
-export async function saveRepeatCountMax(value: number): Promise<void> {
-  await call(
-    () => patchRequest('/api/v1/system/settings', { updates: { ai_repeat_count_max: String(value) } }),
-    'gui.ai.request_failed.repeat_limit_save',
-  )
-}
-
 // Title AI: the system setting ai_title_provider — 'off', 'executor' (the AI that ran the card/chat) or a provider id.
 // Read only from the GET /system/settings row and saved alone on PATCH /system/settings (system.settings.manage).
 // null = the row is not there.
@@ -253,7 +278,7 @@ export async function saveTitleProvider(value: string): Promise<void> {
 }
 
 // v02test.0089: my own title AI and repeat limit (GET/PATCH /me/ai-preferences, the signed-in user only).
-// The repeat limit can never pass the system ceiling (ai_repeat_count_max); PATCH answers the same shape as GET.
+// The repeat limit is 1~30 (F96-11: no system ceiling); PATCH answers the same shape as GET.
 export async function fetchMyAiPreferences(): Promise<MyAiPreferences> {
   return call(() => getRequest<MyAiPreferences>('/api/v1/me/ai-preferences'), 'gui.ai.request_failed.my_preferences_load')
 }
@@ -365,7 +390,7 @@ export async function getAiGroup(groupId: string): Promise<AiGroup> {
   return call(() => getRequest<AiGroup>(group(groupId)), 'gui.ai.groups.load_failed')
 }
 
-export async function createAiGroup(input: AiGroupInput): Promise<AiGroup> {
+export async function createAiGroup(input: AiGroupCreateInput): Promise<AiGroup> {
   return call(() => postRequest<AiGroup>(`${API}/ai-groups`, input), 'gui.ai.groups.save_failed')
 }
 

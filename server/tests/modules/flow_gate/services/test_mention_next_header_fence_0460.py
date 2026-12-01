@@ -19,7 +19,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import mention_service  # noqa: E402
+from flowgate.ai.prompt.mention import service as mention_service  # noqa: E402
 
 _HEADER = "## Instruction to include next document header"
 

@@ -87,8 +87,8 @@ def t505_conn():
 def t505_client(t505_conn):
     from unittest.mock import patch
 
-    from modules.flow_gate.api.v1.module_routes import router as module_router
-    from modules.flow_gate.services.auth_outbound import verify_bearer
+    from flowgate.workspace.project.modules.routes import router as module_router
+    from flowgate.ai.source.auth_outbound import verify_bearer
 
     app = FastAPI()
     app.include_router(module_router)
@@ -98,8 +98,8 @@ def t505_client(t505_conn):
     def _mock_verify(request):
         return {"issued_to": "tester", "user_id": "tester"}
 
-    with patch("modules.flow_gate.api.v1.module_routes.get_store", return_value=store), \
-         patch("modules.flow_gate.api.v1.module_routes.verify_bearer", side_effect=_mock_verify):
+    with patch("flowgate.workspace.project.modules.routes.get_store", return_value=store), \
+         patch("flowgate.workspace.project.modules.routes.verify_bearer", side_effect=_mock_verify):
         yield TestClient(app, raise_server_exceptions=True)
 
 
@@ -191,9 +191,9 @@ class TestGroupTreeIncludesProjectModules:
         )
         t505_conn.commit()
 
-        from modules.flow_gate.process_service import get_group_tree
+        from flowgate.workspace.document.workflow.process import get_group_tree
 
-        from modules.flow_gate.db import connection as _conn
+        from flowgate.infra.db import connection as _conn
 
         # With store.py retired, all get_group_tree DB access (get_project_modules,
         # get_groups_by_projects, get_docs_for_tree_by_group, and

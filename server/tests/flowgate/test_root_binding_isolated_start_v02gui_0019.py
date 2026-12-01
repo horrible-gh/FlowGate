@@ -9,32 +9,32 @@ wins (0061). The run scope is not changed: a card with no line is not run.
 import pytest
 
 from test_fg_card_settings import FA, _h, db_path, edge, env, node, put_draft  # noqa: F401 — fixtures by name
-from flowgate.graph_validation.run_scope import run_scope
-from modules.flow_gate.graph_workflow.domain import policies, root_binding, run_policies, run_scope_ports
-from modules.flow_gate.graph_workflow.domain.graph_model import Graph, GraphEdge, GraphNode
-from modules.flow_gate.graph_workflow.store import assignment_store, definition_store
+from flowgate.flow.graph.validation.run_scope import run_scope
+from flowgate.flow.graph.model import policies, root_binding, run_policies, run_scope_ports
+from flowgate.flow.graph.model.graph_model import Graph, GraphEdge, GraphNode
+from flowgate.flow.graph.store import assignment_store, definition_store
 
 
 @pytest.fixture(autouse=True)
 def document_write_ports(monkeypatch):
     # Match startup's document write registration before the shared fixture seeds its root document.
-    from flowgate.card_document_edit import integration
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.card.document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     integration.register()
 
 
 @pytest.fixture
 def registered(monkeypatch):
-    """The product policies and run scope (``flowgate.graph_policies.integration``), as startup registers them."""
-    from flowgate.graph_policies import integration
+    """The product policies and run scope (``flowgate.flow.graph.policies.integration``), as startup registers them."""
+    from flowgate.flow.graph.policies import integration
     monkeypatch.setattr(policies, "_registered", dict(policies._registered))
     monkeypatch.setattr(policies, "_system_default", dict(policies._system_default))
     monkeypatch.setattr(run_policies, "_implementations", dict(run_policies._implementations))
     monkeypatch.setattr(run_scope_ports, "_handler", run_scope_ports._handler)
     integration.register()
-    from flowgate.graph_validation import integration as validation
-    from modules.flow_gate.graph_workflow.services import graph_validation_ports
+    from flowgate.flow.graph.validation import integration as validation
+    from flowgate.flow.graph.ports import graph_validation_ports
     monkeypatch.setattr(graph_validation_ports, "_handlers", dict(graph_validation_ports._handlers))
     validation.register()
 

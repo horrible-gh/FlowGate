@@ -4,7 +4,7 @@ from contextlib import contextmanager
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.documents import tr2_service as tr2
+from flowgate.delivery.report.tr2 import service as tr2
 
 
 def _body():
@@ -95,7 +95,7 @@ def test_file_and_revision_rollback_when_writer_fails(tmp_path, monkeypatch):
 
 
 def test_generic_markdown_content_route_cannot_overwrite_tr2(monkeypatch):
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
     monkeypatch.setattr(routes.document_service, "get_document",
                         lambda *_: {"doc_id": "d", "type_code": "TR2"})
     monkeypatch.setattr(routes, "_reject_if_group_disposed", lambda *_: None)
@@ -103,13 +103,13 @@ def test_generic_markdown_content_route_cannot_overwrite_tr2(monkeypatch):
     with pytest.raises(HTTPException) as error:
         routes.update_document_content(
             "d", routes.DocumentContentUpdate(content="unvalidated"),
-            current_user={"user_id": "human"})
+            current_user={"user_id": "human", "is_admin": True})
     assert error.value.status_code == 409
 
 
 def test_human_direct_route_passes_expected_revision_to_single_writer(monkeypatch):
-    from modules.flow_gate.documents.routers import documents as generic_routes
-    from modules.flow_gate.documents.routers import tr2 as routes
+    from flowgate.workspace.document.core import routes as generic_routes
+    from flowgate.delivery.report.tr2 import routes
     monkeypatch.setattr(routes, "_doc", lambda *_: {"doc_id": "d", "type_code": "TR2"})
     monkeypatch.setattr(generic_routes, "_reject_if_group_disposed", lambda *_: None)
     monkeypatch.setattr(generic_routes, "_reject_if_group_ai_running", lambda *_: None)
@@ -120,7 +120,7 @@ def test_human_direct_route_passes_expected_revision_to_single_writer(monkeypatc
     monkeypatch.setattr(routes.tr2, "save",
                         lambda *args, **kwargs: seen.append((args, kwargs)) or {"ok": True})
     result = routes.put_tr2(None, "d", routes.Tr2Save(expected_revision=2, body=_body()),
-                            current_user={"user_id": "human"})
+                            current_user={"user_id": "human", "is_admin": True})
     assert result == {"ok": True}
     assert seen == [(("d", _body()), {"actor": "human", "expected_revision": 2})]
 

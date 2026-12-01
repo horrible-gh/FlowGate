@@ -14,12 +14,12 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _no_pending_failure_origin(monkeypatch):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
     monkeypatch.setattr(test_run_service.db_test_runs, "get_pending_failure_origin", lambda _id: None)
 
 
 def _install_project_row(monkeypatch, *, settings):
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.workspace.project.repository import projects as db_projects
 
     monkeypatch.setattr(
         db_projects,
@@ -34,7 +34,7 @@ def _install_project_row(monkeypatch, *, settings):
 
 
 def test_resolver_uses_project_name_and_settings_branch(monkeypatch, tmp_path):
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
 
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path))
     _install_project_row(monkeypatch, settings={"branch": "dev"})
@@ -49,7 +49,7 @@ def test_resolver_uses_project_name_and_settings_branch(monkeypatch, tmp_path):
 
 
 def test_resolver_falls_back_to_given_branch_without_settings(monkeypatch, tmp_path):
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
 
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path))
     _install_project_row(monkeypatch, settings=None)
@@ -60,7 +60,7 @@ def test_resolver_falls_back_to_given_branch_without_settings(monkeypatch, tmp_p
 
 
 def test_resolver_returns_none_for_unknown_project(monkeypatch, tmp_path):
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
 
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path))
     _install_project_row(monkeypatch, settings=None)
@@ -70,7 +70,7 @@ def test_resolver_returns_none_for_unknown_project(monkeypatch, tmp_path):
 
 
 def test_execute_run_goes_through_resolver(monkeypatch):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     monkeypatch.setattr(
         test_run_service.db_docs,
@@ -113,7 +113,7 @@ def test_execute_run_goes_through_resolver(monkeypatch):
 
 
 def test_validate_and_create_run_rejects_missing_src_root_at_admission(monkeypatch):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     monkeypatch.setattr(
         test_run_service.db_docs,
@@ -147,7 +147,7 @@ def test_validate_and_create_run_rejects_missing_src_root_at_admission(monkeypat
         raise AssertionError("expected 422 src_root_missing")
 
 def test_validate_and_create_run_allows_revised_with_prior_run(monkeypatch, tmp_path):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     src_root = tmp_path / "src"
     src_root.mkdir()
@@ -219,7 +219,7 @@ def test_validate_and_create_run_allows_revised_with_prior_run(monkeypatch, tmp_
 
 
 def test_validate_and_create_run_rejects_revised_without_prior_run(monkeypatch):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     monkeypatch.setattr(
         test_run_service.db_docs,

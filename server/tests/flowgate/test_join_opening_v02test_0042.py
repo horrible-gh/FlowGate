@@ -4,11 +4,11 @@ from unittest.mock import Mock
 
 import pytest
 
-from flowgate.graph_run import scheduling, settle
-from modules.flow_gate.graph_workflow.domain import frontier
-from modules.flow_gate.graph_workflow.domain.graph_model import Graph, GraphNode, GraphEdge
-from modules.flow_gate.graph_workflow.services import run_apply
-from modules.flow_gate.graph_workflow.store import definition_store
+from flowgate.flow.graph.run.execution import scheduling, settle
+from flowgate.flow.graph.model import frontier
+from flowgate.flow.graph.model.graph_model import Graph, GraphNode, GraphEdge
+from flowgate.flow.graph.engine.run import apply as run_apply
+from flowgate.flow.graph.store import definition_store
 
 
 @pytest.fixture

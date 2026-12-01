@@ -33,8 +33,8 @@ from test_fg_settings_capability_0126 import (
 )
 
 def test_a5_other_parallel_branch_execution_does_not_lock_inactive_card(env, decided, starts, monkeypatch):
-    from flowgate.graph_policies import fork
-    from modules.flow_gate.graph_workflow.domain import policies
+    from flowgate.flow.graph.policies import fork
+    from flowgate.flow.graph.model import policies
     validators = dict(policies._registered)
     validators.update({key: impl for key, _value, _version, impl in fork.SLOTS})
     monkeypatch.setattr(policies, '_registered', validators)
@@ -66,34 +66,34 @@ def test_context_version_historical_unconfirmed_and_structure_protection(env, de
     assert save(env,key,'review_count',3,before,expect=409)['error']['params']['reason']=='settings_version'
     assert save(env,key,'review_count',2)['settings_version']==after['settings_version']
     # Structure remains independently protected (the open node cannot be removed).
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.store import definition_store
     version=(definition_store.draft_header(FA) or {}).get('draft_version',0)
     r=env['client'].put(f'/api/v1/flows/{FA}/graph/draft',json={'draft_version':version,'nodes':[],'edges':[]},headers=_h())
     assert r.status_code==409 and r.json()['error']['code'] in ('graph_node_protected','graph_run_locked')
     assert snapshot(env)==history
 def test_hold_permission_ownership_disposal_and_time_machine_fences(env, decided, starts, monkeypatch):
-    from flowgate.card_settings import legacy_adapter as legacy
-    from modules.flow_gate.graph_workflow.services import graph_service
-    from flowgate.graph_time_machine import operation
+    from flowgate.flow.card.settings.runtime import flow_access
+    from flowgate.flow.graph.engine import graph_service
+    from flowgate.flow.graph.time_machine import operation
     key=flow(env); roles(key,'not_used','not_used','not_used'); start(env)
     # Card Hold is separate from review verdict hold: changing AI never clears it or opens work.
     save(env,key,'hold',True)
     assert save(env,key,'review_count',3)['fields']['hold']['value'] is True
     assert ledger(env)==[]
     before=get_settings(env,FA,key)
-    def fenced(*a,**kw):raise legacy.GraphApiError(409,'graph_time_machine_in_progress',{})
+    def fenced(*a,**kw):raise flow_access.GraphApiError(409,'graph_time_machine_in_progress',{})
     with monkeypatch.context() as m:
         m.setattr(operation,'require_no_operation',fenced)
         assert get_settings(env,FA,key)['locked'] is True
         assert save(env,key,'review_count',2,before,expect=409)['error']['code']=='graph_time_machine_in_progress'
     with monkeypatch.context() as m:
-        def deny(*a,**kw):raise legacy.GraphApiError(403,'forbidden',{})
-        m.setattr(legacy,'authorize',deny)
+        def deny(*a,**kw):raise flow_access.GraphApiError(403,'forbidden',{})
+        m.setattr(flow_access,'authorize',deny)
         r=env['client'].patch(url(key),json={'field':'review_count','value':2},headers=_h())
         assert r.status_code==403
     with monkeypatch.context() as m:
-        def conflict(*a,**kw):raise legacy.GraphApiError(409,'flow_ownership_conflict',{})
-        m.setattr(legacy,'require_writable',conflict)
+        def conflict(*a,**kw):raise flow_access.GraphApiError(409,'flow_ownership_conflict',{})
+        m.setattr(flow_access,'require_writable',conflict)
         assert save(env,key,'review_count',2,before,expect=409)['error']['code']=='flow_ownership_conflict'
     assert get_settings(env,FA,key)['settings_version']==before['settings_version']
 @pytest.mark.parametrize('context',[None,{},False,{'run_id':None,'graph_revision_no':True,'draft_version':None}])

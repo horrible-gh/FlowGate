@@ -8,6 +8,7 @@ export default {
     doc_status: '문서 상태 {status}',
     ai_reviewed: 'AI 검수 이력 있음',
     rejection_reason: '반려 사유: {reason}',
+    reason_graph_document_rejected: '카드 화면에서 반려함(사유 입력 없음)',
     review_status: {
       pending_review: '검수 대기',
       approved: '승인됨',
@@ -52,6 +53,7 @@ export default {
     doc_status: 'Document status {status}',
     ai_reviewed: 'Has AI review history',
     rejection_reason: 'Rejection reason: {reason}',
+    reason_graph_document_rejected: 'Rejected on the card (no reason given)',
     review_status: {
       pending_review: 'Pending review',
       approved: 'Approved',
@@ -96,6 +98,7 @@ export default {
     doc_status: '文書状態 {status}',
     ai_reviewed: 'AI レビュー履歴あり',
     rejection_reason: '差し戻し理由: {reason}',
+    reason_graph_document_rejected: 'カード画面で差し戻し（理由入力なし）',
     review_status: {
       pending_review: 'レビュー待ち',
       approved: '承認済み',

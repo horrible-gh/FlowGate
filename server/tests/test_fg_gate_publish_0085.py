@@ -70,9 +70,9 @@ def _rev(repo, ref):
 @pytest.fixture()
 def git_env(product, monkeypatch, tmp_path_factory, request, git_repositories):
     """A real bare origin, the project's Git config and the Flow's provisioned group slot."""
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import instance_registry as reg
-    from modules.flow_gate.services.git import lock_manager as lm
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.git.locks import instance_registry as reg
+    from flowgate.infra.git.locks import manager as lm
 
     # Keep the isolated repository below pytest's Self-check scratch root with a
     # short name: Git for Windows rejects long linked-worktree GIT_DIR paths.
@@ -131,14 +131,14 @@ def _alive():
     about 45 s, every heartbeat of the startup() loop meanwhile failed with "database is locked", and the job
     claimed right after lost its lease at its first ensure_lease. The guard is gone here, so the heartbeat the
     loop's next tick would make succeeds; the default lease and death limits stay intact."""
-    from modules.flow_gate.services.git import instance_registry as reg
+    from flowgate.infra.git.locks import instance_registry as reg
     assert reg.heartbeat_once() is True
 
 
 def _run_job(job_id):
     """One Runner claim + execute of the job (its available time moved into the past first)."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_runner, job_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import runner as job_runner, store as job_store
     with get_store().transaction():
         get_store()._execute("UPDATE operation_job SET available_at = ? WHERE job_id = ?",
                              ["2000-01-01T00:00:00+00:00", job_id])
@@ -151,8 +151,8 @@ def _run_job(job_id):
 
 def _expire_and_reconcile(job_id):
     """A lost owner: its lease ran out and the Sweeper's reconcile takes the job (``step_expired_leases``)."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_store, job_sweeper
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import store as job_store, sweeper as job_sweeper
     with get_store().transaction():
         get_store()._execute("UPDATE operation_job SET lease_until = ? WHERE job_id = ?",
                              ["2000-01-01T00:00:00+00:00", job_id])
@@ -224,7 +224,7 @@ def _run_cleanup(env):
 # ── §8-4: the apply modes, archive and push on a real repository ─────────────
 
 def test_a_merge_with_push_and_archive_publishes_the_frozen_result_once_and_keeps_the_slot(git_env):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     env, g, t, run_id = _start_linear(r)
     main_before = _rev(r["base"], "refs/heads/main")
@@ -330,7 +330,7 @@ def _run_status(env, run_id):
 
 
 def _push_rejected_once(monkeypatch):
-    from flowgate.gate_decisions import git_adapter
+    from flowgate.delivery.gate.decisions.publish import git_adapter
     real, calls = git_adapter.push, []
 
     def rejected(*args, **kwargs):
@@ -385,9 +385,9 @@ def _side_commit(r, base_sha, name):
 
 def _second_publish(env, run_id, node_key="gate_order_2"):
     """Another accepted confirm of the same group, accepted after the first (snapshot only, then completion)."""
-    from flowgate.gate_decisions import repository as repo
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_store
+    from flowgate.delivery.gate.decisions import repository as repo
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import store as job_store
     with get_store().transaction():
         did = repo.new_decision_id()
         job = job_store.insert_gate_publish(PROJECT, {"decision_id": did, "group_id": FA, "run_id": run_id,

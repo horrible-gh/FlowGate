@@ -64,7 +64,7 @@ def test_damaged_and_schema_invalid_bodies_are_distinct_and_recoverable(env):
     assert resp.status_code == 200 and resp.json()["new_revision"] == 4, resp.text
     assert view(client, doc_id)["document"]["revision_no"] == 4
 def test_no_recovery_source_fails_closed_until_a_new_proposal_is_written(env):
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
     group = make_group("0106")
     client = full_api()
     t2, doc_id, base = _proposal_with_history(client, group)
@@ -88,7 +88,7 @@ def test_no_recovery_source_fails_closed_until_a_new_proposal_is_written(env):
     assert refused.status_code != 200
     assert doc_row(doc_id)["doc_review_status"] == "pending_review"
 def test_revision_cas_is_decided_by_the_database_not_the_process_lock(env, monkeypatch):
-    from modules.flow_gate.documents import tr2_service as tr2
+    from flowgate.delivery.report.tr2 import service as tr2
     group = make_group("0107")
     client = full_api()
     t2 = auto_approved_t2(group)

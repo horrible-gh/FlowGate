@@ -71,7 +71,7 @@ if [ -z "${FLOWGATE_GIT_ENCRYPT_KEY:-}" ]; then
 fi
 
 # TOTP secret encryption key (0273 NR0003 P1-3) — base64 32-byte AES key read by
-# modules/flow_gate/auth/totp_service.py. It was missing from every install path,
+# flowgate/account/identity/auth/totp_service.py. It was missing from every install path,
 # including this one. The server boots fine without it; the failure appears later
 # as a RuntimeError the first time a user enrols in 2FA. Persist it once —
 # changing it makes already-enrolled secrets unreadable.
@@ -83,7 +83,7 @@ if [ -z "${FLOWGATE_TOTP_ENCRYPT_KEY:-}" ]; then
 fi
 
 # AI provider API key encryption (0371 NR0007 §3) — base64 32-byte AES key read by
-# modules/flow_gate/utils/api_key_crypto.py. ai_providers.api_key used to be stored
+# flowgate/infra/crypto/api_key.py. ai_providers.api_key used to be stored
 # in plaintext; it is now ciphertext, and this key is what reads it back. Persist it
 # once and back it up with the DB — losing it means every provider key has to be
 # re-entered.
@@ -129,7 +129,7 @@ case "$DB_TYPE" in
 esac
 
 # Agent Registry pepper (0078 T0004) — HMAC key for every Agent enrollment token
-# and credential (modules/flow_gate/services/agent_registry.py). No install path
+# and credential (flowgate/ai/agents/registry.py). No install path
 # created it, so token issue answered 503 on every fresh container. Like the keys
 # above it is generated once and persisted to the data volume, so restarts and
 # container re-creation keep the same value. It is generated AFTER the DB wait on

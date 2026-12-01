@@ -331,9 +331,9 @@ describe('DesignerShell — active Flow', () => {
 
   it('without a current Project both Explorers show their own empty state', async () => {
     const w = await mountShell(null)
-    expect(w.find('[data-test="project-explorer-no-project"]').exists()).toBe(false)
-    expect(w.text()).not.toContain('선택된 프로젝트가 없습니다')
-    expect(w.text()).not.toContain('프로젝트를 열면 그룹과 플로우가')
+    // flowgate.v02test.0090 F90-33 (Q 659): the Project Explorer's own empty state is the guide with [프로젝트 열기].
+    expect(w.get('[data-test="project-explorer-no-project"]').text()).toContain('프로젝트를 여세요')
+    expect(w.find('[data-test="project-explorer-open-project"]').exists()).toBe(true)
     // nothing can be chosen, so the mode switch stays unavailable; the
     // Window menu still moves between the Explorers.
     await get(w, 'designer-menubar').get('[data-menu="window"]').trigger('click')
