@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import stat as _stat
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -77,6 +78,13 @@ class ResolvedCommand:
     name: str
     origin: str
     path: str
+    # The real file ``executable`` led to when it was checked (links followed). A stored command that
+    # runs later (a queued Self-check run) runs only if its path still leads there (``confirm_target``).
+    target: str = ""
+    # ``(st_dev, st_ino)`` of ``target`` when it was checked. The Self-check spawn runs this very file
+    # (``executor.ExecTarget``): the process starts from the checked file, not from a path the
+    # operating system resolves again at the spawn.
+    target_id: tuple[int, int] | None = None
 
 
 def validate_program(program: str) -> str:
@@ -197,12 +205,17 @@ def resolve_command(program: str, args: list[str], worktree: Path, path_value: s
     resolved = shutil.which(program, path=path_value)
     if not resolved:
         raise PolicyError("selfcheck_executable_not_found")
-    real = Path(resolved).resolve(strict=True)
-    real_name = canonical_name(real.name)
-    if real_name in denied or (deny_git_helpers and real_name.startswith("git-")):
-        raise PolicyError("selfcheck_program_denied")
-    if not real.is_file():
-        raise PolicyError("selfcheck_executable_not_found")
+    # The program runs from the path PATH found it at (made absolute, links not followed): a venv
+    # ``python3`` is a link to the base interpreter and uses the venv's packages only when started
+    # through the venv path. The deny list still sees every name it goes by: the requested one
+    # (above), the found file's and the real file's at the end of its links.
+    found = Path(os.path.abspath(resolved))
+    real = found.resolve(strict=True)
+    for seen in (found.name, real.name):
+        seen_name = canonical_name(seen)
+        if seen_name in denied or (deny_git_helpers and seen_name.startswith("git-")):
+            raise PolicyError("selfcheck_program_denied")
+    real_id = _checked_file(real)
     suffix = real.suffix.lower()
     if suffix in {".cmd", ".bat", ".ps1"}:
         if os.name != "nt" or program.lower() not in {"npm", "pnpm", "yarn"} or suffix != ".cmd":
@@ -218,12 +231,66 @@ def resolve_command(program: str, args: list[str], worktree: Path, path_value: s
         node = Path(node_path).resolve(strict=True)
         if not node.is_file() or node.suffix.lower() != ".exe" or node.stem.lower() != "node":
             raise PolicyError("selfcheck_launcher_unsupported")
-        return ResolvedCommand(str(node), (str(launcher),), name, "known_launcher_adapter", path_value)
+        return ResolvedCommand(str(node), (str(launcher),), name, "known_launcher_adapter", path_value, str(node),
+                               _checked_file(node))
     if os.name == "nt" and suffix not in {".exe", ".com"}:
         raise PolicyError("selfcheck_launcher_unsupported")
     root = worktree.resolve(strict=True)
-    origin = "project_local" if root == real or root in real.parents else "host_path"
-    return ResolvedCommand(str(real), (), name, origin, path_value)
+    origin = "project_local" if any(root == p or root in p.parents for p in (found, real)) else "host_path"
+    return ResolvedCommand(str(found), (), name, origin, path_value, str(real), real_id)
+
+
+def _checked_file(real: Path) -> tuple[int, int]:
+    """``(st_dev, st_ino)`` of the real file just checked. The file itself must be a regular file
+    (``lstat``: a link put in its place after its name was checked is refused, not followed)."""
+    try:
+        info = os.lstat(real)
+    except OSError as exc:
+        raise PolicyError("selfcheck_executable_not_found") from exc
+    if not _stat.S_ISREG(info.st_mode):
+        raise PolicyError("selfcheck_executable_not_found")
+    return info.st_dev, info.st_ino
+
+
+def _same_file(path: Path, target_id) -> bool:
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return _stat.S_ISREG(info.st_mode) and (info.st_dev, info.st_ino) == tuple(target_id)
+
+
+def confirm_target(command: ResolvedCommand, denied: frozenset | None = None,
+                   deny_git_helpers: bool = True) -> None:
+    """Refuse a stored command whose executable path no longer leads to the real file that was
+    checked (``command.target``). A queued Self-check run starts minutes after
+    ``resolve_command`` and the operating system follows the links of the found path only at the
+    spawn, so a link retargeted while the run waited would run a file the deny list never saw.
+    A changed target is refused: ``selfcheck_program_denied`` when the file it leads to now goes
+    by a refused name, ``selfcheck_executable_not_found`` otherwise (the checked file is no longer
+    what the path runs). An unchanged target is not checked again: its names were checked.
+    With ``command.target_id`` the target must also still be the very file that was checked (same
+    device and inode): a file replaced in its place is refused like a changed link.
+
+    This is the check before the wait ends. The spawn itself (``executor.spawn`` with
+    ``executor.ExecTarget``) starts the process from the checked file, so a change made after this
+    check is refused there (``executor.TargetChanged``) instead of being run."""
+    try:
+        real = Path(command.executable).resolve(strict=True)
+    except OSError as exc:
+        raise PolicyError("selfcheck_executable_not_found") from exc
+    if command.target and str(real) == command.target and real.is_file() and (
+            command.target_id is None or _same_file(real, command.target_id)):
+        return
+    if denied is None:
+        denied = denied_now()
+    try:
+        seen = canonical_name(real.name)
+    except PolicyError:
+        seen = ""
+    if seen and (seen in denied or (deny_git_helpers and seen.startswith("git-"))):
+        raise PolicyError("selfcheck_program_denied")
+    raise PolicyError("selfcheck_executable_not_found")
 
 
 def processor_ids() -> list[int]:

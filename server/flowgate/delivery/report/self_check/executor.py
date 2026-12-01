@@ -5,6 +5,7 @@ import ctypes
 import json
 import logging
 import os
+import stat as _stat
 import subprocess
 import sys
 import threading
@@ -32,6 +33,68 @@ class OwnershipError(RuntimeError):
         super().__init__(*args)
         self.ownership = dict(ownership or {})
         self.created = created
+
+
+class TargetChanged(OwnershipError):
+    """The file a spawn must run (``ExecTarget``) is no longer the file the request checked: a link
+    put in its place, another file under its path, or nothing there. Nothing was run from it. The
+    caller decides the refusal code from what the path leads to now (``policy.confirm_target``)."""
+
+
+@dataclass(frozen=True)
+class ExecTarget:
+    """The checked real file a Self-check spawn runs (``policy.ResolvedCommand.target`` and
+    ``target_id``). ``argv[0]`` stays the found path (a venv ``python3`` link, say: the interpreter
+    finds its venv from it), but the process is started from this file, never from a path the
+    operating system resolves again: on Linux from a descriptor opened on it and proved to be the
+    same file (``/proc/self/fd/<n>``), in the process that starts the target (the POSIX supervisor;
+    ``spawn`` itself on Windows). A link retargeted or a file replaced after the check is refused
+    there (``TargetChanged``) or, when only the found link changed, simply not followed."""
+    path: str
+    dev: int
+    ino: int
+
+    def payload(self) -> dict:
+        return {"path": self.path, "dev": self.dev, "ino": self.ino}
+
+
+def open_target(target: dict) -> int:
+    """A descriptor on ``target["path"]`` while it is still the checked file: its last component
+    not a link (``O_NOFOLLOW``), a regular file, the recorded device and inode. TargetChanged
+    otherwise. Linux opens it ``O_PATH`` (no read permission needed, nothing is read)."""
+    flags = (getattr(os, "O_PATH", os.O_RDONLY) | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0))
+    try:
+        fd = os.open(target["path"], flags)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        raise TargetChanged("selfcheck_target_changed", created=False) from exc
+    try:
+        info = os.fstat(fd)
+        same = _stat.S_ISREG(info.st_mode) and (info.st_dev, info.st_ino) == (target["dev"], target["ino"])
+    except (OSError, KeyError) as exc:
+        os.close(fd)
+        raise TargetChanged("selfcheck_target_changed", created=False) from exc
+    if not same:
+        os.close(fd)
+        raise TargetChanged("selfcheck_target_changed", created=False)
+    return fd
+
+
+def target_popen_args(target: dict | None) -> tuple[dict, int | None]:
+    """``(Popen keyword arguments, descriptor to close once Popen returned)`` that start the process
+    from the checked file ``target`` (``ExecTarget.payload()``); ``({}, None)`` without one.
+
+    Linux: ``executable=/proc/self/fd/<n>`` with ``pass_fds`` -- the kernel runs the inode the
+    descriptor holds, whatever the path names by then. Windows: the checked path, while the open
+    descriptor (opened without delete sharing) keeps that file from being renamed or removed until
+    the process has started. A POSIX system without ``O_PATH`` or ``/proc``: the path just proved
+    (the narrow gap between that proof and the exec stays there)."""
+    if not target:
+        return {}, None
+    fd = open_target(target)
+    if os.name != "nt" and hasattr(os, "O_PATH") and os.path.isdir("/proc/self/fd"):
+        return {"executable": f"/proc/self/fd/{fd}", "pass_fds": (fd,)}, fd
+    return {"executable": target["path"]}, fd
 
 
 @dataclass
@@ -257,7 +320,7 @@ class ProcessControl:
 def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
           run_id: str, *, job_name: str | None = None,
           record: Callable[[str, dict], None] | None = None,
-          cpu_limit: int | None = None) -> tuple[ProcessControl, dict]:
+          cpu_limit: int | None = None, target: ExecTarget | None = None) -> tuple[ProcessControl, dict]:
     """``job_name`` (Windows): create the run's Job under that name so a later server can open
     it and prove it empty (Self-check, the earlier implementation). A name already in use fails the spawn.
 
@@ -269,6 +332,11 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
     ``record(stage, ownership)`` (Self-check, the earlier implementation) persists what is known before it is
     needed: ``"spawning"`` right before the first Popen, ``"spawned"`` right after each Popen
     -- on Windows before the Job assignment. A failing record fails the spawn.
+
+    ``target``: the checked real file to run (``ExecTarget``); ``argv[0]`` is kept as given. The file
+    is proved and pinned right before the target's Popen, in the process that makes it, and a file
+    that is no longer the checked one fails the spawn with TargetChanged before any target exists
+    (POSIX: the supervisor reports ``target_changed`` and exits; Windows: ``created=False``).
 
     On failure the OwnershipError carries the ownership learnt so far (process records are
     taken right after each Popen, before anything can reap the process)."""
@@ -285,12 +353,20 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
             raise OwnershipError("selfcheck_process_owner_unavailable", created=False) from exc
         try:
             try:
+                exec_args, pinned = target_popen_args(target.payload() if target else None)
+            except TargetChanged:
+                owner.close()
+                raise                     # created=False: no process, the owner is closed
+            try:
                 proc = subprocess.Popen(argv, cwd=cwd, env=env, shell=False, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                        creationflags=owner.creationflags())
+                                        creationflags=owner.creationflags(), **exec_args)
             except OSError as exc:
                 owner.close()
                 raise OwnershipError("selfcheck_process_owner_unavailable", created=False) from exc
+            finally:
+                if pinned is not None:
+                    os.close(pinned)
             ownership.update(target_pid=proc.pid, target_start_identity=start_identity(proc.pid))
             # Suspended and not yet in the Job: an empty Job proves nothing for it.
             _record(record, "spawned", ownership)
@@ -322,9 +398,12 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
         _record(record, "spawned", ownership)
         proc.stdin.write((json.dumps({"argv": argv, "cwd": str(cwd), "env": env,
                                       "timeout_seconds": timeout_seconds,
-                                      "cpu_limit": cpu_limit}) + "\n").encode("utf-8"))
+                                      "cpu_limit": cpu_limit,
+                                      "target": target.payload() if target else None}) + "\n").encode("utf-8"))
         proc.stdin.flush()
         started = json.loads(proc.stdout.readline())
+        if started.get("event") == "target_changed":
+            raise TargetChanged("selfcheck_target_changed")
         if started.get("event") != "started":
             raise OwnershipError("selfcheck_process_owner_unavailable")
         # The supervisor read the target's identity before it could reap it; a read here
@@ -338,6 +417,9 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
             proc.wait(timeout=5)
         except Exception:
             pass   # the supervisor still runs: the caller's tree proof sees it and holds the run
+        if isinstance(exc, TargetChanged):
+            # No target was started; the supervisor existed, so the tree proof still decides.
+            raise TargetChanged("selfcheck_target_changed", ownership=ownership) from exc
         raise OwnershipError("selfcheck_process_owner_unavailable", ownership=ownership) from exc
 
 
