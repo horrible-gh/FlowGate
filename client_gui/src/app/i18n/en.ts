@@ -3424,6 +3424,11 @@ export default {
       added: '{name} · added',
       role_changed: 'Role changed',
       removed: '{name} · removed from the workspace',
+      transfer_owner: 'Transfer ownership',
+      transfer_owner_short: 'Transfer',
+      transfer_owner_title: 'Transfer ownership to {name}',
+      transfer_owner_message: '{name} becomes the Owner, and the current owner becomes an Admin.',
+      owner_transferred: 'Ownership transferred.',
     },
     users: {
       title: 'Users',
@@ -4194,6 +4199,7 @@ export default {
       remove: 'Remove {name} from the workspace',
       default: 'Set the default access of {role} to {access}',
       exception: 'Change {name}’s access exception on {project}',
+      transfer_owner: 'Make {name} the owner of the workspace',
     },
     impact: {
       apply: 'Apply',
@@ -4251,6 +4257,7 @@ export default {
     },
     errors: {
       member_via_team: 'This person is in through a team and cannot be changed or removed directly.',
+      already_owner: 'This person is already the owner of this workspace.',
       team_not_in_workspace: 'The team is not added to this workspace.',
       load_failed: 'Could not load.',
       save_failed: 'Could not save.',

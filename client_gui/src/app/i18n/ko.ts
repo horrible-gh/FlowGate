@@ -3440,6 +3440,11 @@ export default {
       added: '{name} · 멤버 추가됨',
       role_changed: '역할 변경됨',
       removed: '{name} · 워크스페이스에서 뺌',
+      transfer_owner: '소유자 위임',
+      transfer_owner_short: '위임',
+      transfer_owner_title: '{name}에게 소유자 위임',
+      transfer_owner_message: '{name}이(가) Owner가 되고, 지금 소유자는 Admin이 됩니다.',
+      owner_transferred: '소유자를 넘겼습니다.',
     },
     users: {
       title: '사용자',
@@ -4210,6 +4215,7 @@ export default {
       remove: '{name}님을 워크스페이스에서 빼기',
       default: '{role}의 기본 접근을 {access}(으)로',
       exception: '{name}님의 {project} 접근 예외 바꾸기',
+      transfer_owner: '{name}님에게 소유자 넘기기',
     },
     impact: {
       apply: '적용',
@@ -4267,6 +4273,7 @@ export default {
     },
     errors: {
       member_via_team: '팀으로 들어온 사람이라 직접 바꾸거나 뺄 수 없습니다.',
+      already_owner: '이미 이 워크스페이스의 소유자입니다.',
       team_not_in_workspace: '이 워크스페이스에 추가된 팀이 아닙니다.',
       load_failed: '불러오지 못했습니다.',
       save_failed: '저장하지 못했습니다.',
