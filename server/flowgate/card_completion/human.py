@@ -44,7 +44,7 @@ def instruction_approval(flow_id, node, doc_id):
 
 def evidence(flow_id, node):
     """Required live outputs with a human-approved result, or None. No raw badge shortcut."""
-    if not node or node.get('node_type') == 'gate' or node.get('doc_type') in ('R', 'B'):
+    if not node or node.get('node_type') in ('gate', 'exec') or node.get('doc_type') in ('R', 'B'):
         return None
     result_slots = [s.slot for s in slots.approval_slots(node.get('node_type'), node.get('doc_type'))
                     if s.slot != slots.INSTRUCTION]

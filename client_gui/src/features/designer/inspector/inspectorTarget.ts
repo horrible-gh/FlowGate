@@ -92,8 +92,10 @@ export interface InspectorTarget {
    * is placed), in its order; empty on a Node without them (a document / sequence Node).
    */
   readonly cardDocuments: readonly InspectorCardDocument[]
-  /** Graph definition node type (`document` | `gate` | `custom`), or null. */
+  /** Graph definition node type (`document` | `gate` | `custom` | `exec`), or null. */
   readonly nodeType: string | null
+  /** A command card's summary as the Canvas read it (its command count and last run); absent on other cards. */
+  readonly commands?: import('@/features/project/types').FlowCardCommandsSummary | null
   /**
    * the Graph card's own document type (its definition), whatever document its run bound
    * (a 조사 card stays N with its NR result); null on a Node without a definition.
@@ -290,6 +292,7 @@ export function toInspectorTarget(selection: FlowGraphSelection | null | undefin
     canEditTitle: selection.titleEdit?.editable === true,
     titleLock: selection.titleEdit?.lock ?? null,
     ...(node.definition?.nodeType === 'gate' ? { exhaustedUpstream: exhaustedUpstream(graph, node.id) } : {}),
+    ...(node.commands !== undefined ? { commands: node.commands } : {}),
   }
 }
 
@@ -299,7 +302,8 @@ export function toInspectorTarget(selection: FlowGraphSelection | null | undefin
  * a card not saved yet, a Node without a definition or without a run.
  */
 export function inspectorCardState(target: Pick<InspectorTarget, 'nodeType' | 'nodeId' | 'nodeRun'> & Partial<Pick<InspectorTarget, 'docReviewStatus' | 'cardDocuments'>> | null): CardStateView | null {
-  if (!target || target.nodeType === 'gate' || inspectorCardNodeKey(target) === null) return null
+  // A command card has no AI and no document: its Canvas state stands as sent.
+  if (!target || target.nodeType === 'gate' || target.nodeType === 'exec' || inspectorCardNodeKey(target) === null) return null
   return cardStateView(target.nodeRun, target.cardDocuments?.find(line => line.slot === 'report')?.docReviewStatus ?? target.docReviewStatus)
 }
 

@@ -62,7 +62,7 @@ def test_s3_4_example_reports_shape_errors_in_request_order():
     ({"client_key": "tmp_1", "node_type": "gate", "doc_type": "D", "label": "x"}, "nodes[0].doc_type",
      "must_be_null_for_non_document"),
     ({"client_key": "tmp_1", "node_type": "memo", "doc_type": None, "label": "x"}, "nodes[0].node_type",
-     "not_one_of:document,gate,custom"),
+     "not_one_of:document,gate,custom,exec"),
     ({"client_key": "k1", "node_type": "document", "doc_type": "D", "label": "x"}, "nodes[0].client_key",
      "invalid_client_key"),
     ({"client_key": "tmp_1", "node_type": "document", "doc_type": "D", "label": "  "}, "nodes[0].label", "label_length"),

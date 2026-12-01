@@ -518,6 +518,31 @@ export interface FlowCanvasNode {
    * key, document ids and group id stay the stored keys.
    */
   cardRef?: FlowCardRef | null
+  /**
+   * A command card's (`graph_node.node_type` `exec`) summary (`commands`): how many commands it holds and its last
+   * run. Absent on every other node; null when the server could not read it.
+   */
+  commands?: FlowCardCommandsSummary | null
+}
+
+/** The `commands` block of a command card on the Canvas. */
+export interface FlowCardCommandsSummary {
+  count: number
+  /** The first command's line, for a one-line preview; null when the card holds none. */
+  first: string | null
+  lastRun: FlowCardCommandRunSummary | null
+}
+
+export interface FlowCardCommandRunSummary {
+  runNo: number
+  /** `running` | `succeeded` | `partial` | `failed` | `interrupted` (open key). */
+  status: string
+  total: number
+  succeeded: number
+  stoppedAt: number | null
+  current: number | null
+  startedAt: string | null
+  finishedAt: string | null
 }
 
 /**
@@ -612,7 +637,7 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
 
 /** P0008 §2.6 `graph_node`: what a Graph node is, besides where it is drawn. */
 export interface FlowCanvasGraphNode {
-  /** `document` | `gate` | `custom` (P0008 §5.1). */
+  /** `document` | `gate` | `custom` | `exec` (the command card). */
   nodeType: string
   label: string
   paletteItemId: string | null

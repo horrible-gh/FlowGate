@@ -176,6 +176,7 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
       ...(node.titleState !== undefined ? { titleState: node.titleState } : {}),
       // flowgate.v02test.0077: the card's display ids, as sent (absent from an older server).
       ...(node.cardRef !== undefined ? { cardRef: node.cardRef } : {}),
+      ...(node.commands !== undefined ? { commands: node.commands } : {}),
     })),
     edges: canvas.edges.map((edge) => ({
       id: edge.edgeId,

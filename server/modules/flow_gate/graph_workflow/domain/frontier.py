@@ -37,7 +37,9 @@ from .graph_model import ROOT_DOC_TYPES, Graph, GraphEdge
 from .run_policies import required_policies
 from .run_scope_ports import run_scope
 
-NODE_EVENTS = ("result_submitted", "revised", "review_approved", "review_rejected", "gate_confirmed", "gate_rejected")
+# ``commands_succeeded``: every command of a command card (node type ``exec``) ended with success.
+NODE_EVENTS = ("result_submitted", "revised", "review_approved", "review_rejected", "gate_confirmed", "gate_rejected",
+               "commands_succeeded")
 CONTROL_EVENTS = ("start", "resume", "command")
 MODE_STEP, MODE_FULL = "step", "full"
 RUN_MODES = (MODE_STEP, MODE_FULL)
@@ -53,8 +55,9 @@ _TRANSITIONS = {
     ("review", "revised"): "review",
     ("open", "gate_confirmed"): "done",
     ("open", "gate_rejected"): "rejected",
+    ("open", "commands_succeeded"): "done",
 }
-_OUTCOME = {"review_approved": "approved", "gate_confirmed": "approved",
+_OUTCOME = {"review_approved": "approved", "gate_confirmed": "approved", "commands_succeeded": "approved",
             "review_rejected": "rejected", "gate_rejected": "rejected"}
 
 
@@ -185,7 +188,7 @@ def transition_doc(s: RunState, nr: NodeRun, event: RunEvent) -> Any:
         if event.doc_id is None or event.doc_id != nr.result_doc_id:
             return "invalid"
         return nr.result_doc_id
-    if event.kind in ("gate_confirmed", "gate_rejected"):
+    if event.kind in ("gate_confirmed", "gate_rejected", "commands_succeeded"):
         return nr.result_doc_id
     return "invalid"
 

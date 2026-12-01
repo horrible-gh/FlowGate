@@ -1740,12 +1740,15 @@ source = [
   "tests/flowgate/settings_retry_support_0126.py",
   "db_bootstrap.py",
   "flowgate/card_settings/**",
+  "flowgate/card_commands/**",
+  "modules/flow_gate/graph_workflow/services/command_node_service.py",
   "modules/flow_gate/db/connection.py",
   "modules/flow_gate/db/dialect.py",
   "requirements.txt",
   "sql/migrations/**",
 ]
 tests = [
+  "tests/flowgate/test_card_commands_0105.py",
   "tests/flowgate/test_fg_card_execution_defaults_0144.py",
   "tests/flowgate/test_fg_card_settings.py",
   "tests/flowgate/test_fg_card_settings_part02.py",

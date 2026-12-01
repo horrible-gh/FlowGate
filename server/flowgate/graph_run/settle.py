@@ -106,6 +106,7 @@ CAUSE_COMPLETED, CAUSE_IDLE, CAUSE_WORK_RESUMED = "completed", "run_idle", "work
 
 
 _log = logging.getLogger(__name__)
+COMMAND_NODE_TYPE = "exec"                              # the command card (``graph_model.COMMAND_NODE_TYPE``)
 
 
 def _node_type(ctx, key: str) -> Optional[str]:
@@ -149,8 +150,8 @@ def _intervention_kind(ctx, row: dict) -> Optional[str]:
     """T-2: ``needs_intervention`` / ``system_error`` of a general card in review that nothing completes, else
     None (``node_approval.intervention``: not in review with a result, AI still working, its integration waiting).
     T-2 rework: a card open in its instruction stage whose instruction's automatic path failed: ``system_error``."""
-    if row["status"] not in ("review", "open"):
-        return None
+    if row["status"] not in ("review", "open") or _node_type(ctx, row["node_key"]) == COMMAND_NODE_TYPE:
+        return None                                                       # a command card has no writer to wait on
     found = engine.intervention(ctx.flow_id, row, _node_type(ctx, row["node_key"]))
     return found.get("kind") if found else None
 
@@ -166,8 +167,8 @@ def _needs_intervention(ctx, row: dict) -> bool:
     after its automatic rework, an assigned stage in review that waits for a person; an open card a person writes (0083
     WP-2 / the earlier implementation revision), an assigned stage that waits for a person, an AI question nobody answered."""
     node_type = _node_type(ctx, row["node_key"])
-    if node_type == engine.GATE_NODE_TYPE:
-        return False
+    if node_type in (engine.GATE_NODE_TYPE, COMMAND_NODE_TYPE):
+        return False                                    # a command card: the server runs it, or it failed (``_failed``)
     from flowgate.card_intervention.judge import question_pending
     if question_pending(ctx.flow_id, row):
         return False  # the loop waits on Q, not its previous failure or assignment
@@ -236,6 +237,8 @@ def _failed(ctx, row: dict) -> bool:
     """An open non-gate with a failed dispatch or a finished writer missing its result. the earlier implementation (T-A1): a writer that
     ended asking and waits for its answers (``write_failure`` ``question_pending``) has not failed: no ``error``."""
     from flowgate.graph_run.execution import QUESTION_PENDING, write_failure
+    if _node_type(ctx, row["node_key"]) == COMMAND_NODE_TYPE:
+        return row["status"] == "open" and bool(row.get("dispatch_error_code"))    # its commands stopped on a failure
     return row["status"] == "open" and _node_type(ctx, row["node_key"]) != engine.GATE_NODE_TYPE and (
         row.get("dispatch_token_issued") is None or bool(row.get("dispatch_error_code"))
         or write_failure(row) not in (None, "", QUESTION_PENDING) or _assignment_unreadable(ctx, row))
@@ -264,6 +267,13 @@ def working(ctx, rows: list[dict]) -> bool:
         return True
     if execution_store.working(ctx.run_id):
         return True
+    from flowgate.card_commands import engine as command_cards
+    if command_cards.working(ctx.run_id):
+        return True                                     # a command card's commands still run
+    if ctx.run.get("idle_reason") != IDLE_STOPPED and any(
+            r["status"] == "open" and not r.get("dispatch_error_code")
+            and _node_type(ctx, r["node_key"]) == COMMAND_NODE_TYPE for r in rows):
+        return True                                     # an open command card: its commands are about to run or end
     return ctx.run.get("status") in (engine.RUNNING, engine.PAUSED) and (
         execution_store.handing_off(ctx.run_id) or result_merge.in_progress(ctx.run_id) or gate_live(ctx.run_id))
 

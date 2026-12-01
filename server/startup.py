@@ -178,6 +178,18 @@ def start_attachment_requests():
         logger.warning(f"[startup] attachment request sweep start failed: {exc}")
 
 
+def recover_command_cards():
+    """command card runs a dead server left running are closed as interrupted, never resumed."""
+    try:
+        from flowgate.card_commands import engine as command_cards
+
+        closed = command_cards.recover()
+        if closed:
+            logger.info(f"[startup] closed {closed} interrupted command card run(s)")
+    except Exception as exc:
+        logger.warning(f"[startup] command card recovery failed: {exc}")
+
+
 def recover_chat_commands():
     """chat command rows a dead server left open are closed, never resumed."""
     try:
@@ -571,6 +583,7 @@ def run_all():
     start_snapshot_cleanup()
     remove_retired_source_bundle_storage()
     recover_chat_commands()
+    recover_command_cards()
     start_attachment_requests()
     from modules.flow_gate.services.voice_service import manager as voice_manager
     threading.Thread(target=voice_manager.startup, name="voice-startup", daemon=True).start()

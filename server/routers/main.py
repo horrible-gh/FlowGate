@@ -54,6 +54,8 @@ from modules.flow_gate.api.v1.chat_settings_routes import router as _chat_settin
 from flowgate.conversation.routes import router as _conversation_router
 # the v0.2 card (Node) run settings (server/flowgate/card_settings).
 from flowgate.card_settings.routes import router as _card_settings_router
+# the command card (node type exec): its command list and run records (server/flowgate/card_commands).
+from flowgate.card_commands.routes import router as _card_commands_router
 from flowgate.ai_roles.routes import router as _ai_roles_router
 # a card line's write and the v0.2 card memos (server/flowgate/card_documents, card_memos).
 from flowgate.card_documents.routes import router as _card_documents_router
@@ -303,6 +305,7 @@ app.include_router(_graph_canvas_router, prefix=f"{CONTEXT}", tags=["GraphCanvas
 app.include_router(_graph_definition_router, prefix=f"{CONTEXT}", tags=["GraphDefinition"])
 app.include_router(_graph_run_router, prefix=f"{CONTEXT}", tags=["GraphRun"])
 app.include_router(_card_settings_router, prefix=f"{CONTEXT}", tags=["CardSettings"])
+app.include_router(_card_commands_router, prefix=f"{CONTEXT}", tags=["CardCommands"])
 app.include_router(_ai_roles_router, prefix=f"{CONTEXT}", tags=["AiSettings"])
 app.include_router(_card_documents_router, prefix=f"{CONTEXT}", tags=["CardDocuments"])
 app.include_router(_card_document_edit_router, prefix=f"{CONTEXT}", tags=["CardDocumentEdit"])
