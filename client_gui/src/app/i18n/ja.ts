@@ -2606,6 +2606,16 @@ export default {
       read_failed: '読み取り失敗',
       download_failed: 'ダウンロード失敗',
     },
+    diff_nav: {
+      position: '変更 {i}/{n}',
+      prev: '前の変更',
+      next: '次の変更',
+      folded: '… {n}行 同じ',
+      expand: 'クリックで展開',
+      overview: '変更位置',
+      marker: '変更 {i} へ移動',
+      marker_group: '変更 {first}~{last} · クリックで変更 {i} へ移動',
+    },
   },
   // ~F05 — Project open / create Dialog, list and row.
   project: {

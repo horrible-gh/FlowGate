@@ -97,3 +97,163 @@ export function reflectionDiff(beforeText: string, afterText: string): Reflectio
   for (let k = 0; k < tail; k++) same(a.length - tail + k, b.length - tail + k)
   return { rows, changes }
 }
+
+// ── moving between changes (F99-7): the changes as row ranges, the unchanged stretches folded, the scrollbar marks ──
+
+/**
+ * One change: rows [start, end) of the comparison, and the smallest column where one of its lines begins to differ
+ * (0 = the line start; an added or deleted line counts as 0). Only a summary: the window looks at each marked part when
+ * it scrolls sideways (reflectionRevealLeft).
+ */
+export interface ReflectionDiffHunk { readonly start: number; readonly end: number; readonly column: number }
+/** The changed part of a replaced line: [start, beforeEnd) of the old text, [start, afterEnd) of the new one. */
+export interface ReflectionInlineChange { readonly start: number; readonly beforeEnd: number; readonly afterEnd: number }
+/** What the window shows: a row of the comparison, or the folded unchanged rows [start, end). */
+export type ReflectionDiffViewItem =
+  | { readonly kind: 'row'; readonly row: number }
+  | { readonly kind: 'fold'; readonly start: number; readonly end: number }
+/** A scrollbar mark: top and size as fractions of the shown rows. */
+export interface ReflectionDiffMarker { readonly top: number; readonly size: number }
+
+/** Unchanged rows kept next to a change. */
+export const REFLECTION_DIFF_CONTEXT = 3
+/** Fewer unchanged rows than this are shown rather than folded. */
+export const REFLECTION_DIFF_MIN_FOLD = 4
+
+const isChanged = (row: ReflectionDiffRow): boolean => row.before?.mark !== 'same' || row.after?.mark !== 'same'
+const isHigh = (code: number): boolean => code >= 0xd800 && code <= 0xdbff
+const isLow = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff
+
+/** The part of a replaced line that differs: what lies between the common start and the common end of both texts. */
+export function reflectionInlineChange(before: string, after: string): ReflectionInlineChange {
+  const max = Math.min(before.length, after.length)
+  let start = 0
+  while (start < max && before[start] === after[start]) start++
+  if (start > 0 && isHigh(before.charCodeAt(start - 1))) start--
+  let tail = 0
+  while (tail < max - start && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++
+  if (tail > 0 && isLow(before.charCodeAt(before.length - tail))) tail--
+  return { start, beforeEnd: before.length - tail, afterEnd: after.length - tail }
+}
+
+/** The changes in order; there are as many as `ReflectionDiff.changes`. */
+export function reflectionDiffHunks(rows: readonly ReflectionDiffRow[]): ReflectionDiffHunk[] {
+  const hunks: ReflectionDiffHunk[] = []
+  let i = 0
+  while (i < rows.length) {
+    if (!isChanged(rows[i])) {
+      i++
+      continue
+    }
+    const start = i
+    let column = Number.POSITIVE_INFINITY
+    for (; i < rows.length && isChanged(rows[i]); i++) {
+      const { before, after } = rows[i]
+      column = Math.min(column, before && after ? reflectionInlineChange(before.text, after.text).start : 0)
+    }
+    hunks.push({ start, end: i, column })
+  }
+  return hunks
+}
+
+/**
+ * The rows to show: an unchanged stretch keeps `context` rows next to each change and folds the rest into one item;
+ * a fold whose start is in `expanded` is shown in full. With no change nothing is folded.
+ */
+export function reflectionDiffView(
+  rowCount: number,
+  hunks: readonly ReflectionDiffHunk[],
+  expanded: ReadonlySet<number> = new Set(),
+  context = REFLECTION_DIFF_CONTEXT,
+  minFold = REFLECTION_DIFF_MIN_FOLD,
+): ReflectionDiffViewItem[] {
+  const items: ReflectionDiffViewItem[] = []
+  const rows = (from: number, to: number) => {
+    for (let row = from; row < to; row++) items.push({ kind: 'row', row })
+  }
+  const stretch = (from: number, to: number, keepHead: number, keepTail: number) => {
+    const start = from + keepHead
+    const end = to - keepTail
+    if (end - start < minFold || expanded.has(start)) return rows(from, to)
+    rows(from, start)
+    items.push({ kind: 'fold', start, end })
+    rows(end, to)
+  }
+  if (hunks.length === 0) {
+    rows(0, rowCount)
+    return items
+  }
+  let at = 0
+  hunks.forEach((hunk, index) => {
+    stretch(at, hunk.start, index === 0 ? 0 : context, context)
+    rows(hunk.start, hunk.end)
+    at = hunk.end
+  })
+  stretch(at, rowCount, context, 0)
+  return items
+}
+
+/** Where each change sits among the shown items (for the marks beside the scrollbar). */
+export function reflectionDiffMarkers(items: readonly ReflectionDiffViewItem[], hunks: readonly ReflectionDiffHunk[]): ReflectionDiffMarker[] {
+  if (items.length === 0) return []
+  const at = new Map<number, number>()
+  items.forEach((item, index) => {
+    if (item.kind === 'row') at.set(item.row, index)
+  })
+  return hunks.map((hunk) => {
+    const first = at.get(hunk.start) ?? 0
+    return { top: first / items.length, size: (hunk.end - hunk.start) / items.length }
+  })
+}
+
+/** Marks that would touch on screen, drawn as one: top and size as fractions, and the changes [first, last] it stands for. */
+export interface ReflectionDiffMarkerGroup { readonly top: number; readonly size: number; readonly first: number; readonly last: number }
+
+/** The smallest mark height, and the empty pixels kept between two marks so each has its own place to click. */
+export const REFLECTION_DIFF_MARKER_MIN_PX = 3
+export const REFLECTION_DIFF_MARKER_GAP_PX = 1
+
+/**
+ * The marks as drawn beside a scrollbar `height` px tall: each mark is at least `minPx` high, and a mark that would
+ * overlap the one above (or come within `gapPx` of it) joins it, so no two drawn marks share a pixel. A joined mark
+ * stands for several changes (a click steps through them). With no known height (0) every change keeps its own mark.
+ */
+export function reflectionDiffMarkerGroups(
+  markers: readonly ReflectionDiffMarker[],
+  height: number,
+  minPx = REFLECTION_DIFF_MARKER_MIN_PX,
+  gapPx = REFLECTION_DIFF_MARKER_GAP_PX,
+): ReflectionDiffMarkerGroup[] {
+  if (!(height > 0)) return markers.map((marker, index) => ({ top: marker.top, size: marker.size, first: index, last: index }))
+  const min = minPx / height
+  const gap = gapPx / height
+  const groups: Array<{ top: number; size: number; first: number; last: number }> = []
+  markers.forEach((marker, index) => {
+    const end = marker.top + Math.max(marker.size, min)
+    const above = groups[groups.length - 1]
+    if (above && marker.top < above.top + above.size + gap) {
+      above.size = Math.max(above.size, end - above.top)
+      above.last = index
+    } else groups.push({ top: marker.top, size: end - marker.top, first: index, last: index })
+  })
+  return groups
+}
+
+/** The change a click on a mark goes to: its first change, or the next one of the mark when the current change is in it. */
+export function reflectionDiffMarkerTarget(group: ReflectionDiffMarkerGroup, current: number): number {
+  return current >= group.first && current < group.last ? current + 1 : group.first
+}
+
+/** A marked changed part of a line in a pane: its left edge and width in px from the line start. */
+export interface ReflectionRevealPart { readonly left: number; readonly width: number }
+
+/**
+ * How far to scroll a pane `width` px wide sideways to show a change: 0 when every changed part of every line of the
+ * change is in view from the line start, else to the leftmost part that is not (`margin` px before it). A part counts
+ * as in view when its start and up to half the pane of it fit.
+ */
+export function reflectionRevealLeft(parts: readonly ReflectionRevealPart[], width: number, margin = 80): number {
+  const hidden = parts.filter((part) => part.left + Math.min(part.width, width / 2) > width)
+  if (hidden.length === 0) return 0
+  return Math.max(0, Math.min(...hidden.map((part) => part.left)) - margin)
+}
