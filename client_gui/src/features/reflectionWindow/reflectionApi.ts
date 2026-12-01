@@ -21,9 +21,15 @@ export const REFLECTION_CHANGE_TYPES = ['M', 'A', 'D'] as const
 export type ReflectionChangeType = (typeof REFLECTION_CHANGE_TYPES)[number]
 export interface ReflectionCounts { readonly M: number; readonly A: number; readonly D: number }
 
-/** The card's summary numbers: "커밋 3 · 7파일 M4 A2 D1". */
+/** The card's summary numbers: "작업 1 · 5파일 M4 A1". */
 export interface ReflectionSummary {
+  /** Every listed commit, merges included (0: the card has no commit). */
   readonly commitCount: number
+  /** The commits but the merges and the reverts: the "작업" number the summary shows. */
+  readonly workCount: number
+  /** The Time Machine's revert commits, shown apart ("작업 1 · 되돌림 1"); 0 when none (or an older server). */
+  readonly revertCount: number
+  /** Each path once over the whole card. */
   readonly fileCount: number
   readonly counts: ReflectionCounts
   /** Commits shown as "기록 안 됨" (their reflection could not be made). */
@@ -42,6 +48,8 @@ export interface ReflectionFile {
   readonly isBinary: boolean
   readonly before: ReflectionSide
   readonly after: ReflectionSide
+  /** A merge's file the same as the card's work commit (listed there, not again under the merge). */
+  readonly repeatsWork: boolean
 }
 export interface ReflectionCommit {
   readonly key: string
@@ -54,6 +62,8 @@ export interface ReflectionCommit {
   readonly subject: string | null
   readonly createdAt: string | null
   readonly files: readonly ReflectionFile[]
+  /** Files left out of the list because the work commit already lists them the same. */
+  readonly repeatedFileCount: number
 }
 export interface ReflectionList { readonly summary: ReflectionSummary; readonly commits: readonly ReflectionCommit[] }
 
@@ -81,6 +91,8 @@ export function toReflectionSummary(raw: unknown): ReflectionSummary {
   const counts = record(row.counts)
   return {
     commitCount: count(row.commit_count),
+    workCount: typeof row.work_count === 'number' ? count(row.work_count) : count(row.commit_count),
+    revertCount: count(row.revert_count),
     fileCount: count(row.file_count),
     counts: { M: count(counts.M), A: count(counts.A), D: count(counts.D) },
     unrecordedCount: count(row.unrecorded_count),
@@ -98,7 +110,7 @@ function toFile(raw: unknown): ReflectionFile | null {
   const fileId = row.file_id
   const path = text(row.path)
   if (typeof fileId !== 'number' || !path) return null
-  return { fileId, path, pathUtf8: row.path_utf8 !== false, changeType: changeOf(row.change_type), isBinary: row.is_binary === true, before: sideOf(row.before), after: sideOf(row.after) }
+  return { fileId, path, pathUtf8: row.path_utf8 !== false, changeType: changeOf(row.change_type), isBinary: row.is_binary === true, before: sideOf(row.before), after: sideOf(row.after), repeatsWork: row.repeats_work === true }
 }
 
 export function toReflectionList(raw: unknown): ReflectionList {
@@ -109,11 +121,12 @@ export function toReflectionList(raw: unknown): ReflectionList {
       const row = record(item)
       const sha = text(row.commit_sha)
       if (!sha) return []
-      const files = Array.isArray(row.files) ? row.files.flatMap((file) => toFile(file) ?? []) : []
+      const all = Array.isArray(row.files) ? row.files.flatMap((file) => toFile(file) ?? []) : []
+      const files = all.filter((file) => !file.repeatsWork)
       return [{
         key: `${sha}:${index}`, sha, short: text(row.commit) ?? sha.slice(0, 7), kind: text(row.commit_kind) ?? 'work',
         recorded: row.recorded !== false && row.status !== 'unrecorded', errorCode: text(row.error_code),
-        subject: text(row.subject), createdAt: text(row.created_at), files,
+        subject: text(row.subject), createdAt: text(row.created_at), files, repeatedFileCount: all.length - files.length,
       }]
     }),
   }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { APP_MESSAGES } from '@/app/i18n'
 import { reflectionDispositionName, toReflectionFileContent, toReflectionList, toReflectionSummary } from '@/features/reflectionWindow/reflectionApi'
 import { reflectionDiff } from '@/features/reflectionWindow/reflectionDiff'
-import { reflectionEmpty, reflectionErrorKey, reflectionKindCounts, reflectionSummaryParams, reflectionTimeText } from '@/features/reflectionWindow/reflectionModel'
+import { reflectionEmpty, reflectionErrorKey, reflectionKindCounts, reflectionSummaryKey, reflectionSummaryParams, reflectionTimeText } from '@/features/reflectionWindow/reflectionModel'
 
 const keysOf = (value: unknown, prefix = ''): string[] =>
   value && typeof value === 'object'
@@ -11,9 +11,10 @@ const keysOf = (value: unknown, prefix = ''): string[] =>
     : [prefix]
 
 describe('반영결과 화면 (F99-3)', () => {
-  it('summary: "커밋 3 · 7파일 M4 A2 D1" numbers come from the API, flat or nested', () => {
-    const flat = { commit_count: 3, file_count: 7, counts: { M: 4, A: 2, D: 1 }, unrecorded_count: 1, store_available: true }
-    expect(reflectionSummaryParams(toReflectionSummary(flat))).toEqual({ commits: 3, files: 7, kinds: 'M4 A2 D1' })
+  it('summary: "작업 2 · 7파일 M4 A2 D1" numbers come from the API, flat or nested', () => {
+    const flat = { commit_count: 3, work_count: 2, file_count: 7, counts: { M: 4, A: 2, D: 1 }, unrecorded_count: 1, store_available: true }
+    expect(reflectionSummaryParams(toReflectionSummary(flat))).toEqual({ commits: 2, reverts: 0, files: 7, kinds: 'M4 A2 D1' })
+    expect(toReflectionSummary(flat).commitCount).toBe(3)
     expect(toReflectionSummary({ summary: flat }).unrecordedCount).toBe(1)
     expect(reflectionSummaryParams(toReflectionSummary({ commit_count: 1, file_count: 1, counts: { M: 1 } })).kinds).toBe('M1')
     expect(reflectionEmpty(toReflectionSummary({ commit_count: 0 }))).toBe(true)
@@ -50,6 +51,43 @@ describe('반영결과 화면 (F99-3)', () => {
     expect(list.commits[0].errorCode).toBe('not_recorded')
     expect(list.commits[1].short).toBe('aaaaaaa')
     expect(list.summary.storeAvailable).toBe(false)
+  })
+
+  it('plain card: "작업 1 · 5파일"; the merge lists none of the work files again, only what it changed', () => {
+    const files = ['a', 'b', 'c', 'd', 'e'].map((name, index) => ({ file_id: index + 1, path: `${name}.txt`, change_type: 'M', before: { exists: true }, after: { exists: true } }))
+    const list = toReflectionList({
+      summary: { commit_count: 2, work_count: 1, file_count: 5, counts: { M: 5 }, unrecorded_count: 0 },
+      commits: [
+        { commit_sha: 'b'.repeat(40), commit_kind: 'merge', recorded: true, files: files.map((file, index) => ({ ...file, file_id: index + 10, repeats_work: index > 0 })) },
+        { commit_sha: 'a'.repeat(40), commit_kind: 'work', recorded: true, files },
+      ],
+    })
+    expect(reflectionSummaryParams(list.summary)).toEqual({ commits: 1, reverts: 0, files: 5, kinds: 'M5' })
+    expect(String(APP_MESSAGES.ko.reflection_window.line.summary).replace('{commits}', '1').replace('{files}', '5').replace(' {kinds}', '')).toBe('작업 1 · 5파일')
+    expect(list.commits.map((commit) => [commit.kind, commit.files.map((file) => file.path), commit.repeatedFileCount])).toEqual([
+      ['merge', ['a.txt'], 4],
+      ['work', ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt'], 0],
+    ])
+  })
+
+  it('reverted card: "작업 1 · 되돌림 1 · 0파일", then "작업 2 · 되돌림 1 · 2파일"; no revert keeps "작업 1 · 5파일"', () => {
+    const fill = (words: unknown, params: Record<string, number | string>) =>
+      Object.entries(params).reduce((text, [key, value]) => text.replace(`{${key}}`, String(value)), String(words)).trim()
+    const ko = APP_MESSAGES.ko.reflection_window as Record<string, unknown> & { line: Record<string, unknown> }
+    const reverted = toReflectionSummary({ commit_count: 2, work_count: 1, revert_count: 1, file_count: 0, counts: {} })
+    expect(reflectionSummaryParams(reverted)).toEqual({ commits: 1, reverts: 1, files: 0, kinds: '' })
+    expect(reflectionSummaryKey(reverted, 'summary_head')).toBe('summary_head_reverted')
+    expect(reflectionSummaryKey(reverted, 'summary')).toBe('summary_reverted')
+    expect(fill(ko.line[reflectionSummaryKey(reverted, 'summary')], reflectionSummaryParams(reverted))).toBe('작업 1 · 되돌림 1 · 0파일')
+    const again = toReflectionSummary({ summary: { commit_count: 3, work_count: 2, revert_count: 1, file_count: 2, counts: { M: 1, A: 1 } } })
+    expect(fill(ko[reflectionSummaryKey(again, 'summary_head')], reflectionSummaryParams(again))).toBe('작업 2 · 되돌림 1 · 2파일')
+    expect(fill(ko[reflectionSummaryKey(again, 'summary')], reflectionSummaryParams(again))).toBe('작업 2 · 되돌림 1 · 2파일 M1 A1')
+    // no revert (or an older server that sends no revert_count): the words stay "작업 1 · 5파일"
+    const plain = toReflectionSummary({ commit_count: 2, work_count: 1, file_count: 5, counts: { M: 5 } })
+    expect(plain.revertCount).toBe(0)
+    expect(reflectionSummaryKey(plain, 'summary_head')).toBe('summary_head')
+    expect(fill(ko.line[reflectionSummaryKey(plain, 'summary_head')], reflectionSummaryParams(plain))).toBe('작업 1 · 5파일')
+    expect(toReflectionSummary({ commit_count: 1, revert_count: -1 }).revertCount).toBe(0)
   })
 
   it('file: a new file has an empty 반영 전; a binary file has no text', () => {
