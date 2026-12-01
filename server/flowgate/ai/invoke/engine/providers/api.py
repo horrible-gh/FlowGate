@@ -70,10 +70,13 @@ def _resolve_agent_api_base(
 
     from config import settings as _settings
 
-    configured = (
-        None if ignore_configured_override
-        else getattr(_settings, "FLOWGATE_AGENT_API_BASE", None)
-    )
+    configured = None
+    if not ignore_configured_override:
+        # System > Connection and logs: a saved address wins, a saved empty value means
+        # "this server's address" whatever the environment says.
+        from flowgate.account.settings.system import runtime_values
+        saved = runtime_values.stored_text("agent_api_base")
+        configured = (saved or None) if saved is not None else getattr(_settings, "FLOWGATE_AGENT_API_BASE", None)
     if configured is not None:
         setting = str(configured).strip()
         if not setting:

@@ -3,6 +3,7 @@
 Callers own facts and localized value collection; this module never fetches a token
 or writes rollout state. A rejected attempt always returns the untouched legacy text.
 """
+import logging
 from copy import deepcopy
 from dataclasses import dataclass, field
 
@@ -12,6 +13,8 @@ from flowgate.interaction.help.locale import normalize_locale
 from flowgate.ai.prompt.blocks.matrix import select_mention, transition_leaves, migrated_leaves
 
 MODES = ("chat.read", "chat.execute", "chat.edit", "chat.edit_once", "card.read", "card.edit")
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -76,16 +79,34 @@ def unresolved_context(name, body, unbound=frozenset()):
 
 def help_selection(facts, context, locale):
     """Use the very same visibility, suppliers and language fallback as help HTTP."""
-    from flowgate.interaction.help.render import build_bulk
-    first, more = select_mention(facts)
-    ctx = dict(context, locale=locale)
+    from flowgate.interaction.help import render
     from flowgate.interaction.help.tree import HelpSupplierError
-    try:
-        items, unavailable = build_bulk(list(first + more), ctx)
-    except HelpSupplierError as exc:
-        raise loader.HelpContentError("help_supplier_failed") from exc
-    missing = {row["name"] for row in unavailable}
+    first, more = select_mention(facts)
     required = set(migrated_leaves(facts))
+    names = list(first + more)
+    broken = set()
+    ctx = dict(context, locale=locale)
+    try:
+        items, unavailable = render.build_bulk(names, ctx)
+    except HelpSupplierError as exc:
+        # One broken optional leaf must not discard the whole mention: find the
+        # optional leaves that fail on their own, drop them and build the rest.
+        for name in names:
+            if name in required:
+                continue
+            try:
+                render.build_bulk([name], dict(context, locale=locale))
+            except HelpSupplierError as inner:
+                broken.add(name)
+                logger.warning("mention help leaf dropped: mode=%s leaf=%s reason=%s", facts.mode, name, inner)
+        if not broken:
+            raise loader.HelpContentError("help_supplier_failed:" + str(exc)) from exc
+        ctx = dict(context, locale=locale)
+        try:
+            items, unavailable = render.build_bulk([name for name in names if name not in broken], ctx)
+        except HelpSupplierError as again:
+            raise loader.HelpContentError("help_supplier_failed:" + str(again)) from again
+    missing = {row["name"] for row in unavailable} | broken
     blocked = missing & required
     if blocked:
         raise loader.HelpContentError("unavailable_help:" + ",".join(sorted(blocked)))
@@ -169,6 +190,10 @@ def render_mention(legacy, *, facts, values, context, locale="ko", localized_val
         return result
     except (loader.HelpContentError, ValueError, KeyError, TypeError) as exc:
         result.fallback_reason = str(exc)
+        # HelpContentError carries a reason code; other errors may quote values
+        # (which can hold secrets), so only their type is logged.
+        detail = str(exc) if isinstance(exc, loader.HelpContentError) else type(exc).__name__
+        logger.warning("mention fell back to legacy text: mode=%s locale=%s reason=%s", facts.mode, locale, detail)
         return result
 
 

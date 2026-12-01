@@ -410,6 +410,8 @@ def _revert_git(base: Optional[Path], plans: list[_BranchMove]) -> None:
 
 # ── limits (v02test.0040 the earlier implementation) ────────────────────────────────────────────────────────────────
 
+from flowgate.shared import fixed_tuning as _fixed_tuning  # noqa: E402 -- both limits are fixed in code
+
 MAX_DOCUMENTS_ENV = "FLOWGATE_MODULE_RENAME_MAX_DOCUMENTS"
 # v01: 6,049 documents took about 3 minutes under the global path lock; 2,000 stays under about a minute even
 # without the foreign key indexes of migration 194. To be adjusted after the test server measurement.
@@ -426,7 +428,7 @@ LOCK_WAIT_SEC_DEFAULT = 5.0
 def max_documents() -> int:
     """The largest module (in documents) an identifier change accepts; 0 or less means no limit."""
     try:
-        return int(str(os.environ.get(MAX_DOCUMENTS_ENV, MAX_DOCUMENTS_DEFAULT)).strip())
+        return int(str(_fixed_tuning.override(MAX_DOCUMENTS_ENV) or MAX_DOCUMENTS_DEFAULT).strip())
     except (TypeError, ValueError):
         return MAX_DOCUMENTS_DEFAULT
 
@@ -434,7 +436,7 @@ def max_documents() -> int:
 def lock_wait_sec() -> float:
     """Seconds the rename waits for its Flow / document locks, all together, before it gives up (409 busy)."""
     try:
-        value = float(str(os.environ.get(LOCK_WAIT_ENV, LOCK_WAIT_SEC_DEFAULT)).strip())
+        value = float(str(_fixed_tuning.override(LOCK_WAIT_ENV) or LOCK_WAIT_SEC_DEFAULT).strip())
     except (TypeError, ValueError):
         return LOCK_WAIT_SEC_DEFAULT
     return value if value > 0 else LOCK_WAIT_SEC_DEFAULT

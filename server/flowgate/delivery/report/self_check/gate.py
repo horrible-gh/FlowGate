@@ -148,7 +148,8 @@ def _recovering_stale_sec() -> float:
     Every pass that fences a row ends in seconds (a kill waits 3 s), so the default leaves
     them a wide margin; bounds 30..3600, default 120."""
     try:
-        value = float(os.getenv(RECOVERING_STALE_ENV, "120"))
+        from flowgate.shared import fixed_tuning
+        value = float(fixed_tuning.override(RECOVERING_STALE_ENV) or "120")
     except ValueError:
         value = 120.0
     return min(max(value, 30.0), 3600.0)

@@ -270,7 +270,7 @@ def change(caller: authz.Caller, node_key: Any, body: Any) -> dict:
                                 message="Card AI roles are not available on this server yet.")
         applicable = applicable_roles(kind)
         if group_id:
-            preset = placement_roles.group_values(group_id, node.get("doc_type"))
+            preset = placement_roles.group_values(group_id, node.get("doc_type"), user_id)
             requested.update({r: v for r, v in preset.items() if r in applicable and r not in explicit})
         roles = requested
         foreign = [r for r in roles if r not in applicable]

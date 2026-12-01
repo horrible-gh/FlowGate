@@ -12,7 +12,7 @@ def _load(name, locale):
     try:
         return loader.load_item(name, locale)
     except loader.HelpContentError as exc:
-        raise HelpSupplierError(str(exc)) from exc
+        raise HelpSupplierError(f"{exc} [{name}]") from exc
 
 def has_file(name, locale):
     return _load(name, locale)[0] is not None

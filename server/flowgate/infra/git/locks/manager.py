@@ -43,7 +43,7 @@ from flowgate.infra.git.locks import instance_registry as registry
 _log = logging.getLogger(__name__)
 
 
-# ── parameters (L 1.1; FLOWGATE_ env override, clamped) ──────────────────────
+# ── parameters (L 1.1; fixed in code, clamped) ───────────────────────────────
 
 def _env_num(name: str, default: float, low: float, high: float) -> float:
     raw = os.environ.get(name)
@@ -57,20 +57,35 @@ def _env_num(name: str, default: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
+def _fixed_num(name: str, default: float, low: float, high: float) -> float:
+    """An internal timing: the value in the code (see flowgate.shared.fixed_tuning). The clamp
+    still applies to a test run's override."""
+    from flowgate.shared import fixed_tuning
+    raw = fixed_tuning.override(name)
+    if raw is None or raw == "":
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        _log.warning("%s=%r is not a number; using %s", name, raw, default)
+        return default
+    return max(low, min(high, value))
+
+
 def poll_interval_sec() -> float:
-    return _env_num("FLOWGATE_LOCK_POLL_INTERVAL_SEC", 0.25, 0.05, 1)
+    return _fixed_num("FLOWGATE_LOCK_POLL_INTERVAL_SEC", 0.25, 0.05, 1)
 
 
 def heartbeat_interval_sec() -> float:
-    return _env_num("FLOWGATE_LOCK_HEARTBEAT_INTERVAL_SEC", 15, 5, 60)
+    return _fixed_num("FLOWGATE_LOCK_HEARTBEAT_INTERVAL_SEC", 15, 5, 60)
 
 
 def heartbeat_ttl_sec() -> int:
-    return int(_env_num("FLOWGATE_LOCK_HEARTBEAT_TTL_SEC", 90, 3 * heartbeat_interval_sec(), 600))
+    return int(_fixed_num("FLOWGATE_LOCK_HEARTBEAT_TTL_SEC", 90, 3 * heartbeat_interval_sec(), 600))
 
 
 def suspect_age_sec() -> int:
-    return int(_env_num("FLOWGATE_LOCK_SUSPECT_AGE_SEC", 600, 60, 3600))
+    return int(_fixed_num("FLOWGATE_LOCK_SUSPECT_AGE_SEC", 600, 60, 3600))
 
 
 _WAIT_PARAMS = {
@@ -91,11 +106,11 @@ NO_WAIT = "no_wait"
 def wait_budget(domain: str, mode: str) -> float:
     """L 4.2."""
     if domain == "M":
-        return _env_num("FLOWGATE_M_WAIT_SEC", 10, 1, 30)
+        return _fixed_num("FLOWGATE_M_WAIT_SEC", 10, 1, 30)
     if mode == "interactive" and domain == "R":
-        return _env_num("FLOWGATE_R_INTERACTIVE_WAIT_SEC", 5, 0, 15)
+        return _fixed_num("FLOWGATE_R_INTERACTIVE_WAIT_SEC", 5, 0, 15)
     spec = _WAIT_PARAMS.get(mode)
-    return _env_num(*spec) if spec else 0.0
+    return _fixed_num(*spec) if spec else 0.0
 
 
 # ── keys and ranks (L 2.1.2, 2.1.3) ──────────────────────────────────────────

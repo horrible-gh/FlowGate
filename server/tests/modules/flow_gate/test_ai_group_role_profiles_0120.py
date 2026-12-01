@@ -31,7 +31,7 @@ def world(migrated_sqlite_db, monkeypatch):
         store._execute("INSERT INTO ai_providers (provider_id,name,exec_type,kind,enabled,owner_scope,created_at,updated_at) "
                        "VALUES (?,?,'cli','codex',?,'system','t','t')", [pid, name, active])
     # Exercise real provider lookup/deletion and catalog; no executable/provider calls.
-    monkeypatch.setattr(groups, "_available", lambda: {row['provider_id']: {**row, 'id': row['provider_id']}
+    monkeypatch.setattr(groups, "_available", lambda user_id=None: {row['provider_id']: {**row, 'id': row['provider_id']}
         for row in store._fetch_all("SELECT * FROM ai_providers WHERE enabled = 1", [])})
     monkeypatch.setattr(decorators._permission_service, "has_permission", lambda *a: False)
     app = FastAPI()
@@ -173,7 +173,10 @@ def test_active_catalog_options_and_api_permissions(world):
     assert c.put(base+'/role-profiles/T',headers={'X-User':'admin'},json={}).status_code == 200
     response = c.put(base+'/role-profiles/T/roles/review',headers={'X-User':'admin'},json={'kind':'assigned','provider_id':'p1'})
     assert response.status_code == 200
-    assert response.json() == c.get(base+'/role-profiles',headers={'X-User':'user'}).json()
+    shown = c.get(base+'/role-profiles',headers={'X-User':'user'}).json()
+    # F90-49: the same profiles; only can_edit follows the reader (an administrator's group).
+    assert (response.json()['can_edit'], shown['can_edit'], shown['owner_scope']) == (True, False, 'system')
+    assert {**response.json(), 'can_edit': None} == {**shown, 'can_edit': None}
     assert c.delete(base+'/role-profiles/T',headers={'X-User':'admin'}).status_code == 200
 
 
@@ -237,8 +240,9 @@ def test_sqlite_migration_preserves_existing_named_role_group_and_children(world
     tables = ['ai_group_members','ai_group_roles','ai_group_member_roles','ai_group_runtime_bindings']
     before = {t:world['store']._fetch_all(f'SELECT * FROM {t}',[]) for t in tables}
     with sqlite3.connect(world['path']) as db:
-        # Remove only 169's empty additions, restoring the pre-169 schema with live rows.
-        db.executescript('DROP TABLE ai_group_role_profiles; DROP INDEX uq_ai_groups_role_group_key; '
+        # Remove only 169's empty additions, restoring the pre-169 schema with live rows (218 keeps the role
+        # group key in its per-owner index).
+        db.executescript('DROP TABLE ai_group_role_profiles; DROP INDEX uq_ai_groups_owner_role_group_key; '
                          'ALTER TABLE ai_groups DROP COLUMN role_group_key; ALTER TABLE ai_groups DROP COLUMN group_type;')
         migration = Path(__file__).resolve().parents[3]/'sql/migrations/sqlite/169_ai_group_role_profiles.sql'
         db.executescript(migration.read_text(encoding='utf-8'))

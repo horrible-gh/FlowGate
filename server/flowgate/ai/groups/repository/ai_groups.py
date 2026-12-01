@@ -7,8 +7,11 @@ Provider ids are logical ids without FKs so a removed connection stays visible a
 The legacy ai_groups.*_provider_id columns (migration 124) are kept but never written.
 Migration 130 adds team ON/OFF (`enabled`), the default team (`default_key`, UNIQUE) and
 per-role evaluation criteria (`criteria`, JSON). Migration 135 (the earlier change the discussion )
-takes groups out of the project: one list for the whole system, one default team
-(`default_key` = DEFAULT_KEY).
+takes groups out of the project. Migration 218 (F90-49) gives a group an owner:
+`owner_user_id` NULL = an administrator's group, a user id = that user's own group. `owner_key`
+('system' / 'user:<id>', see owner_key()) carries the per-owner UNIQUE rules: one name, one role
+group and one default team (`default_key` = DEFAULT_KEY) among the administrator's groups, and
+the same again inside each user's own groups.
 """
 from __future__ import annotations
 
@@ -19,18 +22,32 @@ from flowgate.infra.db.connection import get_store, now_iso
 RUNTIME_SLOTS = ("work_executor", "reviewer", "reworker")
 # default_key of the default team; NULL on every other team, so the UNIQUE index keeps one.
 DEFAULT_KEY = "default"
+SYSTEM_OWNER_KEY = "system"
 
 _COLUMNS = ("ai_group_id, name, name_key, name_key_hash, description, "
-            "supervisor_member_id, enabled, default_key, group_type, role_group_key, created_at, updated_at")
+            "supervisor_member_id, enabled, default_key, group_type, role_group_key, owner_user_id, owner_key, "
+            "created_at, updated_at")
 _ROLE_COLUMNS = ("role_id, ai_group_id, name, name_key, name_key_hash, description, criteria, "
                  "position, created_at, updated_at")
 
 
 # ── Groups ───────────────────────────────────────────────────────────────────
 
+def owner_key(owner_user_id: Optional[str]) -> str:
+    """The per-owner UNIQUE key: 'system' for an administrator's group, 'user:<id>' for a user's own."""
+    return f"user:{owner_user_id}" if owner_user_id else SYSTEM_OWNER_KEY
+
+
 def list_all() -> list[dict]:
     return get_store()._fetch_all(
         f"SELECT {_COLUMNS} FROM ai_groups ORDER BY updated_at DESC, ai_group_id", [])
+
+
+def list_visible(user_id: Optional[str]) -> list[dict]:
+    """The administrator's groups and the given user's own groups (no user = administrator's only)."""
+    return get_store()._fetch_all(
+        f"SELECT {_COLUMNS} FROM ai_groups WHERE owner_key IN (?, ?) ORDER BY updated_at DESC, ai_group_id",
+        [SYSTEM_OWNER_KEY, owner_key(user_id)])
 
 
 def get(ai_group_id: str) -> Optional[dict]:
@@ -38,25 +55,37 @@ def get(ai_group_id: str) -> Optional[dict]:
         f"SELECT {_COLUMNS} FROM ai_groups WHERE ai_group_id = ?", [ai_group_id])
 
 
-def get_role_group() -> Optional[dict]:
+def get_role_group(owner_user_id: Optional[str] = None) -> Optional[dict]:
+    """The role group of one owner: the administrator's (no owner) or that user's own."""
     return get_store()._fetch_one(
-        f"SELECT {_COLUMNS} FROM ai_groups WHERE role_group_key = ?", ['role'])
+        f"SELECT {_COLUMNS} FROM ai_groups WHERE owner_key = ? AND role_group_key = ?",
+        [owner_key(owner_user_id), 'role'])
 
 
-def get_by_name_hash(name_key_hash: str) -> Optional[dict]:
+def get_default(owner_user_id: Optional[str] = None) -> Optional[dict]:
+    """The default team of one owner: the administrator's (no owner) or that user's own."""
     return get_store()._fetch_one(
-        f"SELECT {_COLUMNS} FROM ai_groups WHERE name_key_hash = ?", [name_key_hash])
+        f"SELECT {_COLUMNS} FROM ai_groups WHERE owner_key = ? AND default_key = ?",
+        [owner_key(owner_user_id), DEFAULT_KEY])
+
+
+def get_by_name_hash(name_key_hash: str, owner_user_id: Optional[str] = None) -> Optional[dict]:
+    return get_store()._fetch_one(
+        f"SELECT {_COLUMNS} FROM ai_groups WHERE owner_key = ? AND name_key_hash = ?",
+        [owner_key(owner_user_id), name_key_hash])
 
 
 def create(row: dict) -> None:
     now = now_iso()
     get_store()._execute(
         "INSERT INTO ai_groups (ai_group_id, name, name_key, name_key_hash, "
-        "description, supervisor_member_id, group_type, role_group_key, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)",
+        "description, supervisor_member_id, group_type, role_group_key, owner_user_id, owner_key, "
+        "created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)",
         [row['ai_group_id'], row['name'], row['name_key'],
          row['name_key_hash'], row['description'], row.get('group_type', 'general'),
-         'role' if row.get('group_type') == 'role' else None, now, now])
+         'role' if row.get('group_type') == 'role' else None,
+         row.get('owner_user_id') or None, owner_key(row.get('owner_user_id')), now, now])
 
 
 def update(ai_group_id: str, row: dict) -> None:
@@ -74,9 +103,10 @@ def set_supervisor(ai_group_id: str, member_id: Optional[str]) -> None:
 
 
 def set_state(ai_group_id: str, *, enabled: Optional[bool] = None,
-              is_default: Optional[bool] = None) -> None:
+              is_default: Optional[bool] = None, owner_user_id: Optional[str] = None) -> None:
     """Team ON/OFF and default-team flag. Turning a team OFF also drops its default flag;
-    making a team the default moves the flag off the previous default in one transaction."""
+    making a team the default moves the flag off the same owner's previous default in one
+    transaction (`owner_user_id` = the group's owner, None for an administrator's group)."""
     store = get_store()
     now = now_iso()
     with store.transaction():
@@ -88,8 +118,8 @@ def set_state(ai_group_id: str, *, enabled: Optional[bool] = None,
                 is_default = False
         if is_default is True:
             store._execute("UPDATE ai_groups SET default_key = NULL, updated_at = ? "
-                           "WHERE default_key = ? AND ai_group_id <> ?",
-                           [now, DEFAULT_KEY, ai_group_id])
+                           "WHERE owner_key = ? AND default_key = ? AND ai_group_id <> ?",
+                           [now, owner_key(owner_user_id), DEFAULT_KEY, ai_group_id])
             store._execute("UPDATE ai_groups SET default_key = ?, updated_at = ? WHERE ai_group_id = ?",
                            [DEFAULT_KEY, now, ai_group_id])
         elif is_default is False:

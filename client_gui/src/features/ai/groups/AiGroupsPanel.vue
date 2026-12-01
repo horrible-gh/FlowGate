@@ -4,8 +4,8 @@
       <div>
         <div class="page-title">{{ t('gui.ai.groups.title') }}</div>
       </div>
-      <!-- A group of system AI is an administrator's; everyone reads and starts with it. -->
-      <div v-if="canEdit" class="detail-actions">
+      <!-- F90-50: everyone signed in makes groups: a manager a shared one or their own, anyone else their own. -->
+      <div class="detail-actions">
         <Button variant="primary" :disabled="busy" @click="openCreate()">＋ {{ t('gui.ai.groups.add_title') }}</Button>
       </div>
     </div>
@@ -18,7 +18,7 @@
     </div>
     <div v-else-if="!roleGroup" class="role-entry">
       <p>{{ t('gui.role_profiles.no_role_group') }}</p>
-      <Button v-if="canEdit" variant="primary" :disabled="busy" @click="openCreate('role')">{{ t('gui.role_profiles.create_role_group') }}</Button>
+      <Button variant="primary" :disabled="busy" @click="openCreate('role')">{{ t('gui.role_profiles.create_role_group') }}</Button>
     </div>
 
     <div class="groups-layout">
@@ -38,12 +38,15 @@
           @click="selectGroup(g.ai_group_id)"
         >
           <span class="index-item-title">
+            <span class="owner-mark" :class="groupOwner(g)" role="img" :aria-label="ownerLabel(g)" :title="ownerLabel(g)">
+              <AiIcon :name="groupOwner(g) === 'system' ? 'building' : 'person'" />
+            </span>
             <span v-if="g.is_default" class="star" :title="t('gui.ai.groups.default_team')">★</span>
             <b>{{ g.name }}</b>
             <span v-if="!g.enabled" class="off-tag">OFF</span>
             <span v-if="g.status === 'attention'" class="warn-dot" :title="t('gui.ai.groups.attention_hint')">!</span>
           </span>
-          <small>{{ t(g.group_type === 'role' ? 'gui.role_profiles.role_group' : 'gui.role_profiles.general_group') }}</small>
+          <small>{{ ownerLabel(g) }} · {{ t(g.group_type === 'role' ? 'gui.role_profiles.role_group' : 'gui.role_profiles.general_group') }}</small>
           <small v-if="g.group_type !== 'role'">{{ indexLine(g) }}</small>
         </button>
       </aside>
@@ -53,9 +56,25 @@
         <div class="group-detail-head">
           <div class="head-info">
             <h2>{{ selected.name }}</h2>
+            <span class="owner-line" :class="groupOwner(selected)">
+              <AiIcon :name="groupOwner(selected) === 'system' ? 'building' : 'person'" />{{ ownerLabel(selected) }}
+            </span>
             <p v-if="selected.group_type !== 'role' && selected.description">{{ selected.description }}</p>
+            <p v-if="roleUsageNote" class="role-usage-note">{{ roleUsageNote }}</p>
           </div>
-          <Button v-if="selected.group_type === 'role' && canEdit" size="sm" variant="secondary" :disabled="busy" @click="openEdit"><AiIcon name="edit" />{{ t('gui.role_profiles.edit_info') }}</Button>
+          <div v-if="selected.group_type === 'role' && canEdit" class="role-head-actions">
+            <Button size="sm" variant="secondary" :disabled="busy" @click="openEdit"><AiIcon name="edit" />{{ t('gui.role_profiles.edit_info') }}</Button>
+            <IconButton
+              class="danger-icon"
+              :label="t('gui.common.delete')"
+              :title="t('gui.common.delete')"
+              size="sm"
+              :disabled="busy"
+              @click="deleting = selected"
+            >
+              <AiIcon name="trash" />
+            </IconButton>
+          </div>
           <div v-if="selected.group_type !== 'role'" class="head-actions">
             <span v-if="selected.is_default" class="team-badge">★ {{ t('gui.ai.groups.default_team') }}</span>
             <IconButton
@@ -267,7 +286,9 @@
     <AiGroupEditDialog
       :open="groupDialog.open"
       kind="group"
-      :role-group-exists="!!roleGroup || roleLookupRequired"
+      :role-group-owners="roleGroupOwners"
+      :owner-choice="isManager"
+      :default-owner-scope="defaultOwnerScope"
       :default-group-type="groupDialog.defaultGroupType"
       :initial="groupDialog.initial"
       :saving="busy"
@@ -326,6 +347,7 @@ import { useAiGroupsPanel } from './useAiGroupsPanel'
 
 const props = defineProps<{
   providers: ProviderItem[]
+  ownProviders?: ProviderItem[]
   initialGroups: AiGroup[]
 }>()
 
@@ -334,9 +356,15 @@ const { t } = useI18n()
 
 const {
   canEdit,
+  isManager,
+  defaultOwnerScope,
   groups,
   selectedId,
   roleGroup,
+  roleGroupOwners,
+  roleUsageNote,
+  groupOwner,
+  ownerLabel,
   roleLookupRequired,
   roleLookupError,
   searchQuery,

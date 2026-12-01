@@ -591,7 +591,7 @@ def retry_deadline_sec() -> int:
     Retains the short retries without another ~22 minute lock wait. Operators can
     tune 1s..1h; already-started waits keep their persisted deadline on restart.
     """
-    return int(store._env_num("FLOWGATE_APPROVAL_RETRY_DEADLINE_SEC", 600, 1, 3600))
+    return int(store._fixed_num("FLOWGATE_APPROVAL_RETRY_DEADLINE_SEC", 600, 1, 3600))
 
 
 def _retry_state(job: dict) -> dict:
