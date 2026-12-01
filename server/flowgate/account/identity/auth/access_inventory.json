@@ -57,6 +57,7 @@
   "GET /api/v1/ai-invoke/{run_id}": "authenticated",
   "GET /api/v1/ai-invoke/active": "authenticated",
   "GET /api/v1/ai-invoke/active-all": "authenticated",
+  "GET /api/v1/ai-invoke/flow-activity": "authenticated",
   "GET /api/v1/ai-invoke/lease-events": "authenticated",
   "GET /api/v1/ai-invoke/leases": "authenticated",
   "GET /api/v1/ai-invoke/providers": "authenticated",

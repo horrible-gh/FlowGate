@@ -1338,6 +1338,29 @@ def get_active_all_ai_invoke(request: Request):
     return JSONResponse(status_code=200, content=ai_invoke_service.active_all(auth["issued_to"]))
 
 
+@router.get("/flow-activity")
+def get_flow_ai_activity(project_id: str, request: Request):
+    """F57 ⓪ (Q-9): the AI runs inside the project's Flows that every viewer of a Flow sees in the bell's run tab —
+    the automatic Q&A responders with the card whose question each answers (``flow_activity``). ``/active-all``
+    stays the requesting user's own runs. Needs the project's read permission (the Flow read permission)."""
+    auth = _require_user(request)
+    if isinstance(auth, JSONResponse):
+        return auth
+    try:
+        validate_project_id(project_id)
+    except ValueError as exc:
+        return _validation_failed([{"loc": "project_id", "msg": str(exc)}])
+    if db_projects.get_by_id(project_id) is None:
+        return JSONResponse(status_code=404, content={"code": "project_not_found",
+                                                      "message": f"Project not found: {project_id}"})
+    if not (bool(auth.get("is_admin")) or has_permission(auth["issued_to"], project_id, "project.document.read")):
+        return JSONResponse(status_code=403, content={"code": "permission_denied",
+                                                      "message": "project.document.read required"})
+    from flowgate.ai.invoke import flow_activity  # noqa: PLC0415
+
+    return JSONResponse(status_code=200, content=flow_activity.flow_ai_activity(project_id))
+
+
 @router.post("/resume")
 @_explicit_request
 def resume_ai_invoke(body: dict, request: Request):

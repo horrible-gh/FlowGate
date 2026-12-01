@@ -366,8 +366,13 @@ def add_questions(
     notify_audience: Optional[str] = None,
     asker_provenance: Optional[dict] = None,
     document_accompanied: bool = False,
+    policy_answers: Optional[dict] = None,
 ) -> dict:
     """Add N queries to the document's container (creating the container if absent).
+
+    ``policy_answers`` ({question index: answer}, ``policy_precheck.decide``, computed by the route before its
+    write session): a question the asker's QA policy leaves to the AI is not registered when it would otherwise be;
+    its record carries the AI's decision (status ``policy_answered``).
 
     asker_kind: 'human'([+query]) | 'ai' (§3.3/§3.4 AI registration). A done container
     reverts to pending.
@@ -398,6 +403,9 @@ def add_questions(
     if not project:
         raise HTTPException(404, "Document project not found")
     results = precheck.prepare(doc_id, project, questions, normalized, _provenance, created_by)
+    if policy_answers and asker_kind == "ai":
+        from flowgate.workspace.question import policy_precheck
+        policy_precheck.apply(results, policy_answers)
     blocked = any(r["status"] == "existing_answer_requires_reason" for r in results)
     # Batch contract: reason rejection blocks every pending insert. Reuse evidence is
     # still returned for each item; no partial batch of new questions is committed.
