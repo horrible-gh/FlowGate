@@ -2,7 +2,7 @@
   <!-- The command card's documents tab: where a document card lists its documents, two lines of the same kind —
        커맨드 (how many commands the card holds) and 실행 기록 (how its last run ended). The lines only summarize: a
        command is added or edited, and a run record read, in the detail window a line opens. ✎ and ▶ are drawn only
-       for a person who may change the Flow. Every other card draws nothing. -->
+       for a person who may change the Flow, also while a Graph run waits on the card. Every other card draws nothing. -->
   <section v-if="card" class="inspector-command-card" data-test="command-card" :data-node="card.nodeKey" :data-status="state?.status">
     <InspectorSlotRow
       kind="result"
@@ -66,7 +66,7 @@ import IconButton from '../../../../../components/ui/IconButton.vue'
 import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
 import InspectorSlotRow from '../../parts/InspectorSlotRow.vue'
 import type { InspectorTarget } from '../../inspectorTarget'
-import { commandClock, commandRunLine, commandSpanSeconds, commandsSummary, type CommandCardFailure } from './commandCardModel'
+import { commandCardViewLocked, commandClock, commandRunLine, commandSpanSeconds, commandsSummary, type CommandCardFailure } from './commandCardModel'
 import { commandCardLoadRuns, commandCardStart, useCommandCard } from './useCommandCard'
 import { openCommandCardWindow } from './useCommandCardWindows'
 
@@ -85,7 +85,8 @@ const count = computed(() => state.value?.data?.commands.length ?? props.target.
 const first = computed(() => state.value?.data?.commands[0]?.command ?? props.target.commands?.first ?? null)
 const lastRun = computed(() => state.value?.data?.lastRun ?? props.target.commands?.lastRun ?? null)
 const running = computed(() => state.value?.data?.running === true || state.value?.starting === true || lastRun.value?.status === 'running')
-const canChange = computed(() => !props.target.readOnly && state.value?.data?.editable === true)
+// A card a Graph run stopped at stays changeable while the run waits (commandCardViewLocked).
+const canChange = computed(() => !commandCardViewLocked(props.target) && state.value?.data?.editable === true)
 
 const commandsText = computed(() => {
   const line = commandsSummary(count.value, first.value)

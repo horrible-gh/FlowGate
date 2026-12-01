@@ -1183,6 +1183,10 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     if (projectId === null) return
     readSeq += 1
     const token = readSeq
+    // A read of this Flow already on its way answers this one too (`getRequest` shares a GET in flight), so its answer
+    // may predate the change this read is for — a command card run that ends within milliseconds of its start sends
+    // its end signal while the read its start signal began is still out. Such a read is followed by one more.
+    const overlapped = pendingReads.has(flowId)
     pendingReads.set(flowId, token)
     refreshFlowArchive(flowId)
     const keepShown = background && state.graphs[flowId]?.status === 'ready'
@@ -1238,7 +1242,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
           view.viewport = { x: graph.viewport.x, y: graph.viewport.y, zoom: graph.viewport.zoom }
         }
         keepShownSelection(flowId, graph)
-        if (outdated) readWhenSaved(flowId)
+        if (outdated || overlapped) readWhenSaved(flowId)
       },
       (error: unknown) => {
         if (!isCurrent()) return

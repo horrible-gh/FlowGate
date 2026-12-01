@@ -1,6 +1,8 @@
 // The command card (Graph node type `exec`, shown as 실행): the Palette item, the Canvas footer line, the Inspector
 // tabs and the pure helpers of its lines and detail windows.
 import { describe, expect, it } from 'vitest'
+import i18n from '@shared/i18n'
+import { registerAppMessages } from '@/app/i18n'
 import { DEFAULT_PALETTE_ITEMS, paletteItemDefinition, paletteNodeSpec } from '@/features/designer/palette/paletteCatalog'
 import { flowNodeKindView } from '@/features/designer/center/canvas/flowNodeKinds'
 import { commandCardView } from '@/features/designer/center/graph/commandCardView'
@@ -19,6 +21,8 @@ import {
   commandSeconds,
   commandsMoved,
   commandsSummary,
+  commandCardViewLocked,
+  commandOutputNote,
 } from '@/features/designer/inspector/features/commandCard/commandCardModel'
 import messages from '@/features/designer/inspector/features/commandCard/messages'
 
@@ -137,5 +141,38 @@ describe('Inspector lines and windows (model)', () => {
         expect((messages[locale].failure as Record<string, string>)[key]).toBeTruthy()
       }
     }
+  })
+})
+
+describe('fixes after the first trial (0105)', () => {
+  it('keeps the card changeable while a Graph run waits on it, and locked where the view really is read only', () => {
+    expect(commandCardViewLocked({ readOnly: null })).toBe(false)
+    expect(commandCardViewLocked({ readOnly: 'revision', editLock: 'run' })).toBe(false)
+    expect(commandCardViewLocked({ readOnly: 'revision', editLock: null })).toBe(true)
+    expect(commandCardViewLocked({ readOnly: 'revision', editLock: 'unknown' })).toBe(true)
+    expect(commandCardViewLocked({ readOnly: 'archived', editLock: 'run' })).toBe(true)
+    expect(commandCardViewLocked({ readOnly: 'conflict', editLock: 'run' })).toBe(true)
+    expect(commandCardViewLocked(null)).toBe(false)
+  })
+
+  it('words the server note of a command that had no work folder to run in', () => {
+    expect(commandOutputNote('worktree_unavailable: provision_failed')).toEqual({ key: 'window.output_worktree', params: { reason: 'provision_failed' } })
+    expect(commandOutputNote('worktree_unavailable')).toEqual({ key: 'window.output_worktree', params: { reason: 'worktree_missing' } })
+    expect(commandOutputNote('ssh: worktree_unavailable')).toBeNull()
+    expect(commandOutputNote('')).toBeNull()
+    for (const locale of ['ko', 'en', 'ja'] as const) expect(messages[locale].window.output_worktree).toContain('{reason}')
+  })
+
+  it('shows the whole command hint: the pipe is not read as a plural separator', () => {
+    registerAppMessages(i18n)
+    // the Inspector registry merges a feature's strings the same way when it loads
+    for (const locale of ['ko', 'en', 'ja'] as const) i18n.global.mergeLocaleMessage(locale, { gui: { inspector: { commandCard: messages[locale] } } })
+    const t = (key: string, params: Record<string, string> = {}) => i18n.global.t(`gui.inspector.commandCard.${key}`, params)
+    const hint = (locale: 'ko' | 'en' | 'ja') => { i18n.global.locale.value = locale; return t('window.field_command_hint') }
+    expect(hint('ko')).toBe('프로그램과 인자를 한 줄로 적습니다. 셸을 거치지 않으므로 파이프(|), &&, $(…)는 그대로 글자로 전달됩니다.')
+    expect(hint('en')).toBe('Write the program and its arguments on one line. No shell is used, so a pipe (|), && and $(…) are passed as plain text.')
+    expect(hint('ja')).toBe('プログラムと引数を1行で書きます。シェルを通さないため、パイプ(|)、&&、$(…)はそのまま文字として渡されます。')
+    i18n.global.locale.value = 'ko'
+    expect(t('window.output_worktree', { reason: 'git_unavailable' })).toBe('작업 폴더를 준비하지 못해 실행하지 않았습니다. (사유: git_unavailable)')
   })
 })

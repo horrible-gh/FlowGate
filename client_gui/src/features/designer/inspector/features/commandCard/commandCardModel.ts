@@ -185,3 +185,23 @@ export function commandCardFailure(error: { code: string | null; status: number 
   if (error.code === 'invalid_request') return { key: 'invalid', message: [error.field, error.reason].filter(Boolean).join(': '), index }
   return { key: 'other', message: error.message, index }
 }
+
+/**
+ * Whether the selected view keeps a person from changing or running the card's commands (✎ · ▶ · [다시 실행]).
+ * While the Flow's Graph run goes on, the Canvas shows the run's revision (`readOnly` `revision`, `editLock` `run`),
+ * but the commands are the card's own, not the revision's: a card the run stopped at is fixed and run again while the
+ * run waits, and the server takes both. An archived Flow, an ownership conflict and a past revision opened outside a
+ * run stay locked.
+ */
+export function commandCardViewLocked(target: { readonly readOnly: string | null; readonly editLock?: string | null } | null | undefined): boolean {
+  if (!target?.readOnly) return false
+  return !(target.readOnly === 'revision' && target.editLock === 'run')
+}
+
+const WORKTREE_UNAVAILABLE = /^worktree_unavailable(?::\s*([\s\S]*))?$/
+
+/** The words for the server's own `worktree_unavailable[: reason]` note on a command that was not run, or null. */
+export function commandOutputNote(output: string): CommandLineText | null {
+  const match = WORKTREE_UNAVAILABLE.exec(output.trim())
+  return match ? { key: 'window.output_worktree', params: { reason: (match[1] ?? '').trim() || 'worktree_missing' } } : null
+}

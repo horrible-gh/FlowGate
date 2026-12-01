@@ -121,3 +121,52 @@ def test_no_worktree_fails_the_first_command():
     status, succeeded, stopped_at = runner.run(items, results, None, lambda r, n: None)
     assert (status, succeeded, stopped_at) == (repository.FAILED, 0, 1)
     assert "worktree_unavailable" in results[0]["output_tail"] and results[1]["status"] == "skipped"
+
+
+def test_no_worktree_names_the_reason():
+    items = _commands("echo a")
+    results = runner.blank_results(items)
+    runner.run(items, results, None, lambda r, n: None, "provision_failed")
+    assert results[0]["output_tail"] == "worktree_unavailable: provision_failed"
+
+
+def _folder_lookup(monkeypatch, answers, ensured=None, outcome="ok", state=None):
+    from modules.flow_gate.services import git_service
+    calls = list(answers)
+    monkeypatch.setattr(git_service, "effective_src_root_ex", lambda _p, _f: calls.pop(0))
+    monkeypatch.setattr(git_service, "ensure_worktree",
+                        lambda *a, **k: (ensured.append((a, k)) if ensured is not None else None) or outcome)
+    monkeypatch.setattr(git_service.db_git, "get_state", lambda _g: state)
+    return git_service
+
+
+def test_a_missing_worktree_is_made_before_the_run(monkeypatch, tmp_path):
+    ensured = []
+    _folder_lookup(monkeypatch, [(None, "worktree_unregistered"), (tmp_path, "worktree")], ensured)
+    assert service._worktree("flowgate", "flowgate.v02test.0105") == (tmp_path, "")
+    assert ensured and ensured[0][0][2] == "flowgate.v02test.0105" and ensured[0][1]["trigger"] == "command_card"
+
+
+def test_an_existing_worktree_is_not_provisioned_again(monkeypatch, tmp_path):
+    ensured = []
+    _folder_lookup(monkeypatch, [(tmp_path, "worktree")], ensured)
+    assert service._worktree("flowgate", "flowgate.v02test.0105") == (tmp_path, "")
+    assert ensured == []
+
+
+def test_a_worktree_that_cannot_be_made_names_why(monkeypatch):
+    _folder_lookup(monkeypatch, [(None, "no_group_git_state"), (None, "no_group_git_state")], outcome="failed",
+                   state={"provision_error": "git_unavailable"})
+    assert service._worktree("flowgate", "flowgate.v02test.0105") == (None, "git_unavailable")
+
+
+def test_without_git_integration_the_project_source_folder_is_used(monkeypatch, tmp_path):
+    from modules.flow_gate.storage import paths as storage_paths
+    ensured = []
+    _folder_lookup(monkeypatch, [(None, "git_integration_off")], ensured)
+    monkeypatch.setattr(storage_paths, "resolve_project_src_root", lambda *_a, **_k: tmp_path)
+    assert service._worktree("flowgate", "flowgate.v02test.0105") == (tmp_path, "")
+    assert ensured == []
+    monkeypatch.setattr(storage_paths, "resolve_project_src_root", lambda *_a, **_k: tmp_path / "gone")
+    _folder_lookup(monkeypatch, [(None, "git_integration_off")])
+    assert service._worktree("flowgate", "flowgate.v02test.0105") == (None, "project_source_missing")

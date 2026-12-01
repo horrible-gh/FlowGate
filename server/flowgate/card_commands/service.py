@@ -155,14 +155,38 @@ def history(group: dict, node_key: str) -> dict:
             "runs": [run_wire(run) for run in repository.runs(flow_id, node_key, RUNS_SHOWN)]}
 
 
-def _worktree(project_id: Optional[str], flow_id: str) -> Optional[Path]:
+WORKTREE_TRIGGER = "command_card"
+
+
+def _worktree(project_id: Optional[str], flow_id: str) -> tuple[Optional[Path], str]:
+    """``(folder the commands run in, why there is none)``.
+
+    A git-integrated Flow runs in its group worktree, made here first when it is not there yet (the same
+    ``ensure_worktree`` an AI card's start does). A project without Git integration runs in its base source folder,
+    as its AI cards do. Never raises: a run without a folder records the reason on its first command.
+    """
     from modules.flow_gate.services import git_service
+    from modules.flow_gate.storage import paths as storage_paths
     try:
-        path, _reason = git_service.effective_src_root_ex(project_id, flow_id)
+        path, reason = git_service.effective_src_root_ex(project_id, flow_id)
+        if path is None and reason == git_service.SRC_ROOT_INTEGRATION_OFF:
+            base = storage_paths.resolve_project_src_root(project_id)
+            if base is not None and Path(base).is_dir():
+                return Path(base), ""
+            return None, "project_source_missing"
+        if path is None and project_id and reason != git_service.SRC_ROOT_NO_GROUP:
+            outcome = git_service.ensure_worktree(project_id, git_service._module_of(flow_id), flow_id,
+                                                  trigger=WORKTREE_TRIGGER)
+            path, reason = git_service.effective_src_root_ex(project_id, flow_id)
+            if path is None and outcome != "ok":
+                state = git_service.db_git.get_state(flow_id) or {}
+                reason = state.get("provision_error") or reason
     except Exception:  # noqa: BLE001 - the run records that it had no folder to run in
         _log.warning("command card worktree lookup failed flow=%s", flow_id, exc_info=True)
-        return None
-    return Path(path) if path else None
+        return None, "lookup_failed"
+    if path:
+        return Path(path), ""
+    return None, str(reason or "worktree_missing")
 
 
 def _publish(project_id: Optional[str], flow_id: str, node_key: str, user_id: Optional[str]) -> None:
@@ -183,7 +207,8 @@ def _execute(run: dict, items: list[dict], project_id: Optional[str], on_end) ->
                 repository.save_progress(run_id, current, done)
             _publish(project_id, flow_id, node_key, run["requested_by"])
 
-        status, succeeded, stopped_at = runner.run(items, results, _worktree(project_id, flow_id), progress)
+        folder, missing = _worktree(project_id, flow_id)
+        status, succeeded, stopped_at = runner.run(items, results, folder, progress, missing)
     except Exception:  # noqa: BLE001 - the record must end whatever broke
         _log.exception("command card run failed flow=%s node=%s run=%s", flow_id, node_key, run_id)
     finally:

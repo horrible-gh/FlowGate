@@ -94,10 +94,14 @@ def _run_one(argv: list[str], cwd: Path, env: dict, timeout_seconds: int) -> tup
     return proc.returncode, timed_out, text
 
 
+WORKTREE_UNAVAILABLE = "worktree_unavailable"
+
+
 def run(commands: list, results: list, worktree: Optional[Path],
-        progress: Callable[[list, int], None]) -> tuple[str, int, Optional[int]]:
+        progress: Callable[[list, int], None], missing: str = "") -> tuple[str, int, Optional[int]]:
     """Run ``commands`` in order, filling ``results`` in place. ``progress(results, succeeded)`` is called when a
-    command starts and when it ends. Answers ``(run status, succeeded count, the 1-based command it stopped at)``."""
+    command starts and when it ends. Answers ``(run status, succeeded count, the 1-based command it stopped at)``.
+    Without a ``worktree`` the first command fails with ``worktree_unavailable: <missing>`` (the screen words it)."""
     from modules.flow_gate.services import tr_self_check_policy as policy
     from modules.flow_gate.storage import filesystem as storage_fs
 
@@ -117,7 +121,7 @@ def run(commands: list, results: list, worktree: Optional[Path],
             code, timed_out, output = None, False, ""
             try:
                 if worktree is None:
-                    raise ValueError("worktree_unavailable")
+                    raise ValueError(f"{WORKTREE_UNAVAILABLE}: {missing}" if missing else WORKTREE_UNAVAILABLE)
                 argv = split(command["command"])
                 if not argv:
                     raise ValueError("empty_command")

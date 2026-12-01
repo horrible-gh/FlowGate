@@ -176,7 +176,7 @@
               <span role="cell">{{ result.exitCode ?? '—' }}</span>
               <span role="cell">{{ commandSeconds(result.durationMs) === null ? '—' : t(k('window.seconds'), { n: commandSeconds(result.durationMs)! }) }}</span>
             </button>
-            <pre v-if="unfolded(win, result)" class="command-window-output" data-test="command-window-output">{{ result.outputTail || t(k('window.output_none')) }}</pre>
+            <pre v-if="unfolded(win, result)" class="command-window-output" data-test="command-window-output">{{ outputText(result.outputTail) }}</pre>
           </template>
         </div>
         <p class="command-window-hint">{{ t(k('window.output_note')) }}</p>
@@ -200,10 +200,12 @@ import Select from '../../../../../components/ui/Select.vue'
 import type { InspectorTarget } from '../../inspectorTarget'
 import {
   COMMANDS_MAX,
+  commandCardViewLocked,
   commandClock,
   commandDraftOf,
   commandDraftsUnchanged,
   commandFactsOf,
+  commandOutputNote,
   commandProblem,
   commandResultView,
   commandRunLine,
@@ -245,10 +247,11 @@ const ready = (win: CommandCardWindow) => win.baseVersion !== null
 const isRunning = (win: CommandCardWindow) => stateOf(win).data?.running === true || stateOf(win).starting
 const hasCommands = (win: CommandCardWindow) => (stateOf(win).data?.commands.length ?? 0) > 0
 
-/** The selected view of the window's card is read only, or the reader may not change the Flow. */
+/** The selected view of the window's card is read only, or the reader may not change the Flow. A Graph run's view is
+ * not: a card the run stopped at is fixed and run again while the run waits (commandCardViewLocked). */
 function readOnly(win: CommandCardWindow): boolean {
   if (stateOf(win).data?.editable !== true) return true
-  return sameCommandCard(win.card, selectedCard.value) && !!props.target?.readOnly
+  return sameCommandCard(win.card, selectedCard.value) && commandCardViewLocked(props.target)
 }
 
 const locked = (win: CommandCardWindow) => readOnly(win) || isRunning(win)
@@ -287,6 +290,12 @@ function shownProblem(win: CommandCardWindow): CommandProblem | null {
 function unchanged(win: CommandCardWindow): boolean {
   const stored = stateOf(win).data?.commands ?? []
   return win.drafts.length === stored.length && commandDraftsUnchanged(win.drafts, stored)
+}
+
+function outputText(output: string): string {
+  const note = commandOutputNote(output)
+  if (note) return t(k(note.key), note.params)
+  return output || t(k('window.output_none'))
 }
 
 function failureText(failure: CommandCardFailure): string {
