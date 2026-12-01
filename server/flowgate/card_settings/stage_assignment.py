@@ -689,7 +689,10 @@ def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
         token_failed(ctx.run_id, key, attempt_id, first, 0, TOKEN_NODE, issued_to, ctx)
         return {"token_issued": False, "mention_id": None, "issued_to": shown, "error_code": TOKEN_ISSUE_FAILED}
     legacy.map_token(token["token_id"], ctx.run_id, key)
-    if first == INSTRUCTION:
+    from flowgate.card_settings import brief_stage  # noqa: PLC0415
+    if first == INSTRUCTION and kind == fields.TEST and brief_stage.defer(ctx, node, a, issued_to, stored):
+        error = None                                                 # the instruction AI writes the brief first
+    elif first == INSTRUCTION:
         error = act_instruction_stage(ctx, node, a, issued_to, token, found, plan)
     else:
         error = act_result_stage(ctx, node, a, issued_to, reuse, plan, token)
