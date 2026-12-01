@@ -54,7 +54,7 @@ from test_git_merge_target_0594 import (
 def test_0098_one_budget_covers_the_basis_the_candidates_and_the_stored_target(proj, monkeypatch):
     import time as _time
 
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid = proj.group(64)
     proj.local_branch("develop")

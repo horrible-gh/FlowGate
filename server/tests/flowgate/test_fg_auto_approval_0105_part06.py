@@ -70,7 +70,7 @@ def test_a_lost_approval_of_a_passed_instruction_review_on_an_idle_run_takes_its
     _takes_its_result_stage_once(env, key, instruction)
     assert _authorities(env) == [(instruction, "system", "u_kim")] and _loops(env) == loops
 def test_an_approved_instruction_whose_result_stage_was_lost_takes_it_once_on_an_idle_run(env, decided, monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     key, instruction = _instruction_lost(env, monkeypatch)
     db_documents.update(instruction, {"doc_review_status": "approved"})   # approved; the result stage's start lost

@@ -20,10 +20,10 @@ import copy
 
 import pytest
 
-from modules.flow_gate.db import workflow_sequences as db_wfseq
-from modules.flow_gate.documents.routers import work_plan as wp_router
-from modules.flow_gate.services import work_plan_apply_service as wpa
-from modules.flow_gate.services import work_plan_service as wp
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.flow.workplan.plan import routes as wp_router
+from flowgate.flow.workplan.plan import apply as wpa
+from flowgate.flow.workplan.plan import service as wp
 from tests.regression.work_plan.test_work_plan_card_order_0649 import (  # noqa: F401 — env is a fixture
     DOC, Env, _body, _candidates, _monotonic, _rows, _save_candidates, env,
 )
@@ -257,8 +257,8 @@ def test_legacy_fixed_order_plan_without_card_ids_still_pours_in_its_order(env):
 def _http(env: Env, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import workflow_decision_routes as routes
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.flow.workflow.decision import routes
+    from flowgate.account.identity.auth.middleware import get_current_user
     from routers.main import app
 
     monkeypatch.setattr(routes, "verify_bearer", lambda request: {"_is_user_jwt": True, "issued_to": "usr"})

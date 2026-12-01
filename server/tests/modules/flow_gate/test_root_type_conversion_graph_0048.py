@@ -66,12 +66,12 @@ def rel_path(flow: str, type_code: str = "R") -> str:
 
 @pytest.fixture()
 def env(monkeypatch, tmp_path):
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.db import _SqliteDbAdapter, _SqliteTxnAdapter
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.documents.routers import documents as routes
-    from modules.flow_gate.graph_workflow.services import canvas_events
-    from modules.flow_gate.services.mutation_policy import MutationPolicyError, mutation_error_response
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.infra.db import _SqliteDbAdapter, _SqliteTxnAdapter
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.workspace.document.core import routes
+    from flowgate.flow.graph.canvas import canvas_events
+    from flowgate.workspace.document.core.mutation_policy import MutationPolicyError, mutation_error_response
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         path = f.name
@@ -91,16 +91,16 @@ def env(monkeypatch, tmp_path):
     # The seeding confirms revisions, which ask the run state ports startup registers (f511c917). Wire them as
     # startup does, in registries restored after the test (the test_graph_definition_api_0045 pattern), instead of
     # relying on an earlier suite having left them registered.
-    from flowgate.graph_run import integration as graph_run
-    from modules.flow_gate.graph_workflow.services import run_state_ports
-    from modules.flow_gate.services import graph_execution_hooks, graph_source_hooks
+    from flowgate.flow.graph.run import integration as graph_run
+    from flowgate.flow.graph.ports import run_state_ports
+    from flowgate.flow.graph.ports import graph_execution_hooks, graph_source_hooks
     monkeypatch.setattr(run_state_ports, "_handlers", dict(run_state_ports._handlers))
     monkeypatch.setattr(graph_execution_hooks, "_handler", graph_execution_hooks._handler)
     for attr in ("_handler", "_mutation_handler", "_fence_handler"):
         monkeypatch.setattr(graph_source_hooks, attr, getattr(graph_source_hooks, attr))
     graph_run.register()
-    from flowgate.graph_validation.run_scope import run_scope
-    from modules.flow_gate.graph_workflow.domain import run_scope_ports
+    from flowgate.flow.graph.validation.run_scope import run_scope
+    from flowgate.flow.graph.model import run_scope_ports
     monkeypatch.setattr(run_scope_ports, "_handler", run_scope)
     state = {"events": [], "db": path, "storage": tmp_path, "routes": routes}
     monkeypatch.setattr(canvas_events, "broadcast_event_threadsafe", lambda ev: state["events"].append(ev) or 1)
@@ -134,10 +134,10 @@ def _sql(db, sql, params=()):
 
 
 def _seed(db, storage: Path):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     db_projects.create({"project_id": "flowgate", "project_name": "flowgate"})
     _sql(db, "INSERT INTO users (user_id, username, email, password, created_at, updated_at) "
@@ -160,8 +160,8 @@ def _seed(db, storage: Path):
 
 
 def _make_draft(flow):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.graph.store import definition_store
 
     with get_store().transaction():
         definition_store.create_draft(flow, None, USER)
@@ -174,7 +174,7 @@ def _make_draft(flow):
 
 
 def _make_graph(flow):
-    from modules.flow_gate.graph_workflow.services import confirm_service
+    from flowgate.flow.graph.engine.nodes import confirm as confirm_service
 
     _make_draft(flow)
     confirm_service.confirm_revision({"group_id": flow, "project_id": "flowgate"}, USER, 1, None, None)
@@ -206,7 +206,7 @@ def converted_events(env):
 
 def start_node(flow):
     """The Canvas read's Graph start Node as the screen gets it."""
-    from modules.flow_gate.graph_workflow.services import canvas_service
+    from flowgate.flow.graph.canvas import canvas as canvas_service
 
     canvas = canvas_service.read_canvas({"group_id": flow, "project_id": "flowgate"}, USER, view=None, collapse=None,
                                         client_id=None)
@@ -266,7 +266,7 @@ def test_conflict_flow_is_refused_flat(env, monkeypatch):
 # ── ⓒ unassigned Flow without a draft ────────────────────────────────────────
 
 def test_unassigned_flow_converts_as_before_inside_the_flow_guard(env, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import v01_contact
+    from flowgate.flow.graph.engine import v01_contact
 
     guarded = []
     real_guard = v01_contact.with_flow_guard
@@ -289,7 +289,7 @@ def test_unassigned_flow_converts_as_before_inside_the_flow_guard(env, monkeypat
     assert [e["metadata"] for e in converted_events(env)] == [
         f"R->B ({root(FU)} -> {root(FU, 'B')}) mode=number_swap children=0 attachments=0/0 ghosts=0"]
     # the Flow stays unassigned and nobody is told it changed engine
-    from modules.flow_gate.graph_workflow.services.engine_router import read_ownership
+    from flowgate.flow.graph.engine.engine_router import read_ownership
     assert read_ownership(FU).state == "unassigned"
     assert [e for e in env["events"] if e.event_type == "flow_ownership_changed"] == []
 

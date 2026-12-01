@@ -44,8 +44,8 @@ _TEMPLATES: dict = {}
 
 @pytest.fixture()
 def route(monkeypatch):
-    from modules.flow_gate.api.v1 import ai_invoke_routes
-    from modules.flow_gate.services import chat_start_requests
+    from flowgate.ai.invoke import routes as ai_invoke_routes
+    from flowgate.interaction.chat.runtime import start_requests as chat_start_requests
 
     chat_start_requests.clear()
     monkeypatch.setattr(ai_invoke_routes, "verify_bearer",
@@ -101,8 +101,8 @@ def test_an_unknown_origin_or_another_scope_is_refused_before_any_run(route, ext
 # -- finalize -> row -------------------------------------------------------------
 
 def test_finalize_copies_the_origin_into_the_run_row(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs
-    from modules.flow_gate.services import ai_invoke_service as svc
+    from flowgate.ai.invoke.repository import ai_invoke_runs
+    from flowgate.ai.invoke import service as svc
 
     rows: list[dict] = []
     monkeypatch.setattr(ai_invoke_runs, "upsert", lambda row: rows.append(row))
@@ -133,8 +133,8 @@ def _template(upto):
 
 
 def _open(tmp_path, monkeypatch, upto=None):
-    from modules.flow_gate.db import _SqliteDbAdapter, _SqliteTxnAdapter
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import _SqliteDbAdapter, _SqliteTxnAdapter
+    from flowgate.infra.db import connection as conn_mod
 
     path = str(tmp_path / "runs.db")
     shutil.copyfile(_template(upto), path)
@@ -167,7 +167,7 @@ def _row(run_id, **extra):
 
 
 def test_the_run_row_keeps_the_origin(tmp_path, monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs
 
     path = _open(tmp_path, monkeypatch)
     ai_invoke_runs.upsert(_row("told", client_provider_origin="default_fallback"))
@@ -179,7 +179,7 @@ def test_the_run_row_keeps_the_origin(tmp_path, monkeypatch):
 
 
 def test_a_db_before_193_still_writes_the_run_row(tmp_path, monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs
 
     path = _open(tmp_path, monkeypatch, upto="192_zzz")
     ai_invoke_runs.upsert(_row("old", client_provider_origin="stored"))

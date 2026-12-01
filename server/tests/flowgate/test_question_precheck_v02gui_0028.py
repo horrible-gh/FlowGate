@@ -17,8 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_card_document_edit_0127 import env, F, D  # noqa: F401,E402
 from test_card_document_chat_adapter_0127 import chat  # noqa: F401,E402
 from test_chat_card_questions_v02gui_0010 import api, ask, q  # noqa: F401,E402
-from flowgate.card_document_edit import chat_questions  # noqa: E402
-from modules.flow_gate.db import question_items as db_question_items  # noqa: E402
+from flowgate.flow.card.document_edit.chat import questions as chat_questions  # noqa: E402
+from flowgate.workspace.question.repository import question_items as db_question_items  # noqa: E402
 
 BASE = "http://h/flowgate/api/v1"
 ANCHOR = "flowgate.v02.0001.0002-T"
@@ -30,7 +30,7 @@ HANGUL = re.compile(r"[ㄱ-ㆎ가-힣]")
 
 @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
 def test_clarification_guide_checks_policy_and_past_answers_before_the_post(locale):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
     body = mention_service._clarification_guide_body(BASE, ANCHOR, "raw", locale)
     assert SEARCH in body
     assert body.index(f"POST {BASE}/q/{ANCHOR}/questions") < body.index(SEARCH)
@@ -45,7 +45,9 @@ def test_clarification_guide_leaves_register_time_details_to_the_help_leaves(loc
     the past Q&A search address, and what is needed only while registering (reuse / 409 handling, list format,
     transport rule) is read from the help leaves the guide names. Nothing is lost: the leaves carry it."""
     import json
-    from modules.flow_gate.services import ai_text_guard, help_catalog, mention_service
+    from flowgate.ai.invoke import text_guard as ai_text_guard
+    from flowgate.interaction.help import help_catalog
+    from flowgate.ai.prompt.mention import service as mention_service
     body = mention_service._clarification_guide_body(BASE, ANCHOR, "raw", locale)
     rule = ai_text_guard.transport_rule(locale)
     for moved in ("existing_answer_requires_reason", "next_cursor", "rejected_answer_id", "<answer_id>", rule):
@@ -64,8 +66,9 @@ def test_clarification_guide_leaves_register_time_details_to_the_help_leaves(loc
 
 
 def test_question_leaves_show_what_left_the_guide(monkeypatch):
-    from modules.flow_gate.services import ai_text_guard, question_policy
-    from modules.flow_gate.services.help import leaves
+    from flowgate.ai.invoke import text_guard as ai_text_guard
+    from flowgate.workspace.question import policy as question_policy
+    from flowgate.interaction.help import leaves
     monkeypatch.setattr(question_policy, "text", lambda *a, **k: "")
     ctx = {"base_url": "/flowgate/api/v1", "locale": "ko", "project": "flowgate", "group_id": "g1",
            "action_scope": "new", "token_rec": {"issued_to": "u1"}}
@@ -78,13 +81,13 @@ def test_question_leaves_show_what_left_the_guide(monkeypatch):
 
 @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
 def test_review_phase_guide_carries_the_same_check(locale):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
     body = mention_service._continuous_review_guide_body(BASE, ANCHOR, "raw", locale)
     assert SEARCH in body and "notices" in body
 
 
 def test_precheck_copy_names_the_same_three_steps_in_every_locale():
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
     for locale in ("ko", "ja", "en"):
         text = mention_service._question_precheck(BASE, ANCHOR, locale)
         assert text.count("\n") >= 3 and "1)" in text and "2)" in text and "3)" in text
@@ -95,7 +98,7 @@ def test_precheck_copy_names_the_same_three_steps_in_every_locale():
 
 @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
 def test_question_help_names_the_steps_and_the_search(locale):
-    from modules.flow_gate.services import help_catalog
+    from flowgate.interaction.help import help_catalog
     content = help_catalog.build_question_content(locale)
     assert content["search"] == {"method": "GET", "url": "/flowgate/api/v1/q/{doc_id}/search?q=<keyword>&limit=10",
                                  "note": content["search"]["note"]}
@@ -106,7 +109,8 @@ def test_question_help_names_the_steps_and_the_search(locale):
 
 
 def test_question_item_carries_the_users_policy(monkeypatch):
-    from modules.flow_gate.services import help_catalog, question_policy
+    from flowgate.interaction.help import help_catalog
+    from flowgate.workspace.question import policy as question_policy
     seen = {}
 
     def text(issued_to=None, group_id=None, *, card=False):
@@ -123,7 +127,8 @@ def test_question_item_carries_the_users_policy(monkeypatch):
 
 
 def test_question_item_without_policy_or_with_a_lookup_failure_still_answers(monkeypatch):
-    from modules.flow_gate.services import help_catalog, question_policy
+    from flowgate.interaction.help import help_catalog
+    from flowgate.workspace.question import policy as question_policy
     ctx = {"base_url": "/flowgate/api/v1", "locale": "en", "project": "flowgate", "group_id": "g1",
            "action_scope": "chat", "token_rec": {"issued_to": "u1"}}
     monkeypatch.setattr(question_policy, "text", lambda *a, **k: "")

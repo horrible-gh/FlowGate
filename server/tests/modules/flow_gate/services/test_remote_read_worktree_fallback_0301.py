@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services import remote_tool_service as remote
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.ai.source.tools import remote_tool as remote
 
 
 @pytest.fixture()

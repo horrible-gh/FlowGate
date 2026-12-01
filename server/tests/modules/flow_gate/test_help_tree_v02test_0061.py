@@ -1,16 +1,16 @@
 """Help tree contracts: reachability, visibility, budgets and legacy assembly."""
 import json
 import pytest
-from modules.flow_gate.services import help_catalog
-from modules.flow_gate.services.help import render, tree, visibility
-from flowgate.chat_control import tools
+from flowgate.interaction.help import help_catalog
+from flowgate.interaction.help import render, tree, visibility
+from flowgate.interaction.chat.control import tools
 
 
 @pytest.fixture(autouse=True)
 def suppliers(monkeypatch):
-    from modules.flow_gate import template_provision
-    from modules.flow_gate.db import documents, templates
-    from modules.flow_gate.services import question_policy
+    from flowgate.workspace.project.templates import provision as template_provision
+    from flowgate.workspace.document.repository import documents, templates
+    from flowgate.workspace.question import policy as question_policy
     monkeypatch.setattr(template_provision, "has_body_template", lambda code: False)
     monkeypatch.setattr(templates, "list_document_types", lambda **kwargs: [])
     monkeypatch.setattr(documents, "get_documents_by_group_id", lambda *args: [])
@@ -61,6 +61,14 @@ def test_leaf_budgets(locale, scope):
             if size(payload) > 2200:
                 failures.append((area + "/" + leaf, size(payload)))
     assert not failures, failures
+
+
+def test_card_state_help_explains_applied_chat_mode():
+    content = render.build_child("cards", "state", context())["content"]
+    assert content["method"] == "GET"
+    assert "Read-only" in content["note"]
+    assert "applied chat_mode" in content["note"]
+    assert "Failed edit_once yields read_only" in content["note"]
 
 
 def test_old_flat_names_are_gone_and_bulk_visibility():
@@ -172,8 +180,8 @@ def test_card_contract_is_unchanged():
 def test_http_api_and_bulk_leaf_paths(monkeypatch, locale, scope):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import help_routes
-    from modules.flow_gate.services import api_server_tools
+    from flowgate.interaction.help import routes as help_routes
+    from flowgate.ai.source.tools import api_server as api_server_tools
     ctx = context(locale, scope)
     monkeypatch.setattr(help_routes, "verify_bearer", lambda request: {})
     monkeypatch.setattr(help_catalog, "resolve_context", lambda *args: ctx)

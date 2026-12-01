@@ -6,8 +6,9 @@ import threading
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from flowgate.card_document_edit import call_ledger, chat_authz
-from flowgate.graph_read import authz, routes, service, tools
+from flowgate.flow.card.document_edit.write import call_ledger
+from flowgate.flow.card.document_edit.chat import authz as chat_authz
+from flowgate.flow.graph.read import authz, routes, service, tools
 
 FLOW = "flowgate.v02.0145"
 DOC = FLOW + ".0001-B"
@@ -42,7 +43,7 @@ def world(monkeypatch):
     monkeypatch.setattr(chat_authz, "_get_run_record", lambda _: state["run"])
     monkeypatch.setattr(authz.documents, "get_by_id", lambda _: dict(doc_id=DOC, project_id="flowgate", group_id=FLOW))
     monkeypatch.setattr(authz.canvas_service, "load_flow", lookup)
-    monkeypatch.setattr(authz, "has_permission", lambda u,p,perm: state["permission"] and perm == "perm_document_read")
+    monkeypatch.setattr(authz, "has_permission", lambda u,p,perm: state["permission"] and perm == "project.document.read")
     monkeypatch.setattr(authz.run_store, "_one", lambda sql, args: state["mapped"] if "graph_run_token_map" in sql else state["execution"])
     monkeypatch.setattr(authz.run_store, "active_run", lambda _: dict(run_id="test-graph"))
     monkeypatch.setattr(service, "with_read_snapshot", lambda f: f())
@@ -188,7 +189,7 @@ def test_no_write_or_execution_routes_exist(world, method, path):
 
 
 def test_api_tools_share_auth_boundary_and_accepted_call_identity(world, monkeypatch):
-    from flowgate.conversation.integration import provide_chat_tools
+    from flowgate.interaction.chat.session.integration import provide_chat_tools
     descriptor = next(d for d in provide_chat_tools(world["run"]) if d["name"] == "read_flow_canvas")
     ctx = call_ledger.accept_call(world["run"], {"id":"call-1","name":descriptor["name"],"input":{"flow_id":FLOW}})
     status, body = descriptor["call_handler"](world["run"], ctx)
@@ -215,7 +216,7 @@ def test_unexpected_errors_never_log_or_return_credentials(world, caplog, monkey
 @pytest.mark.parametrize("case", ["own", "foreign_run", "foreign_group", "instruction", "review", "missing", "loop"])
 def test_result_edit_writer_requires_its_own_result_execution(monkeypatch, case):
     from types import SimpleNamespace
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads, run_steps, auto_approval, question_reads
     run=dict(action_scope="edit", mode="single", graph_exec_id="exec",run_id="ai",group_id=FLOW)
     row=dict(ai_run_id="ai",kind="write",assignment_stage="result",group_id=FLOW)
     if case=="foreign_run": row["ai_run_id"]="foreign"
@@ -224,5 +225,6 @@ def test_result_edit_writer_requires_its_own_result_execution(monkeypatch, case)
     elif case=="review": row["kind"]="review"
     elif case=="missing": row=None
     elif case=="loop": run["document_review_loop"]={"stage":"rework"}
-    monkeypatch.setattr(legacy,"get_store",lambda:SimpleNamespace(_fetch_one=lambda *a:row))
-    assert legacy.is_result_writer(run) is (case=="own")
+    for _module in (run_reads, run_steps, auto_approval, question_reads):
+        monkeypatch.setattr(_module,"get_store",lambda:SimpleNamespace(_fetch_one=lambda *a:row))
+    assert run_reads.is_result_writer(run) is (case=="own")

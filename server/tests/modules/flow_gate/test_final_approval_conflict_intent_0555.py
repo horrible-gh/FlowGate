@@ -42,7 +42,7 @@ PROJECT_NAME = "FaProj"
 def live_instance(server_instance_per_test, patch_store):
     # These real Git scenarios can outlive the instance self-validity window.
     # Run the real heartbeat against the temporary DB, as server startup does.
-    from modules.flow_gate.services.git import instance_registry
+    from flowgate.infra.git.locks import instance_registry
     instance_registry.startup()
     try:
         yield
@@ -52,12 +52,12 @@ def live_instance(server_instance_per_test, patch_store):
 
 @pytest.fixture(scope="module")
 def project(patch_store, tmp_db):
-    from modules.flow_gate.db import projects
+    from flowgate.workspace.project.repository import projects
 
     # Module/class fixtures seed documents before the function-scoped port
     # fixture runs. Compose the real write gate for their whole lifetime too.
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
-    from flowgate.card_document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports as ports
+    from flowgate.flow.card.document_edit import integration
 
     with pytest.MonkeyPatch.context() as composition:
         composition.setattr(ports, "_handlers", dict(ports._handlers))
@@ -73,7 +73,7 @@ def origin_repo(project):
     import tempfile
     from pathlib import Path
 
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     tmp = Path(tempfile.mkdtemp(prefix="fg-fa-origin-"))
     bare = tmp / "origin.git"
@@ -102,10 +102,10 @@ def origin_repo(project):
 def _seed_final_approval_group(group_id: str) -> tuple[str, str]:
     """A group shaped exactly as a final approval needs it: R root in progress,
     one pending AC pointing at it, and a workflow sequence with no open slot."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db.connection import get_store, now_iso
 
     # The approval transaction writes a state-changed event, and `events.actor_user_id`
     # is a real FK to `users` — without the row the whole (correct) transaction rolls
@@ -147,8 +147,8 @@ def _seed_final_approval_group(group_id: str) -> tuple[str, str]:
 
 def _make_conflict_material(group_id: str, origin, path: str, ours: str, theirs: str) -> None:
     """Give the group's worktree and origin/main two different versions of `path`."""
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.storage.paths import src_root
 
     assert svc.ensure_worktree(PROJECT, "default", group_id) == "ok"
     branch = group_id.replace(".", "_")
@@ -163,7 +163,7 @@ def _make_conflict_material(group_id: str, origin, path: str, ours: str, theirs:
 
 def _final_approve(doc_id: str, git_action: str | None = "merge") -> tuple[int, dict]:
     """Drive the real final-approval orchestrator (the only public entry point)."""
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     response = asyncio.run(workflow.document_review_transition_rpc(
         "approve",
@@ -182,8 +182,8 @@ def job_of(group_id: str) -> dict:
 
 def _abandon_job(group_id: str) -> None:
     """End the Group approval job without running it and open the Group again."""
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import approval_freeze
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.publish import approval_freeze
 
     job = job_of(group_id)
     with get_store().transaction():
@@ -195,14 +195,14 @@ def _abandon_job(group_id: str) -> None:
 
 
 def _review_status(doc_id: str) -> str:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     return (db_docs.get_by_id(doc_id) or {}).get("doc_review_status")
 
 
 def _intent(merge_id: int):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services.git import approval_intent
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.publish import approval_intent
 
     return approval_intent.intent_of_session(db_git.get_session(merge_id))
 
@@ -212,7 +212,7 @@ def _origin_head(origin) -> str:
 
 
 def _resolve(group_id: str, merge_id: int, path: str, content: str) -> dict:
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     out = svc.resolve_conflicts(group_id, merge_id, [{"path": path, "content": content}], True)
     return out["result"]
@@ -231,7 +231,7 @@ class TestFinalApprovalConflictIntent0555:
     @pytest.fixture(scope="class")
     def flow(self, origin_repo):
         """C1 once, then C2→C5 continue the same conflict the way a person would."""
-        from modules.flow_gate.db import git_integration as db_git
+        from flowgate.delivery.gate.repository import git_integration as db_git
 
         root_id, ac_id = _seed_final_approval_group(self.GROUP)
         _make_conflict_material(self.GROUP, origin_repo, self.PATH, self.OURS, self.THEIRS)
@@ -259,7 +259,7 @@ class TestFinalApprovalConflictIntent0555:
 
     # ── C1 ────────────────────────────────────────────────────────────────────
     def test_c1_conflict_parks_the_intent_inside_the_git_lock(self, flow):
-        from modules.flow_gate.db import git_integration as db_git
+        from flowgate.delivery.gate.repository import git_integration as db_git
 
         assert flow["status"] == 200, flow["payload"]
         approval = flow["payload"]["approval"]
@@ -293,7 +293,7 @@ class TestFinalApprovalConflictIntent0555:
 
     def test_c1_bound_group_refuses_a_public_finalize(self, flow):
         """§10 / §3.11 — the coupling marker is enforced, not merely displayed."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         state = svc.get_finalize_state(self.GROUP)["state"]
         assert state["final_approval_bound"] is True
@@ -319,7 +319,7 @@ class TestFinalApprovalConflictIntent0555:
 
     # ── C3 ────────────────────────────────────────────────────────────────────
     def test_c3_reject_and_re_resolve_keep_the_intent(self, flow):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         merge_id = flow["payload"]["git"]["result"]["merge_id"]
         intent_id = flow["payload"]["approval"]["approval_intent_id"]
@@ -342,8 +342,8 @@ class TestFinalApprovalConflictIntent0555:
 
     # ── C8 (before the session closes: the record is what survives) ───────────
     def test_c8_intent_survives_a_fresh_read_of_the_session(self, flow):
-        from modules.flow_gate.db import connection as conn_mod
-        from modules.flow_gate.services.git import approval_intent
+        from flowgate.infra.db import connection as conn_mod
+        from flowgate.delivery.gate.publish import approval_intent
 
         merge_id = flow["payload"]["git"]["result"]["merge_id"]
         # A restart keeps nothing in memory: drop every cached read and rebuild the

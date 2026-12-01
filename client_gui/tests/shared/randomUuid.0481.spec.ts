@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { randomUuid } from '@shared/utils/uuid'
 
-/** The exact regex `server/modules/flow_gate/api/v1/git_routes.py` validates against. */
+/** The exact regex `server/flowgate/delivery/gate/git_routes.py` validates against. */
 const SERVER_UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 
 afterEach(() => {

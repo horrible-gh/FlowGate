@@ -7,8 +7,8 @@ Unicode codepoint order, so numeric/uppercase-named files floated above
 lowercase-named folders ("folders sank to the bottom") and ``file10`` sorted
 before ``file2``.
 """
-from modules.flow_gate import process_service
-from modules.flow_gate.process_service import _file_tree_sort_key
+from flowgate.workspace.document.workflow import process as process_service
+from flowgate.workspace.document.workflow.process import _file_tree_sort_key
 
 
 def test_sort_key_folders_before_files():
@@ -31,8 +31,8 @@ def test_sort_key_natural_numeric():
 
 
 def _patch_tree(monkeypatch, root):
-    from modules.flow_gate.db import projects as _proj
-    from modules.flow_gate.services import git_service
+    from flowgate.workspace.project.repository import projects as _proj
+    from flowgate.delivery.gate.merge import review as git_service
 
     monkeypatch.setattr(_proj, "get_by_id", lambda pid: {"project_name": "p"})
     monkeypatch.setattr(_proj, "get_settings", lambda pid: {"branch": "main"})

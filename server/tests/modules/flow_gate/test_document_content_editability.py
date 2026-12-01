@@ -30,12 +30,12 @@ def _r_document(tmp_path: Path, review_status: str) -> dict:
 
 
 def test_closed_document_content_is_editable_before_final_approval(env):
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
 
     doc_id = _doc(FB, 1, "R", review="wf_in_progress", status="closed",
                   file_path=str(env["storage"] / "R0001.md"))
     result = routes.update_document_content(
-        doc_id, routes.DocumentContentUpdate(content="updated"), {"user_id": "u_kim"},
+        doc_id, routes.DocumentContentUpdate(content="updated"), {"user_id": "u_kim", "is_admin": True},
     )
     assert (env["storage"] / "R0001.md").read_text(encoding="utf-8") == "updated"
     assert result["content"] == "updated"
@@ -43,7 +43,7 @@ def test_closed_document_content_is_editable_before_final_approval(env):
 
 
 def test_document_content_is_locked_after_final_approval(env):
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
 
     doc_id = _doc(FB, 1, "R", review="wf_done", status="closed",
                   file_path=str(env["storage"] / "R0001.md"))
@@ -53,7 +53,7 @@ def test_document_content_is_locked_after_final_approval(env):
         routes.update_document_content(
             doc["doc_id"],
             routes.DocumentContentUpdate(content="updated"),
-            {"user_id": "u_kim"},
+            {"user_id": "u_kim", "is_admin": True},
         )
 
     assert exc_info.value.status_code == 422
@@ -62,7 +62,7 @@ def test_document_content_is_locked_after_final_approval(env):
 
 
 def test_document_metadata_is_editable_before_final_approval(monkeypatch):
-    from modules.flow_gate.documents import document_service
+    from flowgate.workspace.document.core import service as document_service
 
     doc = {
         "doc_id": "flowgate.default.0007.0001-R",
@@ -86,7 +86,7 @@ def test_document_metadata_is_editable_before_final_approval(monkeypatch):
 
 
 def test_document_metadata_is_locked_after_final_approval(monkeypatch):
-    from modules.flow_gate.documents import document_service
+    from flowgate.workspace.document.core import service as document_service
 
     doc = {
         "doc_id": "flowgate.default.0007.0001-R",
@@ -107,7 +107,7 @@ def test_document_metadata_is_locked_after_final_approval(monkeypatch):
 
 
 def test_child_document_is_locked_when_group_r_is_final_approved(monkeypatch):
-    from modules.flow_gate.documents import document_service
+    from flowgate.workspace.document.core import service as document_service
 
     child = {
         "doc_id": "flowgate.default.0007.0002-N",
@@ -139,9 +139,9 @@ def test_document_detail_exposes_group_editability(
     r_review_status,
     expected_editable,
 ):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import workflow_sequences
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.workflow.repository import workflow_sequences
+    from flowgate.workspace.document.core import routes
 
     r_doc = {
         "doc_id": "flowgate.default.0007.0001-R",

@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from flowgate.gate_decisions import git_adapter, intake
+from flowgate.delivery.gate.decisions.publish import git_adapter
+from flowgate.delivery.gate.decisions.intake import service as intake
 
 
 @pytest.mark.parametrize("head,pre,source,ancestor,merging,expected", [

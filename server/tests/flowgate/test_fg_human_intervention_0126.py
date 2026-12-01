@@ -30,10 +30,10 @@ def preserve_runtime_environment():
 @pytest.mark.parametrize('mode',['full','step'])
 def test_b5_b7_ended_review_overridden_once_with_history_and_command_result(env,decided,monkeypatch,starts,fork_join,reason,mode):
     a,b,c,doc,review = _spent(env,monkeypatch,starts,reason)
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.graph_workflow.services import run_apply
-    from modules.flow_gate.graph_workflow.store import run_store
-    from flowgate.graph_run import command as commands
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    from flowgate.flow.graph.store import run_store
+    from flowgate.flow.graph.run import command as commands
     if mode=='step':
         # A real command boundary retaining the ended review as its one target;
         # do not ask an AI to re-review merely to construct the test interval.
@@ -59,14 +59,14 @@ def test_b5_b7_ended_review_overridden_once_with_history_and_command_result(env,
         assert _run()['run_mode']=='step' and _run()['step_node_keys']==[a]
     # Full now waits on b's manual write; that distinct intervention must survive.
     if mode=='full': assert _run()['idle_reason']=='needs_intervention'
-    from flowgate.graph_run.command_result import payload
+    from flowgate.flow.graph.run.command_result import payload
     result=payload(_run()['run_id'])['command_result']
     assert a not in [item['node_key'] for item in result['blocking']]
     _post(env,a,body); _read(env); proof(env,a)
 
 
 def test_b12_integration_waits_before_done_and_reuses_one_completion(env,decided,monkeypatch,starts,fork_join):
-    from flowgate.graph_run import result_merge
+    from flowgate.flow.graph.run.result import merge as result_merge
     a,b,c,doc,review=_spent(env,monkeypatch,starts)
     attempt=review['attempt_id']
     _sql(env['db'],"UPDATE graph_node_attempts SET integration_status = 'conflict' WHERE attempt_id = ?",(attempt,))
@@ -79,11 +79,11 @@ def test_b12_integration_waits_before_done_and_reuses_one_completion(env,decided
 
 
 def test_b10_record_committed_apply_fault_reconciles_once(env,decided,monkeypatch,starts,fork_join):
-    from flowgate.card_completion import completion,human
-    from modules.flow_gate.graph_workflow.services import result_binder
-    from modules.flow_gate.graph_workflow.store import run_store
-    from modules.flow_gate.graph_workflow.services import run_apply
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.completion import completion,human
+    from flowgate.flow.graph.engine.run import result_binder
+    from flowgate.flow.graph.store import run_store
+    from flowgate.flow.graph.engine.run import apply as run_apply
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     a,b,c,doc,review=_spent(env,monkeypatch,starts)
     refresh=human.refresh; monkeypatch.setattr(human,'refresh',lambda _flow:None)
     _post(env,a,_request(env,a))

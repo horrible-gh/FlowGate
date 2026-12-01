@@ -28,8 +28,8 @@ from tests.modules.flow_gate.test_tr2_time_machine_reapproval_0658 import (
 )
 
 def test_rc_a_cancel_retry_reaches_a_pending_tr2_the_return_point_does_not_name(env, monkeypatch):
-    from modules.flow_gate.db import workflow_return_points as db_rp
-    from modules.flow_gate.documents import tr2_service
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+    from flowgate.delivery.report.tr2 import service as tr2_service
     group = make_group("0804")
     client = full_api()
     repo = env["repo"]
@@ -61,8 +61,8 @@ def test_rc_a_cancel_retry_reaches_a_pending_tr2_the_return_point_does_not_name(
     assert [row["state"] for row in _ledger(group, tr2)] == ["canceled", "live"]
 def test_rc_a_contaminated_pending_tr2_without_any_rewind_is_released_by_the_retry(env):
     """The chat.0006 shape exactly: reopened status, live commit, no return point at all."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_return_points as db_rp
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
     group = make_group("0805")
     client = full_api()
     repo = env["repo"]

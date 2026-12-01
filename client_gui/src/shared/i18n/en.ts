@@ -17,6 +17,13 @@ export default {
       username_or_email_placeholder: 'Enter username or email',
       password_placeholder: 'Enter password',
       os_login: 'OS sign in',
+      os_mode: 'Signing in with an OS account',
+      os_mode_hint: 'Enter the OS account name and password of the server computer.',
+      os_username: 'OS account name',
+      os_username_placeholder: 'e.g. DOMAIN\\user or user',
+      os_submit: 'Sign in with OS account',
+      os_back: 'Sign in with a FlowGate account',
+      os_unavailable: 'OS sign-in is not available on this server.',
       contact_admin: 'Contact your administrator.',
       required: 'Enter a username and password.',
       submit: 'Sign in',
@@ -31,6 +38,8 @@ export default {
         invalid_credentials: 'The username or password is incorrect.',
         attempt_count: 'Login attempt {count}/5',
         attempt_count_warning: 'One more failed attempt will lock the account for 15 minutes.',
+        os_login_unavailable: 'OS sign-in is not available on this server right now. Contact your administrator.',
+        account_inactive: 'This account is turned off. Contact your administrator.',
       },
     },
     totp: {
@@ -323,6 +332,7 @@ export default {
         code: {
           TR_HISTORY_RECOVERY_REQUIRED: 'Deletion or ordinary source changes are blocked until Time Machine source/Git/ledger recovery finishes.',
           TR2_ACTIVE_SOURCE_EFFECT: 'This document cannot be deleted while an active TR2 source effect remains. Cancel that effect with Time Machine first.',
+          TR2_RETIRED: 'TR2 apply proposals are retired. Existing TR2 documents are read-only.',
         },
       },
       gate: {

@@ -14,12 +14,12 @@ import pytest
 os.environ.setdefault("TESTING", "1")
 sys.path.insert(0, str(Path(__file__).resolve().parents[5]))
 
-from modules.flow_gate.graph_workflow.domain import draft_request as dr  # noqa: E402
-from modules.flow_gate.graph_workflow.domain import policies  # noqa: E402
-from modules.flow_gate.graph_workflow.domain.auto_layout import layered_depths, layout  # noqa: E402
-from modules.flow_gate.graph_workflow.domain.graph_model import Graph, GraphEdge, GraphNode  # noqa: E402
-from modules.flow_gate.graph_workflow.domain.graph_validator import strongly_connected, validate_graph  # noqa: E402
-from modules.flow_gate.graph_workflow.domain.root_binding import check_root_binding  # noqa: E402
+from flowgate.flow.graph.model import draft_request as dr  # noqa: E402
+from flowgate.flow.graph.model import policies  # noqa: E402
+from flowgate.flow.graph.model.auto_layout import layered_depths, layout  # noqa: E402
+from flowgate.flow.graph.model.graph_model import Graph, GraphEdge, GraphNode  # noqa: E402
+from flowgate.flow.graph.model.graph_validator import strongly_connected, validate_graph  # noqa: E402
+from flowgate.flow.graph.model.root_binding import check_root_binding  # noqa: E402
 
 UNDECIDED = policies.current()
 

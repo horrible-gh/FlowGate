@@ -9,8 +9,8 @@ from subprocess import CompletedProcess
 
 import pytest
 
-from modules.flow_gate.services.git.command import git_failure_cause
-from modules.flow_gate.services.git import reconcile_plan as rp
+from flowgate.infra.git.command import git_failure_cause
+from flowgate.delivery.gate.merge.finalize import reconcile_plan as rp
 
 
 @pytest.mark.parametrize('rc,stderr,cause,push_class', [

@@ -22,9 +22,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.services import tr_self_check_executor as executor
-from modules.flow_gate.services import tr_self_check_policy as policy
-from modules.flow_gate.services import tr_self_check_result as result_block
+from flowgate.delivery.report.self_check import executor
+from flowgate.delivery.report.self_check import policy
+from flowgate.delivery.report.self_check import result as result_block
 
 _TESTS_DIR = Path(__file__).resolve().parents[1]
 _CONFTEST = _TESTS_DIR / "conftest.py"

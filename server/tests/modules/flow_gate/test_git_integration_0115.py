@@ -45,7 +45,7 @@ _SCHEMA_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
 sys.path.insert(0, str(_SERVER_DIR))
 
 from group_lock_stub import hold_lock, held_locks  # noqa: E402
-from modules.flow_gate.services.git import lock_manager as lm  # noqa: E402
+from flowgate.infra.git.locks import manager as lm  # noqa: E402
 
 _GIT = shutil.which("git") is not None
 
@@ -97,7 +97,7 @@ def _git_can_clone_local_file_url() -> bool:
 def _node_syntax_checker_available() -> bool:
     """The real-parser review check (``git-review-syntax-check.mjs``) runs against this
     server's own ``client/node_modules``; a source checkout without them cannot run it."""
-    from modules.flow_gate.services import git_service as _svc
+    from flowgate.delivery.gate.merge import review as _svc
     return (Path(_svc._FLOWGATE_CLIENT_DIR) / "node_modules" / "typescript").is_dir()         and shutil.which("node") is not None
 
 
@@ -216,7 +216,7 @@ def tmp_db(migrated_sqlite_db, tmp_path_factory):
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -232,7 +232,7 @@ def patch_store(tmp_db):
 
 @pytest.fixture(scope="module")
 def seed(tmp_db):
-    from modules.flow_gate.db import projects
+    from flowgate.workspace.project.repository import projects
 
     projects.create({"project_id": "gitprj", "project_name": "GitProj"})
     projects.create({"project_id": "plainprj", "project_name": "PlainProj"})
@@ -268,8 +268,8 @@ class TestBranchName:
 class TestAutoCommitMessage:
     pass
     def _create_group(self, group_id: str, title: str, doc_types: list[str]) -> None:
-        from modules.flow_gate.db import documents
-        from modules.flow_gate.db import groups
+        from flowgate.workspace.document.repository import documents
+        from flowgate.workspace.project.repository import groups
 
         groups.create({
             "group_id": group_id,
@@ -357,8 +357,8 @@ class TestFinalizeActionContract0331:
         """A git-active group whose worktree dir does not exist — enough state to
         get past `_finalize_context` and reach the action validator, and nothing
         more, so no real git is needed."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         svc.save_config("gitprj", {
             "repo_url": "https://example.com/team/repo.git",
@@ -398,7 +398,7 @@ def _git(args, cwd=None, env_extra=None):
 @pytest.fixture(scope="class")
 def origin_repo(seed, git_repositories):
     """A local bare origin with an initial commit on main + enabled config."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-origin-"))
     bare, seedwt = git_repositories("git-integration-0115", tmp)
@@ -542,7 +542,7 @@ class TestConflictSupersede0604:
         "    (11, bad_dir / \"future.json\", '{\"wp_version\":2}\\n', \"wp_version_unsupported\"),\n"
     )
     THEIRS_0395 = (
-        "from modules.flow_gate.services import work_plan_service as wp\n"
+        "from flowgate.flow.workplan.plan import service as wp\n"
         "def test_restore_rejects_future_version(client, wp_client):\n"
         "    future_raw = '{\"wp_version\":3,\"binding\":\"advisory\"}\\n'\n"
         "    restored = wp_client.post('/restore', data=future_raw)\n"
@@ -568,7 +568,7 @@ class TestConflictSupersede0604:
 
     @staticmethod
     def _check(path: str, original: str, submitted: str, supersede):
-        from modules.flow_gate.services.git.conflict import (
+        from flowgate.delivery.gate.merge.conflict import (
             _conflict_side_violations,
             _supersede_findings,
         )
@@ -599,8 +599,8 @@ class TestSupersedeTransport0604:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from modules.flow_gate.api.v1 import git_routes
-        from modules.flow_gate.auth.middleware import get_current_user
+        from flowgate.delivery.gate import git_routes
+        from flowgate.account.identity.auth.middleware import get_current_user
 
         captured: list = []
 
@@ -640,8 +640,8 @@ class TestGitEndToEnd:
         from fastapi.responses import JSONResponse
         from fastapi.testclient import TestClient
 
-        from modules.flow_gate.api.v1 import git_routes
-        from modules.flow_gate.services.git_service import GitServiceError
+        from flowgate.delivery.gate import git_routes
+        from flowgate.delivery.gate.merge.review import GitServiceError
 
         app = FastAPI()
         app.include_router(git_routes.router)
@@ -678,7 +678,7 @@ class TestGitEndToEnd:
             "client/shared/i18n/ja.ts",
             "client/shared/i18n/ko.ts",
             "client/src/main/components/WorkPlanEditor.vue",
-            "server/modules/flow_gate/documents/routers/work_plan.py",
+            "server/modules/flow_gate/documents/routers/work_plan.py",  # fg-legacy-ref: git-history (path inside a past commit)
             "server/tests/test_work_plan_0395.py",
         ],
     }
@@ -781,9 +781,9 @@ class TestGitEndToEnd:
 def adopt_origin(seed):
     """A dedicated project whose base slot is OCCUPIED before provisioning
     (the B0001 situation), plus a local bare origin."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.storage.paths import src_root
 
     projects.create({"project_id": "adoptprj", "project_name": "AdoptProj"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-adopt-"))
@@ -841,8 +841,8 @@ class TestStatus0162NoGit:
 @pytest.fixture(scope="class")
 def act_origin(seed):
     """A dedicated bare origin + enabled project for the 0162 surface."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
 
     projects.create({"project_id": "gitactprj", "project_name": "GitActProj"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0162-"))
@@ -889,9 +889,9 @@ class TestDefaultBaseCommitMessage0177:
 @pytest.fixture(scope="class")
 def base_origin(seed):
     """A dedicated bare origin + enabled project with a provisioned base checkout."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.storage.paths import src_root
 
     projects.create({"project_id": "baseprj", "project_name": "BaseProj"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0177-"))
@@ -953,9 +953,9 @@ class TestBaseCommitRevert0177:
 @pytest.fixture(scope="class")
 def resolve_base_dirty_origin(seed):
     """A dedicated bare origin + enabled project with a provisioned base checkout."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.storage.paths import src_root
 
     projects.create({"project_id": "rbdprj", "project_name": "RbdProj"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0482-"))
@@ -999,8 +999,8 @@ def project_scoped_admission_origin(seed):
     Its own project id on purpose: `resolve_base_dirty_origin` above is class-scoped, so
     sharing it would re-run `projects.create("rbdprj")` for this class and error at setup.
     """
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
 
     projects.create({"project_id": "psaprj", "project_name": "PsaProj"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0481-t0010-"))
@@ -1053,9 +1053,9 @@ class TestBaseDirtyDelegationAdmission0481:
 @pytest.fixture(scope="class")
 def author_origin(seed):
     """Dedicated origin + provisioned base for the configurable-author E2E (0237)."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.storage.paths import src_root
 
     projects.create({"project_id": "authprj", "project_name": "AuthProj"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0237-"))
@@ -1097,7 +1097,7 @@ class TestConfigurableAuthor0237:
     FLOWGATE = "FlowGate <flowgate@localhost>"
 
     def _set_author(self, name, email):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         cfg = svc.get_config_view("authprj")["config"]
         svc.save_config("authprj", {
@@ -1114,8 +1114,8 @@ class TestConfigurableAuthor0237:
 @pytest.fixture(scope="class")
 def noop_origin(seed):
     """A dedicated bare origin + enabled project for the 0199 no-work surface."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
 
     projects.create({"project_id": "gitnoop", "project_name": "GitNoop"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0199-"))
@@ -1145,8 +1145,8 @@ def _seed_wf_done_root(group_id: str, project_id: str = "gitnoop") -> None:
     """Insert an approved (wf_done) R root so _group_root_wf_done(group_id) is True
     (the precondition for the none→awaiting_choice / auto-discard transition). Also
     creates the parent groups row the documents FK requires."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
 
     if db_groups.get_by_id(group_id) is None:
         db_groups.create({
@@ -1191,8 +1191,8 @@ def nowork_surface_origin(seed):
     Deliberately not shared with `noop_origin`: these tests provision and tear down
     their own slots, and a class-scoped git origin fixture belongs to exactly one
     class (a second consumer re-runs it and collides on the project row)."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
 
     projects.create({"project_id": "gitnowork", "project_name": "GitNoWork"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0548-"))
@@ -1291,9 +1291,9 @@ class TestFirstPushBootstrap0297:
 @pytest.fixture(scope="class")
 def untracked_origin(seed):
     """A dedicated bare origin + enabled project, mirroring `base_origin`."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.storage.paths import src_root
 
     projects.create({"project_id": "untrkprj", "project_name": "UntrkProj"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0296-"))
@@ -1344,9 +1344,9 @@ def untracked_conflict_origin(seed):
     """A dedicated bare origin + enabled project + provisioned base checkout,
     mirroring `base_origin`/`untracked_origin` but kept separate so this class's
     sequential same-path collisions never interact with theirs."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.storage.paths import src_root
 
     projects.create({"project_id": "utcprj", "project_name": "UtcProj"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0350-"))
@@ -1408,9 +1408,9 @@ def untracked_remove_origin(seed):
     — one project id per fixture, one fixture per class (repo convention, see
     `grpexp_origin`): `projects.create` does not tolerate a repeated project id
     across two class-scoped fixture instantiations in the same test module run."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.storage.paths import src_root
 
     projects.create({"project_id": "utcrmprj", "project_name": "UtcRmProj"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0350-rm-"))
@@ -1455,8 +1455,8 @@ def grpexp_origin(seed):
     """A bare origin + enabled project dedicated to the group-explorer tests. Uses its
     OWN project id so its on-disk base checkout never collides with another class's
     (each project name maps to one persistent checkout dir across the file)."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
 
     projects.create({"project_id": "grpexpprj", "project_name": "GrpExpProj"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0315-"))
@@ -1493,7 +1493,7 @@ class TestGroupExplorerUntracked:
     GROUP = "grpexpprj.default.0150"
 
     def _provision(self, svc):
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.infra.storage.paths import src_root
 
         assert svc.ensure_worktree("grpexpprj", "default", self.GROUP) == "ok"
         return src_root("GrpExpProj", "grpexpprj_default_0150")
@@ -1510,8 +1510,8 @@ def terminal_reopen_origin(seed):
     re-provisioning test: a plain bare origin/local-clone pair, kept separate from the
     other classes' shared fixtures so this test can freely advance ``main`` past the
     merge point without disturbing anyone else's timeline."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
 
     projects.create({"project_id": "gittermprj", "project_name": "GitTermProj"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0532-terminal-"))
@@ -1568,11 +1568,11 @@ _API_0594_PATHS = [
     "client/shared/i18n/ja.ts",
     "client/shared/i18n/ko.ts",
     "client/src/main/components/ReviewActionBar.vue",
-    "server/modules/flow_gate/api/inbox_routes.py",
-    "server/modules/flow_gate/services/git/conflict.py",
-    "server/modules/flow_gate/services/git/finalize.py",
-    "server/modules/flow_gate/services/git_service.py",
-    "server/modules/flow_gate/workflow/routers/workflow.py",
+    "server/modules/flow_gate/api/inbox_routes.py",  # fg-legacy-ref: git-history (path inside a past commit)
+    "server/modules/flow_gate/services/git/conflict.py",  # fg-legacy-ref: git-history (path inside a past commit)
+    "server/modules/flow_gate/services/git/finalize.py",  # fg-legacy-ref: git-history (path inside a past commit)
+    "server/modules/flow_gate/services/git_service.py",  # fg-legacy-ref: git-history (path inside a past commit)
+    "server/modules/flow_gate/workflow/routers/workflow.py",  # fg-legacy-ref: git-history (path inside a past commit)
     "server/tests/test_git_facade_seam_scope_0550.py",
 ]
 _API_0594_OURS = "e40a3ae0"        # main when 0594's last session (103) opened
@@ -1797,8 +1797,8 @@ def _resolve_token_over_urlopen_0608(monkeypatch, group: str, merge_id: int) -> 
     from fastapi.responses import JSONResponse
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate import git_routes
+    from flowgate.delivery.gate.merge.review import GitServiceError
 
     app = FastAPI()
     app.include_router(git_routes.router)
@@ -1850,10 +1850,10 @@ def _real_reads_for_conflict_0608(monkeypatch, group: str, merge_id: int) -> lis
     Stubbed: token -> grant lookup, the grant's scope row (filled from the real
     tool_registry -> remote scope mapping for resolve_conflict), the history log and the
     token -> root lookup (answered by the real `resolve_conflict_src_root`)."""
-    from modules.flow_gate.services import api_server_tools
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services import remote_tool_service as remote
-    from modules.flow_gate.services import tool_registry
+    from flowgate.ai.source.tools import api_server as api_server_tools
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.ai.source.tools import remote_tool as remote
+    from flowgate.ai.source.tools import registry as tool_registry
 
     kind, _ = tool_registry.kind_for_step("resolve_conflict")
     grant = {"grant_id": 608, "project": "gitapiprj", "module": "default", "group_id": group}
@@ -1905,8 +1905,8 @@ def api_conflict_origin_0608(seed):
     """A dedicated project + bare origin (the terminal_reopen_origin shape): the shared
     `gitprj` base checkout still points at the first class's origin, so a second
     `origin_repo` for that project cannot provision a worktree."""
-    from modules.flow_gate.db import projects
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.workspace.project.repository import projects
+    from flowgate.delivery.gate.merge import review as svc
 
     projects.create({"project_id": "gitapiprj", "project_name": "GitApiProj"})
     tmp = Path(tempfile.mkdtemp(prefix="fg-git-0608-api-"))
@@ -1938,9 +1938,9 @@ class TestApiConflictToolLoop0608:
 
     def _open_session(self, api_conflict_origin_0608, group: str, files: dict, attrs: str = "") -> tuple[int, Path]:
         """``files``: path -> (base, ours=main, theirs=group) bytes; finalize conflicts."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         seedwt = api_conflict_origin_0608["seedwt"]
         _git(["pull", "origin", "main"], cwd=seedwt)
@@ -1975,11 +1975,11 @@ class TestApiConflictToolLoop0608:
     def _resolve_0594(self, monkeypatch, group, merge_id, root, files):
         import json
 
-        from modules.flow_gate.api import token_routes
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import ai_invoke_service as ai_svc
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.git import conflict as git_conflict
+        from flowgate.account.identity.tokens import routes as token_routes
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.ai.invoke import service as ai_svc
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.delivery.gate.merge import conflict as git_conflict
 
         # Case E: the four EOL-only files were merged and marked resolved by the server.
         eol_only = sorted(svc.list_conflicts(group, merge_id)["eol_only_paths"])
@@ -2019,7 +2019,7 @@ class TestApiConflictToolLoop0608:
         assert "`read_source_file`" in model.prompt and "GET http://fake-host/api/v1/help" not in model.prompt
         assert len(model.prompt) <= 10_000, len(model.prompt)     # guidance + mention, as the API model gets it
         assert run["api_turn_budget"] == 4 + 2 * 24 + 6 == 58
-        from modules.flow_gate.services.ai_invoke.runtime import API_CONFLICT_MAX_TOKENS
+        from flowgate.ai.invoke.engine.runtime import API_CONFLICT_MAX_TOKENS
         assert set(model.max_tokens) == {API_CONFLICT_MAX_TOKENS}
 
         # the reads really happened, through the real pipeline, before any submit
@@ -2061,7 +2061,7 @@ class TestApiConflictToolLoop0608:
         assert context["review_state"] == svc.REVIEW_STATE_PENDING
         # the largest reply (finalize.py's 10 chunks, both sides kept) vs. the whole file
         biggest = max(len(json.dumps(body)) for _s, body, _r in resolve_calls)
-        assert biggest < len(files["server/modules/flow_gate/services/git/finalize.py"][1]) // 3
+        assert biggest < len(files["server/modules/flow_gate/services/git/finalize.py"][1]) // 3  # fg-legacy-ref: git-history
 
         # every resolved file: markers gone (these sources quote marker strings, so only a
         # whole marker line counts), written in ours' line ending
@@ -2075,9 +2075,9 @@ class TestApiConflictToolLoop0608:
 
 
     def _resolve_small(self, monkeypatch, group, merge_id, root):
-        from modules.flow_gate.api import token_routes
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import ai_invoke_service as ai_svc
+        from flowgate.account.identity.tokens import routes as token_routes
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.ai.invoke import service as ai_svc
 
         mention = token_routes._build_conflict_mention(
             group_id=group, project_id="gitapiprj", merge_id=merge_id,

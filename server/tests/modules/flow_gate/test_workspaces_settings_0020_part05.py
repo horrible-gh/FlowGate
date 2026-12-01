@@ -30,7 +30,7 @@ class TestSystemUsers:
 
 
     def test_resend_invite_and_resets(self, store):
-        from modules.flow_gate.settings import system_user_service as su
+        from flowgate.account.identity.users import system_users as su
 
         created = su.create_user(ADMIN, "Park Jiwon", "jiwon@x.io", "invite", False)
         uid = created["user"]["user_id"]
@@ -44,8 +44,8 @@ class TestSystemUsers:
         assert su.reset_password(ADMIN, "u_dev")["temp_password"]
 class TestSecurityPolicy:
     def test_defaults_keep_the_previous_behaviour(self, store):
-        from modules.flow_gate.auth.password import validate_password
-        from modules.flow_gate.settings import security_policy_service as sec
+        from flowgate.account.identity.auth.password import validate_password
+        from flowgate.account.settings.system import security_policy as sec
 
         policy = sec.get_policy(use_cache=False)
         assert policy["tfa_scope"] == "off" and policy["password_min_length"] == 12
@@ -53,8 +53,8 @@ class TestSecurityPolicy:
         assert any("12 characters" in e for e in validate_password("Abcdef1!x"))
 
     def test_update_validates_and_applies(self, store):
-        from modules.flow_gate.auth.password import validate_password
-        from modules.flow_gate.settings import security_policy_service as sec
+        from flowgate.account.identity.auth.password import validate_password
+        from flowgate.account.settings.system import security_policy as sec
 
         with pytest.raises(sec.SecurityPolicyError):
             sec.update_policy({"lock_attempts": 4})
@@ -67,7 +67,7 @@ class TestSecurityPolicy:
         assert sec.idle_seconds() == 1800 and sec.recovery_codes_enabled() is False
 
     def test_tfa_enrolment_waits_for_the_grace_period(self, store):
-        from modules.flow_gate.settings import security_policy_service as sec
+        from flowgate.account.settings.system import security_policy as sec
 
         sec.update_policy({"tfa_scope": "admin", "tfa_grace_days": 7})
         admin = {"is_admin": 1, "created_at": "2026-01-01T00:00:00+00:00"}
@@ -80,8 +80,8 @@ class TestSecurityPolicy:
         assert sec.tfa_enrollment_due(member) is False
 
     def test_widening_scope_signs_out_newly_covered_users(self, store):
-        from modules.flow_gate.auth.session_store import create_session, get_session
-        from modules.flow_gate.settings import security_policy_service as sec
+        from flowgate.account.identity.auth.session_store import create_session, get_session
+        from flowgate.account.settings.system import security_policy as sec
 
         sid_dev, sid_admin = create_session("u_dev"), create_session("u_admin")
         result = sec.update_policy({"tfa_scope": "admin"})
@@ -92,7 +92,7 @@ class TestSecurityPolicy:
         assert get_session(sid_admin)["revoked_at"] is None
 
     def test_coverage_lists_active_people(self, store):
-        from modules.flow_gate.settings import security_policy_service as sec
+        from flowgate.account.settings.system import security_policy as sec
 
         store._execute("UPDATE users SET is_active=0 WHERE user_id='u_free'")
         people = sec.coverage()

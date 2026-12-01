@@ -27,8 +27,8 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import ai_invoke_routes  # noqa: E402
-from modules.flow_gate.db import workflow_sequences as db_wfseq  # noqa: E402
+from flowgate.ai.invoke import routes as ai_invoke_routes  # noqa: E402
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq  # noqa: E402
 
 ROOT_DOC = "flowgate.default.0242.0001-R"
 

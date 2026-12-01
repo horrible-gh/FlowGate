@@ -42,8 +42,8 @@ def test_0098_legacy_decision_resumes_its_recorded_target_without_a_new_field(gi
 
 
 def test_0098_new_nonbase_unmerge_is_rejected_before_any_job_or_ref_mutation(git_env):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as mt
     r = git_env
     env, g, _, run_id = _start_linear(r)
     branch = _0098_target(r)

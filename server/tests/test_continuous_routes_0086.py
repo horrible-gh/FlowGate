@@ -12,9 +12,9 @@ route layer added in 0086 so the FE can START a continuous run:
 """
 from __future__ import annotations
 
-from modules.flow_gate.api.v1 import workflow_decision_routes as wdr
-from modules.flow_gate.api import token_routes as tr
-from modules.flow_gate.services import workflow_decision_service as wds
+from flowgate.flow.workflow.decision import routes as wdr
+from flowgate.account.identity.tokens import routes as tr
+from flowgate.flow.workflow.decision import service as wds
 
 
 class _FakeRequest:
@@ -461,7 +461,7 @@ def test_decide_route_kicks_off_continuation_for_continuation_token(monkeypatch)
     # behind it, so the contact is the unassigned / v0.1 pass-through (real one: test_graph_v01_contact_0045.py).
     monkeypatch.setattr(wdr._graph_contact, "guarded_assignment", lambda doc, call, actor=None: call())
     monkeypatch.setattr(wdr._graph_contact, "progress_refusal", lambda doc: None)
-    import modules.flow_gate.services.token_service as _ts
+    import flowgate.account.identity.tokens.service as _ts
     monkeypatch.setattr(_ts, "consume", lambda **k: None)
     monkeypatch.setattr(
         wdr, "continuation_kickoff_after_decide",

@@ -1,4 +1,4 @@
-from modules.flow_gate import linter
+from flowgate.workspace.document.core import header_lint as linter
 
 def _header(type_code, target_id):
     return {"project":"flowgate", "module":"default", "group_id":"flowgate.default.0565",

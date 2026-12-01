@@ -61,7 +61,7 @@ from test_fg_card_settings import (
 )
 
 def test_without_the_port_handler_a_node_ignores_its_card(env, decided):
-    from flowgate.card_settings import integration
+    from flowgate.flow.card.settings import integration
 
     key = _run_one_card(env, AI)
     legacy_setting(env, FA, key, "run_ai", "aip_card")
@@ -78,16 +78,16 @@ def test_a_human_node_does_not_read_its_card(env, decided):
                             "ON m.token_id = t.token_id WHERE m.node_key = ?", (key,))[0]
     assert (token["provider_id"], token["issued_to"]) == (None, "u_lee")
 def test_turning_ai_delegation_on_and_off_adds_and_removes_its_line(env):
-    from flowgate.card_documents import repository, slots, legacy_adapter
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import groups
+    from flowgate.flow.card.documents import repository, slots, document_access
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.workspace.project.repository import groups
     key = put_draft(env, FB, 0, [node("tmp_r", "R")])["key_map"]["tmp_r"]
     legacy_setting(env, FB, key, "delegation", "on")
     # A historical draft line must survive settings refusals and R/B retyping.
     group = groups.get_by_id(FB)
     spec = slots.card_slots("document", "R", ai_delegation=True)[1]
     old_node = {"node_key": key, "node_type": "document", "doc_type": "R", "label": "R"}
-    doc_id = legacy_adapter.create_document(group, old_node, spec, "u_kim")
+    doc_id = document_access.create_document(group, old_node, spec, "u_kim")
     repository.insert(FB, key, "delegation", "M", doc_id, True, 1, "u_kim")
     before = db_documents.get_by_id(doc_id)
     for value in ("on", "off", None):
@@ -98,7 +98,7 @@ def test_turning_ai_delegation_on_and_off_adds_and_removes_its_line(env):
         assert db_documents.get_by_id(doc_id) == before
     assert stored_rows(env, FB)[(key, "delegation")] == '\"on\"'
 def test_after_review_is_no_setting_and_a_stored_value_is_not_read(env):
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     key = placed(env, FB, "T")
     refused = setting(env, FB, key, "after_review", "human", expect=422)
@@ -154,41 +154,50 @@ def test_migration_146_has_the_same_table_in_three_dialects():
         assert "PRIMARY KEY (group_id, node_key, field)" in sql, dialect
     assert found["sqlite"] == found["postgres"] == found["mysql"] == ["graph_node_settings"]
 def test_startup_registers_the_port_and_main_mounts_the_routes():
-    import startup
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
+    from flowgate.app import lifecycle as startup
+    from flowgate.flow.graph.ports import card_settings_ports as ports
 
-    from flowgate.card_settings import integration
+    from flowgate.flow.card.settings import integration
 
     integration.unregister()
     try:
         assert not ports.registered(ports.RUN_SETTINGS)
         startup.start_card_settings_integration()
         assert ports.registered(ports.RUN_SETTINGS)
-        assert "start_card_settings_integration()" in (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
+        assert "start_card_settings_integration()" in (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
     finally:
         integration.unregister()
-    main = (_SERVER_DIR / "routers" / "main.py").read_text(encoding="utf-8")
-    assert "from flowgate.card_settings.routes import router as _card_settings_router" in main
+    main = (_SERVER_DIR / "flowgate" / "app" / "routers.py").read_text(encoding="utf-8")
+    assert "from flowgate.flow.card.settings.routes import router as _card_settings_router" in main
     assert 'app.include_router(_card_settings_router, prefix=f"{CONTEXT}", tags=["CardSettings"])' in main
 def test_the_feature_is_in_the_v02_package_and_the_graph_holds_only_the_port():
     import ast
 
-    pkg = _SERVER_DIR / "flowgate" / "card_settings"
-    assert {p.stem for p in pkg.glob("*.py")} == {
-        "__init__", "fields", "settings", "review_stage", "routes", "repository", "legacy_adapter", "integration",
-        "assigned_review", "context", "manual_stage", "question_wait", "report_baseline",
-        "stage_assignment", "stage_view",
-        "result_recovery", "review_exhaustion",      # their own files already (the list lagged behind)
+    pkg = _SERVER_DIR / "flowgate" / "flow" / "card" / "settings"
+    assert {p.relative_to(pkg).as_posix()[:-3] for p in pkg.rglob("*.py")} == {
+        "__init__", "fields", "settings", "review/stage", "routes", "repository", "integration",
+        "runtime/__init__", "runtime/flow_access", "runtime/run_reads", "runtime/run_steps", "runtime/auto_approval",
+        "runtime/question_reads",
+        "review/assigned", "context", "stages/manual", "wait/question", "wait/question_loop", "review/report_baseline",
+        "stages/assignment", "stages/view", "ts_execution",
+        "review/result_recovery", "review/exhaustion",      # their own files already (the list lagged behind)
         "verify_limits",                             # flowgate.v02test.0053 0003-T: the one 검증 limits function
-        "action_guard"}                     # the answered step's common guard
-    graph = _SERVER_DIR / "modules" / "flow_gate" / "graph_workflow"
-    callers = sorted(p.relative_to(graph).as_posix() for p in graph.rglob("*.py")
+        "wait/action_guard",                     # the answered step's common guard
+        "review/__init__", "stages/__init__", "wait/__init__"}
+    graph = _SERVER_DIR / "flowgate" / "flow" / "graph"
+    # Only the graph package's own layers; policies/read/run/time_machine/validation and the two hook
+    # ports came from other packages and were never part of this scan.
+    graph_files = [graph / "__init__.py"] + [
+        p for layer in ("canvas", "engine", "http", "model", "ports", "projection", "store")
+        for p in (graph / layer).rglob("*.py")
+        if p.relative_to(graph).as_posix() not in ("ports/graph_execution_hooks.py", "ports/graph_source_hooks.py")]
+    callers = sorted(p.relative_to(graph).as_posix() for p in graph_files
                      if "card_settings_ports" in p.read_text(encoding="utf-8") and p.name != "card_settings_ports.py")
     # ai_node_starter / root_start are callers added by later cards (the list lagged behind, like the package files above).
-    assert callers == ["services/ai_node_starter.py", "services/graph_service.py", "services/node_approval.py",
-                       "services/node_dispatch.py", "services/node_title.py", "services/result_binder.py",
-                       "services/root_start.py", "services/run_service.py"]
-    tree = ast.parse((graph / "services" / "card_settings_ports.py").read_text(encoding="utf-8"))
+    assert callers == ["canvas/node_title.py", "engine/graph_service.py", "engine/nodes/ai_node_starter.py",
+                       "engine/nodes/approval.py", "engine/nodes/dispatch.py", "engine/root_start.py",
+                       "engine/run/result_binder.py", "engine/run/service.py"]
+    tree = ast.parse((graph / "ports" / "card_settings_ports.py").read_text(encoding="utf-8"))
     imported = {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     imported |= {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     assert imported <= {"__future__", "logging", "threading", "typing"}
@@ -202,7 +211,7 @@ def test_turning_ai_delegation_on_titles_its_new_document_in_the_request_s_langu
     put_draft(env, FB, 1, [node(key, "R")])
     assert _card_lines(env, FB, key)[0] == [("requirement", "R")]
 def test_test_card_confirmation_settings_round_trip_and_stay_out_of_ai_plan(env):
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
     first = put_draft(env, FB, 0, [node("tmp_ts", "TS"), node("tmp_t", "T")])
     ts_key, task_key = first["key_map"]["tmp_ts"], first["key_map"]["tmp_t"]
     initial = get_settings(env, FB, ts_key)
@@ -219,7 +228,7 @@ def test_test_card_confirmation_settings_round_trip_and_stay_out_of_ai_plan(env)
     assert f.run_plan(f.TEST, {"run_ai": "aip_card", "result_cause": "human", "follow_scope": "full"}) == {
         "settings": {"run_ai": "aip_card"}, "provider_id": "aip_card"}
 def test_local_branch_checks_the_value_alone_and_never_rewrites_it():
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     field = f.field_of(f.CHECK, "merge_target_branch")
     assert (field.kind, field.default, f.choices_of(field, ())) == (f.LOCAL_BRANCH, None, None)

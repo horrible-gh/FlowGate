@@ -1,6 +1,6 @@
 """card documents: placing a card creates its documents and binds them.
 
-The feature lives in the v0.2 package ``flowgate.card_documents``; the Graph workflow
+The feature lives in the v0.2 package ``flowgate.flow.card.documents``; the Graph workflow
 reaches it only through ``card_document_ports``, registered here as ``startup`` does. Flat
 ``tests/flowgate/`` placement.
 
@@ -40,8 +40,8 @@ TEST_VALUE, TEST_VERSION = "card_docs_test", "1"
 
 @pytest.fixture()
 def db_path(tmp_path, migrated_sqlite_db):
-    from modules.flow_gate.db import _SqliteDbAdapter
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import _SqliteDbAdapter
+    from flowgate.infra.db import connection as conn_mod
 
     path = migrated_sqlite_db("cards.db")
     original = conn_mod.STORE
@@ -60,12 +60,14 @@ def db_path(tmp_path, migrated_sqlite_db):
 
 @pytest.fixture()
 def env(db_path, monkeypatch, tmp_path):
-    from modules.flow_gate.db import _SqliteTxnAdapter
-    from modules.flow_gate.graph_workflow.api import canvas_routes, envelope, graph_routes, run_routes
-    from modules.flow_gate.graph_workflow.services import canvas_events, node_dispatch, run_events
-    from modules.flow_gate.services import token_service
+    from flowgate.infra.db import _SqliteTxnAdapter
+    from flowgate.flow.graph.http import canvas_routes, envelope, graph_routes, run_routes
+    from flowgate.flow.graph.canvas import canvas_events
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
+    from flowgate.flow.graph.engine.run import events as run_events
+    from flowgate.account.identity.tokens import service as token_service
 
-    from flowgate.card_documents import integration
+    from flowgate.flow.card.documents import integration
 
     # the real document write gate, as the server startup registers it, instead of whatever an
     # earlier test module left in the process-wide port table (alone, ``_seed`` was refused with 409).
@@ -92,16 +94,16 @@ def env(db_path, monkeypatch, tmp_path):
     monkeypatch.setenv("FLOWGATE_TOKEN_PEPPER_ACTIVE_ID", "cardtest")
     monkeypatch.setenv("FLOWGATE_TOKEN_PEPPER_cardtest", "card-test-pepper")
     # Wire the current startup ports and restore their registries after this fixture.
-    from flowgate.graph_run import integration as graph_run
-    from modules.flow_gate.graph_workflow.services import run_state_ports
-    from modules.flow_gate.services import graph_execution_hooks, graph_source_hooks
+    from flowgate.flow.graph.run import integration as graph_run
+    from flowgate.flow.graph.ports import run_state_ports
+    from flowgate.flow.graph.ports import graph_execution_hooks, graph_source_hooks
     monkeypatch.setattr(run_state_ports, "_handlers", dict(run_state_ports._handlers))
     monkeypatch.setattr(graph_execution_hooks, "_handler", graph_execution_hooks._handler)
     for attr in ("_handler", "_mutation_handler", "_fence_handler"):
         monkeypatch.setattr(graph_source_hooks, attr, getattr(graph_source_hooks, attr))
     graph_run.register()
-    from flowgate.graph_validation.run_scope import run_scope
-    from modules.flow_gate.graph_workflow.domain import run_scope_ports
+    from flowgate.flow.graph.validation.run_scope import run_scope
+    from flowgate.flow.graph.model import run_scope_ports
     monkeypatch.setattr(run_scope_ports, "_handler", run_scope)
     old_starter = node_dispatch.set_ai_starter(None)
     integration.register()
@@ -139,7 +141,7 @@ _POLICY = _TestPolicy()
 
 @pytest.fixture()
 def decided():
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    from flowgate.flow.graph.model import policies, run_policies
 
     old = {}
     for key in policies.POLICY_KEYS:
@@ -162,7 +164,7 @@ def _sql(db, sql, params=()):
 
 
 def _doc(flow, seq, typ, review=None, status="open", **extra):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     doc_id = f"{flow}.{seq:04d}-{typ}"
     db_documents.create({"doc_id": doc_id, "project_id": "flowgate", "module": "v02", "group_id": flow,
@@ -173,8 +175,8 @@ def _doc(flow, seq, typ, review=None, status="open", **extra):
 
 
 def _seed(db):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
 
     db_projects.create({"project_id": "flowgate", "project_name": "flowgate"})
     for uid in ("u_kim", "u_lee"):
@@ -218,7 +220,7 @@ def lines(body, key):
 
 
 def doc(doc_id):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     return db_documents.get_by_id(doc_id)
 
@@ -245,7 +247,7 @@ ALL_CARDS = [node("tmp_r", "R", "요구"), node("tmp_d", "D", "기본설계"),
 # ── domain: the line table ───────────────────────────────────────────────────
 
 def test_card_slot_table_follows_the_0053_agreement():
-    from flowgate.card_documents.slots import card_slots, is_disposable_draft
+    from flowgate.flow.card.documents.slots import card_slots, is_disposable_draft
 
     def table(node_type, doc_type, **kw):
         return [(s.slot, s.doc_type, s.author, s.shares) for s in card_slots(node_type, doc_type, **kw)]
@@ -261,7 +263,7 @@ def test_card_slot_table_follows_the_0053_agreement():
     assert table("document", "N") == [("instruction", "N", ai_or_human, None), ("report", "NR", "run", None)]
     assert table("document", "T") == [("instruction", "T", ai_or_human, None), ("report", "TR", "run", None)]
     assert table("document", "T2") == [("instruction", "T2", ai_or_human, None), ("report", "TR2", "run", None)]
-    assert table("document", "TS") == [("instruction", "TS", "human", None), ("scenario", "TS", "run", "instruction"),
+    assert table("document", "TS") == [("brief", "T", "human", None), ("scenario", "TS", "run", None),
                                        ("report", "TSR", "run", None)]       # a test card has no instruction AI
     assert table("custom", None) == [("instruction", "T", ai_or_human, None), ("report", "TR", "run", None)]
     assert table("gate", None) == [] and table("document", "M") == []
@@ -280,12 +282,13 @@ def test_placing_cards_creates_their_document_lines(env):
     assert lines(body, km["tmp_p"]) == [("instruction", "DS"), ("report", "P")]
     assert lines(body, km["tmp_n"]) == [("instruction", "N"), ("report", "NR")]
     assert lines(body, km["tmp_t"]) == [("instruction", "T"), ("report", "TR")]
-    assert lines(body, km["tmp_ts"]) == [("instruction", "TS"), ("scenario", "TS"), ("report", "TSR")]
+    assert lines(body, km["tmp_ts"]) == [("brief", "T"), ("scenario", "TS"), ("report", "TSR")]
     assert lines(body, km["tmp_c"]) == [("instruction", "T"), ("report", "TR")]
     assert lines(body, km["tmp_g"]) == []
     ts = body["card_documents"][km["tmp_ts"]]
-    assert ts[0]["doc_id"] == ts[1]["doc_id"] and ts[0]["author"] == "human" and ts[1]["author"] == "run"
-    made = {line["doc_id"] for key in km.values() for line in body["card_documents"].get(key, [])}
+    assert ts[0]["doc_id"] is None and ts[0]["instruction_omitted"] is True     # the brief is omitted by default
+    assert ts[1]["doc_id"] != ts[2]["doc_id"] and ts[1]["author"] == ts[2]["author"] == "run"
+    made = {line["doc_id"] for key in km.values() for line in body["card_documents"].get(key, []) if line["doc_id"]}
     assert len(made) == 13                                       # the shared scenario line adds no document
     for key, card in zip(("tmp_r", "tmp_t"), ("요구", "구현")):
         first = body["card_documents"][km[key]][0]
@@ -299,7 +302,7 @@ def test_placing_cards_creates_their_document_lines(env):
     head = (env["storage"] / t_doc["file_path"]).read_text(encoding="utf-8")
     assert head.startswith("---\n") and f"group_id: {FB}" in head and "type: T" in head
     assert len(doc_events(env, "doc_created")) == 13
-    assert {r["owned"] for r in line_rows(env, FB)} == {0, 1}    # scenario lines share, all others own
+    assert {r["owned"] for r in line_rows(env, FB)} == {1}       # scenario now owns the TS document
 
 
 def test_a_requirement_card_shows_the_existing_root_instead_of_a_second_one(env):
@@ -346,7 +349,7 @@ def test_resaving_keeps_the_lines_and_a_new_card_gets_its_own(env):
     assert again["card_documents"] == first["card_documents"]
     assert len(doc_events(env, "doc_created")) == count
     third = put_draft(env, FB, 2, [node(km["tmp_n"], "N"), node(km["tmp_t"], "T"), node("tmp_ts", "TS", "시험")])
-    assert lines(third, third["key_map"]["tmp_ts"]) == [("instruction", "TS"), ("scenario", "TS"), ("report", "TSR")]
+    assert lines(third, third["key_map"]["tmp_ts"]) == [("brief", "T"), ("scenario", "TS"), ("report", "TSR")]
     assert len(doc_events(env, "doc_created")) == count + 2
 
 
@@ -361,7 +364,7 @@ def test_retyping_a_card_replaces_only_the_line_whose_type_changed(env):
 
 
 def test_removing_a_card_deletes_its_drafts_and_keeps_what_went_further(env):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     first = put_draft(env, FA, 0, [node("tmp_r", "R"), node("tmp_n", "N"), node("tmp_t", "T")],
                       [edge("tmp_e1", "tmp_r", "tmp_n"), edge("tmp_e2", "tmp_n", "tmp_t")])
@@ -409,13 +412,13 @@ def test_retyping_a_node_of_a_confirmed_revision_keeps_the_revision_lines(env):
     assert lines(retyped, ts_key) == [("instruction", "T"), ("report", "TR")]
     p_report = retyped["card_documents"][d_key][1]["doc_id"]
     assert retyped["card_documents"][d_key][0]["doc_id"] == d_docs[0] and p_report not in d_docs
-    assert all(doc(d)["status"] == "draft" for d in d_docs + ts_docs)          # the revision's drafts stay
+    assert all(doc(d)["status"] == "draft" for d in d_docs + ts_docs if d)     # the revision's drafts stay
     assert len(doc_events(env, "doc_deleted")) == deleted
     assert {(r["slot"], r["doc_type"], r["doc_id"]) for r in line_rows(env, FA, d_key)} == {
         ("instruction", "DS", d_docs[0]), ("report", "D", d_docs[1]), ("report", "P", p_report)}
     revision = {n["node_key"]: n for n in canvas(env, FA, "?view=revision")["nodes"]}
     assert [line["doc_id"] for line in revision[d_key]["card_documents"]] == d_docs
-    assert [line["doc_type"] for line in revision[ts_key]["card_documents"]] == ["TS", "TS", "TSR"]
+    assert [line["doc_type"] for line in revision[ts_key]["card_documents"]] == ["T", "TS", "TSR"]
     assert [line["doc_id"] for line in revision[ts_key]["card_documents"]] == ts_docs
     draft = {n["node_key"]: n for n in canvas(env, FA, "?view=draft")["nodes"]}
     assert draft[d_key]["card_documents"] == retyped["card_documents"][d_key]
@@ -432,9 +435,9 @@ def test_retyping_a_node_of_a_confirmed_revision_keeps_the_revision_lines(env):
 
 
 def test_one_save_of_requirement_cards_on_an_empty_flow_makes_one_root(env):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.domain.canvas_mapping import is_alive
-    from modules.flow_gate.graph_workflow.domain.root_binding import resolve_root
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.model.canvas_mapping import is_alive
+    from flowgate.flow.graph.model.root_binding import resolve_root
 
     body = put_draft(env, FB, 0, [node("tmp_r", "R", "요구"), node("tmp_r2", "R", "요구 둘"), node("tmp_b", "B", "버그")])
     km = body["key_map"]
@@ -461,9 +464,9 @@ def test_retyping_a_draft_only_requirement_card_makes_the_new_root(env):
 
 @pytest.mark.parametrize("order", ["retyped_first", "new_first"])
 def test_one_save_that_retypes_the_root_card_and_adds_a_requirement_card_makes_its_root(env, order):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.domain.canvas_mapping import is_alive
-    from modules.flow_gate.graph_workflow.domain.root_binding import resolve_root
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.model.canvas_mapping import is_alive
+    from flowgate.flow.graph.model.root_binding import resolve_root
 
     first = put_draft(env, FB, 0, [node("tmp_a", "R", "요구")])
     a_key = first["key_map"]["tmp_a"]
@@ -504,8 +507,8 @@ def test_a_confirmed_root_card_retyped_with_a_new_requirement_card_keeps_one_roo
 @pytest.fixture()
 def convert_root(env):
     """``PATCH /documents/{doc_id}/root-type`` on the real v0.1 documents router."""
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.core import routes
 
     app = FastAPI()
     app.include_router(routes.router, prefix="/api/v1")
@@ -591,7 +594,7 @@ def test_converting_a_card_root_then_removing_the_card_deletes_the_converted_dra
 # ── a run fills the line ─────────────────────────────────────────────────────
 
 def test_a_run_result_takes_the_line_of_its_type(env, decided):
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     lee = {"kind": "human", "user_id": "u_lee", "provider_id": None}
     first = put_draft(env, FA, 0, [node("tmp_r", "R"), node("tmp_d", "D", "설계", assignee=lee)],
@@ -615,7 +618,7 @@ def test_a_run_result_takes_the_line_of_its_type(env, decided):
 
 
 def test_a_run_result_line_stays_when_the_next_draft_retypes_the_node(env, decided):
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     lee = {"kind": "human", "user_id": "u_lee", "provider_id": None}
     first = put_draft(env, FA, 0, [node("tmp_r", "R"), node("tmp_d", "D", "설계", assignee=lee)],
@@ -653,9 +656,9 @@ def test_a_bound_result_line_stays_when_the_card_lines_follow_a_retype(env, deci
     """The line-binding intent of the retype scenario, at the layer that owns it (``lines.sync_draft``). The Graph's
     guard in front of it (``protect_definition``) refuses a retype of a protected node (previous test), so this drives
     the card document layer itself: the confirmed revision still shows the D card, the person's result is bound."""
-    from flowgate.card_documents import lines as card_lines
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.card.documents import lines as card_lines
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.graph.http import v01_contact
 
     lee = {"kind": "human", "user_id": "u_lee", "provider_id": None}
     first = put_draft(env, FA, 0, [node("tmp_r", "R"), node("tmp_d", "D", "설계", assignee=lee)],
@@ -717,7 +720,7 @@ def test_migration_145_has_the_same_table_in_three_dialects():
 # ── v0.2 placement: the Graph reaches the package only through its ports ──
 
 def test_without_the_port_handlers_a_draft_save_makes_no_documents(env):
-    from flowgate.card_documents import integration
+    from flowgate.flow.card.documents import integration
 
     integration.unregister()
     body = put_draft(env, FB, 0, [node("tmp_t", "T"), node("tmp_r", "R")])
@@ -727,10 +730,10 @@ def test_without_the_port_handlers_a_draft_save_makes_no_documents(env):
 
 
 def test_startup_registers_the_card_document_ports():
-    import startup
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
+    from flowgate.app import lifecycle as startup
+    from flowgate.flow.graph.ports import card_document_ports as ports
 
-    from flowgate.card_documents import integration
+    from flowgate.flow.card.documents import integration
 
     integration.unregister()
     try:
@@ -738,10 +741,10 @@ def test_startup_registers_the_card_document_ports():
         startup.start_card_document_integration()
         # ``startup.run_all`` registers the document edit ports (write gate, edit boundary, ...) right after the card
         # documents' own; together they are every port name.
-        from flowgate.card_document_edit import integration as card_document_edit_integration
+        from flowgate.flow.card.document_edit import integration as card_document_edit_integration
         card_document_edit_integration.register()
         assert all(ports.registered(name) for name in ports.PORT_NAMES)
-        startup_source = (_SERVER_DIR / "startup.py").read_text(encoding="utf-8")
+        startup_source = (_SERVER_DIR / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
         assert "start_card_document_integration()" in startup_source
         assert "card_document_edit_integration.register()" in startup_source
     finally:
@@ -749,22 +752,38 @@ def test_startup_registers_the_card_document_ports():
 
 
 def test_the_feature_code_is_in_the_v02_package_and_the_graph_holds_only_ports():
-    pkg = _SERVER_DIR / "flowgate" / "card_documents"
+    pkg = _SERVER_DIR / "flowgate" / "flow" / "card" / "documents"
     assert {p.stem for p in pkg.glob("*.py")} == {
-        "__init__", "slots", "lines", "repository", "legacy_adapter", "integration",
+        "__init__", "slots", "lines", "repository", "document_access", "integration",
         "compose", "routes",                    # a person's line write and its route
-        "decisions", "decision_context", "decision_repository", "decision_routes"}  # 
-    graph = _SERVER_DIR / "modules" / "flow_gate" / "graph_workflow"
-    for gone in ("domain/card_slots.py", "store/node_document_store.py", "services/card_documents.py"):
-        assert not (graph / gone).exists(), gone
-    callers = sorted(p.relative_to(graph).as_posix() for p in graph.rglob("*.py")
+        "decisions", "decision_context", "decision_repository", "decision_routes", "ts_approval_carry"}  # 
+    graph = _SERVER_DIR / "flowgate" / "flow" / "graph"
+    graph_files = _graph_workflow_files(graph)
+    for gone in ("card_slots.py", "node_document_store.py", "card_documents.py"):
+        assert not any(p.name == gone for p in graph_files), gone
+    callers = sorted(p.relative_to(graph).as_posix() for p in graph_files
                      if any(how in p.read_text(encoding="utf-8")
-                            for how in ("import card_document_ports", "from .card_document_ports"))
+                            for how in ("import card_document_ports", "from .card_document_ports",
+                                        "from flowgate.flow.graph.ports.card_document_ports "))
                      and p.name != "card_document_ports.py")
     # (the write gate's release in ``flow_guard``) and the root conversion cards also reach the feature through the
     # ports only; the list follows the graph package as it is now.
-    assert callers == ["services/canvas_service.py", "services/flow_guard.py", "services/graph_service.py",
-                       "services/root_conversion_cards.py", "services/run_apply.py", "services/v01_contact.py"]
+    assert callers == ["canvas/canvas.py", "canvas/flow_guard.py", "engine/graph_service.py",
+                       "engine/root_conversion_cards.py", "engine/run/apply.py", "engine/v01_contact.py"]
+
+
+# The graph package's own layers inside flowgate/flow/graph. The policies/read/run/time_machine/validation
+# layers and the two hook ports came from other packages and were never part of this scan.
+_GRAPH_WORKFLOW_LAYERS = ("canvas", "engine", "http", "model", "ports", "projection", "store")
+_NOT_GRAPH_WORKFLOW = ("ports/graph_execution_hooks.py", "ports/graph_source_hooks.py")
+
+
+def _graph_workflow_files(graph):
+    files = [graph / "__init__.py"]
+    for layer in _GRAPH_WORKFLOW_LAYERS:
+        files.extend(p for p in (graph / layer).rglob("*.py")
+                     if p.relative_to(graph).as_posix() not in _NOT_GRAPH_WORKFLOW)
+    return sorted(files)
 
 
 
@@ -846,11 +865,11 @@ def test_a_new_work_plan_card_derives_its_title_in_the_save_s_language(env, loca
 @pytest.mark.parametrize("locale", ["ko", "ja", "en"])
 def test_a_person_s_line_write_titles_its_new_document_in_the_request_s_language(env, monkeypatch, locale):
     """Slot POST, the general write: ``{content}`` only; the request's X-Locale titles the new document."""
-    from flowgate.card_documents import legacy_adapter, routes
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.flow.card.documents import document_access, routes
+    from flowgate.workspace.document.repository import documents as db_documents
 
     env["client"].app.include_router(routes.router)
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda *args: True)
+    monkeypatch.setattr(document_access, "has_permission", lambda *args: True)
     body = put_draft(env, FB, 0, [node("tmp_r", "R", "요구사항")])                    # placed in ko
     key = body["key_map"]["tmp_r"]
     old = body["card_documents"][key][0]["doc_id"]

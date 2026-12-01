@@ -50,11 +50,11 @@ def test_a1_inactive_current_execution_revision_saves_roles_counts_and_allowed_s
     _sql(env['db'], 'UPDATE graph_node_runs SET status = ? WHERE node_key = ?', (status, key))
     report = line_doc(env, key, 'report')
     _sql(env['db'], 'UPDATE documents SET doc_review_status = ? WHERE doc_id = ?', (doc_status, report))
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
     if label in ('needs_intervention', 'verdict_hold', 'review_count_exhausted'):
         reason = {'needs_intervention': 'completion_missing', 'verdict_hold': 'review_not_passed:hold',
                   'review_count_exhausted': 'review_count_exhausted'}[label]
-        legacy_adapter.record_approval_wait(FA, key, report, reason)
+        auto_approval.record_approval_wait(FA, key, report, reason)
     if label in ('failed', 'system_error'):
         _sql(env['db'], 'UPDATE graph_node_runs SET dispatch_error_code = ? WHERE node_key = ?', (label, key))
     before = get_settings(env, FA, key)
@@ -107,7 +107,8 @@ def test_a2_real_execution_locks_exact_card_even_if_display_status_is_stale(env,
 
 @pytest.mark.parametrize('source', ['handoff', 'instruction_review', 'result_review', 'lease'])
 def test_a2_valid_handoff_loop_and_card_mapped_lease_lock_only_while_live(env, decided, starts, monkeypatch, source):
-    from flowgate.card_settings import legacy_adapter as legacy, review_stage
+    from flowgate.flow.card.settings.runtime import run_reads
+    from flowgate.flow.card.settings.review import stage as review_stage
     key = flow(env)
     roles(key, 'not_used', 'not_used', 'not_used')
     start(env)
@@ -118,10 +119,10 @@ def test_a2_valid_handoff_loop_and_card_mapped_lease_lock_only_while_live(env, d
         from datetime import datetime, timedelta, timezone
         row = _sql(env['db'], 'SELECT t.ai_run_id FROM graph_run_token_map m JOIN tokens t ON t.token_id=m.token_id WHERE m.node_key=?', (key,))
         _sql(env['db'], 'UPDATE tokens SET ai_run_id=? WHERE token_id IN (SELECT token_id FROM graph_run_token_map WHERE node_key=?)', ('t4-lease',key))
-        monkeypatch.setattr(legacy.db_leases, 'get', lambda f: {'run_id':'t4-lease', 'expires_at':(datetime.now(timezone.utc)+timedelta(seconds=60)).isoformat()})
+        monkeypatch.setattr(run_reads.db_leases, 'get', lambda f: {'run_id':'t4-lease', 'expires_at':(datetime.now(timezone.utc)+timedelta(seconds=60)).isoformat()})
     else:
         doc = line_doc(env, key, 'instruction' if source == 'instruction_review' else 'report')
-        monkeypatch.setattr(legacy, 'review_loop_active', lambda d: d == doc)
+        monkeypatch.setattr(run_reads, 'review_loop_active', lambda d: d == doc)
     before = get_settings(env, FA, key)
     assert before['node_running'] is before['locked'] is True
     assert save(env, key, 'review_count', 2, before, expect=409)['error']['code'] == 'node_settings_locked'
@@ -129,8 +130,8 @@ def test_a2_valid_handoff_loop_and_card_mapped_lease_lock_only_while_live(env, d
         import time
         review_stage._handoffs[(FA,key)] = ('t4-handoff', time.monotonic() - 1)
     elif source == 'lease':
-        monkeypatch.setattr(legacy.db_leases, 'get', lambda f: {'run_id':'t4-lease', 'expires_at':'2000-01-01T00:00:00+00:00'})
+        monkeypatch.setattr(run_reads.db_leases, 'get', lambda f: {'run_id':'t4-lease', 'expires_at':'2000-01-01T00:00:00+00:00'})
     else:
-        monkeypatch.setattr(legacy, 'review_loop_active', lambda d: False)
+        monkeypatch.setattr(run_reads, 'review_loop_active', lambda d: False)
     assert get_settings(env, FA, key)['locked'] is False
     assert save(env, key, 'review_count', 2)['fields']['review_count']['value'] == 2

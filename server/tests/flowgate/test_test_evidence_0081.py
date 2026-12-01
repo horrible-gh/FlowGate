@@ -7,11 +7,11 @@ from starlette.datastructures import UploadFile
 from test_attachment_upload_requests_0017 import (
     env, fg_store, clean_runs, ADMIN_USER, VIEWER_USER, WORKER_USER, DOC, DOC2, GROUP,
 )
-from modules.flow_gate.db import documents
-from modules.flow_gate.services import test_evidence_service as svc, test_run_service as runner
-from modules.flow_gate.documents.attachments import flow
-from modules.flow_gate.documents.attachments.errors import AttachmentError
-from modules.flow_gate.documents.attachments.requests import RequestError
+from flowgate.workspace.document.repository import documents
+from flowgate.delivery.verify.runs import evidence as svc, service as runner
+from flowgate.workspace.document.attachments import flow
+from flowgate.workspace.document.attachments.errors import AttachmentError
+from flowgate.workspace.document.attachments.requests.service import RequestError
 
 
 @pytest.fixture
@@ -33,7 +33,7 @@ def part(data=b"hello", name="proof.txt"):
 
 def test_upload_kinds_multiple_files_links_preview_and_real_count(scenario):
     doc, cases, _ = scenario
-    assert svc.pass_reason(doc, cases[0]) == "output_evidence_required"
+    assert svc.pass_reason(doc, cases[0]) is None
     for kind in ("input", "log", "output", "output"):
         svc.upload(doc, "TC-001", kind, part(), ADMIN_USER, 1)
     listed = svc.listing(doc, "TC-001")
@@ -66,13 +66,13 @@ def test_wrong_case_flow_kind_attempt_and_rbac_fail_closed(scenario):
     assert svc.listing(doc)["attachments"] == []
 
 
-def test_retry_keeps_previous_files_and_cannot_pass_on_old_output(scenario):
+def test_retry_keeps_previous_manual_evidence_without_blocking_pass(scenario):
     doc, cases, history = scenario
     svc.upload(doc, "TC-001", "output", part(b"old"), WORKER_USER, 1)
     history.extend({"run_id": name, "result_meta": json.dumps({"run_kind": "spec_execution", "selected_case_ids": ["TC-001"]})}
                    for name in ("r1", "r2"))
     assert svc.attempt_for(DOC2, "TC-001") == 2
-    assert svc.pass_reason(doc, cases[0]) == "output_evidence_required"
+    assert svc.pass_reason(doc, cases[0]) is None
     svc.upload(doc, "TC-001", "output", part(b"new"), WORKER_USER, 2)
     items = svc.listing(doc)["attachments"]
     items.sort(key=lambda i: i["test_evidence"]["attempt"])
@@ -82,12 +82,21 @@ def test_retry_keeps_previous_files_and_cannot_pass_on_old_output(scenario):
 
 
 @pytest.mark.parametrize("exit_code", [None, 0, 1, -9])
-def test_code_pass_uses_stored_exit_only(scenario, monkeypatch, exit_code):
+def test_code_pass_requires_stored_exit_and_current_output(scenario, monkeypatch, exit_code):
     doc, cases, history = scenario
-    history.append({"run_id": "r1", "result_meta": json.dumps({"run_kind": "spec_execution", "selected_case_ids": ["TC-002"]})})
+    history.append({"run_id": "r1", "revision_no": doc.get("revision_no"), "result_meta": json.dumps({"run_kind": "spec_execution", "selected_case_ids": ["TC-002"]})})
     monkeypatch.setattr(svc.test_runs, "list_cases", lambda rid: [{"case_no": "TC-002", "exit_code": exit_code}])
     result = {"case_id": "TC-002", "status": "PASS", "exit_code": 0}
     if exit_code == 0:
+        with pytest.raises(HTTPException) as missing:
+            svc.validate_passes(doc, cases, [result])
+        assert missing.value.detail["error"] == "output_evidence_required"
+        svc.upload(doc, "TC-002", "output", part(), ADMIN_USER, 1)
+        svc.validate_passes(doc, cases, [result])
+        history.append({"run_id": "r2", "revision_no": doc.get("revision_no"), "result_meta": json.dumps(
+            {"run_kind": "spec_execution", "selected_case_ids": ["TC-002"]})})
+        assert svc.pass_reason(doc, cases[1]) == "output_evidence_required"
+        svc.upload(doc, "TC-002", "output", part(), ADMIN_USER, 2)
         svc.validate_passes(doc, cases, [result])
     else:
         with pytest.raises(HTTPException) as error:
@@ -96,14 +105,13 @@ def test_code_pass_uses_stored_exit_only(scenario, monkeypatch, exit_code):
     svc.validate_passes(doc, cases, [{"case_id": "TC-002", "status": "FAIL"}])
 
 
-def test_manual_pass_cannot_use_payload_text_or_input_as_output(scenario):
-    doc, cases, _ = scenario
-    svc.upload(doc, "TC-001", "input", part(), ADMIN_USER, 1)
-    with pytest.raises(HTTPException) as error:
-        svc.validate_passes(doc, cases, [{"case_id": "TC-001", "status": "PASS", "evidence": [{"kind": "text", "value": "passed"}]}])
-    assert error.value.detail["error"] == "output_evidence_required"
-    svc.upload(doc, "TC-001", "output", part(), ADMIN_USER, 1)
-    svc.validate_passes(doc, cases, [{"case_id": "TC-001", "status": "PASS"}])
+@pytest.mark.parametrize("mode", ["manual", "ai", "external"])
+def test_manual_pass_without_evidence(scenario, mode):
+    doc, _, _ = scenario
+    case = {"case_id": "TC-001", "execution_mode": mode}
+    assert svc.tagged(doc) == []
+    assert svc.pass_reason(doc, case) is None
+    svc.validate_passes(doc, [case], [{"case_id": "TC-001", "status": "PASS"}])
 
 
 def test_exit_summary_and_error_tail_are_registered_files(scenario, monkeypatch):
@@ -118,7 +126,7 @@ def test_exit_summary_and_error_tail_are_registered_files(scenario, monkeypatch)
     assert observed[0]["exit_code"] == 1 and observed[0]["duration_ms"] == 123
     items = svc.listing(doc, "TC-002", "log")["attachments"]
     assert len(items) == 2
-    from modules.flow_gate.documents.attachments import service
+    from flowgate.workspace.document.attachments import service
     contents = {}
     for item in items:
         row = svc.file_row(doc, item["key"])
@@ -127,6 +135,22 @@ def test_exit_summary_and_error_tail_are_registered_files(scenario, monkeypatch)
     assert any("Error exit" in c and "123 ms" in c for c in contents.values())
     tail = next(c for name, c in contents.items() if name.endswith(".log"))
     assert len(tail.splitlines()) == 200 and tail.splitlines()[0] == "50"
+
+
+def test_exit_zero_keeps_the_command_output_as_output_evidence(scenario, monkeypatch):
+    doc, cases, history = scenario
+    run = {"run_id": "r1", "runner_id": WORKER_USER["user_id"], "locale": "en", "revision_no": doc.get("revision_no"),
+           "result_meta": json.dumps({"run_kind": "spec_execution", "selected_case_ids": ["TC-002"]})}
+    history.append(run)
+    monkeypatch.setattr(svc.test_runs, "list_cases", lambda rid: [{"id": 7, "case_no": "TC-002", "exit_code": 0}])
+    monkeypatch.setattr(svc.test_runs, "update_case_observation", lambda **kw: None)
+    svc.record_execution(doc, run, "TC-002", 0, 5, "hello\n")
+    outputs = svc.listing(doc, "TC-002", "output")["attachments"]
+    assert [item["test_evidence"]["attempt"] for item in outputs] == [1]
+    assert svc.preview(doc, outputs[0]["key"]) == {"kind": "text", "text": "hello"}
+    assert len(svc.listing(doc, "TC-002", "log")["attachments"]) == 1
+    # The server run can now record its own exit-0 result as PASS.
+    svc.validate_passes(doc, cases, [{"case_id": "TC-002", "status": "PASS"}], "r1")
 
 
 def test_previews_are_bounded_and_unknown_files_are_download_only(scenario):
@@ -143,8 +167,8 @@ def test_previews_are_bounded_and_unknown_files_are_download_only(scenario):
 
 
 def test_worker_evidence_scope_is_exact(scenario, monkeypatch):
-    from modules.flow_gate.api.v1 import test_run_routes as routes
-    from modules.flow_gate.api.v1 import document_routes
+    from flowgate.delivery.verify.runs import routes
+    from flowgate.workspace.document.core import v1_routes as document_routes
     doc, _, _ = scenario
     auth = {"issued_to": WORKER_USER["user_id"], "doc_ref": DOC2, "group_id": GROUP, "action_scope": "test_run"}
     monkeypatch.setattr(routes, "verify_bearer", lambda request: auth)
@@ -158,7 +182,7 @@ def test_worker_evidence_scope_is_exact(scenario, monkeypatch):
 def test_http_upload_filter_preview_download_and_invalid_kind(scenario, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import test_run_routes as routes
+    from flowgate.delivery.verify.runs import routes
     auth = {"_is_user_jwt": True, "issued_to": WORKER_USER["user_id"]}
     monkeypatch.setattr(routes, "verify_bearer", lambda request: auth)
     app = FastAPI()
@@ -179,6 +203,29 @@ def test_http_upload_filter_preview_download_and_invalid_kind(scenario, monkeypa
     assert denied.status_code == 403
 
 
+@pytest.mark.parametrize("human", [True, False])
+def test_missing_worktree_run_endpoint_returns_409_before_insert(scenario, monkeypatch, human):
+    from starlette.requests import Request
+    from flowgate.delivery.verify.runs import routes
+    from flowgate.ai.invoke import spec_execution as execution
+    from flowgate.delivery.report.self_check import service as tr_self_check_service
+    doc, cases, _ = scenario
+    cases[1]["run_command"] = "python -V"
+    auth = {"issued_to": WORKER_USER["user_id"], "doc_ref": DOC2, "group_id": GROUP,
+            "action_scope": "test_run", "_is_user_jwt": human}
+    monkeypatch.setattr(routes, "verify_bearer", lambda request: auth)
+    monkeypatch.setattr(runner, "user_can_run_tests", lambda *args: True)
+    monkeypatch.setattr(runner, "token_can_run_tests", lambda *args: True)
+    monkeypatch.setattr(runner, "_active_tsr_for_ts", lambda doc: None)
+    monkeypatch.setattr(tr_self_check_service.git_service, "effective_src_root_ex",
+                        lambda *args: (None, "missing"))
+    monkeypatch.setattr(execution, "_insert_run", lambda *a, **kw: pytest.fail("run inserted"))
+    response = routes.post_spec_case_run(DOC2, "TC-002",
+        Request({"type": "http", "method": "POST", "path": "/", "headers": []}))
+    assert response.status_code == 409
+    assert json.loads(response.body)["error"] == "managed_worktree_missing"
+
+
 def test_manual_reset_starts_a_new_attempt_without_discarding_files(scenario, monkeypatch):
     doc, cases, history = scenario
     svc.upload(doc, "TC-001", "output", part(b"previous"), WORKER_USER, 1)
@@ -189,7 +236,7 @@ def test_manual_reset_starts_a_new_attempt_without_discarding_files(scenario, mo
         records[rid] = [{"case_no": "TC-001", "case_status": status,
                          "case_meta": json.dumps({"result_origin": "manual"})}]
     assert svc.attempt_for(DOC2, "TC-001") == 2
-    assert svc.pass_reason(doc, cases[0]) == "output_evidence_required"
+    assert svc.pass_reason(doc, cases[0]) is None
     svc.upload(doc, "TC-001", "output", part(b"current"), WORKER_USER, 2)
     assert svc.pass_reason(doc, cases[0]) is None
     assert len(svc.listing(doc)["attachments"]) == 2

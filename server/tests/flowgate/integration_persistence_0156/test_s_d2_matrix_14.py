@@ -115,7 +115,8 @@ def test_s_d2_matrix(env, decided, repo, tap, record, monkeypatch, point, hold, 
     codes.append(stop(sc))
     lock_release(sc.flow)
     rec.step("F4", codes=codes)
-    from flowgate.graph_run import result_merge, stop as stop_module
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.run import stop as stop_module
     result_merge.recover()
     stop_module.recover()
     rec.step("F5")

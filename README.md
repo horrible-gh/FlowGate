@@ -107,8 +107,8 @@ The two graph endpoints only read stored state within the bound flow. Card worke
 FlowGate/
 ├── server/
 │   ├── routers/                 # FastAPI wiring and client routes
-│   ├── flowgate/                # card lifecycle, chat control, graph reads/policies
-│   ├── modules/flow_gate/       # APIs, graph_workflow, services, auth, and database access
+│   ├── flowgate/                # all server code by domain: account, ai, app, delivery, flow,
+│   │                            # infra, interaction, shared, workspace
 │   ├── sql/migrations/          # sqlite, mysql, postgres
 │   └── tests/
 ├── client_gui/

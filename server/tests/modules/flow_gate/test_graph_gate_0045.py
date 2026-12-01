@@ -43,8 +43,8 @@ def _gate(key, label="확인"):
 def gate_flow(env, monkeypatch):
     """A confirmed revision with a gate node. Confirming it needs a non-undecided validation slot
     for ``gate_node``; the product slot stays ``undecided``."""
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.graph_workflow.domain import policies
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.graph.model import policies
 
     monkeypatch.setitem(policies._registered, "gate_node", object())
     db_groups.create({"group_id": FT, "project_id": "flowgate", "module": "v02", "title": FT, "status": "OPEN"})
@@ -57,7 +57,7 @@ def gate_flow(env, monkeypatch):
 
 @pytest.fixture()
 def gate_decided():
-    from modules.flow_gate.graph_workflow.domain import policies, run_policies
+    from flowgate.flow.graph.model import policies, run_policies
 
     old = {}
     for key in policies.POLICY_KEYS:
@@ -83,7 +83,7 @@ def started(env):
 # ── S6-1: Q-11 unanswered ────────────────────────────────────────────────────
 
 def test_a_gate_revision_cannot_start_while_the_gate_rule_is_undecided(gate_flow, gate_decided):
-    from modules.flow_gate.graph_workflow.domain import policies
+    from flowgate.flow.graph.model import policies
 
     policies.set_system_default("gate_node", policies.UNDECIDED, policies.UNDECIDED_IMPL_VERSION)
     res = start(gate_flow, FT)
@@ -221,8 +221,8 @@ def test_a_revision_confirmed_during_a_run_does_not_change_the_run(env, gate_dec
 
 
 def test_an_ai_node_carries_no_continuation_target(env, gate_decided, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import node_dispatch
-    from modules.flow_gate.services import token_service
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
+    from flowgate.account.identity.tokens import service as token_service
 
     issued, jobs = [], []
     real_issue = token_service.issue

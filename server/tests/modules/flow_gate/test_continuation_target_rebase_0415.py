@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.services.ai_invoke import chain
+from flowgate.ai.invoke.engine import chain
 
 
 DOC = "flowgate.default.0415.0001-R"
@@ -87,7 +87,7 @@ def test_g6_g9_spawn_rechecks_latest_and_carries_intent(monkeypatch):
         kwargs["issue_builder"]("run-id")
         return {"run_id": "run-id"}
 
-    from modules.flow_gate.services import workflow_decision_service
+    from flowgate.flow.workflow.decision import service as workflow_decision_service
     monkeypatch.setattr(workflow_decision_service, "advance_workflow", advance_workflow)
     monkeypatch.setattr(chain, "_svc", lambda: SimpleNamespace(start_run=start_run))
 
@@ -138,10 +138,10 @@ def test_engine_handoff_carries_to_end_from_the_live_run(monkeypatch):
     re-resolving, and (b) NOT treat the just-completed item_seq 3 as "target reached" just
     because it matches the token's stale number.
     """
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.db import ai_invoke_paused_chains
-    from modules.flow_gate.db import workflow_sequences
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains
+    from flowgate.flow.workflow.repository import workflow_sequences
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     _sequence(monkeypatch, _items(last=10, head=4))
     run = {

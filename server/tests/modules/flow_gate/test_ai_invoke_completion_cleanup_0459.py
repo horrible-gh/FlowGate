@@ -41,14 +41,14 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api import inbox_routes  # noqa: E402
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.db import ai_invoke_runs as db_runs  # noqa: E402
-from modules.flow_gate.db import users as db_users  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.workflow import pipeline_service  # noqa: E402
-from modules.flow_gate.workflow import transition_rules  # noqa: E402
-from modules.flow_gate.workflow.routers import workflow as wf_router  # noqa: E402
+from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs  # noqa: E402
+from flowgate.account.identity.repository import users as db_users  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.flow.workflow.pipeline import service as pipeline_service  # noqa: E402
+from flowgate.flow.workflow.pipeline import transition_rules  # noqa: E402
+from flowgate.flow.workflow.pipeline import routes as wf_router  # noqa: E402
 
 GROUP = "flowgate.default.0459"
 SPINE = f"{GROUP}.0001-B"
@@ -302,7 +302,7 @@ def gate_world(monkeypatch):
     monkeypatch.setattr(svc.db_group_ai_leases, "release", lambda g, r, **kw: True)
     # the gate reads the slot's answered questions before approving, and a question
     # record that cannot be read holds the slot. No hop here asks anything: no container.
-    from modules.flow_gate.db import questions as db_questions
+    from flowgate.workspace.question.repository import questions as db_questions
     monkeypatch.setattr(db_questions, "get_container_by_doc", lambda doc_id: None)
     return {"world": w, "store": store, "calls": calls, "spawned": spawned}
 

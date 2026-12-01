@@ -89,10 +89,10 @@ def test_s4_s5_trigger_order(env, decided, repo, tap, monkeypatch, tmp_path_fact
 
 
 def _observe(monkeypatch, repo, env, tmp_path_factory, window, folder):
-    from flowgate.gate_decisions import repository as gate_repo
-    from flowgate.graph_run import result_merge
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.services.git import branches
+    from flowgate.delivery.gate.decisions import repository as gate_repo
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.delivery.gate.merge.branches import catalog as branches
 
     out = tmp_path_factory.getbasetemp() / folder
     out.mkdir(parents=True, exist_ok=True)

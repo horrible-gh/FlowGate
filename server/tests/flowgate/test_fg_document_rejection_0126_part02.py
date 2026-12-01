@@ -49,18 +49,18 @@ def evidence(e, data):
 
 
 def test_b8_scope_activity_refuses_without_half_decision(decisions_env,decided,fork_join,monkeypatch):
-    from flowgate.card_documents import decision_context
-    e=decisions_env; k,run=completed(e); original=decision_context.settings_legacy.node_running
-    monkeypatch.setattr(decision_context.settings_legacy,'node_running',lambda f,n:n==k['j'] or original(f,n))
+    from flowgate.flow.card.documents import decision_context
+    e=decisions_env; k,run=completed(e); original=decision_context.run_reads.node_running
+    monkeypatch.setattr(decision_context.run_reads,'node_running',lambda f,n:n==k['j'] or original(f,n))
     before=_rows(e); reject(e,k['a'],status=409)
     assert _rows(e)==before and entries(e)==[] and state(e,k['a'])['status']=='done'
-    monkeypatch.setattr(decision_context.settings_legacy,'node_running',lambda f,n:n==k['b'] or original(f,n))
+    monkeypatch.setattr(decision_context.run_reads,'node_running',lambda f,n:n==k['b'] or original(f,n))
     reject(e,k['a']); assert state(e,k['b'])['status']=='done'
 
 
 @pytest.fixture
 def branch(tmp_path,monkeypatch):
-    from flowgate.graph_time_machine import git_revert
+    from flowgate.flow.graph.time_machine import git_revert
     repo=tmp_path/'isolated-git'; repo.mkdir()
     def g(*args):
         return subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',*args],
@@ -85,15 +85,15 @@ def integrated(e,k,branch):
         _sql(e['db'],"UPDATE graph_node_attempts SET input_source='predecessors',input_attempt_ids='[]',"
              "input_commit=?,result_commit=?,integrated_commit=?,integration_status='integrated' WHERE attempt_id=?",
              (c['input_commit'],c['result_commit'],c['integrated_commit'],a['attempt_id']))
-        from modules.flow_gate.db import tr_commit_ledger
-        from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+        from flowgate.delivery.report.repository import tr_commit_ledger
+        from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
         doc_id=_get(e,key)['documents']['report']['doc_id']
         with_flow_guard(FA,lambda:tr_commit_ledger.record_commit(group_id=FA,doc_id=doc_id,
             commit_sha=c['result_commit'],commit_subject='fixture',attempt_id=a['attempt_id'],node_key=key))
 
 
 def test_b10_b12_git_then_db_failure_restart_finishes_once(decisions_env,decided,fork_join,branch,monkeypatch):
-    from flowgate.graph_time_machine import document_rejection,journal,operation
+    from flowgate.flow.graph.time_machine import document_rejection,journal,operation
     e=decisions_env; k,run=completed(e); integrated(e,k,branch); before=_rows(e); real=document_rejection.finish
     def fail(*args):
         real(*args)

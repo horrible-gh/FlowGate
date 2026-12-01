@@ -32,37 +32,6 @@ def test_db_path(migrated_sqlite_db):
         INSERT OR IGNORE INTO roles(role_id,role_name,is_system,created_at,updated_at)
             VALUES('role_admin','Administrator',1,datetime('now'),datetime('now')),
                   ('role_manager','Manager',1,datetime('now'),datetime('now'));
-        INSERT OR IGNORE INTO permissions(permission_id,permission_name,created_at)
-            VALUES
-                ('system.settings.manage','System settings management',datetime('now')),
-                ('system.user.read','User read',datetime('now')),
-                ('system.user.create','User create',datetime('now')),
-                ('system.user.update','User update',datetime('now')),
-                ('system.user.delete','User delete',datetime('now')),
-                ('system.user.assign_role','Assign role',datetime('now')),
-                ('project.settings.read','Project settings read',datetime('now')),
-                ('project.settings.edit','Project settings edit',datetime('now')),
-                ('project.document_type.create','Document type create',datetime('now')),
-                ('project.document_type.update','Document type update',datetime('now')),
-                ('project.document_type.delete','Document type delete',datetime('now'));
-        INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
-            VALUES
-                ('role_admin','system.settings.manage'),
-                ('role_admin','system.user.read'),
-                ('role_admin','system.user.create'),
-                ('role_admin','system.user.update'),
-                ('role_admin','system.user.delete'),
-                ('role_admin','system.user.assign_role'),
-                ('role_admin','project.settings.read'),
-                ('role_admin','project.settings.edit'),
-                ('role_admin','project.document_type.create'),
-                ('role_admin','project.document_type.update'),
-                ('role_admin','project.document_type.delete'),
-                ('role_manager','project.settings.read'),
-                ('role_manager','project.settings.edit'),
-                ('role_manager','project.document_type.create'),
-                ('role_manager','project.document_type.update'),
-                ('role_manager','project.document_type.delete');
         INSERT OR IGNORE INTO projects(project_id,project_name,is_active,created_at,updated_at)
             VALUES('__SYSTEM__','[System]',1,datetime('now'),datetime('now')),
                   ('proj_001','TestProject',1,datetime('now'),datetime('now'));
@@ -81,7 +50,7 @@ def test_db_path(migrated_sqlite_db):
 
 @pytest.fixture(autouse=True)
 def mock_db(test_db_path):
-    from modules.flow_gate.db.connection import FlowGateStore, now_iso  # noqa: F401
+    from flowgate.infra.db.connection import FlowGateStore, now_iso  # noqa: F401
 
     class TestStore:
         def __init__(self, db_path):
@@ -136,32 +105,32 @@ def mock_db(test_db_path):
     # explicitly so this fixture is leak-free regardless of test ordering.
     import importlib
 
-    import modules.flow_gate.db.connection as _conn
+    import flowgate.infra.db.connection as _conn
     _real_get_store = _conn.get_store
     _modules = [
         importlib.import_module(_name)
         for _name in (
-            "modules.flow_gate.db.connection",
-            "modules.flow_gate.db.system_settings",
-            "modules.flow_gate.db.users",
-            "modules.flow_gate.db.roles",
-            "modules.flow_gate.db.projects",
-            "modules.flow_gate.db.templates",
-            "modules.flow_gate.db.numbering_jobs",
-            "modules.flow_gate.db.totp_backup_codes",
-            "modules.flow_gate.rbac.decorators",
-            "modules.flow_gate.rbac.role_service",
+            "flowgate.infra.db.connection",
+            "flowgate.account.settings.repository.system_settings",
+            "flowgate.account.identity.repository.users",
+            "flowgate.account.identity.repository.roles",
+            "flowgate.workspace.project.repository.projects",
+            "flowgate.workspace.document.repository.templates",
+            "flowgate.workspace.project.repository.numbering_jobs",
+            "flowgate.account.identity.repository.totp_backup_codes",
+            "flowgate.account.identity.rbac.decorators",
+            "flowgate.account.identity.rbac.role",
             # rbac.decorators._has_permission delegates to permission_service
             # , so its bound get_store needs the same treatment.
-            "modules.flow_gate.rbac.permission_service",
+            "flowgate.account.identity.rbac.permission",
             # Settings services do `from ..db.connection import get_store` at import
             # time, so their bound `get_store` is whatever the name pointed at when the
             # module was first imported. In a full-suite run these modules are imported
             # early (before this fixture patches), binding the real get_store -> global
             # STORE (which has _db=None under TESTING=1). Patch them here too so the test
             # store is used regardless of import order.
-            "modules.flow_gate.settings.user_admin_service",
-            "modules.flow_gate.settings.project_settings_service",
+            "flowgate.account.identity.users.admin",
+            "flowgate.workspace.project.settings.service",
         )
     ]
     for _m in _modules:
@@ -169,7 +138,7 @@ def mock_db(test_db_path):
     # permission_service memoises resolved permission sets in a module-level dict.
     # Clear it around each test so entries resolved against a previous test's
     # store cannot leak into this one.
-    from modules.flow_gate.rbac import permission_service as _perm_svc
+    from flowgate.account.identity.rbac import permission as _perm_svc
     _perm_svc.invalidate_all()
     try:
         yield store
@@ -181,13 +150,13 @@ def mock_db(test_db_path):
 
 class TestSystemSettingsService:
     def test_get_all_returns_list(self):
-        from modules.flow_gate.settings.system_settings_service import get_all
+        from flowgate.account.settings.system.service import get_all
 
         result = get_all()
         assert isinstance(result, list)
 
     def test_set_values_allowlist_ok(self):
-        from modules.flow_gate.settings.system_settings_service import get_one, set_values
+        from flowgate.account.settings.system.service import get_one, set_values
 
         set_values({"log_level": "DEBUG"}, updated_by="usr_admin")
         row = get_one("log_level")
@@ -195,13 +164,13 @@ class TestSystemSettingsService:
         assert row["setting_value"] == "DEBUG"
 
     def test_set_values_allowlist_rejected(self):
-        from modules.flow_gate.settings.system_settings_service import set_values
+        from flowgate.account.settings.system.service import set_values
 
         with pytest.raises(ValueError, match="Disallowed setting key"):
             set_values({"unknown_key": "bad"})
 
     def test_set_values_multiple(self):
-        from modules.flow_gate.settings.system_settings_service import get_one, set_values
+        from flowgate.account.settings.system.service import get_one, set_values
 
         set_values({"log_retention_days": "30", "log_level": "INFO"})
         assert get_one("log_retention_days")["setting_value"] == "30"
@@ -216,7 +185,7 @@ class TestSystemSettingsService:
         exposed this dependency. Establish the precondition explicitly;
         monkeypatch restores the original value when the test finishes.
         """
-        from modules.flow_gate.settings.system_settings_service import get_one, set_values
+        from flowgate.account.settings.system.service import get_one, set_values
 
         monkeypatch.delenv("FLOWGATE_STORAGE_DIR", raising=False)
 
@@ -234,8 +203,8 @@ class TestStorageRootContract:
     def _make_client(user):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from modules.flow_gate.auth.middleware import get_current_user
-        from modules.flow_gate.settings.routers.system import router
+        from flowgate.account.identity.auth.middleware import get_current_user
+        from flowgate.account.settings.system.routes import router
 
         app = FastAPI()
         app.include_router(router, prefix="/api/v1")
@@ -244,7 +213,7 @@ class TestStorageRootContract:
 
     @staticmethod
     def _configure_roots(monkeypatch, *, project: str | None, system: str | None):
-        from modules.flow_gate.storage import paths as storage_paths
+        from flowgate.infra.storage import paths as storage_paths
 
         monkeypatch.setattr(
             storage_paths,
@@ -329,32 +298,32 @@ class TestStorageRootContract:
 
 class TestUserAdminService:
     def test_list_users_admin(self):
-        from modules.flow_gate.settings.user_admin_service import list_users_for_admin
+        from flowgate.account.identity.users.admin import list_users_for_admin
 
         result = list_users_for_admin()
         assert result["total"] >= 1
         assert all("password" not in u for u in result["items"])
 
     def test_list_users_manager_scope(self):
-        from modules.flow_gate.settings.user_admin_service import list_users_for_manager
+        from flowgate.account.identity.users.admin import list_users_for_manager
 
         result = list_users_for_manager("usr_manager")
         assert isinstance(result["items"], list)
 
     def test_get_user_found(self):
-        from modules.flow_gate.settings.user_admin_service import get_user
+        from flowgate.account.identity.users.admin import get_user
 
         user = get_user("usr_admin")
         assert user is not None
         assert "password" not in user
 
     def test_get_user_not_found(self):
-        from modules.flow_gate.settings.user_admin_service import get_user
+        from flowgate.account.identity.users.admin import get_user
 
         assert get_user("nonexistent") is None
 
     def test_create_user(self):
-        from modules.flow_gate.settings.user_admin_service import create_user, get_user
+        from flowgate.account.identity.users.admin import create_user, get_user
 
         user = create_user({"username": "newuser", "email": "new@test.com", "password": "Pass1234!"})
         assert user["username"] == "newuser"
@@ -363,7 +332,7 @@ class TestUserAdminService:
         assert found is not None
 
     def test_update_user(self):
-        from modules.flow_gate.settings.user_admin_service import update_user
+        from flowgate.account.identity.users.admin import update_user
 
         user = update_user("usr_worker", {"is_active": 0})
         assert user is not None
@@ -371,14 +340,14 @@ class TestUserAdminService:
         update_user("usr_worker", {"is_active": 1})
 
     def test_deactivate_user(self):
-        from modules.flow_gate.settings.user_admin_service import deactivate_user, update_user
+        from flowgate.account.identity.users.admin import deactivate_user, update_user
 
         user = deactivate_user("usr_worker")
         assert user["is_active"] == 0
         update_user("usr_worker", {"is_active": 1})
 
     def test_assign_and_revoke_role(self):
-        from modules.flow_gate.settings.user_admin_service import assign_project_role, get_user_project_roles, revoke_project_role
+        from flowgate.account.identity.users.admin import assign_project_role, get_user_project_roles, revoke_project_role
 
         assign_project_role("usr_worker", "proj_001", "role_manager")
         roles = get_user_project_roles("usr_worker")
@@ -392,8 +361,8 @@ class TestUserCreateApi:
     def _make_client(self):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from modules.flow_gate.auth.middleware import get_current_user
-        from modules.flow_gate.settings.routers.users import router
+        from flowgate.account.identity.auth.middleware import get_current_user
+        from flowgate.account.identity.users.routes import router
 
         app = FastAPI()
         app.include_router(router, prefix="/api/v1")
@@ -410,7 +379,7 @@ class TestUserCreateApi:
         ],
     )
     def test_create_assigns_system_and_project_roles(self, mock_db, role_id, is_admin):
-        from modules.flow_gate.rbac.decorators import _has_permission
+        from flowgate.account.identity.rbac.decorators import _has_permission
 
         username = f"created_{role_id}"
         response = self._make_client().post(
@@ -429,16 +398,17 @@ class TestUserCreateApi:
         assert body["username"] == username
         assert body["is_admin"] == is_admin
         assert "password" not in body
-        from modules.flow_gate.auth.password import verify_password
+        from flowgate.account.identity.auth.password import verify_password
 
         stored = mock_db._fetch_one("SELECT password FROM users WHERE user_id = ?", [uid])
         assert verify_password("Pass1234!", stored["password"])
         rows = mock_db._fetch_all(
             "SELECT project_id, role_id FROM user_project_roles WHERE user_id = ?", [uid]
         )
+        # a project role is stored as its fixed role (role_worker reads as role_developer)
         assert {(row["project_id"], row["role_id"]) for row in rows} == {
             ("__SYSTEM__", role_id),
-            ("proj_001", "role_worker"),
+            ("proj_001", "role_developer"),
         }
         assert _has_permission(body, "system.user.create", None) is bool(is_admin)
 
@@ -468,8 +438,8 @@ class TestUserCreateApi:
         )["count"] == 1
 
     def test_role_assignment_failure_rolls_back_user(self, mock_db):
-        from modules.flow_gate.settings.user_admin_service import create_user
-        from modules.flow_gate.rbac import role_service
+        from flowgate.account.identity.users.admin import create_user
+        from flowgate.account.identity.rbac import role as role_service
 
         with patch.object(role_service, "assign_role", side_effect=RuntimeError("role unavailable")):
             with pytest.raises(RuntimeError, match="role unavailable"):
@@ -496,7 +466,7 @@ class TestUserCreateApi:
         )
         assert assigned.status_code == 201
         assert assigned.json()["project_id"] == "proj_001"
-        assert assigned.json()["role_id"] == "role_worker"
+        assert assigned.json()["role_id"] == "role_developer"
         roles = client.get(f"/api/v1/users/{uid}/project-roles")
         assert any(row["project_id"] == "proj_001" for row in roles.json()["roles"])
         removed = client.delete(f"/api/v1/users/{uid}/project-roles/proj_001")
@@ -524,13 +494,13 @@ class TestUserCreateApi:
 
 class TestProjectSettingsService:
     def test_list_document_types(self):
-        from modules.flow_gate.settings.project_settings_service import list_document_types
+        from flowgate.workspace.project.settings.service import list_document_types
 
         result = list_document_types("proj_001")
         assert isinstance(result, list)
 
     def test_list_document_types_includes_active_template(self, mock_db):
-        from modules.flow_gate.settings.project_settings_service import list_document_types
+        from flowgate.workspace.project.settings.service import list_document_types
 
         mock_db._execute(
             "INSERT OR REPLACE INTO document_type_templates"
@@ -544,7 +514,7 @@ class TestProjectSettingsService:
         assert r_type["template_path"] == "C:/templates/proj_001_R_template.md"
 
     def test_create_and_delete_document_type(self):
-        from modules.flow_gate.settings.project_settings_service import create_document_type, delete_document_type, list_document_types
+        from flowgate.workspace.project.settings.service import create_document_type, delete_document_type, list_document_types
 
         row = create_document_type(
             "proj_001",
@@ -556,8 +526,8 @@ class TestProjectSettingsService:
         assert delete_document_type("proj_001", row["id"]) is True
 
     def test_delete_system_type_raises(self, mock_db):
-        from modules.flow_gate.settings.project_settings_service import delete_document_type
-        from modules.flow_gate.db.connection import now_iso
+        from flowgate.workspace.project.settings.service import delete_document_type
+        from flowgate.infra.db.connection import now_iso
 
         now = now_iso()
         mock_db._execute(
@@ -573,21 +543,21 @@ class TestProjectSettingsService:
         mock_db._execute("DELETE FROM document_types WHERE type_code='SYS' AND project_id='proj_001'")
 
     def test_update_project_settings(self):
-        from modules.flow_gate.settings.project_settings_service import get_project_settings, update_project_settings
+        from flowgate.workspace.project.settings.service import get_project_settings, update_project_settings
 
         row = update_project_settings("proj_001", {"digits_group": 5})
         assert row["digits_group"] == 5
         assert get_project_settings("proj_001")["digits_group"] == 5
 
     def test_numbering_impact(self):
-        from modules.flow_gate.settings.project_settings_service import get_numbering_impact
+        from flowgate.workspace.project.settings.service import get_numbering_impact
 
         impact = get_numbering_impact("proj_001")
         assert "documents" in impact
         assert "groups" in impact
 
     def test_enqueue_numbering_migrate(self, mock_db):
-        from modules.flow_gate.settings.project_settings_service import enqueue_numbering_migrate, get_numbering_job
+        from flowgate.workspace.project.settings.service import enqueue_numbering_migrate, get_numbering_job
 
         mock_db._execute("DELETE FROM numbering_jobs WHERE project_id='proj_001'")
         job = enqueue_numbering_migrate("proj_001", "group", 4, 5, "usr_admin")
@@ -605,8 +575,8 @@ class TestProjectCreate:
     def _make_client(self):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from modules.flow_gate.settings.routers.project_settings import router
-        from modules.flow_gate.auth.middleware import get_current_user
+        from flowgate.workspace.project.settings.routes import router
+        from flowgate.account.identity.auth.middleware import get_current_user
 
         app = FastAPI()
         app.include_router(router, prefix="/api/v1")
@@ -748,32 +718,33 @@ class TestProjectCreate:
 
 class TestRBACDecorators:
     def test_is_admin_passes_all(self):
-        from modules.flow_gate.rbac.decorators import _has_permission
+        from flowgate.account.identity.rbac.decorators import _has_permission
 
         admin = {"user_id": "usr_admin", "is_admin": 1}
         assert _has_permission(admin, "system.settings.manage", None) is True
         assert _has_permission(admin, "any.permission", "any_project") is True
 
-    def test_role_admin_has_system_permission(self):
-        from modules.flow_gate.rbac.decorators import _has_permission
+    def test_system_role_alone_gives_no_system_permission(self):
+        from flowgate.account.identity.rbac.decorators import _has_permission
 
+        # a role_admin row on __SYSTEM__ is not read: system permissions follow is_admin only
         user = {"user_id": "usr_admin", "is_admin": 0}
-        assert _has_permission(user, "system.settings.manage", None) is True
+        assert _has_permission(user, "system.settings.manage", None) is False
 
     def test_no_role_denied(self):
-        from modules.flow_gate.rbac.decorators import _has_permission
+        from flowgate.account.identity.rbac.decorators import _has_permission
 
         user = {"user_id": "usr_worker", "is_admin": 0}
         assert _has_permission(user, "system.settings.manage", None) is False
 
     def test_manager_has_project_permission(self):
-        from modules.flow_gate.rbac.decorators import _has_permission
+        from flowgate.account.identity.rbac.decorators import _has_permission
 
         user = {"user_id": "usr_manager", "is_admin": 0}
         assert _has_permission(user, "project.settings.read", "proj_001") is True
 
     def test_manager_denied_system_permission(self):
-        from modules.flow_gate.rbac.decorators import _has_permission
+        from flowgate.account.identity.rbac.decorators import _has_permission
 
         user = {"user_id": "usr_manager", "is_admin": 0}
         assert _has_permission(user, "system.settings.manage", None) is False
@@ -783,8 +754,8 @@ class TestProjectArchiveRestore:
     def _make_client(self, user):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
-        from modules.flow_gate.settings.routers.project_settings import router
-        from modules.flow_gate.auth.middleware import get_current_user
+        from flowgate.workspace.project.settings.routes import router
+        from flowgate.account.identity.auth.middleware import get_current_user
 
         app = FastAPI()
         app.include_router(router, prefix="/api/v1")

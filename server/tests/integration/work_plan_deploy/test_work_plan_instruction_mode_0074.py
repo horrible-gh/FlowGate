@@ -13,7 +13,7 @@ from test_work_plan_omit_0074 import (
 @pytest.fixture(autouse=True)
 def card_start_port():
     """The deploy's card start port (WP read and saves), registered as ``startup`` registers it."""
-    from flowgate.work_plan_deploy import integration
+    from flowgate.flow.workplan.deploy import integration
 
     integration.register()
     yield
@@ -46,8 +46,8 @@ def _mode(env, doc, mode):
 
 @pytest.mark.parametrize("doc_type,result_type", [("N", "NR"), ("T", "TR")])
 def test_omission_saved_reopened_deployed_and_run_only_as_report(api, decided, doc_type, result_type):
-    from flowgate.card_settings import repository
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.workplan.plan import service as wp
 
     _, doc, keys = _flow(api)
     _write_plan(doc, {doc_type: 1})
@@ -79,7 +79,7 @@ def test_omission_saved_reopened_deployed_and_run_only_as_report(api, decided, d
 
 @pytest.mark.parametrize("doc_type", ["N", "T"])
 def test_mode_changes_on_an_existing_card_preserve_both_documents_and_instruction_body(api, doc_type):
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
 
     _, doc, _ = _flow(api)
     _write_plan(doc, {doc_type: 1})
@@ -106,8 +106,8 @@ def test_mode_changes_on_an_existing_card_preserve_both_documents_and_instructio
 
 
 def test_omitted_preinstruction_is_preserved_without_materializing_or_reading_its_attachment(api, monkeypatch):
-    from flowgate.work_plan_deploy import plan
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.deploy import plan
+    from flowgate.flow.workplan.plan import service as wp
     _, doc, _ = _flow(api)
     _write_plan(doc, {"T": 1})
     body = _read(api, doc)["body"]
@@ -141,14 +141,14 @@ def test_mode_on_a_report_is_rejected(api):
 
 
 def test_started_or_unreadable_execution_history_blocks_reconfiguration(api, monkeypatch):
-    from flowgate.work_plan_deploy import legacy_adapter
-    from flowgate.card_settings import repository
+    from flowgate.flow.workplan.deploy import deploy_store
+    from flowgate.flow.card.settings import repository
     _, doc, _ = _flow(api)
     _write_plan(doc, {"T": 1})
     first = _preview(api, doc, "first", 0)
     [key] = _execute(api, doc, "first", first["baseline"])["created_node_keys"]
     saved = _mode(api, doc, "omit")
-    monkeypatch.setattr(legacy_adapter, "node_started", lambda *_: True)
+    monkeypatch.setattr(deploy_store, "node_started", lambda *_: True)
     preview = _preview(api, doc, "add", saved["revision_no"])
     assert not preview["executable"]
     assert {"code": "instruction_mode_locked", "node_key": key} in preview["blockers"]
@@ -157,7 +157,7 @@ def test_started_or_unreadable_execution_history_blocks_reconfiguration(api, mon
 
 
 def test_mode_changes_compare_cards_and_count_no_field_as_use():
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     def step(card, role="instruction", mode=None, kind="T"):
         out = {"key": card, "card_id": card, "type": kind if role == "instruction" else kind + "R", "pair_role": role}
@@ -179,7 +179,7 @@ def test_mode_changes_compare_cards_and_count_no_field_as_use():
 def test_a_card_that_ran_in_the_graph_is_started_after_the_run_lock_and_keeps_its_mode(api, decided):
     """Review rej_01M5BJZ01320745F: a real Graph run of the deployed card, stopped (no run lock any more):
     read (started), change (refused), save (the rest goes through), deploy again (the card setting is kept)."""
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
 
     _, doc, keys = _flow(api)
     _write_plan(doc, {"T": 1})
@@ -218,7 +218,7 @@ def test_a_card_that_ran_in_the_graph_is_started_after_the_run_lock_and_keeps_it
 
 
 def test_unreadable_graph_run_facts_mark_the_card_started_and_refuse_its_mode_change(api, monkeypatch):
-    from flowgate.work_plan_deploy import legacy_adapter
+    from flowgate.flow.workplan.deploy import deploy_store
 
     _, doc, _ = _flow(api)
     _write_plan(doc, {"N": 1})
@@ -228,7 +228,7 @@ def test_unreadable_graph_run_facts_mark_the_card_started_and_refuse_its_mode_ch
     def unreadable(*_):
         raise RuntimeError("run facts unreadable")
 
-    monkeypatch.setattr(legacy_adapter, "node_started", unreadable)
+    monkeypatch.setattr(deploy_store, "node_started", unreadable)
     view = _read(api, doc)
     card = view["body"]["steps"][0]["card_id"]
     assert _started(view) == {card: True}
@@ -264,8 +264,8 @@ def _design_mode(env, doc, mode):
 
 @pytest.mark.parametrize("doc_type", DESIGN)
 def test_design_omission_saved_reopened_deployed_and_run_only_as_the_design(api, decided, doc_type):
-    from flowgate.card_settings import repository
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.workplan.plan import service as wp
 
     _, doc, keys = _flow(api)
     _write_plan(doc, {doc_type: 1})
@@ -293,7 +293,7 @@ def test_design_omission_saved_reopened_deployed_and_run_only_as_the_design(api,
 
 @pytest.mark.parametrize("doc_type", ["D", "DB"])
 def test_design_mode_changes_on_an_existing_card_keep_its_documents_and_design_instruction(api, doc_type):
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
 
     _, doc, _ = _flow(api)
     _write_plan(doc, {doc_type: 1})
@@ -319,7 +319,7 @@ def test_design_mode_changes_on_an_existing_card_keep_its_documents_and_design_i
 
 def test_a_design_card_that_ran_in_the_graph_keeps_its_mode(api, decided):
     """A real Graph run of a deployed design card, stopped: read (started), change (refused), deploy (kept)."""
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
 
     _, doc, keys = _flow(api)
     _write_plan(doc, {"D": 1})
@@ -349,8 +349,8 @@ def test_a_design_card_that_ran_in_the_graph_keeps_its_mode(api, decided):
 
 
 def test_the_choice_belongs_to_n_t_instructions_and_design_steps_only():
-    from flowgate.work_plan_deploy import plan
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.deploy import plan
+    from flowgate.flow.workplan.plan import service as wp
 
     def step(kind, role, card="c", mode=None):
         out = {"key": f"{kind}#1", "card_id": card, "type": kind, "pair_role": role}
@@ -404,7 +404,7 @@ def _choice(body):
 def _stored(env, doc):
     """What a refused write leaves as it was: the plan file, its revision backups and their rows."""
     from test_work_plan_deploy_0074 import _doc_row
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     path = wp.plan_path_for_doc(_doc_row(doc))
     backups = path.parent / "revisions"
@@ -419,8 +419,8 @@ def _stored(env, doc):
 def test_a_choice_dropped_after_an_omit_deploy_is_saved_deployed_and_run_as_use(api, decided, doc_type, dropped):
     """Review rej_01M5BT6J13Z9GCWX: omit saved and deployed, then a JSON body on the same card id without the field
     (or null): stored as use → read the same, counted as use → the deploy sets use → the run starts the instruction."""
-    from flowgate.card_settings import repository
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.workplan.plan import service as wp
 
     _, doc, keys = _flow(api)
     _write_plan(doc, {doc_type: 1})
@@ -459,7 +459,7 @@ def test_a_choice_dropped_after_an_omit_deploy_is_saved_deployed_and_run_as_use(
 
 def test_only_a_card_the_plan_chose_for_gets_use_written():
     """A dropped choice becomes ``use`` (in canonical field order); a legacy plan and a new card keep no field."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     def step(card, mode="absent", **extra):
         out = {"key": f"T#{card}", "card_id": card, "type": "T", "pair_role": "instruction"}
@@ -480,7 +480,7 @@ def test_only_a_card_the_plan_chose_for_gets_use_written():
 def test_restoring_a_revision_without_the_choice_over_an_omit_deploy_restores_use(api):
     """An older revision that never chose, restored over a deployed omit (the card not started): stored as use, and the
     deploy sets use, so the restored plan is what the card runs."""
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
 
     _, doc, _ = _flow(api)
     _write_plan(doc, {"T": 1})
@@ -508,7 +508,7 @@ def test_a_restore_that_changes_a_started_cards_choice_is_refused_and_writes_not
     """Review rej_01M5BT6J13Z9GCWX: use saved, then omit saved, deployed and run in the Graph, the run stopped; the
     use revision's restore is refused before anything is written (revision, plan file, backups and their rows, the
     card setting). A restore that keeps the started card's choice still goes through."""
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
 
     _, doc, keys = _flow(api)
     _write_plan(doc, {doc_type: 1})

@@ -28,9 +28,9 @@ import pytest
 def _text_only_message_images(monkeypatch):
     # This suite's chat fixtures predate message images and contain no images.
     # Actual linked images are covered by test_message_image_delivery_0029.
-    from modules.flow_gate.services import message_image_delivery
+    from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
     monkeypatch.setattr(message_image_delivery, "image_count", lambda *args, **kwargs: 0)
-    from modules.flow_gate.services import question_policy
+    from flowgate.workspace.question import policy as question_policy
     monkeypatch.setattr(question_policy, "text", lambda *args, **kwargs: "")
 
 from fastapi import FastAPI
@@ -42,24 +42,24 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.auth.middleware import get_current_user  # noqa: E402
-from modules.flow_gate.services import chat_doc_settings_service as cds  # noqa: E402
-from modules.flow_gate.services import chat_settings_service as css  # noqa: E402
-from modules.flow_gate.services import invoke_mention_service as ims  # noqa: E402
-from modules.flow_gate.settings import ai_settings_service as ais  # noqa: E402
+from flowgate.account.identity.auth.middleware import get_current_user  # noqa: E402
+from flowgate.interaction.chat.runtime import doc_settings as cds  # noqa: E402
+from flowgate.interaction.chat.runtime import settings as css  # noqa: E402
+from flowgate.ai.prompt import invoke_mention as ims  # noqa: E402
+from flowgate.account.settings.ai import service as ais  # noqa: E402
 
 DOC_A = "flowgate.v02test.0025.0002-CH"
 DOC_B = "flowgate.v02test.0025.0003-CH"
 PROJECT = "proj_0025"
 
 _STORE_MODULES = (
-    "modules.flow_gate.db.connection",
-    "modules.flow_gate.db.system_settings",
-    "modules.flow_gate.db.projects",
-    "modules.flow_gate.db.ai_providers",
-    "modules.flow_gate.db.user_ai_defaults",
-    "modules.flow_gate.db.user_ai_order",
-    "modules.flow_gate.db.user_conversation_settings",
+    "flowgate.infra.db.connection",
+    "flowgate.account.settings.repository.system_settings",
+    "flowgate.workspace.project.repository.projects",
+    "flowgate.ai.providers.repository.ai_providers",
+    "flowgate.ai.providers.repository.user_ai_defaults",
+    "flowgate.ai.providers.repository.user_ai_order",
+    "flowgate.workspace.conversation.repository.user_conversation_settings",
 )
 
 
@@ -124,7 +124,7 @@ def store(migrated_sqlite_db, monkeypatch):
     s = _Store(str(path))
     for name in _STORE_MODULES:
         monkeypatch.setattr(importlib.import_module(name), "get_store", lambda s=s: s, raising=False)
-    from modules.flow_gate.settings import workspace_service
+    from flowgate.account.identity.workspaces import service as workspace_service
     monkeypatch.setattr(workspace_service, "allowed_resource_ids", lambda *_a, **_k: None)
     # Mixed list: system local, system remote, u1's remote (runnable), u1's local (not runnable).
     _provider(s, "sys_local", order=0)
@@ -233,8 +233,8 @@ class TestCheckpointReachesBothContextPaths:
         return int(text.split(f"/conversation/{DOC_A}/turns?after_seq=")[1].split("&")[0]), text
 
     def _api(self, monkeypatch, user, head, settings):
-        from modules.flow_gate.api.v1 import conversation_routes
-        from modules.flow_gate.services.ai_invoke import worker
+        from flowgate.workspace.conversation.turns import routes as conversation_routes
+        from flowgate.ai.invoke.engine import worker
 
         route = _WindowRoute(head)
         monkeypatch.setattr(conversation_routes, "_authenticate", lambda *_a: ({}, None))
@@ -351,8 +351,8 @@ class TestCheckpointReachesBothContextPaths:
 # ── 1. per-chat AI + settings route ──────────────────────────────────────────
 
 def _client(monkeypatch, user_id="u1"):
-    from modules.flow_gate.documents import document_service
-    from modules.flow_gate.documents.routers import conversation_turns as router_module
+    from flowgate.workspace.document.core import service as document_service
+    from flowgate.workspace.conversation.turns import document_routes as router_module
 
     monkeypatch.setattr(document_service, "get_document",
                         lambda doc_id: {"doc_id": doc_id, "type_code": "CH", "project_id": PROJECT})
@@ -432,7 +432,7 @@ class TestChatAiSelection:
 # ── 3. display order over system AI and my AI ────────────────────────────────
 
 def _runtime_ids(user_id):
-    from modules.flow_gate.services.ai_invoke import admission
+    from flowgate.ai.invoke.engine import admission
     return [p["id"] for p in admission.list_runtime_providers(PROJECT, user_id)["providers"]]
 
 
@@ -506,7 +506,7 @@ class TestDisplayOrder:
         assert _system_order(store) == ["sys_local", "sys_remote", "sys_off"]
 
     def test_route_links_only_for_administrators(self, store, monkeypatch):
-        from modules.flow_gate.settings.routers import ai_settings as router_module
+        from flowgate.account.settings.ai import routes as router_module
 
         def client(user):
             app = FastAPI()
@@ -515,7 +515,7 @@ class TestDisplayOrder:
             return TestClient(app)
 
         user = client({"user_id": "u1", "is_admin": False})
-        monkeypatch.setattr("modules.flow_gate.rbac.decorators._permission_service.has_permission", lambda *_a: False)
+        monkeypatch.setattr("flowgate.account.identity.rbac.decorators._permission_service.has_permission", lambda *_a: False)
         body = user.put("/api/v1/me/ai-order", json={"order": ["sys_remote", "sys_local"]}).json()
         assert body["system_order_changed"] is False
         assert _system_order(store) == ["sys_local", "sys_remote", "sys_off"]

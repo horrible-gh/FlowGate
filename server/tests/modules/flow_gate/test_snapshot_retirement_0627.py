@@ -5,12 +5,11 @@ from contextlib import nullcontext
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.api.v1 import snapshot_routes
-from modules.flow_gate.db import snapshot_requests
-from modules.flow_gate.services import (
-    api_server_tools, help_catalog, snapshot_access_service,
-    snapshot_materialization_service, snapshot_request_service,
-)
+from flowgate.ai.source.snapshot import routes as snapshot_routes
+from flowgate.ai.source.repository import snapshot_requests
+from flowgate.ai.source.tools import api_server as api_server_tools
+from flowgate.interaction.help import help_catalog
+from flowgate.ai.source.snapshot import access as snapshot_access_service, materialization as snapshot_materialization_service, request as snapshot_request_service
 
 
 class Store:
@@ -122,7 +121,7 @@ def test_created_history_and_cleanup_contract_remain(monkeypatch):
 def test_retired_http_routes_return_410_even_without_a_request_body():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.account.identity.auth.middleware import get_current_user
 
     app = FastAPI()
     app.include_router(snapshot_routes.router)

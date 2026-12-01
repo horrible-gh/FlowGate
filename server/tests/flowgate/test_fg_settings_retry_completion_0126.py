@@ -12,7 +12,7 @@ pytestmark=pytest.mark.usefixtures('legacy_cards','completions')
 @pytest.mark.parametrize('mode',['step','full'])
 def test_valid_outputs_with_lost_completion_repair_without_ai_after_settings_change(
         decisions_env,decided,monkeypatch,mode):
-    from flowgate.card_completion import human
+    from flowgate.flow.card.completion import human
     e=decisions_env
     keys=graph(e,names=('a','b'))
     report=_get(e,keys['a'])['documents']['report']['doc_id']

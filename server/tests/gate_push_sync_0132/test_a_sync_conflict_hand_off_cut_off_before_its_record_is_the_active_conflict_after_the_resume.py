@@ -55,10 +55,13 @@ from test_fg_gate_push_sync_0132 import (
 
 def test_a_sync_conflict_hand_off_cut_off_before_its_record_is_the_active_conflict_after_the_resume(
         git_env, pushes, monkeypatch):
-    from flowgate.gate_decisions import git_adapter, publish, recovery
-    from flowgate.gate_decisions import repository as repo
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import conflict, job_store, job_sweeper, merge_target
+    from flowgate.delivery.gate.decisions.publish import git_adapter, job as publish
+    from flowgate.delivery.gate.decisions import recovery
+    from flowgate.delivery.gate.decisions import repository as repo
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge import conflict
+    from flowgate.delivery.gate.jobs import store as job_store, sweeper as job_sweeper
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     r = git_env
     base = r["base"]
     env, g, run_id, branch, frozen, did, jid = _accepted(r, "base", archive=False, name="shared.txt",

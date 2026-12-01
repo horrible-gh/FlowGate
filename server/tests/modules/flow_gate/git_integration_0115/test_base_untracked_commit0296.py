@@ -72,7 +72,7 @@ class TestBaseUntrackedCommit0296(_Scenario):
         """R1's first half: the new file becomes *visible* without becoming
         *dirty*. Folding it into base_dirty would make every `__pycache__` entry
         block merge finalize for every group — the regression 0165.0009 fixed."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         base = untracked_origin["base"]
         (base / "brand_new.md").write_text("made in the UI\n", encoding="utf-8")
@@ -105,8 +105,8 @@ class TestBaseUntrackedCommit0296(_Scenario):
 
         Asserted end-to-end against a real `git worktree add`, because the fix
         only means anything if the file lands in the tree the worker resolves."""
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         out = svc.base_commit(
             "untrkprj", "feat: add the file the agent could not see",
@@ -130,7 +130,7 @@ class TestBaseUntrackedCommit0296(_Scenario):
         """R1 must ADD an affordance, not widen the default one. A plain
         base-commit still ignores untracked files — otherwise build artifacts
         would ride into base history on every commit-then-merge click."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         base = untracked_origin["base"]
         (base / "README.md").write_text("edited\n", encoding="utf-8")          # tracked
@@ -149,7 +149,7 @@ class TestBaseUntrackedCommit0296(_Scenario):
         """`git add -f` is NOT the answer — an ignored file is ignored on purpose.
         Say so, and name the files, so the operator stops retrying a commit that
         can never succeed (NR §C4)."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         with pytest.raises(svc.GitServiceError) as exc:
             svc.base_commit("untrkprj", None, ["keys.secret"])
@@ -159,7 +159,7 @@ class TestBaseUntrackedCommit0296(_Scenario):
 
 
     def test_path_validation_and_unknown_paths(self, untracked_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         # traversal/absolute paths are rejected BEFORE the lock (no side effects)
         for bad in ["/etc/passwd", "../outside.txt", "a/../../b"]:

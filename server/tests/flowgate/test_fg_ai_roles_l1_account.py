@@ -7,8 +7,8 @@ from test_fg_card_settings import db_path, env, _sql, FA
 
 @pytest.fixture()
 def role_api(env):
-    from flowgate.ai_roles.routes import router
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.ai.roles.routes import router
+    from flowgate.account.identity.auth.middleware import get_current_user
     app = FastAPI()
     app.include_router(router)
     def current(request: Request):
@@ -24,7 +24,7 @@ def body(pid=None):
 
 
 def test_unset_save_all_values_first_timestamp_and_account_isolation(role_api, monkeypatch):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
     c=role_api["roles_client"]
     first=c.get("/api/v1/me/ai-roles").json()
     assert not first["setup_completed"] and first["selectable_count"] == 2
@@ -46,7 +46,7 @@ def test_unset_save_all_values_first_timestamp_and_account_isolation(role_api, m
 
 
 def test_collect_all_validation_errors_and_no_partial_write(role_api):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
     c=role_api["roles_client"]
     response=c.put("/api/v1/me/ai-roles",json={"roles":{"instruction":{"kind":"assigned","provider_id":"  "},
                                                               "execution":{"kind":"not_used","provider_id":"aip_card"}}})
@@ -68,7 +68,7 @@ def test_collect_all_validation_errors_and_no_partial_write(role_api):
     ({"kind":"assigned","provider_id":" aip_card"},"provider_id_required"),
     ({"kind":"not_used","provider_id":"x"},"provider_id_not_allowed")])
 def test_account_value_grammar_without_writes(monkeypatch,value,detail):
-    from flowgate.ai_roles import account, role_store
+    from flowgate.ai.roles import account, role_store
     from fastapi import HTTPException
     monkeypatch.setattr(role_store,"available",lambda:True)
     monkeypatch.setattr(role_store,"account_roles",lambda u:None)
@@ -78,7 +78,7 @@ def test_account_value_grammar_without_writes(monkeypatch,value,detail):
 
 
 def test_deleted_value_preserved_resave_and_zero_choices(role_api):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
     c=role_api["roles_client"]
     assert c.put("/api/v1/me/ai-roles",json=body("aip_card")).status_code==200
     snapshot=role_store.account_roles("u_kim").values["review"].provider_name
@@ -106,7 +106,7 @@ def test_user_options_order_none_name_and_other_owner_rejection(role_api):
 
 
 def test_feature_off_read_write_errors_and_registry_errors(role_api, monkeypatch):
-    from flowgate.ai_roles import availability, role_store
+    from flowgate.ai.roles import availability, role_store
     c=role_api["roles_client"]
     with monkeypatch.context() as m:
         m.setattr(role_store,"available",lambda:False)
@@ -128,7 +128,7 @@ def test_feature_off_read_write_errors_and_registry_errors(role_api, monkeypatch
 
 
 def test_actual_missing_163_tables_and_public_lookup_has_no_secrets(role_api):
-    from modules.flow_gate.db import ai_providers
+    from flowgate.ai.providers.repository import ai_providers
     row=ai_providers.get_public_row("aip_card")
     # where it runs (exec_location, target Agent id) is not a secret.
     assert set(row)=={"provider_id","name","exec_type","kind","enabled","owner_scope","owner_user_id",
@@ -139,7 +139,7 @@ def test_actual_missing_163_tables_and_public_lookup_has_no_secrets(role_api):
 
 
 def test_malformed_account_role_is_unset_without_resetting_completion(monkeypatch):
-    from flowgate.ai_roles import account,availability,role_store as rs
+    from flowgate.ai.roles import account,availability,role_store as rs
     rec=rs.AccountRoles({"instruction":rs.RoleValue("assigned",""),"execution":rs.RoleValue("not_used"),
                          "review":rs.RoleValue("not_used")},"first","last")
     monkeypatch.setattr(rs,"available",lambda:True)
@@ -150,10 +150,11 @@ def test_malformed_account_role_is_unset_without_resetting_completion(monkeypatc
     assert view["roles"]["instruction"]=={"state":"unset","value":None,"display_name":None,"cause":None}
 
 def test_ai_settings_deletion_keeps_role_defaults_and_slots(role_api,monkeypatch):
-    from flowgate.ai_roles import role_store as rs
-    from flowgate.card_settings import repository
-    from modules.flow_gate.settings import ai_settings_service as svc,ai_execution_policy_service as policy
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import role_store as rs
+    from flowgate.flow.card.settings import repository
+    from flowgate.account.settings.ai import service as svc
+    from flowgate.ai.providers import execution_policy as policy
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     from test_fg_card_settings import placed
     assert role_api["roles_client"].put("/api/v1/me/ai-roles",json=body("aip_card")).status_code==200
     key=placed(role_api,FA)

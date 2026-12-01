@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from modules.flow_gate.services import dashboard_service
+from flowgate.workspace.project.dashboard import service as dashboard_service
 
 _REAL_LIST_OPEN_ITEMS = dashboard_service.db_questions.list_open_items
 _QUERIES = json.loads((Path(__file__).parents[4] / 'sql' / 'queries' / 'queries.json').read_text(encoding='utf-8'))

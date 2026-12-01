@@ -166,7 +166,7 @@ def test_self_check_route_admits_attempt_token_and_passes_it_on(repo, monkeypatc
     token reaches the service, which picks the attempt root."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import self_check_routes as routes
+    from flowgate.delivery.report.self_check import routes
     item = repo.new()
     prepare(item)
     token = {**item.token, "action_scope": "edit", "doc_ref": "tr-doc", "issued_to": "worker"}
@@ -182,7 +182,7 @@ def test_self_check_route_admits_attempt_token_and_passes_it_on(repo, monkeypatc
 def test_help_describes_attempt_execution_only_for_mapped_tokens(repo, monkeypatch):
     """help_catalog's tr_self_check item matches the service -- a mapped token is told its run executes in
     its attempt tree (and the 409 codes it may get); an unmapped token's content is unchanged."""
-    from modules.flow_gate.services import help_catalog
+    from flowgate.interaction.help import help_catalog
     item = repo.new()
     prepare(item)
     repo.tokens["ordinary"] = {"token_id": "ordinary", "project": PROJECT, "group_id": GROUP}
@@ -215,7 +215,7 @@ def test_unmapped_tokens_keep_group_routing(repo, monkeypatch):
     assert remote._resolve_src_root(grant) == repo.group
     assert chat.worktree_root(PROJECT, GROUP, str(repo.group), token_id="ordinary") == repo.group
     # the TR scope check keeps the group basis for an unmapped token.
-    from modules.flow_gate.services import tr_scope_service as trs
+    from flowgate.delivery.report.commit import scope as trs
     assert port.attempt_scope(token) is None
     assert trs.resolve_attempt_scope(token, PROJECT, GROUP) is None
     group_measure = Mock(return_value={"available": True, "reason": "worktree", "worktree": str(repo.group),
@@ -232,7 +232,7 @@ def test_unmapped_tokens_keep_group_routing(repo, monkeypatch):
 def test_mapped_token_tr_scope_measures_attempt_tree_from_input_commit(repo, monkeypatch):
     """a mapped token's TR scope is measured on its attempt tree from its
     input_commit, so changes that have not reached the group branch are detected (no TRV-003)."""
-    from modules.flow_gate.services import tr_scope_service as trs
+    from flowgate.delivery.report.commit import scope as trs
     item = repo.new()
     root = prepare(item)
     (root / "value.txt").write_text("attempt edit", encoding="utf-8")
@@ -269,7 +269,7 @@ def test_mapped_token_tr_scope_measures_attempt_tree_from_input_commit(repo, mon
     ("marker_input_mismatch", "input_mismatch"),
 ])
 def test_mapped_token_unresolvable_attempt_is_trv006_never_group(repo, monkeypatch, broken, reason):
-    from modules.flow_gate.services import tr_scope_service as trs
+    from flowgate.delivery.report.commit import scope as trs
     item = repo.new()
     root = prepare(item)
     if broken == "worktree_removed":

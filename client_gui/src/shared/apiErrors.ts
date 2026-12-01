@@ -141,6 +141,11 @@ function resolveRegisteredApiErrorMessage(input: unknown, t: Translate): string 
     return t('main.tr2_body.code.TR2_ACTIVE_SOURCE_EFFECT')
   }
 
+  // F99-5: TR2 is retired; an existing TR2 document is read-only.
+  if (error.code === 'tr2_retired') {
+    return t('main.tr2_body.readiness.code.TR2_RETIRED')
+  }
+
   return null
 }
 

@@ -135,6 +135,13 @@
       <!-- (B3): the view's one action group, by the body's state (documentViewerActions) —
            unreadable: [복구]? [본문 다시 입력] [닫기]; readable or empty: [편집] [닫기]; not editable: [닫기].
            flowgate.v02.0068 T#1: while an upload guards the document, [복구] · [본문 다시 입력] · [편집] are disabled. -->
+      <PermissionNote
+        v-if="!editing && updateRefused"
+        :project-id="record?.projectId ?? null"
+        :actions="['project.document.update']"
+        :block="record?.capabilities ?? null"
+        data-test="document-window-permission-note"
+      />
       <div v-if="!editing" class="document-window-viewer-bar" data-test="document-window-viewer-bar">
         <Button
           v-if="viewerActions.includes('recover')"
@@ -252,14 +259,17 @@ import {
 import Button from '@/components/ui/Button.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import IconButton from '@/components/ui/IconButton.vue'
+import PermissionNote from '@/components/ui/PermissionNote.vue'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import { documentNumberBadge } from '@/core/overlay/modelessRegistry'
 import DocumentIoGroup from './DocumentIoGroup.vue'
 import DocumentWindowBody from './DocumentWindowBody.vue'
+import { documentLockedType } from './documentIoModel'
 import { documentIoGuarded, documentIoHasUnresolved, registerDocumentEditEntry, type DocumentEditorState, type DocumentReflectResult } from './documentEditRegistry'
 import {
   documentDot,
   documentReadErrorKey,
+  documentTitleShown,
   documentViewerActions,
 } from './documentWindowModel'
 import {
@@ -315,16 +325,25 @@ async function readRecord(): Promise<void> {
 const record = computed(() => chain.value.find((item) => item.docId === props.win.shown) ?? chain.value[0] ?? null)
 const { user } = useCurrentUser()
 const canReenter = computed(
-  () => !props.win.exact && !!user.value && record.value?.isEditable === true && !record.value?.groupDisposed && record.value?.typeCode !== 'TR2',
+  () => !props.win.exact && !!user.value && record.value?.isEditable === true && !record.value?.groupDisposed && !documentLockedType(record.value?.typeCode)
+    && !updateRefused.value,
 )
+// The server's "no" for editing this document (role or a context rule such as a final approval): [편집] is not offered
+// and one line says why (PermissionNote). No answer sent = nothing changes.
+const updateRefused = computed(() => {
+  const decision = record.value?.capabilities?.actions['project.document.update']
+  return !!decision && !decision.allowed
+})
 const liveDocId = computed(() => chain.value[chain.value.length - 1]?.docId ?? null)
 
-const title = computed(() => record.value?.title || t(k('untitled')))
+// F81-9: a TS document never shows a stored 「지시서」 role in its title (documentTitleShown), whoever opened it.
+const shownTitle = computed(() => documentTitleShown(record.value?.title, record.value?.typeCode, t(k('scenario_title'))))
+const title = computed(() => shownTitle.value || t(k('untitled')))
 const dot = computed(() => documentDot(record.value))
 
 // --- Editing ---------------------------------------------------------------------------------------
 
-const editing = computed(() => props.win.mode === 'edit')
+const editing = computed(() => props.win.mode === 'edit' && !documentLockedType(record.value?.typeCode))
 // one card edit session holds base / pending / latest / state. The
 // textarea's `draft` ref is the typed text; the session never lets a read, an event or a conflict answer replace
 // its base (only the ACK of its own pending SAVED/REPLAY advances it).

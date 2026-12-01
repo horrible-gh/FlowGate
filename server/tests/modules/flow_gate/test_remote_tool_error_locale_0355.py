@@ -105,13 +105,13 @@ def env(monkeypatch):
     conn.commit()
     conn.close()
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     store = conn_mod.FlowGateStore()
     store._db = _MockDB(db_path)
     conn_mod.STORE = store
 
-    from modules.flow_gate.db import projects as db_projects
-    from modules.flow_gate.db.connection import now_iso
+    from flowgate.workspace.project.repository import projects as db_projects
+    from flowgate.infra.db.connection import now_iso
     store._execute(
         "INSERT INTO projects(project_id,project_name,is_active,created_at,updated_at) "
         "VALUES (?,?,1,?,?)",
@@ -131,8 +131,8 @@ def env(monkeypatch):
             self.db_path = db_path
 
         def make_grant(self, scopes, *, grant_id="grant_test_1", raw_token="raw-remote-tool-token-abc123"):
-            from modules.flow_gate.db import remote_tool_grants as db_grants
-            from modules.flow_gate.services import token_service
+            from flowgate.ai.source.repository import remote_tool_grants as db_grants
+            from flowgate.account.identity.tokens import service as token_service
             _pid, pepper = token_service._active_pepper()
             token_hash = token_service._hash_token(raw_token, pepper)
             db_grants.create(
@@ -148,7 +148,7 @@ def env(monkeypatch):
             return raw_token
 
         def make_worker_token(self, token: str, *, token_id="tok_worker_1", locale=None):
-            from modules.flow_gate.services import token_service
+            from flowgate.account.identity.tokens import service as token_service
             _pid, pepper = token_service._active_pepper()
             token_hash = token_service._hash_token(token, pepper)
             now = datetime.now(timezone.utc)
@@ -166,7 +166,7 @@ def env(monkeypatch):
             )
             return token_id
 
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     monkeypatch.setattr(remote_tool_service, "_resolve_src_root", lambda _grant, _op: src)
 
     yield Ctx()
@@ -177,7 +177,7 @@ def env(monkeypatch):
 
 
 def _call(operation, body, token):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     return remote_tool_service.handle(operation, token, body)
 
 
@@ -191,7 +191,7 @@ def _call(operation, body, token):
     ],
 )
 def test_generic_404_message_follows_worker_locale(env, monkeypatch, locale, expected_snippet):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     monkeypatch.setattr(remote_tool_service, "_worker_token_step_type", lambda _rec: "TR")
     worker_token = f"raw-worker-token-locale-{locale}"
     env.make_worker_token(worker_token, token_id=f"tok_{locale}", locale=locale)
@@ -236,7 +236,7 @@ def test_all_seven_generic_statuses_have_zero_korean_via_worker_token(
     env, monkeypatch, locale
 ):
     """Exercise the real handle pipeline and locale lookup for every the plan status."""
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
 
     monkeypatch.setattr(remote_tool_service, "_worker_token_step_type", lambda _rec: "TR")
     monkeypatch.setattr(remote_tool_service, "_resolve_src_root", lambda _grant, _op: env.src)
@@ -264,7 +264,7 @@ def test_all_seven_generic_statuses_have_zero_korean_via_worker_token(
 
 @pytest.mark.parametrize("locale", ["en", "ja"])
 def test_custom_errors_and_success_continuation_have_zero_korean(locale):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
 
     cases = [
         remote_tool_service._OpError(422, details={"reason": "no_op_edit"}),

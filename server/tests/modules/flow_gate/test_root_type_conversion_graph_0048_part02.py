@@ -47,7 +47,7 @@ def test_unassigned_flow_round_trip_and_same_type_no_op(env):
     assert same.status_code == 200 and same.json()["data"]["doc_id"] == root(FU)
     assert doc_row(env, root(FU))["filename"] == "0001-R_document.md"
 def test_unassigned_refusals_inside_the_guard_reach_the_caller_unchanged(env, monkeypatch):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     db_documents.create({"doc_id": f"{FU}.0002-N", "project_id": "flowgate", "module": "v02", "group_id": FU,
                          "type_code": "N", "seq": 2, "title": "child", "status": "open", "owner_id": USER,
@@ -71,8 +71,8 @@ def test_unassigned_refusals_inside_the_guard_reach_the_caller_unchanged(env, mo
     bad = convert(env, root(FU), "X")
     assert bad.status_code == 422                           # body validation, as before
 def test_unassigned_flow_with_an_r_start_draft_converts_and_validation_reports_it(env):
-    from modules.flow_gate.graph_workflow.services import graph_service
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.engine import graph_service
+    from flowgate.flow.graph.store import definition_store
 
     group = {"group_id": FD, "project_id": "flowgate"}
     version = definition_store.draft(FD)["draft_version"]
@@ -95,7 +95,7 @@ def test_unassigned_flow_with_an_r_start_draft_converts_and_validation_reports_i
     ({"x-canvas-client-id": "not a client id!"}, None),
 ])
 def test_the_draft_card_event_names_the_requesting_tab(env, headers, origin):
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.graph.ports import card_document_ports
 
     card_document_ports.register(card_document_ports.ON_ROOT_CONVERTED, lambda flow, old, new: [START] if flow == FD else [])
     res = env["client"].patch(f"/api/v1/documents/{root(FD)}/root-type", json={"new_type": "B"}, headers=headers)

@@ -43,13 +43,13 @@ class _FakeRequest:
 def _wire_common(monkeypatch, *, head, group_id, prev_doc_id, tmp_path,
                  created_doc, refreshed_doc, perms, locale_label="조사"):
     """Patch the full happy-path dependency surface; individual tests override pieces."""
-    from modules.flow_gate.documents.routers import documents as routes
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db import connection as db_connection
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import document_type_labels
-    from modules.flow_gate.workflow.routers import workflow as wf_router
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.workspace.document.core import routes
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db import connection as db_connection
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.workspace.document.repository import document_type_labels
+    from flowgate.flow.workflow.pipeline import routes as wf_router
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     monkeypatch.setattr(routes.document_service, "get_document", lambda _doc_id: {
         "doc_id": prev_doc_id, "project_id": "proj", "group_id": group_id,
@@ -78,7 +78,7 @@ def _wire_common(monkeypatch, *, head, group_id, prev_doc_id, tmp_path,
 
 
 def test_next_approved_happy_creates_approved_doc(monkeypatch, tmp_path):
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
 
     group_id = "proj-main-0001"
     prev_doc_id = "proj-main-0001-R0001"
@@ -90,7 +90,7 @@ def test_next_approved_happy_creates_approved_doc(monkeypatch, tmp_path):
     reg, trans = _wire_common(
         monkeypatch, head=head, group_id=group_id, prev_doc_id=prev_doc_id,
         tmp_path=tmp_path, created_doc=created_doc, refreshed_doc=refreshed_doc,
-        perms={"document.approve", "document.update", "perm_document_create"},
+        perms={"document.approve", "document.update", "project.document.create"},
     )
 
     result = routes.create_next_approved_document(
@@ -98,7 +98,7 @@ def test_next_approved_happy_creates_approved_doc(monkeypatch, tmp_path):
             project_id="proj", group_id=group_id, prev_doc_id=prev_doc_id, type_code="N",
         ),
         request=_FakeRequest({"X-Locale": "ko"}),
-        current_user={"user_id": "usr_test"},
+        current_user={"user_id": "usr_test", "is_admin": True},
     )
 
     assert result["data"]["doc_review_status"] == "approved"
@@ -123,7 +123,7 @@ def test_next_approved_wp_head_without_instruction_or_note_uses_legacy_generic(m
     this test used to pin as `..._is_409`): a WorkPlan head with neither an instruction
     document nor a note no longer 409s -- it gets the same legacy generic approval body a
     non-WorkPlan auto-approved document would."""
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
 
     group_id = "proj-main-0611"
     prev_doc_id = "proj-main-0611-R0001"
@@ -139,7 +139,7 @@ def test_next_approved_wp_head_without_instruction_or_note_uses_legacy_generic(m
     reg, trans = _wire_common(
         monkeypatch, head=head, group_id=group_id, prev_doc_id=prev_doc_id,
         tmp_path=tmp_path, created_doc=created_doc, refreshed_doc=created_doc,
-        perms={"document.approve", "document.update", "perm_document_create"},
+        perms={"document.approve", "document.update", "project.document.create"},
     )
     monkeypatch.setattr(
         routes.document_service, "get_document",
@@ -153,7 +153,7 @@ def test_next_approved_wp_head_without_instruction_or_note_uses_legacy_generic(m
             project_id="proj", group_id=group_id, prev_doc_id=prev_doc_id, type_code="N",
         ),
         request=_FakeRequest({"X-Locale": "ko"}),
-        current_user={"user_id": "usr_test"},
+        current_user={"user_id": "usr_test", "is_admin": True},
     )
     content = (tmp_path / "document.md").read_text(encoding="utf-8")
     assert "content_source: work_plan_legacy_generated" in content
@@ -164,7 +164,7 @@ def test_next_approved_wp_head_without_instruction_or_note_uses_legacy_generic(m
 
 def test_next_approved_wp_head_expands_the_step_instruction_text(monkeypatch, tmp_path):
     """scenario B at the route: the manual button expands the WP instruction."""
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
 
     group_id = "proj-main-0611"
     prev_doc_id = "proj-main-0611-R0001"
@@ -182,7 +182,7 @@ def test_next_approved_wp_head_expands_the_step_instruction_text(monkeypatch, tm
     reg, trans = _wire_common(
         monkeypatch, head=head, group_id=group_id, prev_doc_id=prev_doc_id,
         tmp_path=tmp_path, created_doc=created_doc, refreshed_doc=created_doc,
-        perms={"document.approve", "document.update", "perm_document_create"},
+        perms={"document.approve", "document.update", "project.document.create"},
     )
     monkeypatch.setattr(
         routes.document_service, "get_document",
@@ -196,7 +196,7 @@ def test_next_approved_wp_head_expands_the_step_instruction_text(monkeypatch, tm
             project_id="proj", group_id=group_id, prev_doc_id=prev_doc_id, type_code="N",
         ),
         request=_FakeRequest({"X-Locale": "ko"}),
-        current_user={"user_id": "usr_test"},
+        current_user={"user_id": "usr_test", "is_admin": True},
     )
     content = (tmp_path / "document.md").read_text(encoding="utf-8")
     assert "content_source: work_plan_instruction_document" in content
@@ -208,7 +208,7 @@ def test_next_approved_wp_head_expands_the_step_instruction_text(monkeypatch, tm
 @pytest.mark.parametrize("bad_type", ["R", "TR", "TS", "AC"])
 def test_next_approved_rejects_non_instruction_types(monkeypatch, bad_type):
     from fastapi import HTTPException
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
 
     with pytest.raises(HTTPException) as exc:
         routes.create_next_approved_document(
@@ -217,14 +217,14 @@ def test_next_approved_rejects_non_instruction_types(monkeypatch, bad_type):
                 prev_doc_id="proj-main-0001-R0001", type_code=bad_type,
             ),
             request=_FakeRequest(),
-            current_user={"user_id": "usr_test"},
+            current_user={"user_id": "usr_test", "is_admin": True},
         )
     assert exc.value.status_code == 422
 
 
 def test_next_approved_blocks_without_approve_permission(monkeypatch, tmp_path):
     from fastapi import HTTPException
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
 
     group_id = "proj-main-0001"
     prev_doc_id = "proj-main-0001-R0001"
@@ -246,7 +246,7 @@ def test_next_approved_blocks_without_approve_permission(monkeypatch, tmp_path):
                 project_id="proj", group_id=group_id, prev_doc_id=prev_doc_id, type_code="N",
             ),
             request=_FakeRequest({"X-Locale": "ko"}),
-            current_user={"user_id": "usr_test"},
+            current_user={"user_id": "usr_test", "is_admin": True},
         )
     assert exc.value.status_code == 403
     reserve.assert_not_called()
@@ -255,7 +255,7 @@ def test_next_approved_blocks_without_approve_permission(monkeypatch, tmp_path):
 
 def test_next_approved_head_type_mismatch(monkeypatch, tmp_path):
     from fastapi import HTTPException
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
 
     group_id = "proj-main-0001"
     prev_doc_id = "proj-main-0001-R0001"
@@ -272,14 +272,14 @@ def test_next_approved_head_type_mismatch(monkeypatch, tmp_path):
                 project_id="proj", group_id=group_id, prev_doc_id=prev_doc_id, type_code="N",
             ),
             request=_FakeRequest(),
-            current_user={"user_id": "usr_test"},
+            current_user={"user_id": "usr_test", "is_admin": True},
         )
     assert exc.value.status_code == 409
 
 
 def test_next_approved_slot_already_occupied(monkeypatch, tmp_path):
     from fastapi import HTTPException
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
 
     group_id = "proj-main-0001"
     prev_doc_id = "proj-main-0001-R0001"
@@ -298,6 +298,6 @@ def test_next_approved_slot_already_occupied(monkeypatch, tmp_path):
                 project_id="proj", group_id=group_id, prev_doc_id=prev_doc_id, type_code="N",
             ),
             request=_FakeRequest(),
-            current_user={"user_id": "usr_test"},
+            current_user={"user_id": "usr_test", "is_admin": True},
         )
     assert exc.value.status_code == 409

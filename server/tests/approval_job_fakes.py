@@ -46,13 +46,13 @@ def install(monkeypatch, store, *, project_id: str, group_id: str, doc: dict) ->
 
     ``fx.script``: ``outcome`` (what the Git body answers), ``commit`` (None = succeed, or an
     exception to raise from the approval transaction)."""
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import approval_freeze as af
-    from modules.flow_gate.services.git import approval_publish as ap
-    from modules.flow_gate.services.git import job_store as jobs
-    from modules.flow_gate.services.git import merge_target
-    from modules.flow_gate.workflow import pipeline_service
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.publish import approval_freeze as af
+    from flowgate.delivery.gate.publish import approval as ap
+    from flowgate.delivery.gate.jobs import store as jobs
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     seed_group(store, project_id, group_id)
     fx = SimpleNamespace(events=[], held_at_git=[], commits=[], script={"outcome": None, "commit": None},
@@ -120,7 +120,7 @@ def install(monkeypatch, store, *, project_id: str, group_id: str, doc: dict) ->
 
 def approve(doc_id: str, user: dict, git_action: str = "merge"):
     """Drive the real final-approval route; (status, payload)."""
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     response = asyncio.run(workflow.document_review_transition_rpc(
         "approve", workflow.DocumentBodyRequest(doc_id=doc_id, git_action=git_action), user, None))
@@ -129,7 +129,7 @@ def approve(doc_id: str, user: dict, git_action: str = "merge"):
 
 def job_of(group_id: str) -> dict:
     """The Group's newest final_approval_publish job, whatever its status."""
-    from modules.flow_gate.db import operation_job as db_jobs
+    from flowgate.infra.db import operation_job as db_jobs
 
     jobs = db_jobs.jobs_of_group(group_id, "final_approval_publish", (
         "freezing", "freeze_wait", "pending", "running", "blocked", "retry_wait",

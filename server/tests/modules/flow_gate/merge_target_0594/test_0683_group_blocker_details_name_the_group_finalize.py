@@ -53,7 +53,7 @@ from test_git_merge_target_0594 import (
 @needs_git
 def test_0683_group_blocker_details_name_the_group_finalize(proj):
     """(9) a group finalize blocker is named as one: owner type, source, state, route."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     gid_a = proj.group(1)
     gid_b = proj.group(2)

@@ -36,7 +36,7 @@ SHA_A, SHA_B, SHA_C = "a" * 40, "b" * 40, "c" * 40
 def gate_db(db_path, monkeypatch):
     """``db_path`` with the transaction adapter's live cursor exposed, as the card settings ``env`` does, so a
     conditional update can read its affected row count on the test DB."""
-    from modules.flow_gate.db import _SqliteTxnAdapter
+    from flowgate.infra.db import _SqliteTxnAdapter
 
     monkeypatch.setattr(_SqliteTxnAdapter, "cursor", property(lambda self: self._cur), raising=False)
     return db_path
@@ -79,7 +79,7 @@ M161 = "161_operation_job_gate_cleanup_kind.sql"           # the end cleanup job
 # ── migrations ───────────────────────────────────────────────────────────────
 
 def test_the_three_dialects_define_the_same_gate_objects():
-    from modules.flow_gate.services.git import job_store
+    from flowgate.delivery.gate.jobs import store as job_store
 
     tables, kinds, kinds159 = {}, {}, {}
     for dialect in DIALECTS:
@@ -166,7 +166,7 @@ def test_the_gate_tables_keep_history_and_enforce_their_keys(tmp_path):
 
 
 def test_a_rerun_of_the_migrations_changes_nothing_and_keeps_the_job_table_whole(tmp_path):
-    from modules.flow_gate.services.git import job_store
+    from flowgate.delivery.gate.jobs import store as job_store
 
     conn, failed = _build(tmp_path / "pre159.db", before="159_")
     assert not [f for f in failed if f[0] == M158], failed
@@ -247,7 +247,7 @@ def test_an_old_merge_target_branch_moves_to_legacy_once(tmp_path):
 # ── the store ────────────────────────────────────────────────────────────────
 
 def test_a_decision_is_unique_by_key_and_attempt_and_moves_by_version(gate_db):
-    from flowgate.gate_decisions import repository as repo
+    from flowgate.delivery.gate.decisions import repository as repo
 
     _seed(gate_db)
     first = repo.insert_decision(_row())
@@ -273,7 +273,7 @@ def test_a_decision_is_unique_by_key_and_attempt_and_moves_by_version(gate_db):
 
 
 def test_cancel_frees_the_attempt_and_abandon_does_not(gate_db):
-    from flowgate.gate_decisions import repository as repo
+    from flowgate.delivery.gate.decisions import repository as repo
 
     _seed(gate_db)
     first = repo.insert_decision(_row())
@@ -307,7 +307,7 @@ def test_cancel_frees_the_attempt_and_abandon_does_not(gate_db):
 
 
 def test_effects_checkpoints_and_cleanups_are_kept_per_decision(gate_db):
-    from flowgate.gate_decisions import repository as repo
+    from flowgate.delivery.gate.decisions import repository as repo
 
     _seed(gate_db)
     d1 = repo.insert_decision(_row(n=1))["decision_id"]
@@ -353,7 +353,7 @@ def test_effects_checkpoints_and_cleanups_are_kept_per_decision(gate_db):
 
 
 def test_legacy_gate_events_are_served_with_unknown_git_and_archive_facts(gate_db):
-    from flowgate.gate_decisions import history, repository as repo
+    from flowgate.delivery.gate.decisions import history, repository as repo
 
     _seed(gate_db)
     for run_id in ("run_a", "run_b"):
@@ -403,7 +403,7 @@ def test_legacy_gate_events_are_served_with_unknown_git_and_archive_facts(gate_d
 
 
 def test_the_gate_publish_job_kind_is_keyed_by_the_decision(gate_db):
-    from modules.flow_gate.services.git import job_runner, job_store
+    from flowgate.delivery.gate.jobs import runner as job_runner, store as job_store
 
     _seed(gate_db)
     assert "gate_publish" in job_store.KINDS and "gate_publish" not in job_store.FREEZE_KINDS
@@ -420,7 +420,7 @@ def test_the_gate_publish_job_kind_is_keyed_by_the_decision(gate_db):
                                         wake=False)
     assert other.outcome == job_store.REJECTED and other.code == "request_key_conflict"
     # the gate card's executor runs it now (installed with the gate rule).
-    from flowgate.gate_decisions import publish
+    from flowgate.delivery.gate.decisions.publish import job as publish
     publish.install()
     with job_runner._reg_guard:
         assert job_runner._executors.get("gate_publish") is publish.run
@@ -524,8 +524,8 @@ def _locked(env, g, reason):
 
 
 def test_a_running_flows_gate_settings_change_only_while_nothing_holds_the_gate(env, decided, monkeypatch):
-    from flowgate.gate_decisions import repository as repo
-    from modules.flow_gate.graph_workflow.domain import policies
+    from flowgate.delivery.gate.decisions import repository as repo
+    from flowgate.flow.graph.model import policies
 
     # The product's gate_node slot is a later card's: like test_graph_gate_0045, the validator is told it is decided.
     monkeypatch.setitem(policies._registered, "gate_node", object())
@@ -569,23 +569,23 @@ def test_a_running_flows_gate_settings_change_only_while_nothing_holds_the_gate(
     ("running", "done", "gate_decided"), ("idle", "rejected", "gate_decided"),
 ])
 def test_the_gate_lock_follows_the_run_and_the_gate_state(db_path, monkeypatch, run_status, node_status, expected):
-    from flowgate.gate_decisions import settings_lock
+    from flowgate.delivery.gate.decisions.intake import settings_lock
 
     _seed(db_path)
     monkeypatch.setattr(settings_lock.run_store, "current_run", lambda flow: {"run_id": "run_a", "status": run_status})
     monkeypatch.setattr(settings_lock.run_store, "node_runs", lambda run: [{"node_key": "gn_g", "status": node_status}])
-    monkeypatch.setattr("flowgate.graph_time_machine.operation.busy", lambda flow: False)
+    monkeypatch.setattr("flowgate.flow.graph.time_machine.operation.busy", lambda flow: False)
     assert settings_lock.lock_reason(FA, "gn_g") == expected
     assert settings_lock.locked(FA, "gn_g") is (expected is not None)
 
 
 def test_the_gate_lock_also_holds_for_a_time_machine_a_conflict_and_a_flow_without_a_run(db_path, monkeypatch):
-    from flowgate.gate_decisions import settings_lock
+    from flowgate.delivery.gate.decisions.intake import settings_lock
 
     _seed(db_path)
     monkeypatch.setattr(settings_lock.run_store, "current_run", lambda flow: None)
     state = {"tm": False, "conflict": False}
-    monkeypatch.setattr("flowgate.graph_time_machine.operation.busy", lambda flow: state["tm"])
+    monkeypatch.setattr("flowgate.flow.graph.time_machine.operation.busy", lambda flow: state["tm"])
     monkeypatch.setattr(settings_lock, "_merge_conflict_open", lambda flow: state["conflict"])
     assert settings_lock.lock_reason(FA, "gn_g") is None                       # no run: editable as before
     state["tm"] = True
@@ -602,7 +602,7 @@ def test_the_gate_lock_also_holds_for_a_time_machine_a_conflict_and_a_flow_witho
 
 def _gate_in_a_run(env, monkeypatch):
     """A confirmed Flow (R -> T -> gate) with a started run: (task node, gate node, run id)."""
-    from modules.flow_gate.graph_workflow.domain import policies
+    from flowgate.flow.graph.model import policies
 
     monkeypatch.setitem(policies._registered, "gate_node", object())      # the product's slot is a later card's
     first = put_draft(env, FA, 0, [node("tmp_r", "R"), node("tmp_t", "T", assignee=HUMAN), node("tmp_g", None, "gate")],
@@ -616,8 +616,8 @@ def _gate_in_a_run(env, monkeypatch):
 
 @pytest.mark.parametrize("run_status", ["running", "idle"])
 def test_an_open_gate_takes_settings_changes_and_a_waiting_card_does_too(env, decided, monkeypatch, run_status):
-    from flowgate.card_settings import legacy_adapter
-    from flowgate.gate_decisions import repository as repo
+    from flowgate.flow.card.settings.runtime import run_reads
+    from flowgate.delivery.gate.decisions import repository as repo
 
     t, g, run_id = _gate_in_a_run(env, monkeypatch)
     db = env["db"]
@@ -625,7 +625,7 @@ def test_an_open_gate_takes_settings_changes_and_a_waiting_card_does_too(env, de
     for key in (g, t):
         _sql(db, "UPDATE graph_node_runs SET status = 'open' WHERE run_id = ? AND node_key = ?", (run_id, key))
     # an open node no AI works on is not running (the gate included); the gate's lock decides.
-    assert legacy_adapter.node_running(FA, g) is False
+    assert run_reads.node_running(FA, g) is False
     body = get_settings(env, FA, g)
     assert (body["locked"], body["lock_reason"], body["settings_version"]) == (False, None, 0)
     changed = setting(env, FA, g, "archive", True)                         # PATCH succeeds: no node_settings_locked
@@ -635,15 +635,15 @@ def test_an_open_gate_takes_settings_changes_and_a_waiting_card_does_too(env, de
     assert guarded["settings_version"] == 2 and guarded["locked"] is False
     # another open card of the same run that no AI works on waits — not running, not locked,
     # whatever the run's status; once an AI works on it, it is locked (never with the gate's reason).
-    assert legacy_adapter.node_running(FA, t) is False
+    assert run_reads.node_running(FA, t) is False
     assert get_settings(env, FA, t)["locked"] is False
     assert setting(env, FA, t, "restart", 1)["locked"] is False and stored_rows(env, FA, t)[(t, "restart")] == "1"
-    monkeypatch.setattr(legacy_adapter, "node_ai_run_active", lambda flow_id, node_key: node_key == t)
+    monkeypatch.setattr(run_reads, "node_ai_run_active", lambda flow_id, node_key: node_key == t)
     assert get_settings(env, FA, t)["locked"] is True
     refused = setting(env, FA, t, "restart", 2, expect=409)
     assert refused["error"]["code"] == "node_settings_locked" and stored_rows(env, FA, t)[(t, "restart")] == "1"
     assert get_settings(env, FA, g)["locked"] is False                     # the gate keeps its own lock alone
-    monkeypatch.setattr(legacy_adapter, "node_ai_run_active", lambda flow_id, node_key: False)
+    monkeypatch.setattr(run_reads, "node_ai_run_active", lambda flow_id, node_key: False)
     assert setting(env, FA, g, "archive", None)["settings_version"] == 3
     assert setting(env, FA, g, "push", None)["settings_version"] == 4
     # A reserved decision still locks the open gate, with the gate's reason.
@@ -665,7 +665,7 @@ def _run_event(db, run_id, seq, cause, n, payload="{}", node_key="gn_g", actor="
 def test_a_new_decisions_linked_event_is_not_shown_again_as_a_legacy_entry(gate_db):
     import json
 
-    from flowgate.gate_decisions import history, repository as repo
+    from flowgate.delivery.gate.decisions import history, repository as repo
 
     _seed(gate_db)
     _sql(gate_db, "INSERT INTO graph_runs (run_id, group_id, revision_no, status, started_at, policy_source, "

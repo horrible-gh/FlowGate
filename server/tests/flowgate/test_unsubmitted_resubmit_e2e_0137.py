@@ -27,17 +27,19 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from test_card_document_edit_0127 import env, F, D, HEADER  # noqa: F401  (fixture re-export)
-from modules.flow_gate.api import inbox_routes as inbox
-from modules.flow_gate.db import ai_invoke_runs as db_runs
-from modules.flow_gate.db import document_revisions, documents
-from modules.flow_gate.db.connection import now_iso
-from modules.flow_gate.services import ai_invoke_service as svc
-from modules.flow_gate.services import graph_source_hooks, token_service
-from modules.flow_gate.services.ai_invoke import carryover, finalize, submission_ledger, worker
-from flowgate.card_document_edit import integration, legacy_edit
+from flowgate.workspace.document.inbox import routes as inbox
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
+from flowgate.workspace.document.repository import document_revisions, documents
+from flowgate.infra.db.connection import now_iso
+from flowgate.ai.invoke import service as svc
+from flowgate.flow.graph.ports import graph_source_hooks
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.ai.invoke.engine import carryover, finalize, submission_ledger, worker
+from flowgate.flow.card.document_edit import integration
+from flowgate.flow.card.document_edit.legacy import edit as legacy_edit
 
 try:  # (merged after this group's base): runs own their id in the DB
-    from modules.flow_gate.db import ai_run_identity as identity
+    from flowgate.ai.invoke.repository import ai_run_identity as identity
 except ImportError:  # pragma: no cover - depends on the merge state
     identity = None
 
@@ -53,14 +55,14 @@ def e2e(env, monkeypatch):  # noqa: F811
     integration.register()
     monkeypatch.setattr(legacy_edit, "has_permission", lambda *a: True)
     monkeypatch.setattr(graph_source_hooks, "_fence_handler", None)
-    from modules.flow_gate.services import node_title_hooks
+    from flowgate.flow.card.identity import node_title_hooks
     monkeypatch.setattr(node_title_hooks, "after_registration", lambda *a: None)
     monkeypatch.setattr(worker.db_group_ai_leases, "update_token", lambda *a, **k: None)
     # Order guard: in a large selection an earlier suite can leave this module's imported
     # `get_store` bound to its own fake store (seen as "'Store' object has no attribute
     # 'table_exists'"); this test runs on the env fixture's real store only.
-    from modules.flow_gate.db import connection
-    from flowgate.card_documents import decision_repository
+    from flowgate.infra.db import connection
+    from flowgate.flow.card.documents import decision_repository
     monkeypatch.setattr(decision_repository, "get_store", connection.get_store)
     if identity is not None:
         identity.initialize(scratch_roots=[], all_issuers_stopped=True)
@@ -129,7 +131,7 @@ def _end(run: dict) -> None:
 
 
 def _token_row(token_id: str) -> dict:
-    from modules.flow_gate.db import tokens as db_tokens
+    from flowgate.account.identity.repository import tokens as db_tokens
     return db_tokens.get_by_id(token_id)
 
 

@@ -88,7 +88,7 @@ def test_13_stale_target_is_blocked_and_nothing_moves(proj):
     merge_id = out["merge_id"]
     _resolve_all(p, merge_id)
     moved = p.commit_on("main", {"late.txt": "someone else\n"}, "concurrent change")
-    from modules.flow_gate.services.git.credentials import GitServiceError as Err
+    from flowgate.infra.git.credentials import GitServiceError as Err
     with pytest.raises(Err) as caught:
         _approve(p, merge_id)
     assert caught.value.code == "stale_target"

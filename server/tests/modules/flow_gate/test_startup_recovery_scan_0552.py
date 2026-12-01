@@ -10,7 +10,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 os.environ.setdefault("ALLOWED_ORIGIN", "http://localhost:5173")
 os.environ.setdefault("CONTEXT", "/flowgate")
 
-from modules.flow_gate.services import git_service as svc
+from flowgate.delivery.gate.merge import review as svc
 
 
 def _session(merge_id=1, kind="merge", review_state=None):
@@ -41,7 +41,7 @@ def _claim_and_lock_stubs(monkeypatch):
     close re-reads the row under the session lock. These scan tests have no store, so the
     claim is always granted and the lock is a no-op; the claim/guard contract itself is
     covered by test_git_orphan_claim_0153.py."""
-    from modules.flow_gate.services.git import cleanup, session_claim
+    from flowgate.delivery.gate.merge import cleanup, session_claim
 
     claim = session_claim.Claim(merge_id=0, token="t", owner="inst_test", purpose="startup",
                                 claimed_at="", lease_until="")
@@ -72,7 +72,7 @@ def test_startup_recovery_has_no_legacy_project_lock_sweep(monkeypatch):
 
 
 def test_startup_recovery_leaves_resource_locks_to_the_instance_sweep(monkeypatch):
-    from modules.flow_gate.db import git_concurrency as gc
+    from flowgate.delivery.gate.repository import git_concurrency as gc
 
     _startup_stubs(monkeypatch, [])
     touched = Mock()
@@ -198,7 +198,7 @@ def test_sweep_daemon_flag_is_readable_and_resettable_through_the_facade(monkeyp
 # Backfill scan-scope regression: candidate discovery must precede any existing-row read.
 import json
 from contextlib import contextmanager
-from modules.flow_gate.db.backfills import register_context_failure_backfill as register_backfill
+from flowgate.infra.db.backfills import register_context_failure_backfill as register_backfill
 
 
 class _BackfillDB:

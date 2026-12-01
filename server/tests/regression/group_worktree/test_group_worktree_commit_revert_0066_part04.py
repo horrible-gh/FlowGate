@@ -72,7 +72,7 @@ def test_rbac_strict_body_and_request_size(repo, operation, monkeypatch):
     monkeypatch.setattr(git_routes, "_has_permission",
                         lambda user, perm, pid: permissions.append((perm, pid)) or False)
     assert repo.client.post(URL + "/" + operation, json=body).status_code == 403
-    assert permissions == [("project.settings.edit", "p_0669b")]
+    assert permissions == [("project.git.write", "p_0669b")]
     monkeypatch.setattr(git_routes, "_has_permission", lambda *args: True)
     invalid = [{}, {**body, "all": True}, {**body, "force": True}]
     invalid += [{"message": 3}] if operation == "commit" else [{"paths": []}, {"paths": [3]}]
@@ -119,7 +119,7 @@ def test_windows_case_alias_cannot_bypass_head_or_managed_protection(repo, opera
     assert error["details"]["cause_code"] == "SOURCE_PATH_ALIAS_NOT_ALLOWED"
     assert snapshot(repo) == before
 def test_tr_approval_still_absorbs_all_edits_after_partial_stage(repo, monkeypatch):
-    from modules.flow_gate.services.git import commit as automatic
+    from flowgate.delivery.gate.merge import commit as automatic
     monkeypatch.setattr(gs, "get_branch_merge_group_claim", lambda _: None)
     monkeypatch.setattr(gs, "_project_name", lambda _: "test")
     monkeypatch.setattr(gs, "src_root", lambda *args: repo.root)

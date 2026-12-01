@@ -26,22 +26,18 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate import template_provision
-from modules.flow_gate.api.v1 import help_routes
-from modules.flow_gate.db import documents as db_documents
-from modules.flow_gate.db import events as db_events
-from modules.flow_gate.db import templates as db_templates
-from modules.flow_gate.services import (
-    invoke_mention_service as chat,
-    mention_service,
-    message_image_delivery,
-    prompt_selection,
-    question_policy,
-    remote_tool_service,
-    terminal_prompt,
-    test_command_service,
-)
-from modules.flow_gate.settings import source_mode_service
+from flowgate.workspace.project.templates import provision as template_provision
+from flowgate.interaction.help import routes as help_routes
+from flowgate.workspace.document.repository import documents as db_documents
+from flowgate.flow.workflow.repository import events as db_events
+from flowgate.workspace.document.repository import templates as db_templates
+from flowgate.ai.prompt import invoke_mention as chat, prompt_selection, terminal_prompt
+from flowgate.ai.prompt.mention import service as mention_service
+from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
+from flowgate.workspace.question import policy as question_policy
+from flowgate.ai.source.tools import remote_tool as remote_tool_service
+from flowgate.delivery.verify.runs import command as test_command_service
+from flowgate.account.settings.system import source_mode as source_mode_service
 from prompt_size_probe_0061 import discover_builders, load_baseline
 from test_conversation_query_0351 import DOC_ID as TURN_DOC_ID, _seed as _seed_turns, doc, store  # noqa: F401
 from test_prompt_selection_0049 import hooks, mention_context  # noqa: F401
@@ -55,17 +51,16 @@ TOKEN = {"project": "p", "group_id": "p.m.0001", "scratch_dir": "scratch"}
 # measurement and must not move with whatever a developer's database holds.
 POLICY_BODY = "\n".join(f"- policy sample line {i:02d}: reversible work is decided by the AI" for i in range(14))
 
-M = "server/modules/flow_gate/"
-K_MENTION = M + "services/mention_service.py::"
-K_TOKEN = M + "api/token_routes.py::"
-K_INVOKE = M + "services/invoke_mention_service.py::"
-K_ROUTES = M + "api/v1/ai_invoke_routes.py::"
-K_ANSWER = M + "services/q_answer_invoke_service.py::"
-K_ORIGIN = M + "services/failure_origin_review_service.py::"
-K_RUN = M + "services/test_run_service.py::"
-K_REPAIR = M + "services/engine_recipe_service.py::"
-K_COPY = M + "workflow/prompt_copy_service.py::"
-K_TITLE = "server/flowgate/conversation/auto_title.py::"
+K_MENTION = "server/flowgate/ai/prompt/mention/service.py::"
+K_TOKEN = "server/flowgate/account/identity/tokens/routes.py::"
+K_INVOKE = "server/flowgate/ai/prompt/invoke_mention.py::"
+K_ROUTES = "server/flowgate/ai/invoke/routes.py::"
+K_ANSWER = "server/flowgate/ai/invoke/q_answer_invoke.py::"
+K_ORIGIN = "server/flowgate/delivery/report/review/failure_origin_review.py::"
+K_RUN = "server/flowgate/delivery/verify/runs/service.py::"
+K_REPAIR = "server/flowgate/ai/providers/engine_recipe.py::"
+K_COPY = "server/flowgate/flow/workflow/pipeline/prompt_copy.py::"
+K_TITLE = "server/flowgate/interaction/chat/session/auto_title.py::"
 
 
 class Env:
@@ -81,11 +76,11 @@ class Env:
 
 @pytest.fixture
 def env(mention_context, hooks, monkeypatch):  # noqa: F811
-    from modules.flow_gate.api import token_routes
-    from modules.flow_gate.services import engine_recipe_service as repair
-    from modules.flow_gate.services import failure_origin_review_service as origin
-    from modules.flow_gate.services import q_answer_invoke_service as qa
-    from modules.flow_gate.services import test_run_service as runs
+    from flowgate.account.identity.tokens import routes as token_routes
+    from flowgate.ai.providers import engine_recipe as repair
+    from flowgate.delivery.report.review import failure_origin_review as origin
+    from flowgate.ai.invoke import q_answer_invoke as qa
+    from flowgate.delivery.verify.runs import service as runs
 
     monkeypatch.setenv("ALLOWED_ORIGIN", "http://localhost")
     monkeypatch.setenv("CONTEXT", "/flowgate")
@@ -142,7 +137,7 @@ def _chat(env, *, unanswered=False, current_run=False, can_write=False, access="
 
 
 def _token_path(env):
-    from modules.flow_gate.api import token_routes as tr
+    from flowgate.account.identity.tokens import routes as tr
     parent = {"doc_id": DOC["doc_id"], "type_code": "TR", "seq": 2, "title": "Result", "module": "m",
               "project_id": "p", "group_id": "p.m.0001", "revision_no": 1}
     env.mp.setattr(tr.db_documents, "get_by_id", lambda doc_id: dict(parent))
@@ -170,7 +165,7 @@ def _rework_base(env):
 
 
 def _rework_invoke(env):
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
     base = _rework_base(env)
     env.mp.setattr(db_documents, "get_by_id", lambda doc_id: {
         "rejection_history": [{"rejection_id": "r1", "reason": "the report does not list the changed files"}],
@@ -183,7 +178,7 @@ def _rework_invoke(env):
 
 
 def _rework_route(env):
-    from modules.flow_gate.api.v1 import ai_invoke_routes as routes
+    from flowgate.ai.invoke import routes
     base = _rework_base(env)
     env.mp.setattr(routes.db_docs, "get_by_id", lambda doc_id: {"rejection_history": [], "rejection_reason": ""})
     env.mp.setattr(routes.ai_invoke_service, "previous_timeout_handoff", lambda group, doc: None)
@@ -193,7 +188,7 @@ def _rework_route(env):
 
 
 def _answer(env, options=False):
-    from modules.flow_gate.services import q_answer_invoke_service as qa
+    from flowgate.ai.invoke import q_answer_invoke as qa
     env.remote(True)
     item = {"id": 42, "seq": 1, "title": "Which option?", "body": "Which of the two should we pick?\nGive a reason.",
             "options": [{"id": "o1", "label": "A"}, {"id": "o2", "label": "B"}] if options else []}
@@ -213,7 +208,7 @@ def _sequence(env):
 
 
 def _failure_origin(env):
-    from modules.flow_gate.services import failure_origin_review_service as origin
+    from flowgate.delivery.report.review import failure_origin_review as origin
     items = [{"result": "fail", "case_no": 1, "case_title": "case", "assert_mode": "exit", "expect": "0",
               "actual": "1", "exit_code": 1, "output_tail": "traceback line\n" * 20}]
     return origin.build_failure_origin_mention(
@@ -221,7 +216,7 @@ def _failure_origin(env):
 
 
 def _next_step(env):
-    from modules.flow_gate.workflow import prompt_copy_service as copy_service
+    from flowgate.flow.workflow.pipeline import prompt_copy as copy_service
     related = [dict(DOC, doc_id=f"p.m.0001.000{i}-D", type_code="D", seq=i, status="open") for i in (3, 4)]
     env.mp.setattr(copy_service.db_docs, "get_by_id", lambda doc_id: DOC)
     env.mp.setattr(copy_service.db_docs, "list_documents", lambda **kw: [DOC] + related)
@@ -233,7 +228,7 @@ def _next_step(env):
 
 
 def _conflict(env, with_chunk=False):
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
     if with_chunk:
         content = "line\n<<<<<<< ours\nA\n||||||| base\nO\n=======\nB\n>>>>>>> theirs\nline\n"
         env.mp.setattr(token_routes.git_service, "list_conflicts", lambda *a, **kw: {
@@ -244,24 +239,24 @@ def _conflict(env, with_chunk=False):
 
 
 def _merge_review(env):
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
     return token_routes._build_review_conversation_mention(
         group_id="p.m.0001", project_id="p", merge_id=1, raw_token="test-token", api_base_url=BASE, locale=LOC)
 
 
 def _repair(env):
-    from modules.flow_gate.services import engine_recipe_service as repair
+    from flowgate.ai.providers import engine_recipe as repair
     return repair._build_repair_mention(DOC, {"run_id": "r", "error": "setup_failed"}, [], 1, "test-token", None)
 
 
 def _test_run(env, continuous=False, specification=False):
-    from modules.flow_gate.services import test_run_service as runs
+    from flowgate.delivery.verify.runs import service as runs
     return runs._build_test_run_mention(doc=DOC, api_base_url=BASE, raw_token="test-token", locale=LOC,
                                         continuous=continuous, specification=specification)
 
 
 def _auto_title(env):
-    from flowgate.conversation import auto_title
+    from flowgate.interaction.chat.session import auto_title
     return auto_title.build_prompt("please summarize the open questions of this flow " * 3)
 
 
@@ -415,7 +410,7 @@ def _help_client(monkeypatch, token_rec, step_type):
     monkeypatch.setattr(db_events, "insert_event", lambda **kw: None)
     monkeypatch.setattr(question_policy, "text", lambda *a, **kw: POLICY_BODY)
     # tr_self_check (TR author personas) reads the card's remaining Self-check allowance.
-    from modules.flow_gate.services import tr_self_check_quota as quota
+    from flowgate.delivery.report.self_check import quota
     monkeypatch.setattr(quota, "resolve", lambda token, target=None: {
         "stage_key": "k", "max_runs": 10, "run_timeout_sec": 60})
     monkeypatch.setattr(quota.runs, "verify_used", lambda key: 0)
@@ -477,8 +472,8 @@ def _wire(page: dict) -> str:
 
 
 def test_turn_list_response_size_within_baseline(store, doc):  # noqa: F811
-    from modules.flow_gate.services import conversation_query_service as query
-    from modules.flow_gate.services import conversation_turn_service as append_service
+    from flowgate.workspace.conversation.turns import query
+    from flowgate.workspace.conversation.turns import turn as append_service
 
     _seed_turns(6, body="hello, this is a sample turn body")
     actor = {"kind": "worker", "token": _worker_token()}

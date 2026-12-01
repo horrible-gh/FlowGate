@@ -6,7 +6,7 @@
        parts the group from the buttons after it. A disabled button stays (its reason is the tooltip, on the
        wrapper too: a disabled button hears no pointer). Presses do not reach a draggable title bar. -->
   <span class="document-io-group" data-test="document-io" @mousedown.stop>
-    <span class="document-io-slot" :title="uploadTip">
+    <span v-if="!hideUpload" class="document-io-slot" :title="uploadTip">
       <IconButton
         :label="t(k('upload'))"
         :title="uploadTip"
@@ -61,6 +61,8 @@ const props = defineProps<{
   download: DocumentIoButtonView
   /** the upload's tooltip as given (a work plan's, translated by the group); else the hint / reason. */
   uploadTitle?: string | null
+  /** F81: true = no [업로드] is drawn (a test card's report line); omitted = drawn as before. */
+  hideUpload?: boolean
 }>()
 
 const emit = defineEmits<{ upload: []; download: [] }>()

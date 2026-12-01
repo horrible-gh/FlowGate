@@ -86,7 +86,7 @@ from test_fg_integration_persistence_0156 import (
 
 def test_s_d3c_4_a_release_retried_by_its_timer_dispatches_on_the_timer_thread(env, decided, repo, tap, record,
                                                                               monkeypatch):
-    from modules.flow_gate.services.git import lock_manager
+    from flowgate.infra.git.locks import manager as lock_manager
     sc = scene(env, repo)
     rec = record("S-D3c-4", sc)
     blocker = HoldG(sc.flow)

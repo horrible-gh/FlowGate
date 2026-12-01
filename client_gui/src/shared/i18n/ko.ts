@@ -17,6 +17,13 @@ export default {
       username_or_email_placeholder: '사용자명 또는 이메일 입력',
       password_placeholder: '비밀번호 입력',
       os_login: 'OS 로그인',
+      os_mode: 'OS 계정으로 로그인합니다',
+      os_mode_hint: '서버 컴퓨터의 OS 계정 이름과 비밀번호를 입력하세요.',
+      os_username: 'OS 계정 이름',
+      os_username_placeholder: '예: DOMAIN\\user 또는 user',
+      os_submit: 'OS 계정으로 로그인',
+      os_back: 'FlowGate 계정으로 로그인',
+      os_unavailable: '이 서버에서는 OS 로그인을 쓸 수 없습니다.',
       contact_admin: '관리자에게 문의하세요.',
       required: '사용자명과 비밀번호를 입력해 주세요.',
       submit: '로그인',
@@ -31,6 +38,8 @@ export default {
         invalid_credentials: '사용자명 또는 비밀번호가 올바르지 않습니다.',
         attempt_count: '로그인 시도 {count}/5회',
         attempt_count_warning: '1회 더 실패하면 15분간 잠깁니다.',
+        os_login_unavailable: '지금 이 서버에서는 OS 로그인을 쓸 수 없습니다. 관리자에게 문의하세요.',
+        account_inactive: '꺼진 계정입니다. 관리자에게 문의하세요.',
       },
     },
     totp: {
@@ -323,6 +332,7 @@ export default {
         code: {
           TR_HISTORY_RECOVERY_REQUIRED: 'Time Machine 소스/Git/원장 복구가 끝나지 않아 삭제 또는 일반 변경을 진행할 수 없습니다.',
           TR2_ACTIVE_SOURCE_EFFECT: '현재 소스에 활성 TR2 반영 효과가 남아 있어 문서를 삭제할 수 없습니다. 먼저 Time Machine으로 해당 반영을 취소하세요.',
+          TR2_RETIRED: 'TR2 반영 지시·승인은 더 이상 쓰지 않습니다. 기존 TR2 문서는 열람만 할 수 있습니다.',
         },
       },
       gate: {

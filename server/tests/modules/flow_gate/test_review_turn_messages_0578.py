@@ -39,7 +39,7 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services.git import review_messages  # noqa: E402
+from flowgate.delivery.gate.merge import review_messages  # noqa: E402
 
 GROUP = "flowgate.default.0578"
 MERGE_ID = 9
@@ -88,7 +88,7 @@ def _context(**overrides) -> dict:
 
 
 def _session(monkeypatch, context: dict):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     session = {"group_id": GROUP, "kind": "merge"}
     monkeypatch.setattr(
@@ -104,7 +104,7 @@ def _session(monkeypatch, context: dict):
 
 
 def _run_detail(monkeypatch, result):
-    from modules.flow_gate.services.ai_invoke import diagnostics as ai_diagnostics
+    from flowgate.ai.invoke.engine import diagnostics as ai_diagnostics
 
     def _detail(_run_id):
         if isinstance(result, Exception):
@@ -132,7 +132,7 @@ def _materialize(monkeypatch, context: dict):
 
 def _apply(monkeypatch, context: dict, apply_result):
     """Materialize through the write-plan apply branch with a canned apply result."""
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     monkeypatch.setattr(
         git_service, "_apply_write_plan_locked",
@@ -277,7 +277,7 @@ def test_apply_failure_keeps_causes_in_apply_errors_not_in_the_body(monkeypatch)
 def test_a_git_service_error_during_apply_splits_code_from_message(monkeypatch):
     # §2.3: `{"message": f"{code}: {message}"}` made the stable code unreadable to anything
     # but a substring match. Code and diagnostic sentence are separate fields now.
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     def _raise(*_a, **_k):
         raise git_service.GitServiceError(409, "git_busy", "another git operation is running")
@@ -379,7 +379,7 @@ def test_stale_run_names_which_check_fired_generation(monkeypatch):
 
 
 def test_stale_run_reports_the_discarded_plan_and_never_applies_it(monkeypatch):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     applied = []
     monkeypatch.setattr(
@@ -492,7 +492,7 @@ def test_materializing_touches_no_other_context_key(monkeypatch):
 
 def test_the_route_normalizes_the_header_once_for_both_halves(monkeypatch):
     """§3 work item 3-1: one value reaches the pending row AND the run start."""
-    from modules.flow_gate.api.v1 import git_routes
+    from flowgate.delivery.gate import git_routes
 
     seen: dict = {}
     monkeypatch.setattr(git_routes, "_check_group_permission", lambda *a, **k: None)
@@ -519,7 +519,7 @@ def test_the_route_normalizes_the_header_once_for_both_halves(monkeypatch):
 
 def test_the_run_start_folds_an_unsupported_header_to_the_default(monkeypatch):
     """The [Reject] path passes no locale of its own and still gets a normalized value."""
-    from modules.flow_gate.api.v1 import git_routes
+    from flowgate.delivery.gate import git_routes
 
     seen: dict = {}
     monkeypatch.setattr(git_routes, "_review_group_parts", lambda g: ("flowgate", "default"))
@@ -528,8 +528,8 @@ def test_the_run_start_folds_an_unsupported_header_to_the_default(monkeypatch):
         lambda **kw: seen.update(mention_locale=kw["locale"]) or (lambda *a: "m"),
     )
 
-    import modules.flow_gate.api.token_routes as token_routes
-    from modules.flow_gate.services import ai_invoke_service
+    import flowgate.account.identity.tokens.routes as token_routes
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     monkeypatch.setattr(token_routes, "_build_api_base", lambda _r: "http://x/api/v1")
     monkeypatch.setattr(
@@ -554,7 +554,7 @@ def test_the_run_start_folds_an_unsupported_header_to_the_default(monkeypatch):
 @pytest.fixture
 def invoke_world(monkeypatch, tmp_path):
     """start_run's collaborators, faked (the the earlier implementation fixture's shape)."""
-    from modules.flow_gate.services import ai_invoke_service as svc
+    from flowgate.ai.invoke import service as svc
 
     issued: list[dict] = []
     monkeypatch.setattr(svc, "ORACLE_SETTLE_SEC", 0)
@@ -692,7 +692,7 @@ class _MockTxn:
 def session_store(tmp_path, monkeypatch, migrated_sqlite_db):
     mock_db = _MockDB(migrated_sqlite_db("review-turns-0578.db"))
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original = conn_mod.STORE
 
@@ -708,7 +708,7 @@ def session_store(tmp_path, monkeypatch, migrated_sqlite_db):
 
 
 def test_the_new_turn_fields_round_trip_through_the_session_context(session_store):
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
 
     session_store.execute(
         "INSERT INTO projects(project_id, project_name, is_active, created_at, updated_at) "
@@ -754,7 +754,7 @@ def test_the_new_turn_fields_round_trip_through_the_session_context(session_stor
 # ── §3 work item 4 — the AI history replays both shapes, in three languages ───────
 
 def _history(monkeypatch, conversation, locale):
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
 
     monkeypatch.setattr(
         token_routes.git_service, "review_conversation_brief",
@@ -1031,9 +1031,9 @@ def test_the_history_bounds_a_large_rendered_notice_like_the_old_message_was(mon
     # `_REVIEW_CONVERSATION_MAX_TURN_CHARS`; the rendered notice was appended unbounded,
     # so a large write plan's `paths` (interpolated verbatim) produced an unbounded line
     # where the former stored sentence would have been truncated.
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
 
-    many_paths = [f"server/modules/flow_gate/very/long/generated/path/file_{i:04d}.py"
+    many_paths = [f"server/flowgate/very/long/generated/path/file_{i:04d}.py"
                   for i in range(200)]
     conversation = [
         _coded("big", "review_apply_re_review",
@@ -1051,7 +1051,7 @@ def test_the_history_bounds_a_large_rendered_notice_like_the_old_message_was(mon
 def test_the_history_still_carries_a_separate_bounded_answer_line(monkeypatch):
     # The truncation on the notice must not swallow the original-content line: they stay
     # two separate, independently bounded lines.
-    from modules.flow_gate.api import token_routes
+    from flowgate.account.identity.tokens import routes as token_routes
 
     long_answer = "고쳤습니다. " * 500
     conversation = [

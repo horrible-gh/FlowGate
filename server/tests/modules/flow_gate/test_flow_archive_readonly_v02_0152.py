@@ -17,15 +17,15 @@ def archived(env):
 
 
 def test_graph_and_card_commands_refuse_without_changing_stored_state(env, monkeypatch):
-    from modules.flow_gate.graph_workflow.api import canvas_routes, run_routes
-    from flowgate.card_settings import routes as settings_routes
-    from flowgate.card_memos import routes as memo_routes
-    from flowgate.card_memos import legacy_adapter as memo_legacy
+    from flowgate.flow.graph.http import canvas_routes, run_routes
+    from flowgate.flow.card.settings import routes as settings_routes
+    from flowgate.flow.card.memos import routes as memo_routes
+    from flowgate.flow.card.memos import access as memo_legacy
     app = env["client"].app
     for router in [canvas_routes.router, run_routes.router, settings_routes.router, memo_routes.router]:
         app.include_router(router)
     monkeypatch.setattr(memo_legacy, "has_permission", lambda *args: True)
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
     def execution_read(name, *args):
         assert name in ("execution_wire", "held_nodes"), name
         return {} if name == "execution_wire" else []
@@ -63,10 +63,10 @@ def test_graph_and_card_commands_refuse_without_changing_stored_state(env, monke
 
 
 def test_archive_wins_after_write_preflight_before_guard(env, monkeypatch):
-    from modules.flow_gate.db import groups
-    from modules.flow_gate.graph_workflow.domain.layout_request import parse_layout
-    from modules.flow_gate.graph_workflow.services import layout_service, flow_guard
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.workspace.project.repository import groups
+    from flowgate.flow.graph.model.layout_request import parse_layout
+    from flowgate.flow.graph.canvas import layout as layout_service, flow_guard
+    from flowgate.flow.graph.engine.errors import GraphApiError
     # Hold the same real DB/process guard used by archive while a layout write passes preflight.
     held, waiting, release = Event(), Event(), Event()
     monkeypatch.setattr(layout_service, "ensure_identity", lambda *args: None)
@@ -100,9 +100,9 @@ def test_archive_wins_after_write_preflight_before_guard(env, monkeypatch):
 
 
 def test_restore_allows_existing_layout_and_group_edit_again(env):
-    from modules.flow_gate import process_service
-    from modules.flow_gate.graph_workflow.api import canvas_routes
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.flow.graph.http import canvas_routes
+    from flowgate.flow.graph.engine.errors import GraphApiError
     env["client"].app.include_router(canvas_routes.router)
     archived(env)
     with pytest.raises(GraphApiError, match="flow_archived"):
@@ -119,10 +119,10 @@ def test_restore_allows_existing_layout_and_group_edit_again(env):
 
 
 def test_archived_flow_tree_commands_refuse_before_git_or_disposal(env, monkeypatch):
-    from modules.flow_gate.api.v1 import tree_routes
-    from modules.flow_gate.workflow.routers import workflow
-    from modules.flow_gate.services.git.group_work_base import change_group_work_base_ref
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.workspace.project.tree import routes as tree_routes
+    from flowgate.flow.workflow.pipeline import routes as workflow
+    from flowgate.infra.git.base.group_work import change_group_work_base_ref
+    from flowgate.infra.git.credentials import GitServiceError
     from fastapi import HTTPException
     archived(env)
     app = env["client"].app
@@ -143,12 +143,12 @@ def test_archived_flow_tree_commands_refuse_before_git_or_disposal(env, monkeypa
 
 
 def test_document_attachment_qna_and_source_writes_are_locked(env):
-    from modules.flow_gate.db import documents
-    from modules.flow_gate.documents.routers.documents import _reject_if_group_disposed
-    from modules.flow_gate.documents.attachments.service import assert_mutable
-    from modules.flow_gate.documents.attachments.errors import AttachmentError
-    from modules.flow_gate.api.v1 import q_tapi_routes as q
-    from modules.flow_gate.services import graph_source_hooks
+    from flowgate.workspace.document.repository import documents
+    from flowgate.workspace.document.core.routes import _reject_if_group_disposed
+    from flowgate.workspace.document.attachments.service import assert_mutable
+    from flowgate.workspace.document.attachments.errors import AttachmentError
+    from flowgate.workspace.question import tapi_routes as q
+    from flowgate.flow.graph.ports import graph_source_hooks
     from fastapi import HTTPException
     archived(env)
     doc = documents.get_by_id(DOC)

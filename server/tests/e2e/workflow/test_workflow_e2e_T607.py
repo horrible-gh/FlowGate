@@ -49,9 +49,9 @@ def _build_inbox_module_mocks(monkeypatch, *, doc_type: str, head_item: dict | N
     Minimally patch dependencies related to Step 7.5 in inbox_routes.
     If head_item is None, get_in_progress_head_by_group returns None.
     """
-    import modules.flow_gate.api.inbox_routes as inbox_mod
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.workflow import pipeline_service as ps
+    import flowgate.workspace.document.inbox.routes as inbox_mod
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.pipeline import service as ps
 
     monkeypatch.setattr(
         db_wfseq,
@@ -90,12 +90,12 @@ def _simulate_step75(
     Run the same logic in the test context without changing production code.
     Follow the same branches as the actual code's try/except block.
     """
-    from modules.flow_gate.db import workflow_sequences as _db_wfseq
-    from modules.flow_gate.workflow.pipeline_service import (
+    from flowgate.flow.workflow.repository import workflow_sequences as _db_wfseq
+    from flowgate.flow.workflow.pipeline.service import (
         register_workflow_result,
         transition_document_review,
     )
-    from modules.flow_gate.db.connection import now_iso
+    from flowgate.infra.db.connection import now_iso
 
     try:
         if head_item is not None and head_item.get("type") == doc_type.upper():
@@ -270,8 +270,8 @@ def test_inbox_step75_various_review_types(monkeypatch, doc_type):
 
 
 def _patch_pipeline_d1(monkeypatch, doc: dict):
-    import modules.flow_gate.workflow.pipeline_service as ps
-    import modules.flow_gate.workflow.event_logger as el
+    import flowgate.flow.workflow.pipeline.service as ps
+    import flowgate.flow.workflow.pipeline.event_logger as el
 
     updated_doc = {**doc}
     mock_docs = MagicMock()
@@ -303,8 +303,8 @@ def test_d1_fix_ds_approval_slot_done_next_pending_head(monkeypatch):
 
     Regression guard for D030 §4 row #7 (DS + approved + nextStepExists -> [Next step]).
     """
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
+    from flowgate.workspace.document.core import routes as doc_routes
 
     doc = {
         "id": 1, "doc_id": "P001-G001-DS0001",
@@ -324,8 +324,8 @@ def test_d1_fix_ds_approval_slot_done_next_pending_head(monkeypatch):
     assert result["doc_review_status"] == "approved", "DS approval status transition failed"
 
     # Step 2: enrichment — _parse_doc_workflow derives head=N(pending) from doc chain (SSOT)
-    from modules.flow_gate.db import documents as db_docs_mod
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs_mod
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
     monkeypatch.setattr(db_wfseq, "get_sequence_by_doc_id",
                         lambda doc_id: {"id": 1} if doc_id == "R001" else None)
     # D030: DS slot is realized (result_doc_id set, result approved) -> done; N slot
@@ -369,9 +369,9 @@ def test_d1_fix_n_approval_nr_next_step_visible(monkeypatch):
     T625: slot advance and auto-draft no longer triggered from pipeline_service.
     Enrichment (T624) derives NR slot as pending from the doc chain SSOT.
     """
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.core import routes as doc_routes
 
     doc = {
         "id": 2, "doc_id": "P001-G001-N0001",
@@ -391,7 +391,7 @@ def test_d1_fix_n_approval_nr_next_step_visible(monkeypatch):
     assert result["doc_review_status"] == "approved"
 
     # Enrichment: N slot has approved doc -> advance; NR slot has no result_doc -> pending
-    from modules.flow_gate.db import documents as db_docs_mod
+    from flowgate.workspace.document.repository import documents as db_docs_mod
     monkeypatch.setattr(db_wfseq, "get_sequence_by_doc_id",
                         lambda doc_id: {"id": 2} if doc_id == "P001-G001-R0001" else None)
     monkeypatch.setattr(db_wfseq, "get_sequence_items",
@@ -431,9 +431,9 @@ def test_d1_fix_t_approval_tr_next_step_visible(monkeypatch):
 
     T625: slot advance and auto-draft no longer triggered from pipeline_service.
     """
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.core import routes as doc_routes
 
     doc = {
         "id": 3, "doc_id": "P001-G001-T0001",
@@ -453,7 +453,7 @@ def test_d1_fix_t_approval_tr_next_step_visible(monkeypatch):
     assert result["doc_review_status"] == "approved"
 
     # Enrichment: T slot approved -> advance; TR slot no result_doc -> pending
-    from modules.flow_gate.db import documents as db_docs_mod
+    from flowgate.workspace.document.repository import documents as db_docs_mod
     monkeypatch.setattr(db_wfseq, "get_sequence_by_doc_id",
                         lambda doc_id: {"id": 3} if doc_id == "P001-G001-R0001" else None)
     monkeypatch.setattr(db_wfseq, "get_sequence_items",
@@ -491,7 +491,7 @@ def test_d1_fix_non_auto_draft_types_approval_status(monkeypatch, type_code):
 
     T625: slot advance removed. Only the doc_review_status transition is verified.
     """
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     doc = {
         "id": 4, "doc_id": f"P001-G001-{type_code}0001",
@@ -522,7 +522,7 @@ def test_d1_fix_non_auto_draft_types_approval_status(monkeypatch, type_code):
 def _build_register_result_app():
     """Create a FastAPI test app that includes the workflow.py router."""
     from fastapi import FastAPI
-    from modules.flow_gate.workflow.routers.workflow import router
+    from flowgate.flow.workflow.pipeline.routes import router
 
     app = FastAPI()
     app.include_router(router)
@@ -539,9 +539,9 @@ def test_sse_broadcast_on_register_result_status_change(monkeypatch):
     Post-T604: the workflow.py:511 endpoint broadcasts SSE after the doc_review_status transition.
     """
     from fastapi.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     rejected_doc = {
         "id": 1, "doc_id": "P001-G001-DS0001",
@@ -564,10 +564,10 @@ def test_sse_broadcast_on_register_result_status_change(monkeypatch):
     app.dependency_overrides[get_current_user] = _fake_admin_user
 
     # Patch the workflow.py module-level binding directly (fixed by from ..pipeline_service import ...)
-    wf_mod = "modules.flow_gate.workflow.routers.workflow"
+    wf_mod = "flowgate.flow.workflow.pipeline.routes"
     with patch(f"{wf_mod}.register_workflow_result", MagicMock(return_value=rejected_doc)), \
          patch(f"{wf_mod}.transition_document_review", _fake_transition), \
-         patch("modules.flow_gate.api.v1.events.publisher.broadcast_event", broadcast_mock):
+         patch("flowgate.infra.events.publisher.broadcast_event", broadcast_mock):
         client = TestClient(app, raise_server_exceptions=True)
         resp = client.post("/api/v1/documents/P001-G001-DS0001/register_result")
 
@@ -588,9 +588,9 @@ def test_sse_broadcast_on_register_result_status_change(monkeypatch):
 def test_sse_broadcast_on_register_result_first_registration(monkeypatch):
     """[SSE-2] register_result: initial registration (doc_review_status='') -> pending_review -> SSE broadcast."""
     from fastapi.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     initial_doc = {
         "id": 2, "doc_id": "P001-G001-DS0002",
@@ -612,10 +612,10 @@ def test_sse_broadcast_on_register_result_first_registration(monkeypatch):
     app = _build_register_result_app()
     app.dependency_overrides[get_current_user] = _fake_admin_user
 
-    wf_mod = "modules.flow_gate.workflow.routers.workflow"
+    wf_mod = "flowgate.flow.workflow.pipeline.routes"
     with patch(f"{wf_mod}.register_workflow_result", MagicMock(return_value=initial_doc)), \
          patch(f"{wf_mod}.transition_document_review", _fake_transition), \
-         patch("modules.flow_gate.api.v1.events.publisher.broadcast_event", broadcast_mock):
+         patch("flowgate.infra.events.publisher.broadcast_event", broadcast_mock):
         client = TestClient(app)
         resp = client.post("/api/v1/documents/P001-G001-DS0002/register_result")
 
@@ -633,10 +633,10 @@ def test_sse_not_broadcast_when_status_unchanged(monkeypatch):
     If the state does not change, no unnecessary SSE broadcast should occur.
     """
     from fastapi.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.workflow.pipeline_service import TransitionError
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.pipeline.service import TransitionError
 
     pending_doc = {
         "id": 3, "doc_id": "P001-G001-DS0003",
@@ -657,10 +657,10 @@ def test_sse_not_broadcast_when_status_unchanged(monkeypatch):
     app = _build_register_result_app()
     app.dependency_overrides[get_current_user] = _fake_admin_user
 
-    wf_mod = "modules.flow_gate.workflow.routers.workflow"
+    wf_mod = "flowgate.flow.workflow.pipeline.routes"
     with patch(f"{wf_mod}.register_workflow_result", MagicMock(return_value=pending_doc)), \
          patch(f"{wf_mod}.transition_document_review", _raise_transition_error), \
-         patch("modules.flow_gate.api.v1.events.publisher.broadcast_event", broadcast_mock):
+         patch("flowgate.infra.events.publisher.broadcast_event", broadcast_mock):
         client = TestClient(app)
         resp = client.post("/api/v1/documents/P001-G001-DS0003/register_result")
 
@@ -681,10 +681,10 @@ def test_register_workflow_result_does_not_write_doc_review_status(monkeypatch):
     After T601: doc_review_status transition logic was removed from register_workflow_result().
     DB004 §6.1: doc_review_status updates must pass only through transition_document_review().
     """
-    from modules.flow_gate.workflow.pipeline_service import register_workflow_result
-    from modules.flow_gate.db import workflow_item_results as db_wir
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.flow.workflow.pipeline.service import register_workflow_result
+    from flowgate.flow.workflow.repository import workflow_item_results as db_wir
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs
 
     db_docs_update_calls: list[dict] = []
 
@@ -730,8 +730,8 @@ def test_transition_document_review_is_single_writer_for_doc_review_status(monke
 
     In the approval path, db_docs.update is called only inside transition_document_review.
     """
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
-    import modules.flow_gate.workflow.pipeline_service as ps
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
+    import flowgate.flow.workflow.pipeline.service as ps
 
     doc = {
         "id": 1, "doc_id": "P001-G001-DS0001",
@@ -754,7 +754,7 @@ def test_transition_document_review_is_single_writer_for_doc_review_status(monke
 
     mock_docs.update = MagicMock(side_effect=_capture_update)
 
-    import modules.flow_gate.workflow.event_logger as el
+    import flowgate.flow.workflow.pipeline.event_logger as el
     monkeypatch.setattr(ps, "db_docs", mock_docs)
     # These tests isolate slot/head and single-writer effects from body validation.
     monkeypatch.setattr(ps, "_require_document_body_for_approval", lambda doc, locale="ko": None)
@@ -806,9 +806,9 @@ def _parse_r_doc(monkeypatch, seq_items: list, workflow_steps_str: str,
     product reads). The viewed R doc carries project_id/group_id so the group/sequence
     head lookup runs.
     """
-    from modules.flow_gate.db import documents as db_docs_mod
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.workspace.document.repository import documents as db_docs_mod
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.core import routes as doc_routes
 
     enriched: list[dict] = []
     # candidates: the group documents list_documents returns (R root + each result doc)
@@ -858,8 +858,8 @@ def _parse_r_doc(monkeypatch, seq_items: list, workflow_steps_str: str,
 
 def test_d030_row1_r_workflow_undecided(monkeypatch):
     """[D030 #1] R + workflow undecided -> workflow_head_status=None (condition for mode='workflow')."""
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.core import routes as doc_routes
 
     monkeypatch.setattr(db_wfseq, "get_sequence_by_doc_id", lambda doc_id: None)
 
@@ -1064,9 +1064,9 @@ def test_d030_rows_10_11_pending_review_rejected_parse(monkeypatch):
     Workflow information for non-R documents (such as DS) is returned based on the parent R.
     The client decides mode='review' based on reviewStatus.
     """
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db import documents as db_docs_mod
-    from modules.flow_gate.documents.routers import documents as doc_routes
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.repository import documents as db_docs_mod
+    from flowgate.workspace.document.core import routes as doc_routes
 
     # DS doc (pending_review) — look up the sequence head based on the parent R
     monkeypatch.setattr(db_wfseq, "get_sequence_by_doc_id",

@@ -201,7 +201,7 @@ def r018_store(r018_db):
 
     mock_db, _ = r018_db
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
 
 
@@ -241,9 +241,9 @@ def document_write_gate():
 
     """Register the real startup gate in this isolated app, then restore it."""
 
-    from flowgate.card_document_edit import write_gate
+    from flowgate.flow.card.document_edit.rules import write_gate
 
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.graph.ports import card_document_ports
 
 
 
@@ -265,13 +265,14 @@ def seed(r018_db, document_write_gate):
 
     """Seed test data."""
 
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
-    from modules.flow_gate.db import projects, users
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
 
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.infra.db.connection import get_store, now_iso
 
 
 
@@ -307,7 +308,7 @@ def seed(r018_db, document_write_gate):
 
     )
 
-    for perm in ["document.create", "document.read", "document.update", "perm_document_read"]:
+    for perm in ["document.create", "document.read", "document.update", "project.document.read"]:
 
         store._execute(
 
@@ -417,7 +418,7 @@ def seed(r018_db, document_write_gate):
 
 def _build_list_client():
 
-    from modules.flow_gate.api.v1.list_routes import router
+    from flowgate.workspace.project.listing.routes import router
 
     app = FastAPI()
 
@@ -431,7 +432,7 @@ def _build_list_client():
 
 def _build_help_client():
 
-    from modules.flow_gate.api.v1.help_routes import router
+    from flowgate.interaction.help.routes import router
 
     app = FastAPI()
 
@@ -445,7 +446,7 @@ def _build_help_client():
 
 def _issue_bearer(tmp_path, continuation_locale=None) -> str:
 
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     # token_scratch only accepts <storage>/work/<project>/<token_id>, so point the
     # storage root at tmp_path instead of overriding the scratch path itself.
@@ -856,7 +857,7 @@ class TestMentionSections:
 
     def _build_mention(self, group_recent_docs=None, locale="ko"):
 
-        from modules.flow_gate.services.mention_service import build_mention
+        from flowgate.ai.prompt.mention.service import build_mention
 
         return build_mention(
 
@@ -983,7 +984,7 @@ class TestMentionSections:
         entirely behind the `submit` help item (help_catalog._prev_doc_id) — the mention
         itself no longer carries doc-id fields to get wrong. This just confirms the
         section still builds cleanly from a token_rec-based call."""
-        from modules.flow_gate.services.mention_service import build_mention_from_token_rec
+        from flowgate.ai.prompt.mention.service import build_mention_from_token_rec
 
         mention = build_mention_from_token_rec(
             token_rec={
@@ -1014,7 +1015,7 @@ class TestMentionSections:
         """'Document information' reflects the step's predecessor
         document (e.g. NR step -> the N), while target_id / prev_doc_id stay bound to the
         sequence-owning R (the spine)."""
-        from modules.flow_gate.services.mention_service import build_mention_from_token_rec
+        from flowgate.ai.prompt.mention.service import build_mention_from_token_rec
 
         spine_r = {
             "doc_id": "flowgate.default.0008.0001-R",
@@ -1057,7 +1058,7 @@ class TestMentionSections:
     def test_section1_falls_back_to_spine_when_no_predecessor(self):
         """First step (head_context_doc is the spine itself): Section 1 keeps showing the
         owning R — correct, since no prior step has produced a document yet."""
-        from modules.flow_gate.services.mention_service import build_mention_from_token_rec
+        from flowgate.ai.prompt.mention.service import build_mention_from_token_rec
 
         spine_r = {
             "doc_id": "flowgate.default.0008.0001-R",
@@ -1085,7 +1086,7 @@ class TestMentionSections:
 
     def test_section_5_no_prev_doc_id_when_empty_parent_doc_id(self):
         """If parent_doc_id is an empty string, omit the prev_doc_id field from the POST example."""
-        from modules.flow_gate.services.mention_service import build_mention
+        from flowgate.ai.prompt.mention.service import build_mention
 
         mention = build_mention(
 
@@ -1153,7 +1154,7 @@ class TestMentionSections:
 
         """When there is no head, use <sequence undecided> in next_type."""
 
-        from modules.flow_gate.services.mention_service import build_mention
+        from flowgate.ai.prompt.mention.service import build_mention
 
         mention = build_mention(
 
@@ -1179,7 +1180,7 @@ class TestMentionSections:
 
         """When head is in_progress, use <in progress: TYPE> in next_type."""
 
-        from modules.flow_gate.services.mention_service import build_mention
+        from flowgate.ai.prompt.mention.service import build_mention
 
         mention = build_mention(
 
@@ -1240,7 +1241,7 @@ class TestMentionSections:
         auto-listed for a new hand-off; only the ids passed via ref_doc_ids
         appear, verbatim (canonical dot-style ids)."""
 
-        from modules.flow_gate.services.mention_service import build_mention
+        from flowgate.ai.prompt.mention.service import build_mention
 
         mention = build_mention(
             project="testprj",
@@ -1292,7 +1293,7 @@ class TestMentionSections:
 
         """Section 3: output one line per selected reference document, verbatim."""
 
-        from modules.flow_gate.services.mention_service import build_mention
+        from flowgate.ai.prompt.mention.service import build_mention
 
         mention = build_mention(
 
@@ -1346,7 +1347,7 @@ class TestMentionSections:
 
         """Section 3: deduplicate when ref_doc_ids contains the same id twice."""
 
-        from modules.flow_gate.services.mention_service import build_mention
+        from flowgate.ai.prompt.mention.service import build_mention
 
         mention = build_mention(
 
@@ -1563,7 +1564,7 @@ class TestHelpDocType:
 
     def _build_help_client(self):
 
-        from modules.flow_gate.api.v1.help_routes import router
+        from flowgate.interaction.help.routes import router
 
         app = FastAPI()
 
@@ -1794,7 +1795,7 @@ class TestHelpQuestion:
 
     def _build_help_client(self):
 
-        from modules.flow_gate.api.v1.help_routes import router
+        from flowgate.interaction.help.routes import router
 
         app = FastAPI()
 

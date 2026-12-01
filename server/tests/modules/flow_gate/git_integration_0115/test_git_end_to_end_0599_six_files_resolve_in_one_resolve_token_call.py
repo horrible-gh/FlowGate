@@ -72,9 +72,9 @@ class TestGitEndToEnd(_Scenario):
         """Completion condition: the real 0599 merge, reproduced by zdiff3 in a
         throwaway repo, resolves all six files in ONE resolve-token call; all-ours and
         all-theirs stay rejected with or without declarations."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         base, ours, theirs, resolved = self._merge_0599_inputs()
         paths = self._MERGE_0599["paths"]
@@ -119,7 +119,7 @@ class TestGitEndToEnd(_Scenario):
         context = db_git.session_context(db_git.get_session(merge_id))
         assert context["eol_renormalized_paths"] == [
             "client/src/main/components/WorkPlanEditor.vue",
-            "server/modules/flow_gate/documents/routers/work_plan.py",
+            "server/flowgate/flow/workplan/plan/routes.py",
         ]
         assert context["eol_only_paths"] == []
         root = svc.resolve_conflict_src_root(group, merge_id)
@@ -168,7 +168,7 @@ class TestGitEndToEnd(_Scenario):
                     assert error["code"] == "conflict_supersede_invalid"
                     assert {
                         "client/src/main/components/WorkPlanEditor.vue",
-                        "server/modules/flow_gate/documents/routers/work_plan.py",
+                        "server/flowgate/flow/workplan/plan/routes.py",
                     } <= set(listed)
                 else:
                     assert error["code"] == "conflict_side_dropped"
@@ -227,7 +227,7 @@ class TestGitEndToEnd(_Scenario):
         assert (len(chunk["preserved_lines"]), len(chunk["changed_lines"])) == (151, 3)
         assert [
             o["selection"] for o in review["conflict_origins"]
-            if o["path"] == "server/modules/flow_gate/documents/routers/work_plan.py"
+            if o["path"] == "server/flowgate/flow/workplan/plan/routes.py"
         ][:4] == ["manual", "manual", "manual", "theirs"]
 
         aborted = svc.abort_merge(group, merge_id)

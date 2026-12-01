@@ -14,9 +14,10 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from modules.flow_gate.api.v1 import conversation_routes as routes
-from modules.flow_gate.services import conversation_turn_service as service
-from modules.flow_gate.services import token_service, workflow_decision_service
+from flowgate.workspace.conversation.turns import routes
+from flowgate.workspace.conversation.turns import turn as service
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.flow.workflow.decision import service as workflow_decision_service
 
 DOC_ID = "flowgate.default.0360.0002-CH"
 TOKEN = {

@@ -7,12 +7,12 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.api.v1 import document_routes
-from modules.flow_gate.db import documents as db_documents
-from modules.flow_gate.db import workflow_sequences as db_wfseq
-from modules.flow_gate.services.mutation_policy import MutationPolicyError
-from modules.flow_gate.workflow import pipeline_service
-from modules.flow_gate.workflow.routers import workflow
+from flowgate.workspace.document.core import v1_routes as document_routes
+from flowgate.workspace.document.repository import documents as db_documents
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+from flowgate.workspace.document.core.mutation_policy import MutationPolicyError
+from flowgate.flow.workflow.pipeline import service as pipeline_service
+from flowgate.flow.workflow.pipeline import routes as workflow
 
 
 DOC_ID = "flowgate.default.0374.9999-TR"

@@ -26,7 +26,7 @@ RUNS, MINUTES = "verify_max_runs", "verify_run_minutes"
 
 def _old_system_rows(runs=None, timeout=None):
     """Rows an older server stored in the system settings (no longer read by anything)."""
-    from modules.flow_gate.db import system_settings as db
+    from flowgate.account.settings.repository import system_settings as db
 
     if runs is not None:
         db.set_value("verify_max_runs", str(runs), "integer")
@@ -35,15 +35,15 @@ def _old_system_rows(runs=None, timeout=None):
 
 
 def _limits(flow, key):
-    from flowgate.card_settings import verify_limits
+    from flowgate.flow.card.settings import verify_limits
 
     got = verify_limits.resolve_verify_limits(flow, key)
     return got.max_runs, got.run_timeout_sec
 
 
 def _put(flow, key, field, value):
-    from flowgate.card_settings import repository
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
     with_flow_guard(flow, lambda: repository.put(flow, key, field, value, "u_kim"))
 
@@ -51,7 +51,7 @@ def _put(flow, key, field, value):
 # ── the fields (pure) ────────────────────────────────────────────────────────
 
 def test_only_a_run_card_has_the_two_verify_options():
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     names = [x.name for x in f.fields_of(f.RUN)]
     assert RUNS in names and MINUTES in names and names.index(RUNS) < names.index(MINUTES)
@@ -66,7 +66,7 @@ def test_only_a_run_card_has_the_two_verify_options():
     (RUNS, 1), (RUNS, 3), (RUNS, 7), (RUNS, 999), (RUNS, 1000), (RUNS, 123456), (MINUTES, 1), (MINUTES, 2), (MINUTES, 3), (MINUTES, 17), (MINUTES, 30),
 ])
 def test_a_whole_number_in_range_is_a_value_presets_or_custom(field, value):
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     spec = f.field_of(f.RUN, field)
     assert f.check_value(spec, value, repeat_choices=(), team_exists=lambda _: False, ai_exists=lambda _: False) == value
@@ -77,7 +77,7 @@ def test_a_whole_number_in_range_is_a_value_presets_or_custom(field, value):
     (MINUTES, 0), (MINUTES, 31), (MINUTES, -3), (MINUTES, "5"), (MINUTES, 5.5), (MINUTES, False),
 ])
 def test_anything_else_is_out_of_range(field, value):
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     spec = f.field_of(f.RUN, field)
     with pytest.raises(f.InvalidValue) as caught:
@@ -86,7 +86,7 @@ def test_anything_else_is_out_of_range(field, value):
 
 
 def test_the_run_plan_does_not_turn_the_verify_options_into_an_execution_budget():
-    from flowgate.card_settings import fields as f
+    from flowgate.flow.card.settings import fields as f
 
     assert f.run_plan(f.RUN, {}) == {"settings": {}, "step_timeout_sec": 14400, "restart_max": 3}
     plan = f.run_plan(f.RUN, {RUNS: 5, MINUTES: 10})
@@ -148,7 +148,7 @@ def test_the_card_value_wins_else_the_card_default(env):
     setting(env, FB, key, RUNS, None)
     setting(env, FB, key, MINUTES, None)
     assert _limits(FB, key) == (10, 60)                                         # null = the card default again
-    from flowgate.card_settings import verify_limits
+    from flowgate.flow.card.settings import verify_limits
     assert verify_limits.resolve_verify_limits(FB, key) == verify_limits.VerifyLimits(max_runs=10, run_timeout_sec=60)
     assert verify_limits.default_limits() == verify_limits.VerifyLimits(max_runs=10, run_timeout_sec=60)
 

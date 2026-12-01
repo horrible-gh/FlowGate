@@ -1,6 +1,6 @@
 // (rework 2) — which document an open window shows. A run result does not write
 // into the card's empty report: the server binds the card line to the result document and marks the
-// report `superseded_by` it (flowgate/card_documents/lines.py adopt_result), and the card shows the end
+// report `superseded_by` it (flowgate/flow/card/documents/lines.py adopt_result), and the card shows the end
 // of that chain (lines_by_node → graph_workflow supersede.live_end). The window reads the same chain with
 // the document read it already uses, one document per hop, so a report opened before its run shows the
 // result (and its next revisions) once the server links them.

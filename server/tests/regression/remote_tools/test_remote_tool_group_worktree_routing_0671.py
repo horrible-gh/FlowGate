@@ -69,7 +69,7 @@ def env(tmp_path, monkeypatch):
     conn.close()
 
     from sqloader.sqlite3 import SQLiteWrapper
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     store = object.__new__(conn_mod.FlowGateStore)
     # SQLiteWrapper (not a hand-rolled single-connection mock) is what the existing
     # concurrent lock tests (test_git_parallel_0669.py, test_git_selfcheck_overlap_0669.py)
@@ -80,8 +80,8 @@ def env(tmp_path, monkeypatch):
     store._sq = None
     conn_mod.STORE = store
 
-    from modules.flow_gate.db import projects as db_projects
-    from modules.flow_gate.db.connection import now_iso
+    from flowgate.workspace.project.repository import projects as db_projects
+    from flowgate.infra.db.connection import now_iso
     now = now_iso()
     store._execute(
         "INSERT INTO projects(project_id,project_name,is_active,created_at,updated_at) "
@@ -109,7 +109,7 @@ def env(tmp_path, monkeypatch):
     _git_run(["remote", "add", "origin", str(bare)], cwd=seedwt)
     _git_run(["push", "origin", "main"], cwd=seedwt)
 
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     git_service.save_config(PROJECT_ID, {
         "repo_url": bare.as_uri(),
         "provider": "generic",
@@ -126,8 +126,8 @@ def env(tmp_path, monkeypatch):
         )
 
     roots: dict[str, Path] = {}
-    from modules.flow_gate.storage.paths import src_root
-    from modules.flow_gate.services.git.worktree import worktree_branch_name
+    from flowgate.infra.storage.paths import src_root
+    from flowgate.infra.git.worktree.service import worktree_branch_name
     for g in GROUPS:
         # The real provisioning path: G -> intent, R -> fetch, M -> worktree add --no-checkout,
         # G -> reset --hard (worktree_provision.provision, run synchronously by ensure_worktree
@@ -140,7 +140,7 @@ def env(tmp_path, monkeypatch):
         assert (root / ".git").exists(), f"{root} is not a git worktree"
         roots[g] = root
 
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     monkeypatch.setattr(
         remote_tool_service, "_worker_token_step_type_result", lambda _rec: ("TR", False)
     )
@@ -154,7 +154,7 @@ def env(tmp_path, monkeypatch):
 
         def make_worker_token(self, token: str, group_id: str, *, token_id: str) -> str:
             from datetime import datetime, timezone, timedelta
-            from modules.flow_gate.services import token_service
+            from flowgate.account.identity.tokens import service as token_service
             _pid, pepper = token_service._active_pepper()
             token_hash = token_service._hash_token(token, pepper)
             now_dt = datetime.now(timezone.utc)
@@ -178,7 +178,7 @@ def env(tmp_path, monkeypatch):
 
 
 def _handle(operation, token, body):
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     return remote_tool_service.handle(operation, token, body)
 
 
@@ -242,7 +242,7 @@ def test_two_groups_mutate_their_own_real_worktrees_concurrently_through_the_rou
 
     # the real G lock (acquired/released inside handle() via general_source_mutation)
     # must leave nothing held once every write has returned.
-    from modules.flow_gate.db import git_concurrency as gc
+    from flowgate.delivery.gate.repository import git_concurrency as gc
     assert gc.list_locks_in_scope(PROJECT_ID) == []
 
 
@@ -268,7 +268,7 @@ def test_write_is_rejected_not_silently_redirected_to_base_when_worktree_is_unre
     env.store._execute(
         "UPDATE group_git_state SET worktree_registered = 0 WHERE group_id = ?", ["g_rt1"]
     )
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     monkeypatch.setattr(git_service, "git_available", lambda: False)
     token = "raw-rt-token-unreg"
     env.make_worker_token(token, "g_rt1", token_id="tok_rt_unreg")

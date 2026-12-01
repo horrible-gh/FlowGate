@@ -73,9 +73,9 @@ class TestBaseUntrackedConflictEndToEnd0350(_Scenario):
         only — merge proceeds and the file is simply left behind, proving this
         stayed a path-intersection guard and never widened into "any base
         untracked file blocks everything" (the 0165.0009 regression)."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         base = untracked_conflict_origin["base"]
         group = "utcprj.default.0350e"

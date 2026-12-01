@@ -1,0 +1,361 @@
+.inspector-header {
+  display: flex;
+  flex: 0 0 40px;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 40px;
+  min-width: 0;
+  padding: 0 10px 0 12px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--fg2-line);
+  background: #0c1b2d;
+  container-type: inline-size;
+}
+
+.inspector-header-icon {
+  display: grid;
+  flex: 0 0 24px;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--inspector-kind-accent) 85%, #0a1422);
+  color: #fff;
+}
+
+.inspector-header-icon svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+/* flowgate.v02test.0077: the card's short id chip (mockup v2 `.cid`) — monospace, keeps its width; a press copies. */
+.inspector-header-card-id {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid #2f5d99;
+  border-radius: 4px;
+  background: #15293d;
+  color: #cfe3ff;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.inspector-header-card-id:hover:not(:disabled) {
+  border-color: #4b8fe0;
+  background: #1a3452;
+}
+
+.inspector-header-card-id:disabled {
+  cursor: default;
+}
+
+.inspector-header-card-id-glyph {
+  color: #86a9cc;
+  font-size: 11px;
+}
+
+.inspector-header-card-id.is-copied .inspector-header-card-id-glyph {
+  color: #4fd18e;
+}
+
+.inspector-header-card-id-copied {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  color: #4fd18e;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.inspector-header-kind {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--inspector-kind-accent) 55%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--inspector-kind-accent) 16%, #0b1827);
+  color: #e6f0fb;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* A long title shrinks first; the kind badge and the right side keep their place. The large shrink
+   weight lets the title give way before the pill, the meta part and the actions (264px).
+   that item is the title area — the title (or its input) with the note right of it —
+   so the input and the note take only the title's room and never push the ✎ 메모 and ⋯ onto another line. */
+.inspector-header-title-area {
+  display: flex;
+  flex: 0 1000 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.inspector-header-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg2-text);
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the title edit — in place of the title, within the header line (same font). */
+.inspector-header-title.is-editable {
+  border-radius: 4px;
+  cursor: text;
+}
+
+.inspector-header-title.is-editable:hover {
+  background: color-mix(in srgb, var(--inspector-kind-accent) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--inspector-kind-accent) 14%, transparent);
+}
+
+.inspector-header-title.is-editable:focus-visible,
+.inspector-header-title-edit:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: 1px;
+}
+
+/* While editing, the area asks for a usable input on the single line (it still gives way first); the input and the
+   note right of it shrink together, and on the narrowest line the area clips rather than run over the meta / ✎ 메모. */
+.inspector-header-title-area.is-editing {
+  flex: 1 1000 240px;
+  min-width: 96px;
+  max-width: 420px;
+  overflow: hidden;
+}
+
+.inspector-header-title-editor {
+  display: flex;
+  flex: 1 1 96px;
+  align-items: center;
+  min-width: 48px;
+}
+
+.inspector-header-title-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--inspector-kind-accent) 55%, transparent);
+  border-radius: 6px;
+  background: #0b1827;
+  color: var(--fg2-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Drawn inside the input: the title area clips at its edge. */
+.inspector-header-title-input:focus {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: -2px;
+}
+
+.inspector-header-title-input[aria-invalid='true'] {
+  border-color: var(--fg2-status-danger-border);
+}
+
+.inspector-header-title-input:disabled {
+  cursor: progress;
+  opacity: var(--fg2-control-disabled-opacity);
+}
+
+/* The ✎ entry of a title that only repeats the kind name: small and quiet, like the ✎ 메모 glyph. */
+.inspector-header-title-edit {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #6f87a0;
+  font: inherit;
+  font-size: 12px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.inspector-header-title-edit:hover:not(:disabled) {
+  color: var(--fg2-text);
+}
+
+.inspector-header-title-edit:disabled {
+  cursor: not-allowed;
+  opacity: var(--fg2-control-disabled-opacity);
+}
+
+/* The length, a refusal or the lock note: small text right of the title, inside the title area; a long sentence
+   clips (its tooltip has it). */
+.inspector-header-title-note {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg2-muted);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector-header-title-note.is-hint {
+  flex: 0 0 auto;
+}
+
+.inspector-header-title-note.is-error {
+  color: var(--fg2-status-danger-fg);
+}
+
+.inspector-header-title-note.is-notice {
+  color: var(--fg2-status-warning-fg);
+}
+
+/* v7 `.ro-tag`. */
+.inspector-header-read-only {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius-pill);
+  color: #9fb3c9;
+  font-size: 10.5px;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.inspector-header-gap {
+  flex: 1 1 8px;
+  min-width: 8px;
+}
+
+/* The card meta part (the work plan human writer badge): clips on a narrow line rather than pushing the ⋯ out. */
+.inspector-header-meta {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* v7 `.hd-memo.none`: the memo button with no memo — dim; disabled on a Node without a document (a card's
+   own ✎ 메모 is the features/memo part, drawn the same). */
+.inspector-header-memo {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: #6f87a0;
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.inspector-header-memo:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+/* v7 `.status-pill`, one pill: `● {label} · {sub}` in the tone of the label's state (0035
+   insp.css `.status-pill.*`). The sub is lighter and shrinks first. */
+.inspector-header-pill {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  min-width: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius-pill);
+  background: #14243a;
+  color: var(--fg2-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.inspector-header-pill::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.inspector-header-pill--info {
+  border-color: var(--fg2-status-info-border);
+  background: var(--fg2-status-info-bg);
+  color: var(--fg2-status-info-fg);
+}
+
+.inspector-header-pill--success {
+  border-color: var(--fg2-status-success-border);
+  background: var(--fg2-status-success-bg);
+  color: var(--fg2-status-success-fg);
+}
+
+.inspector-header-pill--warning {
+  border-color: var(--fg2-status-warning-border);
+  background: var(--fg2-status-warning-bg);
+  color: var(--fg2-status-warning-fg);
+}
+
+.inspector-header-pill--danger {
+  border-color: var(--fg2-status-danger-border);
+  background: var(--fg2-status-danger-bg);
+  color: var(--fg2-status-danger-fg);
+}
+
+.inspector-header-pill-label {
+  flex: 0 0 auto;
+  font-weight: 700;
+}
+
+.inspector-header-pill-sub {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  opacity: 0.85;
+  text-overflow: ellipsis;
+}
+
+/* The actions keep their buttons whole; on a narrow Inspector the group scrolls sideways instead of
+   pushing the ⋯ button out of the line. */
+.inspector-header-actions {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.inspector-header-actions::-webkit-scrollbar {
+  display: none;
+}
+
+.inspector-header-actions > * {
+  flex: 0 0 auto;
+}

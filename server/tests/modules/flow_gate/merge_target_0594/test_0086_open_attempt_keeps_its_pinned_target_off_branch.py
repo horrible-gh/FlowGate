@@ -53,8 +53,8 @@ from test_git_merge_target_0594 import (
 @needs_git
 def test_0086_open_attempt_keeps_its_pinned_target_off_branch(proj):
     """§5.3-3: the open attempt's pinned target (fixed path) is returned before the check."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services.git import merge_target as mt
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge.finalize import target as mt
 
     gid = proj.group(1)
     proj.local_branch("develop")

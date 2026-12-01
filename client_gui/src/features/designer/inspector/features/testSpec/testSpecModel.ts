@@ -18,7 +18,6 @@
 // Not offered (D#1 §8.4, §10.2): a single Case's run, result entry, the Case editor (all in the document window), the
 // Graph TS Node run (Graph execution integration) and the separate Case document kind.
 import type { InspectorCardDocument, InspectorCardKind, InspectorReadOnly } from '../../inspectorTarget'
-import { instructionSlotVisible } from '../../../center/graph/instructionVisibility'
 
 /** The parts of the target the section reads. */
 export interface TestSpecTargetFacts {
@@ -85,6 +84,10 @@ export interface TestSpecViewFacts {
   readonly basisValid: boolean | null
   readonly basisState: string | null
   readonly gate: { readonly applies: boolean; readonly passed: boolean; readonly overall: string | null } | null
+  /** F81: false = the server cannot run this TS now (no working folder); absent (an earlier server) = it can. */
+  readonly runAvailable?: boolean
+  /** F81: every run id of the TS, oldest first, read while `history` is full (`TEST_SPEC_HISTORY_CAP`). */
+  readonly runOrder?: readonly string[] | null
 }
 
 /** spec = a specification TS (or its TSR) with a TS to run; legacy = an executable TS of the v0.1 runner. */
@@ -190,7 +193,10 @@ export function testSpecRunState(view: TestSpecViewFacts | null): TestSpecRunSta
   }
   const latest = view.latest
   const last = view.lastExecution
-  if (last && (last.status === 'failed' || last.status === 'cancelled') && stamp(last) >= stamp(latest)) {
+  // F81: while the server says this Flow cannot run (`run_available=false`), an earlier prepare refusal is not shown
+  // as "준비 실패": ▶ is off and its tooltip says why; the line shows the result state instead.
+  const quietRefusal = !!last?.prepareRefused && view.runAvailable === false
+  if (last && !quietRefusal && (last.status === 'failed' || last.status === 'cancelled') && stamp(last) >= stamp(latest)) {
     if (last.status === 'cancelled') return { ...base, key: 'cancelled', active: false, runId: last.runId, tone: 'warning' }
     return {
       ...base,
@@ -231,22 +237,76 @@ export function testSpecStatusKey(status: string | null): string {
 
 export interface TestSpecHistoryRow {
   readonly runId: string
+  /**
+   * F81: the run's fixed number — its place in creation order over every run of the TS, the oldest run #1 (never its
+   * place in the list shown). null while it cannot be known (a full list without the full order): no number is guessed.
+   */
+  readonly number: number | null
   readonly statusKey: string
   readonly verdictKey: string | null
   readonly counts: TestSpecCountsFacts | null
   readonly at: string | null
 }
 
-/** The newest runs first, at most `limit` (the server already keeps the newest 30). */
+/** How many runs the test view's `run_history` keeps (the newest; `describe_test_document`). */
+export const TEST_SPEC_HISTORY_CAP = 30
+
+/**
+ * F81: each run's number by creation order over every run of the TS (the oldest #1), so a new run does not renumber
+ * the earlier ones. `order` is every run id of the TS, oldest first (the document read's uncut history): when it holds
+ * every listed run, the numbers are its positions. Without it, a list shorter than the cap is already every run and is
+ * numbered by its own creation order (runs without a time keep the server's order, newest first); a full list may have
+ * lost its oldest runs, so it gets no numbers rather than shifted ones.
+ */
+export function testSpecRunNumbers(history: readonly { readonly runId: string; readonly createdAt?: string | null; readonly startedAt?: string | null }[], order?: readonly string[] | null): Map<string, number> {
+  if (order) {
+    const positions = new Map(order.map((runId, position) => [runId, position + 1]))
+    if (history.every((run) => positions.has(run.runId))) return positions
+  }
+  if (history.length >= TEST_SPEC_HISTORY_CAP) return new Map()
+  const ordered = history.map((run, index) => ({ run, index }))
+    .sort((a, b) => {
+      const at = a.run.createdAt ?? a.run.startedAt ?? '', bt = b.run.createdAt ?? b.run.startedAt ?? ''
+      return at && bt && at !== bt ? (at < bt ? -1 : 1) : b.index - a.index
+    })
+  return new Map(ordered.map(({ run }, position) => [run.runId, position + 1]))
+}
+
+/** The newest runs first, at most `limit` (the server already keeps the newest 30); numbered over the whole list. */
 export function testSpecHistory(view: TestSpecViewFacts | null, limit = 5): TestSpecHistoryRow[] {
   if (view === null || testSpecForm(view) !== 'spec') return []
+  const numbers = testSpecRunNumbers(view.history, view.runOrder)
   return view.history.slice(0, limit).map((run) => ({
     runId: run.runId,
+    number: numbers.get(run.runId) ?? null,
     statusKey: testSpecStatusKey(run.status),
     verdictKey: run.overall ? testSpecVerdictKey(run.overall) : null,
     counts: run.counts,
     at: run.finishedAt ?? run.startedAt ?? run.createdAt,
   }))
+}
+
+/** Run error codes with their own sentence under `run_error.`; any other code is shown inside the generic sentence. */
+const RUN_ERRORS = new Set(['group_worktree_unavailable'])
+
+export interface TestSpecRunError {
+  /** Message key (under `gui.inspector.testSpec.`). */
+  readonly key: string
+  /** The server's raw code, kept for the generic sentence (cause tracing). */
+  readonly code: string
+}
+
+/**
+ * The reason line of a run that failed to prepare or execute: the server's `prepare_refused` / `error` code, bare
+ * (`group_worktree_unavailable`) or prefixed (`basis_capture_failed:group_worktree_unavailable`). Null otherwise.
+ */
+export function testSpecRunError(state: TestSpecRunState | null): TestSpecRunError | null {
+  if (!state || (state.key !== 'prepare_failed' && state.key !== 'execution_failed')) return null
+  const code = state.error?.trim() ?? ''
+  if (!code) return null
+  const tail = code.split(':').map((part) => part.trim()).filter(Boolean).pop() ?? ''
+  if (RUN_ERRORS.has(tail)) return { key: `run_error.${tail}`, code }
+  return { key: state.key === 'prepare_failed' ? 'run_error.other' : 'run_error.execution_other', code }
 }
 
 export type TestSpecOperation = 'read' | 'open' | 'run' | 'cancel'
@@ -292,6 +352,9 @@ export function testSpecRunDisabledReason(input: TestSpecInput): string | null {
   if (input.denied) return 'reason.forbidden'
   const view = input.view
   if (view === null) return 'reason.busy'
+  // F81: the server's run judgment (`run_available=false`, e.g. no working folder): ▶ is off from the start and
+  // says why in its tooltip only — nothing is sent, so no prepare failure is made.
+  if (view.runAvailable === false) return 'reason.worktree_missing'
   if (view.tsrReviewStatus === 'approved') return 'reason.report_approved'
   // Only a TS view carries its Cases; a TSR's run is judged by the server (422 no_automated_bindings).
   if (view.kind === 'TS') {
@@ -387,7 +450,7 @@ export interface TestSpecSlotState {
 }
 
 export interface TestSpecSlot {
-  readonly key: 'instruction' | 'scenario' | 'report'
+  readonly key: 'scenario' | 'report'
   readonly kind: 'document'
   readonly id: string | null
   readonly empty: boolean
@@ -440,18 +503,19 @@ function emptyLine(key: TestSpecSlot['key'], emptyKey: string | null): TestSpecS
 }
 
 /**
- * The three lines from the card's documents, the test view and the target. A document's state is the
- * test view's review status when the view read that document, else the card line's (or the bound
- * document's) state; the report line shows a live or finished run's state and progress first.
+ * F81-9: the two lines (시나리오 · 레포트) from the card's documents, the test view and the target — a test card has
+ * no instruction line, even when the server still sends one (its TS document is the 시나리오). A document's state is the
+ * test view's review status when the view read that document, else the card line's (or the bound document's) state;
+ * the report line shows a live or finished run's state and progress first.
  */
-export function testSpecSlots(view: TestSpecViewFacts | null, target: TestSpecLineFacts, instructionOmitted = false): readonly TestSpecSlot[] {
+export function testSpecSlots(view: TestSpecViewFacts | null, target: TestSpecLineFacts): readonly TestSpecSlot[] {
   const type = target.docType?.trim().toUpperCase() ?? ''
-  const own = (slot: TestSpecSlot['key']) => target.cardDocuments.find((line) => line.slot === slot) ?? null
+  const own = (slot: string) => target.cardDocuments.find((line) => line.slot === slot) ?? null
   const bound = (kind: string) => (target.docId !== null && type === kind ? target.docId : null)
   const viewTs = view ? (view.kind === 'TS' ? view.docId : view.tsDocId) : null
   const viewTsr = view ? (view.kind === 'TSR' ? view.docId : view.tsrDocId) : null
 
-  const stateOf = (id: string, slot: TestSpecSlot['key'], viewId: string | null, viewReview: string | null) => {
+  const stateOf = (id: string, slot: string, viewId: string | null, viewReview: string | null) => {
     const fromView = view && id === viewId ? reviewState(viewReview) : null
     if (fromView) return fromView
     const line = own(slot)
@@ -459,15 +523,9 @@ export function testSpecSlots(view: TestSpecViewFacts | null, target: TestSpecLi
     return id === target.docId ? testSpecDocumentState(target.docReviewStatus, target.docStatus) : null
   }
 
-  const ownInstruction = own('instruction')
-  const tsId = ownInstruction ? ownInstruction.docId : (viewTs ?? bound('TS'))
-  const tsState = tsId ? stateOf(tsId, 'instruction', viewTs, view?.tsReviewStatus ?? null) : null
-  const instruction: TestSpecSlot = tsId
-    ? { key: 'instruction', kind: 'document', id: tsId, empty: false, emptyKey: null, state: tsState, summary: null, progress: null, focus: waiting(tsState), open: 'enabled' }
-    : emptyLine('instruction', null)
-
-  const ownScenario = own('scenario')
-  const scenarioId = ownScenario ? ownScenario.docId : tsId
+  // The TS document: the 시나리오 line's, else the one an instruction line still carries (server data only), else the view's.
+  const ownScenario = own('scenario') ?? own('instruction')
+  const scenarioId = ownScenario ? ownScenario.docId : (viewTs ?? bound('TS'))
   const scenario: TestSpecSlot = scenarioId
     ? {
         key: 'scenario',
@@ -475,7 +533,7 @@ export function testSpecSlots(view: TestSpecViewFacts | null, target: TestSpecLi
         id: scenarioId,
         empty: false,
         emptyKey: null,
-        state: stateOf(scenarioId, 'scenario', viewTs, view?.tsReviewStatus ?? null),
+        state: stateOf(scenarioId, ownScenario?.slot ?? 'scenario', viewTs, view?.tsReviewStatus ?? null),
         summary: testSpecForm(view) === 'spec' && scenarioId === viewTs ? 'tally' : null,
         progress: null,
         focus: false,
@@ -509,7 +567,7 @@ export function testSpecSlots(view: TestSpecViewFacts | null, target: TestSpecLi
       }
     : emptyLine('report', 'empty.after_run')
 
-  return instructionSlotVisible(instructionOmitted, target.cardDocuments, tsId) ? [instruction, scenario, report] : [scenario, report]
+  return [scenario, report]
 }
 
 

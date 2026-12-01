@@ -10,7 +10,7 @@ The card's core checks (items 5, 6, 7):
    and from a recovery_incomplete one (``retry_recovery_incomplete``);
 2. a console user's re-verification of a recovery_incomplete run is refused while the proof
    fails (``selfcheck_ownership_unknown`` / ``selfcheck_tree_unproven``, nothing released),
-   is closed to worker tokens and to users without perm_document_update, and releases the
+   is closed to worker tokens and to users without project.document.update, and releases the
    run when the proof holds;
 3. after a lost heartbeat the holder's G is renewed when its row is still there, protected
    when the renewal fails (``release()`` then leaves it; the holder's recovery release
@@ -47,16 +47,16 @@ import pytest
 from tests.e2e.self_check.test_tr_self_check_draft_e2e_0638 import DRAFT_RUNS, G, P, RAW, USER_JWT, _as, _row, flow  # noqa: F401 -- fixture
 from tests.regression.self_check.test_tr_self_check_recover_proof_0080 import _assert_not_released, _g, _lookup_fails, world  # noqa: F401 -- fixture
 
-from modules.flow_gate.api.v1 import self_check_routes as routes
-from modules.flow_gate.db import git_concurrency as gdb
-from modules.flow_gate.db import tr_self_check_runs as db_runs
-from modules.flow_gate.db.connection import now_iso
-from modules.flow_gate.services import tr_self_check_executor as executor
-from modules.flow_gate.services import tr_self_check_proof as proof
-from modules.flow_gate.services import tr_self_check_service as service
-from modules.flow_gate.services.git import instance_registry as registry
-from modules.flow_gate.services.git import job_sweeper
-from modules.flow_gate.services.git import lock_manager
+from flowgate.delivery.report.self_check import routes
+from flowgate.delivery.gate.repository import git_concurrency as gdb
+from flowgate.delivery.report.repository import tr_self_check_runs as db_runs
+from flowgate.infra.db.connection import now_iso
+from flowgate.delivery.report.self_check import executor
+from flowgate.delivery.report.self_check import proof
+from flowgate.delivery.report.self_check import service
+from flowgate.infra.git.locks import instance_registry as registry
+from flowgate.delivery.gate.jobs import sweeper as job_sweeper
+from flowgate.infra.git.locks import manager as lock_manager
 
 
 def _hold_incomplete(store, rid, reason):
@@ -127,9 +127,9 @@ def test_a_reverify_is_refused_without_proof(world, monkeypatch, case):
     _hold_incomplete(store, rid, reason)
     path = f"/api/v1/self-check/recovery/runs/{rid}/reverify"
 
-    # Worker tokens never reach it; a user needs perm_document_update.
+    # Worker tokens never reach it; a user needs project.document.update.
     assert client.post(path, headers=_as(RAW["new"])).status_code == 403
-    monkeypatch.setattr(routes, "has_permission", lambda _user, _project, perm: perm != "perm_document_update")
+    monkeypatch.setattr(routes, "has_permission", lambda _user, _project, perm: perm != "project.document.update")
     assert client.post(path, headers=_as(USER_JWT)).status_code == 403
     monkeypatch.setattr(routes, "has_permission", lambda *_: True)
     assert _row(store, rid)["recovery_state"] == "incomplete"

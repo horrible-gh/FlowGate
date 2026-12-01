@@ -16,7 +16,7 @@ from test_fg_card_intervention_assigned_0119 import fork_join
     ("continue", "review_stalled", False),
 ])
 def test_result_exhaustion_policy(env, decided, monkeypatch, starts, policy, reason, done):
-    from flowgate.card_settings import assigned_review, review_exhaustion
+    from flowgate.flow.card.settings.review import assigned as assigned_review, exhaustion as review_exhaustion
     settings = [("instruction", "omit"), ("review_count", 1)]
     if policy is not None:
         settings.append(("after_review_exhausted", policy))
@@ -57,7 +57,8 @@ def test_instruction_exhaustion_policy(env, decided, monkeypatch, starts, policy
 
 
 def test_failed_approval_retry_never_approves_newer_revision(env, decided, monkeypatch, starts):
-    from flowgate.card_settings import assigned_review, legacy_adapter
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings.runtime import auto_approval
     key = flow(env, extra_settings=(("instruction", "omit"), ("review_count", 1)))
     roles(key, execution=A, review=B)
     start(env)
@@ -65,11 +66,11 @@ def test_failed_approval_retry_never_approves_newer_revision(env, decided, monke
     record_starts(monkeypatch, starts)
     _run_ended(WORK_RUN, provider_id=A)
     a = one(env, key, "result_review", 1)
-    real = legacy_adapter.approve
-    monkeypatch.setattr(legacy_adapter, "approve", lambda *args, **kw: False)
+    real = auto_approval.approve
+    monkeypatch.setattr(auto_approval, "approve", lambda *args, **kw: False)
     _review_end(env, a, "review_count_exhausted")
     assert one(env, key, "result_review", 1)["verdict"] == "auto_approved"
-    monkeypatch.setattr(legacy_adapter, "approve", real)
+    monkeypatch.setattr(auto_approval, "approve", real)
     _sql(env["db"], "UPDATE documents SET revision_no = revision_no + 1 WHERE doc_id = ?", (result,))
     assigned_review.after_verdict(FA, one(env, key, "result_review", 1), assigned_review.HELD, [])
     assert _review_status(result) != "approved"
@@ -77,7 +78,8 @@ def test_failed_approval_retry_never_approves_newer_revision(env, decided, monke
 
 
 def test_explicit_completion_repair_uses_final_rework_revision(env, decided, monkeypatch, starts):
-    from flowgate.card_settings import assigned_review, legacy_adapter
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings.runtime import auto_approval
     key = flow(env, extra_settings=(("instruction", "omit"), ("review_count", 1)))
     roles(key, execution=A, review=B)
     start(env)
@@ -86,10 +88,10 @@ def test_explicit_completion_repair_uses_final_rework_revision(env, decided, mon
     _run_ended(WORK_RUN, provider_id=A)
     a = one(env, key, "result_review", 1)
     _sql(env["db"], "UPDATE documents SET revision_no = 2 WHERE doc_id = ?", (result,))
-    real = legacy_adapter.approve
-    monkeypatch.setattr(legacy_adapter, "approve", lambda *args, **kw: False)
+    real = auto_approval.approve
+    monkeypatch.setattr(auto_approval, "approve", lambda *args, **kw: False)
     _review_end(env, a, "review_count_exhausted")
-    monkeypatch.setattr(legacy_adapter, "approve", real)
+    monkeypatch.setattr(auto_approval, "approve", real)
     current = one(env, key, "result_review", 1)
     assigned_review._repair_passed_completion(FA, current)
     assert _review_status(result) == "approved"
@@ -101,7 +103,7 @@ def test_explicit_completion_repair_uses_final_rework_revision(env, decided, mon
     ("WP", "person", None, False), ("T", "ai", "awaiting_author_revision", False),
 ])
 def test_eligibility_excludes_tests_and_human_revision(monkeypatch, kind, author, detail, allowed):
-    from flowgate.card_settings import review_exhaustion as e
+    from flowgate.flow.card.settings.review import exhaustion as e
     monkeypatch.setattr(e.repository, "values", lambda *args: {})
     assert e.eligible("flow", {"node_key": "n", "node_type": "document", "doc_type": kind},
                       {"stop_reason": e.EXHAUSTED, "stop_detail": detail}, author=author) is allowed
@@ -121,7 +123,7 @@ def test_only_continue_opens_the_next_card(env, fork_join, monkeypatch, starts, 
 def test_next_card_ai_is_told_which_earlier_card_skipped_its_review(env, fork_join, monkeypatch, starts):
     """item 3: the AI of a card after an exhaustion approval gets a section naming that card (its
     document, revision and review count); a card on another branch and the approved card itself get none."""
-    from flowgate.card_settings import review_exhaustion
+    from flowgate.flow.card.settings.review import exhaustion as review_exhaustion
     from test_fg_card_intervention_assigned_0119 import _branches, _reviewed_ai_result, command, stored
     a, next_key, independent = _branches(env)
     stored(a, "after_review_exhausted", "continue")
@@ -142,8 +144,8 @@ def test_next_card_ai_is_told_which_earlier_card_skipped_its_review(env, fork_jo
 
 
 def test_upstream_notice_port_is_quiet_without_a_notice(monkeypatch):
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
-    from flowgate.card_settings import review_exhaustion
+    from flowgate.flow.graph.ports import card_settings_ports as ports
+    from flowgate.flow.card.settings.review import exhaustion as review_exhaustion
     saved = ports._handler(ports.UPSTREAM_NOTICE)
     try:
         ports.unregister(ports.UPSTREAM_NOTICE)

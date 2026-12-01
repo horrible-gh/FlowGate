@@ -31,9 +31,9 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 _SCHEMA_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection as _connection  # noqa: E402
-from modules.flow_gate.db import workflow_return_points as db_rp  # noqa: E402
-from modules.flow_gate.db.connection import FlowGateStore  # noqa: E402
+from flowgate.infra.db import connection as _connection  # noqa: E402
+from flowgate.flow.workflow.repository import workflow_return_points as db_rp  # noqa: E402
+from flowgate.infra.db.connection import FlowGateStore  # noqa: E402
 
 GROUP_ID = "t2.default.0291"
 
@@ -233,7 +233,7 @@ class TestReturnPointSummary:
 class TestPayloadWiring:
     def test_router_payload_uses_the_merged_query(self, backend):
         """The router response fragment also takes exactly one round trip, as required by T2."""
-        from modules.flow_gate.documents.routers.documents import _return_point_payload
+        from flowgate.workspace.document.core.routes import _return_point_payload
 
         front = _doc(backend, 8, "T", "Task", "approved")
         pending = _doc(backend, 5, "L", "Logic", "pending_review")
@@ -255,7 +255,7 @@ class TestPayloadWiring:
         }
 
     def test_absent_return_point_payload_unchanged(self, backend):
-        from modules.flow_gate.documents.routers.documents import _return_point_payload
+        from flowgate.workspace.document.core.routes import _return_point_payload
 
         assert _return_point_payload(GROUP_ID) == {
             "exists": False,
@@ -269,7 +269,7 @@ class TestPayloadWiring:
 
     def test_front_label_falls_back_to_type_code(self, backend):
         """An empty title falls back to type_code, matching the original or chain."""
-        from modules.flow_gate.documents.routers.documents import _return_point_payload
+        from flowgate.workspace.document.core.routes import _return_point_payload
 
         _doc(backend, 8, "AC", "", "approved")
         _return_point(backend, 8)

@@ -122,7 +122,7 @@ def tmp_db():
 def patch_store(tmp_db):
     """Patch connection.get_store() to point to the temporary DB."""
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -142,7 +142,8 @@ def patch_store(tmp_db):
 @pytest.fixture(scope="module")
 def seed_project_user(tmp_db):
     """Seed test project + user."""
-    from modules.flow_gate.db import projects, users
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
 
     projects.create({"project_id": "DOCTEST", "project_name": "Doc Test Prj"})
     users.create({
@@ -159,7 +160,7 @@ def seed_project_user(tmp_db):
 
 class TestDocumentCRUD:
     def test_create_document(self, seed_project_user):
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         doc = document_service.create_document(
             {
@@ -178,7 +179,7 @@ class TestDocumentCRUD:
         """the two nullable AI-origin snapshot fields survive
         create() -> get() without being silently dropped by the cols whitelist
         (the exact failure mode the review/the plan flagged for db/documents.py:create)."""
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         doc = document_service.create_document(
             {
@@ -202,7 +203,7 @@ class TestDocumentCRUD:
     def test_create_document_without_origin_snapshot_is_explicit_none(self, seed_project_user):
         """A document created without the two fields reads back with the keys
         present and set to None — the legacy row the group list renders as 미상."""
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         document_service.create_document(
             {
@@ -221,31 +222,31 @@ class TestDocumentCRUD:
         assert doc["origin_ai_run_id"] is None
 
     def test_get_document(self, seed_project_user):
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         doc = document_service.get_document("DOCTEST-T-0001")
         assert doc is not None
         assert doc["title"] == "Test work order"
 
     def test_get_document_not_found(self, seed_project_user):
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         assert document_service.get_document("NO-SUCH-DOC") is None
 
     def test_list_documents(self, seed_project_user):
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         lst = document_service.list_documents("DOCTEST")
         assert any(d["doc_id"] == "DOCTEST-T-0001" for d in lst)
 
     def test_list_documents_filter_type(self, seed_project_user):
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         lst = document_service.list_documents("DOCTEST", type_code="T")
         assert all(d["type_code"] == "T" for d in lst)
 
     def test_update_document(self, seed_project_user):
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         updated = document_service.update_document(
             "DOCTEST-T-0001",
@@ -256,7 +257,7 @@ class TestDocumentCRUD:
 
     def test_update_document_status_ignored(self, seed_project_user):
         """update_document() should ignore status even if it is passed."""
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         doc_before = document_service.get_document("DOCTEST-T-0001")
         document_service.update_document(
@@ -268,7 +269,7 @@ class TestDocumentCRUD:
         assert doc_after["status"] == doc_before["status"]
 
     def test_delete_document(self, seed_project_user):
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         document_service.create_document(
             {
@@ -285,7 +286,7 @@ class TestDocumentCRUD:
 
     def test_delete_not_found_raises(self, seed_project_user):
         from fastapi import HTTPException
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         with pytest.raises(HTTPException) as exc_info:
             document_service.delete_document("NO-SUCH-DOC", actor_user_id="usr_doc_001")
@@ -297,7 +298,7 @@ class TestDocumentCRUD:
 class TestStateMachine:
     @pytest.fixture(autouse=True)
     def _setup_doc(self, seed_project_user, request):
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         # Use a unique doc_id per test method (avoid UNIQUE constraint conflicts)
         self._sm_doc_id = f"DOCTEST-SM-{request.node.name[-8:].replace('[','_').replace(']','_')}"
@@ -319,7 +320,7 @@ class TestStateMachine:
             pass
 
     def test_valid_transition_draft_to_open(self):
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         doc = document_service.transition_state(
             self._sm_doc_id, "open", actor_user_id="usr_doc_001"
@@ -329,7 +330,7 @@ class TestStateMachine:
     def test_invalid_transition_rejected(self):
         """draft -> rejected is not an allowed transition."""
         from fastapi import HTTPException
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         with pytest.raises(HTTPException) as exc_info:
             document_service.transition_state(
@@ -339,7 +340,7 @@ class TestStateMachine:
 
     def test_full_approval_flow(self):
         """draft -> open -> in_review -> approved normal flow."""
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         document_service.transition_state(self._sm_doc_id, "open", actor_user_id="usr_doc_001")
         document_service.transition_state(self._sm_doc_id, "in_review", actor_user_id="usr_doc_001")
@@ -348,7 +349,7 @@ class TestStateMachine:
 
     def test_rejection_and_resubmit(self):
         """draft -> open -> in_review -> rejected -> open (resubmit)."""
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         document_service.transition_state(self._sm_doc_id, "open", actor_user_id="usr_doc_001")
         document_service.transition_state(self._sm_doc_id, "in_review", actor_user_id="usr_doc_001")
@@ -359,7 +360,7 @@ class TestStateMachine:
     def test_terminal_state_no_transition(self):
         """No transitions are allowed from the cancelled state."""
         from fastapi import HTTPException
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         document_service.transition_state(self._sm_doc_id, "cancelled", actor_user_id="usr_doc_001")
         with pytest.raises(HTTPException) as exc_info:
@@ -369,8 +370,8 @@ class TestStateMachine:
     def test_cas_conflict_detection(self, tmp_db):
         """CAS race: change state first, then retry with the same expected_val -> 409."""
         from fastapi import HTTPException
-        from modules.flow_gate.documents import document_service
-        from modules.flow_gate.db.connection import get_store, now_iso
+        from flowgate.workspace.document.core import service as document_service
+        from flowgate.infra.db.connection import get_store, now_iso
 
         # draft -> open normal transition
         document_service.transition_state(self._sm_doc_id, "open", actor_user_id="usr_doc_001")
@@ -393,8 +394,8 @@ class TestStateMachine:
 
 class TestWorkflowEvents:
     def test_create_document_records_event(self, seed_project_user):
-        from modules.flow_gate.db import workflow_events as db_events
-        from modules.flow_gate.documents import document_service
+        from flowgate.flow.workflow.repository import workflow_events as db_events
+        from flowgate.workspace.document.core import service as document_service
 
         document_service.create_document(
             {
@@ -411,8 +412,8 @@ class TestWorkflowEvents:
         assert any(e["event_type"] == "doc_created" for e in events)
 
     def test_transition_records_state_changed(self, seed_project_user):
-        from modules.flow_gate.db import workflow_events as db_events
-        from modules.flow_gate.documents import document_service
+        from flowgate.flow.workflow.repository import workflow_events as db_events
+        from flowgate.workspace.document.core import service as document_service
 
         document_service.transition_state(
             "DOCTEST-EV-0001", "open", actor_user_id="usr_doc_001"
@@ -426,8 +427,8 @@ class TestWorkflowEvents:
         assert last["to_state"] == "open"
 
     def test_delete_records_event(self, seed_project_user):
-        from modules.flow_gate.db import workflow_events as db_events
-        from modules.flow_gate.documents import document_service
+        from flowgate.flow.workflow.repository import workflow_events as db_events
+        from flowgate.workspace.document.core import service as document_service
 
         # Create a separate doc to verify the delete event (dedicated to test_delete_records_event)
         document_service.create_document(
@@ -444,8 +445,8 @@ class TestWorkflowEvents:
 
         # The doc_deleted event is stored with document_id=NULL (FK released)
         # Search by project_id + event_type
-        from modules.flow_gate.db import workflow_events as db_events
-        from modules.flow_gate.db.connection import get_store
+        from flowgate.flow.workflow.repository import workflow_events as db_events
+        from flowgate.infra.db.connection import get_store
         store = get_store()
         events = store._fetch_all(
             "SELECT * FROM workflow_events WHERE event_type='doc_deleted' AND project_id='DOCTEST'"
@@ -458,7 +459,7 @@ class TestWorkflowEvents:
 class TestQAutoClose:
     def test_a_document_closes_q(self, seed_project_user):
         """Creating an A document closes the target Q document."""
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.document.core import service as document_service
 
         document_service.create_document(
             {
@@ -489,8 +490,8 @@ class TestQAutoClose:
 
     def test_close_group_documents(self, seed_project_user):
         """Calling close_group_documents() closes Q documents in the group."""
-        from modules.flow_gate.db import groups as db_groups
-        from modules.flow_gate.documents import document_service
+        from flowgate.workspace.project.repository import groups as db_groups
+        from flowgate.workspace.document.core import service as document_service
 
         # Create the group first to satisfy the group_id FK
         db_groups.create({
@@ -525,20 +526,20 @@ class TestQAutoClose:
 
 class TestTemplateService:
     def test_save_and_get_template(self, tmp_path):
-        from modules.flow_gate.documents import template_service
+        from flowgate.workspace.project.templates import service as template_service
 
         content = "Hello {{ title }}!"
         with patch(
-            "modules.flow_gate.documents.template_service._template_storage_path"
+            "flowgate.workspace.project.templates.service._template_storage_path"
         ) as mock_path:
             tmpl_path = tmp_path / "_global" / "T_TEST.j2"
             mock_path.return_value = tmpl_path
 
             with patch(
-                "modules.flow_gate.documents.template_service.get_template_by_type",
+                "flowgate.workspace.project.templates.service.get_template_by_type",
                 return_value=None,
             ), patch(
-                "modules.flow_gate.documents.template_service.create_template",
+                "flowgate.workspace.project.templates.service.create_template",
                 return_value={"id": 1, "type_code": "T_TEST", "template_path": str(tmpl_path)},
             ):
                 result = template_service.save_template(
@@ -551,7 +552,7 @@ class TestTemplateService:
                 assert tmpl_path.read_text(encoding="utf-8") == content
 
     def test_render_template(self, tmp_path):
-        from modules.flow_gate.documents import template_service
+        from flowgate.workspace.project.templates import service as template_service
 
         # Create the actual template file
         tmpl_dir = tmp_path / "templates"
@@ -563,14 +564,14 @@ class TestTemplateService:
         out_dir.mkdir()
 
         with patch(
-            "modules.flow_gate.documents.template_service.get_template_by_type",
+            "flowgate.workspace.project.templates.service.get_template_by_type",
             return_value={
                 "id": 1,
                 "type_code": "T",
                 "template_path": str(tmpl_file),
             },
         ), patch(
-            "modules.flow_gate.storage.paths.document_path",
+            "flowgate.infra.storage.paths.document_path",
             return_value=out_dir / "DOC001_output.txt",
         ):
             out_path = template_service.render_template(
@@ -587,10 +588,10 @@ class TestTemplateService:
 
     def test_render_template_not_found(self):
         from fastapi import HTTPException
-        from modules.flow_gate.documents import template_service
+        from flowgate.workspace.project.templates import service as template_service
 
         with patch(
-            "modules.flow_gate.documents.template_service.get_template_by_type",
+            "flowgate.workspace.project.templates.service.get_template_by_type",
             return_value=None,
         ):
             with pytest.raises(HTTPException) as exc_info:

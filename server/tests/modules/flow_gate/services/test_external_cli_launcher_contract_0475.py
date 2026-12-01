@@ -16,8 +16,8 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import process_runner  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.infra.process import process_runner  # noqa: E402
 
 
 # The current v0.2 remote-source contract launches product CLI in run scratch.

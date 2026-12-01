@@ -12,11 +12,12 @@ from fastapi.testclient import TestClient
 
 import _flowgate_test_imports  # noqa: F401
 from test_fg_card_documents import FB, _doc, _h, _sql, db_path, env, node, put_draft
-from modules.flow_gate.db import connection, documents
-from modules.flow_gate.storage import body as body_storage, paths
-from modules.flow_gate.documents.routers import documents as console
-from modules.flow_gate.api.v1 import document_routes as token
-from flowgate.card_documents import legacy_adapter as legacy
+from flowgate.infra.db import connection
+from flowgate.workspace.document.repository import documents
+from flowgate.infra.storage import body as body_storage, paths
+from flowgate.workspace.document.core import routes as console
+from flowgate.workspace.document.core import v1_routes as token
+from flowgate.flow.card.documents import document_access as legacy
 
 
 @pytest.fixture(autouse=True)
@@ -24,8 +25,11 @@ def body_routes(env, monkeypatch):
     app = env['client'].app
     app.include_router(console.router, prefix='/api/v1')
     app.include_router(token.router, prefix='/flowgate')
-    app.dependency_overrides[console.get_current_user] = lambda: {'user_id': 'u_kim'}
+    app.dependency_overrides[console.get_current_user] = lambda: {'user_id': 'u_kim', 'is_admin': True}
     monkeypatch.setattr(token, 'verify_bearer', lambda request: {'_is_user_jwt': True})
+    # The faked bearer names no user, so the outbound read check is faked with it;
+    # the project read rule itself is covered by test_server_access_guard_v02test_0090.
+    monkeypatch.setattr(token, 'can_read_project', lambda auth, project_id: True)
     monkeypatch.setattr(console, '_broadcast_document_refresh', lambda doc: None)
     env['client'] = TestClient(app, raise_server_exceptions=False)
 
@@ -220,7 +224,7 @@ def test_unresolved_save_refuses_without_any_write(env, outside_exists, standard
 @pytest.mark.parametrize('change,expected', [('approval', 422), ('disposed', 409), ('lease', 409), ('ch', 409), ('path', 404)])
 def test_guard_rechecks_latest_state_before_writing(env, monkeypatch, change, expected):
     """V-B1c-8/11: mutate after the fast check, just before lock acquisition."""
-    from modules.flow_gate.graph_workflow.services import flow_guard
+    from flowgate.flow.graph.canvas import flow_guard
     doc_id, target = make_doc(env, 'readable')
     original = flow_guard.with_flow_guard
     waiting = {'inside': False}
@@ -266,7 +270,7 @@ def test_resolver_candidates_keep_success_order(env, alias):
 
 
 def test_line_write_response_has_body_state(env, monkeypatch):
-    from flowgate.card_documents import routes
+    from flowgate.flow.card.documents import routes
     env['client'].app.include_router(routes.router)
     monkeypatch.setattr(legacy, 'has_permission', lambda *args: True)
     draft = put_draft(env, FB, 0, [node('tmp_r', 'R')])
@@ -279,7 +283,7 @@ def test_line_write_response_has_body_state(env, monkeypatch):
 
 
 def test_documents_canvas_event_only_after_commit(env):
-    from modules.flow_gate.graph_workflow.services.canvas_events import publish_canvas_changed
+    from flowgate.flow.graph.canvas.canvas_events import publish_canvas_changed
     kwargs = dict(project_id='flowgate', flow_id=FB, reason='documents', actor_user_id='u_kim', origin_client_id=None)
     with pytest.raises(ValueError):
         with connection.get_store().transaction():
@@ -308,8 +312,8 @@ def test_missing_recorded_file_can_be_saved_at_the_same_normalized_location(env,
 
 @pytest.mark.parametrize('failure', [False, True])
 def test_work_plan_save_evidence_shares_the_save_transaction(env, monkeypatch, failure):
-    from modules.flow_gate.documents.routers import work_plan as route
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import routes as route
+    from flowgate.flow.workplan.plan import service as wp
     env['client'].app.include_router(route.router, prefix='/api/v1')
     draft = put_draft(env, FB, 0, [node('tmp_wp', 'WP')])
     doc_id = draft['card_documents'][draft['key_map']['tmp_wp']][0]['doc_id']
@@ -343,7 +347,7 @@ def test_work_plan_save_evidence_shares_the_save_transaction(env, monkeypatch, f
 
 @pytest.mark.parametrize('failure', [False, True])
 def test_tr2_save_evidence_and_rollback_in_real_transaction(env, monkeypatch, failure):
-    from modules.flow_gate.documents import tr2_service as tr2
+    from flowgate.delivery.report.tr2 import service as tr2
     from test_t2_tr2_domain_0565 import _body
     doc_id = _doc(FB, 1, 'TR2', review='pending_review')
     path = env['storage'] / 'tr2.json'

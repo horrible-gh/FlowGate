@@ -65,7 +65,7 @@ def test_14_stale_remote_is_not_overwritten(proj):
     assert now == remote_head or _git(["merge-base", "--is-ancestor", remote_head, now],
                                       cwd=p.bare, check=False) == ""
 def test_15_abort_restores_and_cleans(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     p = proj
     out, before = p.conflict()
     merge_id = out["merge_id"]
@@ -80,8 +80,8 @@ def test_15_abort_restores_and_cleans(proj):
     again = svc.merge_branches(p.pid, "feature", "develop", push=False)
     assert again["status"] == "conflict" and again["merge_id"] != merge_id
 def test_16_restart_recovery_keeps_a_matching_attempt_and_flags_a_broken_one(proj):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import branch_merge
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.branches import merge as branch_merge
     p = proj
     out, _before = p.conflict()
     merge_id = out["merge_id"]
@@ -98,7 +98,7 @@ def test_16_restart_recovery_keeps_a_matching_attempt_and_flags_a_broken_one(pro
     # abort/retry path stays available
     assert svc.abort_merge(None, merge_id, project_id=p.pid)["result"]["status"] == "aborted"
 def test_16b_startup_recovery_scan_handles_branch_merges(proj, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     p = proj
     out, _before = p.conflict()
     merge_id = out["merge_id"]
@@ -107,8 +107,9 @@ def test_16b_startup_recovery_scan_handles_branch_merges(proj, monkeypatch):
     assert _session(merge_id)["status"] == "open"
     assert _view(p, merge_id)["state"] == "conflict"
 def test_16c_crash_after_a_landed_base_merge_is_applied_on_recovery(proj, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import branch_merge, merge_target
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.branches import merge as branch_merge
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     p = proj
     p.branch("feature")
     p.commit_on("feature", {"feature.txt": "feature\n"})
@@ -126,16 +127,16 @@ def test_16c_crash_after_a_landed_base_merge_is_applied_on_recovery(proj, monkey
     with pytest.raises(_Crash):
         svc.merge_branches(p.pid, "feature", "main", push=False)
     monkeypatch.undo()
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     session = db_git.list_branch_merge_sessions(p.pid)[0]
     assert _ctx(session["merge_id"])["attempt_state"] == "in_progress"
     assert p.sha("refs/heads/main") == main_before               # the crash left main behind
 
     # unit 8a: the attempt belongs to its branch_merge_publish job (holder ``job:{id}``),
     # which is still running while its lease is valid -- boot recovery leaves it alone.
-    from modules.flow_gate.db import operation_job as db_jobs
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_runner, job_sweeper
+    from flowgate.infra.db import operation_job as db_jobs
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import runner as job_runner, sweeper as job_sweeper
     assert merge_target.attempt_phase(session, at_boot=True) == merge_target.PHASE_IN_PROGRESS
     job_id = merge_target.target_record(session)["lock_holder"][len(merge_target.JOB_HOLDER_PREFIX):]
     assert db_jobs.get_job(job_id)["status"] == "running"

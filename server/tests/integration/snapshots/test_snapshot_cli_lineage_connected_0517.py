@@ -24,10 +24,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import snapshot_routes
-from modules.flow_gate.services import snapshot_access_service as access
-from modules.flow_gate.services import snapshot_materialization_service as materialize
-from modules.flow_gate.services import snapshot_request_service
+from flowgate.ai.source.snapshot import routes as snapshot_routes
+from flowgate.ai.source.snapshot import access
+from flowgate.ai.source.snapshot import materialization as materialize
+from flowgate.ai.source.snapshot import request as snapshot_request_service
 
 from tests.modules.flow_gate.test_ai_invoke_pause_resume_0252 import (  # noqa: F401  (fixtures/helpers reused as-is)
     DOC_REF,
@@ -116,7 +116,7 @@ def test_real_resume_chain_successor_inherits_capability_unrelated_run_denied(
 
     app = FastAPI()
     app.include_router(snapshot_routes.router)
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.account.identity.auth.middleware import get_current_user
     app.dependency_overrides[get_current_user] = lambda: {"user_id": "usr_admin"}
     client = TestClient(app)
 

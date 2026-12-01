@@ -39,8 +39,8 @@ def _migrations() -> list[Path]:
 @pytest.fixture()
 def real_store():
     """A FlowGateStore backed by a fresh temp SQLite DB with all migrations + FK ON."""
-    from modules.flow_gate.db import _SqliteDbAdapter
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import _SqliteDbAdapter
+    from flowgate.infra.db import connection as conn_mod
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
@@ -68,8 +68,8 @@ def real_store():
 
 
 def _seed_group(group_id: str, project_id: str = "flowgate", module: str = "default") -> None:
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
 
     db_projects.create({"project_id": project_id, "project_name": project_id})
     db_groups.create({
@@ -92,7 +92,7 @@ def _query(db_path: str, sql: str, params=None) -> list[dict]:
 
 def test_dispose_group_succeeds_under_fk_enforcement(real_store):
     """The pre-fix code raised FOREIGN KEY constraint failed here; it must now succeed."""
-    from modules.flow_gate import process_service
+    from flowgate.workspace.document.workflow import process as process_service
 
     _store, db_path = real_store
     gid = "flowgate.default.0082"
@@ -116,7 +116,7 @@ def test_dispose_group_succeeds_under_fk_enforcement(real_store):
 
 def test_dispose_event_is_visible_in_group_detail(real_store):
     """get_group_detail reads group events from the new channel."""
-    from modules.flow_gate import process_service
+    from flowgate.workspace.document.workflow import process as process_service
 
     _store, _db_path = real_store
     gid = "flowgate.default.0083"
@@ -132,7 +132,7 @@ def test_dispose_event_is_visible_in_group_detail(real_store):
 
 def test_dispose_is_idempotent(real_store):
     """A second dispose is blocked by the existing-DC guard, not by a crash."""
-    from modules.flow_gate import process_service
+    from flowgate.workspace.document.workflow import process as process_service
 
     _store, _db_path = real_store
     gid = "flowgate.default.0084"
@@ -146,7 +146,7 @@ def test_dispose_is_idempotent(real_store):
 
 def test_close_group_succeeds_under_fk_enforcement(real_store):
     """close_group shared the same FK defect (no carrier doc to anchor to); must now succeed."""
-    from modules.flow_gate import process_service
+    from flowgate.workspace.document.workflow import process as process_service
 
     _store, db_path = real_store
     gid = "flowgate.default.0085"
@@ -169,7 +169,7 @@ def test_dispose_is_atomic_no_zombie_dc_on_event_failure(real_store, monkeypatch
     disposed group that the idempotency guard then refused to retry. The fix wraps the whole
     discard in one transaction, so a forced event failure leaves no DC behind.
     """
-    from modules.flow_gate import process_service
+    from flowgate.workspace.document.workflow import process as process_service
 
     _store, db_path = real_store
     gid = "flowgate.default.0086"

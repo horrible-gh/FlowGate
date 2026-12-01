@@ -12,7 +12,7 @@ from inbox_client import post_inbox
 
 
 def test_execution_env_disables_pytest_cacheprovider():
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     env = test_run_service._execution_env(43123, Path("test-scratch"))
 
@@ -21,7 +21,7 @@ def test_execution_env_disables_pytest_cacheprovider():
 
 
 def test_parse_test_cases_success():
-    from modules.flow_gate.services.test_run_service import parse_test_cases
+    from flowgate.delivery.verify.runs.service import parse_test_cases
 
     cases = parse_test_cases(
         """
@@ -45,7 +45,7 @@ def test_parse_test_cases_success():
 
 
 def test_parse_test_cases_rejects_missing_cmd():
-    from modules.flow_gate.services.test_run_service import TestCaseParseError, parse_test_cases
+    from flowgate.delivery.verify.runs.service import TestCaseParseError, parse_test_cases
 
     try:
         parse_test_cases(
@@ -64,7 +64,7 @@ def test_parse_test_cases_rejects_missing_cmd():
 
 
 def test_parse_test_plan_with_setup_and_teardown():
-    from modules.flow_gate.services.test_run_service import parse_test_plan
+    from flowgate.delivery.verify.runs.service import parse_test_plan
 
     plan = parse_test_plan(
         """
@@ -124,7 +124,7 @@ def test_migration_052_adds_test_run_schema_and_scope(all_migrations_db):
     ).fetchone()
     assert row["action_scope"] == "test_run"
     perm = conn.execute(
-        "SELECT permission_id FROM permissions WHERE permission_id='perm_test_run'"
+        "SELECT permission_id FROM permissions WHERE permission_id='project.run'"
     ).fetchone()
     assert perm is not None
     conn.execute("DELETE FROM tokens WHERE token_id='tok_test_run_scope'")
@@ -132,8 +132,8 @@ def test_migration_052_adds_test_run_schema_and_scope(all_migrations_db):
 
 
 def test_inbox_test_run_dry_run(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import test_run_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     monkeypatch.setattr(
         inbox_routes.token_service,
@@ -175,8 +175,8 @@ def test_inbox_test_run_dry_run(monkeypatch):
 
 
 def test_inbox_test_run_accepts_and_consumes(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import test_run_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     monkeypatch.setattr(
         inbox_routes.token_service,
@@ -227,7 +227,7 @@ def test_inbox_test_run_accepts_and_consumes(monkeypatch):
 
 
 def test_case_command_timeout_kills_process_tree(monkeypatch, tmp_path):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     killed = []
     popen_kwargs = {}

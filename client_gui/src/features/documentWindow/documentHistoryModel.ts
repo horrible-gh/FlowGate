@@ -77,6 +77,30 @@ export function documentHistoryVerdictKey(verdict: string | null): 'pass' | 'hol
   return 'issues'
 }
 
+/**
+ * The server writes a code, not a sentence, into the reason of a rejection made with the card's ✕ button
+ * (`REJECTION_REASON` in server card_documents/decisions.py). The code → the message key (the same key name in
+ * every window's messages; ko/en/ja).
+ */
+const REJECTION_REASON_KEYS: Readonly<Record<string, string>> = {
+  graph_document_rejected: 'reason_graph_document_rejected',
+}
+
+/** The message key of a known rejection-reason code; null for a reason a person wrote (shown as it is). */
+export function documentHistoryReasonKey(reason: string | null | undefined): string | null {
+  if (typeof reason !== 'string') return null
+  return Object.prototype.hasOwnProperty.call(REJECTION_REASON_KEYS, reason.trim()) ? REJECTION_REASON_KEYS[reason.trim()] : null
+}
+
+/**
+ * The text a rejection's reason is shown as: the translated sentence for a known code, else the reason as
+ * written (a person's own reason stays word for word). `translate` maps the key in the caller's message scope.
+ */
+export function documentHistoryReasonText(reason: string | null | undefined, translate: (key: string) => string): string {
+  const key = documentHistoryReasonKey(reason)
+  return key ? translate(key) : (reason ?? '')
+}
+
 const ISO_MINUTE = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/
 
 /** A server timestamp as `YYYY-MM-DD HH:mm` in the viewer's local time; other text stays as sent. */

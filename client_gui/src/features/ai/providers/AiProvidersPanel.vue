@@ -32,7 +32,7 @@
            For an administrator the system AI's relative order is also the fallback order (linked). -->
       <section class="detail-panel">
         <div class="detail-toolbar">
-          <div v-if="!mineOnly" class="segmented" role="group" :aria-label="t('gui.ai.owned.filter_aria')">
+          <div v-if="!mineOnly && !hideLocked" class="segmented" role="group" :aria-label="t('gui.ai.owned.filter_aria')">
             <button
               v-for="key in OWNER_FILTERS"
               :key="key"
@@ -50,7 +50,7 @@
           <span class="detail-hint count-hint">
             {{ mineOnly
               ? t('gui.ai.owned.count', { count: myList.length, max: PROVIDERS_MAX })
-              : t('gui.ai.owned.count_split', { system: systemList.length, mine: myList.length }) }}
+              : t('gui.ai.owned.count_split', { system: shownSystemList.length, mine: myList.length }) }}
           </span>
         </div>
 
@@ -158,8 +158,11 @@
               </div>
             </div>
 
+            <!-- F90-48: someone who cannot change a system AI is not shown its switch or the lock (the cell stays so
+                 the columns line up). -->
             <div class="status-cell">
               <Toggle
+                v-if="!(hideLocked && row.owner === 'system')"
                 :model-value="row.item.enabled"
                 :disabled="saving || !canEdit(row.owner)"
                 :aria-label="t('gui.ai.providers.toggle_aria', { name: row.item.name })"
@@ -211,7 +214,7 @@
                   <AiIcon name="trash" />
                 </IconButton>
               </template>
-              <span v-else class="read-only-hint" :title="t('gui.ai.owned.admin_only')">
+              <span v-else-if="!hideLocked" class="read-only-hint" :title="t('gui.ai.owned.admin_only')">
                 <AiIcon name="lock" />
               </span>
             </div>
@@ -220,7 +223,8 @@
       </section>
 
       <!-- v02test.0096 F96-3: the repeat limit and title AI cards that sat here moved to the 기타 설정 tab
-           (settings/AiOtherSettingsPanel.vue); this tab is the list only. -->
+           (settings/AiOtherSettingsPanel.vue); this tab is the list only. The administrator-only system cards
+           (shown on canManageSystem && !mineOnly: the repeat ceiling and the system title AI) are not kept (F96-11). -->
     </template>
 
     <AiProviderEditDialog
@@ -266,6 +270,7 @@
 // server links the two in one transaction and says so, and this screen then tells the administrator).
 // Only failures are announced (an error toast under the header); a change that worked shows in
 // the card itself (toggle, star, radio), so there is no success toast.
+import { emitAiProvidersChanged, useAiProvidersChanged } from '@shared/aiProvidersChanged'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Badge from '@/components/ui/Badge.vue'
@@ -277,6 +282,7 @@ import LoadingState from '@/components/ui/LoadingState.vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
 import Toggle from '@/components/ui/Toggle.vue'
 import { useCurrentUser } from '@/core/auth/currentUser'
+import { systemCan } from '@shared/permissions/capabilities'
 import { useAiFavorites } from '@shared/aiFavorites'
 import {
   AiRequestError,
@@ -309,8 +315,9 @@ const emit = defineEmits<{ changed: [] }>()
 const props = defineProps<{ mineOnly?: boolean }>()
 
 const { t } = useI18n()
+// System AI is system-scope: the server's `system.settings.manage` (no `is_admin` here).
+const canManageSystem = computed(() => systemCan('system.settings.manage'))
 const { user } = useCurrentUser()
-const isAdmin = computed(() => !!user.value?.isAdmin)
 // 📌 pins (v02test.0096): stored apart from the AI list, per signed-in person; the composer's AI picker reads them.
 const favorites = useAiFavorites(() => user.value?.username)
 
@@ -351,16 +358,33 @@ const overId = ref<string | null>(null)
 // My display order (provider ids); ids it does not name are shown after it (system, then mine).
 const order = ref<string[]>([])
 let disposed = false
+let loadRequest = 0
+let broadcasting = false
+useAiProvidersChanged(() => { if (!broadcasting) void load() })
+function notifyProvidersChanged(): void {
+  broadcasting = true
+  try { emitAiProvidersChanged() } finally { broadcasting = false }
+}
 
 function listOf(owner: AiOwnerScope): ProviderItem[] {
   return owner === 'system' ? systemList.value : myList.value
 }
 
 function canEdit(owner: AiOwnerScope): boolean {
-  return owner === 'user' || isAdmin.value
+  return owner === 'user' || canManageSystem.value
 }
 
+// F90-48: on the AI 관리 list, someone who cannot change system AI is not shown what they cannot change: no owner
+// filter, no switch or lock on a system AI, and no system AI that is switched off. The administrator's screen and
+// the Designer's mine-only window stay as they were.
+const hideLocked = computed(() => !canManageSystem.value && !props.mineOnly)
+// The system AI this list shows: all of them for an administrator, only the switched-on ones otherwise.
+const shownSystemList = computed<ProviderItem[]>(() =>
+  hideLocked.value ? systemList.value.filter((p) => p.enabled) : systemList.value,
+)
+
 async function load(): Promise<void> {
+  const request = ++loadRequest
   loading.value = true
   loadError.value = ''
   try {
@@ -368,18 +392,20 @@ async function load(): Promise<void> {
     // system AI first, then mine.
     void loadOrder()
     const [system, mine] = await Promise.all([
-      isAdmin.value ? fetchSystemAi() : fetchVisibleSystemAi(),
+      canManageSystem.value ? fetchSystemAi() : fetchVisibleSystemAi(),
       fetchMyAi(),
     ])
+    if (disposed || request !== loadRequest) return
     systemList.value = system.providers ?? []
     systemDefaultId.value = system.default_provider_id ?? null
     myList.value = mine.providers ?? []
     myDefaultId.value = mine.default_provider_id ?? null
     loaded.value = true
   } catch (err: unknown) {
+    if (disposed || request !== loadRequest) return
     loadError.value = err instanceof Error ? err.message : t('gui.ai.providers.save_failed')
   } finally {
-    loading.value = false
+    if (!disposed && request === loadRequest) loading.value = false
   }
 }
 
@@ -429,6 +455,14 @@ const rows = computed<Row[]>(() => {
       .map((row, index) => ({ ...row, rank: index + 1 }))
       .filter((row) => matches(row.item))
   }
+  if (hideLocked.value) {
+    // System AI and my AI in one list (the former "전체"), without switched-off system AI, numbered among the shown
+    // cards; a drag still moves within my whole order, so a hidden card keeps its place.
+    return orderedRows.value
+      .filter((row) => row.owner === 'user' || row.item.enabled)
+      .map((row, index) => ({ ...row, rank: index + 1 }))
+      .filter((row) => matches(row.item))
+  }
   return orderedRows.value.filter((row) => (ownerFilter.value === 'all' || row.owner === ownerFilter.value) && matches(row.item))
 })
 
@@ -449,7 +483,7 @@ function dismissToast(id: string | number): void {
 
 // Owners the add dialog may pick; each list has its own PROVIDERS_MAX.
 const ownerChoices = computed<AiOwnerScope[]>(() => {
-  const owners: AiOwnerScope[] = isAdmin.value && !props.mineOnly ? ['system', 'user'] : ['user']
+  const owners: AiOwnerScope[] = canManageSystem.value && !props.mineOnly ? ['system', 'user'] : ['user']
   return owners.filter((owner) => listOf(owner).length < PROVIDERS_MAX)
 })
 const addBlocked = computed(() => ownerChoices.value.length === 0)
@@ -482,6 +516,7 @@ async function persist(
       myList.value = data.providers ?? []
       myDefaultId.value = data.default_provider_id ?? null
     }
+    notifyProvidersChanged()
     emit('changed')
     return null
   } catch (err: unknown) {
@@ -493,10 +528,18 @@ async function persist(
 }
 
 // The AI my runs start with: my pick when it still exists, otherwise the system default.
+// F90-48: where switched-off system AI are hidden, a pick or system default that is switched off falls through
+// the way the server does (my pick, else the system default, else the first switched-on system AI), so the shown
+// list always marks the AI my runs start with. With no system AI switched on at all, the first switched-on AI of my
+// own (in my order) is marked, so a shown list with a usable AI never has no mark.
 const effectiveDefaultId = computed<string | null>(() => {
   const mine = myDefaultId.value
-  if (mine && [...systemList.value, ...myList.value].some((p) => p.id === mine)) return mine
-  return systemDefaultId.value
+  const systemShown = shownSystemList.value
+  if (mine && [...systemShown, ...myList.value].some((p) => p.id === mine)) return mine
+  if (!hideLocked.value || systemShown.some((p) => p.id === systemDefaultId.value)) return systemDefaultId.value
+  const firstSystem = systemShown[0]
+  if (firstSystem) return firstSystem.id
+  return orderedRows.value.find((row) => row.owner === 'user' && row.item.enabled)?.item.id ?? null
 })
 
 async function setMyDefault(providerId: string | null): Promise<void> {
@@ -505,6 +548,7 @@ async function setMyDefault(providerId: string | null): Promise<void> {
   try {
     const data = await saveMyAiDefault(providerId)
     myDefaultId.value = data.default_provider_id ?? null
+    notifyProvidersChanged()
     emit('changed')
   } catch (err: unknown) {
     pushToast(err instanceof Error ? err.message : t('gui.ai.providers.save_failed'), 'danger')
@@ -521,7 +565,7 @@ function pickMyDefault(row: Row): void {
 }
 
 function setDefaultProvider(providerId: string) {
-  if (saving.value || deleting.value || !isAdmin.value || systemDefaultId.value === providerId) return
+  if (saving.value || deleting.value || !canManageSystem.value || systemDefaultId.value === providerId) return
   void persist('system', systemList.value, providerId)
 }
 
@@ -531,9 +575,25 @@ function toggleEnabled(row: Row, enabled: boolean) {
 }
 
 // Moves `fromId` to the place `toId` holds in my whole order (dropped on a card below = after it, above = before it).
+// F90-48: where switched-off system AI are hidden, only the shown cards are rearranged among the places they hold in
+// my whole order; a hidden card keeps its own place (same index) in the saved order.
 function reorder(fromId: string, toId: string) {
   if (!canReorder() || fromId === toId) return
   const ids = orderedRows.value.map((row) => row.item.id)
+  if (hideLocked.value) {
+    const shown = new Set(
+      orderedRows.value.filter((row) => row.owner === 'user' || row.item.enabled).map((row) => row.item.id),
+    )
+    const visible = ids.filter((id) => shown.has(id))
+    const from = visible.indexOf(fromId)
+    const to = visible.indexOf(toId)
+    if (from < 0 || to < 0) return
+    visible.splice(from, 1)
+    visible.splice(to, 0, fromId)
+    let next = 0
+    void persistOrder(ids.map((id) => (shown.has(id) ? visible[next++] : id)))
+    return
+  }
   const from = ids.indexOf(fromId)
   const to = ids.indexOf(toId)
   if (from < 0 || to < 0) return
@@ -554,10 +614,11 @@ async function persistOrder(next: string[]): Promise<void> {
     order.value = data.order ?? next
     if (data.system_order_changed) {
       // The fallback order moved with it: read the system list again so its own order is current.
-      const system = await (isAdmin.value ? fetchSystemAi() : fetchVisibleSystemAi()).catch(() => null)
+      const system = await (canManageSystem.value ? fetchSystemAi() : fetchVisibleSystemAi()).catch(() => null)
       if (system && !disposed) systemList.value = system.providers ?? systemList.value
       pushToast(t('gui.ai.owned.fallback_order_changed'), 'info', true)
     }
+    notifyProvidersChanged()
     emit('changed')
   } catch (err: unknown) {
     if (disposed) return

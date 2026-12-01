@@ -34,9 +34,9 @@ os.environ.setdefault("ALLOWED_ORIGIN", "")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import workflow_sequences as db_wfseq  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as wds  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq  # noqa: E402
+from flowgate.flow.workflow.decision import service as wds  # noqa: E402
 
 _PROJECT = "flowgate"
 _GROUP = "flowgate.default.0649"
@@ -225,7 +225,7 @@ def test_protected_rows_are_started_rows_plus_the_report_after_a_started_instruc
     rows = _items(seq_id)
     assert db_wfseq.protected_row_ids(rows) == {rows[0]["id"], rows[1]["id"]}
 
-    from modules.flow_gate.services.work_plan_sequence_service import load_current_rows
+    from flowgate.flow.workplan.plan.sequence import load_current_rows
 
     locked, pending = load_current_rows(rows)
     assert [(r["type"], r["item_id"]) for r in locked] == [("T", rows[0]["id"]), ("TR", rows[1]["id"])]
@@ -506,7 +506,7 @@ def test_get_sequence_and_ai_edit_data_carry_item_id_and_protected(store, monkey
 
 
 def test_sequence_edit_mention_lists_protected_rows_as_locked_with_their_ids():
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     text = mention_service.build_sequence_edit_mention(
         token_rec={"project": "flowgate", "group_id": _GROUP},
@@ -528,7 +528,7 @@ def test_sequence_edit_mention_lists_protected_rows_as_locked_with_their_ids():
 
 
 def test_final_auto_expand_never_sends_a_protected_row(monkeypatch):
-    from modules.flow_gate.services import work_plan_sequence_service as wpseq
+    from flowgate.flow.workplan.plan import sequence as wpseq
 
     candidate = {
         "rows": [
@@ -563,7 +563,7 @@ def test_final_auto_expand_never_sends_a_protected_row(monkeypatch):
 def test_patch_route_maps_the_three_guards_to_409(store, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import workflow_decision_routes as routes
+    from flowgate.flow.workflow.decision import routes
     from routers.main import app
 
     monkeypatch.setattr(routes, "verify_bearer", lambda request: {"_is_user_jwt": True, "issued_to": "usr"})

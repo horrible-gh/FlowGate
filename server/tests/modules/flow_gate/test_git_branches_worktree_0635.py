@@ -20,22 +20,19 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api.v1 import git_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.services import git_service, remote_tool_service
-from modules.flow_gate.services.git import (
-    branches as branch_service,
-    branch_merge,
-    cleanup as cleanup_service,
-    commit as commit_service,
-    finalize as finalize_service,
-    merge_target,
-    worktree as worktree_service,
-)
-from modules.flow_gate.services.git.credentials import GitServiceError
-from modules.flow_gate.services import ai_invoke_service
-from modules.flow_gate.services.ai_invoke import admission
-from modules.flow_gate.db import group_ai_leases, groups as db_groups
+from flowgate.delivery.gate import git_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.ai.source.tools import remote_tool as remote_tool_service
+from flowgate.delivery.gate.merge.branches import catalog as branch_service, merge as branch_merge
+from flowgate.delivery.gate.merge import cleanup as cleanup_service, commit as commit_service
+from flowgate.delivery.gate.merge.finalize import service as finalize_service, target as merge_target
+from flowgate.infra.git.worktree import service as worktree_service
+from flowgate.infra.git.credentials import GitServiceError
+from flowgate.ai.invoke import service as ai_invoke_service
+from flowgate.ai.invoke.engine import admission
+from flowgate.ai.invoke.repository import group_ai_leases
+from flowgate.workspace.project.repository import groups as db_groups
 
 _SCHEMA_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
 
@@ -108,7 +105,7 @@ def attempt_db(tmp_path_factory):
         "VALUES ('flowgate', 'FlowGate', '2026-01-01', '2026-01-01')"
     )
     db._conn.commit()
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -621,7 +618,7 @@ def test_worktree_target_conflict_and_persistent_claim_guards(repo, tmp_path, mo
     assert wt_clean_res is False
 
     # --- Verify Guard 6: source mutation boundary (_resolve_root_for_mutation) ---
-    from modules.flow_gate.services.remote_tool_service import _OpError
+    from flowgate.ai.source.tools.remote_tool import _OpError
     with pytest.raises(_OpError) as exc6:
         remote_tool_service._resolve_root_for_mutation({"project": "flowgate", "group_id": gid}, "write")
     assert exc6.value.status == 409
@@ -900,7 +897,7 @@ def test_claim_query_failure_fails_closed(repo, tmp_path, monkeypatch):
     assert worktree_service._cleanup_group_slot("flowgate", gid) is False
 
     # 10. Guard 6: source mutation boundary fails closed
-    from modules.flow_gate.services.remote_tool_service import _OpError
+    from flowgate.ai.source.tools.remote_tool import _OpError
     with pytest.raises(_OpError) as exc6:
         remote_tool_service._resolve_root_for_mutation({"project": "flowgate", "group_id": gid}, "write")
     assert exc6.value.status == 500

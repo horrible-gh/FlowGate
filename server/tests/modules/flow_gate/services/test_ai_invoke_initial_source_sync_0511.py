@@ -18,7 +18,7 @@ import re
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.services import ai_invoke_service as aiv
+from flowgate.ai.invoke import service as aiv
 
 
 # ── _worker_source_kind: raw kind, independent of source_mode ────────────────
@@ -46,7 +46,7 @@ def test_worker_source_kind_scope_only_branches(action_scope, expected):
 def test_worker_source_kind_new_edit_delegates_to_step_type_lookup(monkeypatch):
     """new/edit needs the workflow step type — proven by observing the lookup is
     actually consulted, not assumed."""
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
 
     monkeypatch.setattr(
         remote_tool_service, "_worker_token_step_type_result",

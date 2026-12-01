@@ -1,6 +1,6 @@
 """Lock fixtures expose the same database to eager and late store callers."""
 from group_lock_stub import group_store  # noqa: F401
-from modules.flow_gate.db.connection import get_store as original_get_store
+from flowgate.infra.db.connection import get_store as original_get_store
 
 
 def test_original_get_store_sees_the_lock_fixture_database(group_store):

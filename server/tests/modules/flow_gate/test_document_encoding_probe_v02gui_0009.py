@@ -22,11 +22,11 @@ import pytest
 from inbox_client import post_inbox
 from store_transaction_support import install_null_transaction_store
 
-from flowgate.card_document_edit import common_checks
-from flowgate.card_document_edit.contracts import Origin
-from flowgate.card_document_edit.errors import GraphApiError
-from modules.flow_gate.api import inbox_routes
-from modules.flow_gate.services import encoding_probe
+from flowgate.flow.card.document_edit.rules import common_checks
+from flowgate.flow.card.document_edit.contracts import Origin
+from flowgate.flow.card.document_edit.errors import GraphApiError
+from flowgate.workspace.document.inbox import routes as inbox_routes
+from flowgate.ai.source import encoding_probe
 
 TOKEN_ID = "tok-v02gui-0009-doc"
 PROBE = encoding_probe.probe_for(TOKEN_ID)
@@ -255,7 +255,7 @@ def test_inbox_new_with_broken_probe_is_refused_before_numbering(monkeypatch):
 # -- worker prompts / API runs -----------------------------------------------------
 
 def test_api_run_attaches_the_probe_and_the_server_splits_it_back():
-    from modules.flow_gate.services.ai_invoke import worker
+    from flowgate.ai.invoke.engine import worker
     for content in (QUESTION_BODY, "no trailing newline"):
         body = {"content": content}
         worker._attach_document_probe(body, {"token_id": TOKEN_ID})
@@ -268,8 +268,8 @@ def test_api_run_attaches_the_probe_and_the_server_splits_it_back():
 
 
 def test_submit_help_names_this_tokens_probe(monkeypatch):
-    from modules.flow_gate.services import help_catalog
-    from modules.flow_gate.services.help import content as help_content
+    from flowgate.interaction.help import help_catalog
+    from flowgate.interaction.help import content as help_content
     monkeypatch.setattr(help_content, "_prev_doc_id", lambda _ctx: "flowgate.v02gui.0009.0001-R")
     ctx = {"principal_kind": "worker", "base_url": "https://fg/api/v1", "locale": "ko",
            "action_scope": "new", "doc_type": "NR", "group_id": "flowgate.v02gui.0009",

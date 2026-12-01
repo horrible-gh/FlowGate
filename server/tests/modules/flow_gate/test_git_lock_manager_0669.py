@@ -18,11 +18,11 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection  # noqa: E402
-from modules.flow_gate.db import git_concurrency as gc  # noqa: E402
-from modules.flow_gate.db import tr_self_check_runs  # noqa: E402
-from modules.flow_gate.services.git import instance_registry as reg  # noqa: E402
-from modules.flow_gate.services.git import lock_manager as lm  # noqa: E402
+from flowgate.infra.db import connection  # noqa: E402
+from flowgate.delivery.gate.repository import git_concurrency as gc  # noqa: E402
+from flowgate.delivery.report.repository import tr_self_check_runs  # noqa: E402
+from flowgate.infra.git.locks import instance_registry as reg  # noqa: E402
+from flowgate.infra.git.locks import manager as lm  # noqa: E402
 
 NOW = "2026-10-04T12:00:00+09:00"
 P = "p_0669b"
@@ -40,10 +40,11 @@ def store(db_path, monkeypatch):
     s = object.__new__(connection.FlowGateStore)
     s._db = SQLiteWrapper(db_path)
     s._sq = None
-    from modules.flow_gate.db import operation_job, tr_history_recovery  # noqa: F401
+    from flowgate.infra.db import operation_job
+    from flowgate.delivery.report.repository import tr_history_recovery  # noqa: F401
     for name, module in list(sys.modules.items()):
         # every db/service module that bound get_store at import time (freeze-claim read etc.)
-        if name.startswith("modules.flow_gate.") and hasattr(module, "get_store"):
+        if name.startswith("flowgate.") and hasattr(module, "get_store"):
             monkeypatch.setattr(module, "get_store", lambda s=s: s)
     with s.transaction():
         for table in ("resource_lock", "server_instance"):
@@ -136,7 +137,7 @@ def test_dead_owner_row_is_reclaimed_on_acquire(store):
 
 @pytest.fixture
 def g_callers(store, monkeypatch, tmp_path):
-    from modules.flow_gate.services import tr2_file_policy as policy
+    from flowgate.delivery.report.tr2 import file_policy as policy
 
     monkeypatch.setattr(lm, "wait_budget", lambda domain, mode: 0.0)
     monkeypatch.setattr(policy, "_group_root", lambda *_: tmp_path)

@@ -39,7 +39,7 @@ from tests.regression.manual_merge.test_manual_merge_push_target_0066 import (
 @needs_git
 @pytest.mark.parametrize("target", ["main", "develop"])
 def test_push_job_holds_g_target_r_until_its_end(proj, monkeypatch, target):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     gid = group(proj, 1)
     if target != "main":
         proj.local_branch("develop")
@@ -64,7 +64,7 @@ def test_push_job_holds_g_target_r_until_its_end(proj, monkeypatch, target):
     assert held_locks(proj.pid) == []
 @needs_git
 def test_job_rejects_a_target_moved_while_it_waited(proj):
-    from modules.flow_gate.db import operation_job as db_jobs
+    from flowgate.infra.db import operation_job as db_jobs
     gid = group(proj, 1)
     _two_targets(proj)
     work(proj, gid, "a.txt", "a\n")
@@ -79,9 +79,9 @@ def test_job_rejects_a_target_moved_while_it_waited(proj):
     assert held_locks(proj.pid) == []
 @needs_git
 def test_job_refuses_superseded_base_changed_and_conflict_after_waiting(proj, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.db import operation_job as db_jobs
-    from modules.flow_gate.services.git import merge_target
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.infra.db import operation_job as db_jobs
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
     gid = group(proj, 1)
     _two_targets(proj)
     work(proj, gid, "a.txt", "a\n")
@@ -107,7 +107,7 @@ def test_job_refuses_superseded_base_changed_and_conflict_after_waiting(proj, mo
     assert "a.txt" not in proj.origin_files("develop")
 @needs_git
 def test_another_target_completing_meanwhile_does_not_stop_the_push(proj):
-    from modules.flow_gate.db import operation_job as db_jobs
+    from flowgate.infra.db import operation_job as db_jobs
     gid = group(proj, 1)
     _two_targets(proj)
     work(proj, gid, "a.txt", "a\n")

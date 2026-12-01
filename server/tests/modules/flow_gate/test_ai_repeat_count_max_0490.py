@@ -2,7 +2,7 @@
 ceiling SSOT (ai_repeat_count_max) — the review's server-provable cases.
 
 Uses the same lightweight monkeypatch technique test_source_mode_0147.py uses for
-source_mode_service: the DB layer (modules.flow_gate.db.system_settings) is patched
+source_mode_service: the DB layer (flowgate.account.settings.repository.system_settings) is patched
 with a small in-memory dict, and both system_settings_service (`_db`) and
 ai_execution_policy_service (`_system_settings`) see the same patched module object
 because they import it, not a copy of it. get_repeat_count_max() itself is never
@@ -25,20 +25,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.api.v1 import ai_invoke_routes as routes
-from modules.flow_gate.db import system_settings as db_system_settings
-from modules.flow_gate.services import ai_invoke_service
-from modules.flow_gate.services import workflow_decision_service
-from modules.flow_gate.settings import ai_execution_policy_service as policy
-from modules.flow_gate.settings import system_settings_service as settings_service
-from modules.flow_gate.settings.routers import system as system_router
+from flowgate.ai.invoke import routes
+from flowgate.account.settings.repository import system_settings as db_system_settings
+from flowgate.ai.invoke import service as ai_invoke_service
+from flowgate.flow.workflow.decision import service as workflow_decision_service
+from flowgate.ai.providers import execution_policy as policy
+from flowgate.account.settings.system import service as settings_service
+from flowgate.account.settings.system import routes as system_router
 
 
 @pytest.fixture
 def fake_settings(monkeypatch):
     """An in-memory stand-in for the system_settings table, keyed like the real rows."""
-    from modules.flow_gate.db import user_ai_preferences
-    from modules.flow_gate.settings import ai_settings_service
+    from flowgate.ai.providers.repository import user_ai_preferences
+    from flowgate.account.settings.ai import service as ai_settings_service
     monkeypatch.setattr(user_ai_preferences, "get", lambda user: {"title_provider": "auto", "repeat_count_max": None})
     monkeypatch.setattr(ai_settings_service, "resolve_global", lambda: {"providers": []})
     store: dict[str, dict] = {}

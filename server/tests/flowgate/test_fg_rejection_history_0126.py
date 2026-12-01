@@ -14,8 +14,8 @@ def test_b8_nonempty_review_and_assignment_history_survives_recovery(env,decided
     a,b,c,doc,review=_spent(env,monkeypatch,starts,'review_count_exhausted')
     # The transport fixture ends its loop without an AI verdict submission.
     # Seed a durable historical verdict through its real repository.
-    from modules.flow_gate.db import document_reviews, documents
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.workspace.document.repository import document_reviews, documents
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     from test_fg_ai_roles_l2_assignment import B
     with_flow_guard(FA, lambda: document_reviews.insert_review(doc,
         documents.get_by_id(doc)['revision_no'], B, 'hold', '[]', 'fixture history',

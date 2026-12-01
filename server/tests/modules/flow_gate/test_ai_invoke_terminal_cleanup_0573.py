@@ -9,12 +9,13 @@ import time
 
 import pytest
 
-from modules.flow_gate.db import group_ai_leases as leases
-from modules.flow_gate.db import project_ai_leases as project_leases
-from modules.flow_gate.db import questions as db_questions
-from modules.flow_gate.services import ai_invoke_service as svc
-from modules.flow_gate.services import process_runner
-from modules.flow_gate.services.ai_invoke import chain, finalize, terminal, worker
+from flowgate.ai.invoke.repository import group_ai_leases as leases
+from flowgate.ai.invoke.repository import project_ai_leases as project_leases
+from flowgate.workspace.question.repository import questions as db_questions
+from flowgate.ai.invoke import service as svc
+from flowgate.infra.process import process_runner
+from flowgate.ai.invoke.engine import chain, finalize, worker
+from flowgate.ai.invoke.engine.providers import terminal
 
 
 def fail(*args, **kwargs):
@@ -25,7 +26,7 @@ def fail(*args, **kwargs):
 def env(monkeypatch):
     # This suite isolates cleanup convergence using a fake record writer. Real
     # nonce/DB guards are exercised by integration/ai_run_identity/0138.
-    from modules.flow_gate.db import ai_run_identity
+    from flowgate.ai.invoke.repository import ai_run_identity
     monkeypatch.setattr(ai_run_identity, "assert_owner", lambda *_a, **_k: None)
     run = {
         "run_id": "aiv_terminal_0573", "group_id": "flowgate.default.0573",
@@ -289,7 +290,7 @@ def test_cancel_real_process_releases_only_after_provider_return(env, monkeypatc
         thread.join(2)
 
 def test_recovery_prevents_late_successor_gate_open(env):
-    from modules.flow_gate.services.ai_invoke.runtime import HandoffGate
+    from flowgate.ai.invoke.engine.runtime import HandoffGate
     run, _, _, _ = env
     gate = HandoffGate()
     assert terminal.claim_abandon(run)
@@ -303,7 +304,7 @@ def test_recovery_prevents_late_successor_gate_open(env):
 
 
 def test_successor_gate_open_prevents_false_timeout_and_park(env):
-    from modules.flow_gate.services.ai_invoke.runtime import HandoffGate
+    from flowgate.ai.invoke.engine.runtime import HandoffGate
     run, _, _, parks = env
     gate = HandoffGate()
     context = terminal.handoff_parent.set(run)
@@ -318,7 +319,7 @@ def test_successor_gate_open_prevents_false_timeout_and_park(env):
 
 
 def test_gate_open_and_recovery_have_exactly_one_winner(env):
-    from modules.flow_gate.services.ai_invoke.runtime import HandoffGate
+    from flowgate.ai.invoke.engine.runtime import HandoffGate
     for _ in range(20):
         parent = {"cancel_event": threading.Event()}
         gate = HandoffGate()
@@ -341,7 +342,7 @@ def test_gate_open_and_recovery_have_exactly_one_winner(env):
 
 
 def test_real_record_store_failure_remains_retryable(env, monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs
     run, _, _, _ = env
     monkeypatch.setattr(svc, "_persist_run_record", finalize._persist_run_record)
     monkeypatch.setattr(ai_invoke_runs, "upsert", fail)

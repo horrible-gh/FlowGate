@@ -11,14 +11,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.services import ai_invoke_service as svc
-from modules.flow_gate.services.ai_invoke import provider_cli, finalize, worker
-from modules.flow_gate.services import process_runner
-from modules.flow_gate.services import tr_self_check_executor as executor
-from modules.flow_gate.services import tr_self_check_progress as progress
-from modules.flow_gate.services import tr_self_check_service as service
-from modules.flow_gate.db import tr_self_check_runs as db
-from modules.flow_gate.db import connection
+from flowgate.ai.invoke import service as svc
+from flowgate.ai.invoke.engine.providers import cli as provider_cli
+from flowgate.ai.invoke.engine import finalize, worker
+from flowgate.infra.process import process_runner
+from flowgate.delivery.report.self_check import executor
+from flowgate.delivery.report.self_check import progress
+from flowgate.delivery.report.self_check import service
+from flowgate.delivery.report.repository import tr_self_check_runs as db
+from flowgate.infra.db import connection
 
 
 class Clock:
@@ -342,7 +343,7 @@ def test_diagnosis_preserves_separate_progress_and_legacy_unmarked_data(harness)
 
 def test_verified_service_admission_captures_current_scope(monkeypatch, store):
     from contextlib import nullcontext
-    from modules.flow_gate.services import graph_source_hooks
+    from flowgate.flow.graph.ports import graph_source_hooks
     token = {"token_id":"t", "project":"p", "group_id":"g"}
     parent = {"run_id":"a", "project_id":"p", "group_id":"g", "token_id":"t"}
     target = {"project_id":"p", "group_id":"g", "tr_doc_id":"doc", "caller_token":token}
@@ -401,7 +402,7 @@ def test_real_db_events_drive_watchdog_to_last_event_plus_threshold(store,harnes
 
 
 def test_posix_supervisor_sends_short_output_before_terminal_frame(monkeypatch,tmp_path):
-    from modules.flow_gate.services import tr_self_check_supervisor as supervisor
+    from flowgate.delivery.report.self_check import supervisor
     payload={"argv":["test"],"cwd":str(tmp_path),"env":{},"timeout_seconds":5}
     output=io.StringIO()
     monkeypatch.setattr(supervisor,"sys",SimpleNamespace(
@@ -522,7 +523,7 @@ def test_async_probe_success_error_and_recovery_never_replay_watermark(monkeypat
 
 @pytest.mark.parametrize("full",[False,True])
 def test_posix_progress_pipe_backpressure_never_blocks_timeout_loop(monkeypatch,full):
-    from modules.flow_gate.services import tr_self_check_supervisor as supervisor
+    from flowgate.delivery.report.self_check import supervisor
     modes=[]; frames=[]
     def write(fd,frame):
         assert fd==7

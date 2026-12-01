@@ -1,0 +1,71 @@
+/* the dragged tab is dimmed; a line marks where it lands. */
+.flow-tab.is-dragging {
+  opacity: 0.55;
+}
+
+.flow-tab.is-drop-before::before,
+.flow-tab.is-drop-after::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  bottom: 3px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--fg2-blue);
+  pointer-events: none;
+}
+
+.flow-tab.is-drop-before::before {
+  left: -2px;
+}
+
+.flow-tab.is-drop-after::after {
+  right: -2px;
+}
+
+.flow-tab-button {
+  min-width: 0;
+  padding: 0 6px 0 10px;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 32px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.flow-tab-button:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: -2px;
+}
+
+/* the run mark — running spins, stopping spins dimmed, paused shows two bars. */
+/* 0078: an open terminal — a small `>_`, the chat bubble's size and place. */
+.flow-tab-terminal { display: inline-flex; align-items: center; justify-content: center; height: 14px; padding: 0 2px; margin-right: 6px;
+  vertical-align: -2px; border-radius: 3px; background: #173a35; color: #7fe6cc; font: 700 9px/14px ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  letter-spacing: -0.5px; }
+.flow-tab-chat { position: relative; display: inline-flex; width: 14px; height: 14px; margin-right: 6px; vertical-align: -3px; }
+.flow-tab-chat :deep(svg) { display: block; }
+
+/* an answer that ended while the tab was not active — blue dot (done), orange dot (failed). */
+.flow-tab-chat.is-done::after,
+.flow-tab-chat.is-failed::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fg2-blue);
+  box-shadow: 0 0 0 1.5px var(--fg2-panel);
+}
+
+.flow-tab-chat.is-failed::after {
+  background: var(--fg2-orange);
+}

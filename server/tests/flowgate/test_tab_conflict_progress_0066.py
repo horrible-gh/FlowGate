@@ -1,7 +1,7 @@
 """flowgate.v02test.0066 #36-1: the Flow tab's 「AI 해결 중 · n/m」 reads its n/m from
 ``GET /ai-invoke/active?conflict_progress=1`` (read only, opt-in)."""
-from modules.flow_gate.services import git_service
-from modules.flow_gate.services.ai_invoke import diagnostics
+from flowgate.delivery.gate.merge import review as git_service
+from flowgate.ai.invoke.engine import diagnostics
 
 
 class _Service:
@@ -68,7 +68,7 @@ def test_no_progress_when_the_run_or_its_session_cannot_be_read(monkeypatch):
 def test_active_route_adds_the_field_only_when_asked(monkeypatch):
     """The route keeps every existing caller's answer unchanged; the count is opt-in."""
     import inspect
-    from modules.flow_gate.api.v1 import ai_invoke_routes
+    from flowgate.ai.invoke import routes as ai_invoke_routes
 
     params = inspect.signature(ai_invoke_routes.get_active_ai_invoke).parameters
     assert params["conflict_progress"].default is False

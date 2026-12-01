@@ -4,9 +4,9 @@ T818: Head-doc resolution now uses direct group SQL lookup (list_documents),
 NOT workflow_sequence_items.result_doc_id. Sequence is kept only for
 workflow_steps recovery and next_step_exists ordering.
 """
-from modules.flow_gate.db import documents as db_docs
-from modules.flow_gate.db import workflow_sequences as db_workflow_sequences
-from modules.flow_gate.documents.routers import documents as document_routes
+from flowgate.workspace.document.repository import documents as db_docs
+from flowgate.flow.workflow.repository import workflow_sequences as db_workflow_sequences
+from flowgate.workspace.document.core import routes as document_routes
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 

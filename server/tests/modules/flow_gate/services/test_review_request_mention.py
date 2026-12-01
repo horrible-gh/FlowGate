@@ -5,7 +5,7 @@ submit a verdict via inbox action:review, rather than to CREATE the next documen
 """
 import json
 
-from modules.flow_gate.services import mention_service
+from flowgate.ai.prompt.mention import service as mention_service
 
 
 _TOKEN_REC = {

@@ -104,7 +104,7 @@ class _MockTxn:
 
 
 def _patched_store_class(backend):
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     class _PatchedStore(conn_mod.FlowGateStore):
         def __init__(self):
@@ -143,7 +143,7 @@ def cs_db():
 @pytest.fixture(scope="module", autouse=True)
 def cs_store(cs_db):
     mock_db, _ = cs_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
     conn_mod.STORE = _patched_store_class(mock_db)()
@@ -153,8 +153,9 @@ def cs_store(cs_db):
 
 @pytest.fixture(scope="module", autouse=True)
 def cs_seed(cs_db, cs_store):
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
 
     now = now_iso()
     projects.create({"project_id": PROJECT_ID, "project_name": "0457 candidate slots"})
@@ -195,7 +196,7 @@ def cs_seed(cs_db, cs_store):
 # ── seeding helpers (same shape as test_reject_resubmit_own_slot_0457.py) ────────────
 
 def _make_group(code: str, title: str) -> str:
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
     gid = f"{PROJECT_ID}-{MODULE}-{code}"
     db_groups.create({
@@ -205,7 +206,7 @@ def _make_group(code: str, title: str) -> str:
 
 
 def _make_doc(gid: str, code: str, type_code: str, seq: int, review_status: str) -> str:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     doc_id = f"{gid}-{code}"
     db_docs.create({
@@ -218,7 +219,7 @@ def _make_doc(gid: str, code: str, type_code: str, seq: int, review_status: str)
 
 
 def _make_sequence(root_doc_id: str, slots: list[tuple[int, str]]) -> list[dict]:
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     db_wfseq.insert_sequence(root_doc_id)
     seq = db_wfseq.get_sequence_by_doc_id(root_doc_id)
@@ -228,7 +229,7 @@ def _make_sequence(root_doc_id: str, slots: list[tuple[int, str]]) -> list[dict]
 
 
 def _register(item_id: int, doc_id: str):
-    from modules.flow_gate.workflow.pipeline_service import register_workflow_result
+    from flowgate.flow.workflow.pipeline.service import register_workflow_result
 
     return register_workflow_result(
         item_id=item_id,
@@ -240,19 +241,19 @@ def _register(item_id: int, doc_id: str):
 
 
 def _item(item_id: int) -> dict:
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     return db_wfseq.get_item_by_id(item_id)
 
 
 def _doc(doc_id: str) -> dict:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     return db_docs.get_by_id(doc_id)
 
 
 def _ledger(item_id: int) -> list[dict]:
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
 
     return get_store()._fetch_all(
         "SELECT * FROM workflow_item_results WHERE item_id = ? ORDER BY id ASC", [item_id]
@@ -260,7 +261,7 @@ def _ledger(item_id: int) -> list[dict]:
 
 
 def _relations(doc_id: str, group_id: str) -> dict:
-    from modules.flow_gate.api.v1 import document_routes
+    from flowgate.workspace.document.core import v1_routes as document_routes
 
     return document_routes._relations_workflow(doc_id, group_id)
 
@@ -270,7 +271,7 @@ def _admin() -> dict:
 
 
 def _recover(doc_id: str, item_seq: int | None):
-    from modules.flow_gate.workflow.routers import workflow as wf_router
+    from flowgate.flow.workflow.pipeline import routes as wf_router
 
     return wf_router.recover_orphaned_workflow_document_endpoint(
         doc_id, wf_router.OrphanRecoveryRequest(item_seq=item_seq), _admin(),
@@ -307,7 +308,7 @@ def test_C_orphan_with_matching_empty_slot_recovers_and_relations_updates():
 # ══════════════════════════════════════════════════════════════════════════════
 
 def test_D_later_matching_slot_is_targetable_but_default_head_mismatches():
-    from modules.flow_gate.services.mutation_policy import MutationPolicyError
+    from flowgate.workspace.document.core.mutation_policy import MutationPolicyError
 
     gid = _make_group("d001", "0457 D — later matching slot")
     root = _make_doc(gid, "B0001", "B", 1, "wf_in_progress")
@@ -358,7 +359,7 @@ def test_D_later_matching_slot_is_targetable_but_default_head_mismatches():
 # ══════════════════════════════════════════════════════════════════════════════
 
 def test_E_already_attached_document_is_not_orphaned():
-    from modules.flow_gate.services.mutation_policy import MutationPolicyError
+    from flowgate.workspace.document.core.mutation_policy import MutationPolicyError
 
     gid = _make_group("e001", "0457 E — already attached")
     root = _make_doc(gid, "B0001", "B", 1, "wf_in_progress")
@@ -389,7 +390,7 @@ def test_E_already_attached_document_is_not_orphaned():
 # ══════════════════════════════════════════════════════════════════════════════
 
 def test_F_sequence_fully_consumed_has_no_available_slot():
-    from modules.flow_gate.services.mutation_policy import MutationPolicyError
+    from flowgate.workspace.document.core.mutation_policy import MutationPolicyError
 
     gid = _make_group("f001", "0457 F — fully consumed")
     root = _make_doc(gid, "B0001", "B", 1, "wf_in_progress")
@@ -440,12 +441,12 @@ def test_F_sequence_fully_consumed_has_no_available_slot():
 
 def _http_app():
     from fastapi import FastAPI
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.services.mutation_policy import (
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.core.mutation_policy import (
         MutationPolicyError,
         mutation_error_response,
     )
-    from modules.flow_gate.workflow.routers import workflow as wf_router
+    from flowgate.flow.workflow.pipeline import routes as wf_router
 
     app = FastAPI()
     app.include_router(wf_router.router)
@@ -502,8 +503,8 @@ def test_H_http_not_orphaned_envelope():
 
 
 def test_H_http_no_group_or_project_envelope(monkeypatch):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.workflow.routers import workflow as wf_router
+    from flowgate.infra.db.connection import get_store
+    from flowgate.flow.workflow.pipeline import routes as wf_router
 
     gid = _make_group("h003", "0457 H — no group")
     root = _make_doc(gid, "B0001", "B", 1, "wf_in_progress")
@@ -560,7 +561,7 @@ def test_H_http_slot_type_mismatch_envelope():
 
 
 def test_H_http_no_file_path_envelope():
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
 
     gid = _make_group("h007", "0457 H — missing file_path")
     root = _make_doc(gid, "B0001", "B", 1, "wf_in_progress")
@@ -581,7 +582,7 @@ def test_H_http_slot_occupied_late_conflict_envelope(monkeypatch):
     slot_occupied, not a 500, same fixture shape as test_G_recover_maps_a_late_conflict_
     to_409_instead_of_500 in test_reject_resubmit_own_slot_0457.py but driven over
     a real TestClient request instead of a direct function call."""
-    from modules.flow_gate.workflow.routers import workflow as wf_router
+    from flowgate.flow.workflow.pipeline import routes as wf_router
 
     gid = _make_group("h008", "0457 H — late conflict")
     root = _make_doc(gid, "B0001", "B", 1, "wf_in_progress")

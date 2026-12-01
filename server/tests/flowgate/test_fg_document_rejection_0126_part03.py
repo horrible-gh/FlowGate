@@ -52,7 +52,7 @@ def evidence(e, data):
 
 @pytest.fixture
 def branch(tmp_path,monkeypatch):
-    from flowgate.graph_time_machine import git_revert
+    from flowgate.flow.graph.time_machine import git_revert
     repo=tmp_path/'isolated-git'; repo.mkdir()
     def g(*args):
         return subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',*args],
@@ -77,8 +77,8 @@ def integrated(e,k,branch):
         _sql(e['db'],"UPDATE graph_node_attempts SET input_source='predecessors',input_attempt_ids='[]',"
              "input_commit=?,result_commit=?,integrated_commit=?,integration_status='integrated' WHERE attempt_id=?",
              (c['input_commit'],c['result_commit'],c['integrated_commit'],a['attempt_id']))
-        from modules.flow_gate.db import tr_commit_ledger
-        from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+        from flowgate.delivery.report.repository import tr_commit_ledger
+        from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
         doc_id=_get(e,key)['documents']['report']['doc_id']
         with_flow_guard(FA,lambda:tr_commit_ledger.record_commit(group_id=FA,doc_id=doc_id,
             commit_sha=c['result_commit'],commit_subject='fixture',attempt_id=a['attempt_id'],node_key=key))
@@ -99,7 +99,8 @@ def test_b12_real_git_conflict_compensates_without_decision(decisions_env,decide
 
 @pytest.mark.parametrize('activity',['requested','running','review','handoff'])
 def test_b8_actual_scope_activity_is_atomic_and_independent_work_survives(decisions_env,decided,fork_join,monkeypatch,activity):
-    from flowgate.card_settings import legacy_adapter,review_stage
+    from flowgate.flow.card.settings.runtime import run_reads
+    from flowgate.flow.card.settings.review import stage as review_stage
     e=decisions_env; k,run=completed(e)
     attempt=next(a for a in _rows(e,'graph_node_attempts') if a['node_key']==k['j'])
     if activity in ('requested','running'):
@@ -107,7 +108,7 @@ def test_b8_actual_scope_activity_is_atomic_and_independent_work_survives(decisi
              'VALUES (?,?,?,?,?,?,?)',('busy',attempt['attempt_id'],run['run_id'],'write',activity,'now','{}'))
     elif activity=='review':
         doc_id=_get(e,k['j'])['documents']['report']['doc_id']
-        monkeypatch.setattr(legacy_adapter,'review_loop_active',lambda d:d==doc_id)
+        monkeypatch.setattr(run_reads,'review_loop_active',lambda d:d==doc_id)
     else:
         monkeypatch.setattr(review_stage,'_handoff_pending',lambda flow,key:key==k['j'])
     before=_rows(e); reject(e,k['a'],status=409)
@@ -122,8 +123,8 @@ def test_b8_actual_scope_activity_is_atomic_and_independent_work_survives(decisi
 
 
 def test_b9_late_token_and_callback_stay_invalid_after_new_attempt(decisions_env,decided,fork_join):
-    from flowgate.graph_run import fencing
-    from modules.flow_gate.services import graph_source_hooks
+    from flowgate.flow.graph.run.execution import fencing
+    from flowgate.flow.graph.ports import graph_source_hooks
     e=decisions_env; k,run=completed(e)
     old=next(a for a in _rows(e,'graph_node_attempts') if a['node_key']==k['a'])
     _sql(e['db'],'INSERT INTO graph_run_token_map (token_id,run_id,node_key,mapped_at,attempt_id,stage) VALUES (?,?,?,?,?,?)',

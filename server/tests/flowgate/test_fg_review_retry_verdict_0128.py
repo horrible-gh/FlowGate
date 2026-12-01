@@ -15,9 +15,11 @@ from test_fg_review_duplicate_start_0128 import (  # noqa: F401 -- shared fixtur
 )
 from test_fg_ai_roles_l2_review import _loop_ended
 from test_fg_ai_roles_l2_fixes import _read
-from flowgate.card_settings import assigned_review as ar, legacy_adapter as legacy, stage_assignment as sa
-from flowgate.graph_run import execution_store as ledger
-from modules.flow_gate.db import document_reviews
+from flowgate.flow.card.settings.review import assigned as ar
+from flowgate.flow.card.settings.runtime import flow_access, run_steps
+from flowgate.flow.card.settings.stages import assignment as sa
+from flowgate.flow.graph.run.execution import store as ledger
+from flowgate.workspace.document.repository import document_reviews
 
 RUN = "aiv_20261104_920001"
 
@@ -41,8 +43,8 @@ def _end(env, a, stop, run_id):
 
 def _failed(env, monkeypatch, stage, ended=True, stop="review_passed", evidence="pass"):
     key, doc, a, _own, _replay = _pending(env, monkeypatch, stage)
-    a = legacy.with_flow_guard(FA, lambda: sa.fail(a, "start_refused:run_in_progress"))
-    ar._review_not_started(FA, a, legacy.document_row(doc))
+    a = flow_access.with_flow_guard(FA, lambda: sa.fail(a, "start_refused:run_in_progress"))
+    ar._review_not_started(FA, a, run_steps.document_row(doc))
     if ended:
         _end(env, a, stop, RUN)
         _sql(env["db"], "UPDATE graph_attempt_runs SET ended_at = ? WHERE exec_id = ?",
@@ -125,7 +127,7 @@ def test_missing_nonpass_or_mismatched_end_keeps_existing_retry(env, decided, mo
 
 def _another_end(env, a, stop, ended_at):
     request = ledger.get(a["intent_exec_id"])
-    exec_id = legacy.with_flow_guard(FA, lambda: ledger.request(a["attempt_id"], a["run_id"], "review",
+    exec_id = flow_access.with_flow_guard(FA, lambda: ledger.request(a["attempt_id"], a["run_id"], "review",
         json.loads(request["request_json"]), assignment=(a["stage"], a["seq"])))
     _end(env, {**a, "intent_exec_id": exec_id}, stop, "aiv_20261104_920002")
     _sql(env["db"], "UPDATE graph_attempt_runs SET ended_at = ? WHERE exec_id = ?", (ended_at, exec_id))

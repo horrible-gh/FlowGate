@@ -39,8 +39,8 @@ if _FLOWGATE_TESTS_DIR not in sys.path:
     sys.path.append(_FLOWGATE_TESTS_DIR)
 # Legacy suites import these shared harnesses by module name, including suites
 # outside their directory. Make those imports independent of collection order.
-for _harness_dir in ("modules/flow_gate", "modules/flow_gate/services", "regression/remote_tools"):
-    _harness_path = str(Path(__file__).resolve().parent / _harness_dir)
+for _harness_dir in ("tests/modules/flow_gate", "tests/modules/flow_gate/services", "tests/regression/remote_tools"):
+    _harness_path = str(_SERVER_DIR / _harness_dir)
     if _harness_path not in sys.path:
         sys.path.append(_harness_path)
 
@@ -147,8 +147,8 @@ CAPABILITIES: dict[str, tuple[str, callable, bool]] = {
     "git": ("git binary on PATH", _git_available, True),
     "symlinks": ("symlink creation", _symlinks_available, True),
     "api_source_tree": (
-        "server/modules/flow_gate/api present",
-        lambda: (_SERVER_DIR / "modules" / "flow_gate" / "api").is_dir(),
+        "server/flowgate present",
+        lambda: (_SERVER_DIR / "flowgate").is_dir(),
         True,
     ),
     "run_bat": (
@@ -792,7 +792,7 @@ def flowgate_env_returned_as_found(request):
 
 def _drop_server_instance() -> None:
     import sys
-    registry = sys.modules.get("modules.flow_gate.services.git.instance_registry")
+    registry = sys.modules.get("flowgate.infra.git.locks.instance_registry")
     if registry is not None:
         registry.shutdown()
 
@@ -863,7 +863,7 @@ def all_migrations_db():
         except Exception as e:
             print(f"⚠ Error in {migration_file.name}: {e}")
 
-    # Seed required data
+    # Seed required data. Permission IDs and role mappings come from the deploy SQL only.
     conn.executescript(
         """
         INSERT OR IGNORE INTO roles(role_id,role_name,is_system,created_at,updated_at)
@@ -872,39 +872,6 @@ def all_migrations_db():
                 ('role_manager','Manager',1,datetime('now'),datetime('now')),
                 ('role_worker','Worker',1,datetime('now'),datetime('now')),
                 ('role_viewer','Viewer',1,datetime('now'),datetime('now'));
-
-        INSERT OR IGNORE INTO permissions(permission_id,permission_name,created_at)
-            VALUES
-                ('system.settings.manage','Manage system settings',datetime('now')),
-                ('system.user.read','View users',datetime('now')),
-                ('system.user.create','Create user',datetime('now')),
-                ('system.user.update','Update user',datetime('now')),
-                ('system.user.delete','Delete user',datetime('now')),
-                ('system.user.assign_role','Assign role',datetime('now')),
-                ('project.settings.read','View project settings',datetime('now')),
-                ('project.settings.edit','Edit project settings',datetime('now')),
-                ('project.document_type.create','Create document type',datetime('now')),
-                ('project.document_type.update','Update document type',datetime('now')),
-                ('project.document_type.delete','Delete document type',datetime('now'));
-
-        INSERT OR IGNORE INTO role_permissions(role_id,permission_id)
-            VALUES
-                ('role_admin','system.settings.manage'),
-                ('role_admin','system.user.read'),
-                ('role_admin','system.user.create'),
-                ('role_admin','system.user.update'),
-                ('role_admin','system.user.delete'),
-                ('role_admin','system.user.assign_role'),
-                ('role_admin','project.settings.read'),
-                ('role_admin','project.settings.edit'),
-                ('role_admin','project.document_type.create'),
-                ('role_admin','project.document_type.update'),
-                ('role_admin','project.document_type.delete'),
-                ('role_manager','project.settings.read'),
-                ('role_manager','project.settings.edit'),
-                ('role_manager','project.document_type.create'),
-                ('role_manager','project.document_type.update'),
-                ('role_manager','project.document_type.delete');
 
         INSERT OR IGNORE INTO projects(project_id,project_name,is_active,created_at,updated_at)
             VALUES
@@ -965,10 +932,10 @@ def test_db(all_migrations_db):
 #
 # Production has no completion fallback any more: with no handler registered the Graph's ``card_completion_ports``
 # answers "no completion" whatever the document's review status, and the server's start fails when it cannot register
-# ``flowgate.card_completion``. The Graph engine suites written before 0119 (runs, gates, attempts, time machine, card
+# ``flowgate.flow.card.completion``. The Graph engine suites written before 0119 (runs, gates, attempts, time machine, card
 # settings ...) drive their nodes to done by approving the result document; for them this TEST-ONLY stand-in answers as
 # the document's approval did (approved / wf_done -> complete). It is registered only when no handler is registered
-# (a suite that registers ``flowgate.card_completion`` replaces it for its own test) and removed after each test.
+# (a suite that registers ``flowgate.flow.card.completion`` replaces it for its own test) and removed after each test.
 # What a suite proves through it is the engine's behaviour, NOT the completion contract: the completion contract (records
 # as the only source, no completion when unregistered) is verified with the real registration in
 # ``tests/flowgate/test_fg_card_completion_0119.py``.
@@ -981,7 +948,7 @@ def _completion_stand_in_for_engine_suites(flow_id, run, node_key, doc):
 @pytest.fixture(autouse=True)
 def _graph_completion_stand_in():
     try:
-        from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
+        from flowgate.flow.graph.ports import card_completion_ports as ports
     except Exception:  # noqa: BLE001 — a suite without the Graph package
         yield
         return

@@ -84,7 +84,7 @@ def reviews(monkeypatch):
     """The AI invoke admission replaced by a recorder: what the card asks it to start, one run id per start. A
     requested execution the run's settlement redelivers (``execution.replay``) is recorded once, as the env fixture's
     job recorder does (a worker's execution lease admits it once)."""
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     calls = []
 
@@ -119,7 +119,7 @@ def _token(env, key):
 
 def _submit(env, key, seq):
     """The person registers a WP with the node's token, as the inbox does (its Graph contact)."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     doc = _wp_result(seq)
     v01_contact.after_inbox_registered(FA, doc, "WP", _token(env, key))
@@ -128,8 +128,8 @@ def _submit(env, key, seq):
 
 def _revise(env, key, old, seq):
     """The person registers a new revision of the WP (its supersede chain), as an edit registration does."""
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.graph.http import v01_contact
 
     new = _wp_result(seq)
     db_documents.set_superseded_by(old, new)
@@ -140,8 +140,8 @@ def _revise(env, key, old, seq):
 def _mark_revised(doc):
     """The author puts the rejected WP back in review: the v0.1 ``review_transitions/mark_revised`` route and its
     contact."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     transition_document_review(doc_id=doc, action="mark_revised", actor_user_id="u_lee",
                                user_permissions={"document.update"})
@@ -152,9 +152,9 @@ def _admitted(call, index):
     """What the AI invoke admission makes of a recorded loop start: the Graph journal's loop (``execution.loop_state``,
     as admission reads it), ``admit_author_revision_loop`` on it, the durable loop row, and the run the worker
     checkpoints with."""
-    from flowgate.graph_run import execution
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.services.ai_invoke import review
+    from flowgate.flow.graph.run.execution import service as execution
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke.engine import review
 
     run_id = f"air_person_review_{index}"
     loop = dict(execution.loop_state(call["graph_exec_id"])["loop"])
@@ -172,8 +172,8 @@ def _admitted(call, index):
 def _verdict(run, verdict, findings=(), revision=None):
     """The review hop registers its verdict on the document's current revision (owned by the loop's run); ``revision``:
     the revision it reviewed, when the document was revised in place since."""
-    from modules.flow_gate.db import document_reviews as db_reviews
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
+    from flowgate.workspace.document.repository import documents as db_documents
 
     if revision is None:
         revision = int(db_documents.get_by_id(run["doc_ref"]).get("revision_no") or 0)
@@ -185,7 +185,7 @@ def _verdict(run, verdict, findings=(), revision=None):
 
 def _hop_ends(run):
     """The worker's checkpoint of the hop that ended: the real transaction (the automatic rejection, the gate)."""
-    from modules.flow_gate.services.ai_invoke import review
+    from flowgate.ai.invoke.engine import review
 
     latest = review._checkpoint_document_review_loop(run)
     run["document_review_loop"] = latest
@@ -200,10 +200,10 @@ def _loop_ended(run):
     """The review run's process ended (its own execution's ledger end, as ``_executions_ended`` ends one: the recorder
     never launched it) and released its lease: the run-end port follows it with the loop row as it stands, then the
     finalize's settlement (``execution.settle``)."""
-    from flowgate.graph_run import execution
-    from flowgate.graph_run import execution_store as ledger
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.flow.graph.run.execution import service as execution
+    from flowgate.flow.graph.run.execution import store as ledger
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     row = ledger.get(run["graph_exec_id"]) or {}
     if row.get("status") == "requested":
@@ -247,8 +247,8 @@ def _seq(env):
 
 def _grant(user, *perms):
     """``user`` holds ``perms`` in the project (the inbox's own RBAC check, run for real as in the the earlier implementation suite)."""
-    from modules.flow_gate.db.connection import get_store, now_iso
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.infra.db.connection import get_store, now_iso
+    from flowgate.account.identity.rbac import permission as permission_service
 
     store, now, role = get_store(), now_iso(), f"role_{user}_0083_wp4"
     store._execute("INSERT OR IGNORE INTO roles (role_id, role_name, created_at, updated_at) VALUES (?,?,?,?)",
@@ -264,7 +264,7 @@ def _grant(user, *perms):
 
 def _wp_body(note):
     """A valid WP body (the the earlier implementation suite's, its default note changed: what the author revised)."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     counted = ["T"]
     quantities = {"T": {"unit": wp.WORK_PLAN_TYPE_UNITS["T"], "count": 1}}
@@ -278,7 +278,7 @@ def _wp_body(note):
 def _author_edits(env):
     """The author (u_lee) may edit the Flow's documents through the inbox (its RBAC, run for real)."""
     _opus(env)
-    _grant("u_lee", "perm_document_read", "perm_document_create", "perm_document_update")
+    _grant("u_lee", "project.document.read", "project.document.create", "project.document.update")
 
 
 def _edit(doc, note, reason="rejected", user="u_lee"):
@@ -287,8 +287,8 @@ def _edit(doc, note, reason="rejected", user="u_lee"):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import token_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.account.identity.tokens import service as token_service
 
     token = token_service.issue(project="flowgate", group_id=FA, action_scope="edit", doc_ref=doc, issued_to=user)
     body = {"project": "flowgate", "module": "v02", "group_name": FA, "action": "edit", "doc_id": doc,
@@ -303,7 +303,7 @@ def _edit(doc, note, reason="rejected", user="u_lee"):
 
 
 def _revision(doc):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     return int(db_documents.get_by_id(doc).get("revision_no") or 0)
 
@@ -340,8 +340,8 @@ def test_1_a_person_s_wp_on_an_idle_run_is_reviewed_running_passed_approved_and_
 @pytest.mark.parametrize("resubmit", ["mark_revised", "revision"])
 def test_2_a_rejected_wp_is_resubmitted_reviewed_again_and_approved_with_no_ai_rework(
         env, decided, reviews, count, resubmit):
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.workflow.pipeline_service import parse_rejection_history
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.flow.workflow.pipeline.service import parse_rejection_history
 
     wp, t2 = _person_wp(env, count)
     doc = _submit(env, wp, 81)
@@ -380,7 +380,7 @@ def test_2_a_rejected_wp_revised_through_the_real_inbox_edit_is_reviewed_once_an
     ``revision_no`` raised, the rejected -> revised submit): its Graph contact (``inbox_edited``) hands it to the card —
     one review of the new revision, a pass approves it and the next card opens. The contact told again, before and after
     the review's admission, starts nothing more."""
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     _author_edits(env)
     wp, t2 = _person_wp(env, count)
@@ -421,8 +421,8 @@ def test_2_every_review_count_reviews_each_submission_once(env, decided, reviews
 # ── 3. duplicates: one loop at most ──────────────────────────────────────────
 
 def test_3_the_same_bind_told_twice_starts_one_loop(env, decided, reviews):
-    from flowgate.card_settings import review_stage
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.card.settings.review import stage as review_stage
+    from flowgate.flow.graph.http import v01_contact
 
     wp, _t2 = _person_wp(env)
     doc = _submit(env, wp, 81)
@@ -485,7 +485,7 @@ def test_3_the_same_wp_edited_in_place_while_its_loop_works_is_reviewed_again_no
 
 def test_3_a_submission_made_while_the_loop_worked_is_not_taken_over_under_a_time_machine_operation(
         env, decided, reviews, monkeypatch):
-    from flowgate.graph_time_machine import operation
+    from flowgate.flow.graph.time_machine import operation
 
     wp, t2 = _person_wp(env)
     doc = _submit(env, wp, 81)
@@ -501,9 +501,9 @@ def test_3_a_submission_made_while_the_loop_worked_is_not_taken_over_under_a_tim
 def test_3_a_start_on_a_rejected_wp_is_refused_until_it_is_submitted_again(env, decided, reviews):
     from fastapi import HTTPException
 
-    from flowgate.card_settings import review_stage
-    from modules.flow_gate.graph_workflow.api import v01_contact
-    from modules.flow_gate.services.ai_invoke import review
+    from flowgate.flow.card.settings.review import stage as review_stage
+    from flowgate.flow.graph.http import v01_contact
+    from flowgate.ai.invoke.engine import review
 
     wp, _t2 = _person_wp(env)
     doc = _submit(env, wp, 81)
@@ -553,7 +553,7 @@ def test_4_a_submission_on_a_stopped_run_or_under_a_time_machine_starts_no_revie
                                                                                     held):
     """As the 0083 WP-2 / WP-3 suites set a stopped run (a Stop takes a running run; the person's card keeps its
     token here), and a Time Machine operation is unfinished (``operation._unfinished``)."""
-    from flowgate.graph_time_machine import operation
+    from flowgate.flow.graph.time_machine import operation
 
     wp, _t2 = _person_wp(env)
     if held == "stopped":
@@ -572,8 +572,8 @@ def _invalidate(env, monkeypatch, how):
     commits it: a Time Machine operation started (its journal: ``operation._unfinished``), the node's attempt invalidated
     under the Stop gate's exclusive hold (a Time Machine rewind's ``time_machine`` invalidation), the run stopped
     (``idle_reason`` stopped, as the WP-2 / WP-3 suites set it)."""
-    from flowgate.graph_run import fencing
-    from flowgate.graph_time_machine import operation
+    from flowgate.flow.graph.run.execution import fencing
+    from flowgate.flow.graph.time_machine import operation
 
     if how == "time_machine_started":
         monkeypatch.setattr(operation, "_unfinished", lambda flow: [{"operation_id": "tm_in_progress"}])
@@ -595,10 +595,10 @@ def test_4_what_commits_between_the_job_and_its_step_refuses_the_step_and_record
     operation, an attempt invalidation or a Stop commits before the step itself. The step is judged again under the Stop
     gate's shared hold (``legacy.person_hold``): the '안 함' approval / the review's start is refused and recorded,
     nothing approved or started."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     wp, t2 = _person_wp(env, count)
-    real, squeezed = legacy_adapter.person_hold, []
+    real, squeezed = run_reads.person_hold, []
 
     def person_hold(*args, **kwargs):
         if not squeezed:
@@ -606,7 +606,7 @@ def test_4_what_commits_between_the_job_and_its_step_refuses_the_step_and_record
             _invalidate(env, monkeypatch, how)                           # right before the step's judgement
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(legacy_adapter, "person_hold", person_hold)
+    monkeypatch.setattr(run_reads, "person_hold", person_hold)
     before = len(_refusals(env))
     doc = _submit(env, wp, 81)
     operation = "result_approval" if count == 0 else "review_start"
@@ -630,7 +630,7 @@ def _review_token(call, index):
 
 def _verdict_refused(env, token_id):
     """The old review's verdict reaches the inbox with its token: the fence's judgement there (``report``)."""
-    from modules.flow_gate.services import graph_source_hooks
+    from flowgate.flow.graph.ports import graph_source_hooks
 
     token = _sql(env["db"], "SELECT * FROM tokens WHERE token_id = ?", (token_id,))[0]
     with pytest.raises(graph_source_hooks.GraphSourceError) as refused:
@@ -639,7 +639,7 @@ def _verdict_refused(env, token_id):
 
 
 def test_5_the_old_attempt_s_review_is_refused_and_recorded_and_approves_nothing(env, decided, reviews):
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     wp, t2 = _person_wp(env)
     doc1 = _submit(env, wp, 81)
@@ -677,8 +677,8 @@ def test_6_review_none_is_approved_with_the_issuer_s_permission_and_the_next_car
 # (T) pre-feature contract: a person's WP was approved under the issuer's own authority (issuer_lacks_approve); an assigned attempt's is the system's (AUTOMATION, T, G-10) — test_fg_ai_roles_l2_manual.py::test_g10_*
 def test_6_review_none_waits_for_a_person_when_the_issuer_lacks_document_approve(pre_feature_attempts, env, decided, reviews, monkeypatch):
     """The issuer (u_kim, the run's starter) lacks ``document.approve``; the author (u_lee) holds it and is never used."""
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review as real_transition
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline.service import transition_document_review as real_transition
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     wp, t2 = _person_wp(env, 0)
     real = workflow._get_user_permissions
@@ -686,7 +686,7 @@ def test_6_review_none_waits_for_a_person_when_the_issuer_lacks_document_approve
         {"document.read"} if (u or {}).get("user_id") == "u_kim" else
         {"document.read", "document.approve", "document.update"} if (u or {}).get("user_id") == "u_lee" else real(u)))
     transitions = []
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
     monkeypatch.setattr(pipeline_service, "transition_document_review",
                         lambda **kw: transitions.append(kw) or real_transition(**kw))
     doc = _submit(env, wp, 81)
@@ -704,14 +704,14 @@ def test_6_review_none_waits_for_a_person_when_the_issuer_lacks_document_approve
 def test_6_a_stop_waits_for_the_review_none_approval_in_flight_on_an_idle_run(env, decided, reviews, monkeypatch):
     """The '안 함' approval on the idle run holds the Stop gate shared until its transition, TR hook and Graph contact are
     over: a Stop's exclusive hold asked meanwhile waits for it, so the Stop commits after the approval, never across it."""
-    from flowgate.card_settings import legacy_adapter
-    from flowgate.graph_run import fencing
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.card.settings.runtime import auto_approval
+    from flowgate.flow.graph.run.execution import fencing
+    from flowgate.flow.graph.http import v01_contact
 
     wp, t2 = _person_wp(env, 0)
     doc, token = _wp_result(81), _token(env, wp)
     inside, release, approved = threading.Event(), threading.Event(), threading.Event()
-    real = legacy_adapter.approve
+    real = auto_approval.approve
 
     def approve(*args, **kwargs):
         inside.set()
@@ -721,7 +721,7 @@ def test_6_a_stop_waits_for_the_review_none_approval_in_flight_on_an_idle_run(en
         finally:
             approved.set()
 
-    monkeypatch.setattr(legacy_adapter, "approve", approve)
+    monkeypatch.setattr(auto_approval, "approve", approve)
     errors, seen = [], []
 
     def submit():
@@ -753,7 +753,7 @@ def test_6_a_stop_waits_for_the_review_none_approval_in_flight_on_an_idle_run(en
 
 # (T) pre-feature contract: the issuer's own authority of a person's WP (assigned: AUTOMATION, G-10)
 def test_6_a_passed_review_waits_for_a_person_when_the_issuer_lacks_document_approve(pre_feature_attempts, env, decided, reviews, monkeypatch):
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     wp, t2 = _person_wp(env)
     doc = _submit(env, wp, 81)
@@ -778,7 +778,7 @@ def _completions(env, key):
 
 
 def _person_run_result(env, key, seq=81):
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
     from test_fg_card_settings_review import _result
 
     doc, token = _result(seq, "T"), _token(env, key)
@@ -788,7 +788,7 @@ def _person_run_result(env, key, seq=81):
 
 def test_6_a_person_s_run_card_of_a_pre_feature_attempt_with_review_none_completes_as_human_submitted_once(
         pre_feature_attempts, env, decided, reviews):
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     key, t2 = _person_wp(env, 0, card=("T", LEE))
     doc, token = _person_run_result(env, key)
@@ -805,7 +805,7 @@ def test_6_a_person_s_run_card_of_a_pre_feature_attempt_with_review_none_complet
 
 def test_6_a_person_s_run_card_of_a_pre_feature_attempt_is_reviewed_once_and_its_pass_completes_it(
         pre_feature_attempts, env, decided, reviews):
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.graph.http import v01_contact
 
     key, t2 = _person_wp(env, 1, card=("T", LEE))
     doc, token = _person_run_result(env, key)
@@ -830,7 +830,7 @@ def test_6_a_person_s_run_card_step_lost_after_its_bind_is_taken_by_the_run_read
     """The binder's post-commit step of a person's submission is lost (the process restarts between the commit and the
     job: the job never runs and the node's in-memory mark is gone). The next run read's reconciliation takes the step as
     the job would have — its review, or with 'none' its completion — once, however often it reads."""
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     key, t2 = _person_wp(env, count, card=("T", LEE))
     real = review_stage.follow_person_result
@@ -873,7 +873,7 @@ def _row(rid, verdict, revision, findings="[]"):
 
 
 def _gate(**updates):
-    from modules.flow_gate.services.ai_invoke import review
+    from flowgate.ai.invoke.engine import review
 
     return review.resolve_document_review_loop_gate({**BASE, **updates})
 
@@ -913,7 +913,7 @@ def test_7_hold_stalled_and_pass_stay_as_they_are(author_revision):
 def test_7_a_rejected_document_s_ai_loop_starts_with_its_rework_and_one_with_no_rework_ai_is_refused():
     from fastapi import HTTPException
 
-    from modules.flow_gate.services.ai_invoke import review
+    from flowgate.ai.invoke.engine import review
 
     first = _gate(starts_with_rework=True, reviews=[])
     assert (first["current_stage"], first["round_no"]) == ("rework", 1)  # as before
@@ -941,11 +941,11 @@ def test_7_the_real_worker_runs_one_review_hop_rejects_and_never_reworks_a_loop_
     """The real worker loop, gate and checkpoint transaction (``test_ai_invoke_document_review_loop_0417``'s real
     worker harness): a loop admitted with no rework AI gets ``issues``: the rejection is made once, the loop stops with
     the author's revision, and no rework hop runs."""
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
-    from modules.flow_gate.services import ai_invoke_service as service
-    from modules.flow_gate.services.ai_invoke import review
-    from modules.flow_gate.services.ai_invoke import worker as worker_module
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
+    from flowgate.ai.invoke import service
+    from flowgate.ai.invoke.engine import review
+    from flowgate.ai.invoke.engine import worker as worker_module
 
     conn = sqlite3.connect(tmp_path / "worker-author.db")
     conn.row_factory = sqlite3.Row
@@ -1063,7 +1063,7 @@ def test_8_a_submission_bound_by_the_reconciliation_after_a_lost_contact_takes_i
     reconciliation (``reconcile_if_needed``) or a Resume's (``reconcile_links``) binds it and hands it to the card as the
     contact would have, into the same post-commit jobs: one review, or with 'none' the automatic approval. Recovering
     again starts nothing more."""
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     wp, t2 = _person_wp(env, count)
     doc = _wp_result(81)
@@ -1092,8 +1092,8 @@ def test_8_a_submission_bound_by_the_reconciliation_after_a_lost_contact_takes_i
 
 # (T) pre-feature contract: the scene without the PERSON_RESULT port is the code before 0083 WP-4 (a pre-feature attempt by construction)
 def test_the_card_registers_the_person_result_port_and_without_it_the_graph_hands_nothing(pre_feature_attempts, env, decided, reviews):
-    from flowgate.card_settings import review_stage
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
+    from flowgate.flow.card.settings.review import stage as review_stage
+    from flowgate.flow.graph.ports import card_settings_ports as ports
 
     assert ports.registered(ports.PERSON_RESULT) and ports.PERSON_RESULT in ports.PORT_NAMES
     ports.unregister(ports.PERSON_RESULT)

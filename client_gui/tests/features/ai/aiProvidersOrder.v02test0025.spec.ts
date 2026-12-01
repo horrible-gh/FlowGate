@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
-import { setCurrentUser } from '@/core/auth/currentUser'
+import { setCurrentUserWithCaps as setCurrentUser } from '../../helpers/capabilities'
 import AiProvidersPanel from '@/features/ai/providers/AiProvidersPanel.vue'
 import * as api from '@/features/ai/api'
 import type { ProviderItem } from '@/features/ai/types'
@@ -63,9 +63,10 @@ describe('v02test.0025 AI 목록 in my own order', () => {
     wrapper.unmount()
   })
 
+  // F90-48: the owner filter is an administrator's only.
   it('an owner filter still moves within my whole order', async () => {
     const save = vi.spyOn(api, 'saveMyAiOrder').mockImplementation(async (order: string[]) => ({ order, system_order_changed: false }))
-    const wrapper = await mountPanel(['sys-local', 'my-remote', 'sys-remote', 'my-local'])
+    const wrapper = await mountPanel(['sys-local', 'my-remote', 'sys-remote', 'my-local'], true)
     await wrapper.findAll('.segmented button')[2].trigger('click') // 내 AI only
     expect(names(wrapper)).toEqual(['My agent', 'My local'])
     await wrapper.findAll('button.grip')[1].trigger('keydown', { key: 'ArrowUp' })

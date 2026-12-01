@@ -14,9 +14,11 @@ from test_card_document_edit_0127 import env, F, D, HEADER  # noqa: F401
 from test_card_document_chat_adapter_0127 import chat, error  # noqa: F401
 from test_card_document_chat_0127 import RUN_ID
 from test_card_document_edit_composition_0127 import composition  # noqa: F401
-from flowgate.card_document_edit import chat_authz, chat_documents, chat_tools, call_ledger, target
-from flowgate.card_documents import repository
-from modules.flow_gate.db import documents, document_revisions
+from flowgate.flow.card.document_edit.chat import authz as chat_authz, documents as chat_documents, tools as chat_tools
+from flowgate.flow.card.document_edit.write import call_ledger
+from flowgate.flow.card.document_edit import target
+from flowgate.flow.card.documents import repository
+from flowgate.workspace.document.repository import documents, document_revisions
 
 DOC_URL = "/flowgate/api/v2/chat/documents/"
 H = {"Authorization": "Bearer chat"}
@@ -66,6 +68,31 @@ def test_api_card_bound_document_by_doc_id_saves_through_revise_and_replays(chat
     assert len(history) == 1 and history[0]["created_by"] == "user"
     meta = json.loads(chat.env.db._fetch_one("SELECT metadata FROM workflow_events WHERE event_type='doc_edited'")["metadata"])
     assert meta["origin"] == "chat" and meta["node_key"] == "research" and meta["slot"] == "instruction"
+
+
+def test_chat_ts_document_save_uses_scenario_when_legacy_instruction_also_points_to_it(chat, monkeypatch):
+    from test_card_document_edit_0127 import _ts_env, _ts_post, TS_ID, TS_CASE
+
+    path, spec = _ts_env(chat.env, monkeypatch)
+    documents.update(TS_ID, {"status": "open", "doc_review_status": "approved"})
+    repository.insert(F, "ts", "instruction", "TS", TS_ID, True, 0, "user")
+    initial = path.read_text(encoding="utf-8")
+    revised = spec.replace_spec_cases(initial, [{**TS_CASE, "title": "Updated"}], title="TS")
+    saved, _ = api(chat, chat_tools.REVISE_DOC_TOOL,
+                   {"doc_id": TS_ID, "expected_revision": 0, "content": revised})
+    assert saved[0] == 200, saved
+    assert saved[1]["line"]["slot"] == "scenario"
+    assert documents.get_by_id(TS_ID)["doc_review_status"] == "approved"
+
+    response = _ts_post(chat.env, "test-spec", {"expected_doc_id": TS_ID, "expected_revision": 1,
+                                               "idempotency_key": "ts-add", "cases": [TS_CASE, {**TS_CASE, "case_id": "TC-002"}]})
+    assert response.status_code == 200, response.json()
+    assert documents.get_by_id(TS_ID)["doc_review_status"] == "approved"
+
+    repository.insert(F, "other-test", "scenario", "TS", TS_ID, False, 0, "user")
+    with pytest.raises(chat_documents.GraphApiError) as exc:
+        chat_documents._card_line(documents.get_by_id(TS_ID))
+    assert exc.value.code == "card_binding_missing"
 
 
 def test_cli_non_card_document_edit_conflict_replay_and_reread(chat):
@@ -123,14 +150,14 @@ def test_unknown_fields_and_card_coordinates_are_rejected(chat):
 
 
 def test_create_new_document_registers_once_and_is_separate_from_edit(chat, monkeypatch):
-    from modules.flow_gate import process_service
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.workspace.document.workflow import process as process_service
+    from flowgate.account.identity.rbac import permission as permission_service
     monkeypatch.setattr(permission_service, "has_permission", lambda *a: True)
     calls = []
 
     def create_workflow_root(**kw):
         calls.append(kw)
-        from modules.flow_gate.db import groups
+        from flowgate.workspace.project.repository import groups
         group_id = "flowgate.v02.%04d" % (199 + len(calls))
         groups.create({"group_id": group_id, "project_id": kw["project"], "module": kw["module"],
                        "title": kw["title"], "status": "OPEN"})
@@ -161,10 +188,11 @@ def test_create_new_document_registers_once_and_is_separate_from_edit(chat, monk
 
 
 def test_chat_edit_passes_only_its_own_runs_group_lease(chat, monkeypatch):
-    from flowgate.card_document_edit import guards
-    from modules.flow_gate.db import group_ai_leases, tokens
-    from modules.flow_gate.services import mutation_policy
-    from flowgate.card_document_edit.contracts import Origin, Actor
+    from flowgate.flow.card.document_edit.rules import guards
+    from flowgate.ai.invoke.repository import group_ai_leases
+    from flowgate.account.identity.repository import tokens
+    from flowgate.workspace.document.core import mutation_policy
+    from flowgate.flow.card.document_edit.contracts import Origin, Actor
     from types import SimpleNamespace
     token = tokens.get_by_id(chat.token["token_id"])
     lease = {"group_id": F, "run_id": RUN_ID, "token_id": token["token_id"], "action_scope": "chat"}

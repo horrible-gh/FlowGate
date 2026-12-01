@@ -6,11 +6,14 @@ from pathlib import Path
 from unittest.mock import Mock
 import pytest
 from test_fg_card_settings import db_path, env, decided, legacy_cards, FA, _h, _sql, _run_one_card
-from flowgate.graph_run import execution, execution_store as ledger, scheduling, settle, stop, workspace, result_merge
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.graph_workflow.services import run_apply, run_service, node_dispatch
-from modules.flow_gate.services import ai_invoke_service
-from modules.flow_gate.services.ai_invoke import remote_supervisor as supervisor, terminal
+from flowgate.flow.graph.run.execution import service as execution, store as ledger, scheduling, settle, workspace
+from flowgate.flow.graph.run import stop
+from flowgate.flow.graph.run.result import merge as result_merge
+from flowgate.flow.graph.store import run_store
+from flowgate.flow.graph.engine.run import apply as run_apply, service as run_service
+from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
+from flowgate.ai.invoke import service as ai_invoke_service
+from flowgate.ai.invoke.engine.providers import remote_supervisor as supervisor, terminal
 
 pytestmark = pytest.mark.usefixtures('legacy_cards')
 REAL_ACQUIRE = scheduling.acquire
@@ -18,7 +21,8 @@ REAL_ACQUIRE = scheduling.acquire
 @pytest.fixture(autouse=True)
 def isolate_unowned_sweep_state(monkeypatch):
     """Every tick test starts with independent runtime sweep observations."""
-    from modules.flow_gate.services.ai_invoke import admission, remote_supervisor
+    from flowgate.ai.invoke.engine import admission
+    from flowgate.ai.invoke.engine.providers import remote_supervisor
     monkeypatch.setattr(remote_supervisor, "_unowned_sweep_ticks", 0, raising=False)
     monkeypatch.setattr(remote_supervisor, "_unowned_request_candidates", {}, raising=False)
     monkeypatch.setattr(admission, "_review_loop_sweep_candidates", {}, raising=False)
@@ -171,7 +175,7 @@ def test_requested_recovery(scene,monkeypatch,kind,gui):
         with pytest.raises(Exception): scheduling.admit(s.eid,'old',FA)
         monkeypatch.setattr(execution._time_machine(),'busy',lambda _:False)
     elif kind=='B3':
-        from modules.flow_gate.db import group_ai_leases
+        from flowgate.ai.invoke.repository import group_ai_leases
         assert group_ai_leases.acquire(group_id=FA,project_id='flowgate',run_id='legacy',chain_id=None,action_scope='new',worker_identity=None)
         with pytest.raises(Exception): scheduling.admit(s.eid,'old',FA)
         terminal.release_owned_lease({'group_id':FA,'run_id':'legacy'},'test')

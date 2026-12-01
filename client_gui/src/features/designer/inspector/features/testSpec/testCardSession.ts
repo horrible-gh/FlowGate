@@ -71,7 +71,7 @@ function tsFailureParsed(failure: TsReviseFailure) {
   else if (code === 'unauthorized') kind = 'unauthorized'
   else if (code === 'token_kind_not_allowed') kind = 'config'
   else if (code === 'invalid_content' || code === 'invalid_request') kind = 'invalid'
-  else if (code === 'GROUP_AI_RUN_LOCKED' || code === 'workflow_revert_pending') kind = 'running'
+  else if (code === 'run_in_progress' || code === 'GROUP_AI_RUN_LOCKED' || code === 'workflow_revert_pending') kind = 'running'
   else if (code === 'flow_disposed') kind = 'disposed'
   else if (code === 'permission_denied') kind = 'forbidden'
   else if (code === 'not_editable') {
@@ -249,12 +249,15 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     }
     if (['run', 'rerunCase', 'resultEntry'].includes(operation)) {
       if (!test.view.value) return item('reason.busy')
-      const reason = operation === 'run' ? test.runDisabledReason.value : test.caseDisabledReason.value
+      const reason = operation === 'run' ? test.runDisabledReason.value
+        : operation === 'resultEntry' ? test.resultDisabledReason.value : test.caseDisabledReason.value
       if (reason) return item(reason)
       if (operation === 'run') return item(null, test.form.value !== 'legacy')
       const found = view.value?.cases.find((c) => c.caseId === caseId)
       if (!found) return item('guard.no_case')
       if (operation === 'rerunCase' && (found.executionMode !== 'automated' || view.value?.caseCapabilities[caseId!] !== 'case_selectable')) return item('guard.case_unavailable')
+      // F81: no working folder — a case's ▶ is off too (results and evidence stay possible).
+      if (operation === 'rerunCase' && view.value?.runAvailable === false) return item('reason.worktree_missing')
     }
     if (operation === 'rewriteAll' && test.runState.value.active) return item('reason.run_active')
     if (['caseSave', 'caseDelete'].includes(operation) && !presentation.value.hasScenario
@@ -279,10 +282,6 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
   function canOpen(kind: TestCardWindowKind): boolean { return openReason(kind, true) === null }
   function openWindow(kind: TestCardWindowKind, caseId: string | null = null): boolean {
     if (!canOpen(kind)) return false
-    if (kind === 'report' && reportDocId.value) {
-      test.open(reportDocId.value)
-      return true
-    }
     const window = windows[kind]
     window.open = true; window.minimized = false; window.caseId = caseId; window.zIndex = ++front
     // the Frame's window host draws the card's windows from now on, whatever is selected.
@@ -299,7 +298,7 @@ export function createTestCardSession(target: () => InspectorTarget | null, host
     if (documentCommands.includes(operation) && kind === 'forbidden') documentDenied.value = true
     const shared = ['running', 'disposed', 'forbidden', 'not_found', 'network', 'not_approved', 'report_approved', 'origin_pending', 'no_automated', 'unauthorized', 'config', 'detached', 'uncertain', 'binding']
     const failureOperation = operation === 'caseAdd' ? 'caseSave' : operation
-    const key = kind === 'approved' ? 'guard.approved' : kind === 'forbidden' && documentCommands.includes(operation) ? `failure.${failureOperation}_forbidden` : shared.includes(kind) ? `failure.${kind}` : `failure.${failureOperation}_${['conflict', 'invalid'].includes(kind) ? kind : 'other'}`
+    const key = error instanceof TsReviseFailure && code === 'run_in_progress' ? 'failure.scenario_running' : kind === 'approved' ? 'guard.approved' : kind === 'forbidden' && documentCommands.includes(operation) ? `failure.${failureOperation}_forbidden` : shared.includes(kind) ? `failure.${kind}` : `failure.${failureOperation}_${['conflict', 'invalid'].includes(kind) ? kind : 'other'}`
     refusal.value = { operation, key, kind, status, code, message, fieldErrors, error }
   }
   /** T2 also uses this for its direct documentContentSave call, so raw saves share the guard/busy/refusal. */
@@ -469,6 +468,21 @@ export function followTestCardWindows(target: InspectorTarget | null): void {
 }
 /** No window of the card is open any more. */
 export function releaseTestCardWindows(key: string): void { testCardWindowCards.delete(key) }
+
+/**
+ * F81-9: the Canvas card's 시나리오 button asks for the card's scenario window (a TS document always opens as the
+ * scenario, never as a 지시서 document window). The Canvas selects the card; the Frame's window host opens the window
+ * once the selected target is that card and its scenario can open. Another card selected drops the request.
+ */
+export interface TestCardScenarioRequest { readonly projectId: string; readonly flowId: string; readonly nodeKey: string; readonly window?: 'scenario' | 'report' }
+export const testCardScenarioRequest = shallowRef<TestCardScenarioRequest | null>(null)
+export function requestTestCardScenario(request: TestCardScenarioRequest): void { testCardScenarioRequest.value = { ...request } }
+/** The Canvas card's 레포트 button: the card's report window (the result list), never a document window. */
+export function requestTestCardReport(request: Omit<TestCardScenarioRequest, 'window'>): void { testCardScenarioRequest.value = { ...request, window: 'report' } }
+/** Whether `target` is the card a scenario request names. */
+export function testCardScenarioRequested(request: TestCardScenarioRequest | null, target: InspectorTarget | null): boolean {
+  return !!request && !!target && target.projectId === request.projectId && target.flowId === request.flowId && target.nodeId === request.nodeKey
+}
 
 /** Consumers share refs, settings writes and event subscriptions. Inactive cards retain only their memory. */
 export function useTestCardSession(target: () => InspectorTarget | null): ComputedRef<TestCardContext | null> {

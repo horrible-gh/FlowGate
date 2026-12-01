@@ -6,9 +6,9 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.documents.routers import conversation_turns as router_module
-from modules.flow_gate.services import conversation_turn_service as service
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.workspace.conversation.turns import document_routes as router_module
+from flowgate.workspace.conversation.turns import turn as service
 
 
 def _result(replayed: bool = False) -> dict:
@@ -35,7 +35,7 @@ def _client() -> TestClient:
     app = FastAPI()
     app.include_router(router_module.router)
     app.dependency_overrides[get_current_user] = lambda: {
-        "user_id": "u1", "username": "User"
+        "user_id": "u1", "username": "User", "is_admin": True
     }
     return TestClient(app)
 
@@ -84,7 +84,7 @@ def test_session_idempotent_replay_is_200_and_domain_error_uses_detail_envelope(
 
 
 def test_old_whole_file_append_route_was_removed_from_documents_router():
-    from modules.flow_gate.documents.routers import documents
+    from flowgate.workspace.document.core import routes as documents
 
     paths = [route.path for route in documents.router.routes]
     assert "/documents/{doc_id}/conversation/turn" not in paths

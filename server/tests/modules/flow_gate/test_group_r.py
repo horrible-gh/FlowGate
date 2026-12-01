@@ -1,7 +1,7 @@
 from __future__ import annotations
 from unittest.mock import patch
 
-from modules.flow_gate import process_service
+from flowgate.workspace.document.workflow import process as process_service
 
 
 def test_create_requirement_rejects_second_r():
@@ -16,9 +16,9 @@ def test_create_requirement_rejects_second_r():
     existing_group = {"group_id": "proj.mod.1", "project_id": "proj", "module": "mod"}
 
     with (
-        patch("modules.flow_gate.process_service.db.get_allowed_projects", return_value=[]),
-        patch("modules.flow_gate.process_service.db.get_group", return_value=existing_group),
-        patch("modules.flow_gate.process_service.db.get_documents_by_group_id", return_value=existing),
+        patch("flowgate.workspace.document.workflow.process.db.get_allowed_projects", return_value=[]),
+        patch("flowgate.workspace.document.workflow.process.db.get_group", return_value=existing_group),
+        patch("flowgate.workspace.document.workflow.process.db.get_documents_by_group_id", return_value=existing),
     ):
         res = process_service.create_requirement(
             project="proj",

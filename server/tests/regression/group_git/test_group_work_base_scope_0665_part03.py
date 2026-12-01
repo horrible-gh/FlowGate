@@ -38,8 +38,8 @@ from tests.regression.group_git.test_group_work_base_scope_0665 import (
 )
 
 def test_E_untracked_refusal_does_not_move_the_floor(proj):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.review import GitServiceError
     gid = proj.group(8, work_base="v0.2")
     # A policy-excluded path is never absorbed, so it stays untracked and blocks.
     proj.origin_commit("v0.2", "debug.log", "theirs\n")
@@ -54,8 +54,8 @@ def test_E_untracked_refusal_does_not_move_the_floor(proj):
         svc.group_update_untracked_recover(gid, ["README.md"], "remove")
     assert "debug.log" in bad.value.details["allowed"]
 def test_E_prime_rewritten_work_base_fails_explicitly(proj):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.review import GitServiceError
     gid = proj.group(9, work_base="v0.2")
     proj.commit(gid, "g.txt", "g\n")
     # v0.2 is rewritten on both sides: a new root-less history replaces it.
@@ -78,9 +78,9 @@ def test_E_prime_rewritten_work_base_fails_explicitly(proj):
         svc.update_from_base(gid)
     assert upd.value.code in ("group_work_base_diverged", "group_work_base_source_rewritten")
 def test_D_F_new_groups_pin_the_base_and_base_change_pins_locked_null_rows(proj):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     created = pipeline_service.create_group(
         project_id=proj.pid, module="default", title="t", actor_user_id="u",
@@ -103,7 +103,7 @@ def test_D_F_new_groups_pin_the_base_and_base_change_pins_locked_null_rows(proj)
     proj.commit(legacy, "d.txt", "d\n")
     assert _scope(proj.pid, legacy) == {"d.txt"}
 def test_LB1_reset_marker_is_verified(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     gid = proj.group(11, work_base="v0.2")
     fork = _state(gid)["work_base_sha"]
     _forget_floor(gid)

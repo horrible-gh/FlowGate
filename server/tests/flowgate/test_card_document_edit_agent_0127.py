@@ -10,15 +10,23 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from test_card_document_edit_0127 import env, F, D, HEADER, business_state, count
-from modules.flow_gate.api import inbox_routes as inbox
-from modules.flow_gate.db import documents, tokens, document_revisions
-from modules.flow_gate.services import token_service, graph_source_hooks, api_server_tools
-from modules.flow_gate.services.ai_invoke import worker
-from modules.flow_gate.graph_workflow.services import card_document_ports as ports, flow_guard
-from modules.flow_gate.graph_workflow.api import envelope
-from modules.flow_gate.storage import paths
-from flowgate.card_document_edit import integration, agent_adapter, agent_binding, agent_errors, guards, contacts, target, legacy_edit
-from flowgate.card_documents import repository
+from flowgate.workspace.document.inbox import routes as inbox
+from flowgate.workspace.document.repository import documents, document_revisions
+from flowgate.account.identity.repository import tokens
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.flow.graph.ports import graph_source_hooks
+from flowgate.ai.source.tools import api_server as api_server_tools
+from flowgate.ai.invoke.engine import worker
+from flowgate.flow.graph.ports import card_document_ports as ports
+from flowgate.flow.graph.canvas import flow_guard
+from flowgate.flow.graph.http import envelope
+from flowgate.infra.storage import paths
+from flowgate.flow.card.document_edit import integration, target
+from flowgate.flow.card.document_edit.agent import adapter as agent_adapter, binding as agent_binding, errors as agent_errors
+from flowgate.flow.card.document_edit.rules import guards
+from flowgate.flow.card.document_edit.write import contacts
+from flowgate.flow.card.document_edit.legacy import edit as legacy_edit
+from flowgate.flow.card.documents import repository
 
 
 @pytest.fixture
@@ -28,7 +36,7 @@ def agent(env, monkeypatch):
     integration.register()
     monkeypatch.setattr(legacy_edit, "has_permission", lambda *a: True)
     monkeypatch.setattr(graph_source_hooks, "_fence_handler", None)
-    from modules.flow_gate.services import node_title_hooks
+    from flowgate.flow.card.identity import node_title_hooks
     monkeypatch.setattr(node_title_hooks, "after_registration", lambda *a: None)
     issued = token_service.issue("flowgate", F, "edit", D, "user")
     raw = issued["raw_token"]
@@ -175,7 +183,7 @@ def test_permissions_precede_current_slot_and_no_current_information(agent,monke
     monkeypatch.setattr(target,"resolve_current",lambda *a:{**old(*a),"document":{**agent.env.doc,"doc_id":"private"}})
     monkeypatch.setattr(guards,"has_permission",lambda *a:False)
     value=assert_failure(agent.post(payload()),403,"permission_denied")
-    assert value["error"]["params"] == {"flow_id":F,"required":"perm_document_update"}
+    assert value["error"]["params"] == {"flow_id":F,"required":"project.document.update"}
     assert_failure(agent.post(payload(expected_revision=None)),422,"expected_revision_missing")
     monkeypatch.setattr(guards,"has_permission",lambda *a:True)
     assert_failure(agent.post(payload()),409,"slot_document_changed")
@@ -300,8 +308,8 @@ def test_doc_path_read_once_and_jail(agent,monkeypatch):
 
 
 def test_rejected_history_fresh_and_replay_does_not_write_it_again(agent,monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service as pipeline
-    from modules.flow_gate.db import workflow_sequences
+    from flowgate.flow.workflow.pipeline import service as pipeline
+    from flowgate.flow.workflow.repository import workflow_sequences
     history=[{"rejection_id":"rej-one","reason":"fix it","review_id":7}]
     documents.update(D,{"doc_review_status":"rejected","rejection_history":json.dumps(history)})
     monkeypatch.setattr(workflow_sequences,"get_item_by_result_doc_id",lambda doc:None)
@@ -328,7 +336,7 @@ def test_rejected_history_fresh_and_replay_does_not_write_it_again(agent,monkeyp
 
 
 def test_v1_full_and_fragment_reads_use_snapshot(agent,monkeypatch):
-    from modules.flow_gate.api.v1 import document_routes
+    from flowgate.workspace.document.core import v1_routes as document_routes
     app=FastAPI();app.include_router(document_routes.router,prefix="/flowgate")
     monkeypatch.setattr(document_routes,"verify_bearer",lambda req:{"_is_user_jwt":True,"issued_to":"user"})
     # Partial reads also check project access; this test supplies auth explicitly.
@@ -373,7 +381,7 @@ def test_unreadable_body_rejects_without_recovery(agent):
 
 
 def test_noncard_late_link_is_reclassified_before_storage(agent,monkeypatch):
-    from flowgate.card_document_edit import legacy_store
+    from flowgate.flow.card.document_edit.legacy import store as legacy_store
     repository.delete(F,"research","instruction","N")
     original=legacy_store.legacy_store
     def attach_before_guard(req):
@@ -387,7 +395,7 @@ def test_noncard_late_link_is_reclassified_before_storage(agent,monkeypatch):
 
 
 def test_mapped_node_never_searches_another_card(agent,monkeypatch):
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.store import run_store
     monkeypatch.setattr(run_store,"node_run_by_token",lambda _: {"run_id":"gr-one","node_key":"different","stage":"instruction"})
     monkeypatch.setattr(run_store,"run_by_id",lambda _: {"group_id":F})
     monkeypatch.setattr(run_store,"node_runs",lambda _: [])
@@ -396,7 +404,7 @@ def test_mapped_node_never_searches_another_card(agent,monkeypatch):
 
 
 def test_recorded_coordinate_is_fixed_even_when_slot_is_empty(agent,monkeypatch):
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.store import run_store
     token=token_service.verify(agent.raw)
     monkeypatch.setattr(run_store,"node_run_by_token",lambda _: {"run_id":"gr-one","node_key":"research","stage":"instruction"})
     monkeypatch.setattr(run_store,"run_by_id",lambda _: {"group_id":F})
@@ -412,14 +420,14 @@ def test_recorded_coordinate_is_fixed_even_when_slot_is_empty(agent,monkeypatch)
     assert_failure(agent.post(payload()),404,"no_document")
 
 
-def test_ts_shared_scenario_is_one_instruction_coordinate(agent,monkeypatch):
+def test_ts_legacy_alias_resolves_to_scenario_coordinate(agent,monkeypatch):
     documents.update(D,{"type_code":"TS"})
     repository.delete(F,"research","instruction","N")
     repository.insert(F,"research","instruction","TS",D,True,0,"user")
     repository.insert(F,"research","scenario","TS",D,False,1,"user")
     monkeypatch.setattr(target.settings,"card_node",lambda *a:{**agent.env.node,"doc_type":"TS"})
     bound=agent_binding.bind(token_service.verify(agent.raw),documents.get_by_id(D))
-    assert bound["slot"]=="instruction"
+    assert bound["slot"]=="scenario"
 
 
 def test_supersede_binding_keeps_old_token_coordinate(agent):
@@ -436,7 +444,7 @@ def test_supersede_binding_keeps_old_token_coordinate(agent):
 
 
 def test_store_event_failure_rolls_back_and_does_not_consume(agent,monkeypatch):
-    from flowgate.card_document_edit import store as revision_store
+    from flowgate.flow.card.document_edit.write import store as revision_store
     original=revision_store.workflow_events.create
     def broken(event):
         if event["event_type"]=="doc_edited":raise RuntimeError("event fail")
@@ -467,7 +475,7 @@ def test_stop_shared_hold_remains_through_contacts_and_consumption(agent,monkeyp
 
 
 def test_real_workplan_agent_and_replay_share_common_result(agent,monkeypatch):
-    from modules.flow_gate.services import work_plan_service as wp, work_plan_apply_service as apply
+    from flowgate.flow.workplan.plan import service as wp, apply
     plan=wp.empty_recovery_body("flowgate")
     agent.env.path.write_bytes(wp.dumps(plan).encode())
     documents.update(D,{"type_code":"WP"})
@@ -489,7 +497,7 @@ def test_real_workplan_agent_and_replay_share_common_result(agent,monkeypatch):
 
 
 def test_real_tr2_store_does_not_call_legacy_save_or_replace_expected(agent,monkeypatch):
-    from modules.flow_gate.documents import tr2_service as tr2
+    from flowgate.delivery.report.tr2 import service as tr2
     proposal={"edit_spec":{"edits":[],"deferred":[],"termination":"done","gate":{"commands":[]}}}
     documents.update(D,{"type_code":"TR2"})
     agent.env.path.write_bytes(b"{}")
@@ -533,7 +541,7 @@ def test_worker_null_object_and_missing_registration_fail_closed(agent):
 
 
 def test_snapshot_revision_is_printed_even_in_first_write_mention(agent):
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
     token=token_service.verify(agent.raw)
     text=mention_service.build_mention_from_token_rec(token,"N","in_progress",documents.get_by_id(D),
         "http://localhost/flowgate/api/v1",agent.raw,action_scope="edit",first_write=True)
@@ -550,9 +558,9 @@ def test_verify_state_precedes_input_errors(agent,field):
 
 
 def test_rejected_own_registration_and_transition_resume_once(agent,monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service as pipeline
-    from modules.flow_gate.db import workflow_sequences,workflow_item_results
-    from modules.flow_gate.api.v1.events import publisher,event_types
+    from flowgate.flow.workflow.pipeline import service as pipeline
+    from flowgate.flow.workflow.repository import workflow_sequences, workflow_item_results
+    from flowgate.infra.events import publisher,event_types
     documents.update(D,{"doc_review_status":"rejected","rejection_history":json.dumps([
         {"rejection_id":"rej-own","reason":"fix it","review_id":7}])})
     monkeypatch.setattr(workflow_sequences,"get_item_by_result_doc_id",lambda doc:{"id":17,"result_doc_id":D})
@@ -580,7 +588,8 @@ def test_rejected_own_registration_and_transition_resume_once(agent,monkeypatch)
 
 
 def test_late_title_failure_and_summary_failure_remain_success(agent,monkeypatch):
-    from modules.flow_gate.services import node_title_hooks,change_summary_service
+    from flowgate.flow.card.identity import node_title_hooks
+    from flowgate.workspace.document.core.lookup import change_summary as change_summary_service
     monkeypatch.setattr(node_title_hooks,"after_registration",lambda *a:(_ for _ in ()).throw(RuntimeError("hint")))
     monkeypatch.setattr(change_summary_service,"build_text",lambda **kw:(_ for _ in ()).throw(RuntimeError("summary")))
     result=agent.post(payload(node_title={"invalid":"lenient"}))
@@ -589,14 +598,14 @@ def test_late_title_failure_and_summary_failure_remain_success(agent,monkeypatch
 
 
 def test_agent_run_missing_from_current_server_is_forbidden(agent,monkeypatch):
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
     agent.env.db._execute("UPDATE tokens SET ai_run_id=? WHERE token_id=?",["missing-run",agent.issued["token_id"]])
     monkeypatch.setattr(ai_invoke_service,"get_run_record",lambda _:None)
     assert_failure(agent.post(payload(expected_revision=None)),403,"forbidden")
 
 
 def test_summary_text_has_same_canonical_line_and_section_counts(agent):
-    from modules.flow_gate.services import change_summary_service as summaries
+    from flowgate.workspace.document.core.lookup import change_summary as summaries
     before=agent.env.path.parent/"before.md";after=agent.env.path.parent/"after.md"
     a=HEADER.replace("\n","\r\n")+"# Heading\r\nfirst\r\n"
     b=HEADER.replace("\n","\r\n")+"# Heading\r\nsecond\r\n"
@@ -643,7 +652,7 @@ def test_current_continuation_context_selects_edit_schema(agent):
 
 @pytest.mark.parametrize("valid",[True,False])
 def test_provider_loop_delivers_complete_edit_json_without_summary_truncation(agent,monkeypatch,valid):
-    from modules.flow_gate.services import ai_invoke_service as invoke
+    from flowgate.ai.invoke import service as invoke
     sent=[]
     run={**agent.run,"raw_token":agent.raw,"docs_target":1,"mode":"single","timed_out":False,
          "cancel_event":SimpleNamespace(is_set=lambda:bool(sent))}
@@ -678,7 +687,7 @@ def test_shared_slot_without_owner_record_is_binding_failure(agent,monkeypatch):
 
 @pytest.mark.parametrize("code", ["GROUP_AI_RUN_OWNER_MISMATCH", "GRAPH_EXECUTION_LEASE_LOST"])
 def test_mutation_policy_preserves_code_and_params_cli_api(agent, monkeypatch, code):
-    from modules.flow_gate.services import mutation_policy
+    from flowgate.workspace.document.core import mutation_policy
     fields = {"group_id":F, "run_id":"lease-owner", "operation":"inbox_edit"}
     def denied(*args):
         raise mutation_policy.MutationPolicyError(403, code, "lease ownership rejected", **fields)
@@ -700,7 +709,7 @@ def test_uncoded_legacy_failures_are_not_action_scope_failures(status):
 
 
 def test_only_action_scope_source_gets_action_validation(agent, monkeypatch):
-    from modules.flow_gate.services import register_binding
+    from flowgate.ai.source import register_binding
     # The real _bind_register_context source marks only unsupported server scope.
     run = {**agent.run, "register_context":{"action":"chat", "project":"flowgate", "group":F, "doc":D},
            "_register_edit_context":True}
@@ -754,7 +763,7 @@ def test_noncard_guards_keep_legacy_failure_contract(agent, monkeypatch, guard):
         expected=inbox._fail(422,"legacy frontmatter failure")
         monkeypatch.setattr(inbox,"_frontmatter_submission_guard",lambda *a,**kw:expected)
     elif guard=="scope":
-        from modules.flow_gate.services import tr_scope_service
+        from flowgate.delivery.report.commit import scope as tr_scope_service
         monkeypatch.setattr(inbox.tool_registry,"MUTATING_STEP_TYPES",{"N"})
         monkeypatch.setattr(tr_scope_service,"evaluate",lambda **kw:{"verdict":tr_scope_service.VERDICT_REJECT,"notice":"scope rejected"})
         expected=inbox._fail(422,"scope rejected")
@@ -788,7 +797,7 @@ def test_linked_document_keeps_existing_existence_only_contract(agent,monkeypatc
     monkeypatch.setattr(inbox.db_docs,"get_by_id",lambda doc: {"doc_id":"external","project_id":"other","group_id":"other"}
         if doc=="external" else original(doc))
     # Validate/build directly: the fake reference is deliberately outside this test DB's FK set.
-    from flowgate.card_document_edit import agent_rules
+    from flowgate.flow.card.document_edit.agent import rules as agent_rules
     req,_,_=agent_adapter.prepare(agent.raw,payload(linked_doc_id="external") if card else legacy_body(linked_doc_id="external"))
     if not card:
         req=replace(req,transport_extras={**req.transport_extras,"legacy":True})
@@ -829,8 +838,8 @@ def test_noncard_empty_body_keeps_legacy_contract(agent):
 
 
 def test_noncard_new_rejection_alias_stays_an_ignored_extra(agent, monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service as pipeline
-    from modules.flow_gate.db import workflow_sequences
+    from flowgate.flow.workflow.pipeline import service as pipeline
+    from flowgate.flow.workflow.repository import workflow_sequences
     repository.delete(F,"research","instruction","N")
     documents.update(D,{"doc_review_status":"rejected","rejection_history":json.dumps([
         {"rejection_id":"old","review_id":1,"reason":"old"},
@@ -847,7 +856,7 @@ def test_noncard_new_rejection_alias_stays_an_ignored_extra(agent, monkeypatch):
 
 @pytest.mark.parametrize("via", ["cli", "api"])
 def test_optional_shared_title_survives_card_edit_boundary(agent, monkeypatch, via):
-    from modules.flow_gate.graph_workflow.services import first_names_hooks
+    from flowgate.flow.graph.ports import first_names_hooks
     received = []
     def submitted(token, title, doc_id, flow_title=None):
         assert documents.get_by_id(D)["revision_no"] == 1
@@ -868,7 +877,7 @@ def test_optional_shared_title_survives_card_edit_boundary(agent, monkeypatch, v
 
 
 def test_shared_title_dry_run_does_not_call_naming(agent, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import first_names_hooks
+    from flowgate.flow.graph.ports import first_names_hooks
     monkeypatch.setattr(first_names_hooks, "submitted", lambda *args: pytest.fail("dry run naming"))
     response = agent.post(payload(title="로그인 오류 수정", dry_run=True))
     assert response.status_code == 200, response.text

@@ -11,10 +11,12 @@ import pytest
 from l3verify_support_0127 import (l3, kind, PROJECT, FLOW, USER, RUN, TOKEN, PATHS, NO_WRITE,
     unchanged, code, emit, service, documents, tokens, contacts, chat_adapter, chat_authz, chat_gate,
     call_ledger, target, repository, guards, token_service, flow_guard)
-from modules.flow_gate.db import document_revisions, user_chat_source_access
-from modules.flow_gate.storage import paths
-from flowgate.card_document_edit import boundary, store, idempotency
-from flowgate.card_document_edit.errors import GraphApiError
+from flowgate.workspace.document.repository import document_revisions
+from flowgate.interaction.chat.repository import user_chat_source_access
+from flowgate.infra.storage import paths
+from flowgate.flow.card.document_edit.rules import boundary
+from flowgate.flow.card.document_edit.write import store, idempotency
+from flowgate.flow.card.document_edit.errors import GraphApiError
 
 ROUTES=[(p,k) for k in ('N','NR','WP','TR2') for p in PATHS if p not in ('WP','TR2') or p==k]
 
@@ -50,13 +52,13 @@ def test_permission_matrix_issued_to_not_create(l3,monkeypatch,via,permission):
     calls=[]
     def allowed(user,project,perm):
         calls.append((user,project,perm))
-        return perm=='perm_document_read' or (permission=='update_only' and perm=='perm_document_update') or (
-            permission=='create_only' and perm=='perm_document_create') or project=='l3verify-foreign'
+        return perm=='project.document.read' or (permission=='update_only' and perm=='project.document.update') or (
+            permission=='create_only' and perm=='project.document.create') or project=='l3verify-foreign'
     monkeypatch.setattr(guards,'has_permission',allowed)
     before=l3.observe()
     result=l3.request(via)
     assert result[0]==(200 if permission=='update_only' else 403),result
-    assert (USER,PROJECT,'perm_document_update') in calls
+    assert (USER,PROJECT,'project.document.update') in calls
     if permission!='update_only':
         assert code(result)=='permission_denied'
         unchanged(before,l3.observe())

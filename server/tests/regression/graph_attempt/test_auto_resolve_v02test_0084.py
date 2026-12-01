@@ -10,14 +10,15 @@ from unittest.mock import Mock
 
 import pytest
 
-from flowgate.card_merge import auto_resolve as auto
-from flowgate.card_merge import service
-from flowgate.graph_run import result_merge as rm
-from modules.flow_gate.db import group_ai_leases, ai_invoke_runs
-from modules.flow_gate.services import ai_invoke_service as ai
-from modules.flow_gate.services.git.credentials import GitServiceError
+from flowgate.flow.card.merge import auto_resolve as auto
+from flowgate.flow.card.merge import service
+from flowgate.flow.graph.run.result import merge as rm
+from flowgate.ai.invoke.repository import group_ai_leases, ai_invoke_runs
+from flowgate.ai.invoke import service as ai
+from flowgate.infra.git.credentials import GitServiceError
 
 
+REAL_PROVIDERS = auto.providers
 REAL_LAUNCH = auto.launch
 REAL_UNRESOLVED = auto.unresolved
 
@@ -112,7 +113,7 @@ def test_success_has_no_idle_gap_and_exposes_contract(env, monkeypatch):
     assert out["state"] == "succeeded" and out["attempt"] == 1
     assert out["attempts"][0]["result"] == "resolved"
     assert env.commit.call_count == 1 and not auto.working("graph")
-    assert set(out) == {"state", "attempt", "max_attempts", "attempts", "unresolved", "count"}
+    assert set(out) == {"state", "attempt", "max_attempts", "attempts", "unresolved", "count", "phase", "waiting"}
 
 
 def test_three_failures_rebase_switch_and_persistent_reasons(env):
@@ -261,8 +262,8 @@ def test_card_view_uses_catching_up(env, monkeypatch):
 def test_real_launch_adapter_pins_provider_budget_and_prior_failures(env, monkeypatch):
     # Exercise the actual launch adapter rather than the provider boundary double.
     import importlib
-    from modules.flow_gate.api.v1 import git_routes
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
+    from flowgate.delivery.gate import git_routes
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
     auto.tick(7); auto.tick(7); auto.tick(7); auto.tick(7)
     row = auto.get(7)
     row["data"]["attempt"] = 3
@@ -376,7 +377,7 @@ def test_paused_count_and_resume_notification(env):
 
 
 def test_idle_merge_conflict_with_auto_work_is_running(env, monkeypatch):
-    from flowgate.graph_run import settle, execution_store
+    from flowgate.flow.graph.run.execution import settle, store as execution_store
     ctx = SimpleNamespace(run_id="graph", run={"status": "idle", "idle_reason": "merge_conflict"})
     monkeypatch.setattr(execution_store, "working", lambda rid: False)
     assert settle.working(ctx, [])
@@ -385,13 +386,13 @@ def test_idle_merge_conflict_with_auto_work_is_running(env, monkeypatch):
     ctx.run.update(status="paused", idle_reason="merge_conflict")
     monkeypatch.setattr(execution_store, "handing_off", lambda rid: False)
     monkeypatch.setattr(rm, "in_progress", lambda rid: False)
-    from flowgate.gate_decisions import run_hold
+    from flowgate.delivery.gate.decisions.intake import run_hold
     monkeypatch.setattr(run_hold, "gate_live", lambda rid: False)
     assert not settle.working(ctx, [])
 
 
 def test_exhausted_hunks_use_session_root(env, monkeypatch, tmp_path):
-    from modules.flow_gate.services.git import conflict
+    from flowgate.delivery.gate.merge import conflict
     actual_root = tmp_path / "session"
     actual_root.mkdir()
     (actual_root / "a.py").write_text("common\n<<<<<<< ours\na\n||||||| base\nb\n=======\nc\n>>>>>>> theirs\n", encoding="utf-8")
@@ -407,7 +408,7 @@ def test_exhausted_hunks_use_session_root(env, monkeypatch, tmp_path):
 
 
 def test_settle_plan_wakes_resumed_auto_merge(env, monkeypatch):
-    from flowgate.graph_run import settle
+    from flowgate.flow.graph.run.execution import settle
     ctx = SimpleNamespace(run_id="graph", flow_id="flow", run={"status": "idle", "idle_reason": "merge_conflict"})
     monkeypatch.setattr(settle.engine, "node_runs", lambda rid: [])
     monkeypatch.setattr(settle.engine, "read_run_state", lambda ctx: object())
@@ -415,8 +416,8 @@ def test_settle_plan_wakes_resumed_auto_merge(env, monkeypatch):
 
 
 def test_conflict_session_ai_error_response(env, monkeypatch):
-    from modules.flow_gate.services.git import conflict
-    from modules.flow_gate.services import git_service as git
+    from flowgate.delivery.gate.merge import conflict
+    from flowgate.delivery.gate.merge import review as git
     session = {"status": "open", "context": "{}", "group_id": "flow"}
     monkeypatch.setattr(git.db_git, "get_session", lambda mid: session)
     saved = {}
@@ -426,3 +427,107 @@ def test_conflict_session_ai_error_response(env, monkeypatch):
     item = saved["resolver_attempt"]
     assert item["code"] == "ai_error" and item["remaining"] == 1
     assert "exit code 9" in item["reason_summary"]
+
+
+@pytest.mark.parametrize("attempt, real_providers", [(1, False), (2, False), (3, False), (3, True)])
+def test_busy_admission_preserves_budget_and_resumes_same_attempt(env, monkeypatch, attempt, real_providers):
+    from fastapi import HTTPException
+    if real_providers:
+        from flowgate.workspace.project.repository import groups
+        monkeypatch.setattr(auto, "providers", REAL_PROVIDERS)
+        monkeypatch.setattr(groups, "get_by_id", lambda gid: {"project_id": "p", "owner_id": "user"})
+        monkeypatch.setattr(service, "_default_provider", lambda *args: {"id": "first"})
+        # The third attempt has exactly one unused provider in the real selector.
+        monkeypatch.setattr(ai, "list_runtime_providers", lambda *args: {
+            "default_provider_id": "first",
+            "providers": [{"id": "first", "name": "AI"}, {"id": "other", "name": "AI"}],
+        })
+    for _ in range((attempt - 1) * 2):
+        auto.tick(7)
+    launch = auto.launch
+    def busy(*args):
+        raise HTTPException(409, {"code": "run_in_progress", "run_id": "other-run"})
+    monkeypatch.setattr(auto, "launch", busy)
+    for _ in range(4):
+        auto.tick(7)
+        out = auto.wire(auto.get(7))
+        assert out["state"] == "running" and out["phase"] == "waiting_for_run"
+        assert len(out["attempts"]) == attempt - 1
+        assert out["waiting"]["run_id"] == "other-run"
+        pending_provider = auto.get(7)["data"]["pending_attempt"]["provider"]
+        assert pending_provider == {"id": "other" if attempt == 3 else "first", "name": "AI"}
+    env.lease.update(run_id="other-run")
+    auto.tick(7)
+    assert len(env.launches) == attempt - 1
+    # Durable payload alone is enough for another coordinator to continue.
+    pending = auto.get(7)
+    pending["data"]["pending_attempt"]["started_at"] = "2000-01-01T00:00:00+00:00"
+    auto.save(pending)
+    env.lease.clear()
+    monkeypatch.setattr(auto, "launch", launch)
+    auto.tick(7)
+    out = auto.wire(auto.get(7))
+    assert [n for n, _, _ in env.launches] == list(range(1, attempt + 1))
+    assert out["attempt"] == attempt and out["waiting"] is None
+    assert out["attempts"][-1]["result"] == "running"
+    assert out["state"] == "running" and out["phase"] == "waiting"
+    assert env.launches[-1][1] == pending_provider
+    assert out["attempts"][-1]["provider"] == pending_provider
+    assert out["attempts"][-1]["reason_code"] is None
+    assert env.replay.call_count == (1 if attempt >= 2 else 0)
+
+
+def test_existing_lease_waits_without_attempt_and_human_can_stop(env):
+    env.lease.update(run_id="other-run")
+    for _ in range(4):
+        auto.tick(7)
+    out = auto.wire(auto.get(7))
+    assert out["phase"] == "waiting_for_run" and out["attempts"] == []
+    assert auto.working("graph")
+    auto.stop_by_person(7)
+    env.lease.clear()
+    auto.tick(7)
+    assert not env.launches and auto.get(7)["state"] == "stopped_by_person"
+
+
+def test_existing_lease_release_starts_first_attempt(env):
+    env.lease.update(run_id="other-run")
+    auto.tick(7)
+    env.run["status"] = "paused"
+    env.lease.clear()
+    auto.tick(7)
+    assert not env.launches
+    env.run["status"] = "running"
+    auto.tick(7)
+    assert [n for n, _, _ in env.launches] == [1]
+
+
+def test_other_admission_409_is_not_wait(env, monkeypatch):
+    from fastapi import HTTPException
+    def reject(*args):
+        raise HTTPException(409, {"code": "other_error"})
+    monkeypatch.setattr(auto, "launch", reject)
+    auto.tick(7)
+    out = auto.wire(auto.get(7))
+    assert out["attempts"][0]["result"] == "ai_error" and out["waiting"] is None
+
+
+def test_provider_null_name_recovers_and_actual_run_name_wins(env, monkeypatch):
+    from flowgate.ai.providers.repository import ai_providers
+    monkeypatch.setattr(ai_providers, "get_name_any", lambda pid: "Selected AI" if pid == "other" else None)
+    assert auto.provider_identity({"id": "other", "name": "None"}) == {"id": "other", "name": "Selected AI"}
+    assert auto.provider_identity({"id": "missing", "name": "None"}) == {"id": "missing", "name": None}
+    assert auto.provider_identity({"id": "None", "name": "None"}) is None
+    auto.tick(7)
+    env.records["ai-1"]["provider"] = {"id": "actual", "name": "Actual AI"}
+    auto.tick(7)
+    assert auto.wire(auto.get(7))["attempts"][0]["provider"] == {"id": "actual", "name": "Actual AI"}
+
+
+def test_missing_other_provider_has_null_and_reason_code(env, monkeypatch):
+    for _ in range(4):
+        auto.tick(7)
+    monkeypatch.setattr(auto, "providers", lambda row: ({}, "user", None))
+    auto.tick(7)
+    item = auto.wire(auto.get(7))["attempts"][-1]
+    assert item["provider"] is None and item["reason_code"] == "no_other_ai"

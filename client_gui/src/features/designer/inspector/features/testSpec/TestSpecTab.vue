@@ -3,27 +3,37 @@
     <InspectorPaneState v-if="card?.test.status.value === 'loading' && !view" state="loading" />
     <InspectorPaneState v-if="card?.test.errorKey.value" state="error" :message="t(k(card.test.errorKey.value))" retryable @retry="card?.reload()" />
     <div class="test-card-lines" data-test="inspector-slot-list">
+      <InspectorSlotRow v-if="brief.shown" :name="t(k('slot.brief'))" :id="brief.id" :class="{ 'is-empty': !brief.written }" data-slot="brief" :data-doc="brief.id ?? undefined" :data-omitted="brief.written ? undefined : 'true'" :openable="brief.written" @open="openBrief">
+        <template #summary>
+          <InspectorStatusChip :label="brief.written ? t(k('card.written')) : t(k('empty.omitted'))" :tone="brief.written ? 'success' : 'neutral'" data-test="test-card-brief-state" :data-state="brief.written ? 'written' : 'omitted'" />
+        </template>
+        <InspectorOpenButton v-if="brief.written" :title="t(k('open_hint'))" data-test="test-card-brief-open" @click="openBrief" />
+        <IconButton :label="t('gui.designer.inspector.slot.edit')" :title="refusals.update.value ?? t('gui.designer.inspector.slot.edit')" variant="secondary" size="sm" :disabled="!brief.editable" data-test="test-card-brief-edit" :data-refused="refusals.update.value !== null ? 'true' : undefined" @click="editBrief">✎</IconButton>
+      </InspectorSlotRow>
       <InspectorSlotRow v-for="line in lines" :key="line.key" :name="t(k(`slot.${line.key}`))" :id="line.id" :decision-layout="decisionOf(line).visible" :class="{ 'is-empty': line.blank }" :focus="line.key === 'report' && (stage.stage === 5 || card?.reportRecentlyConfirmed.value)" :data-slot="line.key" :data-doc="line.id" :openable="canOpen(line.kind)" @open="openWindow(line.kind)">
         <template #summary>
           <InspectorStatusChip :label="decisionLabel(line)" :tone="decisionTone(line)" :data-test="line.key === 'report' ? 'test-spec-state' : `test-card-${line.key}-state`" :data-state="line.key === 'report' ? runState.key : undefined" />
           <!-- F81: a line is its name and its state chip, as on every other card: no text button, no pass tally.
-               The pass / fail numbers are in the scenario window only. -->
+               The pass / fail numbers are in the scenario window only. The report line draws no [업로드] (the server
+               makes the report again from the case results); its download stays. -->
         </template>
-        <template v-if="line.id" #io><DocumentIoGroup :doc-id="line.id" :project-id="target.projectId" :group-id="target.flowId" :card="cardDocumentContext(target, line.id)" :upload-off="line.key === 'report' ? t(k('card.report_upload_off')) : null" /></template>
+        <template v-if="line.id" #io><DocumentIoGroup :doc-id="line.id" :project-id="target.projectId" :group-id="target.flowId" :card="cardDocumentContext(target, line.id)" :upload-hidden="line.key === 'report'" /></template>
         <template v-if="line.key === 'scenario'">
           <!-- flowgate.v02.0094: the scenario's AI writing is the line's [AI 호출], as on the other cards' lines: it opens
                the document's AI call window (nothing is written until it runs); the 지시서 window only saves. -->
-          <InspectorAiButton v-if="form !== 'legacy' && line.id" :label="t(aiKey)" :title="aiReason ?? t(aiKey)" :state="writing ? 'running' : 'enabled'" :disabled="!writing && !card?.can('rewriteAll').enabled" data-test="test-card-scenario-ai" @click="card?.rewriteAll()" />
+          <InspectorAiButton v-if="form !== 'legacy' && line.id" :label="t(aiKey)" :title="refusals.update.value ?? aiReason ?? t(aiKey)" :state="writing ? 'running' : 'enabled'" :disabled="refusals.update.value !== null || (!writing && !card?.can('rewriteAll').enabled)" data-test="test-card-scenario-ai" @click="writeScenario" />
           <InspectorHistoryButton v-if="stage.hasScenario && line.id" :count="reviewCount" data-test="test-card-review-history" @click="openDocumentHistory(line.id)" />
         </template>
         <template v-if="line.key === 'report'">
           <IconButton v-if="form !== 'legacy' && !card?.test.availability.value.cancel.visible" :label="t(k('card.run'))" :title="shownReason ? t(k(shownReason)) : t(k('card.run'))" variant="secondary" size="sm" :disabled="!runAvailability.enabled" data-test="test-spec-run" :data-busy="card?.test.busy.value === 'run' ? 'true' : undefined" @click="card?.run()">▶</IconButton>
           <IconButton v-if="form !== 'legacy' && card?.test.availability.value.cancel.visible" :label="t(k('card.cancel'))" :title="shownReason ? t(k(shownReason)) : t(k('card.cancel'))" variant="secondary" size="sm" :disabled="!card.test.availability.value.cancel.enabled" data-test="test-spec-cancel" :data-busy="card.test.busy.value === 'cancel' ? 'true' : undefined" @click="card?.cancel()">■</IconButton>
           <Dropdown v-if="card?.test.history.value.length">
-            <template #trigger="{ toggle, triggerAttrs }"><IconButton v-bind="triggerAttrs" :label="t(k('card.run_number'), { n: card.test.history.value.length })" :title="t(k('card.run_number'), { n: card.test.history.value.length })" variant="secondary" size="sm" data-test="test-card-run-history" @click="toggle">↺</IconButton></template>
+            <template #trigger="{ toggle, triggerAttrs }"><IconButton v-bind="triggerAttrs" :label="t(k('card.run_number'), { n: card.test.history.value[0].number ?? '–' })" :title="t(k('card.run_number'), { n: card.test.history.value[0].number ?? '–' })" variant="secondary" size="sm" data-test="test-card-run-history" @click="toggle">↺</IconButton></template>
             <ul class="test-card-history">
-              <li v-for="(row, index) in card.test.history.value" :key="row.runId" data-test="test-spec-history-row" :data-run="row.runId">
-                #{{ card.test.history.value.length - index }} · {{ t(k(row.statusKey)) }} · {{ row.at }}
+              <!-- F81: #n is the run's fixed number (creation order over every run of the TS, the oldest #1), not its place in
+                   this list; it is left out while it cannot be known. -->
+              <li v-for="row in card.test.history.value" :key="row.runId" data-test="test-spec-history-row" :data-run="row.runId" :data-number="row.number ?? undefined">
+                <template v-if="row.number !== null">#{{ row.number }} · </template>{{ t(k(row.statusKey)) }} · {{ row.at }}
                 <span v-if="row.counts">{{ t(k('counts'), { ...row.counts }) }}</span>
                 <span v-if="row.verdictKey">{{ t(k(row.verdictKey)) }}</span>
               </li>
@@ -42,14 +52,18 @@
     <InspectorReason v-if="lines.some(line => line.key === 'report' && line.id) && stage.hasScenario && stage.resultState.key === 'none' && !card?.test.runState.value.active && card?.test.status.value === 'ready'" :text="t(k('missing_case_results'))" data-test="test-spec-missing-results" />
     <InspectorReason v-if="decisions.failure.value" tone="danger" :text="decisions.failure.value" role="alert" data-test="document-decision-failure" />
     <InspectorReason v-if="card?.test.failure.value" tone="danger" :text="t(k(card.test.failure.value.key))" data-test="test-spec-failure" />
+    <InspectorReason v-if="runError" tone="danger" :text="t(k(runError.key), { code: runError.code })" data-test="test-spec-run-error" :data-code="runError.code" />
   </section>
 </template>
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Dropdown from '../../../../../components/ui/Dropdown.vue'
 import IconButton from '../../../../../components/ui/IconButton.vue'
-import { useCardDocumentDecisions } from '../../openDocument'
+import { TEST_BRIEF_SLOT, testBriefWritten } from '../../../center/graph/testCardLines'
+import { INSPECTOR_HOST } from '../../inspectorHost'
+import { inspectorCardNodeKey } from '../../inspectorTarget'
+import { openCardLineAction, openDocument, useCardDocumentDecisions } from '../../openDocument'
 import InspectorDocumentDecision from '../../parts/InspectorDocumentDecision.vue'
 import InspectorAiButton from '../../parts/InspectorAiButton.vue'
 import InspectorHistoryButton from '../../parts/InspectorHistoryButton.vue'
@@ -59,19 +73,25 @@ import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
 import InspectorPaneState from '../../parts/InspectorPaneState.vue'
 import InspectorReason from '../../parts/InspectorReason.vue'
 import type { InspectorTarget } from '../../inspectorTarget'
-import { cardDocumentContext, DocumentIoGroup, openDocumentHistory } from '../../openDocument'
+import { cardDocumentContext, DocumentIoGroup, openDocumentHistory, useDocumentRefusals } from '../../openDocument'
 import { type TestCardWindowKind } from './testCardSession'
-import { testCardPresentation, type TestSpecSlotTone } from './testSpecModel'
+import { testCardPresentation, testSpecRunError, type TestSpecSlotTone } from './testSpecModel'
 import { useTestCard } from './useTestCard'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
+// flowgate.v02test.0090: ✎ (the instruction's editor window) is a document change — the server's refusal of
+// `project.document.update` turns it off with its sentence.
+const refusals = useDocumentRefusals()
 const decisions = useCardDocumentDecisions(() => props.target)
 const k = (key: string) => `gui.inspector.testSpec.${key}`
 const card = useTestCard(() => props.target)
+const host = inject(INSPECTOR_HOST, null)
 const view = computed(() => card.value?.view.value ?? null)
 const stage = computed(() => card.value?.presentation.value ?? testCardPresentation(null))
 const form = computed(() => card.value?.test.form.value ?? 'none')
 const runState = computed(() => card.value?.test.runState.value ?? stage.value.resultState)
+/** flowgate.v02test.0090: why the newest run failed to prepare / execute, as a sentence (the chip keeps "준비 실패"). */
+const runError = computed(() => testSpecRunError(runState.value))
 const runAvailability = computed(() => card.value?.can('run') ?? { enabled: false, reason: 'reason.busy' })
 const shownReason = computed(() => card.value?.test.availability.value.cancel.visible ? card.value.test.availability.value.cancel.reason : runAvailability.value.reason)
 const writing = computed(() => card.value?.writing.value === 'initial' || card.value?.writing.value === 'rewrite-all')
@@ -84,21 +104,50 @@ function canOpen(kind: TestCardWindowKind) {
 function openReason(kind: TestCardWindowKind) {
   return t(k(canOpen(kind) ? 'open_hint' : card.value?.openReason(kind) ?? 'reason.busy'))
 }
+/**
+ * [AI 호출] on the scenario line: F81 removed the instruction line (and its ✎), so the scenario's AI writing is this
+ * card's document change entry point; the server's refusal of `project.document.update` turns it off too.
+ */
+function writeScenario() {
+  if (refusals.update.value !== null) return
+  card.value?.rewriteAll()
+}
 function openWindow(kind: TestCardWindowKind) {
   if (!canOpen(kind)) return
   card.value?.openWindow(kind)
 }
-// F81: two lines only — the scenario and the report. There is no instruction line.
+// F81-22: the short 지시서 (slot `brief`) above the scenario: 생략 until it has text, ✎ writes it (no approval, no review).
+// F81-27: ✎ is a document change — the server's refusal of `project.document.update` turns it off, its sentence is
+// the button's tooltip, and a press opens no window.
+const brief = computed(() => {
+  const line = props.target.cardDocuments.find((item) => item.slot === TEST_BRIEF_SLOT) ?? null
+  const stored = inspectorCardNodeKey(props.target) !== null
+  return { shown: stored, id: line?.docId ?? null, written: testBriefWritten(line), editable: stored && props.target.readOnly === null && refusals.update.value === null }
+})
+function openBrief() {
+  const id = brief.value.id
+  if (id && brief.value.written) openDocument(id, 'view', { card: cardDocumentContext(props.target, id, TEST_BRIEF_SLOT) })
+}
+function editBrief() {
+  if (!brief.value.editable) return
+  const id = brief.value.id
+  if (id) { openDocument(id, 'edit', { card: cardDocumentContext(props.target, id, TEST_BRIEF_SLOT) }); return }
+  openCardLineAction(props.target, { name: t(k('slot.brief')), nameKey: k('slot.brief'), cardSlot: TEST_BRIEF_SLOT }, 'write', host)
+}
+// F81: the scenario and the report lines, under the 지시서.
 interface Line { key: 'scenario' | 'report'; kind: TestCardWindowKind; id: string | null; blank: boolean; label: string; tone: TestSpecSlotTone }
 /**
- * The card's document decision slot of a line. The server keeps a test card's scenario (TS) in its instruction slot
- * (the document decision API names it `instruction`), so the scenario line decides that slot.
+ * The card's document decision slot of a line — where the server keeps the line's document, not a screen name. The
+ * scenario (TS) is decided as `scenario` once the decision read names that slot; until then (a server that still keeps
+ * the TS in the instruction slot) the TS is decided through `instruction`. The screen shows no instruction line.
  */
-const decisionSlot = (line: Line) => (line.key === 'scenario' ? 'instruction' : 'report')
-/** The shared line decision; an empty scenario cannot be approved (✓ off), as an empty document is refused. */
+const decisionSlot = (line: Line) => (line.key === 'report' ? 'report' : decisions.resource.data.value?.documents?.scenario ? 'scenario' : 'instruction')
+/** The cases the scenario window lists (F81-9: 0 cases → the scenario cannot be approved). */
+const caseCount = computed(() => (stage.value.hasScenario ? card.value?.cases?.value?.length ?? 0 : 0))
+/** The shared line decision; a scenario without cases cannot be approved (✓ off, "no cases" tooltip). */
 function decisionOf(line: Line) {
   const row = decisions.row(decisionSlot(line), line.id)
-  return row.action === 'approve' && line.key === 'scenario' && line.blank && !row.disabled ? { ...row, reason: 'empty', disabled: true } : row
+  return row.action === 'approve' && line.key === 'scenario' && caseCount.value === 0 ? { ...row, reason: 'no_cases', disabled: true } : row
 }
 function decide(line: Line) { if (!decisionOf(line).disabled) void decisions.decide(decisionSlot(line), line.id) }
 function decisionLabel(line: Line) {

@@ -17,10 +17,10 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.db import ai_run_identity as identity
-from modules.flow_gate.services import ai_invoke_service as svc
-from modules.flow_gate.services.ai_invoke import runtime
-from modules.flow_gate.storage import filesystem as storage_fs
+from flowgate.ai.invoke.repository import ai_run_identity as identity
+from flowgate.ai.invoke import service as svc
+from flowgate.ai.invoke.engine import runtime
+from flowgate.infra.storage import filesystem as storage_fs
 from tests.integration.ai_run_identity.test_ai_run_identity_0138 import (  # noqa: F401 - fixtures
     identity_db, scratch_case, owner, tree_hash, open_store,
 )
@@ -138,10 +138,10 @@ def test_two_threads_one_creator_and_the_loser_cleans_nothing(scratch_case):
 
 def _create_in_process(db_path, storage_root, row, barrier, result_path):
     from contextlib import nullcontext
-    from modules.flow_gate.db import connection
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from modules.flow_gate.services.ai_invoke import runtime as child_runtime
-    from modules.flow_gate.storage import paths
+    from flowgate.infra.db import connection
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.ai.invoke.engine import runtime as child_runtime
+    from flowgate.infra.storage import paths
 
     root = Path(storage_root)
     connection.STORE = open_store(db_path)
@@ -328,7 +328,7 @@ def test_api_route_returns_the_structured_409(scratch_case, monkeypatch):
     import sys
     import types
     from starlette.requests import Request
-    from modules.flow_gate.api.v1 import ai_invoke_routes as routes
+    from flowgate.ai.invoke import routes
 
     leases, _, _ = _service_stubs(monkeypatch)
     b = owner(group_id=GROUP_B)
@@ -338,9 +338,9 @@ def test_api_route_returns_the_structured_409(scratch_case, monkeypatch):
     monkeypatch.setattr(routes, "_require_user", lambda _: {"issued_to": "user-b", "is_admin": True})
     monkeypatch.setattr(routes.db_projects, "get_by_id",
                         lambda _: {"project_id": PROJECT, "project_name": "FlowGate"})
-    fake = types.ModuleType("modules.flow_gate.api.token_routes")
+    fake = types.ModuleType("flowgate.account.identity.tokens.routes")
     fake._build_api_base = lambda _: "http://testserver/flowgate/api/v1"
-    monkeypatch.setitem(sys.modules, "modules.flow_gate.api.token_routes", fake)
+    monkeypatch.setitem(sys.modules, "flowgate.account.identity.tokens.routes", fake)
     request = Request({"type": "http", "scheme": "http", "server": ("testserver", 80),
                        "path": "/flowgate/api/v1/ai-invoke/start", "headers": [], "query_string": b""})
     body = routes.AiInvokeStartRequest(project=PROJECT, module="v02", group="0138",
@@ -356,8 +356,8 @@ def test_api_route_returns_the_structured_409(scratch_case, monkeypatch):
 # -- Graph: the refusal keeps its code and settles the request (no endless retry) -------
 
 def test_graph_start_failure_keeps_the_conflict_code_and_cancels_the_request(monkeypatch):
-    from flowgate.graph_run import execution
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.run.execution import service as execution
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 
     error = HTTPException(status_code=409, detail={"code": "scratch_path_conflict", "message": "m",
                                                    "phase": "scratch_create", "run_id": "aiv_20261106_000001",
@@ -396,7 +396,7 @@ def test_new_request_with_new_identity_succeeds_and_old_folder_stays(scratch_cas
 
 
 def test_evaluation_bounded_retry_still_moves_to_a_new_id(identity_db, monkeypatch):
-    from modules.flow_gate.services import ai_evaluation_service as evaluation
+    from flowgate.ai.evaluation import service as evaluation
 
     ids = iter(["aiv_20261106_000201", "aiv_20261106_000202"])
     monkeypatch.setattr(evaluation.probe, "_next_run_id", lambda: next(ids))
@@ -446,8 +446,8 @@ def test_real_admission_conflict_then_a_new_request_runs_the_worker_and_ends(scr
     The 0137 rule decides the run's own scratch (``submitted`` -> deleted by owner; ``last_submission_failed`` ->
     retained). The other execution's folder keeps its SHA256 list, NTFS identity and legacy manifest throughout."""
     from tests.modules.flow_gate.test_ai_invoke_pre_run_start_rollback_0550 import _real_admission_stub
-    from modules.flow_gate.db import ai_invoke_runs as db_runs
-    from modules.flow_gate.services.ai_invoke import submission_ledger
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
+    from flowgate.ai.invoke.engine import submission_ledger
 
     _, store = identity_db
     admission, _, leases, releases, revokes, kwargs = _real_admission_stub(monkeypatch)

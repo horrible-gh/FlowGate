@@ -79,10 +79,24 @@
     </div>
 
     <div class="project-explorer-body">
+      <!-- flowgate.v02test.0090 F90-33 (Q 659): before 열기 there is no Project. The panel says so and its button opens
+           the existing project window (the taskbar's [프로젝트 열기]); nothing is read here until a Project is open. -->
+      <EmptyState
+        v-if="!projectId"
+        compact
+        :title="t('gui.designer.project_explorer.no_project')"
+        data-test="project-explorer-no-project"
+      >
+        <template #action>
+          <Button size="sm" variant="primary" data-test="project-explorer-open-project" @click="openProjectWindow">
+            {{ t('gui.designer.project_explorer.open_project') }}
+          </Button>
+        </template>
+      </EmptyState>
       <!-- 0060: while the server is unreachable (the App Shell's banner is up) a tree that never loaded says it is
            reconnecting instead of failing; it reads again by itself (useSelfHeal). -->
       <LoadingState
-        v-if="projectId && (loading || (error !== null && offline))"
+        v-else-if="projectId && (loading || (error !== null && offline))"
         size="sm"
         :label="t(reconnecting || offline ? 'gui.designer.project_explorer.reconnecting' : 'gui.designer.project_explorer.loading')"
         data-test="project-explorer-loading"
@@ -278,6 +292,12 @@ const selection = ref<ExplorerSelection>(null)
 // Reported upward so the Designer can tell "nothing chosen yet" from a chosen target
 //. Only changes are reported: entering the Designer emits nothing.
 watch(selection, (next) => emit('update:selection', next))
+
+// flowgate.v02test.0090 F90-33 (Q 659): the no-Project state's button opens the same project window as the taskbar's
+// [프로젝트 열기] (DesignerShell onTaskbarPin). The window reads the list itself; 열기 there sets the current Project.
+function openProjectWindow() {
+  projectStore.openDialog({ window: true })
+}
 
 const rootNodeId = computed(() => (projectId.value ? projectNodeId(projectId.value) : null))
 const projectName = computed(() =>

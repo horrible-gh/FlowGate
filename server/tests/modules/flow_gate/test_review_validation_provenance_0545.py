@@ -34,12 +34,12 @@ import pytest  # noqa: E402
 
 from inbox_client import post_inbox  # noqa: E402
 
-from modules.flow_gate.api import inbox_routes  # noqa: E402
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.db import review_receipts as db_receipts  # noqa: E402
-from modules.flow_gate.db.connection import to_now_iso_tz  # noqa: E402
-from modules.flow_gate.services import review_receipt_service  # noqa: E402
-from modules.flow_gate.services.ai_invoke import worker  # noqa: E402
+from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.delivery.report.repository import review_receipts as db_receipts  # noqa: E402
+from flowgate.infra.db.connection import to_now_iso_tz  # noqa: E402
+from flowgate.delivery.report.review import review_receipt as review_receipt_service  # noqa: E402
+from flowgate.ai.invoke.engine import worker  # noqa: E402
 
 _MIGRATIONS_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
 

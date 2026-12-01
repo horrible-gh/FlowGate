@@ -3,7 +3,7 @@
 Pure-Python unit over get_sequence_items(): the helper that lets advance_workflow seed
 Section 3 'Reference documents' with the previous document + the one before it.
 """
-from modules.flow_gate.db import workflow_sequences as wfseq
+from flowgate.flow.workflow.repository import workflow_sequences as wfseq
 
 
 def _items():

@@ -25,7 +25,7 @@ from starlette.testclient import TestClient
 
 def inbox_app() -> FastAPI:
     """A FastAPI app carrying only the inbox router."""
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     app = FastAPI()
     app.include_router(inbox_routes.router)

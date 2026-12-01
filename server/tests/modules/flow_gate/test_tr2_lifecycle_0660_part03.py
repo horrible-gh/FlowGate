@@ -37,8 +37,8 @@ from tests.modules.flow_gate.test_tr2_lifecycle_0660 import (
 )
 
 def test_t6_blocked_cancel_keeps_tr2_revert_pending_until_the_retry_succeeds(env, monkeypatch):
-    from modules.flow_gate.db import tr_commit_ledger as db_ledger
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
+    from flowgate.delivery.gate.merge import review as git_service
     group = make_group("0608")
     client = full_api()
     repo = env["repo"]
@@ -47,7 +47,7 @@ def test_t6_blocked_cancel_keeps_tr2_revert_pending_until_the_retry_succeeds(env
     source = repo / "src" / "app.txt"
     assert source.read_bytes() == b"greeting = 'hi'\ncount = 1\n"
     monkeypatch.setattr(git_service, "CANCEL_LOCK_WAIT_SEC", 0)
-    monkeypatch.setattr("modules.flow_gate.services.git.lock.LOCK_WAIT_SEC", 0)
+    monkeypatch.setattr("flowgate.infra.git.locks.mutex.LOCK_WAIT_SEC", 0)
 
     with hold_group_lock(PROJECT, group["group_id"]):
         result = _reopen(doc_id)
@@ -97,7 +97,7 @@ def test_t6_blocked_cancel_keeps_tr2_revert_pending_until_the_retry_succeeds(env
     assert sorted(r["state"] for r in rows) == ["canceled", "live"]
 def test_t6_contaminated_state_without_cancel_is_guarded(env):
     """The chat.0006 shape: reopened status, commit never canceled. Guarded, not editable."""
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     group = make_group("0609")
     client = full_api()
     t2, doc_id = _approved_tr2(env, group, client)
@@ -118,7 +118,7 @@ def test_t5_unblocked_reopen_reports_nothing_pending(env):
     again = approve(client, doc_id, 1, request_key="0660:0610:same")
     assert again.status_code == 409 and again.json()["code"] == "tr2_history_revision_required"
 def test_s2_reopen_names_the_documents_it_deleted(env):
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     group = make_group("0611")
     client = full_api()
     _t2, doc_id = _approved_tr2(env, group, client)

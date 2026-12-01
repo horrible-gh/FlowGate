@@ -88,7 +88,8 @@ from test_fg_integration_persistence_0156 import (
 @pytest.mark.parametrize('with_stop', [False])
 def test_s_d2_7_no_trigger_reclaims_an_integration_in_progress(env, decided, repo, tap, record, monkeypatch,
                                                                 with_stop, ending):
-    from flowgate.graph_run import result_merge, stop as stop_module
+    from flowgate.flow.graph.run.result import merge as result_merge
+    from flowgate.flow.graph.run import stop as stop_module
     sc = scene(env, repo)
     rec = record(f"S-D2-7_{'stop' if with_stop else 'run'}_{ending}", sc)
     gate, entered = _held_merge(monkeypatch)

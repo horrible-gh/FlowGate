@@ -44,8 +44,8 @@ from tests.modules.flow_gate.test_branch_merge_attempt_0630 import (
 )
 
 def test_same_target_cannot_start_a_second_attempt(proj):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.git.credentials import GitServiceError
     p = proj
     out, _before = p.conflict()
     p.branch("feature2")
@@ -55,8 +55,8 @@ def test_same_target_cannot_start_a_second_attempt(proj):
     assert caught.value.code == "merge_target_busy"
     assert caught.value.details["merge_id"] == out["merge_id"]
 def test_group_and_project_addressing_never_cross(proj):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.git.credentials import GitServiceError
     p = proj
     out, _before = p.conflict()
     merge_id = out["merge_id"]
@@ -72,7 +72,7 @@ def test_group_and_project_addressing_never_cross(proj):
     assert svc.merge_route_prefix(merge_id) == f"/projects/{p.pid}/git/merge/{merge_id}"
     assert svc.merge_session_owner_args(merge_id, "ignored") == (None, p.pid)
 def test_project_resolve_token_route_binds_project_merge_and_no_group(proj, monkeypatch):
-    from modules.flow_gate.api.v1 import git_routes
+    from flowgate.delivery.gate import git_routes
     p = proj
     out, _before = p.conflict()
     merge_id = out["merge_id"]
@@ -102,7 +102,7 @@ def test_project_resolve_token_route_binds_project_merge_and_no_group(proj, monk
     assert consumed == ["tok-ok"]
     assert _view(p, merge_id)["resolver_type"] == "ai"
 def test_24_server_state_transitions(proj, monkeypatch):
-    from modules.flow_gate.services.git import branch_merge
+    from flowgate.delivery.gate.merge.branches import merge as branch_merge
     p = proj
     out, _before = p.conflict(files=("same.txt", "other.txt"))
     merge_id = out["merge_id"]
@@ -111,7 +111,7 @@ def test_24_server_state_transitions(proj, monkeypatch):
     branch_merge.start_resolver(p.pid, merge_id, start_run=lambda prov, msgs: "run-24")
     states.append(_view(p, merge_id)["state"])                      # ai_resolving
     monkeypatch.setattr(branch_merge, "_ai_run_status", lambda run_id: "finished")
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     svc.resolve_conflicts(None, merge_id, [{"path": "same.txt", "content": "m\n"}], False,
                           resolver_run_id="run-24", project_id=p.pid)
     states.append(_view(p, merge_id)["state"])                      # conflict_remaining

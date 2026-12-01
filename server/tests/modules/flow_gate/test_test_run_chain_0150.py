@@ -21,7 +21,7 @@ from inbox_client import post_inbox
 def test_inbox_action_allowlist_accepts_test_run(monkeypatch):
     # Regression for the the review finding: action=="test_run" was dispatched
     # below an allowlist that rejected it, so the chain entrance 400'd before the handler.
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     sentinel = inbox_routes.JSONResponse(status_code=299, content={"reached": True})
 
@@ -66,8 +66,8 @@ def test_inbox_test_run_chain_token_gets_continuation_envelope(monkeypatch):
     monkeypatch.setenv("ALLOWED_ORIGIN", "http://127.0.0.1")
     monkeypatch.setenv("CONTEXT", "test")
     monkeypatch.setenv("DB_TYPE", "sqlite")
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import test_run_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     monkeypatch.setattr(
         inbox_routes.token_service, "verify", lambda _raw: _chain_token_rec()
@@ -106,8 +106,8 @@ def test_inbox_test_run_chain_token_gets_continuation_envelope(monkeypatch):
 
 
 def test_inbox_test_run_ordinary_token_has_no_envelope(monkeypatch):
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import test_run_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     rec = _chain_token_rec(target_seq=None)
     monkeypatch.setattr(inbox_routes.token_service, "verify", lambda _raw: rec)
@@ -135,7 +135,7 @@ def test_inbox_test_run_ordinary_token_has_no_envelope(monkeypatch):
 
 
 def test_issue_test_run_request_chain_inherits_scope_and_mention(monkeypatch):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     captured = {}
 
@@ -181,7 +181,7 @@ def test_issue_test_run_request_chain_inherits_scope_and_mention(monkeypatch):
 
 
 def test_issue_test_run_request_manned_stays_ordinary(monkeypatch):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     captured = {}
 
@@ -219,22 +219,22 @@ def test_issue_test_run_request_manned_stays_ordinary(monkeypatch):
 
 
 def test_chain_auto_approve_tsr_requires_continuation_token(monkeypatch):
-    from modules.flow_gate.db import tokens as db_tokens
-    from modules.flow_gate.services import test_run_service
+    from flowgate.account.identity.repository import tokens as db_tokens
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     approve_calls = []
 
     def fake_transition(**kwargs):
         approve_calls.append(kwargs)
 
-    import modules.flow_gate.workflow.pipeline_service as pipeline_service
+    import flowgate.flow.workflow.pipeline.service as pipeline_service
     monkeypatch.setattr(pipeline_service, "transition_document_review", fake_transition)
 
-    import modules.flow_gate.workflow.routers.workflow as workflow_router
+    import flowgate.flow.workflow.pipeline.routes as workflow_router
     monkeypatch.setattr(
         workflow_router, "_get_user_permissions", lambda _u: {"document.approve"}
     )
-    from modules.flow_gate.db import users as db_users
+    from flowgate.account.identity.repository import users as db_users
     monkeypatch.setattr(
         db_users, "get_by_id", lambda _id: {"user_id": _id, "is_admin": 1}
     )
@@ -243,7 +243,7 @@ def test_chain_auto_approve_tsr_requires_continuation_token(monkeypatch):
         "get_by_id",
         lambda _id: {"doc_id": _id, "id": 42, "group_id": "flowgate.default.0150"},
     )
-    import modules.flow_gate.workflow.event_logger as event_logger
+    import flowgate.flow.workflow.pipeline.event_logger as event_logger
     monkeypatch.setattr(
         event_logger, "log_continuous_work_ended", lambda **_k: None, raising=False
     )
@@ -282,7 +282,7 @@ def test_cancelled_chain_run_never_triggers_auto_approve_repair_notify_or_next_t
     reachable only from assemble_tsr's own tail call (:1679) — this pins that a
     cancelled run never reaches assemble_tsr, so auto-approve/repair/failure-notify/the
     next token are all transitively unreachable, not just individually unasserted."""
-    from modules.flow_gate.services import test_run_service as svc
+    from flowgate.delivery.verify.runs import service as svc
 
     doc = {
         "doc_id": "flowgate.default.0150.9200-TS",
@@ -331,8 +331,8 @@ def test_cancelled_chain_run_never_triggers_auto_approve_repair_notify_or_next_t
 
 
 def test_advance_workflow_tsr_head_mints_test_run_token(monkeypatch):
-    from modules.flow_gate.services import workflow_decision_service as wds
-    from modules.flow_gate.services import test_run_service
+    from flowgate.flow.workflow.decision import service as wds
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     spine = {
         "doc_id": "flowgate.default.0150.0001-R",
@@ -374,7 +374,7 @@ def test_advance_workflow_tsr_head_mints_test_run_token(monkeypatch):
         "get_predecessor_result_doc_id",
         lambda _sid, _hid: ts_doc["doc_id"],
     )
-    from modules.flow_gate.db import tokens as db_tokens
+    from flowgate.account.identity.repository import tokens as db_tokens
     monkeypatch.setattr(db_tokens, "get_unconsumed_by_doc_ref", lambda _ref: None)
 
     issued = {}

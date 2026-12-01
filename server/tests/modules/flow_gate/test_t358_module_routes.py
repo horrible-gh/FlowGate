@@ -136,8 +136,8 @@ def t358_client(t358_db):
     """FastAPI TestClient with module routes and mock DB."""
     from unittest.mock import patch
 
-    from modules.flow_gate.api.v1.module_routes import router as module_router
-    from modules.flow_gate.services.auth_outbound import verify_bearer
+    from flowgate.workspace.project.modules.routes import router as module_router
+    from flowgate.ai.source.auth_outbound import verify_bearer
 
     app = FastAPI()
     app.include_router(module_router)
@@ -158,8 +158,12 @@ def t358_client(t358_db):
     def _mock_verify(request):
         return {"issued_to": "tester", "user_id": "tester"}
 
-    with patch("modules.flow_gate.api.v1.module_routes.get_store", return_value=store), \
-         patch("modules.flow_gate.api.v1.module_routes.verify_bearer", side_effect=_mock_verify):
+    # The readable-project filter is covered by test_server_access_guard_v02test_0090.
+    with patch("flowgate.workspace.project.modules.routes.get_store", return_value=store), \
+         patch("flowgate.workspace.project.modules.routes.verify_bearer", side_effect=_mock_verify), \
+         patch("flowgate.workspace.project.modules.routes.can_read_project", return_value=True), \
+         patch("flowgate.workspace.project.modules.routes.readable_project_clause",
+               side_effect=lambda auth, column: (f" AND {column} = ?", ["t358"])):
         client = TestClient(app)
         yield client
 
@@ -261,7 +265,7 @@ class TestModuleRoutes:
 class TestMentionRefDocs:
     def test_build_mention_no_ref_docs(self):
         """No ref_doc_ids ? only one head line in section 3 (T386 new format)."""
-        from modules.flow_gate.services.mention_service import build_mention
+        from flowgate.ai.prompt.mention.service import build_mention
 
         result = build_mention(
             project="proj-t358",
@@ -287,7 +291,7 @@ class TestMentionRefDocs:
 
     def test_build_mention_with_ref_docs(self):
         """Passing ref_doc_ids ? section 3 uses one line each for head + refs (T386 new format)."""
-        from modules.flow_gate.services.mention_service import build_mention
+        from flowgate.ai.prompt.mention.service import build_mention
 
         ref_ids = [
             "t358-server-0001-DS0002",
@@ -315,7 +319,7 @@ class TestMentionRefDocs:
 
     def test_build_mention_ref_docs_appear_in_section3(self):
         """Additional reference docs appear inside the 'Reference Documents' section."""
-        from modules.flow_gate.services.mention_service import build_mention
+        from flowgate.ai.prompt.mention.service import build_mention
 
         result = build_mention(
             project="t358",

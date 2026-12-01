@@ -265,8 +265,8 @@ def ts021_store(ts021_db):
 
     No unittest.mock.patch usage — direct attribute assignment.
     """
-    from modules.flow_gate.db import connection as conn_mod
-    from modules.flow_gate.rbac import permission_service
+    from flowgate.infra.db import connection as conn_mod
+    from flowgate.account.identity.rbac import permission as permission_service
 
     # _TestStore: replace FlowGateStore._db with the real TestDB
     class _TestStore(conn_mod.FlowGateStore):
@@ -278,27 +278,27 @@ def ts021_store(ts021_db):
     conn_mod.STORE = _TestStore()
 
     # Clear the permission cache
-    with permission_service._cache_lock:
+    with permission_service._lock:
         permission_service._cache.clear()
 
     yield
 
     conn_mod.STORE = original_store
-    with permission_service._cache_lock:
+    with permission_service._lock:
         permission_service._cache.clear()
 
 
 @pytest.fixture(scope="module")
 def ts021_app():
     """TS021-specific test app (register routers directly without the CONTEXT prefix)."""
-    from modules.flow_gate.api.token_routes import router as token_router
-    from modules.flow_gate.api.inbox_routes import router as inbox_router
-    from modules.flow_gate.api.v1.list_routes import router as list_router
-    from modules.flow_gate.api.v1.document_routes import router as document_router
-    from modules.flow_gate.api.v1.project_routes import router as project_router
-    from modules.flow_gate.api.v1.group_routes import router as group_router
-    from modules.flow_gate.api.v1.qa_routes import router as qa_router
-    from modules.flow_gate.api.v1.help_routes import router as help_router
+    from flowgate.account.identity.tokens.routes import router as token_router
+    from flowgate.workspace.document.inbox.routes import router as inbox_router
+    from flowgate.workspace.project.listing.routes import router as list_router
+    from flowgate.workspace.document.core.v1_routes import router as document_router
+    from flowgate.workspace.project.projects.routes import router as project_router
+    from flowgate.workspace.project.flows.routes import router as group_router
+    from flowgate.workspace.question.qa_routes import router as qa_router
+    from flowgate.interaction.help.routes import router as help_router
 
     app = FastAPI()
     app.include_router(token_router)
@@ -322,7 +322,7 @@ def ts021_client(ts021_app, ts021_store):
 
 def _make_jwt(user_id: str, roles: list[str] | None = None) -> str:
     """Create a real JWT (call create_access_token directly)."""
-    from modules.flow_gate.auth.jwt_service import create_access_token
+    from flowgate.account.identity.auth.jwt_service import create_access_token
     token, _ = create_access_token(
         user_id=user_id,
         username=user_id,
@@ -345,7 +345,7 @@ def _issue_fg_token(
     issued_to: str = "usr_ts021_worker",
 ) -> dict:
     """Call token_service.issue() directly — real token issuance."""
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
     return token_service.issue(
         project=project,
         group_id=group_id,
@@ -367,7 +367,7 @@ class TestSC01PermissionMatrix:
     """SC-01: permission matrix — verify the current state of D1~D6."""
 
     def test_sc01a_worker_token_issue_200(self, ts021_client):
-        """SC-01-A: role_worker token issuance -> 200 (token_routes correctly uses perm_document_read)."""
+        """SC-01-A: role_worker token issuance -> 200 (token_routes correctly uses project.document.read)."""
         resp = ts021_client.post(
             "/api/v1/token/issue",
             json={
@@ -384,7 +384,7 @@ class TestSC01PermissionMatrix:
         assert "scratch_dir" in body
 
     def test_sc01a_viewer_token_issue_200(self, ts021_client):
-        """SC-01-A(viewer): role_viewer also has perm_document_read, so it returns 200."""
+        """SC-01-A(viewer): role_viewer also has project.document.read, so it returns 200."""
         resp = ts021_client.post(
             "/api/v1/token/issue",
             json={
@@ -397,9 +397,9 @@ class TestSC01PermissionMatrix:
         assert resp.status_code == 200, f"SC-01-A viewer FAIL: {resp.text}"
 
     def test_sc01b_viewer_list_projects_403_d1(self, ts021_client):
-        """SC-01-B: verify the D1 fix — role_viewer -> GET /list/projects -> 200 (D1 fix: perm_document_read).
+        """SC-01-B: verify the D1 fix — role_viewer -> GET /list/projects -> 200 (D1 fix: project.document.read).
 
-        auth_outbound.py uses perm_document_read -> viewer has permission -> 200.
+        auth_outbound.py uses project.document.read -> viewer has permission -> 200.
         """
         token = _issue_fg_token(issued_to="usr_ts021_viewer")
         resp = ts021_client.get(
@@ -469,9 +469,9 @@ class TestSC01PermissionMatrix:
         assert resp.status_code == 403, f"SC-01-D: expected 403, got {resp.status_code}"
 
     def test_sc01e_worker_inbox_edit_403_d5(self, ts021_client):
-        """SC-01-E: verify the D5 fix — role_worker inbox edit -> 200 (perm_document_update fix).
+        """SC-01-E: verify the D5 fix — role_worker inbox edit -> 200 (project.document.update fix).
 
-        inbox_routes.py uses perm_document_update -> worker has permission -> 200.
+        inbox_routes.py uses project.document.update -> worker has permission -> 200.
         """
         # Set doc_ref=doc_id so step 3 passes
         token = _issue_fg_token(action_scope="edit", doc_ref="proj-ts021-__ALL__-0001-NR0001")
@@ -530,8 +530,8 @@ class TestSC02TokenFlow:
 
     def test_sc02b_consumed_token_401(self, ts021_client):
         """SC-02-B: call inbox with a consumed token -> 401."""
-        from modules.flow_gate.services import token_service
-        from modules.flow_gate.db import tokens as db_tokens
+        from flowgate.account.identity.tokens import service as token_service
+        from flowgate.account.identity.repository import tokens as db_tokens
 
         result = _issue_fg_token(action_scope="new", doc_ref=None)
         db_tokens.consume(result["token_id"])
@@ -554,8 +554,8 @@ class TestSC02TokenFlow:
 
     def test_sc02c_expired_token_401(self, ts021_client):
         """SC-02-C: expired token -> 401."""
-        from modules.flow_gate.db import tokens as db_tokens
-        from modules.flow_gate.db.connection import get_store
+        from flowgate.account.identity.repository import tokens as db_tokens
+        from flowgate.infra.db.connection import get_store
 
         result = _issue_fg_token(action_scope="new")
         # Push expires_at into the past
@@ -583,7 +583,7 @@ class TestSC02TokenFlow:
 
     def test_sc02d_revoked_token_401(self, ts021_client):
         """SC-02-D: revoked token -> 401."""
-        from modules.flow_gate.db import tokens as db_tokens
+        from flowgate.account.identity.repository import tokens as db_tokens
 
         result = _issue_fg_token(action_scope="new")
         db_tokens.revoke(result["token_id"])
@@ -694,7 +694,7 @@ class TestSC03DocRefMapping:
 
         qa_service.issue_followup_token() stores the raw doc_id as doc_ref.
         After the D7/D8 fixes: resolve_doc_id("proj-ts021-__ALL__-0001-NR0001") -> direct lookup succeeds.
-        After the D5 fix: perm_document_update passes -> 200.
+        After the D5 fix: project.document.update passes -> 200.
         """
         # Manually issue the QA followup token (store raw doc_ref via token_service.issue())
         result = _issue_fg_token(action_scope="edit", doc_ref="proj-ts021-__ALL__-0001-NR0001")
@@ -713,7 +713,7 @@ class TestSC03DocRefMapping:
             },
             headers=_fg_bearer(result),
         )
-        # After the D7/D8/D5 fixes: step 3 passes (raw == raw), step 4 passes (perm_document_update) -> 200
+        # After the D7/D8/D5 fixes: step 3 passes (raw == raw), step 4 passes (project.document.update) -> 200
         assert resp.status_code == 200, f"SC-03-D: expected 200 (D5/D7/D8 fixed), got {resp.status_code}"
 
 
@@ -834,7 +834,7 @@ class TestSC05ScratchDir:
         inbox_routes._token_scratch_dir() -> project_id-based (proj-ts021)
         Because project_name != project_id, the paths mismatch.
         """
-        from modules.flow_gate.storage.paths import get_storage_root
+        from flowgate.infra.storage.paths import get_storage_root
         import re
 
         result = _issue_fg_token()
@@ -1005,9 +1005,9 @@ class TestSC07QAChannel:
         assert "context binding" in body.get("error_message", "").lower(), body
 
     def test_sc07c_qa_answer_ment_copy_403_d6(self, ts021_client):
-        """SC-07-C: verify the D6 fix — POST /qa/{q_id}/answer -> 200 (perm_document_create fix).
+        """SC-07-C: verify the D6 fix — POST /qa/{q_id}/answer -> 200 (project.document.create fix).
 
-        qa_routes.py uses perm_document_create -> manager has permission -> 200.
+        qa_routes.py uses project.document.create -> manager has permission -> 200.
         """
         resp = ts021_client.post(
             "/api/v1/qa/proj-ts021.__all__.0001.0002-Q/answer",
@@ -1094,7 +1094,7 @@ class TestSC08PathStyleDocument:
         )
         # If the D1 bug remained, this would be 403 — anything else means D1 is fixed
         assert resp.status_code != 403, (
-            f"SC-08-A: D1 not fixed — auth still returns 403. Need to verify perm_document_read usage."
+            f"SC-08-A: D1 not fixed — auth still returns 403. Need to verify project.document.read usage."
         )
 
     def test_sc08b_module_not_all_400(self, ts021_client):

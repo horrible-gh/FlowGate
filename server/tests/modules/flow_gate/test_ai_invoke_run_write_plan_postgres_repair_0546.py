@@ -332,8 +332,8 @@ class TestLivePostgresRepairAndRoundTrip:
         for statement_block in _ai_invoke_runs_ddl_sequence():
             cur.execute(statement_block)
 
-        from modules.flow_gate.db import connection as db_connection
-        from modules.flow_gate.db import dialect as _dialect
+        from flowgate.infra.db import connection as db_connection
+        from flowgate.infra.db import dialect as _dialect
 
         class _PgDB:
             db_type = _dialect.POSTGRESQL
@@ -369,7 +369,7 @@ class TestLivePostgresRepairAndRoundTrip:
         store._db, store._sq = _PgDB(cur.connection), None
         monkeypatch.setattr(db_connection, "STORE", store)
 
-        from modules.flow_gate.db import ai_invoke_runs as db_runs
+        from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 
         yield db_runs, suffix, _base_run(f"air_{suffix}", project_id, group_id), cur
 
@@ -406,7 +406,7 @@ class TestLivePostgresRepairAndRoundTrip:
         write_requested_by_human=False, allow_test_edits=False -- False is the branch
         that raised DatatypeMismatch (True also would; NULL never did)."""
         db_runs, suffix, base_row, cur = real_shape_env
-        from modules.flow_gate.services.ai_invoke import finalize as ai_finalize
+        from flowgate.ai.invoke.engine import finalize as ai_finalize
 
         run = dict(base_row, run_id=f"{base_row['run_id']}_persist",
                    write_requested_by_human=False, allow_test_edits=False)

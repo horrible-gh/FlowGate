@@ -9,10 +9,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.db import group_ai_leases
-from modules.flow_gate.services.git import commit_suggest as s
-from modules.flow_gate.services.git.credentials import GitServiceError
-from modules.flow_gate.services.ai_invoke import provider_cli, runtime
+from flowgate.ai.invoke.repository import group_ai_leases
+from flowgate.delivery.gate.merge import commit_suggest as s
+from flowgate.infra.git.credentials import GitServiceError
+from flowgate.ai.invoke.engine.providers import cli as provider_cli
+from flowgate.ai.invoke.engine import runtime
 from tests.integration.group_worktree.test_group_worktree_stage_0066 import repo, git, put, index, G, SECRET, URL, gs, m, policy, git_routes
 
 ENDPOINT = URL + "/commit-message/suggest"

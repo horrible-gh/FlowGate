@@ -75,10 +75,10 @@ class TestGitEndToEnd(_Scenario):
         # someone else's — that case is the mismatch test above).
         import uuid
 
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.ai_invoke import diagnostics as ai_diagnostics
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.ai.invoke.engine import diagnostics as ai_diagnostics
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0136"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"

@@ -115,7 +115,7 @@ def t823_db():
 @pytest.fixture(scope="module", autouse=True)
 def t823_store(t823_db):
     mock_db, _ = t823_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -137,11 +137,12 @@ def t823_store(t823_db):
 @pytest.fixture(scope="module")
 def t823_seed(t823_db):
     """Seed: project, user, group, document types, Q doc for qa_service test."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db.connection import get_store, now_iso
 
     now = now_iso()
     project_id = "t823prj"
@@ -160,7 +161,7 @@ def t823_seed(t823_db):
         "INSERT OR IGNORE INTO roles (role_id, role_name, created_at, updated_at) VALUES (?,?,?,?)",
         ["role_pm", "PM", now, now],
     )
-    for perm in ("document.create", "document.read", "document.update", "perm_document_create"):
+    for perm in ("document.create", "document.read", "document.update", "project.document.create"):
         store._execute(
             "INSERT OR IGNORE INTO permissions (permission_id, permission_name, created_at) VALUES (?,?,?)",
             [perm, perm, now],
@@ -261,7 +262,7 @@ def t823_seed(t823_db):
 def t823_inbox_client():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     app = FastAPI()
     app.include_router(inbox_routes.router)
@@ -274,8 +275,8 @@ def t823_inbox_client():
 def t823_doc_client():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers.documents import router as doc_router
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.document.core.routes import router as doc_router
 
     app = FastAPI()
     app.include_router(doc_router)
@@ -295,10 +296,10 @@ def test_inbox_standalone_nr_no_head_gets_pending_review(t823_seed, t823_inbox_c
     This covers the T823 gap: transition must fire unconditionally for non-M,
     even when get_pending_head_by_group returns None or a mismatched type.
     """
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db.connection import get_store, now_iso
-    from modules.flow_gate.services import token_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.infra.db.connection import get_store, now_iso
+    from flowgate.account.identity.tokens import service as token_service
 
     # Create a fresh group with NO workflow sequence (standalone submission)
     project_id = t823_seed["project_id"]
@@ -343,16 +344,16 @@ def test_inbox_standalone_nr_no_head_gets_pending_review(t823_seed, t823_inbox_c
         )["raw_token"]
 
     with patch(
-        "modules.flow_gate.api.inbox_routes.get_storage_root",
+        "flowgate.workspace.document.inbox.routes.get_storage_root",
         return_value=tmp_path,
     ), patch(
-        "modules.flow_gate.api.inbox_routes.document_path",
+        "flowgate.workspace.document.inbox.routes.document_path",
         return_value=tmp_path / "docs" / "NR_standalone.md",
     ), patch(
-        "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+        "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
         return_value="NR9901",
     ), patch(
-        "modules.flow_gate.rbac.permission_service.has_permission",
+        "flowgate.account.identity.rbac.permission.has_permission",
         return_value=True,
     ):
         resp = t823_inbox_client.post(
@@ -382,20 +383,20 @@ def test_inbox_standalone_nr_no_head_gets_pending_review(t823_seed, t823_inbox_c
 
 def test_related_doc_creation_gets_pending_review(t823_seed, t823_doc_client, tmp_path):
     """POST /documents/related creates a DS doc → doc_review_status = pending_review."""
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     project_id = t823_seed["project_id"]
     group_id = t823_seed["group_id"]
     r_doc_id = t823_seed["r_doc_id"]
 
     with patch(
-        "modules.flow_gate.documents.routers.documents.storage_paths.document_path",
+        "flowgate.workspace.document.core.routes.storage_paths.document_path",
         return_value=tmp_path / "ds_related.md",
     ), patch(
-        "modules.flow_gate.documents.routers.documents.numbering_service.reserve_document",
+        "flowgate.workspace.document.core.routes.numbering_service.reserve_document",
         return_value="DS9901",
     ), patch(
-        "modules.flow_gate.documents.routers.documents.get_storage_root",
+        "flowgate.workspace.document.core.routes.get_storage_root",
         return_value=tmp_path,
     ):
         resp = t823_doc_client.post(
@@ -423,17 +424,17 @@ def test_related_doc_creation_gets_pending_review(t823_seed, t823_doc_client, tm
 
 def test_generic_create_document_non_r_gets_pending_review(t823_seed, t823_doc_client, tmp_path):
     """POST /documents (N type) → doc_review_status = pending_review."""
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     project_id = t823_seed["project_id"]
     group_id = t823_seed["group_id"]
     doc_id = f"{group_id}-N9901"
 
     with patch(
-        "modules.flow_gate.documents.routers.documents.storage_paths.document_path",
+        "flowgate.workspace.document.core.routes.storage_paths.document_path",
         return_value=tmp_path / "n_generic.md",
     ), patch(
-        "modules.flow_gate.documents.routers.documents.get_storage_root",
+        "flowgate.workspace.document.core.routes.get_storage_root",
         return_value=tmp_path,
     ):
         resp = t823_doc_client.post(
@@ -461,18 +462,18 @@ def test_generic_create_document_non_r_gets_pending_review(t823_seed, t823_doc_c
 
 def test_qa_service_create_answer_doc_gets_pending_review(t823_seed, tmp_path):
     """qa_service.create_answer_doc() creates A doc → doc_review_status = pending_review."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import qa_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.question import qa as qa_service
 
     q_doc_id = t823_seed["q_doc_id"]
     q_doc = db_docs.get_by_id(q_doc_id)
     assert q_doc is not None
 
     with patch(
-        "modules.flow_gate.services.qa_service.numbering_service.reserve_document",
+        "flowgate.workspace.question.qa.numbering_service.reserve_document",
         return_value="9901-A",
     ), patch(
-        "modules.flow_gate.services.qa_service.document_path",
+        "flowgate.workspace.question.qa.document_path",
         return_value=tmp_path / "a_doc_9901.md",
     ):
         a_doc_id, _ = qa_service.create_answer_doc(
@@ -493,17 +494,17 @@ def test_qa_service_create_answer_doc_gets_pending_review(t823_seed, tmp_path):
 
 def test_generic_create_document_r_stays_null(t823_seed, t823_doc_client, tmp_path):
     """POST /documents (R type) → doc_review_status stays NULL (correct per PM policy)."""
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     project_id = t823_seed["project_id"]
     group_id = t823_seed["group_id"]
     doc_id = f"{group_id}-R9901"
 
     with patch(
-        "modules.flow_gate.documents.routers.documents.storage_paths.document_path",
+        "flowgate.workspace.document.core.routes.storage_paths.document_path",
         return_value=tmp_path / "r_generic.md",
     ), patch(
-        "modules.flow_gate.documents.routers.documents.get_storage_root",
+        "flowgate.workspace.document.core.routes.get_storage_root",
         return_value=tmp_path,
     ):
         resp = t823_doc_client.post(
@@ -531,10 +532,10 @@ def test_generic_create_document_r_stays_null(t823_seed, t823_doc_client, tmp_pa
 
 def test_inbox_m_fast_path_approved_regression(t823_seed, t823_db, t823_inbox_client, tmp_path):
     """M-type inbox submission → doc_review_status = approved (M fast-path unchanged)."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.services import token_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.account.identity.tokens import service as token_service
 
     project_id = t823_seed["project_id"]
     m_group_id = "t823prj-__ALL__-0020"
@@ -569,16 +570,16 @@ def test_inbox_m_fast_path_approved_regression(t823_seed, t823_db, t823_inbox_cl
         )["raw_token"]
 
     with patch(
-        "modules.flow_gate.api.inbox_routes.get_storage_root",
+        "flowgate.workspace.document.inbox.routes.get_storage_root",
         return_value=tmp_path,
     ), patch(
-        "modules.flow_gate.api.inbox_routes.document_path",
+        "flowgate.workspace.document.inbox.routes.document_path",
         return_value=tmp_path / "docs" / "M823_document.md",
     ), patch(
-        "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+        "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
         return_value="M9901",
     ), patch(
-        "modules.flow_gate.rbac.permission_service.has_permission",
+        "flowgate.account.identity.rbac.permission.has_permission",
         return_value=True,
     ):
         resp = t823_inbox_client.post(
@@ -607,8 +608,8 @@ def test_inbox_m_fast_path_approved_regression(t823_seed, t823_db, t823_inbox_cl
 
 def test_inbox_nr_with_head_still_pending_review(t823_seed, t823_inbox_client, tmp_path):
     """Inbox new NR with matching workflow head → pending_review (T820 regression guard)."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import token_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.account.identity.tokens import service as token_service
 
     seed = t823_seed
     with patch.object(token_service, "_scratch_dir", return_value=tmp_path / "scratch_t820reg"):
@@ -621,16 +622,16 @@ def test_inbox_nr_with_head_still_pending_review(t823_seed, t823_inbox_client, t
         )["raw_token"]
 
     with patch(
-        "modules.flow_gate.api.inbox_routes.get_storage_root",
+        "flowgate.workspace.document.inbox.routes.get_storage_root",
         return_value=tmp_path,
     ), patch(
-        "modules.flow_gate.api.inbox_routes.document_path",
+        "flowgate.workspace.document.inbox.routes.document_path",
         return_value=tmp_path / "docs" / "NR_head_reg.md",
     ), patch(
-        "modules.flow_gate.api.inbox_routes.numbering_service.reserve_document",
+        "flowgate.workspace.document.inbox.routes.numbering_service.reserve_document",
         return_value="NR9801",
     ), patch(
-        "modules.flow_gate.rbac.permission_service.has_permission",
+        "flowgate.account.identity.rbac.permission.has_permission",
         return_value=True,
     ):
         resp = t823_inbox_client.post(
@@ -654,7 +655,7 @@ def test_inbox_nr_with_head_still_pending_review(t823_seed, t823_inbox_client, t
     assert doc["doc_review_status"] == "pending_review", (
         f"Expected pending_review for inbox NR with head, got {doc['doc_review_status']!r}"
     )
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
     item = db_wfseq.get_item_by_result_doc_id(doc_id)
     assert item is not None
     assert item["type"] == "NR"
