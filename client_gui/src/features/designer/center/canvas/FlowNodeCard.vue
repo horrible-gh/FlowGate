@@ -132,6 +132,13 @@
     </div>
     <div class="flow-node-footer" data-test="designer-canvas-node-footer">
       <div class="flow-node-documents">
+        <!-- A command card has no document: its footer says how many commands it holds and how its last run ended. -->
+        <span v-if="data.commandCard" class="flow-node-commands" data-test="designer-canvas-node-commands"
+          :title="commandCardTitle">
+          <span class="flow-node-commands-count">{{ t(data.commandCard.count.key, data.commandCard.count.params) }}</span>
+          <span v-if="data.commandCard.run" class="flow-node-commands-run" :data-tone="data.commandCard.run.tone"
+            data-test="designer-canvas-node-command-run">{{ t(data.commandCard.run.key, data.commandCard.run.params) }}</span>
+        </span>
         <button v-for="doc in data.documents" :key="cardDocumentButtonKey(doc)" type="button"
           class="flow-node-document nodrag nopan" :class="{ 'is-empty': doc.empty }"
           :title="documentLabel(doc)" :aria-label="documentLabel(doc)"
@@ -269,6 +276,11 @@ function documentLabel(doc: CardDocumentButton): string {
 // flowgate.v02.0070 T#4 (B4): the same kind display as the Inspector header (a B root is a 버그).
 const kind = computed(() => flowNodeKindView(props.data.kind, props.data.docType))
 const kindLabelKey = computed(() => kind.value.labelKey)
+const commandCardTitle = computed(() => {
+  const view = props.data.commandCard
+  if (!view) return undefined
+  return [t(view.count.key, view.count.params), view.run ? t(view.run.key, view.run.params) : null].filter(Boolean).join(' · ')
+})
 const state = computed(() => flowNodeStateDisplay(props.data.state))
 
 const headerState = computed(() => props.data.gateState ?? (props.data.cardState ? props.data.cardState.key === 'pending' ? null : props.data.cardState : state.value ? {
@@ -558,6 +570,13 @@ const showTitle = computed(() => !isDefaultCardTitle(props.data.title, kindLabel
 }
 /* One line only: the card's height is fixed, a second row would be cut off. */
 .flow-node-documents { display: flex; flex: 1; flex-wrap: nowrap; gap: 4px; min-width: 0; overflow: hidden; }
+.flow-node-commands { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 10.5px; line-height: 1.2; white-space: nowrap; }
+.flow-node-commands-count { flex: none; color: var(--fg2-muted); }
+.flow-node-commands-run { overflow: hidden; color: var(--fg2-muted); font-weight: 650; text-overflow: ellipsis; }
+.flow-node-commands-run[data-tone="info"] { color: var(--fg2-status-info-fg); }
+.flow-node-commands-run[data-tone="success"] { color: var(--fg2-status-success-fg); }
+.flow-node-commands-run[data-tone="warning"] { color: var(--fg2-status-warning-fg); }
+.flow-node-commands-run[data-tone="danger"] { color: var(--fg2-status-danger-fg); }
 /* Tinted with the card's kind color, the same rounded box as the head row's kind icon (quieter). */
 .flow-node-document {
   position: relative; z-index: 4; display: grid; place-items: center;

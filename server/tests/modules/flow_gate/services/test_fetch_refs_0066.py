@@ -65,6 +65,8 @@ def test_fetch_refs_syncs_origin_url_and_reports_failures(proj, monkeypatch):
     monkeypatch.setattr(svc, "_run_git", run)
     error = refused(_refresh, proj.pid)
     assert error.status == 500 and error.code == "git_error"
+    # flowgate.v02test.0120: the failure says its stage and cause (retry / stop-reason wording).
+    assert error.details == {"stage": "fetch", "cause": "unknown"}
     assert held_locks(proj.pid) == []
 
 
