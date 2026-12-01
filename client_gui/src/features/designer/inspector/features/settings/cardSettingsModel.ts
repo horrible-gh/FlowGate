@@ -51,7 +51,6 @@ export type CardSettingsField =
   | 'time_limit_sec'
   | 'verify_max_runs'
   | 'verify_run_sec'
-  | 'auto_case_timeout_sec'
   | 'ai_judge_mode'
   | 'ai_judge_run_sec'
   | 'ai_judge_runs'
@@ -64,7 +63,7 @@ export type CardSettingsField =
 /** The fields of each kind, in v7 order. */
 export const CARD_SETTINGS_FIELDS: Readonly<Record<'run' | 'test' | 'plan', readonly CardSettingsField[]>> = {
   run: ['instruction', 'instruction_ai', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'],
-  test: ['instruction', 'run_ai', 'review_ai', 'review_count', 'case_review_count', 'result_cause', 'follow_scope', 'auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'],
+  test: ['instruction', 'run_ai', 'review_ai', 'review_count', 'case_review_count', 'result_cause', 'follow_scope', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'],
   plan: ['pre_instruction_auto', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'review_basis', 'after_review_exhausted'],
 }
 
@@ -79,24 +78,22 @@ const NUMBER_FIELDS: readonly CardSettingsField[] = ['instruction_review_count',
 /**
  * flowgate.v02test.0081 (0029-T common contract): the time settings, kept in whole seconds and drawn as [number][unit ▾]
  * (InspectorDurationInput). Every run card: the run time limit (1800..14400, default 14400) and one verification's time
- * (60..1800, default 60); a test card's test run: one automatic case's time and one AI judgement's time (60..1800,
- * default 120 each). A value outside the range is moved to the nearest edge before it is sent (the server does the same
+ * (60..1800, default 60); a test card's test run: one AI judgement's time (60..1800,
+ * default 120; a code case's own time limit is set on the case, F81). A value outside the range is moved to the nearest edge before it is sent (the server does the same
  * and answers `clamped: true`). The former minute fields (`time_limit`, `verify_run_minutes`) are gone.
  */
-export type CardSettingsDurationField = 'time_limit_sec' | 'verify_run_sec' | 'auto_case_timeout_sec' | 'ai_judge_run_sec'
-export const DURATION_FIELDS: readonly CardSettingsDurationField[] = ['time_limit_sec', 'verify_run_sec', 'auto_case_timeout_sec', 'ai_judge_run_sec']
+export type CardSettingsDurationField = 'time_limit_sec' | 'verify_run_sec' | 'ai_judge_run_sec'
+export const DURATION_FIELDS: readonly CardSettingsDurationField[] = ['time_limit_sec', 'verify_run_sec', 'ai_judge_run_sec']
 /** [lowest, highest] seconds of each time setting. */
 export const DURATION_RANGE: Readonly<Record<CardSettingsDurationField, readonly [number, number]>> = {
   time_limit_sec: [1800, 14400],
   verify_run_sec: [60, 1800],
-  auto_case_timeout_sec: [60, 1800],
   ai_judge_run_sec: [60, 1800],
 }
 /** The contract's defaults (the server's `default` wins when it sends one). */
 export const DURATION_DEFAULT: Readonly<Record<CardSettingsDurationField, number>> = {
   time_limit_sec: 14400,
   verify_run_sec: 60,
-  auto_case_timeout_sec: 120,
   ai_judge_run_sec: 120,
 }
 

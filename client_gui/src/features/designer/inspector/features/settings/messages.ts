@@ -19,7 +19,6 @@ export default {
     // flowgate.v02test.0081: the test card's AI judgement mode and the tooltips of its time settings.
     ai_judge_mode: { case_count: '케이스 수', fixed: '고정' },
     test_time: {
-      auto_case_hint: '자동 케이스 1건의 최대 실행 시간 · 기본값 2분 · 1분~30분',
       mode_case_count_hint: '자동을 뺀 케이스마다 1회씩 판정합니다',
       mode_fixed_hint: '정한 횟수만큼 판정합니다',
       run_hint: 'AI 판정 1회 최대 시간 · 기본값 2분 · 1분~30분',
@@ -156,7 +155,6 @@ export default {
     // flowgate.v02test.0081: the test card's AI judgement mode and the tooltips of its time settings.
     ai_judge_mode: { case_count: 'Case count', fixed: 'Fixed' },
     test_time: {
-      auto_case_hint: 'Time per automatic case · default 2 min · 1 to 30 min',
       mode_case_count_hint: 'One judgement per case, automatic cases left out',
       mode_fixed_hint: 'Judges the set number of times',
       run_hint: 'Time per AI judgement · default 2 min · 1 to 30 min',
@@ -287,7 +285,6 @@ export default {
     // flowgate.v02test.0081: the test card's AI judgement mode and the tooltips of its time settings.
     ai_judge_mode: { case_count: 'ケース数', fixed: '固定' },
     test_time: {
-      auto_case_hint: '自動ケース 1 件の最大実行時間 · 既定値 2 分 · 1~30 分',
       mode_case_count_hint: '自動を除くケースごとに 1 回ずつ判定します',
       mode_fixed_hint: '決めた回数だけ判定します',
       run_hint: 'AI 判定 1 回の最大時間 · 既定値 2 分 · 1~30 分',

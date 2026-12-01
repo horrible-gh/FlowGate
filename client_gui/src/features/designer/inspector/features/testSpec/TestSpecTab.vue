@@ -12,7 +12,7 @@
       </InspectorSlotRow>
       <InspectorSlotRow v-for="line in lines" :key="line.key" :name="t(k(`slot.${line.key}`))" :id="line.id" :decision-layout="decisionOf(line).visible" :class="{ 'is-empty': line.blank }" :focus="line.key === 'report' && (stage.stage === 5 || card?.reportRecentlyConfirmed.value)" :data-slot="line.key" :data-doc="line.id" :openable="canOpen(line.kind)" @open="openWindow(line.kind)">
         <template #summary>
-          <InspectorStatusChip :label="decisionLabel(line)" :tone="decisionTone(line)" :title="line.key === 'report' && mergeWait ? t(k('run_preparing_merge')) : undefined" :data-test="line.key === 'report' ? 'test-spec-state' : `test-card-${line.key}-state`" :data-state="line.key === 'report' ? runState.key : undefined" />
+          <InspectorStatusChip :label="decisionLabel(line)" :tone="decisionTone(line)"  :data-test="line.key === 'report' ? 'test-spec-state' : `test-card-${line.key}-state`" :data-state="line.key === 'report' ? runState.key : undefined" />
           <!-- F81: a line is its name and its state chip, as on every other card: no text button, no pass tally.
                The pass / fail numbers are in the scenario window only. The report line draws no [업로드] (the server
                makes the report again from the case results); its download stays. -->
@@ -99,8 +99,6 @@ const runAvailability = computed(() => card.value?.can('run') ?? { enabled: fals
 /** F81-34: ▶ is not drawn for a project without Git integration (`run_available=false`); a missing working folder is the server's. */
 const runDrawn = computed(() => card.value?.test.view.value?.runAvailable !== false)
 const liveRun = computed(() => testSpecLiveRun(card.value?.test.view.value ?? null))
-/** The live run waits for the Flow's merge before it can make its working folder (the chip's tooltip). */
-const mergeWait = computed(() => liveRun.value?.phase === 'preparing_worktree' && liveRun.value.worktreeWait === 'merge')
 // F81-34: a run seen preparing its working folder that the server then gave up shows one passing notice; the line goes
 // back to 실행 대기 with ▶ on.
 const toasts = ref<ToastHostItem[]>([])

@@ -768,6 +768,10 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
     One worker handles all cases. Its budget is seconds per judgement multiplied
     by the fixed count or by the current non-automatic case count (minimum one).
     Review and restart counts remain independent.
+
+    ``auto_case_timeout_sec`` is no longer a card setting: a code case carries its own
+    ``timeout_sec``. The value a card stored before is still read here, only for a case
+    saved without its own limit.
     """
     from flowgate.flow.card.documents import repository as documents
     from flowgate.flow.card.settings import fields, repository as settings
@@ -796,6 +800,7 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
 
 
 def automatic_case_timeout(doc: dict) -> int:
+    """The limit of a case without its own ``timeout_sec``: its card's earlier value, else 2 min."""
     return execution_time_settings(doc, cases=[])["auto_case_timeout_sec"]
 
 
@@ -2169,6 +2174,19 @@ def describe_test_document(doc: dict) -> dict:
             out["case_capabilities"] = {
                 case["case_id"]: test_basis_service.locator(case)["capability"]
                 for case in parsed["cases"]
+            }
+            # F81: the seconds each code case may run -- its own limit, else (a case saved
+            # before the limit moved onto the case) its card's earlier value.
+            code_cases = [case for case in parsed["cases"] if case.get("execution_mode") == "automated"]
+            fallback = None
+            if any(case.get("timeout_sec") in (None, "") for case in code_cases):
+                try:
+                    fallback = automatic_case_timeout(doc)
+                except Exception:  # noqa: BLE001 -- a display path; the default applies
+                    fallback = None
+            out["case_timeouts"] = {
+                case["case_id"]: test_spec_service.case_timeout(case, fallback)
+                for case in code_cases
             }
             # a display path. The Basis shown is the one the newest
             # result of this revision was made on; it is judged against the memo of the last

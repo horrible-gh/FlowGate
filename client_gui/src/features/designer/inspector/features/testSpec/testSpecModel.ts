@@ -76,6 +76,8 @@ export interface TestSpecViewFacts {
   readonly tsrReviewStatus: string | null
   readonly cases: readonly { readonly caseId: string; readonly executionMode: string | null; readonly required: boolean }[]
   readonly caseCapabilities: Readonly<Record<string, string>>
+  /** F81: code case id -> the seconds its command may run. */
+  readonly caseTimeouts?: Readonly<Record<string, number>>
   readonly specErrors: number
   readonly latest: TestSpecRunFacts | null
   readonly activeRun: TestSpecRunFacts | null

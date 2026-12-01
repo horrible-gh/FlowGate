@@ -167,6 +167,8 @@ export interface TestSpecView {
   readonly cases: readonly TestSpecCase[]
   /** Case id -> what the server runner can do with it (`case_selectable` | `suite_only` | …). */
   readonly caseCapabilities: Readonly<Record<string, string>>
+  /** F81: code case id -> the seconds its command may run (its own limit, else its card's earlier value). */
+  readonly caseTimeouts?: Readonly<Record<string, number>>
   readonly specErrors: number
   /** Full editor data from the same response; existing summary consumers need not use it. */
   readonly details?: {
@@ -312,6 +314,7 @@ export function toTestSpecView(raw: unknown): TestSpecView {
   const progress = record(data.progress)
   const gate = record(data.gate)
   const capabilities = record(data.case_capabilities)
+  const timeouts = record(data.case_timeouts)
   return {
     docId,
     kind,
@@ -322,6 +325,7 @@ export function toTestSpecView(raw: unknown): TestSpecView {
     tsrReviewStatus: text(tsr ? data.doc_review_status : data.tsr_review_status),
     cases: list(data.cases).flatMap((item) => toTestSpecCase(item) ?? []),
     caseCapabilities: Object.fromEntries(Object.entries(capabilities).flatMap(([id, value]) => (text(value) ? [[id, value as string]] : []))),
+    caseTimeouts: Object.fromEntries(Object.entries(timeouts).flatMap(([id, value]) => (typeof value === 'number' && Number.isFinite(value) ? [[id, value]] : []))),
     specErrors: list(data.errors).length,
     details: {
       complete: whole(data.contract_version) !== 2 || Array.isArray(data.cases),
@@ -497,6 +501,8 @@ export interface TestSpecCaseFields {
   /** The automated Case's execution command (any language or framework); a stored working directory is kept. */
   readonly runCommand?: string | null
   readonly runCwd?: string | null
+  /** F81: a code case's own time limit in seconds (null: none written; the run uses its fallback). */
+  readonly timeoutSec?: number | null
   readonly testAssets?: string | null
 }
 
@@ -581,6 +587,7 @@ export function toTestSpecCaseDetail(raw: unknown): TestSpecCaseDetail | null {
       automationRef: written(row.automation_ref),
       runCommand: written(row.run_command),
       runCwd: written(row.run_cwd),
+      timeoutSec: typeof row.timeout_sec === 'number' && Number.isFinite(row.timeout_sec) ? row.timeout_sec : null,
       testAssets: written(row.test_assets),
     },
   }
@@ -666,6 +673,8 @@ export interface TestSpecCasePayload {
   /** Sent only when written, so a case without an execution command keeps its payload shape. */
   readonly run_command?: string | null
   readonly run_cwd?: string | null
+  /** F81: a code case's time limit in seconds; sent only when written. */
+  readonly timeout_sec?: number | null
   readonly test_assets: string | null
 }
 
@@ -676,7 +685,8 @@ export function testSpecCasePayload(item: TestSpecCaseDetail): TestSpecCasePaylo
     category: item.category, required: item.required, input: item.fields.input, check_points: item.fields.checkPoints,
     automation_ref: item.fields.automationRef ?? null, test_assets: item.fields.testAssets ?? null,
     ...(item.fields.runCommand ? { run_command: item.fields.runCommand } : {}),
-    ...(item.fields.runCwd ? { run_cwd: item.fields.runCwd } : {}) }
+    ...(item.fields.runCwd ? { run_cwd: item.fields.runCwd } : {}),
+    ...(typeof item.fields.timeoutSec === 'number' ? { timeout_sec: item.fields.timeoutSec } : {}) }
 }
 
 // the v1 TS editing calls (GET/PUT test-brief, PUT test-spec) are gone from the client. The

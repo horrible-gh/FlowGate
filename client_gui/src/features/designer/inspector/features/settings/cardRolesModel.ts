@@ -35,7 +35,7 @@ export function instructionWritten(lines: readonly { readonly slot: string; read
   return !!lines?.some(line => line.slot === 'instruction' && line.docId !== null && line.hasBody === true)
 }
 export const SETTINGS_FIELDS = { run: ['instruction'], test: ['instruction', 'result_cause', 'follow_scope'], plan: ['pre_instruction_auto'] } as const
-export const AI_FIELDS = { run: ['review_count', 'review_basis', 'after_review_exhausted', 'instruction_review_ai', 'instruction_review_count', 'time_limit_sec', 'restart', 'verify_max_runs', 'verify_run_sec'], test: ['review_count', 'auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'], plan: ['review_count', 'review_basis', 'after_review_exhausted', 'time_limit_sec', 'restart'] } as const
+export const AI_FIELDS = { run: ['review_count', 'review_basis', 'after_review_exhausted', 'instruction_review_ai', 'instruction_review_count', 'time_limit_sec', 'restart', 'verify_max_runs', 'verify_run_sec'], test: ['review_count', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'], plan: ['review_count', 'review_basis', 'after_review_exhausted', 'time_limit_sec', 'restart'] } as const
 /** flowgate.v02.0113 T#4: the AI tab's [고급 ▾] — 실행 설정 (재시작 · 실행 제한 시간 · 검수 기준), then instruction review. */
 export const AI_ADVANCED_FIELDS = { run: ['restart', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'], instructionReview: ['instruction_review_ai', 'instruction_review_count'] } as const
 /**
@@ -46,10 +46,11 @@ export const AI_ADVANCED_FIELDS = { run: ['restart', 'time_limit_sec', 'verify_m
 export const AI_GEAR_FIELDS = { instruction: ['instruction_review_ai', 'instruction_review_count'], execution: ['restart', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec'], review: ['review_basis', 'after_review_exhausted'] } as const
 /**
  * flowgate.v02test.0081 (0029-T): a test card has one ⚙ — beside the test run zone's work AI (the case writing zone has
- * none) — holding its time settings: 자동 케이스 · AI 판정 [케이스 수 | 고정] · 1회 시간, and 횟수 only while the judgement is
- * fixed. They live in the window only, so the AI tab keeps its rows.
+ * none) — holding its time settings: AI 판정 [케이스 수 | 고정] · 1회 시간, and 횟수 only while the judgement is
+ * fixed. They live in the window only, so the AI tab keeps its rows. F81: 자동 케이스 is gone from here — a code case
+ * sets its own time limit in the case window.
  */
-export const TEST_GEAR_FIELDS = ['auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'] as const
+export const TEST_GEAR_FIELDS = ['ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'] as const
 /**
  * flowgate.v02.0113 T#4 (0002-D §3.7, 0029-TR mockup) offered 안 함 · 1 time · 2 times · 3 times only. flowgate.v02gui.0007 B: the AI
  * tab's review counts are the server's (0 · 1 … the effective maximum, ai_repeat_count_max), so a maximum of 5 offers

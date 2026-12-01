@@ -158,6 +158,8 @@ _AFTER_EXHAUSTED = Field("after_review_exhausted", CHOICE, "continue", ("continu
 VERIFY_MAX_RUNS = Field("verify_max_runs", VERIFY_RUNS, DEFAULT_VERIFY_MAX_RUNS, VERIFY_RUN_CHOICES)
 DEFAULT_VERIFY_RUN_SEC = 60
 VERIFY_RUN_SEC = Field("verify_run_sec", "seconds", DEFAULT_VERIFY_RUN_SEC)
+# auto_case_timeout_sec is no longer a TS setting (F81: a code case has its own timeout_sec);
+# its range stays so the value a card stored before can still be read for older cases.
 SECOND_RANGES = {"time_limit_sec": (1800, 14400), "verify_run_sec": (60, 1800),
                  "auto_case_timeout_sec": (60, 1800), "ai_judge_run_sec": (60, 1800)}
 LEGACY_SECONDS = {"time_limit": "time_limit_sec", "verify_run_minutes": "verify_run_sec"}
@@ -196,7 +198,6 @@ _FIELDS = {
     ),
     TEST: (
         _BRIEF, _INSTRUCTION_AI, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT,
-        Field("auto_case_timeout_sec", "seconds", 120),
         Field("ai_judge_mode", CHOICE, "case_count", ("case_count", "fixed")),
         Field("ai_judge_run_sec", "seconds", 120),
         Field("ai_judge_runs", VERIFY_RUNS, 5, VERIFY_RUN_CHOICES),

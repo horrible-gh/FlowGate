@@ -811,7 +811,6 @@ function hintOf(field: CardSettingsField): string | null {
   if (field === 'verify_max_runs') return t(k('verify.max_runs_hint'))
   if (field === 'verify_run_sec') return t(k('verify.run_sec_hint'))
   if (field === 'time_limit_sec') return t(k('time.time_limit_hint'))
-  if (field === 'auto_case_timeout_sec') return t(k('test_time.auto_case_hint'))
   if (field === 'ai_judge_mode') return t(k(`test_time.mode_${views.value.ai_judge_mode.value === 'fixed' ? 'fixed' : 'case_count'}_hint`))
   if (field === 'ai_judge_run_sec') return t(k('test_time.run_hint'))
   if (field === 'ai_judge_runs') return t(k('test_time.runs_hint'))

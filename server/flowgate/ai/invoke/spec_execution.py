@@ -115,8 +115,6 @@ def run_availability(doc: dict, execution_token: dict | None = None) -> dict:
 GIT_DISABLED = "git_integration_disabled"
 WORKTREE_PREPARE_FAILED = "worktree_prepare_failed"
 WORKTREE_RETRY_DELAYS = (10, 30, 60)
-WORKTREE_MERGE_POLL_SEC = 5
-WORKTREE_MERGE_WAIT_MAX_SEC = 3600
 _WARM_COOLDOWN_SEC = 60
 _worktree_lock = threading.Lock()
 _preparing_groups: set = set()
@@ -163,16 +161,6 @@ def display_availability(doc: dict) -> dict:
         return {"run_available": False, "run_block_reason": GIT_DISABLED, "worktree_ready": False}
     _warm_worktree(doc)
     return {"run_available": True, "run_block_reason": None, "worktree_ready": False}
-
-
-def _merge_in_progress(project_id: str, group_id: str) -> bool:
-    from flowgate.delivery.gate.merge import review as git_service
-    try:
-        if git_service.get_branch_merge_group_claim(group_id) is not None:
-            return True
-        return git_service.open_merge_session_of_project(project_id) is not None
-    except Exception:  # noqa: BLE001 -- unknown is not a merge; the retry budget applies
-        return False
 
 
 def _worktree_cause(group_id: str) -> str:
@@ -242,15 +230,14 @@ def _give_up_held_run(doc: dict, run_id: str, cause: str) -> None:
 def _prepare_worktree(doc: dict, run_id: str) -> None:
     """Make the Group worktree for a held run, then hand the run to the worker.
 
-    An open merge of the Flow is waited out; any other failure is retried after 10s,
-    30s and 1m before the run is given up.
+    Nothing is waited for first: the worktree is made at once. A failure is retried
+    after 10s, 30s and 1m before the run is given up.
     """
     from flowgate.delivery.verify.runs import service as runner
     from flowgate.delivery.gate.merge import review as git_service
     project_id, group_id = doc["project_id"], doc["group_id"]
     active = runner._register_active_run(run_id)
     delays = list(WORKTREE_RETRY_DELAYS)
-    merge_deadline = None
     cause = "worktree_missing"
     with _worktree_lock:
         _preparing_groups.add(group_id)
@@ -263,21 +250,11 @@ def _prepare_worktree(doc: dict, run_id: str) -> None:
                 return
             if status != "running":
                 return
-            if _merge_in_progress(project_id, group_id):
-                merge_deadline = merge_deadline or time.monotonic() + WORKTREE_MERGE_WAIT_MAX_SEC
-                if time.monotonic() < merge_deadline:
-                    merge_run_meta(run_id, worktree_wait="merge")
-                    active.cancel_event.wait(WORKTREE_MERGE_POLL_SEC)
-                    continue
-                cause = "merge_wait_timeout"
-            else:
-                git_service.ensure_worktree(project_id, "", group_id, trigger="test_run_prepare")
-                if run_availability(doc)["run_available"]:
-                    _release_held_run(doc, run_id)
-                    return
-                if _merge_in_progress(project_id, group_id):
-                    continue
-                cause = _worktree_cause(group_id)
+            git_service.ensure_worktree(project_id, "", group_id, trigger="test_run_prepare")
+            if run_availability(doc)["run_available"]:
+                _release_held_run(doc, run_id)
+                return
+            cause = _worktree_cause(group_id)
             if not delays:
                 break
             merge_run_meta(run_id, worktree_wait="retry")
@@ -565,16 +542,25 @@ def _command_args(loc: dict, junit_path: Path) -> list[str]:
 
 
 def _automatic_timeout(active) -> int:
+    """A Case saved before its own time limit existed: the value its card had (else 2 min)."""
     from flowgate.delivery.verify.runs import service as runner
     run_id = getattr(active, "run_id", None)
     run = db_test_runs.get_run(run_id) if run_id else None
     doc = db_docs.get_by_id(run["doc_id"]) if run else None
-    return runner.automatic_case_timeout(doc) if doc else 120
+    return runner.automatic_case_timeout(doc) if doc else test_spec_service.CASE_TIMEOUT_DEFAULT
+
+
+def _case_timeout(case: dict | None, active) -> int:
+    """F81: the seconds this Case's command may run -- the Case's own ``timeout_sec``."""
+    if case and case.get("timeout_sec") not in (None, ""):
+        return test_spec_service.case_timeout(case)
+    return test_spec_service.case_timeout({}, _automatic_timeout(active))
 
 
 class ExistingRunnerAdapter:
     @staticmethod
-    def run_pytest(nodeid: str, root: Path, scratch: Path, active) -> tuple[str, str, int | None, str]:
+    def run_pytest(nodeid: str, root: Path, scratch: Path, active,
+                   case: dict | None = None) -> tuple[str, str, int | None, str]:
         """One pytest node in the run root, through the shared execution layer (D#1 §3-3).
 
         Process ownership, timeout, cancel and output tails are tr_self_check_executor's
@@ -591,7 +577,7 @@ class ExistingRunnerAdapter:
                                        policy=process_runner.CHILD_ENV_POLICY_DEFAULT)
         argv = [_python(env), "-m", "pytest", nodeid, "-q", "-p", "no:cacheprovider",
                 "--junitxml=" + str(junit_path)]
-        timeout = _automatic_timeout(active)
+        timeout = _case_timeout(case, active)
         cancelled = active.cancel_event if active is not None else threading.Event()
         try:
             control, _ownership = executor.spawn(argv, root, env, timeout,
@@ -655,7 +641,7 @@ class ExistingRunnerAdapter:
         env = {key: value for key, value in env.items() if key.upper() != "PATH"}
         env["PATH"] = path_value
         argv = [resolved.executable, *resolved.argv_prefix, *args]
-        timeout = _automatic_timeout(active)
+        timeout = _case_timeout(case, active)
         cancelled = active.cancel_event if active is not None else threading.Event()
         try:
             control, _ownership = executor.spawn(argv, cwd, env, timeout,
@@ -817,7 +803,8 @@ def execute(run: dict) -> None:
                 if nodeid in executed_nodes:
                     continue
                 executed_nodes.add(nodeid)
-                _, xml, exit_code, output = ExistingRunnerAdapter.run_pytest(nodeid, root, scratch, active)
+                _, xml, exit_code, output = ExistingRunnerAdapter.run_pytest(nodeid, root, scratch, active,
+                                                                             case=case)
                 if active.cancel_event.is_set():
                     break
                 node_results = _pytest_results(case, loc, xml, exit_code, output, run=run,
