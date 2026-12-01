@@ -1251,6 +1251,7 @@ source = [
 tests = [
   "tests/flowgate/test_chat_card_questions_v02gui_0010.py",
   "tests/flowgate/test_fg_command_result_qa_0143.py",
+  "tests/flowgate/test_fg_q_running_f57.py",
   "tests/flowgate/test_fg_question_wait_loop_v02test_0032.py",
   "tests/flowgate/test_fg_run_wire_qa_responding_0143.py",
   "tests/flowgate/test_question_policy_0021.py",

@@ -189,6 +189,13 @@ def _responder_pending(item: dict) -> bool:
             and not int(item.get("responder_attempts") or 0))
 
 
+def responder_pending(item: dict) -> bool:
+    """F57 ⓪ (0001-R 4.3.2): ``_responder_pending`` for the run's own judgement (``run_service.qa_responding_nodes``):
+    an unanswered question no responder has claimed yet, which the next dispatch (``_dispatch`` /
+    ``_dispatch_waiting``) puts to an AI. It is the AI's turn, not a person's wait."""
+    return _responder_pending(item)
+
+
 def _dispatch(flow_id: str, node: dict, run: dict, items: list[dict], asked_by_instruction: bool) -> bool:
     """Start the earliest unclaimed question's bounded independent responder chain.
 

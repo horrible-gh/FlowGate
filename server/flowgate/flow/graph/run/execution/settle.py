@@ -266,7 +266,27 @@ def working(ctx, rows: list[dict]) -> bool:
     if execution_store.working(ctx.run_id):
         return True
     return ctx.run.get("status") in (engine.RUNNING, engine.PAUSED) and (
-        execution_store.handing_off(ctx.run_id) or result_merge.in_progress(ctx.run_id) or gate_live(ctx.run_id))
+        execution_store.handing_off(ctx.run_id) or result_merge.in_progress(ctx.run_id) or gate_live(ctx.run_id)
+        or _qa_held(ctx, rows))
+
+
+def _qa_held(ctx, rows: list[dict]) -> bool:
+    """F57 ⓪ (0001-R 4.3.2, Q-5/Q-6/Q-8): an open card of the run whose own AI asked a question an AI holds now — its
+    responder answers it, or no responder claimed it yet and the next dispatch puts it to an AI
+    (``run_service.qa_responding_nodes``, bounded). The question is part of the run: a running run stays running (the
+    band tells "Q 답변 중", 다음 단계 / 전체 실행 are refused as for any running run, 일시정지 / 중지 are offered, and no
+    "the command ended" notice is shown) instead of going idle as a person's wait. Only for a running / paused run, as
+    the other hand-offs above: it never wakes an idle run. Only the open ``rows`` the caller read are judged (none: no
+    read); a question handed to a person, failed, answered, or a failed read is not held — the run goes idle as before."""
+    open_rows = [r for r in rows or () if r.get("status") == "open" and r.get("node_key")]
+    if not open_rows or not getattr(ctx, "flow_id", None):
+        return False
+    from flowgate.flow.graph.engine.run import service as run_service
+    try:
+        return bool(run_service.qa_responding_nodes(ctx.run_id, ctx.flow_id, open_rows))
+    except Exception:  # noqa: BLE001 — the judgement goes on as before
+        _log.warning("graph qa held read failed run=%s", ctx.run_id, exc_info=True)
+        return False
 
 
 def _completion(ctx, state) -> tuple[bool, Optional[str]]:
