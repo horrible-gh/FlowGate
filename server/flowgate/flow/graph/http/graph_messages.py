@@ -251,6 +251,10 @@ TIME_MACHINE_REASONS = {
         "작업 폴더에 스테이징된 변경이 있어 되돌리지 않았습니다. 스테이징을 풀고 다시 시도하세요.",
         "The worktree has staged changes, so nothing was reverted. Unstage them and try again.",
         "作業フォルダーにステージ済みの変更があるため、戻しませんでした。ステージを解除して再試行してください。"),
+    "no_worktree": (
+        "이 Flow의 작업 폴더가 없어 되돌리지 않았습니다. 그룹 브랜치는 그대로입니다.",
+        "This Flow has no worktree, so nothing was reverted. The group branch is unchanged.",
+        "この Flow の作業フォルダーがないため、戻しませんでした。グループブランチはそのままです。"),
 }
 
 
