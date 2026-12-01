@@ -31,7 +31,7 @@ _TTL_SEC = 5.0
 @dataclass(frozen=True)
 class Spec:
     key: str
-    kind: str                    # "int" | "bool" | "origin"
+    kind: str                    # "int" | "bool" | "origin" | "names"
     default: object
     low: int | None = None
     high: int | None = None
@@ -42,6 +42,8 @@ SPECS: dict[str, Spec] = {spec.key: spec for spec in (
     Spec("selfcheck_host_limit", "int", 4, 1, 1024),       # the screen caps it at this server's processors
     Spec("selfcheck_serial_reserve", "int", 1, 0, 1023),
     Spec("selfcheck_queue_wait_sec", "int", 1800, 1, 86400),
+    # Names of the Self-check deny list unblocked on this deployment: "a,b,c", sorted. '' = none.
+    Spec("selfcheck_unblocked", "names", ""),
     # Job handling
     Spec("job_workers_per_instance", "int", 2, 1, 8),
     Spec("retry_max_attempts", "int", 8, 1, 50),
@@ -190,10 +192,37 @@ def canonical(key: str, value: object, low: int | None = None, high: int | None 
         if flag is None:
             raise InvalidValue(key, "not_boolean")
         return "true" if flag else "false"
+    if spec.kind == "names":
+        return _names_text(key, value)
     text = "" if value is None else str(value).strip().rstrip("/")
     if text and origin_error(text):
         raise InvalidValue(key, "not_origin")
     return text
+
+
+def _names_text(key: str, value: object) -> str:
+    """Names of the Self-check deny list to unblock, as the stored text. A name that is not on
+    the list (nothing to unblock: it is not refused) or that is locked is refused."""
+    from flowgate.delivery.report.self_check import policy
+    if isinstance(value, (list, tuple, set, frozenset)):
+        parts = list(value)
+    elif value is None or isinstance(value, str):
+        parts = (value or "").split(",")
+    else:
+        raise InvalidValue(key, "not_names")
+    names = set()
+    for part in parts:
+        if not isinstance(part, str):
+            raise InvalidValue(key, "not_names")
+        name = part.strip().lower()
+        if not name:
+            continue
+        if name in policy.LOCKED:
+            raise InvalidValue(key, "name_locked", {"name": name})
+        if name not in policy.DENIED:
+            raise InvalidValue(key, "name_not_blocked", {"name": name[:64]})
+        names.add(name)
+    return ",".join(sorted(names))
 
 
 def value_type(key: str) -> str:

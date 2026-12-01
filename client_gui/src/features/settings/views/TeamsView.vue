@@ -75,8 +75,12 @@
           <button type="button" class="fgs-btn sm" data-testid="team-rename" :disabled="!canManage || changing || !isActive(selected)" @click="openName('rename')">
             <SettingsIcon name="edit" size="sm" />{{ t('gui.settings.teams.rename') }}
           </button>
-          <button type="button" class="fgs-btn sm danger" data-testid="team-disable" :disabled="!canManage || changing || !isActive(selected)" @click="disableSelected">
+          <!-- A disabled team shows "다시 켜기" in the place of "끄기". -->
+          <button v-if="isActive(selected)" type="button" class="fgs-btn sm danger" data-testid="team-disable" :disabled="!canManage || changing" @click="disableSelected">
             <SettingsIcon name="power" size="sm" />{{ t('gui.settings.teams.disable') }}
+          </button>
+          <button v-else type="button" class="fgs-btn sm" data-testid="team-enable" :disabled="!canManage || changing" @click="enableSelected">
+            <SettingsIcon name="power" size="sm" />{{ t('gui.settings.teams.enable') }}
           </button>
         </div>
       </div>
@@ -111,7 +115,9 @@
           <div class="fgs-rows" data-card="team-workspaces">
             <div v-for="w in selectedWorkspaces" :key="w.workspace_id" class="fgs-row" :data-workspace="w.workspace_id">
               <div class="fgs-row-label">
-                <strong>{{ w.name }}</strong><span v-if="w.status === 'disabled'" class="fgs-muted"> · {{ t('gui.settings.teams.disabled') }}</span>
+                <!-- The workspace's name opens its settings when this person can open that workspace. -->
+                <RouterLink v-if="canOpenWorkspace(w.workspace_id)" :to="workspaceHref(w.workspace_id)" class="name-link" data-testid="team-workspace-link"><strong>{{ w.name }}</strong></RouterLink>
+                <strong v-else>{{ w.name }}</strong><span v-if="w.status === 'disabled'" class="fgs-muted"> · {{ t('gui.settings.teams.disabled') }}</span>
               </div>
               <div class="fgs-row-ctrl" data-testid="team-workspace-role">{{ workspaceRoleName(w.role) }}</div>
             </div>
@@ -168,10 +174,13 @@
 // - The screen is offered to a system administrator or someone who manages the members of a workspace
 //   (../access.ts); only a system administrator may change a team. The buttons follow the server's
 //   `can_manage` and the server checks the same on every call.
+// - `?team=<team_id>` (the link from a workspace's team names) opens the screen with that team picked.
+// - A disabled team can be turned on again (POST /teams/{id}/enable, the same shape as disable).
 // - Every change goes preview → impact dialog → apply with the revision (./components/useChangeFlow);
 //   a 409 (someone changed access meanwhile / the last project administrator) is shown, never retried
 //   silently.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
@@ -185,11 +194,12 @@ import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useChangeFlow, type ChangeSpec } from '../components/useChangeFlow'
 import { useManageNav } from '../components/manageNav'
 import { useSettingsToasts } from '../components/useSettingsToasts'
-import { addTeamMember, createTeam, disableTeam, getTeam, listSystemUsers, listTeams, removeTeamMember, renameTeam } from '../api'
+import { addTeamMember, createTeam, disableTeam, enableTeam, getTeam, listSystemUsers, listTeams, removeTeamMember, renameTeam } from '../api'
 import { useAccessLists } from '../capabilities'
 import type { SystemUser, Team, TeamDetail, TeamWorkspace } from '../types'
 
 const { t, te } = useI18n()
+const route = useRoute()
 const manageNav = useManageNav()
 const lists = useAccessLists()
 const { toasts, pushToast, dismissToast } = useSettingsToasts()
@@ -249,9 +259,25 @@ async function load() {
   }
 }
 
+/** The team named by `?team=` (a link from a workspace screen), once the list has it. */
+function queryTeam(): string | null {
+  const value = route.query.team
+  const id = Array.isArray(value) ? value[0] : value
+  return typeof id === 'string' && id && teams.value.some((row) => row.team_id === id) ? id : null
+}
+
+/** Pick the team the address names (on opening, or when the address changes while the screen is open). */
+function openQueryTeam() {
+  const id = queryTeam()
+  if (id && id !== selectedId.value) void showDetail(id)
+}
+
 onMounted(() => {
   window.addEventListener('resize', measure)
-  void load()
+  void load().then(openQueryTeam)
+})
+watch(() => route.query.team, () => {
+  if (loaded.value) openQueryTeam()
 })
 onBeforeUnmount(() => window.removeEventListener('resize', measure))
 
@@ -375,7 +401,7 @@ function measure() {
  * Pick a team and, once its panel is drawn, bring the panel's title line to the top of the screen, 16px
  * below the top bar when the window scrolls (also when the team was already picked). A short panel first
  * gets the empty room under it that lets the screen go that far, and the panel's scroll-margin-top gets
- * the top bar's height (fitTail). Opening the screen or reading the list again never scrolls.
+ * the top bar's height (fitTail). Opening the screen (unless `?team=` names a team) or reading the list again never scrolls.
  * jsdom has no scrollIntoView, hence the optional call.
  */
 async function showDetail(teamId: string) {
@@ -402,6 +428,10 @@ const userName = (userId: string) =>
 const projectName = (projectId: string, named?: string | null) =>
   lists.projects.value.find((p) => p.project_id === projectId)?.project_name ?? named ?? projectId
 const workspaceRoleName = (role: string) => (te(`gui.settings.teams.workspace_role.${role}`) ? t(`gui.settings.teams.workspace_role.${role}`) : role)
+
+// A workspace row links to the workspace's settings when it is one this person can open (the access lists).
+const canOpenWorkspace = (workspaceId: string) => lists.workspaces.value.some((w) => w.workspace_id === workspaceId)
+const workspaceHref = (workspaceId: string) => `/settings/workspaces/${encodeURIComponent(workspaceId)}`
 
 function workspacesText(rows: TeamWorkspace[] | undefined): string {
   return rows?.length ? rows.map((w) => w.name).join(' · ') : '—'
@@ -455,6 +485,14 @@ async function disableSelected() {
   if (!team) return
   await change({ title: t('gui.settings.teams.disable_title', { name: team.name }), request: disableTeam(team.team_id), confirmEmpty: true, label: t('gui.settings.teams.disable') }, () =>
     pushToast(t('gui.settings.teams.disabled_done', { name: team.name })),
+  )
+}
+
+async function enableSelected() {
+  const team = selected.value
+  if (!team) return
+  await change({ title: t('gui.settings.teams.enable_title', { name: team.name }), request: enableTeam(team.team_id), confirmEmpty: true, label: t('gui.settings.teams.enable') }, () =>
+    pushToast(t('gui.settings.teams.enabled_done', { name: team.name })),
   )
 }
 
@@ -522,5 +560,16 @@ async function removeMemberOf(userId: string) {
 
 .add-member select {
   max-width: 280px;
+}
+
+.name-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.name-link:hover,
+.name-link:focus-visible {
+  color: #54a2ff;
+  text-decoration: underline;
 }
 </style>

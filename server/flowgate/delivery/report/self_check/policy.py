@@ -9,19 +9,33 @@ from pathlib import Path
 
 POLICY_VERSION = "tr-selfcheck-v2"
 OPERATORS = frozenset({"|", "||", "&&", ";", ">", ">>", "<", "&"})
-DENIED = frozenset({
-    "cmd", "command", "powershell", "pwsh", "bash", "sh", "zsh", "fish", "wsl",
-    "git", "gh", "hub", "svn", "hg", "fossil",
-    "curl", "wget", "ssh", "scp", "sftp", "nc", "ncat", "netcat", "telnet", "ftp",
-    "docker", "podman", "kubectl", "helm", "vagrant", "virsh", "qemu", "vboxmanage",
-    "rm", "rmdir", "del", "erase", "mv", "move", "chmod", "chown", "chgrp", "attrib", "icacls",
-    "sudo", "su", "runas", "doas", "pkexec",
-    "kill", "killall", "pkill", "taskkill", "sc", "systemctl", "service", "shutdown", "reboot", "poweroff",
-    "apt", "apt-get", "dnf", "yum", "pacman", "brew", "choco", "winget", "scoop",
-    "reg", "regedit", "schtasks", "wmic", "mshta", "rundll32", "regsvr32", "certutil", "bitsadmin",
-    "cscript", "wscript", "msiexec", "installutil", "start", "open", "xargs", "env", "eval", "exec",
-    "npx", "pnpx", "pipx", "uvx", "corepack", "bunx", "make", "just", "task",
-})
+# The programs refused by name, in the groups the System > AI run screen shows them in. A program
+# that is not listed here is not refused by name (it only has to be found and pass the argument
+# rules below).
+DENY_GROUPS: dict[str, tuple[str, ...]] = {
+    "shell": ("cmd", "command", "powershell", "pwsh", "bash", "sh", "zsh", "fish", "wsl"),
+    "vcs": ("git", "gh", "hub", "svn", "hg", "fossil"),
+    "network": ("curl", "wget", "ssh", "scp", "sftp", "nc", "ncat", "netcat", "telnet", "ftp"),
+    "container": ("docker", "podman", "kubectl", "helm", "vagrant", "virsh", "qemu", "vboxmanage"),
+    "files": ("rm", "rmdir", "del", "erase", "mv", "move", "chmod", "chown", "chgrp", "attrib", "icacls"),
+    "privilege": ("sudo", "su", "runas", "doas", "pkexec"),
+    "process": ("kill", "killall", "pkill", "taskkill", "sc", "systemctl", "service", "shutdown", "reboot", "poweroff"),
+    "packages": ("apt", "apt-get", "dnf", "yum", "pacman", "brew", "choco", "winget", "scoop"),
+    "windows": ("reg", "regedit", "schtasks", "wmic", "mshta", "rundll32", "regsvr32", "certutil", "bitsadmin",
+                "cscript", "wscript", "msiexec", "installutil"),
+    "launch": ("start", "open", "xargs", "env", "eval", "exec"),
+    "instant": ("npx", "pnpx", "pipx", "uvx", "corepack", "bunx"),
+    "build": ("make", "just", "task"),
+}
+DENIED = frozenset(name for names in DENY_GROUPS.values() for name in names)
+# Groups nobody can unblock: a shell, a privilege tool or a program that runs another program in
+# its place would run anything, whatever else stays on the list.
+LOCKED_GROUPS = ("shell", "privilege", "launch")
+LOCKED = frozenset(name for group in LOCKED_GROUPS for name in DENY_GROUPS[group])
+UNBLOCKABLE = DENIED - LOCKED
+# Unblocked, these fetch a package from the network and run it; the screen marks them.
+FETCH_AND_RUN = DENY_GROUPS["instant"]
+UNBLOCKED_KEY = "selfcheck_unblocked"
 INTERPRETERS = {
     "python": {"-c"}, "python3": {"-c"}, "py": {"-c"},
     "node": {"-e", "--eval", "-p", "--print"},
@@ -73,6 +87,22 @@ def validate_program(program: str) -> str:
     if "/" in program or "\\" in program or ":" in program or Path(program).is_absolute():
         raise PolicyError("selfcheck_invalid_program")
     return program
+
+
+def unblocked() -> frozenset[str]:
+    """The names of DENIED an administrator unblocked on the System > AI run screen (none by
+    default). A locked or unknown name in the saved row is ignored, so the row can never open
+    more than the screen may."""
+    from flowgate.account.settings.system import runtime_values
+    raw = runtime_values.stored_text(UNBLOCKED_KEY)
+    if not raw:
+        return frozenset()
+    return frozenset(part.strip().lower() for part in raw.split(",")) & UNBLOCKABLE
+
+
+def denied_now() -> frozenset[str]:
+    """The names refused right now: DENIED without the unblocked ones."""
+    return DENIED - unblocked()
 
 
 def canonical_name(program: str) -> str:
@@ -153,10 +183,13 @@ def controlled_path(worktree: Path, host_path: str | None = None) -> tuple[str, 
 
 
 def resolve_command(program: str, args: list[str], worktree: Path, path_value: str,
-                    denied: frozenset = DENIED, deny_git_helpers: bool = True) -> ResolvedCommand:
+                    denied: frozenset | None = None, deny_git_helpers: bool = True) -> ResolvedCommand:
     # ``denied``/``deny_git_helpers`` let the chat
     # command policy reuse this exact resolution (argv checks, PATH control, launcher
-    # adapter) with its own deny list. The defaults are the Self-check policy, unchanged.
+    # adapter) with its own deny list. The default is the Self-check policy: DENIED without
+    # the names unblocked on the System > AI run screen.
+    if denied is None:
+        denied = denied_now()
     name = canonical_name(program)
     if name in denied or (deny_git_helpers and name.startswith("git-")):
         raise PolicyError("selfcheck_program_denied")

@@ -217,13 +217,15 @@ def _revoke_workspace_roles(ws: dict, user_id: str) -> None:
 
 # ── views ────────────────────────────────────────────────────────────────────
 
-def _summary(ws: dict, user: dict, member_counts: dict, project_counts: dict, owners: dict) -> dict:
+def _summary(ws: dict, user: dict, member_counts: dict, project_counts: dict, owners: dict,
+             delete_blockers: dict) -> dict:
     from flowgate.account.identity.rbac import capabilities
 
     owner = owners.get(ws["workspace_id"])
     projects = project_counts.get(ws["workspace_id"], 0)
     if ws.get("is_default"):
         projects += project_counts.get(None, 0)
+    blockers = delete_blockers.get(ws["workspace_id"]) or {}
     return {
         "workspace_id": ws["workspace_id"],
         "name": ws["name"],
@@ -231,6 +233,10 @@ def _summary(ws: dict, user: dict, member_counts: dict, project_counts: dict, ow
         "is_default": bool(ws.get("is_default")),
         "member_count": member_counts.get(ws["workspace_id"], 0),
         "project_count": projects,
+        # what delete_workspace would refuse on (same counts as its workspace_not_empty details),
+        # so the list can lock the delete button and say why before the request is sent
+        "delete_blockers": {"projects": projects, "members": blockers.get("members", 0),
+                            "teams": blockers.get("teams", 0)},
         "ai_policy_mode": ws.get("ai_policy_mode") or "off",
         "owner": {"user_id": owner["user_id"], "username": owner["username"], "email": public_email(owner.get("email"))}
         if owner else None,
@@ -244,8 +250,9 @@ def _summary(ws: dict, user: dict, member_counts: dict, project_counts: dict, ow
 def list_workspaces(user: dict) -> dict:
     ensure_default_workspace()
     member_counts, project_counts, owners = _db.member_counts(), _db.project_counts(), _db.owners()
+    delete_blockers = _db.delete_blockers()
     items = [
-        _summary(ws, user, member_counts, project_counts, owners)
+        _summary(ws, user, member_counts, project_counts, owners, delete_blockers)
         for ws in _db.list_all() if can_view(user, ws)
     ]
     return {"workspaces": items, "can_create": _is_sys_admin(user)}
@@ -255,7 +262,7 @@ def get_detail(user: dict, workspace_id: str) -> dict:
     ensure_default_workspace()
     ws = _require(workspace_id)
     _check(can_view(user, ws))
-    summary = _summary(ws, user, _db.member_counts(), _db.project_counts(), _db.owners())
+    summary = _summary(ws, user, _db.member_counts(), _db.project_counts(), _db.owners(), _db.delete_blockers())
     from flowgate.account.identity.rbac import access
 
     all_projects = _projects_of(ws)
@@ -371,10 +378,14 @@ def delete_workspace(user: dict, workspace_id: str) -> None:
     _check(can_admin(user, ws))
     if ws.get("is_default"):
         raise WorkspaceError(409, "default_workspace_locked")
-    if _projects_of(ws):
-        raise WorkspaceError(409, "workspace_not_empty")
-    if any(m["role"] != "owner" for m in _db.list_members(workspace_id)):
-        raise WorkspaceError(409, "workspace_not_empty")
+    projects = len(_projects_of(ws))
+    # direct members only: list_members also returns people who came in through teams only
+    members = sum(1 for m in _db.list_members(workspace_id) if m["direct_role"] in ("admin", "member"))
+    teams = len(_db.list_workspace_teams(workspace_id))
+    if projects or members or teams:
+        # tell the client what is left: projects, non-owner direct members, teams added
+        raise WorkspaceError(409, "workspace_not_empty",
+                             details={"projects": projects, "members": members, "teams": teams})
     _db.delete(workspace_id)
 
 
@@ -457,18 +468,18 @@ def remove_member(user: dict, workspace_id: str, target_user_id: str) -> dict:
 
 
 def transfer_owner(user: dict, workspace_id: str, target_user_id: str) -> dict:
-    """Hand the Owner role to a direct member: in one transaction the current owner becomes Admin
-    and the target becomes Owner, so the workspace never keeps zero or two owners. A workspace
-    without an owner (run by a system administrator) only gets the target promoted. Nothing is
-    deleted, so transferring back restores the previous state."""
+    """Hand the Owner role to a member: in one transaction the current owner becomes Admin and the
+    target becomes Owner, so the workspace never keeps zero or two owners. A direct member is
+    promoted in place; someone who is in through teams only is added as a direct Owner member and
+    keeps the team membership. A workspace without an owner (run by a system administrator) only
+    gets the target made Owner. Nothing is deleted, so transferring back leaves the previous owner
+    as Admin and the target as a direct member."""
     ws = _require(workspace_id)
     _check(can_admin(user, ws))
     current = _db.get_member(workspace_id, target_user_id)
-    if not current:
-        if _db.effective_member(workspace_id, target_user_id):
-            raise _via_team(workspace_id, target_user_id)
+    if not current and not _db.effective_member(workspace_id, target_user_id):
         raise WorkspaceError(404, "member_not_found")
-    if current["role"] == "owner":
+    if current and current["role"] == "owner":
         raise WorkspaceError(409, "already_owner")
     target = _store()._fetch_one("SELECT user_id, is_active FROM users WHERE user_id = ?", [target_user_id])
     if not target or not target.get("is_active"):
@@ -478,7 +489,11 @@ def transfer_owner(user: dict, workspace_id: str, target_user_id: str) -> dict:
             "SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'", [workspace_id])]
         for owner_id in previous:
             _db.set_member_role(workspace_id, owner_id, "admin")
-        _db.set_member_role(workspace_id, target_user_id, "owner")
+        if current:
+            _db.set_member_role(workspace_id, target_user_id, "owner")
+        else:
+            # in through teams only: register a direct Owner row, team membership stays untouched
+            _db.add_member(workspace_id, target_user_id, "owner", user.get("user_id"))
         sync(workspace_id, [*previous, target_user_id], actor=user.get("user_id"))
     return get_detail(user, workspace_id)
 
