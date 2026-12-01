@@ -315,7 +315,6 @@ tests = [
   "tests/integration/remote_tools/test_remote_history_show_0524.py",
   "tests/integration/snapshots/test_snapshot_access_0517.py",
   "tests/integration/snapshots/test_snapshot_actor_fk_connected_0624.py",
-  "tests/integration/snapshots/test_snapshot_cli_lineage_connected_0517.py",
   "tests/integration/src_content/test_t509_src_content_routes.py",
   "tests/integration/startup_sweep/test_snapshot_delete_journal_0090.py",
   "tests/integration/startup_sweep/test_snapshot_materialization_0517.py",

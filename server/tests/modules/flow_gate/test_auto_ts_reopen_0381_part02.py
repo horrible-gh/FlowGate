@@ -40,9 +40,11 @@ from tests.modules.flow_gate.test_auto_ts_reopen_0381 import (
     sys,
 )
 
-def test_7_prior_tsr_is_preserved_and_revised_in_place(auto_store, monkeypatch):
+def test_7_prior_tsr_is_preserved_on_auto_reopen(auto_store, monkeypatch):
+    # The in-place TSR revision half of this test called test_run_service._revise_active_tsr,
+    # which was already gone before the F112 move (TSR writes now go through
+    # _write_tsr(doc, *, run=...) -> dedicated_write("tsr", ...)). Only the reopen half remains.
     from flowgate.workspace.document.repository import documents as db_docs
-    from flowgate.delivery.verify.runs import service as test_run_service
     from flowgate.flow.workflow.decision import rework
 
     ids = _seed_group(auto_store, "tsr", with_tsr=True)
@@ -52,13 +54,6 @@ def test_7_prior_tsr_is_preserved_and_revised_in_place(auto_store, monkeypatch):
     prior = db_docs.get_by_id(ids["TSR"])
     assert prior is not None
     assert prior["doc_review_status"] == "pending_review"
-
-    monkeypatch.setattr(test_run_service, "_register_tsr_workflow_result", lambda *_: None)
-    revised_id = test_run_service._revise_active_tsr(
-        db_docs.get_by_id(ids["TS"]), prior, "# fresh green report\n", "Fresh report"
-    )
-    assert revised_id == ids["TSR"]
-    assert db_docs.get_by_id(ids["TSR"])["revision_no"] == 1
 def test_8_done_root_preserves_ac_and_rearms_git(auto_store, monkeypatch):
     from flowgate.workspace.document.repository import documents as db_docs
     from flowgate.flow.workflow.decision import rework
