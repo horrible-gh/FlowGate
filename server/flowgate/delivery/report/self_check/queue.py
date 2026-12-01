@@ -300,8 +300,15 @@ def enqueue(target: dict, *, program: str, args: list[str], relative_cwd: str, t
     env_keys: list[str] = []
     try:
         take_snapshot(root, run_id)
+        # executable_target: the real file the executable path led to when resolve_command checked
+        # it; the run starts only if the path still leads there (policy.confirm_target in execute).
+        # executable_target_id: that file's (device, inode); the spawn runs that very file
+        # (service._finish -> executor.ExecTarget), never what the path names by then.
+        target_id = getattr(command, "target_id", None)
         _write_meta(base, {"path_value": path_value, "argv_prefix": list(command.argv_prefix),
-                           "source_before": before, "worktree": str(root), "program": program})
+                           "source_before": before, "worktree": str(root), "program": program,
+                           "executable_target": getattr(command, "target", "") or None,
+                           "executable_target_id": list(target_id) if target_id else None})
         env_keys = _env_keys(path_value, base)
     except Exception as exc:
         snapshot_error = exc if isinstance(exc, QueueError) else QueueError(
@@ -623,9 +630,20 @@ def execute(row: dict, instance_id: str) -> dict | None:
             env[proof.MARKER_ENV] = rid
             if row.get("cpu_reservation"):
                 env.update(policy.slot_pool_env(runtime, row["cpu_reservation"]))
+            target = meta.get("executable_target") or ""
+            target_id = meta.get("executable_target_id")
+            target_id = (int(target_id[0]), int(target_id[1])) if target and target_id else None
             command = policy.ResolvedCommand(row["resolved_executable_path"], tuple(meta.get("argv_prefix") or ()),
                                              row["resolved_executable_name"], row["executable_origin"],
-                                             meta["path_value"])
+                                             meta["path_value"], target, target_id)
+            # The stored path (a venv link, say) stays argv[0]; a link retargeted or a target
+            # replaced while the run waited is refused here instead of running a file the request's
+            # checks never saw. What changes after this check is caught at the spawn itself: the
+            # process starts from the checked file (service._finish -> executor.ExecTarget).
+            # resolve_command always records the target; a request queued before it was recorded
+            # stored the real file itself as its executable.
+            if target:
+                policy.confirm_target(command)
             before = meta["source_before"]
         except Exception as exc:
             code = exc.code if isinstance(exc, (QueueError, policy.PolicyError)) else "selfcheck_internal_error"
