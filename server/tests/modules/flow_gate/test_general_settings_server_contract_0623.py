@@ -6,8 +6,9 @@
    internal __SYSTEM__ sentinel is not in the body.
 2. Env Variables / Commands — pages without a project: read (list, resolve) and
    create/update/delete/execute are for administrators (a project permission without
-   a project and a role delegated on __SYSTEM__ grant nothing); kind=system stays
-   admin-only.
+   a project and a role delegated on __SYSTEM__ grant nothing). Since flowgate.v02test.0114
+   there are no per-user rows: a request kind is ignored, new rows are kind=system, and a
+   row of either kind is listed without its kind.
 3. GET /system/storage-root and /projects/{id}/storage-root — stored vs effective
    storage root, resolved by storage.paths (the same SSOT as get_storage_root()).
 
@@ -207,6 +208,8 @@ class TestEnvVarsPermissions:
         resp = _client(ADMIN).get("/api/v1/env-vars")
         assert resp.status_code == 200
         assert [r["name"] for r in resp.json()["env_vars"]] == ["FOO"]
+        assert "kind" not in resp.json()["env_vars"][0]
+        assert resp.json()["builtin"] == ["AGENT_JOB_ID", "FLOWGATE_SCRATCH", "__now__"]
 
     def test_reader_cannot_mutate(self, store):
         row = _seed_env(store)
@@ -247,6 +250,9 @@ class TestEnvVarsPermissions:
         client = _client(ADMIN)
         created = client.post("/api/v1/env-vars", json={"kind": "system", "name": "S2", "value": "v"})
         assert created.status_code == 201
+        assert store._fetch_one(
+            "SELECT kind FROM env_variables WHERE var_id = ?", [created.json()["var_id"]]
+        )["kind"] == "system"
         assert client.delete(f"/api/v1/env-vars/{created.json()['var_id']}").status_code == 200
 
     def test_existing_404_and_409_unchanged_for_admin(self, store):

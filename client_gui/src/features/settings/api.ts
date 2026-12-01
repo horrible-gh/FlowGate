@@ -12,6 +12,10 @@ import type {
   ChangePreview,
   ChangeRequest,
   CreateUserInput,
+  EnvVar,
+  EnvVarChanges,
+  EnvVarCreate,
+  EnvVarsResponse,
   MemberCandidate,
   PolicyResource,
   ProjectAccess,
@@ -21,6 +25,8 @@ import type {
   ProjectMemberCandidates,
   ProjectStorageRoot,
   ProjectTeamRole,
+  RegisteredCommand,
+  RegisteredCommandChanges,
   ResourceType,
   SecurityPolicy,
   ScratchUnit,
@@ -28,6 +34,8 @@ import type {
   SystemAgent,
   SystemAgentChanges,
   SystemAgentCreate,
+  SystemPath,
+  SystemPathsResponse,
   SystemSettingRow,
   SystemStorageRoot,
   SystemUser,
@@ -399,3 +407,55 @@ export const getSecurity = () => call(() => getRequest<SecurityResponse>(`${API}
 
 export const saveSecurity = (patch: Partial<SecurityPolicy>) =>
   call(() => putRequest<SecurityResponse>(`${API}/system/security`, patch), 'save_failed')
+
+// ── System › 환경변수 · PATH (flowgate.v02test.0114) ───────────────────────────────
+// The common contract of cards 1~5: /env-vars, /system-paths and /commands (administrators only).
+// Bodies are built field by field; a PUT /env-vars without `value` keeps the stored (secret) value.
+
+const envVar = (id: string) => `${API}/env-vars/${encodeURIComponent(id)}`
+const systemPath = (id: string) => `${API}/system-paths/${encodeURIComponent(id)}`
+const command = (id: string) => `${API}/commands/${encodeURIComponent(id)}`
+
+export const listEnvVars = () => call(() => getRequest<EnvVarsResponse>(`${API}/env-vars`), 'load_failed')
+
+export const getEnvVarValue = async (id: string) =>
+  (await call(() => getRequest<{ value: string | null }>(`${envVar(id)}/value`), 'load_failed')).value
+
+export const createEnvVar = (input: EnvVarCreate) =>
+  call(() => postRequest<EnvVar>(`${API}/env-vars`, { name: input.name, value: input.value, is_secret: input.is_secret }), 'save_failed')
+
+export const updateEnvVar = (id: string, changes: EnvVarChanges) => {
+  const body: EnvVarChanges = {}
+  if (changes.name !== undefined) body.name = changes.name
+  if (changes.value !== undefined) body.value = changes.value
+  if (changes.is_secret !== undefined) body.is_secret = changes.is_secret
+  return call(() => putRequest<EnvVar>(envVar(id), body), 'save_failed')
+}
+
+export const deleteEnvVar = (id: string) => call(() => deleteRequest<unknown>(envVar(id)), 'action_failed')
+
+export const listSystemPaths = () => call(() => getRequest<SystemPathsResponse>(`${API}/system-paths`), 'load_failed')
+
+export const addSystemPath = (dir: string) =>
+  call(() => postRequest<SystemPath>(`${API}/system-paths`, { dir }), 'save_failed')
+
+/** Every path_id in the new order; answers the reordered list. */
+export const reorderSystemPaths = async (pathIds: string[]) =>
+  (await call(() => putRequest<{ paths: SystemPath[] }>(`${API}/system-paths/order`, { path_ids: pathIds }), 'save_failed')).paths
+
+export const deleteSystemPath = (id: string) => call(() => deleteRequest<unknown>(systemPath(id)), 'action_failed')
+
+export const listCommands = async () =>
+  (await call(() => getRequest<{ commands?: RegisteredCommand[] }>(`${API}/commands`), 'load_failed')).commands ?? []
+
+export const createCommand = (name: string, template: string) =>
+  call(() => postRequest<RegisteredCommand>(`${API}/commands`, { name, template }), 'save_failed')
+
+export const updateCommand = (id: string, changes: RegisteredCommandChanges) => {
+  const body: RegisteredCommandChanges = {}
+  if (changes.name !== undefined) body.name = changes.name
+  if (changes.template !== undefined) body.template = changes.template
+  return call(() => putRequest<RegisteredCommand>(command(id), body), 'save_failed')
+}
+
+export const deleteCommand = (id: string) => call(() => deleteRequest<unknown>(command(id)), 'action_failed')

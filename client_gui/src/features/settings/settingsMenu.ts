@@ -67,6 +67,8 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'connection', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-connection', path: '/settings/system/connection', labelKey: 'gui.settings.system_nav.connection', icon: 'globe', groupKey: 'gui.settings.system_groups.ops' },
   { key: 'startup', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-startup', path: '/settings/system/startup', labelKey: 'gui.settings.system_nav.startup', icon: 'server', groupKey: 'gui.settings.system_groups.ops' },
   { key: 'agents', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-agents', path: '/settings/system/agents', labelKey: 'gui.settings.system_nav.agents', icon: 'bot', groupKey: 'gui.settings.system_groups.resources' },
+  // F114-5: 환경변수 · PATH. The /env-vars · /system-paths · /commands API answers `is_admin` only, hence systemAdmin.
+  { key: 'env', scope: 'system', requires: { system: [], systemAdmin: true }, routeName: 'settings-system-env', path: '/settings/system/env', labelKey: 'gui.settings.system_nav.env', icon: 'code', groupKey: 'gui.settings.system_groups.resources' },
   { key: 'voice', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-voice', path: '/settings/system/voice', labelKey: 'gui.settings.system_nav.voice', icon: 'mic', groupKey: 'gui.settings.system_groups.resources' },
 ]
 
