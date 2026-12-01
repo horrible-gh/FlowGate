@@ -10,7 +10,7 @@ POST   /api/v1/workspaces/{wid}/members                     add a member (owner/
 PATCH  /api/v1/workspaces/{wid}/members/{uid}               change role admin/member
 DELETE /api/v1/workspaces/{wid}/members/{uid}               remove a directly added person (409
                                                             member_via_team when in through a team only)
-POST   /api/v1/workspaces/{wid}/owner                       transfer Owner to a direct member (owner / system admin)
+POST   /api/v1/workspaces/{wid}/owner                       transfer Owner to a member; a team-only member becomes a direct Owner (owner / system admin)
 GET/PUT/DELETE /api/v1/workspaces/{wid}/teams[/{tid}]       teams added to the workspace (teams_routes)
 *      /api/v1/teams...                                     system-wide teams (teams_routes)
 PUT    /api/v1/workspaces/{wid}/access/defaults             role default project access
