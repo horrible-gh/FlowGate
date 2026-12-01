@@ -2631,6 +2631,16 @@ export default {
       read_failed: 'Not read',
       download_failed: 'Download failed',
     },
+    diff_nav: {
+      position: 'Change {i}/{n}',
+      prev: 'Previous change',
+      next: 'Next change',
+      folded: '… {n} unchanged lines',
+      expand: 'Click to expand',
+      overview: 'Change positions',
+      marker: 'Go to change {i}',
+      marker_group: 'Changes {first}–{last} · click goes to change {i}',
+    },
   },
   // ~F05 — Project open / create Dialog, list and row.
   project: {

@@ -2647,6 +2647,16 @@ export default {
       read_failed: '읽지 못함',
       download_failed: '다운로드 실패',
     },
+    diff_nav: {
+      position: '변경 {i}/{n}',
+      prev: '이전 변경',
+      next: '다음 변경',
+      folded: '… {n}줄 같음',
+      expand: '눌러서 펼치기',
+      overview: '변경 위치',
+      marker: '변경 {i}로 이동',
+      marker_group: '변경 {first}~{last} · 누르면 변경 {i}로 이동',
+    },
   },
   // flowgate.v02.0088 F01~F05 — Project open / create Dialog, list and row.
   project: {
