@@ -144,7 +144,7 @@ def _payload(flow_id: str, node: dict, stored: dict, viewer=None, project_id=Non
     if applicable_roles(kind):
         payload["ai_roles"] = card_roles.card_role_view(flow_id, node, kind, viewer, project_id, stored)
     if kind == fields.TEST:
-        from flowgate.card_settings import brief_stage  # noqa: PLC0415
+        from flowgate.flow.card.settings import brief_stage  # noqa: PLC0415
         payload["brief"] = brief_stage.view(flow_id, node, stored)
     return payload
 

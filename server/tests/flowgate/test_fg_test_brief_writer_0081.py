@@ -14,8 +14,8 @@ os.environ.setdefault("CONTEXT", "/flowgate")
 os.environ.setdefault("DB_TYPE", "sqlite3")
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from flowgate.card_settings import brief_stage, fields  # noqa: E402
-from flowgate.card_settings import stage_assignment as sa  # noqa: E402
+from flowgate.flow.card.settings import brief_stage, fields  # noqa: E402
+from flowgate.flow.card.settings.stages import assignment as sa  # noqa: E402
 
 TS = {"node_key": "n1", "node_type": "document", "doc_type": "TS"}
 USE = {"instruction": "use", "instruction_brief": True}
@@ -137,7 +137,7 @@ def test_a_run_started_for_an_earlier_attempt_changes_nothing(waiting):
 
 
 def test_a_brief_review_end_goes_on_and_other_runs_are_not_taken(waiting, monkeypatch):
-    from flowgate.card_settings import question_loop_wait
+    from flowgate.flow.card.settings.wait import question_loop as question_loop_wait
 
     monkeypatch.setattr(question_loop_wait, "parked", lambda run: False)
     assert brief_stage.finish(_review_end()) is True
