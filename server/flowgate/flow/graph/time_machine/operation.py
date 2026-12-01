@@ -57,7 +57,7 @@ IN_PROGRESS, PARTIAL_FAILED_CODE, BLOCKED_CODE = (
 # not a journal status: a Git step parked in the conflict window (the operation stays unfinished)
 CONFLICT_STATUS = "conflict"
 # blocked reasons answered with their own sentence (else ``git_revert_blocked``)
-_OWN_REASONS = (*git_revert.REFLECTION_REASONS, "staged_changes")
+_OWN_REASONS = (*git_revert.REFLECTION_REASONS, "staged_changes", "no_worktree")
 
 
 def _unfinished(flow_id: str) -> list[dict]:

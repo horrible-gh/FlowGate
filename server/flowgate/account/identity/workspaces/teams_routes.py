@@ -9,6 +9,7 @@ GET    /api/v1/teams/{tid}                           detail: members, workspaces
 POST   /api/v1/teams                                 create (system admin)
 PATCH  /api/v1/teams/{tid}                           rename (system admin)
 POST   /api/v1/teams/{tid}/disable                   turn off (system admin)
+POST   /api/v1/teams/{tid}/enable                    turn back on (system admin)
 PUT    /api/v1/teams/{tid}/members/{uid}             add a person (system admin)
 DELETE /api/v1/teams/{tid}/members/{uid}             remove a person (system admin)
 GET    /api/v1/workspaces/{wid}/teams                teams added to the workspace, with members
@@ -210,6 +211,25 @@ def install_teams(router, run):
             return _affected_projects(team_id), apply
         return run(lambda: _mutate(actor, "team.disable", team_id, prepare, revision, preview))
 
+    @router.post(root + "/{team_id}/enable")
+    def enable(team_id: str, revision: int | None = Query(None), preview: bool = Query(False),
+               actor: dict = Depends(get_current_user)):
+        def prepare():
+            _team(team_id)
+
+            def apply():
+                current = role_service.get_team(team_id)
+                if current["is_active"]:
+                    # already on: nothing changes, so the stored row (and updated_at) is returned as is
+                    return _view(current)
+                # turning off kept members, workspace links and project roles: they all come back
+                get_store()._execute("UPDATE teams SET is_active = 1, updated_at = ? WHERE team_id = ?",
+                                     [now_iso(), team_id])
+                _bump(team_id)
+                return _view(role_service.get_team(team_id))
+            return _affected_projects(team_id), apply
+        return run(lambda: _mutate(actor, "team.enable", team_id, prepare, revision, preview))
+
     def member_change(team_id, user_id, add, actor, revision, preview):
         def prepare():
             team = _team(team_id)
@@ -227,7 +247,17 @@ def install_teams(router, run):
                     return {"team_id": team_id, "user_id": user_id, "member": True}
             else:
                 def apply():
+                    store = get_store()
+                    if user_id not in role_service.team_member_ids(team_id):
+                        # not a member of this team: nothing is removed, so nothing else is cleaned up
+                        return {"team_id": team_id, "user_id": user_id, "member": False}
                     role_service.remove_team_member(team_id, user_id)
+                    # someone no longer in a workspace of this team loses its project roles there
+                    for workspace in workspaces.workspaces_of_team(team_id):
+                        if not workspaces.effective_member(workspace["workspace_id"], user_id):
+                            ws._revoke_workspace_roles(workspace, user_id)
+                            workspaces.clear_member_exceptions(workspace["workspace_id"], user_id)
+                    permission_service.bump_user_versions([user_id], store)
                     return {"team_id": team_id, "user_id": user_id, "member": False}
             return _affected_projects(team_id), apply
         op = "team.member.add" if add else "team.member.remove"
@@ -271,9 +301,11 @@ def _link_change(actor, workspace_id, team_id, role, revision, preview):
                 for project_id in project_ids:
                     store._execute("DELETE FROM team_project_roles WHERE team_id = ? AND project_id = ?",
                                    [team_id, project_id])
-                # an exception is kept only for someone who is still a member another way
+                # someone still a member another way (directly or another team) keeps the
+                # project roles and exceptions; anyone else loses both
                 for user_id in members:
                     if not workspaces.effective_member(workspace_id, user_id):
+                        ws._revoke_workspace_roles(workspace, user_id)
                         workspaces.clear_member_exceptions(workspace_id, user_id)
                 permission_service.bump_user_versions(members, store)
                 return {"workspace_id": workspace_id, "team_id": team_id, "role": None}

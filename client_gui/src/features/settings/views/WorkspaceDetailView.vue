@@ -89,19 +89,28 @@
             <p v-if="teamsPartial" class="fgs-hintline" data-testid="ws-teams-partial">{{ t('gui.settings.ws_team.partial_list') }}</p>
             <template v-for="team in teamList" :key="team.team_id">
               <div class="fgs-line team-line" :class="{ dim: !isOn(team.is_active) }" :data-ws-team="team.team_id">
-                <div class="k">
+                <!-- The team's name opens it on the 팀 screen for someone who may open that screen; the chevron opens its people. -->
+                <div class="k team-k">
                   <button
                     type="button"
                     class="team-toggle"
                     :aria-expanded="openTeams.has(team.team_id)"
+                    :aria-label="canOpenTeams ? team.name : undefined"
                     :data-testid="`ws-team-toggle-${team.team_id}`"
                     @click="toggleTeam(team.team_id)"
                   >
                     <span class="team-chev" :class="{ open: openTeams.has(team.team_id) }"><SettingsIcon name="chev" size="sm" /></span>
-                    <b>{{ team.name }}</b>
+                    <template v-if="!canOpenTeams">
+                      <b>{{ team.name }}</b>
+                      <small class="fgs-muted">{{ t('gui.settings.ws_team.people', { n: team.member_count }) }}</small>
+                      <small v-if="!isOn(team.is_active)" class="fgs-muted">· {{ t('gui.settings.teams.disabled') }}</small>
+                    </template>
+                  </button>
+                  <template v-if="canOpenTeams">
+                    <RouterLink :to="teamHref(team.team_id)" class="ws-team-name-link" :data-testid="`ws-team-link-${team.team_id}`"><b>{{ team.name }}</b></RouterLink>
                     <small class="fgs-muted">{{ t('gui.settings.ws_team.people', { n: team.member_count }) }}</small>
                     <small v-if="!isOn(team.is_active)" class="fgs-muted">· {{ t('gui.settings.teams.disabled') }}</small>
-                  </button>
+                  </template>
                 </div>
                 <div class="v end">
                   <div v-if="canManage" class="fgs-chips">
@@ -176,7 +185,7 @@
               v-for="member in membersPage"
               :key="member.user_id"
               class="fgs-dtr row"
-              :class="{ static: !canManage, dim: member.state === 'disabled' }"
+              :class="{ static: !canOpenMember, dim: member.state === 'disabled' }"
               :data-member="member.user_id"
               @click="openMember(member)"
             >
@@ -187,8 +196,13 @@
               <div class="role-cell">
                 <!-- The final role (the higher of direct and team); how it came is one line under it. -->
                 <span class="fgs-pill" :class="rolePillClass(member.role)" :title="sourceTitle(member)"><SettingsIcon :name="roleIcon(member.role)" size="sm" />{{ roleLabel(member.role) }}</span>
-                <small v-if="onlyViaTeam(member)" class="fgs-muted via" data-testid="member-via-team">{{ t('gui.settings.ws_team.via', { team: teamNamesOf(member) }) }}</small>
-                <small v-else-if="raisedByTeam(member)" class="fgs-muted via" data-testid="member-raised-by-team">{{ t('gui.settings.ws_team.raised', { role: roleLabel(member.direct_role!), team: teamNamesOf(member) }) }}</small>
+                <Translation v-if="onlyViaTeam(member)" keypath="gui.settings.ws_team.via" tag="small" scope="global" class="fgs-muted via" data-testid="member-via-team">
+                  <template #team><TeamNames :sources="teamSources(member)" /></template>
+                </Translation>
+                <Translation v-else-if="raisedByTeam(member)" keypath="gui.settings.ws_team.raised" tag="small" scope="global" class="fgs-muted via" data-testid="member-raised-by-team">
+                  <template #role>{{ roleLabel(member.direct_role!) }}</template>
+                  <template #team><TeamNames :sources="teamSources(member)" /></template>
+                </Translation>
               </div>
               <div><span class="fgs-st"><span class="fgs-dot" :class="stateDot(member.state)" />{{ t(`gui.settings.state.${member.state}`) }}</span></div>
               <div>
@@ -200,7 +214,7 @@
                 </span>
               </div>
               <div class="fgs-muted">{{ relativeTime(member.last_login_at, locale) }}</div>
-              <div class="fgs-chev"><SettingsIcon v-if="canManage" name="chev" /></div>
+              <div class="fgs-chev"><SettingsIcon v-if="canOpenMember" name="chev" /></div>
             </div>
             <div v-if="!filteredMembers.length" class="fgs-empty">{{ t('gui.settings.no_match') }}</div>
           </div>
@@ -447,7 +461,7 @@
               type="button"
               class="fgs-chip"
               :class="{ on: directRoleOf(memberMenu) === role }"
-              :disabled="memberMenu.role === 'owner' || onlyViaTeam(memberMenu) || busy"
+              :disabled="!canManage || memberMenu.role === 'owner' || onlyViaTeam(memberMenu) || busy"
               :data-member-role="role"
               @click="changeRole(role)"
             >
@@ -455,17 +469,42 @@
             </button>
           </div>
         </div>
+        <div v-if="canTransferOwner && memberMenu.role !== 'owner'" class="fgs-actrow">
+          <span class="fgs-tico sm"><SettingsIcon name="crown" /></span>
+          <b>{{ t('gui.settings.detail.transfer_owner') }}</b>
+          <span class="fgs-spacer" />
+          <!-- Someone in only through a team can take the Owner too: they become a direct Owner and stay in the team. -->
+          <button type="button" class="fgs-btn sm" :disabled="busy" data-testid="member-transfer-owner" @click="confirmTransfer = true">
+            {{ t('gui.settings.detail.transfer_owner_short') }}
+          </button>
+        </div>
         <div class="fgs-actrow">
           <span class="fgs-tico sm danger"><SettingsIcon name="logout" /></span>
           <b>{{ t('gui.settings.detail.remove') }}</b>
           <span class="fgs-spacer" />
-          <button type="button" class="fgs-btn sm danger" :disabled="memberMenu.role === 'owner' || onlyViaTeam(memberMenu) || busy" data-testid="member-remove" @click="confirmRemove = true">
+          <button type="button" class="fgs-btn sm danger" :disabled="!canManage || memberMenu.role === 'owner' || onlyViaTeam(memberMenu) || busy" data-testid="member-remove" @click="confirmRemove = true">
             {{ t('gui.settings.detail.remove_short') }}
           </button>
         </div>
+        <!-- In only through a team: the role is the team's; the way to change it is the team's row on this screen. -->
+        <template v-if="canManage && memberMenu.role !== 'owner' && onlyViaTeam(memberMenu)">
+          <div v-for="source in teamSources(memberMenu)" :key="source.team_id ?? source.name" class="fgs-actrow" :data-member-team="source.team_id">
+            <span class="fgs-tico sm teal"><SettingsIcon name="users" /></span>
+            <b>{{ source.name ?? source.team_id }}</b>
+            <span class="fgs-spacer" />
+            <button type="button" class="fgs-btn sm" :disabled="busy || !source.team_id" data-testid="member-team-role" @click="goToTeamRole(source.team_id ?? '')">
+              {{ t('gui.settings.ws_team.change_team_role') }}
+            </button>
+          </div>
+        </template>
         <p v-if="memberMenu.role === 'owner'" class="fgs-muted">{{ t('gui.settings.detail.owner_locked') }}</p>
-        <p v-else-if="onlyViaTeam(memberMenu)" class="fgs-muted" data-testid="member-team-locked">{{ t('gui.settings.ws_team.team_locked', { team: teamNamesOf(memberMenu) }) }}</p>
-        <p v-else-if="raisedByTeam(memberMenu)" class="fgs-muted">{{ t('gui.settings.ws_team.raised', { role: roleLabel(memberMenu.direct_role!), team: teamNamesOf(memberMenu) }) }}</p>
+        <Translation v-else-if="onlyViaTeam(memberMenu)" keypath="gui.settings.ws_team.team_locked" tag="p" scope="global" class="fgs-muted" data-testid="member-team-locked">
+          <template #team><TeamNames :sources="teamSources(memberMenu)" /></template>
+        </Translation>
+        <Translation v-else-if="raisedByTeam(memberMenu)" keypath="gui.settings.ws_team.raised" tag="p" scope="global" class="fgs-muted">
+          <template #role>{{ roleLabel(memberMenu.direct_role!) }}</template>
+          <template #team><TeamNames :sources="teamSources(memberMenu)" /></template>
+        </Translation>
         <p v-if="formError" class="fgs-error" role="alert">{{ formError }}</p>
       </div>
       <template #footer>
@@ -477,12 +516,28 @@
       :open="confirmRemove"
       danger
       :title="t('gui.settings.detail.remove_title', { name: memberMenu?.username ?? '' })"
-      :message="t('gui.settings.detail.remove_message')"
+      :message="removeMessage"
       :confirm-label="t('gui.settings.detail.remove_short')"
       :cancel-label="t('gui.common.cancel')"
       @confirm="submitRemove"
       @cancel="confirmRemove = false"
     />
+
+    <ConfirmDialog
+      :open="confirmTransfer"
+      :title="t('gui.settings.detail.transfer_owner_title', { name: memberMenu?.username ?? '' })"
+      :message="t('gui.settings.detail.transfer_owner_message', { name: memberMenu?.username ?? '' })"
+      :confirm-label="t('gui.settings.detail.transfer_owner_short')"
+      :cancel-label="t('gui.common.cancel')"
+      @confirm="submitTransferOwner"
+      @cancel="confirmTransfer = false"
+    >
+      <template #message>
+        <p v-if="memberMenu && onlyViaTeam(memberMenu)" class="fgs-hintline" data-testid="transfer-team-kept">
+          {{ t('gui.settings.detail.transfer_owner_team_kept', { team: teamNamesOf(memberMenu) }) }}
+        </p>
+      </template>
+    </ConfirmDialog>
 
     <ConfirmDialog
       :open="!!teamToRemove"
@@ -514,9 +569,9 @@
 // A 409 revision_conflict re-reads the preview; nothing is applied silently. Whether the controls are on
 // is the workspace's capability workspace.member.manage. The AI / Agent allow-list tab is not part of
 // this screen (requirement 5).
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, h, nextTick, onMounted, ref, watch, type FunctionalComponent } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
+import { Translation, useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
@@ -551,6 +606,7 @@ import {
   setDefaultAccess,
   setProjectAccess,
   setWorkspaceTeam,
+  transferOwner,
 } from '../api'
 import { downloadCsv, initials, relativeTime, toCsv } from '../format'
 import {
@@ -563,6 +619,7 @@ import {
   type UserState,
   type WorkspaceDetail,
   type WorkspaceMember,
+  type WorkspaceMemberSource,
   type WorkspaceRole,
   type WorkspaceTeam,
   type WorkspaceTeamMember,
@@ -609,6 +666,15 @@ const canManage = computed(() => {
   if (!d) return false
   return d.capabilities ? allows(d.capabilities, 'workspace.member.manage') : d.can_manage
 })
+// Handing over the Owner: this workspace's owner or a system administrator (workspace.admin); an older server's flag stands in.
+const canTransferOwner = computed(() => {
+  const d = detail.value
+  if (!d) return false
+  return d.capabilities ? allows(d.capabilities, 'workspace.admin') : d.can_admin
+})
+// The member detail opens for either: an inactive workspace's owner keeps workspace.admin (hand over the Owner)
+// while losing workspace.member.manage, so role and remove stay disabled there.
+const canOpenMember = computed(() => canManage.value || canTransferOwner.value)
 const readonlyReason = computed(() => {
   const reason = (detail.value?.capabilities && refusalReason(detail.value.capabilities, 'workspace.member.manage')) || 'forbidden'
   return te(`gui.settings.refusal.${reason}`) ? t(`gui.settings.refusal.${reason}`) : t('gui.settings.refusal.forbidden')
@@ -833,16 +899,17 @@ async function submitAdd() {
 // member menu
 const memberMenu = ref<WorkspaceMember | null>(null)
 const confirmRemove = ref(false)
+const confirmTransfer = ref(false)
 
 function openMember(member: WorkspaceMember) {
-  if (!canManage.value) return
+  if (!canOpenMember.value) return
   formError.value = null
   memberMenu.value = member
 }
 
 async function changeRole(role: 'admin' | 'member') {
   const member = memberMenu.value
-  if (!member || onlyViaTeam(member) || directRoleOf(member) === role) return
+  if (!member || !canManage.value || onlyViaTeam(member) || directRoleOf(member) === role) return
   if (await apply({ title: t('gui.settings.ws_change.role', { name: member.username, role: roleLabel(role) }), request: changeMemberRole(props.workspaceId, member.user_id, role) }, t('gui.settings.detail.role_changed'))) {
     memberMenu.value = detail.value?.members.find((m) => m.user_id === member.user_id) ?? null
   }
@@ -851,11 +918,67 @@ async function changeRole(role: 'admin' | 'member') {
 async function submitRemove() {
   confirmRemove.value = false
   const member = memberMenu.value
-  if (!member || onlyViaTeam(member)) return
+  if (!member || !canManage.value || onlyViaTeam(member)) return
   if (await apply({ title: t('gui.settings.ws_change.remove', { name: member.username }), request: removeMember(props.workspaceId, member.user_id), label: t('gui.settings.detail.remove_short') }, t('gui.settings.detail.removed', { name: member.username }))) {
     memberMenu.value = null
   }
 }
+
+async function submitTransferOwner() {
+  confirmTransfer.value = false
+  const member = memberMenu.value
+  if (!member || !canTransferOwner.value || member.role === 'owner') return
+  if (await apply({ title: t('gui.settings.ws_change.transfer_owner', { name: member.username }), request: transferOwner(props.workspaceId, member.user_id) }, t('gui.settings.detail.owner_transferred'))) {
+    memberMenu.value = detail.value?.members.find((m) => m.user_id === member.user_id) ?? null
+  }
+}
+
+/** Directly added and in through a team as well: taking out the direct row leaves the team's way in. */
+const removeMessage = computed(() => {
+  const member = memberMenu.value
+  return member && member.direct_role && teamSources(member).length
+    ? t('gui.settings.detail.remove_message_team_kept', { team: teamNamesOf(member) })
+    : t('gui.settings.detail.remove_message')
+})
+
+/**
+ * "팀 역할 바꾸기" of someone in only through a team: close the detail, bring that team's row of the team card
+ * into view and put the focus on its role control. Waits for the modal to hand the focus back first.
+ */
+async function goToTeamRole(teamId: string) {
+  if (!teamId) return
+  memberMenu.value = null
+  await nextTick()
+  window.setTimeout(() => {
+    const row = Array.from(document.querySelectorAll<HTMLElement>('[data-ws-team]')).find((el) => el.dataset.wsTeam === teamId)
+    if (!row) return
+    row.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    const control = row.querySelector<HTMLElement>('[data-ws-team-role].on') ?? row.querySelector<HTMLElement>('[data-ws-team-role]')
+    control?.focus({ preventScroll: true })
+  }, 0)
+}
+
+// ── ways to the 팀 screen ──
+// Team names link to 관리 › 팀 with the team picked when this person is offered that screen (the manage menu);
+// otherwise they stay plain text.
+const canOpenTeams = computed(() => manageNav.value.some((item) => item.key === 'teams'))
+const teamHref = (teamId: string) => ({ path: '/settings/manage/teams', query: { team: teamId } })
+
+/** The teams a person came in through, comma separated; each a link to the 팀 screen when canOpenTeams. */
+const TeamNames: FunctionalComponent<{ sources: WorkspaceMemberSource[] }> = (props) =>
+  props.sources.flatMap((source, index) => {
+    const name = source.name ?? source.team_id ?? ''
+    const item = canOpenTeams.value && source.team_id
+      ? h(
+        RouterLink,
+        // The member row opens the detail on click: following the link must not open it as well.
+        { to: teamHref(source.team_id), class: 'ws-team-name-link', 'data-testid': 'team-link', onClick: (event: Event) => event.stopPropagation() },
+        () => name,
+      )
+      : name
+    return index ? [', ', item] : [item]
+  })
+TeamNames.props = ['sources']
 
 // ── teams added to the workspace ──
 const isOn = (value: boolean | number | undefined) => value === true || value === 1
@@ -1229,5 +1352,26 @@ onMounted(load)
   align-items: center;
   gap: 12px;
   padding: 18px 22px 0;
+}
+
+.team-k {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+</style>
+
+<style>
+/* Not scoped: the links are also drawn by the TeamNames function component, which gets no scope attribute. */
+.ws-team-name-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ws-team-name-link:hover,
+.ws-team-name-link:focus-visible {
+  color: #54a2ff;
+  text-decoration: underline;
 }
 </style>

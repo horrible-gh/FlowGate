@@ -12,6 +12,9 @@ export const TASKBAR_PINS: readonly TaskbarPin[] = ['project', 'attachments', 't
 // A folder with an arrow going in: the [Open project] pin and the project window it opens.
 const PROJECT_ICON = 'M3 6.5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M12 10.5v5 M9.5 13l2.5 2.5 2.5-2.5'
 
+// A screen with a prompt: the [Terminal] pin and a minimized terminal window.
+const TERMINAL_ICON = 'M3.5 5h17v14h-17z M7 10l3 2.5L7 15 M12.5 15.5h4.5'
+
 export const KIND_ICONS: Record<ModelessKind, string> = {
   // a page with a folded corner and two lines
   document: 'M6 3h8l4 4v14H6z M14 3v4h4 M9 12h6 M9 16h6',
@@ -36,6 +39,7 @@ export const KIND_ICONS: Record<ModelessKind, string> = {
   // two sliders
   settings: `M4 7h9 M19 7h1 M4 17h3 M13 17h7 ${ring(16, 7, 2.5)} ${ring(10, 17, 2.5)}`,
   project: PROJECT_ICON,
+  terminal: TERMINAL_ICON,
   // a plain window
   window: 'M4 5h16v14H4z M4 9h16',
 }
@@ -44,8 +48,7 @@ export const PIN_ICONS: Record<TaskbarPin, string> = {
   project: PROJECT_ICON,
   // a clip
   attachments: 'M15.5 7.5l-6.4 6.4a1.8 1.8 0 0 0 2.5 2.5l6.7-6.7a3.6 3.6 0 0 0-5.1-5.1l-6.9 6.9a5.4 5.4 0 0 0 7.6 7.6l5.6-5.6',
-  // a screen with a prompt
-  terminal: 'M3.5 5h17v14h-17z M7 10l3 2.5L7 15 M12.5 15.5h4.5',
+  terminal: TERMINAL_ICON,
 }
 
 // FlowGate's own marks for the [Menu] button and the designer item: canvas cards joined by edges, drawn the way the

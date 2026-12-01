@@ -2,7 +2,8 @@
   <!-- the 반영결과 window of one card (modeless, view only; 시안 v2 ②): the title says "보기 전용" and holds [전체 다운로드 (zip)];
        its commits newest first, each with a kind badge, its short id, subject, time and file count, and its files with a
        coloured M / A / D badge and "보기 ›"; a file opens the 파일 비교 window. A commit whose reflection could not be
-       made says so ("기록 안 됨") and lists no files. Nothing here changes a reflection. -->
+       made says so ("기록 안 됨") and lists no files. A merge lists only the files it changed beyond the work commit
+       (the same ones are counted in its line, not listed again). Nothing here changes a reflection. -->
   <ModelessShell
     ref="shell"
     kind-color="#8b9bb2"
@@ -33,7 +34,7 @@
     <div class="reflection-window" data-test="reflection-window" :data-state="state" :data-node="win.card.nodeKey">
       <div class="reflection-bar">
         <span class="reflection-summary" :title="summaryText" data-test="reflection-summary">
-          <template v-if="list && list.summary.commitCount > 0">{{ t(k('summary_head'), { commits: list.summary.commitCount, files: list.summary.fileCount }) }}<ReflectionChangeBadge v-for="kind in kinds" :key="kind.type" class="reflection-summary-kind" :type="kind.type" :count="kind.n" /></template>
+          <template v-if="list && list.summary.commitCount > 0">{{ t(k(reflectionSummaryKey(list.summary, 'summary_head')), reflectionSummaryParams(list.summary)) }}<ReflectionChangeBadge v-for="kind in kinds" :key="kind.type" class="reflection-summary-kind" :type="kind.type" :count="kind.n" /></template>
           <template v-else>{{ summaryText }}</template>
         </span>
         <span class="reflection-bar-actions" @mousedown.stop>
@@ -80,7 +81,7 @@ import IconButton from '@/components/ui/IconButton.vue'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import { reflectionListRead, reflectionZipDownload, type ReflectionCommit, type ReflectionFile, type ReflectionList } from './reflectionApi'
 import ReflectionChangeBadge from './ReflectionChangeBadge.vue'
-import { reflectionKindCounts, reflectionKindKnown, reflectionSummaryParams, reflectionTimeText, type ReflectionErrorKey } from './reflectionModel'
+import { reflectionKindCounts, reflectionKindKnown, reflectionSummaryKey, reflectionSummaryParams, reflectionTimeText, type ReflectionErrorKey } from './reflectionModel'
 import {
   closeReflectionResultWindow, openReflectionDiffWindow, reflectionErrorOf, setReflectionResultMinimized, type ReflectionResultWin,
 } from './reflectionWindows'
@@ -122,15 +123,18 @@ const summaryText = computed(() => {
   const summary = list.value?.summary
   if (!summary) return ''
   if (summary.commitCount === 0) return t(k('summary_none'))
-  return t(k('summary'), reflectionSummaryParams(summary)).trim()
+  return t(k(reflectionSummaryKey(summary, 'summary')), reflectionSummaryParams(summary)).trim()
 })
 
 /** The M / A / D numbers of the summary, for the coloured badges. */
 const kinds = computed(() => (list.value ? reflectionKindCounts(list.value.summary) : []))
 
-/** "11-26 20:58 · 파일 4": the commit's time (when the server sent it) and its file count. */
+/** "11-26 20:58 · 4파일": the commit's time and its listed files; a merge adds the files its work commit already lists
+ *  ("작업 커밋과 같은 5파일"), which are not listed again (a merge that changed nothing else is one line). */
 function commitMeta(commit: ReflectionCommit): string {
-  return [reflectionTimeText(commit.createdAt), t(k('files_count'), { n: commit.files.length })].filter(Boolean).join(' · ')
+  const listed = commit.files.length || !commit.repeatedFileCount ? t(k('files_count'), { n: commit.files.length }) : null
+  const same = commit.repeatedFileCount ? t(k('files_same_as_work'), { n: commit.repeatedFileCount }) : null
+  return [reflectionTimeText(commit.createdAt), listed, same].filter(Boolean).join(' · ')
 }
 
 const kindLabel = (kind: string) => (reflectionKindKnown(kind) ? t(k(`kind.${kind}`)) : kind)
