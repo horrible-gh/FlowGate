@@ -94,8 +94,9 @@ def update_settings(body: SettingsPatch, user=Depends(require_permission("system
 
 
 class RuntimeSettingsPatch(BaseModel):
-    updates: dict[str, int | bool | str | None] = Field(
-        ..., description="key -> new value; null removes the saved value (environment or default applies again)")
+    updates: dict[str, int | bool | str | list[str] | None] = Field(
+        ..., description="key -> new value; null removes the saved value (environment or default applies again). "
+                         "selfcheck_unblocked takes names of the Self-check deny list: a list or 'a,b,c'")
 
 
 @router.get("/runtime-settings")

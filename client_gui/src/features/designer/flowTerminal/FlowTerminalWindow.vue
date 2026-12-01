@@ -93,6 +93,11 @@
 // toolbar's [터미널] brings it back where it was, at the size it had. The shell goes on meanwhile. Without a taskbar
 // (no Designer taskbar on the page) minimizing keeps the title bar, as before. A terminal that fills the Designer or
 // belongs to another Flow tab is not a floating window, so it has no taskbar item.
+// F119 (끝 줄): xterm.js sizes its scroll area from the screen's height. While the screen is not shown (on the taskbar,
+// another Flow tab, on its way into / out of the Designer area) that height reads 0, so output that arrives meanwhile
+// leaves the area one screen short and its scroll position unset — back on screen, scrolling to the end stopped above
+// the last lines until the window was resized. Every time the screen is shown again it is fitted and `showAgain`
+// has xterm.js measure the area and draw the rows once more; the same once the terminal font has loaded.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Terminal } from '@xterm/xterm'
@@ -154,7 +159,7 @@ function keepInView() {
 }
 function toggleMinimize() {
   minimized.value = !minimized.value
-  if (!minimized.value) void nextTick(() => { fitNow(); term?.focus() })
+  if (!minimized.value) void nextTick(() => { fitNow(true); term?.focus() })
 }
 /** Brings the window back (from minimized too) and puts the keyboard in the shell. */
 function reveal() {
@@ -251,10 +256,32 @@ async function loadScreen() {
     observer.observe(screen.value)
   }
   if (props.visible && props.focused) created.focus()
+  // A font that loads after the first measure changes the cell size: measure and fit once more.
+  void document.fonts?.ready?.then(() => { if (!disposed && term === created) { xtermCore()?._charSizeService?.measure?.(); fitNow(true) } })
+    .catch(() => {})
 }
-function fitNow() {
-  if (!fit || (minimized.value && !props.designer) || !props.visible || !screen.value?.offsetWidth) return
+/** True once the screen was found not shown; the next fit that can measure also runs `showAgain`. */
+let stale = false
+function fitNow(shownAgain = false) {
+  if (shownAgain) stale = true
+  if (!fit || (minimized.value && !props.designer) || !props.visible || !screen.value?.offsetWidth) { stale = true; return }
   try { fit.fit() } catch { /* not measurable yet (hidden) — the next resize fits */ }
+  if (stale) { stale = false; showAgain() }
+}
+/** xterm.js has no public call for "measure the scroll area again" (a resize to the same rows / columns does nothing). */
+function xtermCore() {
+  return (term as unknown as { _core?: {
+    viewport?: { syncScrollArea?: (immediate?: boolean) => void }
+    _charSizeService?: { measure?: () => void }
+  } } | null)?._core
+}
+/** The screen is on the page again: the scroll area gets its real height and position, every row is drawn. */
+function showAgain() {
+  if (!term) return
+  try {
+    xtermCore()?.viewport?.syncScrollArea?.(true)
+    term.refresh(0, term.rows - 1)
+  } catch { /* a screen that cannot be drawn yet is drawn by the next fit */ }
 }
 function keyEvent(event: KeyboardEvent): boolean {
   if (event.type !== 'keydown') return true
@@ -296,13 +323,13 @@ function shutdown() {
   fit = null
 }
 
-watch(() => props.visible, shown => { if (shown) void nextTick(fitNow) })
+watch(() => props.visible, shown => { if (shown) void nextTick(() => fitNow(true)) })
 // Moved into / out of the Designer area: the window comes back unminimized, the screen is fitted to its new place and
 // the shell gets the rows / columns (sent again even when they happen to be the same).
 watch(() => props.designer && !!props.fillTarget, async () => {
   if (props.designer) minimized.value = false
   await nextTick()
-  fitNow()
+  fitNow(true)
   if (term) send(resizeFrame(term.cols, term.rows))
 })
 onMounted(() => {

@@ -27,12 +27,17 @@
           <div v-for="section in SECTIONS" :key="section.id" class="fgs-sec" :data-card="section.id">
             <div class="fgs-sec-head"><h3>{{ t(`gui.settings.run.sections.${section.id}`) }}</h3></div>
             <div class="fgs-rows">
-              <AutoSettingRow
-                v-for="row in present(section.rows)"
-                :key="row.key"
-                v-bind="rowProps(row)"
-                @commit="(value) => commit(row.key, value)"
-              />
+              <template v-for="row in present(section.rows)" :key="row.key">
+                <SelfcheckUnblockRow
+                  v-if="row.unblock"
+                  :item="items[row.key]"
+                  :label="t(`gui.settings.run.rows.${row.key}`)"
+                  :hint="t(`gui.settings.run.hints.${row.key}`)"
+                  :problem="auto.problems.value[row.key] ?? ''"
+                  :save="(value) => commit(row.key, value)"
+                />
+                <AutoSettingRow v-else v-bind="rowProps(row)" @commit="(value) => commit(row.key, value)" />
+              </template>
             </div>
           </div>
           <details class="run-adv" data-card="advanced">
@@ -57,6 +62,8 @@
 // variables: self-check concurrency, job workers and retries, the size of a document an AI may
 // submit, the source check limits. GET/PATCH /system/runtime-settings; a saved value applies at
 // once (no restart) and there is no save button -- see AutoSettingRow.
+// F119: the Self-check card also has 차단 풀기 -- names of the Self-check deny list unblocked for this
+// deployment, picked in a dialog (SelfcheckUnblockRow).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
@@ -64,6 +71,7 @@ import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import SettingsIcon from '../SettingsIcon.vue'
 import AutoSettingRow, { type SettingUnit } from '../components/AutoSettingRow.vue'
+import SelfcheckUnblockRow from '../components/SelfcheckUnblockRow.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useSystemNav } from '../components/systemNav'
@@ -71,13 +79,14 @@ import { useAutoSettings } from '../components/useAutoSettings'
 import { getRuntimeSettings, saveRuntimeSettings, type RuntimeItem, type RuntimeValue } from '../systemRuntimeApi'
 
 type UnitSet = 'short' | 'time' | 'long' | 'size'
-interface Row { key: string; units?: UnitSet; hint?: boolean }
+interface Row { key: string; units?: UnitSet; hint?: boolean; /** Drawn by SelfcheckUnblockRow. */ unblock?: boolean }
 
 const SECTIONS: readonly { id: string; rows: readonly Row[] }[] = [
   { id: 'selfcheck', rows: [
     { key: 'selfcheck_host_limit' },
     { key: 'selfcheck_serial_reserve', hint: true },
     { key: 'selfcheck_queue_wait_sec', units: 'time' },
+    { key: 'selfcheck_unblocked', unblock: true },
   ] },
   { id: 'jobs', rows: [
     { key: 'job_workers_per_instance' },
@@ -150,8 +159,9 @@ function rowProps(row: Row) {
   }
 }
 
-async function commit(key: string, value: RuntimeValue) {
-  await auto.save(key, async () => { take(await saveRuntimeSettings({ [key]: value })) })
+/** Resolves true when the value was saved. */
+function commit(key: string, value: RuntimeValue): Promise<boolean> {
+  return auto.save(key, async () => { take(await saveRuntimeSettings({ [key]: value })) })
 }
 
 onMounted(() => { void load() })

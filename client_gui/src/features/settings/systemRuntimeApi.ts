@@ -12,13 +12,24 @@ const API = '/api/v1/system'
 
 export type RuntimeValue = number | boolean | string
 
+/** A group of the Self-check deny list; `locked` = none of its names can be unblocked. */
+export interface DenyGroup {
+  id: string
+  locked: boolean
+  names: string[]
+}
+
 export interface RuntimeItem {
   key: string
-  kind: 'int' | 'bool' | 'origin'
+  /** `names` = program names as "a,b,c" (selfcheck_unblocked). */
+  kind: 'int' | 'bool' | 'origin' | 'names'
   value: RuntimeValue
   default: RuntimeValue
   min: number | null
   max: number | null
+  /** selfcheck_unblocked only: the whole deny list, and the names that fetch and run a package once unblocked. */
+  groups?: DenyGroup[]
+  fetch_and_run?: string[]
 }
 
 export interface StartupItem {
