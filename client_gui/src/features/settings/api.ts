@@ -121,6 +121,10 @@ export const changeMemberRole = (id: string, userId: string, role: Exclude<Works
 export const removeMember = (id: string, userId: string): ChangeRequest<WorkspaceDetail> => (mode) =>
   call(() => deleteRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
 
+/** Hand the workspace's Owner to a direct member; the current owner becomes Admin (workspace.admin). */
+export const transferOwner = (id: string, userId: string): ChangeRequest<WorkspaceDetail> => (mode) =>
+  call(() => postRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/owner`, mode), { user_id: userId }), 'save_failed')
+
 export const setDefaultAccess = (id: string, defaults: Partial<Record<WorkspaceRole, ProjectAccess>>): ChangeRequest<WorkspaceDetail> => (mode) =>
   call(() => putRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/access/defaults`, mode), defaults), 'save_failed')
 

@@ -176,7 +176,7 @@
               v-for="member in membersPage"
               :key="member.user_id"
               class="fgs-dtr row"
-              :class="{ static: !canManage, dim: member.state === 'disabled' }"
+              :class="{ static: !canOpenMember, dim: member.state === 'disabled' }"
               :data-member="member.user_id"
               @click="openMember(member)"
             >
@@ -200,7 +200,7 @@
                 </span>
               </div>
               <div class="fgs-muted">{{ relativeTime(member.last_login_at, locale) }}</div>
-              <div class="fgs-chev"><SettingsIcon v-if="canManage" name="chev" /></div>
+              <div class="fgs-chev"><SettingsIcon v-if="canOpenMember" name="chev" /></div>
             </div>
             <div v-if="!filteredMembers.length" class="fgs-empty">{{ t('gui.settings.no_match') }}</div>
           </div>
@@ -447,7 +447,7 @@
               type="button"
               class="fgs-chip"
               :class="{ on: directRoleOf(memberMenu) === role }"
-              :disabled="memberMenu.role === 'owner' || onlyViaTeam(memberMenu) || busy"
+              :disabled="!canManage || memberMenu.role === 'owner' || onlyViaTeam(memberMenu) || busy"
               :data-member-role="role"
               @click="changeRole(role)"
             >
@@ -455,11 +455,19 @@
             </button>
           </div>
         </div>
+        <div v-if="canTransferOwner && memberMenu.role !== 'owner'" class="fgs-actrow">
+          <span class="fgs-tico sm"><SettingsIcon name="crown" /></span>
+          <b>{{ t('gui.settings.detail.transfer_owner') }}</b>
+          <span class="fgs-spacer" />
+          <button type="button" class="fgs-btn sm" :disabled="onlyViaTeam(memberMenu) || busy" data-testid="member-transfer-owner" @click="confirmTransfer = true">
+            {{ t('gui.settings.detail.transfer_owner_short') }}
+          </button>
+        </div>
         <div class="fgs-actrow">
           <span class="fgs-tico sm danger"><SettingsIcon name="logout" /></span>
           <b>{{ t('gui.settings.detail.remove') }}</b>
           <span class="fgs-spacer" />
-          <button type="button" class="fgs-btn sm danger" :disabled="memberMenu.role === 'owner' || onlyViaTeam(memberMenu) || busy" data-testid="member-remove" @click="confirmRemove = true">
+          <button type="button" class="fgs-btn sm danger" :disabled="!canManage || memberMenu.role === 'owner' || onlyViaTeam(memberMenu) || busy" data-testid="member-remove" @click="confirmRemove = true">
             {{ t('gui.settings.detail.remove_short') }}
           </button>
         </div>
@@ -482,6 +490,16 @@
       :cancel-label="t('gui.common.cancel')"
       @confirm="submitRemove"
       @cancel="confirmRemove = false"
+    />
+
+    <ConfirmDialog
+      :open="confirmTransfer"
+      :title="t('gui.settings.detail.transfer_owner_title', { name: memberMenu?.username ?? '' })"
+      :message="t('gui.settings.detail.transfer_owner_message', { name: memberMenu?.username ?? '' })"
+      :confirm-label="t('gui.settings.detail.transfer_owner_short')"
+      :cancel-label="t('gui.common.cancel')"
+      @confirm="submitTransferOwner"
+      @cancel="confirmTransfer = false"
     />
 
     <ConfirmDialog
@@ -551,6 +569,7 @@ import {
   setDefaultAccess,
   setProjectAccess,
   setWorkspaceTeam,
+  transferOwner,
 } from '../api'
 import { downloadCsv, initials, relativeTime, toCsv } from '../format'
 import {
@@ -609,6 +628,15 @@ const canManage = computed(() => {
   if (!d) return false
   return d.capabilities ? allows(d.capabilities, 'workspace.member.manage') : d.can_manage
 })
+// Handing over the Owner: this workspace's owner or a system administrator (workspace.admin); an older server's flag stands in.
+const canTransferOwner = computed(() => {
+  const d = detail.value
+  if (!d) return false
+  return d.capabilities ? allows(d.capabilities, 'workspace.admin') : d.can_admin
+})
+// The member detail opens for either: an inactive workspace's owner keeps workspace.admin (hand over the Owner)
+// while losing workspace.member.manage, so role and remove stay disabled there.
+const canOpenMember = computed(() => canManage.value || canTransferOwner.value)
 const readonlyReason = computed(() => {
   const reason = (detail.value?.capabilities && refusalReason(detail.value.capabilities, 'workspace.member.manage')) || 'forbidden'
   return te(`gui.settings.refusal.${reason}`) ? t(`gui.settings.refusal.${reason}`) : t('gui.settings.refusal.forbidden')
@@ -833,16 +861,17 @@ async function submitAdd() {
 // member menu
 const memberMenu = ref<WorkspaceMember | null>(null)
 const confirmRemove = ref(false)
+const confirmTransfer = ref(false)
 
 function openMember(member: WorkspaceMember) {
-  if (!canManage.value) return
+  if (!canOpenMember.value) return
   formError.value = null
   memberMenu.value = member
 }
 
 async function changeRole(role: 'admin' | 'member') {
   const member = memberMenu.value
-  if (!member || onlyViaTeam(member) || directRoleOf(member) === role) return
+  if (!member || !canManage.value || onlyViaTeam(member) || directRoleOf(member) === role) return
   if (await apply({ title: t('gui.settings.ws_change.role', { name: member.username, role: roleLabel(role) }), request: changeMemberRole(props.workspaceId, member.user_id, role) }, t('gui.settings.detail.role_changed'))) {
     memberMenu.value = detail.value?.members.find((m) => m.user_id === member.user_id) ?? null
   }
@@ -851,9 +880,18 @@ async function changeRole(role: 'admin' | 'member') {
 async function submitRemove() {
   confirmRemove.value = false
   const member = memberMenu.value
-  if (!member || onlyViaTeam(member)) return
+  if (!member || !canManage.value || onlyViaTeam(member)) return
   if (await apply({ title: t('gui.settings.ws_change.remove', { name: member.username }), request: removeMember(props.workspaceId, member.user_id), label: t('gui.settings.detail.remove_short') }, t('gui.settings.detail.removed', { name: member.username }))) {
     memberMenu.value = null
+  }
+}
+
+async function submitTransferOwner() {
+  confirmTransfer.value = false
+  const member = memberMenu.value
+  if (!member || !canTransferOwner.value || member.role === 'owner' || onlyViaTeam(member)) return
+  if (await apply({ title: t('gui.settings.ws_change.transfer_owner', { name: member.username }), request: transferOwner(props.workspaceId, member.user_id) }, t('gui.settings.detail.owner_transferred'))) {
+    memberMenu.value = detail.value?.members.find((m) => m.user_id === member.user_id) ?? null
   }
 }
 
