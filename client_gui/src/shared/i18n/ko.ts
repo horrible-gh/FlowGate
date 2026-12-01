@@ -332,6 +332,7 @@ export default {
         code: {
           TR_HISTORY_RECOVERY_REQUIRED: 'Time Machine 소스/Git/원장 복구가 끝나지 않아 삭제 또는 일반 변경을 진행할 수 없습니다.',
           TR2_ACTIVE_SOURCE_EFFECT: '현재 소스에 활성 TR2 반영 효과가 남아 있어 문서를 삭제할 수 없습니다. 먼저 Time Machine으로 해당 반영을 취소하세요.',
+          TR2_RETIRED: 'TR2 반영 지시·승인은 더 이상 쓰지 않습니다. 기존 TR2 문서는 열람만 할 수 있습니다.',
         },
       },
       gate: {

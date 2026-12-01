@@ -360,6 +360,12 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
         artifacts = list(outcome.get("excluded_artifacts") or [])
 
         if outcome.get("committed"):
+            if outcome.get("commit_sha"):
+                # F99-2: the reflection of this commit, under the card the TR belongs to; never raises.
+                from flowgate.delivery.report.reflection import record as reflection
+                reflection.record_commit(
+                    group_id=group_id, node_key=reflection.node_of_document(group_id, doc["doc_id"]),
+                    commit_sha=str(outcome["commit_sha"]), commit_kind="work", doc_id=doc["doc_id"])
             diff = _reported_diff(doc, list(outcome.get("committed_paths") or []))
             _record(
                 group_id=group_id, doc_id=doc["doc_id"], outcome=outcome, subject=subject,
@@ -1484,6 +1490,10 @@ def commit_conflict_resolution(
     )
     result = dict(outcome.get("result") or {})
     kind, commit = result.get("kind"), result.get("commit")
+    if result.get("graph_time_machine"):
+        # F99-4: a Graph Time Machine conflict has no ledger row and no cancel run; its operation went on from the
+        # session's close notice (the rest restored, the revert commit made).
+        return {"ok": True, "result": result}
     if kind == db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE:
         # the merge commit carries the attempt's result into the group branch; its ledger row is the
         # attempt's result and stays as it is. The Graph integration goes on from the session's close notice
@@ -1556,6 +1566,9 @@ def abort_conflict_resolution(group_id: str, merge_id: int) -> dict[str, Any]:
     """
     outcome = git_service.abort_tr_conflict(group_id, merge_id)
     result = dict(outcome.get("result") or {})
+    if result.get("graph_time_machine"):
+        # F99-4: no ledger row; the operation compensated from the session's close notice.
+        return {"ok": True, "result": result}
     if result.get("kind") == db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE:
         # no cancel was attempted on the attempt's ledger row; its integration failed (conflict_aborted)
         # from the session's close notice.

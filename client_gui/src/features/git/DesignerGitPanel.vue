@@ -389,6 +389,26 @@ function tabActivity(flowId: string, activity: GitTabActivity | null): void {
 }
 onBeforeUnmount(() => { if (runningTab) emit('git-activity', runningTab, null) })
 
+// F99-4 (mockup 4): the Time Machine dialog's [충돌 창 보기] — open this Flow's parked conflict session window as soon as
+// the panel's status names it (the panel may just have been shown).
+const conflictRequest = ref<{ groupId: string; mergeId: number } | null>(null)
+function onOpenGitConflict(event: Event): void {
+  const detail = (event as CustomEvent<{ groupId?: unknown; mergeId?: unknown }>).detail ?? {}
+  if (typeof detail.groupId !== 'string' || typeof detail.mergeId !== 'number') return
+  conflictRequest.value = { groupId: detail.groupId, mergeId: detail.mergeId }
+  void session.refresh()
+}
+watch(
+  () => [conflictRequest.value, props.flow?.groupId ?? null, session.pendingRow.value?.status, session.pendingRow.value?.mergeId] as const,
+  ([request, groupId, status, mergeId]) => {
+    if (!request || request.groupId !== groupId || status !== 'conflict' || mergeId !== request.mergeId) return
+    conflictRequest.value = null
+    session.openConflictWindow(t('gui.git.window.conflict_title'))
+  },
+)
+window.addEventListener('fg:open_git_conflict', onOpenGitConflict)
+onBeforeUnmount(() => window.removeEventListener('fg:open_git_conflict', onOpenGitConflict))
+
 // Another project or Flow group closes the open diff (it opens only intents of the current one).
 watch(
   () => [session.state.projectId, session.state.flow?.groupId ?? null] as const,
