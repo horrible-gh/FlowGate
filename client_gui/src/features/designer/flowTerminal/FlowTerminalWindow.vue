@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <section v-show="visible && !designer" ref="root" class="ft-window" :class="{ focused, minimized }" :style="placeStyle"
+    <section v-show="visible && !designer && !onTaskbar" ref="root" class="ft-window" :class="{ focused, minimized }" :style="placeStyle"
       tabindex="-1" role="dialog" :aria-label="`${w.title} · ${title}`" data-test="flow-terminal-window" :data-flow-id="flowId"
       :data-minimized="minimized ? 'true' : undefined" @pointerdown="emit('focus')">
       <header class="ft-head" @pointerdown="startDrag" @dblclick="toggleMinimize">
@@ -88,11 +88,22 @@
 // F85: there is no on/off setting any more, so no "turned off" close. When the shell could not start, the exit frame's
 // `message` (e.g. `pip install -r server/requirements.txt` for a Windows server without pywinpty) is shown under
 // "세션이 끝났습니다".
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+// F119: the floating window is one of the Designer taskbar's windows (the same list ModelessShell windows are in).
+// Minimized, it leaves the screen and stays as a taskbar item; pressing that item, the pinned [터미널] button or the
+// toolbar's [터미널] brings it back where it was, at the size it had. The shell goes on meanwhile. Without a taskbar
+// (no Designer taskbar on the page) minimizing keeps the title bar, as before. A terminal that fills the Designer or
+// belongs to another Flow tab is not a floating window, so it has no taskbar item.
+// F119 (끝 줄): xterm.js sizes its scroll area from the screen's height. While the screen is not shown (on the taskbar,
+// another Flow tab, on its way into / out of the Designer area) that height reads 0, so output that arrives meanwhile
+// leaves the area one screen short and its scroll position unset — back on screen, scrolling to the end stopped above
+// the last lines until the window was resized. Every time the screen is shown again it is fitted and `showAgain`
+// has xterm.js measure the area and draw the rows once more; the same once the terminal font has loaded.
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Terminal } from '@xterm/xterm'
 import type { FitAddon } from '@xterm/addon-fit'
 import Button from '@/components/ui/Button.vue'
+import { modelessTaskbarHeight, registerModeless, unregisterModeless } from '@/core/overlay/modelessRegistry'
 import { closeTerminalSession, terminalSocketUrl, type TerminalSession } from './api'
 import { inputFrame, parseServerMessage, resizeFrame, type ExitReason, type ServerMessage } from './protocol'
 import { initialTerminalRect } from './placement'
@@ -120,6 +131,10 @@ const placeStyle = computed(() => ({ left: `${place.x}px`, top: `${place.y}px`, 
 const first = initialTerminalRect(innerWidth, innerHeight, props.position)
 place.x = first.x; place.y = first.y
 const minimized = ref(false)
+/** Minimized with a taskbar on the page: the window is hidden and its taskbar item stands for it. */
+const onTaskbar = computed(() => minimized.value && modelessTaskbarHeight.value > 0)
+const TASKBAR_COLOR = '#34c7a5'
+const registryId = Symbol('flow-terminal')
 let drag: { sx: number; sy: number; x: number; y: number } | null = null
 function startDrag(event: PointerEvent) {
   if ((event.target as Element).closest('button')) return
@@ -144,7 +159,7 @@ function keepInView() {
 }
 function toggleMinimize() {
   minimized.value = !minimized.value
-  if (!minimized.value) void nextTick(() => { fitNow(); term?.focus() })
+  if (!minimized.value) void nextTick(() => { fitNow(true); term?.focus() })
 }
 /** Brings the window back (from minimized too) and puts the keyboard in the shell. */
 function reveal() {
@@ -152,6 +167,12 @@ function reveal() {
   if (term && !ended.value) term.focus()
   else root.value?.focus({ preventScroll: true })
 }
+
+watchEffect(() => {
+  if (!props.visible || props.designer) { unregisterModeless(registryId); return }
+  registerModeless({ id: registryId, title: `${w.value.title} · ${props.title}`, color: TASKBAR_COLOR, kind: 'terminal',
+    minimized: minimized.value, restore: () => { emit('focus'); reveal() } })
+})
 
 /* ── the session ── */
 const connected = ref(false)
@@ -235,10 +256,32 @@ async function loadScreen() {
     observer.observe(screen.value)
   }
   if (props.visible && props.focused) created.focus()
+  // A font that loads after the first measure changes the cell size: measure and fit once more.
+  void document.fonts?.ready?.then(() => { if (!disposed && term === created) { xtermCore()?._charSizeService?.measure?.(); fitNow(true) } })
+    .catch(() => {})
 }
-function fitNow() {
-  if (!fit || (minimized.value && !props.designer) || !props.visible || !screen.value?.offsetWidth) return
+/** True once the screen was found not shown; the next fit that can measure also runs `showAgain`. */
+let stale = false
+function fitNow(shownAgain = false) {
+  if (shownAgain) stale = true
+  if (!fit || (minimized.value && !props.designer) || !props.visible || !screen.value?.offsetWidth) { stale = true; return }
   try { fit.fit() } catch { /* not measurable yet (hidden) — the next resize fits */ }
+  if (stale) { stale = false; showAgain() }
+}
+/** xterm.js has no public call for "measure the scroll area again" (a resize to the same rows / columns does nothing). */
+function xtermCore() {
+  return (term as unknown as { _core?: {
+    viewport?: { syncScrollArea?: (immediate?: boolean) => void }
+    _charSizeService?: { measure?: () => void }
+  } } | null)?._core
+}
+/** The screen is on the page again: the scroll area gets its real height and position, every row is drawn. */
+function showAgain() {
+  if (!term) return
+  try {
+    xtermCore()?.viewport?.syncScrollArea?.(true)
+    term.refresh(0, term.rows - 1)
+  } catch { /* a screen that cannot be drawn yet is drawn by the next fit */ }
 }
 function keyEvent(event: KeyboardEvent): boolean {
   if (event.type !== 'keydown') return true
@@ -280,13 +323,13 @@ function shutdown() {
   fit = null
 }
 
-watch(() => props.visible, shown => { if (shown) void nextTick(fitNow) })
+watch(() => props.visible, shown => { if (shown) void nextTick(() => fitNow(true)) })
 // Moved into / out of the Designer area: the window comes back unminimized, the screen is fitted to its new place and
 // the shell gets the rows / columns (sent again even when they happen to be the same).
 watch(() => props.designer && !!props.fillTarget, async () => {
   if (props.designer) minimized.value = false
   await nextTick()
-  fitNow()
+  fitNow(true)
   if (term) send(resizeFrame(term.cols, term.rows))
 })
 onMounted(() => {
@@ -299,6 +342,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   endDrag()
   removeEventListener('resize', keepInView)
+  unregisterModeless(registryId)
   shutdown()
 })
 defineExpose({ reveal, requestClose })
@@ -310,7 +354,8 @@ defineExpose({ reveal, requestClose })
   border: 1px solid #4a88bf; border-radius: 9px; background: #0a1626; color: #d8e8f5; font-size: 12px;
   box-shadow: 0 18px 58px rgba(0, 0, 0, .62), 0 0 0 1px rgba(12, 33, 49, .6); transition: box-shadow .18s; }
 .ft-window.focused { border-color: #66b6fc; box-shadow: 0 21px 65px rgba(0, 0, 0, .75), 0 0 0 1px #265a85; }
-/* Minimized: only the title bar stays (the size it had comes back on restore). */
+/* Minimized without a taskbar: only the title bar stays (the size it had comes back on restore). With a taskbar the
+   window is hidden instead and its taskbar item brings it back. */
 .ft-window.minimized { height: auto !important; min-height: 0; resize: none; }
 .ft-window button { font-family: inherit; }
 

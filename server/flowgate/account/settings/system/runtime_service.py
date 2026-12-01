@@ -46,6 +46,7 @@ def _effective() -> dict[str, object]:
         "selfcheck_host_limit": cap,
         "selfcheck_serial_reserve": reserve,
         "selfcheck_queue_wait_sec": queue.wait_limit_sec(),
+        "selfcheck_unblocked": ",".join(sorted(policy.unblocked())),
         "job_workers_per_instance": runner.job_workers_per_instance(),
         "retry_max_attempts": store.retry_max_attempts(),
         "retry_max_delay_sec": int(store.retry_max_delay_sec()),
@@ -83,11 +84,25 @@ def describe() -> dict:
     items = []
     for key, spec in _values.SPECS.items():
         low, high = _bounds(key, host_limit)
-        items.append({
+        item = {
             "key": key, "kind": spec.kind, "value": effective[key], "default": spec.default,
             "min": low, "max": high,
-        })
+        }
+        if key == "selfcheck_unblocked":
+            item.update(_deny_list())
+        items.append(item)
     return {"items": items}
+
+
+def _deny_list() -> dict:
+    """The Self-check deny list as the screen draws it: every group in order, which groups are
+    locked, and the names that fetch and run a package once unblocked."""
+    from flowgate.delivery.report.self_check import policy
+    return {
+        "groups": [{"id": group, "locked": group in policy.LOCKED_GROUPS, "names": list(names)}
+                   for group, names in policy.DENY_GROUPS.items()],
+        "fetch_and_run": list(policy.FETCH_AND_RUN),
+    }
 
 
 def save(updates: dict[str, object], updated_by: str | None = None) -> None:
