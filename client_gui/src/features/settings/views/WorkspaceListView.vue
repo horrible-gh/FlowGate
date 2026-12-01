@@ -164,6 +164,7 @@
             {{ t('gui.common.delete') }}
           </button>
         </div>
+        <p v-if="!deletable(menuFor)" class="fgs-hintline" data-testid="ws-delete-lock">{{ deleteLockReason(menuFor) }}</p>
         <p v-if="formError" class="fgs-error" role="alert">{{ formError }}</p>
       </div>
       <template #footer>
@@ -192,7 +193,8 @@
 <script setup lang="ts">
 // mockup 11 Workspace list: cards with state, member/project counts, AI policy and owner; create
 // (system administrator), rename / disable / delete (owner) from the "더보기" menu. Deleting is
-// only possible once no project and no member besides the owner is left.
+// only possible once no project, no direct member besides the owner and no team is left; the menu
+// says what is still there.
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -209,7 +211,7 @@ import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useManageNav } from '../components/manageNav'
 import { useSettingsToasts } from '../components/useSettingsToasts'
 import { allows, reportsCapabilities } from '../capabilities'
-import { createWorkspace, deleteWorkspace, listSystemUsers, listWorkspaces, updateWorkspace } from '../api'
+import { createWorkspace, deleteWorkspace, listSystemUsers, listWorkspaces, updateWorkspace, workspaceNotEmptyMessage } from '../api'
 import { initials } from '../format'
 import type { SystemUser, WorkspaceSummary } from '../types'
 
@@ -335,12 +337,18 @@ function startRename() {
   renaming.value = true
 }
 
+// The lock follows the server's own delete rule (delete_blockers: projects, direct members other than
+// the owner, teams added). Only a server that sends no counts falls back to the two list counts.
 function deletable(ws: WorkspaceSummary): boolean {
-  return !ws.is_default && ws.project_count === 0 && ws.member_count <= 1
+  if (ws.is_default) return false
+  const left = ws.delete_blockers
+  if (!left) return ws.project_count === 0 && ws.member_count <= 1
+  return !left.projects && !left.members && !left.teams
 }
 
 function deleteLockReason(ws: WorkspaceSummary): string {
-  return ws.is_default ? t('gui.settings.workspaces.default_locked') : t('gui.settings.workspaces.delete_locked')
+  if (ws.is_default) return t('gui.settings.workspaces.default_locked')
+  return (ws.delete_blockers ? workspaceNotEmptyMessage(ws.delete_blockers) : null) ?? t('gui.settings.workspaces.delete_locked')
 }
 
 async function mutate(task: () => Promise<unknown>, message: string) {

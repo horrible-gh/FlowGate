@@ -33,10 +33,11 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class SystemUserError(Exception):
-    def __init__(self, status: int, code: str):
+    def __init__(self, status: int, code: str, details: Optional[dict] = None):
         super().__init__(code)
         self.status = status
         self.code = code
+        self.details = details or {}
 
 
 def _store():
@@ -258,6 +259,16 @@ def disable_user(actor: dict, user_id: str) -> dict:
             raise SystemUserError(409, "last_admin")
         if actor.get("user_id") == user_id:
             raise SystemUserError(409, "cannot_disable_self")
+        # a workspace owner (disabled workspaces too) is handed over first, never disabled in place
+        owned = _store()._fetch_all(
+            "SELECT w.workspace_id, w.name FROM workspace_members m"
+            " JOIN workspaces w ON w.workspace_id = m.workspace_id"
+            " WHERE m.user_id = ? AND m.role = 'owner' ORDER BY w.name, w.workspace_id",
+            [user_id],
+        )
+        if owned:
+            raise SystemUserError(409, "workspace_owner", {"workspaces": [
+                {"workspace_id": row["workspace_id"], "name": row["name"]} for row in owned]})
         projects = [project_id for project_id, grants in permission_service.compute_grants(user_id, _store()).items()
                     if permission_service._best(grants) == "role_admin"]
         if projects:

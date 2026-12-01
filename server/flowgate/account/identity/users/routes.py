@@ -153,7 +153,7 @@ def update_user_endpoint(
                 system_users._audit(user, "user.update", uid)
             return row
     except system_users.SystemUserError as exc:
-        raise HTTPException(status_code=exc.status, detail={"code": exc.code}) from None
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, **exc.details}) from None
 
 
 @router.delete("/users/{uid}", status_code=200)
@@ -161,7 +161,7 @@ def delete_user_endpoint(uid: str, user: dict = Depends(require_permission("syst
     try:
         system_users.disable_user(user, uid)
     except system_users.SystemUserError as exc:
-        raise HTTPException(status_code=exc.status, detail={"code": exc.code}) from None
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, **exc.details}) from None
     return {"detail": "deactivated", "user": get_user(uid)}
 
 

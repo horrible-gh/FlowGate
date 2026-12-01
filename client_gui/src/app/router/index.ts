@@ -134,6 +134,12 @@ const settingsRoute: RouteRecordRaw = {
       meta: { settingsAccess: 'admin' },
     },
     {
+      path: 'system/env',
+      name: 'settings-system-env',
+      component: () => import('@/features/settings/views/SystemEnvSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
       path: 'system/voice',
       name: 'settings-system-voice',
       component: () => import('@/features/settings/views/SystemVoiceSettingsView.vue'),
