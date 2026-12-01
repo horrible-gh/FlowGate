@@ -11,6 +11,7 @@ export const FLOW_NODE_KINDS = [
   'task',
   'test',
   'approval',
+  'exec',
   'design',
   'memo',
 ] as const
@@ -49,6 +50,8 @@ const KIND_TABLE: Record<FlowNodeKindKey, Omit<FlowNodeKindDisplay, 'key'>> = {
   test: { icon: 'M9 3h6 M10 3v6l-5 9h14l-5-9V3 M8 15h8', accent: '#ec4899' },
   // ?? card: the Palette `confirm` card's user glyph (palette/paletteIcons.ts `user`; the Canvas does not import the Palette).
   approval: { icon: 'M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M4 21a8 8 0 0 1 16 0', accent: '#22c98c' },
+  // The command card (실행): the Palette `play` glyph (palette/paletteIcons.ts; the Canvas does not import the Palette).
+  exec: { icon: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z M10 8l6 4-6 4V8Z', accent: '#15c9d4' },
   design: {
     icon: 'M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M8 21h8 M12 17v4',
     accent: '#9b72ff',

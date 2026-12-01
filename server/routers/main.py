@@ -42,6 +42,7 @@ async def lifespan(app: FastAPI):
     """Lifespan handler executed on server startup/shutdown."""
     _bootstrap()          # console encoding + pre-build PercentileTable
     install_server_logs()  # idempotent; see its definition below
+    _recover_command_cards()  # see its definition below
     # Cooperative-shutdown signal for long-lived SSE streams. Without this, an
     # open EventSource keeps its response generator running forever, and uvicorn
     # waits on that in-flight connection — so the server only exits once the
@@ -139,6 +140,12 @@ async def workflow_slot_conflict_exception_handler(request: Request, exc: Workfl
     return JSONResponse(status_code=409, content=exc.body())
 
 
+# the command card (node type exec): its command list and run records (server/flowgate/card_commands).
+# Included before annotate_mutation_routes(app) below, like every router include_routers(app) adds.
+from flowgate.card_commands.routes import router as _card_commands_router
+app.include_router(_card_commands_router, prefix=f"{CONTEXT}", tags=["CardCommands"])
+
+
 app.add_middleware(SlowAPIMiddleware)
 # 4-8: one request = one DB read cache + one query measurement scope.
 # add_middleware wraps the stack outward, so **the last middleware added runs first.**
@@ -187,6 +194,20 @@ def install_server_logs() -> None:
 
 # At import (uvicorn has already configured its loggers) and again at startup, in case anything reconfigured them.
 install_server_logs()
+
+
+def _recover_command_cards() -> None:
+    """Command card runs a dead server left running are closed as interrupted, never resumed. Runs once the
+    bootstrap above (lifespan) has finished, as the last step of the old startup sequence did."""
+    try:
+        from flowgate.card_commands import engine as command_cards
+
+        closed = command_cards.recover()
+        if closed:
+            logger.info(f"[startup] closed {closed} interrupted command card run(s)")
+    except Exception as exc:
+        logger.warning(f"[startup] command card recovery failed: {exc}")
+
 
 # ── Built client (staging/prod) ──────────────────────────────────
 # Serve client_gui/dist when present (produced by client_gui/build.sh). the earlier change:

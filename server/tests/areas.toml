@@ -2173,9 +2173,12 @@ source = [
   "flowgate/infra/db/connection.py",
   "flowgate/infra/db/dialect.py",
   "requirements.txt",
+  "flowgate/card_commands/**",
+  "flowgate/flow/graph/engine/run/command_node_service.py",
   "sql/migrations/**",
 ]
 tests = [
+  "tests/flowgate/test_card_commands_0105.py",
   "tests/flowgate/test_fg_card_execution_defaults_0144.py",
   "tests/flowgate/test_fg_card_settings.py",
   "tests/flowgate/test_fg_card_settings_part02.py",
