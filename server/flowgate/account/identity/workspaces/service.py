@@ -456,6 +456,33 @@ def remove_member(user: dict, workspace_id: str, target_user_id: str) -> dict:
     return get_detail(user, workspace_id)
 
 
+def transfer_owner(user: dict, workspace_id: str, target_user_id: str) -> dict:
+    """Hand the Owner role to a direct member: in one transaction the current owner becomes Admin
+    and the target becomes Owner, so the workspace never keeps zero or two owners. A workspace
+    without an owner (run by a system administrator) only gets the target promoted. Nothing is
+    deleted, so transferring back restores the previous state."""
+    ws = _require(workspace_id)
+    _check(can_admin(user, ws))
+    current = _db.get_member(workspace_id, target_user_id)
+    if not current:
+        if _db.effective_member(workspace_id, target_user_id):
+            raise _via_team(workspace_id, target_user_id)
+        raise WorkspaceError(404, "member_not_found")
+    if current["role"] == "owner":
+        raise WorkspaceError(409, "already_owner")
+    target = _store()._fetch_one("SELECT user_id, is_active FROM users WHERE user_id = ?", [target_user_id])
+    if not target or not target.get("is_active"):
+        raise WorkspaceError(422, "user_disabled")
+    with _store().transaction():
+        previous = [row["user_id"] for row in _store()._fetch_all(
+            "SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'", [workspace_id])]
+        for owner_id in previous:
+            _db.set_member_role(workspace_id, owner_id, "admin")
+        _db.set_member_role(workspace_id, target_user_id, "owner")
+        sync(workspace_id, [*previous, target_user_id], actor=user.get("user_id"))
+    return get_detail(user, workspace_id)
+
+
 def add_user_to_workspace(workspace_id: str, user_id: str, role: str, actor: Optional[str]) -> None:
     """System › 사용자 만들기 with a workspace: the creator is a system administrator."""
     ws = _require(workspace_id)
