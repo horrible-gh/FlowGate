@@ -37,26 +37,37 @@ from flowgate.infra.git.locks import instance_registry as registry
 from flowgate.delivery.gate.jobs import notifier as notifier
 from flowgate.delivery.gate.jobs import store as store
 from flowgate.infra.git.locks import manager as locks
-from flowgate.infra.git.locks.manager import _env_num
+from flowgate.infra.git.locks.manager import _env_num, _fixed_num
+from flowgate.account.settings.system import runtime_values as _runtime_values
 
 _log = logging.getLogger(__name__)
 
 
 # ── parameters (L 1.4; FLOWGATE_ env override, clamped) ──────────────────────
 
+JOB_WORKERS_MAX = 8
+
+
 def job_workers_per_instance() -> int:
-    return int(_env_num("FLOWGATE_JOB_WORKERS_PER_INSTANCE", 2, 1, 8))
+    """How many workers may take jobs right now (System > AI run; the environment until saved)."""
+    saved = _runtime_values.stored_int("job_workers_per_instance")
+    if saved is not None:
+        return saved
+    return int(_env_num("FLOWGATE_JOB_WORKERS_PER_INSTANCE", 2, 1, JOB_WORKERS_MAX))
 
 
 def wakeup_domain_fanout() -> int:
-    return int(_env_num("FLOWGATE_WAKEUP_DOMAIN_FANOUT", 4, 1, 16))
+    return int(_fixed_num("FLOWGATE_WAKEUP_DOMAIN_FANOUT", 4, 1, 16))
 
 
 def sweep_tick_sec() -> float:
-    return _env_num("FLOWGATE_SWEEP_TICK_SEC", 30, 5, 300)
+    return _fixed_num("FLOWGATE_SWEEP_TICK_SEC", 30, 5, 300)
 
 
 def reconcile_auto_window_sec() -> int:
+    saved = _runtime_values.stored_int("reconcile_auto_window_sec")
+    if saved is not None:
+        return saved
     return int(_env_num("FLOWGATE_RECONCILE_AUTO_WINDOW_SEC", 86400, 3600, 604800))
 
 
@@ -402,10 +413,18 @@ def hand_to_worker(cr: store.ClaimResult) -> None:
     notifier.queue().hand_off(cr)
 
 
-def _worker_loop() -> None:
+IDLE_WORKER_POLL_SEC = 5.0
+
+
+def _worker_loop(index: int = 0) -> None:
+    """All ``JOB_WORKERS_MAX`` threads are started; one whose number is at or above
+    ``job_workers_per_instance()`` takes nothing, so a saved worker count applies at once."""
     q = notifier.queue()
     while not _stop.is_set():
         try:
+            if index >= job_workers_per_instance():
+                _stop.wait(IDLE_WORKER_POLL_SEC)
+                continue
             item = q.take(timeout=sweep_tick_sec())
             if item is None or _stop.is_set():
                 continue
@@ -446,8 +465,8 @@ def start() -> None:
         if not _release_hook_installed:
             locks.on_released(_on_lock_released)
             _release_hook_installed = True
-        for i in range(job_workers_per_instance()):
-            t = threading.Thread(target=_worker_loop, name=f"job-worker-{i}", daemon=True)
+        for i in range(JOB_WORKERS_MAX):
+            t = threading.Thread(target=_worker_loop, args=(i,), name=f"job-worker-{i}", daemon=True)
             _threads.append(t)
             t.start()
 

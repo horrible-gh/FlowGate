@@ -85,25 +85,38 @@ class QueueError(Exception):
 
 # ── parameters ──────────────────────────────────────────────────────────────
 
-def _env_int(name: str, default: int, low: int, high: int) -> int:
+def _env_int(name: str, default: int, low: int, high: int, fixed: bool = False) -> int:
+    """``fixed``: an internal timing -- the value in the code (flowgate.shared.fixed_tuning)."""
+    from flowgate.shared import fixed_tuning
     try:
-        value = int(os.environ.get(name) or default)
+        value = int((fixed_tuning.override(name) if fixed else os.environ.get(name)) or default)
     except ValueError:
         value = default
     return max(low, min(high, value))
 
 
 def wait_limit_sec() -> int:
+    from flowgate.account.settings.system import runtime_values
+    saved = runtime_values.stored_int("selfcheck_queue_wait_sec")
+    if saved is not None:
+        return saved
     return _env_int(WAIT_LIMIT_ENV, WAIT_LIMIT_DEFAULT, 1, 24 * 3600)
 
 
 def lease_sec() -> int:
-    return _env_int(LEASE_ENV, LEASE_DEFAULT, 5, 3600)
+    return _env_int(LEASE_ENV, LEASE_DEFAULT, 5, 3600, fixed=True)
 
 
 def worker_count() -> int:
-    """The queue's worker threads: the host cap, as before (no separate setting)."""
+    """How many queue workers may take runs right now: the host cap (no separate setting)."""
     return policy.host_capacity()[0]
+
+
+def worker_pool_size() -> int:
+    """The threads the queue starts: one per logical processor, the most the host cap can ever
+    be. A worker whose number is at or above ``worker_count()`` stays idle, so a cap saved on
+    the System > AI run screen applies without a restart."""
+    return max(1, len(policy.processor_ids()) or 1)
 
 
 def snapshot_root() -> Path:
@@ -287,8 +300,15 @@ def enqueue(target: dict, *, program: str, args: list[str], relative_cwd: str, t
     env_keys: list[str] = []
     try:
         take_snapshot(root, run_id)
+        # executable_target: the real file the executable path led to when resolve_command checked
+        # it; the run starts only if the path still leads there (policy.confirm_target in execute).
+        # executable_target_id: that file's (device, inode); the spawn runs that very file
+        # (service._finish -> executor.ExecTarget), never what the path names by then.
+        target_id = getattr(command, "target_id", None)
         _write_meta(base, {"path_value": path_value, "argv_prefix": list(command.argv_prefix),
-                           "source_before": before, "worktree": str(root), "program": program})
+                           "source_before": before, "worktree": str(root), "program": program,
+                           "executable_target": getattr(command, "target", "") or None,
+                           "executable_target_id": list(target_id) if target_id else None})
         env_keys = _env_keys(path_value, base)
     except Exception as exc:
         snapshot_error = exc if isinstance(exc, QueueError) else QueueError(
@@ -457,9 +477,9 @@ _last_maintain = [0.0]
 
 
 def autostart_enabled() -> bool:
-    """Whether the server's startup starts the queue workers (``FLOWGATE_SELFCHECK_QUEUE_AUTOSTART``,
-    default on)."""
-    return (os.environ.get(AUTOSTART_ENV) or "1").strip().lower() not in ("0", "false", "no", "off")
+    """Whether the server's startup starts the queue workers: always, outside a test run."""
+    from flowgate.shared import fixed_tuning
+    return (fixed_tuning.override(AUTOSTART_ENV) or "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def wake() -> None:
@@ -476,8 +496,9 @@ def start(count: int | None = None) -> int:
         if _threads:
             return len(_threads)
         _stop.clear()
-        for index in range(count or worker_count()):
-            thread = threading.Thread(target=_worker_loop, daemon=True, name=f"selfcheck-queue-{index}")
+        for index in range(count or worker_pool_size()):
+            thread = threading.Thread(target=_worker_loop, args=(index, count is None), daemon=True,
+                                      name=f"selfcheck-queue-{index}")
             thread.start()
             _threads.append(thread)
         return len(_threads)
@@ -494,8 +515,14 @@ def shutdown(timeout: float = 5.0) -> None:
             thread.join(timeout=timeout)
 
 
-def _worker_loop() -> None:
+IDLE_WORKER_POLL_SEC = 5.0
+
+
+def _worker_loop(index: int = 0, follow_cap: bool = False) -> None:
     while not _stop.is_set():
+        if follow_cap and index >= worker_count():
+            _stop.wait(IDLE_WORKER_POLL_SEC)        # above the cap in force: take nothing
+            continue
         handled = False
         try:
             if _due_maintenance():
@@ -603,9 +630,20 @@ def execute(row: dict, instance_id: str) -> dict | None:
             env[proof.MARKER_ENV] = rid
             if row.get("cpu_reservation"):
                 env.update(policy.slot_pool_env(runtime, row["cpu_reservation"]))
+            target = meta.get("executable_target") or ""
+            target_id = meta.get("executable_target_id")
+            target_id = (int(target_id[0]), int(target_id[1])) if target and target_id else None
             command = policy.ResolvedCommand(row["resolved_executable_path"], tuple(meta.get("argv_prefix") or ()),
                                              row["resolved_executable_name"], row["executable_origin"],
-                                             meta["path_value"])
+                                             meta["path_value"], target, target_id)
+            # The stored path (a venv link, say) stays argv[0]; a link retargeted or a target
+            # replaced while the run waited is refused here instead of running a file the request's
+            # checks never saw. What changes after this check is caught at the spawn itself: the
+            # process starts from the checked file (service._finish -> executor.ExecTarget).
+            # resolve_command always records the target; a request queued before it was recorded
+            # stored the real file itself as its executable.
+            if target:
+                policy.confirm_target(command)
             before = meta["source_before"]
         except Exception as exc:
             code = exc.code if isinstance(exc, (QueueError, policy.PolicyError)) else "selfcheck_internal_error"

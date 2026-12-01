@@ -202,7 +202,8 @@ def run_command(text, cwd) -> dict:
     ``text`` is split like a POSIX argument list (quotes group, nothing is interpreted) and
     never reaches a shell. Program and arguments must pass the TR Self-check command policy:
     one executable name, no shell operator, no inline code, nothing on its deny list
-    (shells, git, network, delete, package publish ...). The executable is resolved in the
+    (shells, git, network, delete, package publish ...; a name unblocked on the System > AI
+    run screen is let through). The executable is resolved in the
     run's copy when the Case runs. ``cwd`` is relative to the source root. Refusals are
     ``ValueError(<code>)``.
     """
@@ -215,7 +216,7 @@ def run_command(text, cwd) -> dict:
     program, args = tokens[0], tokens[1:]
     try:
         name = command_policy.canonical_name(program)
-        if name in command_policy.DENIED or name.startswith("git-"):
+        if name in command_policy.denied_now() or name.startswith("git-"):
             raise command_policy.PolicyError("selfcheck_program_denied")
         command_policy.validate_args(program, args)
     except command_policy.PolicyError as exc:

@@ -9,9 +9,18 @@ from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.flow.graph.canvas.flow_guard import held_guard
 
 
-def creation_group_profiles():
-    """Raw global role defaults, without filtering unavailable provider IDs."""
-    group = ai_groups.get_role_group()
+def creation_role_group(user_id=None):
+    """The role group a new card created by ``user_id`` copies from (F90-49): the creator's own role group when they
+    have one, else the administrator's role group (also when the creator is unknown). Chosen as a whole group; cells
+    are never mixed between the two."""
+    group = ai_groups.get_role_group(user_id) if user_id else None
+    return group or ai_groups.get_role_group(None)
+
+
+def creation_group_profiles(user_id=None):
+    """Raw role defaults of the creator's role group (``creation_role_group``), without filtering unavailable
+    provider IDs."""
+    group = creation_role_group(user_id)
     return ai_group_role_profiles.list_profiles(group["ai_group_id"]) if group else []
 
 

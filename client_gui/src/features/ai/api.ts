@@ -20,7 +20,7 @@ import type {
   AiRoleProfileOptions,
   RoleProfileRole,
   RoleProfileValue,
-  AiGroupInput,
+  AiGroupCreateInput,
   AiGroupRoleInput,
   AiGroupStateInput,
   AiGroupUpdateInput,
@@ -86,6 +86,8 @@ function aiErrorMessage(error: unknown, fallbackKey: string, fieldErrors: AiFiel
   const { code, network, status } = normalizeApiError(error)
   if (network) return String(i18n.global.t('error.network'))
   if (status === 401) return String(i18n.global.t('error.unauthorized'))
+  // An AI group refusal names its reason (e.g. ai_group_edit_forbidden); any other 403 stays generic.
+  if (status === 403 && code && i18n.global.te(`gui.ai.errors.${code}`)) return String(i18n.global.t(`gui.ai.errors.${code}`))
   if (status === 403) return String(i18n.global.t('error.forbidden'))
   if (code === 'provider_in_use') return String(i18n.global.t('common.toast.ai_provider_in_use'))
   // the first AI setup was refused because cards of the Flow run - name them.
@@ -388,7 +390,7 @@ export async function getAiGroup(groupId: string): Promise<AiGroup> {
   return call(() => getRequest<AiGroup>(group(groupId)), 'gui.ai.groups.load_failed')
 }
 
-export async function createAiGroup(input: AiGroupInput): Promise<AiGroup> {
+export async function createAiGroup(input: AiGroupCreateInput): Promise<AiGroup> {
   return call(() => postRequest<AiGroup>(`${API}/ai-groups`, input), 'gui.ai.groups.save_failed')
 }
 

@@ -111,11 +111,13 @@ describe('AiGroupsPanel (0015 T0003, teams since 0017)', () => {
     wrapper.unmount()
   })
 
-  it('is read-only for a non-administrator', () => {
+  it('keeps a shared group read-only for a non-administrator, who can still create their own (F90-50)', () => {
     setCurrentUser({ username: 'member', email: null, isAdmin: false })
     const wrapper = mountPanel()
 
-    expect(wrapper.find('.detail-actions').exists()).toBe(false)
+    // F90-50: everyone signed in may create a group of their own; the shared groups stay read-only.
+    expect(wrapper.find('.detail-actions button').exists()).toBe(true)
+    expect(wrapper.find('.head-actions .danger-icon').exists()).toBe(false)
     expect(wrapper.find('.head-actions .ui-toggle').exists()).toBe(false)
     expect(wrapper.find('.member-row .crown').exists()).toBe(false)
     expect(wrapper.find('.member-row .role-chip').attributes('disabled')).toBeDefined()

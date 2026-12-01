@@ -1166,7 +1166,18 @@ def _settle():
     return settle
 
 
+def _start_node_commands(job):
+    from flowgate.card_commands import engine as command_cards
+    return command_cards.start_from_run(job)
+
+
+def _command_card_wire(flow_id, node_key):
+    from flowgate.card_commands import engine as command_cards
+    return command_cards.wire(flow_id, node_key)
+
+
 _ACTIONS = {
+    "start_node_commands": _start_node_commands, "command_card_wire": _command_card_wire,
     "manual_git_blocker": manual_git_blocker,
     "admission": scheduling.admission, "admit": scheduling.admit, "legacy_acquire": scheduling.legacy_acquire,
     # a refused start that only repeated a start of the same execution (no refusal record)

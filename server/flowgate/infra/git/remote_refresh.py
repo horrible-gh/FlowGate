@@ -14,6 +14,7 @@ from typing import Optional
 from flowgate.infra.git.base import slot as base_slot
 from flowgate.delivery.gate.merge.branches import manual as manual_merge
 from flowgate.delivery.gate.merge.finalize import target as merge_target
+from flowgate.infra.git.command import git_failure_details
 from flowgate.infra.git.credentials import GitServiceError
 
 
@@ -73,7 +74,11 @@ def fetch_refs(project_id: str, group_id: Optional[str] = None) -> dict:
             username=cfg.get("username"), secret=_gs._load_secret_for(cfg) or "",
         )
         if proc.returncode != 0:
-            raise GitServiceError(500, "git_error", "Git command failed", diagnostic=_gs._last_line(proc.stderr))
+            # flowgate.v02test.0120: say why (timeout / network / auth / ref_lock / unknown), so a caller can
+            # retry a passing failure and the screen can name it instead of one generic 'fetch failed'.
+            raise GitServiceError(500, "git_error", "Git command failed",
+                                  details=git_failure_details(proc, "fetch"),
+                                  diagnostic=_gs._last_line(proc.stderr))
     ahead, behind = _gs._base_ahead_behind(base_root, base_branch)
     result = {"fetched": True, "base_branch": base_branch, "ahead_count": ahead,
               "behind_count": behind, "group": None}

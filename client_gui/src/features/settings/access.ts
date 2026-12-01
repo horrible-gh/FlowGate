@@ -93,6 +93,8 @@ const REQUIREMENTS: ReadonlyArray<readonly [RegExp, SettingsRequirement]> = [
   // Users moved to /settings/manage/users; the old /settings/system/users only redirects there.
   [/^\/settings\/(manage|system)\/users(\/|$)/i, { system: ['system.user.read'] }],
   [/^\/settings\/system\/(agents|voice)(\/|$)/i, { system: ['system.settings.manage'] }],
+  // 환경변수 · PATH (F114-5): the server checks `is_admin` itself on every /env-vars · /system-paths · /commands call.
+  [/^\/settings\/system\/env(\/|$)/i, { system: [], systemAdmin: true }],
   [/^\/settings\/system(\/|$)/i, { system: ['system.settings.read'] }],
   // Teams belong to no workspace. GET /teams answers only `is_admin` or someone who has workspace.member.manage in
   // some workspace (anything else is a 403), so the screen asks exactly that: `systemAdmin` (the /auth/me `is_admin`

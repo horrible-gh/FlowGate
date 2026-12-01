@@ -359,6 +359,11 @@ def approve(*, doc_id: str, actor_user_id: str, user_permissions: set[str],
             if success and success["document_revision"] == int(doc.get("revision_no") or 0):
                 return doc
             _raise("tr2_history_invariant_error", "approved_without_attempt")
+        # F99-5: no new apply attempt. The replay, stale-attempt recovery and the already
+        # applied revision above still run, so an interrupted apply is rolled back cleanly.
+        from flowgate.delivery.report.tr2 import retirement
+        if retirement.is_retired():
+            retirement.refuse("approval")
         if decision_check is None and get_doc_review_rule(doc.get("doc_review_status") or "", "approve") != "approved":
             _raise("tr2_workflow_conflict", "review_status")
         revision = int(doc.get("revision_no") or 0)

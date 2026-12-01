@@ -1,0 +1,349 @@
+"""Read models of a card's reflections (반영결과). Read-only: there is no write here.
+
+A card's commit list is not only the stored rows: a commit the Graph made for the card (its attempts'
+``result_commit`` / ``integrated_commit``) or a journaled commit (``store.journal_entries``) with no stored row
+is listed too, as ``unrecorded`` (``source``: ``attempt`` / ``journal``). So a commit whose reflection could not
+be written — the table missing, the DB write failing — is still seen, and a revert stops on it. When the list
+cannot be checked at all, ``ReflectionUnavailable`` is raised (never an empty list).
+
+Also the reads the Time Machine revert card uses: ``card_commits`` / ``revert_blockers`` (``recorded`` false =
+stop), ``file_row`` + ``file_content`` / ``file_stream`` (the stored before / after bytes; the file identity is
+``path_b64``, Git's exact path bytes).
+"""
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import tempfile
+import zipfile
+from pathlib import Path
+from typing import Iterator, Optional
+
+from flowgate.delivery.report.reflection import record, store
+
+_log = logging.getLogger(__name__)
+
+INLINE_MAX_BYTES = 2 * 1024 * 1024
+_ZIP_SPOOL_BYTES = 16 * 1024 * 1024
+
+
+class ReflectionUnavailable(Exception):
+    """The card's commits cannot be checked (the reflection store and the Graph's attempts unreadable)."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def _side(row: dict, name: str) -> dict:
+    sha = row.get(name + "_sha256")
+    return {"exists": sha is not None, "sha256": sha, "size": row.get(name + "_size")}
+
+
+def _path_bytes(row: dict) -> bytes:
+    return base64.b64decode(row["path_b64"]) if row.get("path_b64") else str(row["path"]).encode("utf-8")
+
+
+def _is_utf8(raw: bytes) -> bool:
+    try:
+        raw.decode("utf-8")
+        return True
+    except UnicodeDecodeError:
+        return False
+
+
+def _file_view(row: dict) -> dict:
+    raw = _path_bytes(row)
+    return {"file_id": int(row["id"]), "path": row["path"], "path_b64": base64.b64encode(raw).decode("ascii"),
+            "path_utf8": _is_utf8(raw), "change_type": row["change_type"],
+            "is_binary": bool(row.get("is_binary")), "before": _side(row, "before"), "after": _side(row, "after")}
+
+
+def _commit_view(r: dict, items: list[dict]) -> dict:
+    counts = {k: sum(1 for f in items if f["change_type"] == k) for k in store.CHANGE_TYPES}
+    sha = r["commit_sha"]
+    return {"reflection_id": int(r["id"]), "commit_sha": sha, "commit": sha[:7],
+            "parent_sha": r.get("parent_sha"), "commit_kind": r["commit_kind"],
+            "recorded": r["status"] == "recorded", "status": r["status"],
+            "error_code": r.get("error_code"), "subject": r.get("subject"),
+            "doc_id": r.get("doc_id"), "attempt_id": r.get("attempt_id"),
+            "created_at": r.get("created_at"), "source": "stored", "file_count": len(items), "counts": counts,
+            "files": items}
+
+
+def _missing_view(sha: str, kind: str, error_code: str, source: str, *, doc_id=None, attempt_id=None,
+                  created_at=None) -> dict:
+    """A commit with no stored reflection row: listed as ``unrecorded``, never dropped."""
+    return {"reflection_id": None, "commit_sha": sha, "commit": str(sha)[:7], "parent_sha": None,
+            "commit_kind": kind, "recorded": False, "status": "unrecorded", "error_code": error_code,
+            "subject": None, "doc_id": doc_id, "attempt_id": attempt_id, "created_at": created_at,
+            "source": source, "file_count": 0, "counts": {k: 0 for k in store.CHANGE_TYPES}, "files": []}
+
+
+def _is_card_merge(root: Optional[Path], merge_sha: str, result_sha: Optional[str]) -> bool:
+    """Whether ``merge_sha`` merged ``result_sha`` (a result already on the branch made no merge). Unknown
+    (no worktree, git failing) counts as a merge: an unverifiable commit is listed, never hidden."""
+    if not result_sha:
+        return True
+    if root is None or not Path(root).is_dir():
+        return True
+    try:
+        return result_sha in record.commit_parents(Path(root), merge_sha)
+    except record.ReflectionError:
+        return True
+
+
+def _card_state(group_id: str, node_key: str) -> dict:
+    try:
+        available = store.available()
+    except Exception:
+        _log.warning("reflection: store check failed for %s/%s", group_id, node_key, exc_info=True)
+        available = False
+    commits: list[dict] = []
+    if available:
+        try:
+            rows = store.card_rows(group_id, node_key)
+            files: dict[int, list[dict]] = {}
+            for f in store.files_of([int(r["id"]) for r in rows]):
+                files.setdefault(int(f["reflection_id"]), []).append(_file_view(f))
+            commits = [_commit_view(r, files.get(int(r["id"]), [])) for r in rows]
+        except Exception:
+            _log.warning("reflection: rows unreadable for %s/%s", group_id, node_key, exc_info=True)
+            available = False
+            commits = []
+    known = {c["commit_sha"] for c in commits}
+    missing_code = "not_recorded" if available else "store_unavailable"
+    project_id, root = record.group_root(group_id)
+    try:
+        journal = store.journal_entries(project_id, group_id, node_key)
+    except Exception:
+        _log.warning("reflection: journal unreadable for %s/%s", group_id, node_key, exc_info=True)
+        journal = []
+    for entry in journal:
+        sha = str(entry.get("commit_sha") or "")
+        if sha and sha not in known:
+            known.add(sha)
+            commits.append(_missing_view(sha, entry.get("commit_kind") or "work",
+                                         entry.get("error_code") or missing_code, "journal",
+                                         doc_id=entry.get("doc_id"), attempt_id=entry.get("attempt_id"),
+                                         created_at=entry.get("created_at")))
+    try:
+        attempts = store.card_attempt_commits(group_id, node_key)
+    except Exception as exc:
+        _log.warning("reflection: attempts unreadable for %s/%s", group_id, node_key, exc_info=True)
+        raise ReflectionUnavailable("reflection_check_failed") from exc
+    for a in attempts:
+        result, merged = a.get("result_commit"), a.get("integrated_commit")
+        if result and result != a.get("input_commit") and result not in known:
+            known.add(result)
+            commits.append(_missing_view(result, "work", missing_code, "attempt", attempt_id=a.get("attempt_id"),
+                                         created_at=a.get("created_at")))
+        if merged and merged != result and merged not in known and _is_card_merge(root, merged, result):
+            known.add(merged)
+            commits.append(_missing_view(merged, "merge", missing_code, "attempt", attempt_id=a.get("attempt_id"),
+                                         created_at=a.get("ended_at") or a.get("created_at")))
+    # newest first; a stable sort keeps the stored rows' id order among equal times
+    commits.sort(key=lambda c: c.get("created_at") or "", reverse=True)
+    _mark_repeats(commits)
+    return {"available": available, "commits": commits}
+
+
+_MERGE_KINDS = ("merge", "conflict_resolution")
+_REVERT_KIND = "revert"
+
+
+def _final_after(commits: list[dict]) -> dict[str, Optional[str]]:
+    """Each path's last after content (sha256; None = deleted) over ``commits`` (oldest first)."""
+    final: dict[str, Optional[str]] = {}
+    for c in commits:
+        for f in c["files"]:
+            final[f["path_b64"]] = f["after"]["sha256"]
+    return final
+
+
+def _mark_repeats(commits: list[dict]) -> None:
+    """A merge's file is ``repeats_work`` (the window lists it once, under the work) when its after content is
+    the final content of that path in the work this merge brought in; only what the merge changed stays shown.
+
+    The work a merge brought in: the card's work / revert commits of the merge's attempt (``attempt_id``); a merge
+    with no attempt: the work / revert commits since the card's previous merge. An older work's content does not
+    count (a path that was A in an earlier work, B in this one and A after the merge stays shown).
+    Each commit gets ``repeated_file_count``."""
+    oldest_first = list(reversed(commits))
+    since_merge: list[dict] = []
+    for c in oldest_first:
+        if c["commit_kind"] not in _MERGE_KINDS:
+            since_merge.append(c)
+            for f in c["files"]:
+                f["repeats_work"] = False
+        else:
+            attempt = c.get("attempt_id")
+            brought = ([w for w in oldest_first if w["commit_kind"] not in _MERGE_KINDS
+                        and w.get("attempt_id") == attempt] if attempt else since_merge)
+            work = _final_after(brought)
+            for f in c["files"]:
+                f["repeats_work"] = f["path_b64"] in work and work[f["path_b64"]] == f["after"]["sha256"]
+            since_merge = []
+        c["repeated_file_count"] = sum(1 for f in c["files"] if f["repeats_work"])
+
+
+def card_commits(group_id: str, node_key: str) -> list[dict]:
+    """The card's commits, newest first, each with its files (an ``unrecorded`` commit has none).
+    Raises ``ReflectionUnavailable`` when the list cannot be checked."""
+    return _card_state(group_id, node_key)["commits"]
+
+
+def revert_blockers(group_id: str, node_key: str) -> list[dict]:
+    """The card's commits a revert must stop on (``recorded`` false: unrecorded, journaled or missing).
+    Raises ``ReflectionUnavailable`` — which must stop a revert too."""
+    return [c for c in card_commits(group_id, node_key) if not c["recorded"]]
+
+
+def _net_change(entries: list[dict]) -> Optional[str]:
+    """One path's change over the card (``entries`` oldest first): the first before against the last after,
+    by content. None when there is no net change (added then deleted, or back to its first content)."""
+    first, last = entries[0]["before"], entries[-1]["after"]
+    if first["exists"] and last["exists"]:
+        return None if first["sha256"] == last["sha256"] else "M"
+    if last["exists"]:
+        return "A"
+    if first["exists"]:
+        return "D"
+    return None
+
+
+def _summary(commits: list[dict], available: bool) -> dict:
+    """``work_count``: the card's commits but its merges (``merge`` and ``conflict_resolution``: the Graph's
+    conflict resolution commit is the card's merge commit; a merge only brings the work into the branch) and its
+    reverts. ``revert_count``: the card's ``revert`` commits (the Time Machine's), shown apart (work 1 · revert 1)
+    so a run that was reverted does not read as two works.
+    ``file_count`` / ``counts``: each path once over the whole card, by its net change; a path with none (added
+    then deleted, or restored to its first content) is not counted. ``commit_count`` (every listed commit),
+    ``unrecorded_count``, ``missing_count`` and ``revertible`` count the merges and the reverts too."""
+    by_path: dict[str, list[dict]] = {}
+    for c in reversed(commits):                           # oldest first
+        for f in c["files"]:
+            by_path.setdefault(f["path_b64"], []).append(f)
+    counts = {k: 0 for k in store.CHANGE_TYPES}
+    for entries in by_path.values():
+        change = _net_change(entries)
+        if change is not None:
+            counts[change] += 1
+    unrecorded = [c for c in commits if not c["recorded"]]
+    return {"commit_count": len(commits),
+            "work_count": sum(1 for c in commits if c["commit_kind"] not in _MERGE_KINDS + (_REVERT_KIND,)),
+            "revert_count": sum(1 for c in commits if c["commit_kind"] == _REVERT_KIND),
+            "file_count": sum(counts.values()), "counts": counts, "unrecorded_count": len(unrecorded),
+            "missing_count": sum(1 for c in unrecorded if c["source"] != "stored"),
+            "store_available": available, "revertible": not unrecorded}
+
+
+def summary(group_id: str, node_key: str) -> dict:
+    state = _card_state(group_id, node_key)
+    return {"flow_id": group_id, "node_key": node_key, **_summary(state["commits"], state["available"])}
+
+
+def listing(group_id: str, node_key: str) -> dict:
+    state = _card_state(group_id, node_key)
+    return {"flow_id": group_id, "node_key": node_key, "summary": _summary(state["commits"], state["available"]),
+            "commits": state["commits"]}
+
+
+def file_row(group_id: str, node_key: str, file_id: int) -> Optional[dict]:
+    if not store.available():
+        return None
+    return store.card_file(group_id, node_key, file_id)
+
+
+def file_content(row: dict, side: str) -> Optional[bytes]:
+    """``side``: before / after. None when that side has no content (a new file's before, a deleted file's after).
+    The whole bytes in memory: for small contents; ``file_stream`` reads in chunks."""
+    if side not in ("before", "after"):
+        raise ValueError("side must be before or after")
+    return store.read_blob(row["project_id"], row.get(side + "_sha256"))
+
+
+def file_stream(row: dict, side: str) -> Optional[tuple[Iterator[bytes], int]]:
+    """``(chunks, size)`` of one side after its hash is checked; None when that side has no content."""
+    if side not in ("before", "after"):
+        raise ValueError("side must be before or after")
+    path = store.verified_blob(row["project_id"], row.get(side + "_sha256"))
+    if path is None:
+        return None
+    return store.iter_file(path), path.stat().st_size
+
+
+def _text(path: Optional[Path], binary: bool) -> dict:
+    if path is None:
+        return {"exists": False, "text": None, "truncated": False}
+    if binary:
+        return {"exists": True, "text": None, "truncated": False}
+    chunk = store.read_head(path, INLINE_MAX_BYTES + 1)
+    return {"exists": True, "text": chunk[:INLINE_MAX_BYTES].decode("utf-8", "replace"),
+            "truncated": len(chunk) > INLINE_MAX_BYTES}
+
+
+def file_detail(row: dict) -> dict:
+    """The compare window: both sides inline as text (a binary file: no text, download only)."""
+    binary = bool(row.get("is_binary"))
+    view = _file_view(row)
+    for side in ("before", "after"):
+        view[side].update(_text(store.verified_blob(row["project_id"], row.get(side + "_sha256")), binary))
+    view.update({"commit_sha": row["commit_sha"], "commit_kind": row["commit_kind"]})
+    return view
+
+
+def _zip_name(raw: bytes) -> str:
+    """A ZIP-safe relative name of a path (non UTF-8 bytes escaped as ``\\xNN``, no empty / dot segments)."""
+    text = record.display_path(raw)
+    return "/".join(p for p in text.split("/") if p not in ("", ".", "..")) or "_"
+
+
+def card_zip(group_id: str, node_key: str):
+    """Every recorded file of the card: ``<n>_<commit>_<kind>/before|after/<path>`` + ``manifest.json``.
+
+    Returns a rewound binary file (spooled to disk past 16 MiB; contents copied in chunks). Each file's ZIP
+    entries are unique: a name already taken (two paths with the same display form) gets ``~<file_id>``; the
+    manifest maps every ``file_id`` / ``path_b64`` to its entries."""
+    state = _card_state(group_id, node_key)
+    commits = state["commits"]
+    spool = tempfile.SpooledTemporaryFile(max_size=_ZIP_SPOOL_BYTES)
+    manifest_commits = []
+    used: set[str] = set()
+    with zipfile.ZipFile(spool, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
+        total = len(commits)
+        for index, commit in enumerate(commits):
+            folder = f"{total - index:03d}_{commit['commit']}_{commit['commit_kind']}"
+            listed = []
+            for item in commit["files"]:
+                row = store.card_file(group_id, node_key, item["file_id"])
+                raw = base64.b64decode(item["path_b64"])
+                base = _zip_name(raw)
+                entries = {"before": None, "after": None}
+                for side in ("before", "after"):
+                    stream = file_stream(row, side) if row else None
+                    if stream is None:
+                        continue
+                    chunks, _size = stream
+                    name = f"{folder}/{side}/{base}"
+                    if name in used or not item["path_utf8"]:
+                        name = f"{folder}/{side}/{base}~{item['file_id']}"
+                    used.add(name)
+                    with archive.open(name, "w", force_zip64=True) as out:
+                        for chunk in chunks:
+                            out.write(chunk)
+                    entries[side] = name
+                listed.append({**item, "zip_entries": entries})
+            manifest_commits.append({**commit, "files": listed})
+        archive.writestr("manifest.json", json.dumps(
+            {"flow_id": group_id, "node_key": node_key, "summary": _summary(commits, state["available"]),
+             "commits": manifest_commits}, ensure_ascii=False, indent=2))
+    spool.seek(0)
+    return spool
+
+
+def file_detail_name(row: dict) -> str:
+    """The download name of a file: the last segment of its path (non UTF-8 bytes escaped as ``\\xNN``)."""
+    raw = _path_bytes(row).rsplit(b"/", 1)[-1]
+    return record.display_path(raw) or "file"

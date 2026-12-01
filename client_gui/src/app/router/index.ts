@@ -110,9 +110,33 @@ const settingsRoute: RouteRecordRaw = {
       meta: { settingsAccess: 'admin' },
     },
     {
+      path: 'system/run',
+      name: 'settings-system-run',
+      component: () => import('@/features/settings/views/SystemRunSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/connection',
+      name: 'settings-system-connection',
+      component: () => import('@/features/settings/views/SystemConnectionSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/startup',
+      name: 'settings-system-startup',
+      component: () => import('@/features/settings/views/SystemStartupSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
       path: 'system/agents',
       name: 'settings-system-agents',
       component: () => import('@/features/settings/views/SystemAgentSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/env',
+      name: 'settings-system-env',
+      component: () => import('@/features/settings/views/SystemEnvSettingsView.vue'),
       meta: { settingsAccess: 'admin' },
     },
     {

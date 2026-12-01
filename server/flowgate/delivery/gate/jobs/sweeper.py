@@ -55,7 +55,7 @@ from flowgate.infra.git.locks import instance_registry as registry
 from flowgate.delivery.gate.jobs import runner as runner
 from flowgate.delivery.gate.jobs import store as store
 from flowgate.infra.git.locks import manager as locks
-from flowgate.infra.git.locks.manager import _env_num
+from flowgate.infra.git.locks.manager import _fixed_num
 
 _log = logging.getLogger(__name__)
 
@@ -67,19 +67,19 @@ def merge_sweep_every_ticks() -> int:
 
 
 def sweep_batch_size() -> int:
-    return int(_env_num("FLOWGATE_SWEEP_BATCH_SIZE", 16, 1, 64))
+    return int(_fixed_num("FLOWGATE_SWEEP_BATCH_SIZE", 16, 1, 64))
 
 
 def sweep_per_project_cap() -> int:
-    return int(_env_num("FLOWGATE_SWEEP_PER_PROJECT_CAP", 2, 1, sweep_batch_size()))
+    return int(_fixed_num("FLOWGATE_SWEEP_PER_PROJECT_CAP", 2, 1, sweep_batch_size()))
 
 
 def sweep_stale_lock_batch() -> int:
-    return int(_env_num("FLOWGATE_SWEEP_STALE_LOCK_BATCH", 50, 1, 500))
+    return int(_fixed_num("FLOWGATE_SWEEP_STALE_LOCK_BATCH", 50, 1, 500))
 
 
 def sweep_expired_lease_batch() -> int:
-    return int(_env_num("FLOWGATE_SWEEP_EXPIRED_LEASE_BATCH", 16, 1, 64))
+    return int(_fixed_num("FLOWGATE_SWEEP_EXPIRED_LEASE_BATCH", 16, 1, 64))
 
 
 _FULL = 100000          # startup pass: "no batch limit" (L 2.26 steps 6~7)

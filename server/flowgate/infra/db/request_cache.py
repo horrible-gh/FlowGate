@@ -95,6 +95,12 @@ _scope: ContextVar[Optional[RequestScope]] = ContextVar("flowgate_request_scope"
 
 
 def enabled() -> bool:
+    # System > Connection and logs: a saved switch wins over the environment, as every value of
+    # those screens does. Imported here: the settings repository sits above this module.
+    from flowgate.account.settings.system import runtime_values
+    saved = runtime_values.stored_bool("request_cache")
+    if saved is not None:
+        return saved
     raw = os.environ.get("FLOWGATE_REQUEST_CACHE")
     if raw is None or raw.strip() == "":
         return not os.environ.get("TESTING")
