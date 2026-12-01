@@ -580,6 +580,7 @@ it('running tests refuse case deletion with a specific message and allow a fresh
 it('the AI tab saves the case-writing review count independently', async () => {
   stored.set(target.value.nodeId!, { case_review_count: 1 })
   const w = await render('ai')
+  await w.get('[data-test="ai-acc"][data-zone="case_write"] [data-test="ai-acc-head"]').trigger('click')
   const count = w.get('[data-test="ai-zone-review-count"][data-zone="case_write"] select')
   expect((count.element as HTMLSelectElement).value).toBe('1')
   expect(count.findAll('option').map(option => option.attributes('value'))).toEqual(['0', '1', '2'])
@@ -599,12 +600,12 @@ it('structured deletion preserves the deletion operation in its refusal', async 
 })
 
 
-it.each(['TC-1', 'TC-3'])('records every human result for %s without a working folder, but keeps run disabled', async (caseId) => {
+it.each(['TC-1', 'TC-3'])('records every human result for %s without Git integration, but keeps run disabled', async (caseId) => {
   views.set(TS_DOC, tsDocument({ run_available: false }))
   await render(); const card = contexts.one
   expect(card.can('resultEntry', caseId).enabled).toBe(true)
-  expect(card.can('run').reason).toBe('reason.worktree_missing')
-  expect(card.can('rerunCase', 'TC-1').reason).toBe('reason.worktree_missing')
+  expect(card.can('run').reason).toBe('reason.git_disabled')
+  expect(card.can('rerunCase', 'TC-1').reason).toBe('reason.git_disabled')
   expect(await card.run()).toBe(false)
   expect(await card.test.rerunCase('TC-1')).toBe(false)
   expect(mocks.run).not.toHaveBeenCalled()

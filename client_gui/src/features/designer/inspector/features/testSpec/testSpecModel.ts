@@ -42,6 +42,7 @@ export interface TestSpecRunFacts {
   readonly runId: string
   readonly status: string | null
   readonly phase: string | null
+  readonly worktreeWait?: string | null
   readonly overall: string | null
   readonly runKind: string | null
   readonly caseTotal: number | null
@@ -75,6 +76,8 @@ export interface TestSpecViewFacts {
   readonly tsrReviewStatus: string | null
   readonly cases: readonly { readonly caseId: string; readonly executionMode: string | null; readonly required: boolean }[]
   readonly caseCapabilities: Readonly<Record<string, string>>
+  /** F81: code case id -> the seconds its command may run. */
+  readonly caseTimeouts?: Readonly<Record<string, number>>
   readonly specErrors: number
   readonly latest: TestSpecRunFacts | null
   readonly activeRun: TestSpecRunFacts | null
@@ -129,6 +132,7 @@ export function testSpecTally(view: TestSpecViewFacts | null): TestSpecTally {
 
 export type TestSpecRunStateKey =
   | 'queued'
+  | 'preparing_worktree'
   | 'preparing'
   | 'executing'
   | 'finalizing'
@@ -158,7 +162,11 @@ export interface TestSpecRunState {
   readonly tone: TestSpecTone
 }
 
-const ACTIVE_PHASES = new Set(['queued', 'preparing', 'executing', 'finalizing'])
+const ACTIVE_PHASES = new Set(['queued', 'preparing_worktree', 'preparing', 'executing', 'finalizing'])
+/** F81-32: a run the server gave up after failing to prepare the working folder: no result, cases stay waiting. */
+export function testSpecWorktreeGaveUp(run: { readonly prepareRefused: string | null } | null | undefined): boolean {
+  return !!run?.prepareRefused?.startsWith('worktree_prepare_failed')
+}
 
 const stamp = (run: TestSpecRunFacts | null): string => run?.createdAt ?? run?.startedAt ?? ''
 
@@ -193,9 +201,9 @@ export function testSpecRunState(view: TestSpecViewFacts | null): TestSpecRunSta
   }
   const latest = view.latest
   const last = view.lastExecution
-  // F81: while the server says this Flow cannot run (`run_available=false`), an earlier prepare refusal is not shown
-  // as "준비 실패": ▶ is off and its tooltip says why; the line shows the result state instead.
-  const quietRefusal = !!last?.prepareRefused && view.runAvailable === false
+  // F81: a project that cannot run code (`run_available=false`) and a run the server gave up preparing its working folder
+  // show no "준비 실패": the line shows the result state (실행 대기) instead.
+  const quietRefusal = !!last?.prepareRefused && (view.runAvailable === false || testSpecWorktreeGaveUp(last))
   if (last && !quietRefusal && (last.status === 'failed' || last.status === 'cancelled') && stamp(last) >= stamp(latest)) {
     if (last.status === 'cancelled') return { ...base, key: 'cancelled', active: false, runId: last.runId, tone: 'warning' }
     return {
@@ -352,9 +360,9 @@ export function testSpecRunDisabledReason(input: TestSpecInput): string | null {
   if (input.denied) return 'reason.forbidden'
   const view = input.view
   if (view === null) return 'reason.busy'
-  // F81: the server's run judgment (`run_available=false`, e.g. no working folder): ▶ is off from the start and
-  // says why in its tooltip only — nothing is sent, so no prepare failure is made.
-  if (view.runAvailable === false) return 'reason.worktree_missing'
+  // F81: only a project without Git integration cannot run (`run_available=false`; ▶ is not drawn). A missing working
+  // folder is prepared by the server after ▶.
+  if (view.runAvailable === false) return 'reason.git_disabled'
   if (view.tsrReviewStatus === 'approved') return 'reason.report_approved'
   // Only a TS view carries its Cases; a TSR's run is judged by the server (422 no_automated_bindings).
   if (view.kind === 'TS') {
@@ -615,7 +623,7 @@ export function testCardPresentation(
   else stage = pending ? 5 : 6
   const hasReport = !!view && (!!live || !!view.latest || !!view.effective)
   const stateKey = stage === 1 ? 'stage.waiting' : stage === 2 ? 'stage.writing'
-    : stage === 4 ? (live?.status === 'cancelling' ? 'state.cancelling' : 'stage.running')
+    : stage === 4 ? (live?.status === 'cancelling' ? 'state.cancelling' : live?.phase === 'preparing_worktree' ? 'run_preparing' : 'stage.running')
     : stage === 5 ? 'stage.confirm' : stage === 6 ? 'stage.complete'
     : resultState.key === 'none' ? 'stage.ready' : `state.${resultState.key}`
   return { stage, stateKey, tone: stage === 2 || stage === 4 ? 'info' : stage === 5 ? 'warning' : stage === 6 ? 'success' : resultState.tone,

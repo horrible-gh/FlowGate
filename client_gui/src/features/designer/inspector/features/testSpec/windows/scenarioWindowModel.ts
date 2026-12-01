@@ -20,6 +20,10 @@ export interface CaseDraft {
   check: TestCaseCheck
   /** Kept as stored for a manual case; the window does not choose it. */
   checker: TestCaseChecker | null
+  /** F81: a code case's time limit in seconds (shown and edited only for a code case). */
+  timeout_sec: number
+  /** The limit the window opened with: the case's own, else the one the server runs it with. */
+  timeoutShown: number
   /** Review fix (§2.15.3): the v2 snapshot (docId, revision, coordinates, cases) this draft saves against; set once, never replaced by a reopen / another draft's ACK / a late GET. */
   pin: CasesPin | null
   pinState: 'idle' | 'loading' | 'failed'
@@ -59,6 +63,13 @@ export function pinMatches(draft: Pick<CaseDraft, 'snapshot' | 'pin'>): boolean 
   return draft.snapshot === scenarioSnapshot(pin.cases, shown[0])
 }
 
+/** F81: a code case's time limit — seconds, 1 to 30 minutes, a new case starts at 2 minutes (server CASE_TIMEOUT_*). */
+export const CASE_TIMEOUT = { min: 60, max: 1800, default: 120 } as const
+/** The draft changed the case's time limit: the run uses the saved one, so it is saved first. */
+export function timeoutChanged(draft: CaseDraft): boolean {
+  return draft.check === 'code' && draft.timeout_sec !== draft.timeoutShown
+}
+
 const LOCATOR = /^([A-Za-z0-9_./-]+)(?:::(\w+(?:::\w+)*))?$/
 /** `path` relative to `from` (both repository-relative POSIX paths), as the server's posixpath.relpath. */
 function relativePath(from: string, path: string): string {
@@ -84,12 +95,13 @@ export function runChanged(draft: CaseDraft): boolean {
   return draft.check !== draft.original.check || draft.run_command !== shownCommand(draft.original)
 }
 
-export function caseDraft(item: TestSpecCaseDetail, cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null = null): CaseDraft {
+export function caseDraft(item: TestSpecCaseDetail, cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null = null, runTimeout: number | null = null): CaseDraft {
   const original = testSpecCasePayload(item)
+  const timeout = original.timeout_sec ?? runTimeout ?? CASE_TIMEOUT.default
   return { original, docId, snapshot: scenarioSnapshot(cases, title),
     title: original.title, content: original.content ?? '',
     procedure: original.procedure ?? '', expected: original.expected ?? '', run_command: shownCommand(original),
-    check: original.check ?? 'manual', checker: original.checker, pin: null, pinState: 'idle' }
+    check: original.check ?? 'manual', checker: original.checker, timeout_sec: timeout, timeoutShown: timeout, pin: null, pinState: 'idle' }
 }
 export function newCaseDraft(cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null): CaseDraft {
   const ids = new Set(cases.map(c => c.caseId.replace(/-0+(\d)/, '-$1')))
@@ -99,19 +111,23 @@ export function newCaseDraft(cases: readonly TestSpecCaseDetail[], title: string
     check: 'code', checker: null, category: null, required: true, input: null, check_points: null,
     automation_ref: null, test_assets: null }
   return { original, docId, snapshot: scenarioSnapshot(cases, title), title: '', content: '',
-    procedure: '', expected: '', run_command: '', check: 'code', checker: null, pin: null, pinState: 'idle' }
+    procedure: '', expected: '', run_command: '', check: 'code', checker: null,
+    timeout_sec: CASE_TIMEOUT.default, timeoutShown: CASE_TIMEOUT.default, pin: null, pinState: 'idle' }
 }
 export function addedCase(cases: readonly TestSpecCaseDetail[], draft: CaseDraft): TestSpecCasePayload[] {
   return [...cases.map(testSpecCasePayload), { ...draft.original, title: draft.title, content: draft.content,
     procedure: draft.procedure, expected: draft.expected, check: draft.check,
     checker: draft.check === 'manual' ? draft.checker : null, automation_ref: null,
-    ...(draft.check === 'code' && draft.run_command ? { run_command: draft.run_command } : {}) }]
+    ...(draft.check === 'code' && draft.run_command ? { run_command: draft.run_command } : {}),
+    // A new code case is saved with its time limit (2 minutes unless changed).
+    ...(draft.check === 'code' ? { timeout_sec: draft.timeout_sec } : {}) }]
 }
 
 /**
  * Only displayed, changed fields are replaced; hidden fields and untouched nulls survive.
  * A changed command replaces the stored target: the command alone says what runs. A stored cwd is kept.
  * A case made manual sends no command (the server drops one left from before).
+ * F81: a changed time limit is written on the case; an untouched one is sent as stored (none stays none).
  */
 export function mergeCase(cases: readonly TestSpecCaseDetail[], draft: CaseDraft): TestSpecCasePayload[] {
   return cases.map((item) => {
@@ -127,8 +143,11 @@ export function mergeCase(cases: readonly TestSpecCaseDetail[], draft: CaseDraft
       edits.automation_ref = null
     }
     const check = draft.check !== draft.original.check ? draft.check : payload.check
+    const timeout = timeoutChanged(draft) ? draft.timeout_sec : payload.timeout_sec
     const { run_command: storedCommand, ...rest } = { ...payload, ...edits }
+    // undefined is left out of the request: a manual case (or a code case without one) sends no limit.
     return { ...rest, ...(check === 'code' && storedCommand ? { run_command: storedCommand } : {}),
+      timeout_sec: check === 'code' && typeof timeout === 'number' ? timeout : undefined,
       check, checker: check === 'manual' ? draft.checker ?? payload.checker : null }
   })
 }

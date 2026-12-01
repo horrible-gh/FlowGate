@@ -174,7 +174,7 @@ export function toVueFlowNodes(
     const connectable = node.structureEditable === true && !!node.definition && !locked
     const selected = selectedIds.has(node.id)
     const data: FlowGateNodeData = { kind: node.kind, title: node.title, state: node.state ?? null, selected }
-    data.documents = cardDocumentButtons(node)
+    data.documents = cardDocumentButtons(node, graph.flowId)
     if (node.cardDocuments?.some(lineWarns)) data.bodyUnreadable = true
     if (node.docType) data.docType = node.docType
     if (node.cardRef) {

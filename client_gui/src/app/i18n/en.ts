@@ -449,6 +449,8 @@ export default {
         interrupted: 'Interrupted',
       },
       card_document_scenario: 'Scenario',
+      card_document_brief: 'Instructions',
+      card_document_brief_blank: '{kind} · Empty — click to write',
       latest_definition_notice: 'Showing latest definition {latest}. The run keeps revision {revision}. Protected cards and inputs cannot be changed.',
       pinned_revision_notice: 'Showing run-pinned revision {revision} (latest {latest}). Editing is unavailable in this view. Cards added in the latest revision are not shown.',
       past_revision_notice: 'Showing revision {revision} (latest {latest}). Editing is unavailable in this view. Cards added in the latest revision are not shown.',
@@ -977,7 +979,6 @@ export default {
         verify_max_runs: 'Max verifications',
         verify_run_sec: 'Time per verification',
         // flowgate.v02test.0081: a test card's time settings (the test run work AI's ⚙).
-        auto_case_timeout_sec: 'Automatic case',
         ai_judge_mode: 'AI judgement',
         ai_judge_run_sec: 'Time per run',
         ai_judge_runs: 'Runs',

@@ -452,6 +452,8 @@ export default {
         interrupted: '중단됨',
       },
       card_document_scenario: '시나리오',
+      card_document_brief: '지시서',
+      card_document_brief_blank: '{kind} · 비어 있음 — 눌러서 쓰기',
       latest_definition_notice: '최신 정의 {latest} 표시 중. 실행은 개정 {revision}을 유지합니다. 보호된 카드와 입력은 변경할 수 없습니다.',
       pinned_revision_notice: '실행에 고정된 개정 {revision} 표시 중 (최신 {latest}). 이 화면에서는 편집할 수 없습니다. 최신 개정에 추가된 카드는 표시되지 않습니다.',
       past_revision_notice: '개정 {revision} 표시 중 (최신 {latest}). 이 화면에서는 편집할 수 없습니다. 최신 개정에 추가된 카드는 표시되지 않습니다.',
@@ -990,7 +992,6 @@ export default {
         verify_max_runs: '검증 최대 횟수',
         verify_run_sec: '검증 1회 시간',
         // flowgate.v02test.0081: a test card's time settings (the test run work AI's ⚙).
-        auto_case_timeout_sec: '자동 케이스',
         ai_judge_mode: 'AI 판정',
         ai_judge_run_sec: '1회 시간',
         ai_judge_runs: '횟수',
