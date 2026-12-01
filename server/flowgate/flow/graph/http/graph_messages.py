@@ -238,6 +238,19 @@ TIME_MACHINE_REASONS = {
         "병합 커밋을 안전하게 되돌릴 수 없어 그룹 브랜치를 원래 상태로 두었습니다.",
         "A merge commit could not be reverted safely; the group branch was left as it was.",
         "マージコミットを安全に戻せないため、グループブランチを元の状態のままにしました。"),
+    # F99-4: the restore from the cards' reflections (반영결과)
+    "reflection_unrecorded": (
+        "되돌릴 커밋의 반영결과가 기록되지 않아 되돌리지 않았습니다. 그룹 브랜치는 그대로입니다.",
+        "A commit to undo has no recorded reflection, so nothing was reverted. The group branch is unchanged.",
+        "戻すコミットの反映結果が記録されていないため、戻しませんでした。グループブランチはそのままです。"),
+    "reflection_unavailable": (
+        "반영결과를 확인할 수 없어 되돌리지 않았습니다. 그룹 브랜치는 그대로입니다.",
+        "The reflections could not be checked, so nothing was reverted. The group branch is unchanged.",
+        "反映結果を確認できないため、戻しませんでした。グループブランチはそのままです。"),
+    "staged_changes": (
+        "작업 폴더에 스테이징된 변경이 있어 되돌리지 않았습니다. 스테이징을 풀고 다시 시도하세요.",
+        "The worktree has staged changes, so nothing was reverted. Unstage them and try again.",
+        "作業フォルダーにステージ済みの変更があるため、戻しませんでした。ステージを解除して再試行してください。"),
 }
 
 

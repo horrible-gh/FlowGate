@@ -67,7 +67,9 @@ def loopback_base() -> str:
 
 def configured_base() -> Optional[str]:
     """``FLOWGATE_OPERATOR_API_BASE`` as an API base, or None when unset or unusable."""
-    raw = getattr(_settings(), "FLOWGATE_OPERATOR_API_BASE", None)
+    from flowgate.account.settings.system import runtime_values
+    saved = runtime_values.stored_text("operator_api_base")      # System > Connection and logs
+    raw = saved if saved is not None else getattr(_settings(), "FLOWGATE_OPERATOR_API_BASE", None)
     if raw is None or not str(raw).strip():
         return None
     value = str(raw).strip().rstrip("/")

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from typing import Optional
 
-from flowgate.ai.groups.repository import ai_groups as db_ai_groups
 from flowgate.ai.providers.repository import ai_providers as db_ai_providers
 from flowgate.flow.graph.http import envelope
 from flowgate.flow.graph.projection.flow_snapshot import registered_doc_types
@@ -72,8 +71,11 @@ def ai_exists(provider_id: str) -> bool:
     return provider_id in db_ai_providers.all_provider_ids()
 
 
-def team_exists(ai_group_id: str) -> bool:
-    return db_ai_groups.get(ai_group_id) is not None
+def team_exists(ai_group_id: str, user_id: Optional[str] = None) -> bool:
+    """An AI group the requester may see (F90-49): the administrator's groups and ``user_id``'s own groups. Without a
+    requester only the administrator's groups count; another user's own group never does."""
+    from flowgate.ai.groups import service as ai_group_service
+    return ai_group_service.visible_row(ai_group_id, user_id) is not None
 
 
 # ── the check card's merge target ────────────────────

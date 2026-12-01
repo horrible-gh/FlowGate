@@ -391,6 +391,7 @@ def test_retired_bundle_limit_names_are_no_longer_read(monkeypatch, caplog):
     monkeypatch.setenv("FLOWGATE_BUNDLE_MAX_FILES", "7")
     with caplog.at_level("WARNING"):
         assert source_fingerprint._limit("FLOWGATE_SOURCE_MAX_FILES", 20000) == 20000
-    assert "FLOWGATE_BUNDLE_MAX_FILES is no longer read" in caplog.text
+    # F113: the warning that named the retired variable is gone with the rest of that code.
+    assert "FLOWGATE_BUNDLE_MAX_FILES" not in caplog.text
     monkeypatch.setenv("FLOWGATE_SOURCE_MAX_FILES", "9")
     assert source_fingerprint._limit("FLOWGATE_SOURCE_MAX_FILES", 20000) == 9

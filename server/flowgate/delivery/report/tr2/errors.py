@@ -61,6 +61,9 @@ TR2_ERRORS: dict[str, Tr2ErrorSpec] = {
         ("tr2_revision_not_found", False, 404, "No saved proposal revision with that number"),
         ("tr2_revision_unusable", False, 409, "The saved proposal revision is not a valid proposal"),
         ("tr2_internal_error", False, 500, "Internal server error"),
+        # F99-5 (requirement §7): TR2 is retired from new work. Existing TR2 documents stay
+        # readable; creating, saving, restoring and approving a TR2 proposal is refused.
+        ("tr2_retired", False, 410, "TR2 apply proposals are retired; existing TR2 documents are read-only"),
     )
 }
 

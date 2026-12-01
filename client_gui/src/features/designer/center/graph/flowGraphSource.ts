@@ -198,6 +198,13 @@ export interface FlowTimeMachineResult {
   readonly invalidatedAttemptCount: number
   readonly revokedTokenCount: number
   readonly idleReason: string | null
+  /** F99-4: the files parked in the conflict window when `operationStatus` is `conflict` (else []). */
+  readonly conflictFiles?: readonly string[]
+  readonly conflictMergeId?: number | null
+  /** F99-4: the steps of the screen: the cards done, the one in conflict, the ones waiting. */
+  readonly conflictNodeKey?: string | null
+  readonly revertSteps?: ReadonlyArray<{ readonly nodeKey: string; readonly revertCommit: string | null; readonly outcome: string | null }>
+  readonly waitingNodeKeys?: readonly string[]
 }
 
 /** why a Graph Time Machine was refused — the server's reasons (its sentences) and impact. */

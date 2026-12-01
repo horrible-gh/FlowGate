@@ -3,7 +3,8 @@ still served under a project for the v0.1 settings screen.
 
 connections the system AI and which of them are usable (no project policy since the discussion )
 evaluation   recent scores, active runs, judge and last evaluation time (not per project)
-ai_groups    Supervisor, members, roles, their counts and state per team (not per project)
+ai_groups    Supervisor, members, roles, their counts and state per team (not per project); the groups the
+             requester may see (F90-49: the administrator's and their own)
 
 Also serves the repeat-count ceiling shown under AI connection management
 (system setting ai_repeat_count_max; saved through PATCH /system/settings).
@@ -74,7 +75,8 @@ def ai_overview(project_id: str,
     sections = (("connections", _connections), ("evaluation", _evaluation), ("ai_groups", _groups))
     for name, build in sections:
         try:
-            result[name] = build(project_id)
+            with ai_group_service.viewer((user or {}).get("user_id")):
+                result[name] = build(project_id)
         except Exception:
             logger.exception("AI overview %s section failed", name)
             result["errors"].append({"section": name, "code": "overview_section_failed"})

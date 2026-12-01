@@ -4,6 +4,10 @@
 migration 191). NULL on a type row inherits the common row; NULL on the common row is the existing card default 0;
 0 is an explicit "no review". It has its own write (``set_review_count``), separate from the AI cells, and is copied
 into a card only when the card is created (``flowgate.ai.roles.card_init``) — existing cards never change.
+
+F90-49: reads need a group the viewer may see, writes one they may edit (``groups._editable_row``, the one
+judgment). An administrator's role group takes system AI only (422 ``ai_group_system_ai_only``); a user's own role
+group also takes its owner's own AI. The options list offers exactly what the group may take.
 """
 from flowgate.ai.groups.repository import ai_group_role_profiles as repo
 from flowgate.flow.graph.canvas.node_title_names import PALETTE_KEY_OF_DOC_TYPE, PALETTE_NAMES
@@ -11,8 +15,8 @@ from flowgate.ai.groups import service as groups
 from flowgate.ai.providers import execution_policy as policy
 
 
-def _group(ai_group_id: str) -> dict:
-    group = groups._group_row(ai_group_id)
+def _group(ai_group_id: str, edit: bool = False) -> dict:
+    group = groups._editable_row(ai_group_id) if edit else groups._group_row(ai_group_id)
     if group.get("group_type", "general") != "role":
         raise groups.AIGroupError("ai_role_group_required", 409)
     return group
@@ -43,16 +47,16 @@ def card_review_count_choices() -> tuple[int, ...]:
 
 
 def options(ai_group_id: str, locale: str = "ko", user_id=None) -> dict:
-    _group(ai_group_id)
+    group = _group(ai_group_id)
     return {"types": _types(locale), "providers": [
         {"provider_id": pid, "provider_name": p["name"]}
-        for pid, p in groups._available().items()],
+        for pid, p in groups.allowed(group).items()],
         "review_count_choices": list(review_count_choices(user_id)),
         "review_count_default": 0}
 
 
 def profiles(ai_group_id: str) -> dict:
-    _group(ai_group_id)
+    group = _group(ai_group_id)
     rows = repo.list_profiles(ai_group_id)
     if not any(row["type_key"] == repo.COMMON for row in rows):
         raise groups.AIGroupError("ai_role_profiles_inconsistent", 500)
@@ -80,13 +84,14 @@ def profiles(ai_group_id: str) -> dict:
         # copy (source: type / common / default; a stored value outside today's card choices copies 0 = default).
         counts[row["type_key"]] = {"review_count": None if stored is None else int(stored),
                                    "effective_review_count": effective, "source": source}
-    return {"ai_group_id": ai_group_id, "items": items, "review_counts": counts}
+    return {"ai_group_id": ai_group_id, "owner_scope": groups.owner_scope(group), "can_edit": groups.can_edit(group),
+            "items": items, "review_counts": counts}
 
 
 def add(ai_group_id: str, type_key: str) -> dict:
     with repo.get_store().transaction():
         repo.lock_group(ai_group_id)
-        _group(ai_group_id)
+        _group(ai_group_id, edit=True)
         # An existing row remains valid even after its catalog type is retired.
         if repo.get(ai_group_id, type_key) is None:
             if type_key == repo.COMMON or type_key not in {t["type_key"] for t in _types()}:
@@ -109,19 +114,19 @@ def set_cell(ai_group_id: str, type_key: str, role: str, data: dict) -> dict:
         raise groups.AIGroupError("ai_role_profile_value_invalid")
     with repo.get_store().transaction():
         repo.lock_group(ai_group_id)
-        _group(ai_group_id)
+        group = _group(ai_group_id, edit=True)
         row = repo.get(ai_group_id, type_key)
         if row is None:
             raise groups.AIGroupError("ai_role_profile_not_found", 404)
         name = None
         if kind == "assigned":
-            provider = groups._available().get(pid)
+            provider = groups.allowed(group).get(pid)
             if provider is not None:
                 name = provider["name"]
             elif row[role + "_kind"] == "assigned" and row[role + "_provider_id"] == pid:
-                name = row[role + "_provider_name"]
+                name = row[role + "_provider_name"]     # the value already there is kept, never removed
             else:
-                raise groups.AIGroupError("ai_group_provider_unavailable")
+                raise groups.provider_error(group, pid, tell_not_found=False)
         repo.set_cell(ai_group_id, type_key, role, kind, pid, name)
     return profiles(ai_group_id)
 
@@ -137,7 +142,7 @@ def set_review_count(ai_group_id: str, type_key: str, data: dict, user_id=None) 
         raise groups.AIGroupError("ai_role_profile_review_count_invalid")
     with repo.get_store().transaction():
         repo.lock_group(ai_group_id)
-        _group(ai_group_id)
+        _group(ai_group_id, edit=True)
         row = repo.get(ai_group_id, type_key)
         if row is None:
             raise groups.AIGroupError("ai_role_profile_not_found", 404)
@@ -152,7 +157,7 @@ def set_review_count(ai_group_id: str, type_key: str, data: dict, user_id=None) 
 def remove(ai_group_id: str, type_key: str) -> dict:
     with repo.get_store().transaction():
         repo.lock_group(ai_group_id)
-        _group(ai_group_id)
+        _group(ai_group_id, edit=True)
         if type_key == repo.COMMON:
             raise groups.AIGroupError("ai_role_profile_common_required", 409)
         repo.delete(ai_group_id, type_key)

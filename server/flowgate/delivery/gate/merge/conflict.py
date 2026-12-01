@@ -260,6 +260,10 @@ def apply_eol_separation(merge_id: int, root: Path) -> dict:
         return {"eol_only": [], "renormalized": []}
 
 
+# F99-4: the context key of a conflict session the Graph Time Machine parked (= ``git_revert.CONTEXT_KEY``)
+GRAPH_TIME_MACHINE_KEY = "graph_time_machine"
+
+
 def _revert_in_flight(wt_path: Path) -> bool:
     """Is a `revert --no-commit` still open in this worktree?
 
@@ -353,9 +357,75 @@ def open_tr_conflict_session(
             group_id, exc_info=True,
         )
         return None
-    apply_eol_separation(merge_id, wt_path)
+    if not (extra_context or {}).get(GRAPH_TIME_MACHINE_KEY):
+        # F99-4: a Time Machine conflict's worktree files are never written before the person resolves them
+        # (the window shows their stages: _conflict_text), so no EOL re-merge is written into them either.
+        apply_eol_separation(merge_id, wt_path)
     _gs._set_status(group_id, "conflict", merge_id=merge_id)
     return {"merge_id": int(merge_id), "files": paths}
+
+
+def _conflict_text(root: Path, path: str, session: Optional[dict]) -> str:
+    """The text a conflict window works on for ``path``: the worktree file — or, for a path the Graph Time Machine
+    parked and still unmerged, its three stages merged in memory (ours = the current content, base = the reflection's
+    after, theirs = its before; zdiff3 markers). The worktree file itself is not written (F99-4)."""
+    from flowgate.delivery.gate.merge import review as _gs
+    try:
+        current = (root / path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        current = ""
+    if not session or not isinstance(_gs.db_git.session_context(session).get(GRAPH_TIME_MACHINE_KEY), dict):
+        return current
+    stages = [_git_bytes(["cat-file", "blob", f":{n}:{path}"], root) for n in (2, 1, 3)]
+    if any(stage is None or b"\x00" in stage for stage in stages):
+        return current                      # added / deleted / binary: the file as it is, decided as a whole
+    with tempfile.TemporaryDirectory(prefix="fg-tm-view-") as tmp:
+        names = []
+        for name, stage in zip(("ours", "base", "theirs"), stages):
+            p = Path(tmp) / name
+            document_write_ports.write_gate("paths", [p], lambda p=p, stage=stage: p.write_bytes(stage))
+            names.append(str(p))
+        try:
+            proc = subprocess.run(
+                ["git", "merge-file", "-p", "--zdiff3", "-L", "current", "-L", "after", "-L", "before", *names],
+                capture_output=True, timeout=GIT_LOCAL_TIMEOUT_SEC,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return current
+    if not 0 <= proc.returncode <= _MERGE_FILE_MAX_CONFLICT_EXIT:
+        return current
+    return proc.stdout.decode("utf-8", errors="replace")
+
+
+def settle_time_machine_conflict(group_id: str, operation_id: str) -> Optional[dict]:
+    """F99-4, server start: a Time Machine conflict whose resolution was committed but whose session stayed open (the
+    server stopped between the commit and the close) is closed now — the group status put back first, as
+    ``commit_tr_conflict`` does. Returns the session's ``graph_time_machine`` context when it closed one, else None."""
+    from flowgate.delivery.gate.merge import review as _gs
+    from flowgate.flow.graph.time_machine import git_revert
+    session = _gs.db_git.get_open_session_by_group(group_id)
+    if not session or _gs.db_git.session_kind(session) not in _gs.db_git.TR_SESSION_KINDS:
+        return None
+    context = _gs.db_git.session_context(session)
+    tm = context.get(GRAPH_TIME_MACHINE_KEY)
+    if not isinstance(tm, dict) or tm.get("operation_id") != operation_id:
+        return None
+    merge_id = int(session["merge_id"])
+    _session, _cfg, project_id, root = _gs._session_context(group_id, merge_id)
+    lock = _acquire_group_lock(project_id, group_id, "tr_conflict", no_wait=True)
+    if lock is None:
+        return None
+    try:
+        fresh = _gs.db_git.get_session(merge_id)
+        if fresh is None or fresh.get("status") != "open":
+            return None
+        if not git_revert.resolution_committed(root, operation_id, str(tm.get("commit_sha") or "")):
+            return None
+        _gs._set_status(group_id, context.get("prev_status") or "waiting")
+    finally:
+        _release_group_lock(lock)
+    _gs.db_git.close_session(merge_id, "done")
+    return tm
 
 
 def tr_conflict_session(group_id: str) -> Optional[dict]:
@@ -449,6 +519,10 @@ def commit_tr_conflict(
             409, "git_busy", f"another git operation is in progress for '{project_id}'"
         )
     graph_merge = kind == _gs.db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE
+    # F99-4: a conflict the Graph Time Machine parked (its context names the operation). Its resolution is
+    # committed even when it keeps the tree (the commit is what tells the operation the files are settled), recorded
+    # as the card's conflict resolution, and the operation goes on from the session's close notice.
+    time_machine = context.get(GRAPH_TIME_MACHINE_KEY) if not graph_merge else None
     try:
         if graph_merge:
             # under G the session must still be open and its merge the one in flight — an abort (a
@@ -484,20 +558,48 @@ def commit_tr_conflict(
         )
         # a merge is committed even when its tree is HEAD's — its commit is what records the attempt's
         # result as a parent on the group branch, and it ends the in-flight merge.
-        empty = staged.returncode == 0 and kind != _gs.db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE
+        empty = (staged.returncode == 0 and kind != _gs.db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE
+                 and not time_machine)
         commit = None
-        if not empty:
+        if time_machine:
+            # F99-4: only the parked paths are committed (a person's staged changes elsewhere stay staged), by the
+            # Time Machine's own plumbing: no `git commit`, no `git revert --quit` (REVERT_HEAD is dropped there).
+            from flowgate.flow.graph.time_machine import git_revert
+            try:
+                commit = git_revert.commit_resolution(
+                    root, str(time_machine.get("operation_id") or ""), context.get("subject") or "",
+                    context.get("body") or "", _author_env_from_cfg(cfg))
+            except git_revert.GitReadError as exc:
+                raise GitServiceError(409, "invalid_state", "the parked Time Machine conflict cannot be committed",
+                                      diagnostic=str(exc)[:200])
+            try:            # never blocks: the operation's next step records it again (the first record stays)
+                from flowgate.delivery.report.reflection import record as reflection
+                reflection.record_commit(
+                    group_id=group_id, node_key=time_machine.get("node_key") or "", commit_sha=commit,
+                    commit_kind="conflict_resolution", root=root, project_id=project_id,
+                    attempt_id=time_machine.get("attempt_id"))
+            except Exception:  # noqa: BLE001
+                _log.warning("reflection of the resolution %s not recorded yet", commit, exc_info=True)
+        elif not empty:
             proc = _gs._run_git(
-                [*_gs._GIT_IDENT, "commit",
-                 "-m", context.get("subject") or "", "-m", context.get("body") or ""],
+                [*_gs._GIT_IDENT, "commit", "-m", context.get("subject") or "", "-m", context.get("body") or ""],
                 cwd=root, author_env=_author_env_from_cfg(cfg), timeout=GIT_LOCAL_TIMEOUT_SEC,
             )
             if proc.returncode != 0:
                 raise GitServiceError(500, "git_error", "Git command failed", diagnostic=_gs._last_line(proc.stderr))
             head = _gs._run_git(["rev-parse", "HEAD"], cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)
             commit = (head.stdout or "").strip() or None
-        # Either way the revert is over; the sequencer state is what is left of it.
-        _gs._run_git(["revert", "--quit"], cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)
+            if graph_merge and commit:
+                # F99-2: a card's conflict resolution commit gets its reflection before the session closes
+                # (the close notice records the same commit as the card's merge; the first record stays).
+                from flowgate.delivery.report.reflection import record as reflection
+                reflection.record_commit(
+                    group_id=group_id, node_key=context.get("node_key") or "", commit_sha=commit,
+                    commit_kind="conflict_resolution", root=root, project_id=project_id,
+                    doc_id=context.get("doc_id") or None, attempt_id=context.get("attempt_id"))
+        if not time_machine:
+            # Either way the revert is over; the sequencer state is what is left of it.
+            _gs._run_git(["revert", "--quit"], cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)
         if graph_merge:
             # closed under the same G as the commit, so no abort can come between them.
             _gs.db_git.close_session(merge_id, "done")
@@ -505,13 +607,19 @@ def commit_tr_conflict(
     finally:
         _release_group_lock(lock)
 
-    if not graph_merge:
+    if time_machine:
+        # the status first: the close notice goes on with the operation, whose Git session needs the group free.
+        # A server stop between the commit and the close is settled at the start (settle_time_machine_conflict).
+        _gs._set_status(group_id, context.get("prev_status") or "waiting")
+        _gs.db_git.close_session(merge_id, "done")
+    elif not graph_merge:
         _gs.db_git.close_session(merge_id, "done")
         _gs._set_status(group_id, context.get("prev_status") or "waiting")
     return {
         "ok": True,
         "result": {
             "status": "empty" if empty else "committed", "kind": kind, "commit": commit,
+            GRAPH_TIME_MACHINE_KEY: time_machine,
             # the common review vocabulary, next to the TR-specific status.
             "review_state": "completed",
             "doc_id": context.get("doc_id"), "doc_code": context.get("doc_code"),
@@ -542,6 +650,8 @@ def abort_tr_conflict(group_id: str, merge_id: int, *, no_wait: bool = False) ->
     if kind == _gs.db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE:
         return _abort_graph_attempt_merge(group_id, merge_id, project_id, root, no_wait=no_wait)
     context = _gs.db_git.session_context(session)
+    if isinstance(context.get(GRAPH_TIME_MACHINE_KEY), dict):
+        return _abort_time_machine_conflict(group_id, merge_id, project_id, root, context, no_wait=no_wait)
     _gs._run_git(["revert", "--quit"], cwd=root, timeout=_gs.GIT_READ_TIMEOUT_SEC)
     _gs._run_git(["reset", "--hard", "HEAD"], cwd=root, timeout=GIT_LOCAL_TIMEOUT_SEC)
     _gs.db_git.close_session(merge_id, "aborted")
@@ -552,6 +662,43 @@ def abort_tr_conflict(group_id: str, merge_id: int, *, no_wait: bool = False) ->
             "status": "aborted", "kind": kind,
             "doc_id": context.get("doc_id"), "doc_code": context.get("doc_code"),
             "ledger_row_id": context.get("ledger_row_id"),
+        },
+    }
+
+
+def _abort_time_machine_conflict(
+    group_id: str, merge_id: int, project_id: str, root: Path, context: dict, *, no_wait: bool = False,
+) -> dict:
+    """F99-4: give up on a conflict the Graph Time Machine parked. Under the group's G its files go back exactly as
+    the step found them — index and worktree of those paths only (``git_revert.abort_conflict``); never
+    ``reset --hard``, never ``git clean``, uncommitted changes elsewhere untouched. The status is put back before the
+    close, whose notice lets the operation compensate what it made and end ``blocked``."""
+    from flowgate.delivery.gate.merge import review as _gs
+    from flowgate.flow.graph.time_machine import git_revert
+    time_machine = context.get(GRAPH_TIME_MACHINE_KEY) or {}
+    lock = _acquire_group_lock(project_id, group_id, "tr_conflict", no_wait=no_wait)
+    if lock is None:
+        raise GitServiceError(
+            409, "git_busy", f"another git operation is in progress for '{project_id}'"
+        )
+    try:
+        fresh = _gs.db_git.get_session(merge_id)
+        if fresh is None or fresh.get("status") != "open":
+            raise GitServiceError(409, "invalid_state", f"merge session {merge_id} is no longer open")
+        if not git_revert.abort_conflict(root, str(time_machine.get("operation_id") or "")):
+            raise GitServiceError(500, "git_error", "the conflict state remains after the abort",
+                                  details={"merge_id": merge_id})
+        _gs._set_status(group_id, context.get("prev_status") or "waiting")
+    finally:
+        _release_group_lock(lock)
+    _gs.db_git.close_session(merge_id, "aborted")
+    return {
+        "ok": True,
+        "result": {
+            "status": "aborted", "kind": _gs.db_git.session_kind(fresh),
+            "doc_id": context.get("doc_id"), "doc_code": context.get("doc_code"),
+            "ledger_row_id": context.get("ledger_row_id"),
+            GRAPH_TIME_MACHINE_KEY: time_machine,
         },
     }
 
@@ -1460,10 +1607,7 @@ def list_conflicts(group_id: Optional[str], merge_id: int, *, project_id: Option
     files = []
     for row in _gs.db_git.session_files(merge_id):
         path = row["path"]
-        try:
-            content = (root / path).read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            content = ""
+        content = _conflict_text(root, path, session)
         files.append({
             "path": path,
             "content": content,
@@ -1622,10 +1766,7 @@ def _apply_conflict_resolution_locked(
             target = resolve_in_root(root, path)
             if target is None:
                 raise GitServiceError(422, "invalid_request", f"unsafe path: '{path}'")
-            try:
-                current = target.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                current = ""
+            current = _conflict_text(root, path, session)
             if current != original:
                 raise GitServiceError(
                     409, "conflict_source_changed",
@@ -2086,10 +2227,7 @@ def _resolve_conflicts_checked(
         if chunks is not None:
             # per-chunk resolutions become the whole-file submission right
             # here, so everything below validates them exactly like `content`.
-            try:
-                current = (root / path).read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                current = ""
+            current = _conflict_text(root, path, session)
             content = _content_from_chunk_resolutions(path, current, chunks)
         if _gs.has_conflict_markers(content):
             line_no = next(
@@ -2107,10 +2245,7 @@ def _resolve_conflicts_checked(
             # pre-write working-tree original; if THAT never had markers either (e.g. a
             # retry after an earlier file in this same request already failed), this file
             # is out of scope for the check and passes silently.
-            try:
-                original = (root / path).read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                original = ""
+            original = _conflict_text(root, path, session)
             violations = []
             if _gs.has_conflict_markers(original):
                 evaluated_paths.add(path)

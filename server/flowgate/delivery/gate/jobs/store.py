@@ -46,7 +46,8 @@ from flowgate.infra.db.connection import get_store, in_transaction, now_iso
 from flowgate.infra.git.locks import instance_registry as registry
 from flowgate.delivery.gate.jobs import notifier as notifier
 from flowgate.infra.git.locks import manager as locks
-from flowgate.infra.git.locks.manager import _env_num
+from flowgate.infra.git.locks.manager import _env_num, _fixed_num
+from flowgate.account.settings.system import runtime_values as _runtime_values
 
 _log = logging.getLogger(__name__)
 
@@ -54,11 +55,11 @@ _log = logging.getLogger(__name__)
 # ── parameters (L 1.3; FLOWGATE_ env override, clamped) ──────────────────────
 
 def job_lease_sec() -> int:
-    return int(_env_num("FLOWGATE_JOB_LEASE_SEC", 60, 30, 600))
+    return int(_fixed_num("FLOWGATE_JOB_LEASE_SEC", 60, 30, 600))
 
 
 def lease_renew_interval_sec() -> float:
-    return _env_num("FLOWGATE_JOB_LEASE_RENEW_INTERVAL_SEC", 15, 5, job_lease_sec() / 3)
+    return _fixed_num("FLOWGATE_JOB_LEASE_RENEW_INTERVAL_SEC", 15, 5, job_lease_sec() / 3)
 
 
 def lease_min_remaining_sec() -> int:
@@ -66,23 +67,29 @@ def lease_min_remaining_sec() -> int:
 
 
 def retry_base_sec() -> float:
-    return _env_num("FLOWGATE_RETRY_BASE_SEC", 5, 1, 60)
+    return _fixed_num("FLOWGATE_RETRY_BASE_SEC", 5, 1, 60)
 
 
 def retry_max_delay_sec() -> float:
+    saved = _runtime_values.stored_int("retry_max_delay_sec")
+    if saved is not None:
+        return max(retry_base_sec(), float(saved))
     return _env_num("FLOWGATE_RETRY_MAX_DELAY_SEC", 300, retry_base_sec(), 3600)
 
 
 def retry_jitter_ratio() -> float:
-    return _env_num("FLOWGATE_RETRY_JITTER_RATIO", 0.2, 0, 0.5)
+    return _fixed_num("FLOWGATE_RETRY_JITTER_RATIO", 0.2, 0, 0.5)
 
 
 def retry_max_attempts() -> int:
+    saved = _runtime_values.stored_int("retry_max_attempts")
+    if saved is not None:
+        return saved
     return int(_env_num("FLOWGATE_RETRY_MAX_ATTEMPTS", 8, 1, 50))
 
 
 def reconcile_retry_interval_sec() -> int:
-    return int(_env_num("FLOWGATE_RECONCILE_RETRY_INTERVAL_SEC", 60, 10, 600))
+    return int(_fixed_num("FLOWGATE_RECONCILE_RETRY_INTERVAL_SEC", 60, 10, 600))
 
 
 # ── kinds and identifiers (L 1.6, L 2.13.1, L 2.28) ──────────────────────────

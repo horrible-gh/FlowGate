@@ -82,6 +82,10 @@ def load_document(doc_id: str) -> dict:
     return doc
 
 
+# F99-5: the attachment writes refused on an existing TR2 (see ``assert_mutable``).
+_TR2_RETIRED_OPERATIONS = ("attachment upload", "attachment delete")
+
+
 def assert_mutable(doc: dict, actor: Optional[dict], operation: str) -> None:
     """A3 / X2 / C3 -- the change-class guard, reusing the existing two.
 
@@ -101,6 +105,15 @@ def assert_mutable(doc: dict, actor: Optional[dict], operation: str) -> None:
     DOCUMENT_NOT_MUTABLE / group_ai_running, even though the request came from the very
     principal the lease was issued to.
     """
+    from flowgate.delivery.report.tr2 import retirement
+    if operation in _TR2_RETIRED_OPERATIONS and retirement.is_retired_report(doc):
+        # F99-5: an existing TR2 is read-only -- no attachment is added to or removed from it
+        # (REST and RPC upload, delete). Copying one of its attachments out stays allowed.
+        raise AttachmentError(
+            retirement.http_status(), retirement.RETIRED_CODE,
+            "TR2 apply proposals are retired; existing TR2 documents are read-only",
+            doc_id=(doc or {}).get("doc_id"), reason=retirement.RETIRED_CODE,
+        )
     from fastapi import HTTPException
 
     from flowgate.workspace.document.core import routes as _documents

@@ -63,9 +63,10 @@ describe('v02test.0025 AI 목록 in my own order', () => {
     wrapper.unmount()
   })
 
+  // F90-48: the owner filter is an administrator's only.
   it('an owner filter still moves within my whole order', async () => {
     const save = vi.spyOn(api, 'saveMyAiOrder').mockImplementation(async (order: string[]) => ({ order, system_order_changed: false }))
-    const wrapper = await mountPanel(['sys-local', 'my-remote', 'sys-remote', 'my-local'])
+    const wrapper = await mountPanel(['sys-local', 'my-remote', 'sys-remote', 'my-local'], true)
     await wrapper.findAll('.segmented button')[2].trigger('click') // 내 AI only
     expect(names(wrapper)).toEqual(['My agent', 'My local'])
     await wrapper.findAll('button.grip')[1].trigger('keydown', { key: 'ArrowUp' })

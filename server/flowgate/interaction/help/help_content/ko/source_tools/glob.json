@@ -49,8 +49,8 @@
       "op": "glob",
       "server_ts": "2026-07-29T13:34:31+09:00",
       "paths": [
-        "server/flowgate/flow/workflow/repository/events.py",
-        "server/flowgate/workspace/document/repository/documents.py"
+        "app/main.py",
+        "app/services/users.py"
       ],
       "total": 2
     },

@@ -33,21 +33,7 @@ from flowgate.ai.source.source_common import (
 # when Bundle was removed), so a fingerprint over the same tree is the same value.
 POLICY_VERSION = "source-fingerprint-v1"
 
-# the Source Bundle names these limits used to fall back to
-# (FLOWGATE_BUNDLE_MAX_FILES, ..._MAX_FILE_BYTES, ..._MAX_TOTAL_BYTES, ..._BUILD_SECONDS) are no
-# longer read. A deployment that still sets one gets a warning naming the neutral variable.
-_RETIRED_LIMIT_NAMES = {
-    "FLOWGATE_SOURCE_MAX_FILES": "FLOWGATE_BUNDLE_MAX_FILES",
-    "FLOWGATE_SOURCE_MAX_FILE_BYTES": "FLOWGATE_BUNDLE_MAX_FILE_BYTES",
-    "FLOWGATE_SOURCE_MAX_TOTAL_BYTES": "FLOWGATE_BUNDLE_MAX_TOTAL_BYTES",
-    "FLOWGATE_SOURCE_MEASURE_SECONDS": "FLOWGATE_BUNDLE_BUILD_SECONDS",
-}
-
-
 def _limit(name: str, default: int) -> int:
-    retired = _RETIRED_LIMIT_NAMES.get(name)
-    if retired and os.getenv(retired) and not os.getenv(name):
-        logging.getLogger(__name__).warning("%s is no longer read; set %s instead", retired, name)
     raw = os.getenv(name) or str(default)
     return max(1, int(raw))
 
@@ -56,6 +42,26 @@ MAX_FILES = _limit("FLOWGATE_SOURCE_MAX_FILES", 20000)
 MAX_FILE_BYTES = _limit("FLOWGATE_SOURCE_MAX_FILE_BYTES", 100 * 1024 * 1024)
 MAX_TOTAL_BYTES = _limit("FLOWGATE_SOURCE_MAX_TOTAL_BYTES", 500 * 1024 * 1024)
 MEASURE_SECONDS = _limit("FLOWGATE_SOURCE_MEASURE_SECONDS", 120)
+
+
+def _saved_or(key: str, fallback: int) -> int:
+    """The limit saved on the System > AI run screen, else the module value above (the
+    environment at import, or the default) -- read on every scan, so a save applies at once."""
+    from flowgate.account.settings.system import runtime_values
+    saved = runtime_values.stored_int(key)
+    return fallback if saved is None else saved
+
+
+def max_files() -> int:
+    return _saved_or("source_max_files", MAX_FILES)
+
+
+def max_total_bytes() -> int:
+    return _saved_or("source_max_total_bytes", MAX_TOTAL_BYTES)
+
+
+def measure_seconds() -> int:
+    return _saved_or("source_measure_seconds", MEASURE_SECONDS)
 _SECRET = re.compile(
     r"^(?:\.env(?:\..*)?|\.netrc|\.npmrc|\.pypirc|credentials|credentials\.json|"
     r"service-account\.json|service_account\.json|secrets|id_(?:rsa|dsa|ecdsa|ed25519))$"
@@ -171,6 +177,7 @@ def _scan(root: Path, deadline):
     dirs = []
     pending = [("", root)]
     total = 0
+    file_limit, total_limit = max_files(), max_total_bytes()
     while pending:
         _check_time(deadline)
         prefix, directory = pending.pop()
@@ -197,7 +204,7 @@ def _scan(root: Path, deadline):
                     raise SourceFingerprintError("file_limit", "source single file limit exceeded")
                 files.append((relative, st))
                 total += st.st_size
-                if len(files) > MAX_FILES or total > MAX_TOTAL_BYTES:
+                if len(files) > file_limit or total > total_limit:
                     raise SourceFingerprintError("resource_limit", "source resource limit exceeded")
             else:
                 raise SourceFingerprintError("unsafe_path", "source contains a special file")
@@ -361,7 +368,7 @@ def forget(root: Path | None = None) -> None:
 
 def measure(root: Path) -> dict:
     """Live Probe of ``root`` (decision paths). Remembers the result for display paths."""
-    inspected = inspect_source(root, time.monotonic() + MEASURE_SECONDS)
+    inspected = inspect_source(root, time.monotonic() + measure_seconds())
     measured = _measured(inspected)
     _remember(root, inspected["files"], inspected["dirs"], measured)
     return measured
@@ -378,7 +385,7 @@ def memo_lookup(root: Path) -> dict | None:
     if hit is None:
         return None
     try:
-        files, dirs = _scan(root, time.monotonic() + MEASURE_SECONDS)
+        files, dirs = _scan(root, time.monotonic() + measure_seconds())
     except SourceFingerprintError:
         return None
     return hit[1] if hit[0] == _scan_signature(files, dirs) else None
@@ -404,7 +411,7 @@ def copy_measured(root: Path, target: Path) -> dict:
     not the live tree after it.
     The git revision and dirty flag are display facts read once before the copy.
     """
-    deadline = time.monotonic() + MEASURE_SECONDS
+    deadline = time.monotonic() + measure_seconds()
     started = time.monotonic()
     revision, dirty = _identity(root, deadline)
     files, dirs = _scan(root, deadline)

@@ -57,6 +57,7 @@ tests = [
   "tests/modules/flow_gate/test_agent_menu_browser_0120.py",
   "tests/modules/flow_gate/test_ai_base_select_save_reload_0031.py",
   "tests/modules/flow_gate/test_ai_evaluation_0014.py",
+  "tests/modules/flow_gate/test_ai_group_owners_f90_49.py",
   "tests/modules/flow_gate/test_ai_group_role_profile_review_count_0027.py",
   "tests/modules/flow_gate/test_ai_group_role_profiles_0120.py",
   "tests/modules/flow_gate/test_ai_groups_0014.py",
@@ -2348,15 +2349,19 @@ source = [
   "flowgate/account/settings/repository/system_settings.py",
   "flowgate/account/settings/repository/user_ui_settings.py",
   "flowgate/account/settings/system/routes.py",
+  "flowgate/account/settings/system/runtime_service.py",
+  "flowgate/account/settings/system/runtime_values.py",
   "flowgate/account/settings/system/scratch_retention.py",
   "flowgate/account/settings/system/security_policy.py",
   "flowgate/account/settings/system/service.py",
   "flowgate/account/settings/system/source_mode.py",
+  "flowgate/account/settings/system/startup_service.py",
   "flowgate/account/settings/ui/service.py",
   "flowgate/ai/providers/execution_policy.py",
   "flowgate/flow/workflow/repository/commands.py",
   "flowgate/infra/db/connection.py",
   "flowgate/infra/db/dialect.py",
+  "flowgate/shared/fixed_tuning.py",
   "flowgate/workspace/document/attachments/read_limit.py",
   "flowgate/workspace/project/repository/env_vars.py",
   "flowgate/workspace/project/settings/env_vars_routes.py",
@@ -2364,6 +2369,7 @@ source = [
   "flowgate/workspace/project/settings/service.py",
   "requirements.txt",
   "sql/migrations/**",
+  "startup_env.py",
 ]
 tests = [
   "tests/regression/ui_settings/test_designer_layout_0056.py",
@@ -2386,6 +2392,7 @@ tests = [
   "tests/test_boot_settings_log_redaction_0559.py",
   "tests/test_db_log_default_0559.py",
   "tests/test_settings_blank_int_0101.py",
+  "tests/test_system_runtime_settings_0113.py",
 ]
 also = []
 
