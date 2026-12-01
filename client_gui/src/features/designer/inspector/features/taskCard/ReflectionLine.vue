@@ -4,8 +4,9 @@
        button column is the one of 시안 v2: [업로드 ·] 다운로드 | [AI] [✎] [이력] 보기 | [승인/반려]. `decisionLayout` follows
        the lines above (they carry the approve / reject button on a task card): the group sits in the buttons then, ✎
        before the history, and the second divider and the approve place close the line; otherwise ✎ follows 보기.
-       The summary is "커밋 3 · 7파일" with the M / A / D badges in their colours. A card with no commit says so and both
-       buttons are off. View only: nothing here edits. -->
+       The summary is "작업 1 · 5파일" with the M / A / D badges in their colours. A card with no commit says so and both
+       buttons are off. "기록 안 됨 n" goes to the line's second row so the summary keeps its whole width (its full text
+       is also its title). View only: nothing here edits. -->
   <div class="reflection-line" data-test="inspector-reflection-line" :data-empty="noCommit ? 'true' : 'false'">
     <InspectorSlotRow
       kind="document"
@@ -18,9 +19,12 @@
     >
       <template #summary>
         <span class="reflection-line-summary" :title="summaryText ?? undefined" data-test="inspector-slot-summary">
-          <template v-if="summary && summary.commitCount > 0">{{ t(k('summary_head'), { commits: summary.commitCount, files: summary.fileCount }) }}<ReflectionChangeBadge v-for="kind in kinds" :key="kind.type" class="reflection-line-kind" :type="kind.type" :count="kind.n" data-test="inspector-reflection-kind" /></template>
+          <template v-if="summary && summary.commitCount > 0">{{ t(k(reflectionSummaryKey(summary, 'summary_head')), reflectionSummaryParams(summary)) }}<ReflectionChangeBadge v-for="kind in kinds" :key="kind.type" class="reflection-line-kind" :type="kind.type" :count="kind.n" data-test="inspector-reflection-kind" /></template>
           <template v-else>{{ summaryText }}</template>
         </span>
+      </template>
+      <template v-if="unrecordedLabel" #detail>
+        <span class="reflection-line-unrecorded" :title="unrecordedLabel" data-test="inspector-reflection-unrecorded">{{ unrecordedLabel }}</span>
       </template>
       <template #io>
         <span class="reflection-line-io" data-test="reflection-line-io">
@@ -53,8 +57,8 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import IconButton from '@/components/ui/IconButton.vue'
 import {
-  openReflectionResultWindow, ReflectionChangeBadge, reflectionEmpty, reflectionKindCounts, reflectionSummaryParams, reflectionZipDownload,
-  useReflectionSummary,
+  openReflectionResultWindow, ReflectionChangeBadge, reflectionEmpty, reflectionKindCounts, reflectionSummaryKey, reflectionSummaryParams,
+  reflectionZipDownload, useReflectionSummary,
 } from '@/features/reflectionWindow'
 import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'
 import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
@@ -97,16 +101,20 @@ const kinds = computed(() => (summary.value ? reflectionKindCounts(summary.value
 const summaryText = computed(() => {
   const value = summary.value
   if (!value) return error.value ? t(`gui.reflection_window.error.${error.value}`) : null
-  return value.commitCount === 0 ? t(k('none')) : t(k('summary'), reflectionSummaryParams(value)).trim()
+  return value.commitCount === 0 ? t(k('none')) : t(k(reflectionSummaryKey(value, 'summary')), reflectionSummaryParams(value)).trim()
 })
 
-/** "기록 안 됨 n" while some commit of the card could not be recorded; a failed download says so for a moment. */
+/** A failed download says so for a moment; a failed read says so. */
 const stateView = computed(() => {
   if (downloadFailed.value) return { label: t(k('download_failed')), tone: 'danger' as const }
-  const value = summary.value
-  if (value && value.unrecordedCount > 0) return { label: t(k('unrecorded'), { n: value.unrecordedCount }), tone: 'warning' as const }
   if (error.value) return { label: t(k('read_failed')), tone: 'danger' as const }
   return null
+})
+
+/** "기록 안 됨 n" while some commit of the card could not be recorded: drawn on the second row, under the summary. */
+const unrecordedLabel = computed(() => {
+  const value = summary.value
+  return value && value.unrecordedCount > 0 ? t(k('unrecorded'), { n: value.unrecordedCount }) : null
 })
 
 // the words of a card that has no commit (read, and empty); while it is not read the buttons only wait
@@ -160,6 +168,26 @@ onBeforeUnmount(() => clearTimeout(resetTimer))
 .reflection-line-kind {
   margin-left: 4px;
   vertical-align: baseline;
+}
+
+/* "기록 안 됨 n" on the second row: the warning tone of the slot state badge */
+.reflection-line-unrecorded {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 18px;
+  box-sizing: border-box;
+  padding: 0 7px;
+  overflow: hidden;
+  border: 1px solid #7b5a17;
+  border-radius: var(--fg2-control-radius-pill, 999px);
+  background: #3b2a0d;
+  color: #ffc75d;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .reflection-line-io {
