@@ -78,6 +78,7 @@ const ko = {
     install_enable: '설치하고 켜기',
     install_switch: '설치하고 기본으로',
     make_default: '기본으로 지정',
+    reinstall: '재설치',
     revert: '되돌리기',
     cancel: '취소',
     step: {
@@ -230,6 +231,7 @@ const en: Messages = {
     install_enable: 'Install and turn on',
     install_switch: 'Install and make default',
     make_default: 'Make default',
+    reinstall: 'Reinstall',
     revert: 'Revert',
     cancel: 'Cancel',
     step: { queued: 'Queued', downloading: 'Download', extracting: 'Extract', testing: 'Test', complete: 'Apply', cancelling: 'Cancelling' },
@@ -373,6 +375,7 @@ const ja: Messages = {
     install_enable: 'インストールしてオン',
     install_switch: 'インストールして既定に',
     make_default: '既定にする',
+    reinstall: '再インストール',
     revert: '元に戻す',
     cancel: 'キャンセル',
     step: { queued: '待機', downloading: 'ダウンロード', extracting: '展開', testing: 'テスト', complete: '適用', cancelling: 'キャンセル中' },

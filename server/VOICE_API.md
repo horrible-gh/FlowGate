@@ -8,7 +8,7 @@ Errors use `{ "ok": false, "error": { "code": "...", "message": "..." } }`.
 | --- | --- | --- |
 | GET `/voice/status` | — | `enabled`, `state`, `default`, `error`, `can_manage`, `retired` (administrators only) |
 | GET `/voice/catalog` | — | `services[].models[]`; ordinary users see installed models only |
-| POST `/voice/installs` | JSON `service`, `model` (other fields are rejected with 422) | 202, `install_id`; continues after browser closes |
+| POST `/voice/installs` | JSON `service`, `model`, optional `reinstall` (bool, default false; other fields are rejected with 422) | 202, `install_id`; continues after browser closes. Without `reinstall` an installed model is 409 `voice_already_installed`. With `reinstall: true` the installed model (404 `voice_not_installed` otherwise) is fetched again with its engine and tools, SHA-256 verified and self-tested, then overwritten; other models of the service stay. On failure or cancel the previous files, default model and on/off switch stay; voice that was on is switched on again after success |
 | GET `/voice/installs/{id}` | — | `step`, `received_bytes`, `total_bytes`, `done`, `error` |
 | DELETE `/voice/installs/{id}` | — | Request cancellation; poll until `done` |
 | DELETE `/voice/services/{service}/models/{model}` | — | `service_removed`, `voice_disabled` |

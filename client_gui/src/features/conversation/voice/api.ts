@@ -111,6 +111,8 @@ export interface VoiceInstallJob {
   totalBytes: number
   done: boolean
   error: { code: string; message: string } | null
+  /** Present (true) when the job reinstalls an installed model. */
+  reinstall?: true
 }
 
 export interface VoiceTranscription {
@@ -290,6 +292,7 @@ export function toInstallJob(raw: unknown): VoiceInstallJob {
     totalBytes: Number(value.total_bytes) || 0,
     done: value.done === true,
     error: toErrorInfo(value.error),
+    ...(value.reinstall === true ? { reinstall: true as const } : {}),
   }
 }
 
@@ -312,8 +315,10 @@ export const fetchVoiceStatus = async (): Promise<VoiceStatus> => toVoiceStatus(
 
 export const fetchVoiceCatalog = async (): Promise<VoiceService[]> => toVoiceCatalog(await call(() => getRequest<unknown>(`${VOICE}/catalog`)))
 
-export async function startVoiceInstall(selection: VoiceSelection): Promise<string> {
-  const data = await call(() => postRequest<{ install_id?: unknown }>(`${VOICE}/installs`, selection))
+/** `reinstall` = fetch, verify and test an installed model with its engine and tools again, then overwrite them. */
+export async function startVoiceInstall(selection: VoiceSelection, reinstall = false): Promise<string> {
+  const body = reinstall ? { service: selection.service, model: selection.model, reinstall: true } : selection
+  const data = await call(() => postRequest<{ install_id?: unknown }>(`${VOICE}/installs`, body))
   if (typeof data?.install_id !== 'string') throw new VoiceRequestError('install id missing', null, null)
   return data.install_id
 }

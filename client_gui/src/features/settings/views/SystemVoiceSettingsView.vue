@@ -38,6 +38,9 @@
                   <button v-if="status.state === 'error'" type="button" class="fgs-btn sm" :disabled="state.busy" data-testid="voice-restart" @click="restart">
                     {{ restarting ? t('gui.voice.system.restarting') : t('gui.voice.system.restart') }}
                   </button>
+                  <button v-if="status.state === 'error' && defaultInstalled" type="button" class="fgs-btn sm" :disabled="state.busy || installing" data-testid="voice-reinstall-default" @click="reinstall(defaultInstalled)">
+                    {{ t('gui.voice.system.reinstall') }}
+                  </button>
                   <label class="fgs-toggle" :title="status.defaultSelection ? '' : t('gui.voice.system.switch_hint')">
                     <input
                       type="checkbox"
@@ -129,6 +132,7 @@
                   <span v-if="!selModelInfo.installed" class="fgs-muted"> · {{ formatBytes(selModelInfo.sizeBytes) }}</span>
                 </div>
                 <button v-if="status.defaultSelection" type="button" class="fgs-btn sm ghost" data-testid="voice-revert" @click="revert">{{ t('gui.voice.system.revert') }}</button>
+                <button v-if="selModelInfo.installed" type="button" class="fgs-btn sm" :disabled="state.busy || !selModelInfo.available" data-testid="voice-reinstall" @click="reinstallChoice">{{ t('gui.voice.system.reinstall') }}</button>
                 <button
                   type="button"
                   class="fgs-btn sm pri"
@@ -136,6 +140,11 @@
                   data-testid="voice-apply-go"
                   @click="apply"
                 >{{ applyText }}</button>
+              </div>
+              <!-- The installed default chosen: it can be installed again over a broken engine. -->
+              <div v-else-if="selModelInfo?.installed" class="fgs-row vx-apply" data-testid="voice-reinstall-choice">
+                <div class="vx-grow"><strong>{{ choiceLabel }}</strong></div>
+                <button type="button" class="fgs-btn sm" :disabled="state.busy || !selModelInfo.available" data-testid="voice-reinstall" @click="reinstallChoice">{{ t('gui.voice.system.reinstall') }}</button>
               </div>
               <div v-if="state.installError" class="fgs-row sub">
                 <span class="fgs-error" role="alert" data-testid="voice-install-error">{{ errorText(state.installError) }}</span>
@@ -212,6 +221,7 @@
                         <td class="r">{{ formatBytes(row.model.sizeBytes) }}</td>
                         <td><span v-if="row.model.isDefault" class="fgs-badge purple">{{ t('gui.voice.system.default_tag') }}</span></td>
                         <td class="r">
+                          <button type="button" class="fgs-btn sm vx-reinstall" :disabled="state.busy || installing || !row.model.available" data-testid="voice-installed-reinstall" @click="reinstall({ service: row.service.id, model: row.model.id })">{{ t('gui.voice.system.reinstall') }}</button>
                           <button type="button" class="fgs-btn sm danger" :disabled="state.busy || installing" data-testid="voice-remove" @click="askRemove(row.service.id, row.model.id)">{{ t('gui.voice.system.remove') }}</button>
                         </td>
                       </tr>
@@ -264,6 +274,7 @@ import {
   findService,
   installModel,
   loadVoice,
+  reinstallModel,
   restartVoiceModule,
   sameSelection,
   switchVoice,
@@ -397,7 +408,26 @@ async function apply(): Promise<void> {
 
 const cancel = () => guarded(() => cancelInstall())
 
-const jobLabel = computed(() => (job.value ? selectionLabel({ service: job.value.service, model: job.value.model }) : ''))
+/** Installs an installed model again (engine, tools and model files); progress, cancel and errors work as for an install. */
+async function reinstall(selection: VoiceSelection): Promise<void> {
+  removedNotice.value = null
+  removing.value = null
+  await guarded(() => reinstallModel(selection))
+}
+
+const reinstallChoice = () => reinstall({ service: selService.value, model: selModel.value })
+
+/** The default model when it is installed: reinstalling it repairs a module that does not respond. */
+const defaultInstalled = computed<VoiceSelection | null>(() => {
+  const selection = status.value?.defaultSelection
+  return selection && findModel(state.catalog, selection)?.installed ? { service: selection.service, model: selection.model } : null
+})
+
+const jobLabel = computed(() => {
+  if (!job.value) return ''
+  const label = selectionLabel({ service: job.value.service, model: job.value.model })
+  return job.value.reinstall ? `${label} · ${t('gui.voice.system.reinstall')}` : label
+})
 const stepIndex = computed(() => {
   const step = job.value?.step ?? 'queued'
   const index = (STEPS as readonly string[]).indexOf(step)
@@ -546,6 +576,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.vx-reinstall {
+  margin-right: 6px;
+}
+
 .vx-select {
   min-width: 280px;
   max-width: 100%;
