@@ -61,7 +61,7 @@ def select_mention(facts):
         more = ["documents/list", "documents/partial", "documents/unreadable",
                 "attachments/link", "source_tools", "cards/state", "cards/ai_options"]
         if facts.live_commands and facts.mode in ("chat.execute", "chat.edit", "chat.edit_once"):
-            more.append("conversation/commands")
+            first.append("conversation/commands")
         if facts.mode in ("chat.edit", "chat.edit_once"):
             more.extend(WRITE_CHAT)
     elif facts.mode in ("card.read", "card.edit") and facts.kind in ("new", "first_write", "edit", "rework"):
