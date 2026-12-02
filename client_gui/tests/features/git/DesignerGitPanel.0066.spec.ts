@@ -1,6 +1,5 @@
 import { openGitWindowTab } from './openGitWindow'
-import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { gitPanelCss } from './gitPanelCss'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
@@ -255,7 +254,7 @@ describe('changed-files accordion — 100+ files (C6)', () => {
     expect(viewport.classList.contains('gw-viewport')).toBe(true)
     expect(viewport.contains(bar)).toBe(false)
     expect(viewport.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const css = readFileSync(join(resolve(__dirname, '../../..'), 'src/features/git/gitPanel.css'), 'utf8')
+    const css = gitPanelCss()
     const rule = css.match(/\.gw-viewport\s*\{([^}]*)\}/)?.[1] ?? ''
     // flowgate.v02.0067 T#2: it takes the rest of the `파일 관리` tab and scrolls inside it.
     expect(rule).toMatch(/flex:\s*1 1 0/)

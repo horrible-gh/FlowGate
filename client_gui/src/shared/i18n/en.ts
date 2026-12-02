@@ -22,7 +22,7 @@ export default {
       os_username: 'OS account name',
       os_username_placeholder: 'e.g. DOMAIN\\user or user',
       os_submit: 'Sign in with OS account',
-      os_back: 'Sign in with a FlowGate account',
+      os_back: `Sign in with a ${PRODUCT_NAME} account`,
       os_unavailable: 'OS sign-in is not available on this server.',
       contact_admin: 'Contact your administrator.',
       required: 'Enter a username and password.',
