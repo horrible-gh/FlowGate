@@ -1481,6 +1481,7 @@ export default {
       no_stats: '통계 없음',
       unfold: '파일 목록 펼치기',
       fold: '파일 목록 접기',
+      more_below: '아래에 {n}개 더 · 목록 안에서 스크롤',
     },
     diff: {
       loading: '변경 내용을 불러오는 중...',

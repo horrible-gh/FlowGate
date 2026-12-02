@@ -125,6 +125,30 @@ describe('change card fold (0126, from 0073 #41)', () => {
     expect(find('tl-change-files').exists()).toBe(false)
   })
 
+  it('tells how many rows are left below an unfolded list and drops the hint at the end (0126 scroll hint)', async () => {
+    mountCard(change(12, 'run-12'))
+    await fold().trigger('click')
+    expect(find('tl-change-more').exists()).toBe(false)
+    const list = find('tl-change-files').element as HTMLElement
+    const rows = Array.from(list.children) as HTMLElement[]
+    // jsdom has no layout: 12 rows at a 21px pitch (19px row) in a 197px box.
+    let top = 0
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => 12 * 21 })
+    Object.defineProperty(list, 'clientHeight', { configurable: true, get: () => 197 })
+    Object.defineProperty(list, 'scrollTop', { configurable: true, get: () => top })
+    list.getBoundingClientRect = () => ({ top: 0, bottom: 197 }) as DOMRect
+    rows.forEach((row, i) => {
+      row.getBoundingClientRect = () => ({ top: i * 21 - top, bottom: i * 21 + 19 - top }) as DOMRect
+    })
+    await find('tl-change-files').trigger('scroll')
+    expect(find('tl-change-more').text()).toContain('아래에 3개 더')
+    expect(find('tl-change-scroll').classes()).toContain('is-more')
+    top = 12 * 21 - 197
+    await find('tl-change-files').trigger('scroll')
+    expect(find('tl-change-more').exists()).toBe(false)
+    expect(find('tl-change-scroll').classes()).not.toContain('is-more')
+  })
+
   it.each(['ko', 'en', 'ja'] as const)('has the fold wording in %s', async (locale) => {
     i18n.global.locale.value = locale
     mountCard(change(46))

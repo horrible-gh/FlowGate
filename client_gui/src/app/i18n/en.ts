@@ -1467,6 +1467,7 @@ export default {
       no_stats: 'no stats',
       unfold: 'Expand the file list',
       fold: 'Collapse the file list',
+      more_below: '{n} more below · scroll the list',
     },
     diff: {
       loading: 'Loading the change...',

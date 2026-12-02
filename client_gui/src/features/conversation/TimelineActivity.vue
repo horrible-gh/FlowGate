@@ -136,30 +136,44 @@
           {{ summary.fileCount > 1 ? t('gui.conversation.change.and_more', { name: summary.firstName, n: summary.fileCount - 1 }) : summary.firstName }}
         </span>
       </div>
-      <ul
+      <!-- 0126: an unfolded long list must show that it scrolls — its own visible scrollbar, a half-cut last row,
+           a fade while rows remain below and a 「N개 더」 line under it (the app-wide thin dark scrollbar hid it). -->
+      <div
         v-if="!foldable || changeOpen"
-        :id="foldable ? changeFilesId : undefined"
-        class="tl-change-files"
-        :class="{ 'tl-change-files--scroll': foldable }"
-        data-test="tl-change-files"
+        class="tl-change-scroll"
+        :class="{ 'is-more': foldable && changeMore > 0 }"
+        :style="foldable ? { '--tl-change-sb': `${changeScrollbar}px` } : undefined"
+        data-test="tl-change-scroll"
       >
-        <li v-for="file in activity.files" :key="file.path">
-          <button
-            type="button"
-            class="tl-change-file"
-            data-test="tl-change-file"
-            :data-path="file.path"
-            aria-haspopup="dialog"
-            :title="t('gui.conversation.change.open_file', { path: file.path })"
-            @click="emit('open-file', activity.runId, file.path)"
-          >
-            <span class="tl-file-status" :data-status="file.status ?? ''">{{ file.status ?? '?' }}</span>
-            <span class="tl-file-path">{{ file.path }}</span>
-            <span v-if="file.insertions == null && file.deletions == null" class="tl-file-nums">{{ t('gui.conversation.change.no_stats') }}</span>
-            <span v-else class="tl-file-nums">+{{ file.insertions ?? 0 }} −{{ file.deletions ?? 0 }}</span>
-          </button>
-        </li>
-      </ul>
+        <ul
+          ref="changeListEl"
+          :id="foldable ? changeFilesId : undefined"
+          class="tl-change-files"
+          :class="{ 'tl-change-files--scroll': foldable }"
+          data-test="tl-change-files"
+          @scroll="measureChangeList"
+        >
+          <li v-for="file in activity.files" :key="file.path">
+            <button
+              type="button"
+              class="tl-change-file"
+              data-test="tl-change-file"
+              :data-path="file.path"
+              aria-haspopup="dialog"
+              :title="t('gui.conversation.change.open_file', { path: file.path })"
+              @click="emit('open-file', activity.runId, file.path)"
+            >
+              <span class="tl-file-status" :data-status="file.status ?? ''">{{ file.status ?? '?' }}</span>
+              <span class="tl-file-path">{{ file.path }}</span>
+              <span v-if="file.insertions == null && file.deletions == null" class="tl-file-nums">{{ t('gui.conversation.change.no_stats') }}</span>
+              <span v-else class="tl-file-nums">+{{ file.insertions ?? 0 }} −{{ file.deletions ?? 0 }}</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <div v-if="foldable && changeOpen && changeMore > 0" class="tl-change-more" data-test="tl-change-more">
+        <span aria-hidden="true">↓</span> {{ t('gui.conversation.change.more_below', { n: changeMore }) }}
+      </div>
       <div class="tl-act-actions">
         <button type="button" class="tl-act-btn" data-test="tl-change-open" @click="emit('open-change')">
           {{ t('gui.conversation.change.open') }}
@@ -305,6 +319,42 @@ const changeFilesId = computed(() => `tl-change-files-${props.activity.kind === 
 function toggleChange(): void {
   if (props.activity.kind === 'change') toggleChangeOpen(props.activity.runId)
 }
+
+// 0126: how many rows of an unfolded long list are still below its visible part (0 once scrolled to the end), and the
+// width of its scrollbar so the fade over the list stops short of it.
+const changeListEl = ref<HTMLElement | null>(null)
+const changeMore = ref(0)
+const changeScrollbar = ref(0)
+function measureChangeList(): void {
+  const el = changeListEl.value
+  if (!el || !foldable.value) {
+    changeMore.value = 0
+    return
+  }
+  changeScrollbar.value = Math.max(0, el.offsetWidth - el.clientWidth)
+  if (el.scrollHeight - el.scrollTop - el.clientHeight <= 1) {
+    changeMore.value = 0
+    return
+  }
+  const bottom = el.getBoundingClientRect().bottom
+  changeMore.value = Array.from(el.children).filter((row) => row.getBoundingClientRect().bottom > bottom + 1).length
+}
+
+let changeResize: ResizeObserver | null = null
+watch(changeListEl, (el) => {
+  changeResize?.disconnect()
+  changeResize = null
+  if (el && typeof ResizeObserver !== 'undefined') {
+    changeResize = new ResizeObserver(() => measureChangeList())
+    changeResize.observe(el)
+  }
+  void nextTick(measureChangeList)
+})
+watch(
+  () => (props.activity.kind === 'change' ? props.activity.files.length : 0),
+  () => void nextTick(measureChangeList),
+)
+onBeforeUnmount(() => { changeResize?.disconnect(); changeResize = null })
 
 const detailOpen = ref(false)
 const detailId = computed(() => `tl-command-detail-${props.activity.id}`)
@@ -786,11 +836,41 @@ async function copyError(): Promise<void> {
   gap: 2px;
 }
 
-/* 0126 (0073 #41): an unfolded card's list is at most ~10 rows (19px each); it scrolls inside, the card never grows past it. */
+.tl-change-scroll {
+  position: relative;
+}
+
+/* 0126 (0073 #41): an unfolded card's list scrolls inside, the card never grows past it.
+   The height stops in the middle of the 10th row (row pitch ≈ 20.9px: 18.9px row + 2px gap), so a half-cut row shows
+   there is more. The app-wide `* { scrollbar-width: thin }` made Chromium drop the 12px ::-webkit-scrollbar and draw a
+   thin dark bar that vanished on this card; this list draws a full-width, high-contrast bar of its own (as the AI base
+   select list does) and keeps its gutter. */
 .tl-change-files--scroll {
-  max-height: 200px;
+  max-height: 197px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: auto;
+  scrollbar-color: var(--fg2-muted) var(--fg2-bg);
+  scrollbar-gutter: stable;
+}
+
+/* 0126: a fade over the bottom of the list while rows remain below; gone at the end. */
+.tl-change-scroll.is-more::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: var(--tl-change-sb, 0px);
+  bottom: 0;
+  height: 26px;
+  background: linear-gradient(to bottom, transparent, var(--fg2-bg));
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.tl-change-more {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--fg2-status-success-fg);
 }
 
 /* 0126 (0073 #41): the fold header is a <button> that must look exactly like the plain header of a small card. */
