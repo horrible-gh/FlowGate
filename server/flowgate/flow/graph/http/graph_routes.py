@@ -86,7 +86,25 @@ def put_flow_graph_draft(flow_id: str, request: Request, body: Any = Body(defaul
             raise envelope.invalid(request, sort_errors(req.errors))
         group = canvas_service.load_flow(flow_id)
         envelope.authorize(user_id, group, "write")
-        return graph_service.save_draft(group, user_id, req, client_id, envelope.locale_of(request))
+        # F116-2: a person's Canvas save is a placement: a new arrow that feeds a plain card from two lines is refused.
+        return graph_service.save_draft(group, user_id, req, client_id, envelope.locale_of(request), join_rule=True)
+
+    return envelope.run(request, handle)
+
+
+@router.put("/flows/{flow_id}/graph/lines/mainline")
+def put_flow_graph_line_mainline(flow_id: str, request: Request, body: Any = Body(default=None)):
+    """F116-2: which arrow of a branch card continues its line (``{"source", "target" | null}``); the menu is F116-5's."""
+    def handle() -> dict:
+        from flowgate.flow.graph.engine import line_service
+        user_id = envelope.authenticate(request)
+        envelope.client_id_of(request)
+        source, target, errors = line_service.parse_mainline(body)
+        if errors:
+            raise envelope.invalid(request, errors)
+        group = canvas_service.load_flow(flow_id)
+        envelope.authorize(user_id, group, "write")
+        return line_service.set_mainline(group, user_id, source, target)
 
     return envelope.run(request, handle)
 

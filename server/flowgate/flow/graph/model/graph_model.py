@@ -8,7 +8,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-NODE_TYPES = ("document", "gate", "custom")
+# F116-2: the join card (requirement 3.3 / 3.4) — the only card that takes arrows from two or more lines. Defined here
+# for the model and the validator only: it has no document, its run (merging the lines) is F116-4's, and until then a
+# draft save refuses it (``draft_request``: ``join_card_not_available``) and the validator holds its confirmation
+# (``rule_undecided/join_node``).
+JOIN_NODE_TYPE = "join"
+NODE_TYPES = ("document", "gate", "custom", JOIN_NODE_TYPE)
 # S3-5 / the earlier implementation: the Palette's document types and the root types.
 PALETTE_DOC_TYPES = frozenset({"D", "P", "L", "DB", "N", "WP", "T", "TS"})
 ROOT_DOC_TYPES = frozenset({"R", "B"})
@@ -108,9 +113,11 @@ def run_doc_type(node_type: Optional[str], doc_type: Optional[str]) -> Optional[
 
 
 def node_kind(node: GraphNode, kind_for_type) -> str:
-    """document -> kind of its doc_type, gate -> approval, custom -> its Palette id."""
+    """document -> kind of its doc_type, gate -> approval, join -> join, custom -> its Palette id."""
     if node.node_type == "document":
         return kind_for_type(node.doc_type)
     if node.node_type == "gate":
         return "approval"
+    if node.node_type == JOIN_NODE_TYPE:
+        return "join"
     return node.palette_item_id or "unknown"

@@ -308,8 +308,18 @@ def edge(ref, source, target):
 
 
 def put_draft(env, flow, version, nodes, edges=()):
-    res = env["client"].put(f"/api/v1/flows/{flow}/graph/draft",
-                            json={"draft_version": version, "nodes": nodes, "edges": list(edges)}, headers=_h())
+    """Seed a definition through the draft route as a Flow drawn before the F116-2 join rule: the suites built on this
+    helper draw plain cards that join branches (the AND join they run). Only this seeding write skips the rule
+    (requirement 3.4: such a Flow opens, saves and runs as before); reads, runs, chat placements and saves outside it keep
+    the rule on, and the rule itself is tested in ``test_graph_lines_f116_2``."""
+    from flowgate.flow.graph.engine import line_service
+    rule = line_service.require_join_rule
+    line_service.require_join_rule = lambda *args, **kwargs: None
+    try:
+        res = env["client"].put(f"/api/v1/flows/{flow}/graph/draft",
+                                json={"draft_version": version, "nodes": nodes, "edges": list(edges)}, headers=_h())
+    finally:
+        line_service.require_join_rule = rule
     assert res.status_code == 200, res.text
     return res.json()
 

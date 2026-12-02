@@ -20,14 +20,20 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Optional
 
-from flowgate.flow.graph.model.graph_model import PALETTE_DOC_TYPES, REPORT_DOC_TYPES, ROOT_DOC_TYPES, Graph
+from flowgate.flow.graph.model.graph_model import (
+    JOIN_NODE_TYPE,
+    PALETTE_DOC_TYPES,
+    REPORT_DOC_TYPES,
+    ROOT_DOC_TYPES,
+    Graph,
+)
 from flowgate.flow.graph.model.policies import UNDECIDED
 
 _CODE_RANK = [
     "empty_graph", "dangling_edge", "duplicate_edge", "unreachable_node", "excluded_path_join", "cycle",
     "rule_undecided/multiple_start", "rule_undecided/branch", "rule_undecided/edge_condition",
     "rule_undecided/join", "rule_undecided/report_pair", "rule_undecided/cycle",
-    "rule_undecided/gate_node", "rule_undecided/non_palette_doc_type",
+    "rule_undecided/gate_node", "rule_undecided/join_node", "rule_undecided/non_palette_doc_type",
 ]
 
 
@@ -156,6 +162,11 @@ def structural_issues(g: Graph, policies: Mapping[str, Any], starts: Optional[li
             issues.append(issue("rule_undecided", node_keys, edge_ids, rule_ref=ref, structure=structure))
         elif hasattr(policy, "validate"):
             issues.extend(policy.validate(g, {"structure": structure, "node_keys": node_keys, "edge_ids": edge_ids}))
+    # F116-2: a join card (requirement 3.3) is defined in the model, but its run (merging lines) is F116-4's: until
+    # then it is a structure whose execution rule is undecided and only holds the confirmation.
+    for n in g.nodes:
+        if n.node_type == JOIN_NODE_TYPE:
+            issues.append(issue("rule_undecided", [n.key], [], rule_ref="F116-4", structure="join_node"))
     allowed = PALETTE_DOC_TYPES | ROOT_DOC_TYPES | REPORT_DOC_TYPES
     for n in g.nodes:
         if n.node_type == "document" and n.doc_type not in allowed:
