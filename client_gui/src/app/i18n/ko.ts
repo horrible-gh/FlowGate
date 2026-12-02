@@ -1479,6 +1479,8 @@ export default {
       open: '변경 보기',
       open_file: '{path} 변경 보기',
       no_stats: '통계 없음',
+      unfold: '파일 목록 펼치기',
+      fold: '파일 목록 접기',
     },
     diff: {
       loading: '변경 내용을 불러오는 중...',

@@ -110,11 +110,24 @@
   </div>
 
   <div v-else-if="activity.kind === 'change'" class="tl-act tl-act--change" data-test="tl-change">
-    <div class="tl-act-head">
+    <!-- flowgate.v02test.0126 (0073 #41): with more than 5 files the whole header is the fold button
+         (keyboard, aria-expanded / aria-controls); up to 5 files it stays the plain header it always was. -->
+    <component
+      :is="foldable ? 'button' : 'div'"
+      class="tl-act-head"
+      :class="{ 'tl-change-fold': foldable }"
+      :type="foldable ? 'button' : undefined"
+      :aria-expanded="foldable ? changeOpen : undefined"
+      :aria-controls="foldable ? changeFilesId : undefined"
+      :title="foldable ? (changeOpen ? t('gui.conversation.change.fold') : t('gui.conversation.change.unfold')) : undefined"
+      :data-test="foldable ? 'tl-change-fold' : undefined"
+      @click="foldable ? toggleChange() : undefined"
+    >
+      <span v-if="foldable" class="tl-fold-caret" :class="{ 'is-open': changeOpen }" aria-hidden="true">▸</span>
       <span aria-hidden="true">±</span>
       <span>{{ t('gui.conversation.change.title') }}</span>
       <span class="tl-act-state" data-test="tl-change-count">{{ t('gui.conversation.change.files', { n: summary.fileCount }) }}</span>
-    </div>
+    </component>
     <div class="tl-act-body">
       <div class="tl-change-stats">
         <span class="tl-stat" data-test="tl-change-added">+{{ summary.added ?? '—' }}</span>
@@ -123,7 +136,13 @@
           {{ summary.fileCount > 1 ? t('gui.conversation.change.and_more', { name: summary.firstName, n: summary.fileCount - 1 }) : summary.firstName }}
         </span>
       </div>
-      <ul class="tl-change-files" data-test="tl-change-files">
+      <ul
+        v-if="!foldable || changeOpen"
+        :id="foldable ? changeFilesId : undefined"
+        class="tl-change-files"
+        :class="{ 'tl-change-files--scroll': foldable }"
+        data-test="tl-change-files"
+      >
         <li v-for="file in activity.files" :key="file.path">
           <button
             type="button"
@@ -229,6 +248,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { copyToClipboard } from '../../core/interaction/clipboard'
 import { formatTimelineTime, summarizeChange } from './timeline'
+import { isChangeFoldable, isChangeOpen, toggleChangeOpen } from './changeFold'
 import { dyingMessagePreview, hiddenDyingLines } from './dyingMessage'
 import { openAiNotificationDetail } from '@/features/designer/top/notifications/aiNotificationDetailWindow'
 import type { CommandDecision, TimelineActivityEntry } from './types'
@@ -277,6 +297,14 @@ const commandStateText = computed(() => {
   const key = `gui.conversation.command.state.${a.state}`
   return te(key) ? t(key) : a.state
 })
+
+// flowgate.v02test.0126 (0073 #41): the fold state of a change card lives outside this component (per run id).
+const foldable = computed(() => props.activity.kind === 'change' && isChangeFoldable(props.activity.files.length))
+const changeOpen = computed(() => props.activity.kind === 'change' && isChangeOpen(props.activity.runId))
+const changeFilesId = computed(() => `tl-change-files-${props.activity.kind === 'change' ? props.activity.runId : props.activity.id}`)
+function toggleChange(): void {
+  if (props.activity.kind === 'change') toggleChangeOpen(props.activity.runId)
+}
 
 const detailOpen = ref(false)
 const detailId = computed(() => `tl-command-detail-${props.activity.id}`)
@@ -756,6 +784,44 @@ async function copyError(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* 0126 (0073 #41): an unfolded card's list is at most ~10 rows (19px each); it scrolls inside, the card never grows past it. */
+.tl-change-files--scroll {
+  max-height: 200px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* 0126 (0073 #41): the fold header is a <button> that must look exactly like the plain header of a small card. */
+button.tl-change-fold {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--fg2-line);
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.tl-change-fold:hover {
+  background: var(--fg2-bg);
+}
+
+button.tl-change-fold:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: -2px;
+}
+
+.tl-fold-caret {
+  display: inline-block;
+  transition: transform 0.12s;
+}
+
+.tl-fold-caret.is-open {
+  transform: rotate(90deg);
 }
 
 .tl-change-file {
