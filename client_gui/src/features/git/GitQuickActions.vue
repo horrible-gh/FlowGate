@@ -231,13 +231,13 @@ const FETCH_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?:
   network: { ko: '원격에 연결하지 못함 · 네트워크 확인', en: 'Could not reach the remote · check the network', ja: 'リモートに接続できない · ネットワークを確認' },
   auth: { ko: '원격 인증 실패 · Git 설정 확인', en: 'Remote authentication failed · check Git settings', ja: 'リモート認証失敗 · Git 設定を確認', fixes: ['settings'] },
   ref_lock: { ko: '다른 받아오기와 겹침 · 다시 시도', en: 'Overlapped another fetch · retry', ja: '別の取得と重なった · 再試行' },
-  index_lock: { ko: '작업공간 잠금 파일 남음 · 다시 시도', en: 'Workspace lock file left · retry', ja: '作業領域のロックファイルが残存 · 再試行', fixes: ['status'] },
+  index_lock: { ko: '잠금 파일 남음 · 잠시 뒤 다시 시도', en: 'Lock file left · retry shortly', ja: 'ロックファイル残存 · 少し後に再試行', fixes: ['status'] },
 }
 // flowgate.v02test.0128 F128-3: a run that stopped in its COMMIT step on git_error failed locally (the server
 // already cleared a stale lock file when it could prove no git used it), so it never says 「원격에서 받지 못함」.
 const COMMIT_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[] }> = {
-  index_lock: { ko: '커밋 실패 · 작업공간 잠금 파일(index.lock) · 사용 중이거나 자동 정리 불가', en: 'Commit failed · workspace lock file (index.lock) · in use or not cleared automatically', ja: 'コミット失敗 · 作業領域のロックファイル(index.lock) · 使用中か自動で消せない', fixes: ['status'] },
-  ref_lock: { ko: '커밋 실패 · 브랜치 잠금 파일 · 사용 중이거나 자동 정리 불가', en: 'Commit failed · branch lock file · in use or not cleared automatically', ja: 'コミット失敗 · ブランチのロックファイル · 使用中か自動で消せない', fixes: ['status'] },
+  index_lock: { ko: '커밋 실패 · 잠금 파일 남음 · 잠시 뒤 다시 시도', en: 'Commit failed · lock file left · retry shortly', ja: 'コミット失敗 · ロックファイル残存 · 少し後に再試行', fixes: ['status'] },
+  ref_lock: { ko: '커밋 실패 · 브랜치 잠금 남음 · 잠시 뒤 다시 시도', en: 'Commit failed · branch lock left · retry shortly', ja: 'コミット失敗 · ブランチロック残存 · 少し後に再試行', fixes: ['status'] },
   timeout: { ko: '커밋 실패 · Git 시간 초과', en: 'Commit failed · Git timed out', ja: 'コミット失敗 · Git タイムアウト', fixes: ['status'] },
   unknown: { ko: '커밋 실패 · Git 오류', en: 'Commit failed · Git error', ja: 'コミット失敗 · Git エラー', fixes: ['status'] },
 }

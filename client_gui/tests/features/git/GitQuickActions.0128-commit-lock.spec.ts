@@ -30,11 +30,12 @@ async function setup(execution: GitExecution) {
 }
 
 describe('0128 commit step failure cause', () => {
-  it('names the workspace lock file and offers the status view, not the Git settings', async () => {
+  it('names the lock file in a short line and offers the status view, not the Git settings', async () => {
     await setup(stoppedAtCommit('index_lock'))
     const reason = w!.find('[data-test=git-stop-reason]')
     expect(reason.text()).toContain('커밋에서 멈춤')
-    expect(reason.text()).toContain('커밋 실패 · 작업공간 잠금 파일')
+    expect(reason.text()).toContain('커밋 실패 · 잠금 파일 남음 · 잠시 뒤 다시 시도')
+    expect(reason.text()).not.toContain('자동 정리 불가')
     expect(reason.text()).not.toContain('원격에서 받지 못함')
     expect(w!.find('[data-test=git-fix-settings]').exists()).toBe(false)
     expect(w!.find('[data-test=git-fix-status]').exists()).toBe(true)
