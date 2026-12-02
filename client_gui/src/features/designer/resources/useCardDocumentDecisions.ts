@@ -80,11 +80,16 @@ export function useCardDocumentDecisions(target: () => InspectorTarget | null) {
     pending.add(id)
     failure.value = null
     try {
-      await cardDocumentDecisionWrite(t.flowId, t.nodeId, slot, {
+      const written = await cardDocumentDecisionWrite(t.flowId, t.nodeId, slot, {
         action: state.action, doc_id: doc.doc_id, expected_revision: doc.revision_no,
         expected_decision_version: view.decision_version, expected_context: view.context,
         request_key: Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join(''),
       })
+      // F132: the approval stands, but the stopped attempt's kept changes could not be committed — say why.
+      const commit = written?.tr_commit
+      if (commit && !commit.committed && !commit.quiet && epoch === generation && identity() === id) {
+        failure.value = `tr_commit_skipped: ${commit.skipped_reason ?? 'commit_failed'}`
+      }
     } catch (error: unknown) {
       if (epoch === generation && identity() === id) {
         const response = (error as { response?: { data?: { error?: { message?: string; code?: string } } } })?.response
