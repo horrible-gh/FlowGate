@@ -190,6 +190,8 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   readonly hold?: boolean
   /** the card's document holds a question still unanswered. Absent = false. */
   readonly question?: boolean
+  /** F57-3 (Q-10): whose turn the card's question is (`question_state`: `ai_answering` / `awaiting_human`). Absent = not sent. */
+  readonly questionState?: string | null
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
   /** the card is running now (the server's card running lock, `node_running`). Absent = not sent. */
   readonly nodeRunning?: boolean

@@ -497,16 +497,23 @@ def _guarded_run(run_id: str, body_of, command: bool = False, project_id: Option
 def pause_run(group: dict, run_id: str, reason: Optional[str], user_id: str) -> dict:
     """``POST /runs/{run_id}/pause`` (P0008 S5-5, L0009 §2.6.7) — 0061 T#2: Pause (running -> paused). Nothing new
     opens and every propagation waits; open nodes keep their tokens and their work goes on; the run keeps its Flow
-    (locked). Resume recomputes the candidates. 0061 T#7 moved it here from ``/stop``."""
+    (locked). Resume recomputes the candidates. 0061 T#7 moved it here from ``/stop``. F57-3 (Q-7): an idle run whose
+    card's question an AI holds pauses too (idle -> paused); any other idle run is 409 ``run_not_running``."""
     require_writable(group["group_id"])
 
     def body_of(run: dict, jobs: list) -> dict:
-        if run["status"] != run_store.RUNNING:
-            raise GraphApiError(409, "run_not_running", {"run_id": run_id, "status": run["status"]})
-        if run_store.set_run_status(run_id, run_store.RUNNING, run_store.PAUSED) != 1:
+        entry = run["status"]
+        # F57-3 (0057 0001-R 4.3.2, Q-7): an idle run whose card's question an AI holds now (the run read's
+        # ``qa_responding``, "실행 중 · Q 답변 중") pauses too — the answer is still taken, but the card's rework and the
+        # next step wait for 재개 (a paused run is never woken, ``question_loop``), as a running run's Pause does.
+        if entry == run_store.IDLE and qa_responding_nodes(run_id, run["group_id"]):
+            _hold_flow(run)                                                   # one run per Flow, as a resume holds it
+        elif entry != run_store.RUNNING:
+            raise GraphApiError(409, "run_not_running", {"run_id": run_id, "status": entry})
+        if run_store.set_run_status(run_id, entry, run_store.PAUSED) != 1:
             raise AssertionError("pause missed its run")
         ctx = load_context(run, group.get("project_id"), user_id, jobs)
-        emit_run_status(ctx, run_store.RUNNING, run_store.PAUSED, "user_pause", reason)
+        emit_run_status(ctx, entry, run_store.PAUSED, "user_pause", reason)
         return {"run": run_payload(run_id, with_nodes=False)}
 
     return _guarded_run(run_id, body_of)
@@ -515,7 +522,9 @@ def pause_run(group: dict, run_id: str, reason: Optional[str], user_id: str) -> 
 def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str) -> dict:
     """``POST /runs/{run_id}/stop`` — the earlier implementation Stop (``run_state_ports.stop``, ``flowgate.flow.graph.run.stop``): a running
     or paused run becomes stopping at once, and idle (stopped) once its AI processes ended and the worktrees of the
-    attempts it invalidated are removed; a stopping run goes on with its stop; any other is 409 ``run_not_running``."""
+    attempts it invalidated are removed; a stopping run goes on with its stop; any other is 409 ``run_not_running``.
+    F57-3 (Q-7): an idle run whose card's question an AI holds takes Stop too — the answering AI stops and the question
+    is a person's; the run stays idle."""
     require_writable(group["group_id"])
     run = run_store.run_by_id(run_id)
     if run is None:
@@ -525,6 +534,14 @@ def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str) -> d
         # person's (``user_decision`` / ``stopped_by_user``) — one of the two kinds a run may end with (rule 4)
         from flowgate.flow.card.settings.wait import question_turn  # noqa: PLC0415
         question_turn.stop_ai_turns(run["group_id"], user_id)
+    elif run["status"] == run_store.IDLE and qa_responding_nodes(run_id, run["group_id"]):
+        # F57-3 (Q-7): an idle run whose card's question an AI holds ("실행 중 · Q 답변 중") stops its Q answer too. Its
+        # own work already ended (idle: no execution, nothing to kill or invalidate), so only the answering AI stops
+        # and the question becomes a person's; the run stays idle and the run read tells it (no ``qa_responding``).
+        from flowgate.flow.card.settings.wait import question_turn  # noqa: PLC0415
+        question_turn.stop_ai_turns(run["group_id"], user_id)
+        return {"run": run_payload(run_id, with_nodes=False), "unconfirmed_exec_ids": [],
+                "cleanup_pending_attempt_ids": [], "merge_session_pending_attempt_ids": []}
     return run_state_ports.stop(group, run_id, reason, user_id)
 
 

@@ -118,6 +118,8 @@ const toRunInfo = (run: FlowRunAnswer): FlowRunInfo => ({
   ...(typeof run.viewerCanApprove === 'boolean' ? { viewerCanApprove: run.viewerCanApprove } : {}),
   // (W1): only what the server said; absent = not told (never held).
   ...(typeof run.qaResponding === 'boolean' ? { qaResponding: run.qaResponding } : {}),
+  // F57-3 (Q-9): the run read's Q-answer AIs, only when sent.
+  ...(run.qaResponders ? { qaResponders: run.qaResponders } : {}),
 })
 
 /**

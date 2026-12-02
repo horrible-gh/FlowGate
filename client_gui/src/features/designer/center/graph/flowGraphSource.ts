@@ -158,6 +158,11 @@ export interface FlowRunInfo {
    * run's card now (designerTop `runCommandHold`). Absent = not told (an older server, a sample source): never held.
    */
   readonly qaResponding?: boolean
+  /**
+   * F57-3 (0057 0001-R 4.3.2, Q-9): the run read's Q-answer AIs (`qa_responders`, "<card name> · Q 답변") — the bell's run
+   * tab and the band's tooltip. Absent = not told (an older server, a Canvas read).
+   */
+  readonly qaResponders?: readonly import('@/features/project/types').FlowQaResponder[]
 }
 
 /**

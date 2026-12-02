@@ -612,6 +612,9 @@ export default {
         incomplete: '실행 미완료',
         // flowgate.v02.0083 T#4: an open card no AI execution works on — it waits for an answer or for its writer.
         waiting_answer: '응답 대기',
+        // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+        answering_ai: 'AI 답변 중',
+        waiting_human_answer: '사람 답 대기',
         waiting_writer: '작성 대기',
         writing_instruction: '◌ 지시서 작성 중',
         writing_result: '◌ 결과 작성 중',
@@ -1021,6 +1024,9 @@ export default {
           catching_up: '‘{title}’ 카드 병합 진행 중',
           open: '열기',
         },
+        // F57-3 (Q-9): the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+        qa_states: { answering: '답변 중', starting: '답변 AI 시작 대기', retry_wait: '다시 시도 대기' },
+        qa_open: '질문 문서 열기',
         empty_ai: 'AI 알림이 없습니다.',
           question_all: "전체보기",
           question_reply: "바로답변",
@@ -1185,6 +1191,10 @@ export default {
       run_requested: '요청 {n}',
       run_waiting_cards: '다음 카드 {n}개 대기',
       // flowgate.v02.0124 T#2 — a told wait: the other blocking cards, and how the first one is released.
+      // F57-3 (0057 0001-R 4.3.2, Q-5 / Q-9): the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
+      run_qa_responding: '실행 중 · Q 답변 중',
+      run_qa_responders: 'Q 답변: {cards}',
+      bell_ai_running: '플로우에서 AI 실행 중',
       run_wait_more: '외 {n}개',
       run_wait_release: {
         new_submission: '해제: 문서 수정 후 새 제출',

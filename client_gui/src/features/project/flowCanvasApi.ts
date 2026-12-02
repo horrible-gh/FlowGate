@@ -35,6 +35,7 @@ import type {
   FlowCanvasViewport,
   FlowCardRef,
   FlowGraphAssignee,
+  FlowQuestionState,
 } from './types'
 
 export type Raw = Record<string, any>
@@ -121,6 +122,8 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     ...(typeof raw.hold === 'boolean' ? { hold: raw.hold } : {}),
     ...(typeof raw.question === 'boolean' ? { question: raw.question } : {}),
     ...('question_wait' in raw ? { questionWait: toQuestionWait(raw.question_wait) } : {}),
+    // F57-3 (Q-10): whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
+    ...('question_state' in raw ? { questionState: toQuestionState(raw.question_state) } : {}),
     ...(typeof raw.node_running === 'boolean' ? { nodeRunning: raw.node_running } : {}),
     ...(running !== null ? { runningExecutionCount: running } : {}),
     ...(requested !== null ? { requestedExecutionCount: requested } : {}),
@@ -519,4 +522,9 @@ export function toQuestionWait(value: unknown) {
   if (!Array.isArray(value)) return []
   return value.filter((item): item is Raw => !!item && typeof item === 'object' && typeof item.seq === 'number')
     .map(item => ({ seq: item.seq as number, state: str(item.state) ?? 'pending', code: str(item.code), message: str(item.message) }))
+}
+
+/** F57-3 (0057 0001-R 4.3.2, Q-10): a node run's `question_state` — `ai_answering` / `awaiting_human`, else null. */
+export function toQuestionState(value: unknown): FlowQuestionState | null {
+  return value === 'ai_answering' || value === 'awaiting_human' ? value : null
 }
