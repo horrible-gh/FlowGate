@@ -103,6 +103,11 @@
         />
         <DraftActionNotice :notice="edit?.notice ?? null" />
         <RevisionNotice v-if="load?.status === 'ready'" :graph="load.graph" />
+        <UnmergedLinesNotice
+          v-if="load?.status === 'ready'"
+          :graph="load.graph"
+          :merge="center.canMergeLines ? (lineNo: number) => center.mergeUnmergedLine(activeTab!.flowId, lineNo) : null"
+        />
       </template>
     </div>
     <GraphTimeMachineDialog
@@ -133,6 +138,7 @@ import { cardNodeRun } from './graph/cardStateView'
 import type { FlowGraphNodeRun } from './graph/flowGraph'
 import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
 import RevisionNotice from './RevisionNotice.vue'
+import UnmergedLinesNotice from './UnmergedLinesNotice.vue'
 import DraftActionNotice from './edit/DraftActionNotice.vue'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
 

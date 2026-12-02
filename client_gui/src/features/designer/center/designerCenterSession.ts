@@ -101,7 +101,9 @@ import type {
   DesignerCenterState,
   FlowGraphLoad,
   FlowRunStatus,
+  LineMergeOutcome,
 } from './centerSessionTypes'
+import { continueLineChoice, withLines } from './canvas/lineBands'
 import { KNOWN_NO_RUN, resolveRunStatus } from './centerRunStatus'
 import { createCenterArchive } from './centerArchive'
 import { createPairedSignals } from './centerPairedSignals'
@@ -230,9 +232,117 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     else reads.readGraph(flowId, true)
   }
 
+  // F116-5: the latest line refresh per Flow (refreshLines); an answer whose token is no longer the latest is dropped.
+  const lineReads = new Map<string, number>()
+  let lineReadSeq = 0
+  function nextLineRead(flowId: string): number {
+    lineReadSeq += 1
+    lineReads.set(flowId, lineReadSeq)
+    return lineReadSeq
+  }
+
   function readyGraph(flowId: string): FlowGraph | null {
     const load = state.graphs[flowId]
     return load?.status === 'ready' ? load.graph : null
+  }
+
+
+  /**
+   * F116-5: a stored draft save may have changed the lines (a branch drawn, an arrow moved): the Canvas is read again in
+   * the background and only its lines are taken onto the shown Graph (withLines) — the draft editor, its undo / redo and
+   * the cards stay as they are. Only for a source that reads lines; skipped while another save of the Flow waits (its
+   * own refresh follows).
+   *
+   * Only the latest refresh of the Flow counts: an answer of an earlier one (two saves in a row whose reads come back
+   * out of order), one that went out before a line change made here (continueLine) or before a Graph read put a newer
+   * Graph on screen is dropped, so older lines and mainlines never cover the latest Graph.
+   */
+  function refreshLines(flowId: string) {
+    const projectId = state.projectId
+    if (projectId === null || readyGraph(flowId)?.lines === undefined) return
+    const token = nextLineRead(flowId)
+    const shownAtStart = reads.shownRead(flowId)
+    const view = graphViews.get(flowId)
+    let request: Promise<FlowGraph>
+    try {
+      request = view ? source.loadGraph(projectId, flowId, view) : source.loadGraph(projectId, flowId)
+    } catch (error) {
+      request = Promise.reject(error)
+    }
+    request.then((read) => {
+      if (lineReads.get(flowId) !== token) return
+      lineReads.delete(flowId)
+      const graph = readyGraph(flowId)
+      if (disposed || state.projectId !== projectId || !graph || drafts.busy(flowId)) return
+      if (reads.shownRead(flowId) !== shownAtStart) return
+      state.graphs[flowId] = { status: 'ready', graph: markRaw(withLines(graph, read)) }
+    }, () => {
+      if (lineReads.get(flowId) === token) lineReads.delete(flowId)
+    })
+  }
+
+  /** F116-5: a refusal's code and words (a FlowGraphApiError / FlowRunError), for the draft notice. */
+  const refusalOf = (error: unknown): { code: string | null; message: string | null } => {
+    const value = error as { code?: unknown; message?: unknown } | null
+    return {
+      code: value && typeof value.code === 'string' && value.code ? value.code : null,
+      message: value && typeof value.message === 'string' && value.message ? value.message : null,
+    }
+  }
+
+  /** F116-5: tells a refusal of a line change on the Flow's draft notice (the same place a refused save is told). */
+  function tellLineRefusal(flowId: string, error: unknown, fallback: string) {
+    const { code, message } = refusalOf(error)
+    const notice = { kind: 'error' as const, code: code ?? fallback, ...(message ? { message } : {}) }
+    const edit = state.edits[flowId]
+    if (edit) edit.notice = notice
+    else state.edits[flowId] = { status: 'idle', errorCode: null, canUndo: false, canRedo: false, action: null, check: null, notice }
+  }
+
+  /**
+   * F116-5: "continue the original line" on a branch arrow (F116-2 mainline). The server numbers the lines not pinned
+   * yet again; the Flow is read again at once (after its saves) so the bands are drawn anew.
+   */
+  async function continueLine(flowId: string, edgeId: string): Promise<boolean> {
+    const projectId = state.projectId
+    const graph = readyGraph(flowId)
+    const choice = graph ? continueLineChoice(graph, edgeId) : null
+    if (!source.setLineMainline || projectId === null || !choice || choice.current || choice.unsaved) return false
+    if (runMarks(flowId).lock !== null || isFlowReadOnly(flowId)) return false
+    try {
+      await source.setLineMainline(projectId, flowId, choice.source, choice.target)
+    } catch (error) {
+      if (!disposed && state.projectId === projectId) tellLineRefusal(flowId, error, 'graph_line_mainline_failed')
+      return false
+    }
+    // A line refresh that went out before the change answers with the lines before it: dropped.
+    nextLineRead(flowId)
+    if (!disposed && isOpen(projectId, flowId)) readWhenSaved(flowId)
+    return true
+  }
+
+  /**
+   * F116-5 (requirement 3.6): the existing branch merge of a line branch the completed run left unmerged, into its Flow
+   * branch (never pushed). The Flow is read again so the unmerged lines are told as of the merge.
+   */
+  async function mergeUnmergedLine(flowId: string, lineNo: number): Promise<LineMergeOutcome> {
+    const projectId = state.projectId
+    const graph = readyGraph(flowId)
+    const line = graph?.run?.unmergedLines?.find((candidate) => candidate.lineNo === lineNo)
+    if (!source.mergeLineBranch || projectId === null || !line || isFlowReadOnly(flowId)) return { kind: 'unavailable' }
+    const suffix = line.suffix ?? ''
+    const flowBranch = graph?.lines?.flowBranch
+      ?? (suffix && line.branch.endsWith(suffix) ? line.branch.slice(0, -suffix.length) : null)
+    if (!flowBranch) return { kind: 'unavailable' }
+    try {
+      const answer = await source.mergeLineBranch(projectId, flowId, line.branch, flowBranch)
+      if (!disposed && isOpen(projectId, flowId)) readWhenSaved(flowId)
+      return answer.status === 'conflict' || answer.status === 'resolved_pending_review'
+        ? { kind: 'conflict', mergeId: answer.mergeId }
+        : { kind: 'merged' }
+    } catch (error) {
+      return { kind: 'failed', message: refusalOf(error).message ?? '' }
+    }
   }
 
   const drafts = createDraftController({
@@ -240,6 +350,7 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     canWrite: (flowId) => !isFlowReadOnly(flowId),
     projectId: () => state.projectId,
     graph: readyGraph,
+    refreshLines: (flowId) => refreshLines(flowId),
     setGraph: (flowId, graph) => {
       if (!state.graphs[flowId]) return
       state.graphs[flowId] = { status: 'ready', graph: markRaw(graph) }
@@ -701,6 +812,9 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
       return !!draft?.editable && !edit?.action && status !== 'conflict' && (draft.version > 0 || status !== 'idle')
     }),
     reloadDraft: drafts.reload,
+    continueLine,
+    canMergeLines: !!source.mergeLineBranch,
+    mergeUnmergedLine,
     canRun: runControl.available,
     activeRun: computed(() => {
       const id = exposed.activeFlowId

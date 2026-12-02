@@ -117,6 +117,9 @@ import {
   confirmFlowGraphRevision as confirmFlowGraphRevisionApi,
   fetchFlowGraph,
   saveFlowGraphDraft as saveFlowGraphDraftApi,
+  setFlowLineMainline as setFlowLineMainlineApi,
+  mergeFlowLineBranch as mergeFlowLineBranchApi,
+  type FlowLineMergeResult,
   validateFlowGraphDraft as validateFlowGraphDraftApi,
 } from './flowGraphApi'
 import {
@@ -762,6 +765,15 @@ export const useProjectStore = defineStore('project', () => {
     return confirmFlowGraphRevisionApi(flowId, draftVersion, baseRevisionNo)
   }
 
+  // F116-5: the branch card's continuing arrow (F116-2 mainline) and the existing branch merge of a line branch.
+  function setFlowLineMainline(flowId: string, source: string, target: string | null): Promise<void> {
+    return setFlowLineMainlineApi(flowId, source, target)
+  }
+
+  function mergeFlowLineBranch(projectId: string, flowId: string, lineBranch: string, flowBranch: string): Promise<FlowLineMergeResult> {
+    return mergeFlowLineBranchApi(projectId, flowId, lineBranch, flowBranch)
+  }
+
   // the Graph run of a Flow. Stateless like the loaders above: which
   // run the top band shows, and the "다음 단계" / "전체 실행" / "중지" sequences, belong to the Center session.
   function loadFlowRun(flowId: string): Promise<FlowRun | null> {
@@ -921,6 +933,8 @@ export const useProjectStore = defineStore('project', () => {
     saveFlowGraphDraft,
     validateFlowGraphDraft,
     confirmFlowGraphRevision,
+    setFlowLineMainline,
+    mergeFlowLineBranch,
     loadFlowRun,
     checkFlowRevisionAdoption,
     startFlowRun,

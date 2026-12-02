@@ -234,7 +234,7 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
             "retired_node_keys": list(ident.retired),
         },
         "collapsed": {"applied": applied, "ignored_keys": ignored, "hidden_counts": hidden_counts},
-        "lines": lines.as_wire() if lines is not None else None,
+        "lines": _lines_wire(flow_id, lines, project_id, run) if lines is not None else None,
     }
 
 
@@ -331,6 +331,35 @@ def _drawn_lines(flow_id: str, state: str, mode: Optional[str], d: _Definition, 
     else:
         return None
     return line_service.lines_of(flow_id, record) if record is not None else None
+
+
+def _branch_mode(project_id: Optional[str], run: Optional[dict]) -> str:
+    """F116-5 (requirement 3.7): whether the lines the Canvas shows are git branches (``worktree``) or not
+    (``document_only``). The run the Canvas shows keeps the mode its first workspace preparation pinned
+    (``join._run_mode``, the rule the join card and the line branches follow): a run started document-only stays so
+    until the next run, even when git is linked meanwhile and the Flow gets a branch. With no run, or a run nothing was
+    prepared in yet, the project's git setting of now -- the mode the next preparation pins."""
+    from flowgate.flow.graph.run.result import join as join_run                          # noqa: PLC0415 — run -> here
+    return join_run._run_mode({"run_id": (run or {}).get("run_id")}, project_id)
+
+
+def _lines_wire(flow_id: str, lines, project_id: Optional[str] = None, run: Optional[dict] = None) -> dict:
+    """F116-5: ``lines`` with the branch names the Canvas shows (requirement 3.8): ``flow_branch`` (line 1, null without
+    a git branch) and each line's ``branch`` (``<Flow branch>_0N``, F116-3 ``lines.branch_of``). A line no card is on
+    (a branch arrow straight into a join point) never gets a branch: null. Document-only (no Flow branch, or the shown
+    run's pinned mode is ``document_only``: ``_branch_mode``): all null."""
+    from flowgate.flow.graph.run.execution import lines as line_branches                 # noqa: PLC0415
+    wire = lines.as_wire()
+    try:
+        named = _branch_mode(project_id, run) == "worktree"
+        flow_branch = (line_branches.flow_branch(flow_id) or None) if named else None
+    except Exception:                                                                    # noqa: BLE001 — names only
+        flow_branch = None
+    wire["flow_branch"] = flow_branch
+    for line in wire["lines"]:
+        named = flow_branch is not None and line.get("head_node_key") is not None
+        line["branch"] = line_branches.branch_of(flow_branch, line["line_no"]) if named else None
+    return wire
 
 
 def _decorate_lines(proj: Projection, lines) -> None:

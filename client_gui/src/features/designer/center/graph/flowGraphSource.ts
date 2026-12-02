@@ -273,4 +273,14 @@ export interface FlowGraphSource {
    * …). Absent = the source keeps no card title (no inline edit).
    */
   saveNodeTitle?(projectId: string, flowId: string, nodeKey: string, title: string): Promise<FlowGraphTitleState>
+  /**
+   * F116-5: which arrow of a branch card continues its line (F116-2 mainline; `target` null = the default arrow).
+   * A refusal rejects with the server's code and message. Absent = the Canvas offers no such arrow menu.
+   */
+  setLineMainline?(projectId: string, flowId: string, source: string, target: string | null): Promise<void>
+  /**
+   * F116-5 (requirement 3.6): the existing branch merge of a line branch the run left unmerged into its Flow branch.
+   * Absent = the Canvas offers no merge for an unmerged line.
+   */
+  mergeLineBranch?(projectId: string, flowId: string, lineBranch: string, flowBranch: string): Promise<{ status: string; mergeId: number | null }>
 }

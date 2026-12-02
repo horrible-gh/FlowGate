@@ -92,6 +92,11 @@ def _flow_branch(flow_id: str) -> str:
     return str((git.db_git.get_state(flow_id) or {}).get("branch") or "").strip()
 
 
+def flow_branch(flow_id: str) -> str:
+    """The Flow branch (line 1), empty without a git branch (document-only). F116-5: the Canvas names line branches."""
+    return _flow_branch(flow_id)
+
+
 # -- the line of an attempt -------------------------------------------------------------------------------------------
 
 def of_definition(flow_id: str, record: Optional[dict]) -> line_model.Lines:

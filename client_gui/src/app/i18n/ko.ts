@@ -647,6 +647,25 @@ export default {
       },
     },
     // flowgate.v02.0030 — Designer Palette part (categories, default items, add dialog).
+    // F116-5: the Canvas line bands (requirement 3.8), the join card, the arrow menu's line change and the unmerged lines.
+    lines: {
+      name: '제{n}라인',
+      branch: '브랜치 {branch}',
+      pinned: '브랜치가 만들어져 번호가 고정됨',
+      join_card: '합류',
+      join_needed: '합류 카드로 바꾸세요',
+      join_needed_title: '여러 라인의 화살표를 받는 일반 카드입니다. 합류 카드로 바꾸세요.',
+      unmerged: {
+        title: '병합되지 않은 라인 있음',
+        desc: '합류하지 않고 끝난 라인 {count}개가 독립 브랜치로 남아 있습니다. 브랜치 병합으로 플로우 브랜치에 합칠 수 있습니다.',
+        merge: '브랜치 병합',
+        merging: '병합 중…',
+        merged: '{branch}을(를) 플로우 브랜치에 병합했습니다.',
+        conflict: '{branch} 병합이 충돌로 멈췄습니다 (병합 #{id}). 브랜치 병합의 충돌 해결에서 이어서 해결하세요.',
+        failed: '병합하지 못했습니다: {message}',
+        unavailable: '지금은 이 라인을 병합할 수 없습니다. 플로우를 다시 읽은 뒤 시도하세요.',
+      },
+    },
     palette: {
       label: '팔레트',
       categories: {
