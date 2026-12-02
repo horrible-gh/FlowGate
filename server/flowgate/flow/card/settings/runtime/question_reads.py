@@ -180,14 +180,24 @@ def independent_question_responder(project_id: Optional[str], asker_provider_id:
 
 
 def mark_question_responder_failed(item_id: int, issued_to: Optional[str], reason: str = "no_independent_responder") -> bool:
-    """Leave an automatically unassignable question open for a human in the existing Q&A panel."""
+    """Leave an automatically unassignable question open for a human in the existing Q&A panel. F57 ⓪ rule 2/3
+    (0057 0001-R 4.3.1): only a set-up / infrastructure cause comes here, and the Q says which (``HANDOFF_REASONS``)."""
     from flowgate.workspace.question import q as q_service  # noqa: PLC0415
 
     return q_service.mark_responder_failed(
-        item_id, reason,
-        "No independent enabled responder could be established; awaiting a human answer.",
+        item_id, reason, HANDOFF_REASONS.get(reason, HANDOFF_REASONS["no_independent_responder"]),
         actor_user_id=issued_to,
     )
+
+
+# F57 ⓪: why a question goes to a person with no AI answer attempted (the Q's ``responder_error_message``)
+HANDOFF_REASONS = {
+    "no_independent_responder": "질문한 AI와 다른 켜진 AI가 없어 자동 답변을 맡길 수 없습니다(설정·인프라 문제: AI를 하나 더 "
+                                "켜거나 카드의 검수 AI를 지정하십시오). 사람의 답을 기다립니다. "
+                                "No independent enabled responder could be established; awaiting a human answer.",
+    "asker_unknown": "질문한 AI를 알 수 없어 그와 다른 답변 AI를 고를 수 없습니다(설정·인프라 문제). 사람의 답을 기다립니다.",
+    "card_settings_unreadable": "카드의 역할 설정을 읽지 못해 답변 AI를 고를 수 없습니다(설정·인프라 문제). 사람의 답을 기다립니다.",
+}
 
 
 def flow_ai_busy(flow_id: str) -> bool:

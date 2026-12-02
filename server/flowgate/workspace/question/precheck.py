@@ -109,7 +109,9 @@ def choose(doc_id, title, body, options, candidates):
     return row, "project_identical_question" if kind == "identical" else "project_similar_question"
 
 
-def prepare(doc_id, project_id, questions, normalized, provenance, actor):
+def prepare(doc_id, project_id, questions, normalized, provenance, actor, *, dry_run=False):
+    """The precheck record of every question. ``dry_run`` (the QA policy check before registration,
+    ``policy_precheck.decide``) stores nothing: a failed search is a ``search_failed`` record, not a 503."""
     results = []
     for index, ((title, body, options), raw) in enumerate(zip(normalized, questions)):
         raw = raw if isinstance(raw, dict) else {}
@@ -146,6 +148,9 @@ def prepare(doc_id, project_id, questions, normalized, provenance, actor):
         except Exception:
             record.update(status="search_failed", candidates=[], found_count=None, returned_count=0,
                           decision_reason="search_failed", next_action="retry_search")
+            if dry_run:
+                results.append(record)
+                continue
             audits.save(record, doc_id, project_id, provenance, fingerprint, query, reason)
             audits.preserve_after_rollback(record, doc_id, project_id, provenance, fingerprint, query, reason)
             raise HTTPException(503, {"code": "question_precheck_search_failed", **record})

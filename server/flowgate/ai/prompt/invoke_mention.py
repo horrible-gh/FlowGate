@@ -331,6 +331,10 @@ def _compact_chat_mention(
         materials = [f"## {title}\n{request}"] if request else []
         if image_count:
             materials.append(f"## {image_title}\n{image_note}")
+        # flowgate.v02test.0057 F57-4: the chat user's section policies (qa, report, test) in their own words.
+        policy_block = question_policy.prompt_block(token.get("issued_to"), group_id, locale=lang)
+        if policy_block:
+            materials.append(f"## {question_policy.heading(lang)}\n{policy_block}")
         localized[lang] = {"materials": "\n\n".join(materials)}
     text = compose([], kind="chat", locale=loc, unanswered=situation.unanswered,
                    can_write=can_write, mention=dict(facts=facts, values=values,
@@ -487,10 +491,10 @@ def build_conversation_mention(
         for section in sections:
             lines += ["", section]
     from flowgate.workspace.question import policy as question_policy
-    policy = question_policy.text(user_id)
+    # flowgate.v02test.0057 F57-4: the policies themselves, not a help link to them (qa, report and test sections).
+    policy = question_policy.prompt_block(user_id, locale=_locale(locale))
     if policy:
-        lines += ["", "Before taking action or asking the user, read and follow their decision policy:",
-                  f"GET {api_base}/help/items/question/policy"]
+        lines += ["", f"## {question_policy.heading(_locale(locale))}", "---", policy]
     from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
     context = {"conversation_id": doc_id, "after_seq": after_seq, "through_seq": window.get("through_seq"), "locale": _locale(locale)}
     from flowgate.ai.prompt.blocks.compose import compose

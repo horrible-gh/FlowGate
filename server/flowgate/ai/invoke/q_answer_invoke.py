@@ -308,8 +308,13 @@ def build_answer_mention(
     if policy.strip():
         lines.append(question_policy.block(policy))
         lines.append("[사용자 판단 이관 — 예외 경로]")
-        lines.append("방침상 사용자가 정할 질문이면 답변 대신 이관하십시오. 그 외에는 근거를 확인해 AI가 답하십시오. "
-                     "이관 reason에는 방침의 어느 기준 때문에 사용자가 결정해야 하는지와 선택지를 적으십시오.")
+        # F57 ⓪ rule 3 (0057 0001-R 4.3.1): only the policy's "사용자에게 묻는 것" goes to a person, and the Q says which
+        lines.append("방침의 \"사용자에게 묻는 것\"(예: 권한·설치 같은 인프라 문제, 운영 데이터 삭제, 사용자 판단이 정말 필요한 "
+                     "UI 선택)에 해당하는 질문일 때만 답변 대신 이관하십시오. 그 외에는 근거를 확인해 AI가 정해 답하십시오. "
+                     "구현 세부사항·설계·테스트에 관한 질문은 이관하지 마십시오.")
+        lines.append("이관할 때는 policy_item에 해당하는 방침 항목을 방침 원문 그대로 한 줄로 적고, reason에는 왜 그 항목에 "
+                     "해당하는지와 사용자가 고를 선택지를 적으십시오. policy_item이 없거나 비어 있으면 서버가 이관을 "
+                     "거절(422 policy_item_required)하고 질문은 AI 차례로 남습니다.")
     else:
         lines.append("[사용자 판단 이관 — 예외 경로]")
         lines.append(
@@ -325,6 +330,8 @@ def build_answer_mention(
             "단순한 확신 부족, 조사 시간 부족, 도구 호출 실패, 빈 출력도 이관 사유가 아닙니다 — "
             "그런 경우에는 근거를 밝힌 최선의 답변을 등록하십시오."
         )
+        lines.append("이관할 때는 policy_item에 위 세 경우 중 해당하는 것(인프라 / 권한 / 지시 모호)을 적으십시오. "
+                     "policy_item이 없거나 비어 있으면 서버가 이관을 거절(422 policy_item_required)합니다.")
     # Refer to the shared policy by meaning; numbering changes must not alter this guidance.
     from flowgate.ai.prompt.blocks.blocks.documents import BODY_UNREADABLE_ANSWER_REFERENCE
 
@@ -333,7 +340,7 @@ def build_answer_mention(
     lines.append(f"Authorization: Bearer {raw_token}")
     lines.append("Content-Type: application/json")
     lines.append("")
-    lines.append('{"reason": "<사람이 결정해야 하는 이유와 선택지 요약>"}')
+    lines.append('{"policy_item": "<해당하는 방침 항목>", "reason": "<사람이 결정해야 하는 이유와 선택지 요약>"}')
     lines.append("")
     lines.append(
         "이관 신호를 보낸 뒤에는 답변을 등록하지 마십시오. "

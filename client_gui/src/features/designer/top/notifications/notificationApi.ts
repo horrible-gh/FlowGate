@@ -77,6 +77,55 @@ export async function fetchNotificationFeed(projectId: string, options: Notifica
   const path = `/api/v1/projects/${encodeURIComponent(projectId)}/notifications`
   return (await (options.background ? getRequest<NotificationFeed>(path, { limit: 50 }, { background: true }) : getRequest<NotificationFeed>(path, { limit: 50 }))).data
 }
+/**
+ * F57-3 (0057 0001-R 4.3.2, Q-9) — the AI activity inside a project's Flows that every viewer of the project sees
+ * (`GET /api/v1/ai-invoke/flow-activity?project_id=`, the project's read permission), not only who started it:
+ * - `flows`: each Flow with a live AI run of any kind and how many (`group_id`, `ai_runs`) — the bell's progress mark;
+ * - `responders`: each live automatic Q&A responder with the card whose question it answers — the run tab's
+ *   "<card name> · Q 답변" rows (state `answering`: a live responder run).
+ */
+export interface ProjectFlowActivityFlow { readonly flowId: string; readonly aiRuns: number }
+export interface ProjectQaResponder {
+  readonly flowId: string
+  readonly label: string
+  readonly nodeKey: string
+  readonly cardName: string
+  readonly itemId: number | null
+  readonly seq: number | null
+  readonly docId: string | null
+  readonly responderRunId: string | null
+  readonly providerId: string | null
+  readonly state: string
+}
+export interface ProjectFlowActivity { readonly flows: readonly ProjectFlowActivityFlow[]; readonly responders: readonly ProjectQaResponder[] }
+const int = (v: unknown): number | null => typeof v === 'number' && Number.isInteger(v) ? v : null
+/** the run tab's label of a Q-answer AI, as the server's run read words it ("<card name> · Q 답변"). */
+export const qaResponderLabel = (cardName: string): string => `${cardName} · Q 답변`
+
+export function normalizeFlowActivity(payload: unknown): ProjectFlowActivity {
+  const data = record(payload)
+  const flows: ProjectFlowActivityFlow[] = []
+  for (const value of Array.isArray(data.flows) ? data.flows : []) {
+    const flow = record(value), flowId = str(flow.group_id)
+    if (flowId && count(flow.ai_runs) > 0) flows.push({ flowId, aiRuns: count(flow.ai_runs) })
+  }
+  const responders: ProjectQaResponder[] = []
+  for (const value of Array.isArray(data.runs) ? data.runs : []) {
+    const run = record(value), flowId = str(run.group_id), runId = str(run.run_id)
+    if (!flowId || !runId || (run.kind !== undefined && run.kind !== 'qa_answer')) continue
+    // a responder with no card found (a legacy Flow) still shows, by its document
+    const cardName = str(run.card_name) ?? str(run.node_key) ?? str(run.doc_ref) ?? runId
+    responders.push({ flowId, label: qaResponderLabel(cardName), nodeKey: str(run.node_key) ?? '', cardName,
+      itemId: null, seq: int(run.item_seq), docId: str(run.doc_ref), responderRunId: runId,
+      providerId: null, state: 'answering' })
+  }
+  return { flows, responders }
+}
+export async function fetchFlowActivity(projectId: string, options: NotificationReadOptions = {}): Promise<ProjectFlowActivity> {
+  const path = '/api/v1/ai-invoke/flow-activity'
+  const params = { project_id: projectId }
+  return normalizeFlowActivity((await (options.background ? getRequest<unknown>(path, params, { background: true }) : getRequest<unknown>(path, params))).data)
+}
 export async function cancelInvokeRun(runId: string): Promise<void> {
   await postRequest(`/api/v1/ai-invoke/${encodeURIComponent(runId)}/cancel`, {})
 }

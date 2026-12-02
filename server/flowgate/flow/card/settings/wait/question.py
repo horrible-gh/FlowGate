@@ -68,6 +68,15 @@ the run (never a paused, stopping or stopped one; a new-attempt answer may repla
 consumes the loop's verdict (the ``review`` phase is not taken for a parked run). An answer that comes between the
 park and the run's own end (its execution not ended yet) never cancels the wait: ``resume`` leaves it ``waiting`` and
 the run's end takes it again (``follow_parked_end``).
+
+F57 ⓪ (0057 0001-R 4.3.1): the flow is 작업 → Q → 답변 → 작업 → 검수. Rule 1: once a result writer's questions are
+answered, the writer works again with the answers before its review (the ``work`` phase starts the review loop with a
+rework hop, ``fields.answer_rework``); a review loop's rework AI that asked reworks again on resume
+(``question_loop_wait.resume``). Neither is a review round. Rule 2: an AI-side responder failure (start or answer) is no
+person's wait: it goes to a responder again, another candidate first (``question_turn.retry_due`` / ``rotate``,
+fast retries, then one per interval for as long as it is unanswered — never a person's by failing,
+``question_turn.retry_waiting`` / ``schedule_retry``). Only "no AI other than the asker" (and
+the card's unreadable set-up) goes to a person at once, with its reason (``mark_question_responder_failed``).
 """
 from __future__ import annotations
 
@@ -78,7 +87,8 @@ from typing import Optional
 from flowgate.flow.card.settings.wait import action_guard
 from flowgate.flow.card.settings.runtime import run_reads, run_steps, auto_approval, question_reads
 from flowgate.flow.card.settings.wait import question_loop as question_loop_wait
-from flowgate.flow.card.settings import repository
+from flowgate.flow.card.settings.wait import question_turn
+from flowgate.flow.card.settings import fields, repository
 
 _log = logging.getLogger(__name__)
 
@@ -183,10 +193,27 @@ def _responder_pending(item: dict) -> bool:
         return False
     if not item.get("responder_state"):
         return True
-    return (item.get("responder_state") == "failed"
-            and item.get("responder_error_code") == "run_in_progress"
-            and not item.get("responder_run_id")
-            and not int(item.get("responder_attempts") or 0))
+    # F57 ⓪ rule 2 (0001-R 4.3.1): an AI-side responder failure (its start or its answer) goes to a responder again
+    # with another candidate first (``question_turn.retry_due``: fast, then once per interval); never a person's wait.
+    return question_turn.unclaimed_refusal(item) or question_turn.retry_due(item)
+
+
+def responder_pending(item: dict) -> bool:
+    """F57 ⓪ (0001-R 4.3.2): ``_responder_pending`` for the run's own judgement (``run_service.qa_responding_nodes``):
+    an unanswered question no responder has claimed yet, or an AI-side failure due again (rule 2), which the next
+    dispatch (``_dispatch`` / ``_dispatch_waiting``) puts to an AI, or one whose fast retries are spent and whose next
+    try waits for its interval (``question_turn.retry_waiting``). It is the AI's turn, not a person's wait."""
+    return _responder_pending(item) or question_turn.retry_waiting(item)
+
+
+def _schedule_retries(flow_id: str, items: list[dict]) -> None:
+    """F57 ⓪ rule 2: each spent AI-side failure of ``items`` — waiting for its interval, or already due but not put
+    out yet (``question_turn.interval_phase``) — gets its interval retry timer (``question_turn.schedule_retry``), so a
+    dispatch this event cannot make (the Flow's AI busy, a refused start) is tried again without another event; the
+    dispatch itself goes on as before (it skips what is not due)."""
+    for item in items:
+        if question_turn.interval_phase(item):
+            question_turn.schedule_retry(flow_id, item)
 
 
 def _dispatch(flow_id: str, node: dict, run: dict, items: list[dict], asked_by_instruction: bool) -> bool:
@@ -203,11 +230,24 @@ def _dispatch(flow_id: str, node: dict, run: dict, items: list[dict], asked_by_i
     picks, reason, default_tail, card_class = qa_adapter.candidates(
         flow_id, node, target.get("asker_actual_provider_id") or run.get("provider_id"),
         _asking_role(run, target, asked_by_instruction))
+    retry = question_turn.retry_due(target)
+    if retry and picks:
+        # F57 ⓪ rule 2: every independent enabled AI is a candidate, the one that failed last goes behind the others
+        # (with one candidate the same AI tries again)
+        from flowgate.ai.invoke.engine import review as v01_review  # noqa: PLC0415
+        asker = target.get("asker_actual_provider_id") or run.get("provider_id")
+        widened = v01_review.question_responder_candidates(run_reads.project_of(flow_id), asker, list(picks)) or picks
+        picks = question_turn.rotate(widened, target.get("responder_requested_provider_id"))
     provider, source = picks[0] if picks else (None, None)
     try:
         if provider is None:
             question_reads.mark_question_responder_failed(target["id"], run.get("issued_to"), reason)
             return False
+        if retry:
+            question_turn.note_retry(target)
+            _log.info("card question responder retried flow=%s node=%s item=%s after %s (attempts=%s)", flow_id,
+                      node.get("node_key"), target.get("id"), target.get("responder_error_code"),
+                      target.get("responder_attempts"))
         started = question_reads.ask_responder(target["anchor_doc_id"], target["id"], run.get("issued_to") or "",
                                        provider, source, default_tail=default_tail,
                                        responder_candidates=picks[1:],
@@ -321,8 +361,9 @@ def _answered(flow_id: str, asker_run_id: str) -> None:
     if items is None:
         return
     if items:
-        # One claimed run at a time: an attempted response that failed, is working, or was handed to a
-        # person stops the sequence until it is answered (v0.1 responder boundaries 4 / 5).
+        _schedule_retries(flow_id, items)          # F57 ⓪ rule 2: spent retries wait for their interval
+        # One claimed run at a time: an attempted response that is working, or was handed to a person, stops the
+        # sequence until it is answered (v0.1 responder boundaries 4 / 5). F57 ⓪ rule 2: an AI-side failure does not.
         if all(_responder_pending(item) for item in items):
             _dispatch(flow_id, node, run, items, phase == "instruction")
         return
@@ -348,7 +389,11 @@ def _answered(flow_id: str, asker_run_id: str) -> None:
             # T-A1: never the ended run judged again (an asking end would fail the stage): the step goes on
             review_stage.continue_instruction_after_answers(flow_id, run, node, row)
         elif phase == "work":
-            review_stage._after_work(flow_id, run, answered=True)
+            # F57 ⓪ rule 1 (0001-R 4.3.1): the result writer that asked goes back to work with the answers — the
+            # card's review loop starts with a rework hop by the card's run AI (the writer), then reviews; that rework
+            # is no review round (``fields.answer_rework``)
+            with fields.answer_rework():
+                review_stage._after_work(flow_id, run, answered=True)
         else:
             _retry_result(flow_id, run, node, row)
     finally:
@@ -378,6 +423,7 @@ def _dispatch_waiting(flow_id: str) -> None:
     for item in open_questions_in_flow(flow_id):
         askers.setdefault(item["asker_ai_run_id"], []).append(item)
     for asker_run_id, items in askers.items():
+        _schedule_retries(flow_id, items)
         if not all(_responder_pending(item) for item in items):
             continue                                    # under way, or a person's now (as in ``_answered``)
         run = run_reads.ai_run_record(asker_run_id)
@@ -430,6 +476,14 @@ def follow(run: dict) -> None:
             _dispatch_waiting(flow_id)
     except Exception:  # noqa: BLE001 — the run's own end is not failed by it
         _log.warning("card question follow-up failed flow=%s run=%s", flow_id, run.get("run_id"), exc_info=True)
+        return
+    if askers:
+        # F57 ⓪ (4.3.2 / rule 4): a responder's end may end the run's "Q 답변 중" — its run is judged again now, not
+        # only at the next read (a card already done keeps nothing waiting that would settle it)
+        try:
+            run_reads.settle_graph_run(flow_id)
+        except Exception:  # noqa: BLE001
+            _log.warning("card question follow-up settle failed flow=%s", flow_id, exc_info=True)
 
 
 def follow_parked_end(run: dict) -> None:

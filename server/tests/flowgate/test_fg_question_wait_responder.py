@@ -115,10 +115,12 @@ def test_question_help_explains_independence_and_human_wait(locale, words):
 @pytest.mark.parametrize("state,code,run_id,attempts,retry", [
     (None, None, None, 0, True),
     ("failed", "run_in_progress", None, 0, True),
-    ("failed", "run_in_progress", "claimed", 1, False),
-    ("failed", "run_in_progress", None, 1, False),
-    ("failed", "provider_failed", None, 0, False),
+    # F57 ⓪-서버 rule 2 (0057 0001-R 4.3.1): an AI-side failure goes to a responder again (it waited for a person)
+    ("failed", "run_in_progress", "claimed", 1, True),
+    ("failed", "run_in_progress", None, 1, True),
+    ("failed", "provider_failed", None, 0, True),
     ("failed", "no_independent_responder", None, 0, False),
+    ("failed", "provider_failed", None, 6, False),          # fast retries spent: the next try waits for its interval
     ("user_decision", "run_in_progress", None, 0, False),
     ("dispatched", None, "working", 1, False),
 ])
@@ -222,5 +224,9 @@ def test_question_badge_details_include_handoff_and_cross_document_asker(monkeyp
         {"id": 3, "seq": 630, "responder_state": "failed", "responder_error_code": "provider_failed"}])
     details = run_service.question_wait_details("flow", {"node_key": "card", "run_id": "r", "result_doc_id": "doc"})
     assert len(details) == 2
-    assert details[0] == {"seq": 629, "state": "user_decision", "code": "user_decision_required", "message": "Choose access"}
+    # F57 ⓪-서버 (4.3.2 / Q-3): whose turn it is, and why a person's (``handoff_*``)
+    assert details[0] == {"seq": 629, "state": "user_decision", "code": "user_decision_required", "message": "Choose access",
+                          "turn": "human", "handoff_kind": "policy", "handoff_reason": "Choose access",
+                          "handoff_policy_item": None}
     assert details[1]["code"] == "provider_failed"
+    assert details[1]["turn"] == "ai"                       # rule 2: an AI-side failure goes to another AI

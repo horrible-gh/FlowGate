@@ -65,7 +65,25 @@ def providers(user_id):
     return [{"id": row["id"], "name": row["name"]} for row in rows]
 
 
-def prompt(body, messages, locale):
+# flowgate.v02test.0057 F57-4: the same conversation drafts the policy of any section of the policy layer. The qa
+# section keeps the question-policy prompt below unchanged; report and test say what their policy is about and how
+# it is laid out. The reply contract (one question at a time, choices as buttons, JSON) is shared.
+_SECTION_TOPICS = {
+    "report": ("Help the user define how an AI should write the work report it submits after a task: layout (tables "
+               "or prose), length, summary only or full detail, whether code is included, which parts must always be "
+               "there (changed files, results per completion criterion, test commands and results) and what to leave "
+               "out. A policy AI later checks each report against this policy before it is submitted. ",
+               "what every report must contain, how it is laid out, what it leaves out"),
+    "test": ("Help the user define how an AI should handle tests in its work: which tests to write or update, which to "
+             "run before reporting (related only or the full suite), how to report the commands and results, and what "
+             "to do when a test fails or cannot run. ",
+             "what the AI tests, how it runs and reports tests, exceptions"),
+}
+
+
+def prompt(body, messages, locale, section="qa"):
+    if section in _SECTION_TOPICS:
+        return _section_prompt(body, messages, locale, section)
     language = {"ko": "Korean", "ja": "Japanese", "en": "English"}.get(locale, "Korean")
     return ("Help the user define when an AI should ask them questions versus decide autonomously. "
             "This is a conversation only: do not use tools, read files, run commands or change anything. "
@@ -92,6 +110,25 @@ def prompt(body, messages, locale):
             "The user alone confirms and saves. Write the policy as Markdown bullet lists under three headings, "
             "in this order: what the AI decides on its own, what the AI asks the user, exceptions. "
             "Keep each bullet to one line. "
+            "Do not repeatedly ask questions already answered. Reply in " + language + ". "
+            "Return ONLY JSON: {message: string, choices: [{label: string, recommended: boolean}], "
+            "policy: null or complete policy text up to 3000 characters}. Keys must be quoted. "
+            "Use policy=null while asking; nonempty policy when ready to confirm.\n" +
+            json.dumps({"existing_policy": body, "conversation": messages}, ensure_ascii=False))
+
+
+def _section_prompt(body, messages, locale, section):
+    language = {"ko": "Korean", "ja": "Japanese", "en": "English"}.get(locale, "Korean")
+    topic, headings = _SECTION_TOPICS[section]
+    return (topic +
+            "This is a conversation only: do not use tools, read files, run commands or change anything. "
+            "Ask ONE question at a time in at most two short sentences, with 2-4 short choices and one "
+            "recommendation where helpful. The screen shows the choices as buttons: never repeat them in message. "
+            "Accept free-form answers. Existing policy is provided: when editing, ask only what should change. "
+            "Do not invent user preferences. Once understood, put a one-sentence summary in message and the "
+            "complete policy draft in policy for the user to confirm; do not repeat the draft in message. "
+            "The user alone confirms and saves. Write the policy as Markdown bullet lists under short headings ("
+            + headings + "). Keep each bullet to one line and each rule checkable from the result alone. "
             "Do not repeatedly ask questions already answered. Reply in " + language + ". "
             "Return ONLY JSON: {message: string, choices: [{label: string, recommended: boolean}], "
             "policy: null or complete policy text up to 3000 characters}. Keys must be quoted. "
@@ -274,7 +311,7 @@ def _worker(request_id, user_id, provider, text):
         _requests[request_id].update(result, ended=time.monotonic())
 
 
-def start(user_id, provider_id, body, messages, locale):
+def start(user_id, provider_id, body, messages, locale, section="qa"):
     if not provider_id:
         raise HTTPException(422, detail={"code": "provider_required"})
     provider = settings.selectable_provider(None, provider_id, user_id)
@@ -292,7 +329,8 @@ def start(user_id, provider_id, body, messages, locale):
         request_id = "policy_" + secrets.token_urlsafe(20)
         _requests[request_id] = {"user_id": user_id, "status": "running"}
         try:
-            threading.Thread(target=_worker, args=(request_id, user_id, provider, prompt(body, messages, locale)),
+            threading.Thread(target=_worker, args=(request_id, user_id, provider,
+                                                   prompt(body, messages, locale, section)),
                              daemon=True, name="question-policy-assistant").start()
         except Exception:
             del _requests[request_id]
