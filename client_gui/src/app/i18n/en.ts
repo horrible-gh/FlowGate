@@ -1570,7 +1570,7 @@ export default {
         read_only: 'The AI only reads the source and runs no commands',
         execute: 'The AI may run commands such as tests and builds, but does not change the source or documents',
         edit: 'The AI may change the source',
-        edit_once: 'The AI may change the source on the next call only',
+        edit_once: 'The AI may change the source until this work is done',
       },
       // the Flow's Graph run only allows switching to read mode.
       source_locked: 'Only switching to Read is allowed while this flow\'s Graph run is running, paused or stopping, or before its run status is confirmed',
@@ -1630,6 +1630,10 @@ export default {
       context_checkpoint_recent: 'Checkpoint + at most X turns',
       // flowgate.v02test.0108 F108-6 — command run limit (Chat tab) / chat max time (AI tab) and their [number][unit▾] units.
       command_limit: 'Command limit',
+      // F95 — card follow-up (Chat tab): [3][times ▾ / off].
+      card_followup: 'Card follow-up',
+      card_followup_times: 'times',
+      card_followup_none: 'Off',
       chat_limit: 'Chat max time',
       duration_unit_none: 'No limit',
       duration_unit_hour: 'hours',

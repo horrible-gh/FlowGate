@@ -273,23 +273,26 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     if ('source_access_mode' in patch && !scope) return false
     const request = ++ctx.settingsRequest
     state.savingSettings = true
-    let docSaved = null as { chatId: string; chatGeneration: number; timeoutSeconds: number | null; commandTimeoutSeconds: number | null } | null
+    let docSaved = null as { chatId: string; chatGeneration: number; timeoutSeconds: number | null; commandTimeoutSeconds: number | null; cardFollowupLimit: number | null } | null
     try {
-      // 채팅 최대 시간 / 명령 실행 제한 are the chat's own settings; the rest is mine (/me/chat-settings).
-      const { timeout_seconds, command_timeout_seconds, ...userPatch } = patch
+      // 채팅 최대 시간 / 명령 실행 제한 / 카드 후속 처리 are the chat's own settings; the rest is mine (/me/chat-settings).
+      const { timeout_seconds, command_timeout_seconds, card_followup_limit, ...userPatch } = patch
       const chatId = state.activeChatId
       const chatGeneration = ctx.chatGen
       let timeoutSeconds = state.settings.timeoutSeconds ?? null
       let commandTimeoutSeconds = state.settings.commandTimeoutSeconds ?? null
-      if ('timeout_seconds' in patch || 'command_timeout_seconds' in patch) {
+      let cardFollowupLimit = state.settings.cardFollowupLimit ?? null
+      if ('timeout_seconds' in patch || 'command_timeout_seconds' in patch || 'card_followup_limit' in patch) {
         if (!chatId || !source.saveChatDocSettings) return false
         const docPatch: ChatDocSettingsPatch = {}
         if ('timeout_seconds' in patch) docPatch.timeout_seconds = timeout_seconds
         if ('command_timeout_seconds' in patch) docPatch.command_timeout_seconds = command_timeout_seconds
+        if ('card_followup_limit' in patch) docPatch.card_followup_limit = card_followup_limit
         const saved = await source.saveChatDocSettings(chatId, docPatch)
         timeoutSeconds = saved.timeoutSeconds ?? null
         commandTimeoutSeconds = saved.commandTimeoutSeconds ?? null
-        docSaved = { chatId, chatGeneration, timeoutSeconds, commandTimeoutSeconds }
+        cardFollowupLimit = saved.cardFollowupLimit ?? null
+        docSaved = { chatId, chatGeneration, timeoutSeconds, commandTimeoutSeconds, cardFollowupLimit }
       }
       // Only the chat's own times changed (e.g. the 대화 tab's context is being typed and not valid yet): nothing to
       // send to /me/chat-settings, the confirmed times are taken as they are.
@@ -297,12 +300,14 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
         if (!isCurrentChat(docSaved.chatId, docSaved.chatGeneration) || !settingsCurrent(gen, scope) || request !== ctx.settingsRequest) return false
         state.settings.timeoutSeconds = timeoutSeconds
         state.settings.commandTimeoutSeconds = commandTimeoutSeconds
+        state.settings.cardFollowupLimit = cardFollowupLimit
         return true
       }
       const settings = await source.saveChatSettings(userPatch, scope ?? undefined)
       if (chatId && !isCurrentChat(chatId, chatGeneration)) return false
       settings.timeoutSeconds = timeoutSeconds
       settings.commandTimeoutSeconds = commandTimeoutSeconds
+      settings.cardFollowupLimit = cardFollowupLimit
       return settingsCurrent(gen, scope) && request === ctx.settingsRequest && applySettings(settings, scope)
     } catch (error) {
       // F108-6: the chat's own PATCH may have been stored before /me/chat-settings failed. Those times are on the
@@ -310,6 +315,7 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
       if (docSaved && isCurrentChat(docSaved.chatId, docSaved.chatGeneration)) {
         state.settings.timeoutSeconds = docSaved.timeoutSeconds
         state.settings.commandTimeoutSeconds = docSaved.commandTimeoutSeconds
+        state.settings.cardFollowupLimit = docSaved.cardFollowupLimit
       }
       if (settingsCurrent(gen, scope)) notify('danger', 'settings_failed', messageOf(error))
       return false
