@@ -14,7 +14,8 @@ AI. This check judges it at the QA section's own moment, before registration:
 - everything else registers as before (the responder still judges it afterwards).
 
 Cost and safety: at most one AI call per question, and none when the asker is a person, the asker's provider is
-unknown, the policy is empty, or the past-Q&A search already settles the question. The call runs before the
+unknown, the policy is empty, its QA section is switched off (``user_policy_sections``), or the past-Q&A search
+already settles the question. The call runs before the
 registration's write session and document guard (``decide`` is called by the route, never inside a transaction). Any
 failure, timeout, unreadable reply or a "user decides" verdict leaves the question to register as before: this check
 never blocks a registration.
@@ -179,6 +180,11 @@ def _decide(doc_id, questions, issued_to, ai_run_id, provenance, clock) -> dict[
     policy_body = question_policy.text(issued_to, flow_id, card=card) or ""
     if not policy_body.strip():
         return {}
+    # flowgate.v02test.0057 F57-4: the QA section can be switched off, and can name the AI that judges (never the
+    # asker's own provider; unset = the card's question responder as before).
+    settings = question_policy.section_settings("qa", issued_to, flow_id, card=card)
+    if not settings["enabled"]:
+        return {}
     normalized = q_service._normalize_questions(questions)
     # The same records the registration computes: a question the past-Q&A search settles (or an earlier identical
     # request already decided) costs no call.
@@ -186,7 +192,10 @@ def _decide(doc_id, questions, issued_to, ai_run_id, provenance, clock) -> dict[
     pending = [r for r in results if r.get("status") == "pending_registration"]
     if not pending:
         return {}
-    provider_id, source = responder(project_id, flow_id, ai_run_id, asker)
+    if settings["provider_id"] and settings["provider_id"] != asker:
+        provider_id, source = settings["provider_id"], "qa_policy_setting"
+    else:
+        provider_id, source = responder(project_id, flow_id, ai_run_id, asker)
     if provider_id is None:
         return {}
     started, answers = clock(), {}
