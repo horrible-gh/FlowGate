@@ -223,13 +223,6 @@
 }
 /* One line only: the card's height is fixed, a second row would be cut off. */
 .flow-node-documents { display: flex; flex: 1; flex-wrap: nowrap; gap: 4px; min-width: 0; overflow: hidden; }
-.flow-node-commands { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 10.5px; line-height: 1.2; white-space: nowrap; }
-.flow-node-commands-count { flex: none; color: var(--fg2-muted); }
-.flow-node-commands-run { overflow: hidden; color: var(--fg2-muted); font-weight: 650; text-overflow: ellipsis; }
-.flow-node-commands-run[data-tone="info"] { color: var(--fg2-status-info-fg); }
-.flow-node-commands-run[data-tone="success"] { color: var(--fg2-status-success-fg); }
-.flow-node-commands-run[data-tone="warning"] { color: var(--fg2-status-warning-fg); }
-.flow-node-commands-run[data-tone="danger"] { color: var(--fg2-status-danger-fg); }
 /* Tinted with the card's kind color, the same rounded box as the head row's kind icon (quieter). */
 .flow-node-document {
   position: relative; z-index: 4; display: grid; place-items: center;

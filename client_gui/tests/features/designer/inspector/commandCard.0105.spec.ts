@@ -1,8 +1,12 @@
-// The command card (Graph node type `exec`, shown as 실행): the Palette item, the Canvas footer line, the Inspector
-// tabs and the pure helpers of its lines and detail windows.
-import { describe, expect, it } from 'vitest'
+// The command card (Graph node type `exec`, shown as 실행): the Palette item, the Canvas card (✎ in its footer, the last
+// run as a head-row state icon), the Inspector tabs and the pure helpers of its lines and detail windows.
+import { afterEach, describe, expect, it } from 'vitest'
+import { mount, type VueWrapper } from '@vue/test-utils'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
+import FlowNodeCard from '@/features/designer/center/canvas/FlowNodeCard.vue'
+import { closeAllCommandCardWindows, commandCardWindows } from '@/features/designer/inspector/features/commandCard/useCommandCardWindows'
+import { prepareInspectorI18n } from './support/inspectorSupport'
 import { DEFAULT_PALETTE_ITEMS, paletteItemDefinition, paletteNodeSpec } from '@/features/designer/palette/paletteCatalog'
 import { flowNodeKindView } from '@/features/designer/center/canvas/flowNodeKinds'
 import { commandCardView } from '@/features/designer/center/graph/commandCardView'
@@ -50,11 +54,16 @@ describe('Palette and Canvas', () => {
       .toEqual({ count: 2, first: 'cp a b', lastRun: { runNo: 4, status: 'failed', total: 2, succeeded: 0, stoppedAt: 1, current: null, startedAt: 't1', finishedAt: 't2' } })
   })
 
-  it('says the command count and the last run under the card title', () => {
+  it('gives the ✎ its command count and the head-row icon how the last run ended', () => {
     expect(commandCardView(null)).toEqual({ count: { key: 'gui.designer.center.command_card.empty', params: { count: 0 }, tone: 'neutral' }, run: null })
     const view = commandCardView({ count: 2, first: 'cp a b', lastRun: { runNo: 1, startedAt: null, finishedAt: null, ...run({ status: 'failed', total: 2, succeeded: 0, stoppedAt: 1 }) } })
     expect(view.count.key).toBe('gui.designer.center.command_card.count')
-    expect(view.run).toMatchObject({ key: 'gui.designer.center.command_card.stopped', tone: 'danger', params: { stopped: 1, total: 2 } })
+    expect(view.run).toMatchObject({ key: 'gui.designer.center.command_card.stopped', tone: 'danger', params: { stopped: 1, total: 2 }, runNo: 1, glyph: 'error' })
+    const glyph = (over: Record<string, unknown>) => commandCardView({ count: 3, first: 'a', lastRun: { runNo: 2, startedAt: null, finishedAt: null, ...run(over) } }).run?.glyph
+    expect(glyph({})).toBe('check')
+    expect(glyph({ status: 'running', succeeded: 1, current: 2 })).toBe('running')
+    expect(glyph({ status: 'partial', succeeded: 2 })).toBe('warning')
+    expect(glyph({ status: 'interrupted' })).toBe('error')
   })
 
   it('gives an exec node its footer line and no AI card state', () => {
@@ -65,8 +74,13 @@ describe('Palette and Canvas', () => {
       commands: { count: 3, first: 'cp -r dist/ /srv/', lastRun: { runNo: 4, startedAt: null, finishedAt: null, ...run() } },
     }
     const [drawn] = toVueFlowNodes({ flowId: 'f', nodes: [node], edges: [] } as never, null)
-    expect(drawn.data.commandCard?.run).toMatchObject({ key: 'gui.designer.center.command_card.succeeded', tone: 'success' })
+    expect(drawn.data.commandCard?.run).toMatchObject({ key: 'gui.designer.center.command_card.succeeded', tone: 'success', glyph: 'check', runNo: 4 })
+    expect(drawn.data.commandCardRef).toEqual({ flowId: 'f', nodeKey: 'gn_1', short: '', title: '결과 복사' })
     expect(drawn.data.cardState).toBeUndefined()
+    // a card not stored yet has no commands window to open
+    const [placed] = toVueFlowNodes({ flowId: 'f', nodes: [{ ...node, id: 'tmp_1' }], edges: [] } as never, null)
+    expect(placed.data.commandCard).toBeDefined()
+    expect(placed.data.commandCardRef).toBeUndefined()
     expect(inspectorCardState({ nodeType: 'exec', nodeId: 'gn_1', nodeRun: null })).toBeNull()
   })
 })
@@ -170,16 +184,97 @@ describe('fixes after the first trial (0105)', () => {
     for (const locale of ['ko', 'en', 'ja'] as const) expect(messages[locale].window.output_worktree).toContain('{reason}')
   })
 
-  it('shows the whole command hint: the pipe is not read as a plural separator', () => {
+  it('words the work folder note in full', () => {
     registerAppMessages(i18n)
     // the Inspector registry merges a feature's strings the same way when it loads
     for (const locale of ['ko', 'en', 'ja'] as const) i18n.global.mergeLocaleMessage(locale, { gui: { inspector: { commandCard: messages[locale] } } })
-    const t = (key: string, params: Record<string, string> = {}) => i18n.global.t(`gui.inspector.commandCard.${key}`, params)
-    const hint = (locale: 'ko' | 'en' | 'ja') => { i18n.global.locale.value = locale; return t('window.field_command_hint') }
-    expect(hint('ko')).toBe('프로그램과 인자를 한 줄로 적습니다. 셸을 거치지 않으므로 파이프(|), &&, $(…)는 그대로 글자로 전달됩니다.')
-    expect(hint('en')).toBe('Write the program and its arguments on one line. No shell is used, so a pipe (|), && and $(…) are passed as plain text.')
-    expect(hint('ja')).toBe('プログラムと引数を1行で書きます。シェルを通さないため、パイプ(|)、&&、$(…)はそのまま文字として渡されます。')
     i18n.global.locale.value = 'ko'
-    expect(t('window.output_worktree', { reason: 'git_unavailable' })).toBe('작업 폴더를 준비하지 못해 실행하지 않았습니다. (사유: git_unavailable)')
+    expect(i18n.global.t('gui.inspector.commandCard.window.output_worktree', { reason: 'git_unavailable' })).toBe('작업 폴더를 준비하지 못해 실행하지 않았습니다. (사유: git_unavailable)')
+  })
+})
+
+describe('no guidance text (0105, mockup 9kx92zxg v3)', () => {
+  it('the windows keep field names, buttons, an error line and the work folder placeholder only', () => {
+    for (const locale of ['ko', 'en', 'ja'] as const) {
+      const window = messages[locale].window as Record<string, string>
+      for (const gone of ['notice_lead', 'notice', 'none', 'pick', 'field_command_hint', 'field_cwd_hint', 'output_note']) expect(window[gone]).toBeUndefined()
+      expect(window.field_cwd_placeholder).toBeTruthy()
+      expect(messages[locale].commands.empty).toBe('—')
+      expect(messages[locale].runs.empty).toBe('—')
+    }
+  })
+})
+
+describe('the Canvas card (0105, mockup 9kx92zxg v3)', () => {
+  const cardI18n = prepareInspectorI18n()
+  const wrappers: VueWrapper[] = []
+  afterEach(() => { wrappers.splice(0).forEach((w) => w.unmount()); closeAllCommandCardWindows(); cardI18n.global.locale.value = 'ko' })
+  const ref = { flowId: 'f', nodeKey: 'gn_1', short: 'F105-3', title: '결과 복사' }
+  const render = (summary: Parameters<typeof commandCardView>[0], extra: Record<string, unknown> = {}) => {
+    const data = { kind: 'exec', title: '결과 복사', selected: false, state: 'done', commandCard: commandCardView(summary), commandCardRef: ref, ...extra }
+    const w = mount(FlowNodeCard, { props: { id: 'gn_1', data: data as never }, global: { plugins: [cardI18n], stubs: { Handle: true } } })
+    wrappers.push(w)
+    return w
+  }
+  const stopped = { count: 3, first: 'cp a b', lastRun: { runNo: 2, startedAt: null, finishedAt: null, ...run({ status: 'failed', total: 3, succeeded: 1, stoppedAt: 2 }) } }
+
+  it('the footer holds the ✎ only, no words', () => {
+    const w = render(stopped)
+    const footer = w.get('[data-test="designer-canvas-node-footer"]')
+    expect(footer.text()).toBe('')
+    const buttons = footer.findAll('button')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0].attributes('data-test')).toBe('designer-canvas-node-command-edit')
+    expect(buttons[0].attributes('title')).toBe('커맨드 편집 · 커맨드 3개')
+    expect(buttons[0].classes()).not.toContain('is-empty')
+    expect(footer.find('[data-test="designer-canvas-node-command-run"]').exists()).toBe(false)
+  })
+
+  it('the ✎ is dashed while the card holds no command, and still opens', async () => {
+    const w = render({ count: 0, first: null, lastRun: null })
+    const edit = w.get('[data-test="designer-canvas-node-command-edit"]')
+    expect(edit.classes()).toContain('is-empty')
+    expect(edit.attributes('title')).toBe('커맨드 편집 · 커맨드 없음')
+    await edit.trigger('click')
+    expect(commandCardWindows.map((win) => [win.kind, win.card.nodeKey])).toEqual([['commands', 'gn_1']])
+  })
+
+  it('the ✎ opens the commands window of the card', async () => {
+    const w = render(stopped)
+    await w.get('[data-test="designer-canvas-node-command-edit"]').trigger('click')
+    expect(commandCardWindows).toHaveLength(1)
+    expect(commandCardWindows[0]).toMatchObject({ kind: 'commands', card: ref })
+  })
+
+  it('the last run is a head-row state icon at the right end, its words on hover', () => {
+    const w = render(stopped)
+    const icon = w.get('.flow-node-head [data-test="designer-canvas-node-command-run"]')
+    expect(icon.element.tagName).toBe('SPAN')
+    expect(icon.attributes('role')).toBe('img')
+    expect(icon.classes()).toEqual(expect.arrayContaining(['flow-node-state', 'is-icon', 'flow-node-state--danger']))
+    expect(icon.attributes('title')).toBe('실행 #2 · 2/3에서 멈춤')
+    expect(icon.attributes('aria-label')).toBe('실행 #2 · 2/3에서 멈춤')
+    expect(icon.text()).toBe('')
+    // the command card's own run is its state: no second state icon from the node state
+    expect(w.findAll('.flow-node-head .flow-node-state')).toHaveLength(1)
+    const head = w.get('.flow-node-head').element
+    expect(head.lastElementChild).toBe(icon.element)
+  })
+
+  it('a running card turns its icon; a card that never ran shows none', () => {
+    const running = render({ count: 3, first: 'a', lastRun: { runNo: 5, startedAt: null, finishedAt: null, ...run({ status: 'running', succeeded: 1, current: 2 }) } })
+    const icon = running.get('[data-test="designer-canvas-node-command-run"]')
+    expect(icon.attributes('data-glyph')).toBe('running')
+    expect(icon.find('svg').classes()).toContain('is-spinning')
+    expect(icon.attributes('title')).toBe('실행 #5 · 실행 중 2/3')
+    const never = render({ count: 3, first: 'a', lastRun: null })
+    expect(never.find('[data-test="designer-canvas-node-command-run"]').exists()).toBe(false)
+    expect(never.find('.flow-node-head .flow-node-state').exists()).toBe(false)
+  })
+
+  it('a held card shows the Hold mark instead of the run icon', () => {
+    const w = render(stopped, { hold: true })
+    expect(w.find('[data-test="designer-canvas-node-command-run"]').exists()).toBe(false)
+    expect(w.find('[data-test="designer-canvas-node-hold-icon"]').exists()).toBe(true)
   })
 })
