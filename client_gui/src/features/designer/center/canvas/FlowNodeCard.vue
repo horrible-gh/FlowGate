@@ -60,12 +60,22 @@
       <span class="flow-node-kind" data-test="designer-canvas-node-kind">{{ t(kindLabelKey) }}</span>
       <!-- flowgate.v02test.0077: the card number right after the kind name (`작업 #3`); its hover names the short id. -->
       <span v-if="data.cardLocal" class="flow-node-no" :title="data.cardShort" data-test="designer-canvas-node-no">{{ data.cardLocal }}</span>
-      <span v-if="!data.hold && headerState && headerGlyph" class="flow-node-state is-card is-icon"
+      <span v-if="!data.hold && !data.commandCard && headerState && headerGlyph" class="flow-node-state is-card is-icon"
         :class="`flow-node-state--${headerGlyph!.tone}`" role="img" :aria-label="headerTitle"
         :title="headerTitle" :data-test="data.gateState ? 'designer-canvas-node-gate-state' : data.cardState ? 'designer-canvas-node-card-state' : 'designer-canvas-node-state'"
         :data-state="headerState.key" :data-phase="data.cardState?.phase">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path :d="headerIcon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </span>
+      <!-- A command card's state is how its last run ended: the same head-row icon as any card state (shown only, never
+           pressed); the words are its hover. -->
+      <span v-if="!data.hold && data.commandCard?.run" class="flow-node-state is-card is-icon"
+        :class="`flow-node-state--${data.commandCard.run.tone}`" role="img" :aria-label="commandRunTitle"
+        :title="commandRunTitle" data-test="designer-canvas-node-command-run"
+        :data-glyph="data.commandCard.run.glyph">
+        <svg viewBox="0 0 24 24" aria-hidden="true" :class="{ 'is-spinning': data.commandCard.run.glyph === 'running' }">
+          <path :d="COMMAND_RUN_ICONS[data.commandCard.run.glyph]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </span>
       <span v-if="data.bodyUnreadable" class="flow-node-body-warning" role="img" :aria-label="t('gui.card.bodyUnreadable')" :title="t('gui.card.bodyUnreadable')" data-test="designer-canvas-node-body-warning">⚠</span>
@@ -136,13 +146,24 @@
     </div>
     <div class="flow-node-footer" data-test="designer-canvas-node-footer">
       <div class="flow-node-documents">
+        <!-- A command card has no document: its footer holds the ✎ that opens its commands window (dashed while it holds
+             none). -->
+        <button v-if="data.commandCard" type="button"
+          class="flow-node-document nodrag nopan" :class="{ 'is-empty': data.commandCard.count.params.count === 0 }"
+          :title="commandEditTitle" :aria-label="commandEditTitle" :disabled="!data.commandCardRef"
+          data-test="designer-canvas-node-command-edit" :data-empty="data.commandCard.count.params.count === 0 ? 'true' : 'false'"
+          @pointerdown.stop @mousedown.stop @dblclick.stop @keydown.stop @keyup.stop
+          @click.stop="openCommands">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="COMMAND_EDIT_ICON"
+            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
         <button v-for="doc in data.documents" :key="cardDocumentButtonKey(doc)" type="button"
           class="flow-node-document nodrag nopan" :class="{ 'is-empty': doc.empty }"
           :title="documentLabel(doc)" :aria-label="documentLabel(doc)"
-          data-test="designer-canvas-node-document" :data-doc-id="doc.docId" :data-report="doc.report" :data-scenario="doc.scenario ? 'true' : 'false'"
+          data-test="designer-canvas-node-document" :data-doc-id="doc.docId" :data-report="doc.report" :data-scenario="doc.scenario ? 'true' : 'false'" :data-brief="doc.brief ? 'true' : undefined"
           :data-empty="doc.empty ? 'true' : 'false'"
           @pointerdown.stop @mousedown.stop @dblclick.stop @keydown.stop @keyup.stop
-          @click.stop="emit('open-document', doc.scenario ? { nodeId: id, docId: doc.docId, scenario: true } : { nodeId: id, docId: doc.docId })">
+          @click.stop="emit('open-document', doc.scenario ? { nodeId: id, docId: doc.docId, scenario: true } : doc.brief ? { nodeId: id, docId: doc.docId, brief: true } : { nodeId: id, docId: doc.docId })">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path
             :d="documentIcon(doc)"
             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -192,7 +213,8 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { useI18n } from 'vue-i18n'
 import { isDefaultCardTitle } from '../../cardDefaultTitle'
 import { Handle, Position } from '@vue-flow/core'
-import { FLOW_NODE_HOLD_ICON, flowNodeKindView, flowNodeStateDisplay, flowNodeHeaderIcon } from './flowNodeKinds'
+import { FLOW_NODE_HOLD_ICON, HEADER_GLYPHS, flowNodeKindView, flowNodeStateDisplay, flowNodeHeaderIcon } from './flowNodeKinds'
+import { openCommandCardWindow } from '../../inspector/features/commandCard/useCommandCardWindows'
 import type { FlowGateNodeData } from './vueFlowMapping'
 import { cardDocumentButtonKey, type CardDocumentButton, type CardDocumentOpen } from './cardDocumentButtons'
 import { cardStateReasonText } from '../graph/cardStateView'
@@ -233,9 +255,11 @@ const CARD_DOCUMENT_ICONS = {
   report: 'M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 3h6v3H9z M9 14l2 2l4-4',
   // flowgate.v02test.0041: the test card's 시나리오 — a checkbox list, apart from the report's clipboard with a check.
   scenario: 'M3.5 6.5l1.5 1.5l3-3 M3.5 14.5l1.5 1.5l3-3 M12 7h8 M12 15h8 M12 19h5',
+  // F81-30 (시안 2): the test card's 지시서 — a pencil.
+  brief: 'M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1l1-4z',
 } as const
 function documentIcon(doc: CardDocumentButton): string {
-  return doc.scenario ? CARD_DOCUMENT_ICONS.scenario : doc.report ? CARD_DOCUMENT_ICONS.report : CARD_DOCUMENT_ICONS.instruction
+  return doc.scenario ? CARD_DOCUMENT_ICONS.scenario : doc.brief ? CARD_DOCUMENT_ICONS.brief : doc.report ? CARD_DOCUMENT_ICONS.report : CARD_DOCUMENT_ICONS.instruction
 }
 
 /** flowgate.v02test.0044: the integration / Not handed over marks and the footer's action glyphs (mockup v4). 병합 실패 is a merge
@@ -263,9 +287,13 @@ const questionTitle = computed(() => {
 })
 
 function documentLabel(doc: CardDocumentButton): string {
-  const kind = doc.scenario ? t('gui.designer.center.card_document_scenario') : doc.docType ?? t('gui.designer.center.document')
+  // F81-30 (시안 2): a blank 지시서 opens its write window.
+  if (doc.brief && doc.empty) return t('gui.designer.center.card_document_brief_blank', { kind: t('gui.designer.center.card_document_brief') })
+  const kind = doc.scenario ? t('gui.designer.center.card_document_scenario')
+    : doc.brief ? t('gui.designer.center.card_document_brief') : doc.docType ?? t('gui.designer.center.document')
   // F81-9: the 시나리오 button's title never shows a stored 「지시서」 role (an old TS kept in the instruction slot).
-  const shownTitle = doc.scenario ? documentTitleShown(doc.title, 'TS', t('gui.document_window.scenario_title')) ?? doc.docId : doc.title
+  const shownTitle = doc.scenario ? documentTitleShown(doc.title, 'TS', t('gui.document_window.scenario_title')) ?? doc.docId
+    : doc.brief ? doc.title || kind : doc.title
   const label = t('gui.designer.center.open_card_document', { kind, title: shownTitle })
   return doc.empty ? t('gui.designer.center.card_document_empty', { label }) : label
 }
@@ -273,6 +301,25 @@ function documentLabel(doc: CardDocumentButton): string {
 // flowgate.v02.0070 T#4 (B4): the same kind display as the Inspector header (a B root is a 버그).
 const kind = computed(() => flowNodeKindView(props.data.kind, props.data.docType))
 const kindLabelKey = computed(() => kind.value.labelKey)
+/** A command card's ✎ (a pencil, as the head row's 수정됨 glyph) and its head-row run icons. */
+const COMMAND_EDIT_ICON = 'M4 16v4h4L20 8l-4-4L4 16z M13 7l4 4'
+const COMMAND_RUN_ICONS = {
+  running: CARD_MARK_ICONS.integrating,
+  check: HEADER_GLYPHS.check,
+  warning: HEADER_GLYPHS.warning,
+  error: HEADER_GLYPHS.error,
+} as const
+const commandEditTitle = computed(() => {
+  const view = props.data.commandCard
+  return view ? `${t('gui.designer.center.command_card.edit')} · ${t(view.count.key, view.count.params)}` : undefined
+})
+const commandRunTitle = computed(() => {
+  const run = props.data.commandCard?.run
+  return run ? t('gui.designer.center.command_card.run_title', { no: run.runNo, result: t(run.key, run.params) }) : undefined
+})
+function openCommands() {
+  if (props.data.commandCardRef) openCommandCardWindow(props.data.commandCardRef, 'commands')
+}
 const state = computed(() => flowNodeStateDisplay(props.data.state))
 
 const headerState = computed(() => props.data.gateState ?? (props.data.cardState ? props.data.cardState.key === 'pending' ? null : props.data.cardState : state.value ? {
@@ -336,476 +383,4 @@ const approveTitle = computed(() => {
 const showTitle = computed(() => !isDefaultCardTitle(props.data.title, kindLabelKey.value))
 </script>
 
-<style scoped>
-.flow-node-body-warning { color: var(--fg2-status-warning-fg); margin-left: 4px; }
-
-/* a fixed 176x108 whatever the card shows (Edges are drawn from the measured size). */
-.flow-node-card {
-  position: relative;
-  box-sizing: border-box;
-  width: 176px;
-  height: 108px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1.5px solid var(--flow-node-accent);
-  border-radius: 10px;
-  background: linear-gradient(145deg, #13243a, #0f1e31);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.47);
-  color: var(--fg2-text);
-  font-family: var(--fg2-font);
-  cursor: pointer;
-  transition: box-shadow 0.16s ease;
-}
-
-.flow-node-card:hover:not(.is-selected) {
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--flow-node-accent) 25%, transparent),
-    0 8px 22px rgba(0, 0, 0, 0.53);
-}
-
-/* (mockup v7): a card whose merge conflicts waits for a person — a red ring, also when selected. */
-.flow-node-card.has-conflict {
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--fg2-status-danger-fg) 35%, transparent),
-    0 8px 22px rgba(0, 0, 0, 0.47);
-}
-
-.flow-node-card.is-selected:not(.has-conflict) {
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--flow-node-accent) 40%, transparent),
-    0 8px 22px rgba(0, 0, 0, 0.53);
-}
-
-.flow-node-head {
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  height: 32px;
-  min-width: 0;
-  padding: 0 10px;
-  border-bottom: 1px solid rgba(128, 160, 199, 0.18);
-  background: color-mix(in srgb, var(--flow-node-accent) 11%, transparent);
-}
-
-.flow-node-icon {
-  display: grid;
-  flex: 0 0 24px;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--flow-node-accent) 88%, #0a1422);
-  color: #fff;
-}
-
-.flow-node-icon svg {
-  display: block;
-  width: 15px;
-  height: 15px;
-}
-
-/* When the head row runs short the state shrinks first; the kind name keeps its place. */
-.flow-node-kind {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: 7px;
-  overflow: hidden;
-  color: #c8d7e7;
-  font-size: 10.5px;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* flowgate.v02test.0077: the card number after the kind name — a small monospace chip in the card's accent; it keeps its
-   width (the kind name and the state shrink first). */
-.flow-node-no {
-  flex: 0 0 auto;
-  margin-left: 6px;
-  padding: 0 5px;
-  border: 1px solid color-mix(in srgb, var(--flow-node-accent) 55%, transparent);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--flow-node-accent) 22%, #0a1422);
-  color: color-mix(in srgb, var(--flow-node-accent) 35%, #fff);
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.flow-node-state {
-  flex: 0 100 auto;
-  min-width: 0;
-  margin-left: auto;
-  padding-left: 6px;
-  overflow: hidden;
-  color: #8fa7bf;
-  font-size: 9px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.flow-node-state.is-icon {
-  position: relative;
-  z-index: 4;
-  display: grid;
-  flex: 0 0 18px;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  padding-left: 0;
-}
-
-.flow-node-state.is-icon svg {
-  display: block;
-  width: 16px;
-  height: 16px;
-}
-
-.flow-node-state.is-icon.flow-node-state--success {
-  color: #22c98c;
-  opacity: 1;
-}
-
-.flow-node-state .is-spinning {
-  animation: flow-node-state-spin 1s linear infinite;
-}
-
-@keyframes flow-node-state-spin {
-  to { transform: rotate(360deg); }
-}
-
-/* the Hold mark — the warning tokens, at the end of the head row (after the state, if any). */
-.flow-node-hold {
-  display: grid;
-  flex: 0 0 18px;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-left: auto;
-  border-radius: 50%;
-  background: var(--fg2-status-warning-bg);
-  color: var(--fg2-status-warning-fg);
-}
-
-.flow-node-hold svg {
-  display: block;
-  width: 16px;
-  height: 16px;
-}
-
-/* the [Q] mark — the info tokens, before the Hold mark (after the state, if any). */
-.flow-node-question {
-  display: grid;
-  flex: 0 0 18px;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-left: auto;
-  border-radius: 4px;
-  background: var(--fg2-status-info-bg);
-  color: var(--fg2-status-info-fg);
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1;
-}
-
-/* F57-3 (Q-10): AI 답변 중 — the info colours with a pulsing ring (the run works on); 사람 답 대기 — the warning colours. */
-.flow-node-question.is-ai {
-  box-shadow: 0 0 0 0 var(--fg2-status-info-fg);
-  animation: flow-node-question-pulse 1.6s ease-out infinite;
-}
-
-.flow-node-question.is-human {
-  background: var(--fg2-status-warning-bg);
-  color: var(--fg2-status-warning-fg);
-}
-
-@keyframes flow-node-question-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--fg2-status-info-fg) 60%, transparent); }
-  70%, 100% { box-shadow: 0 0 0 4px transparent; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .flow-node-question.is-ai { animation: none; outline: 1px solid var(--fg2-status-info-fg); outline-offset: 1px; }
-}
-
-.flow-node-state + .flow-node-question,
-.flow-node-state + .flow-node-mark,
-.flow-node-question + .flow-node-mark,
-.flow-node-mark + .flow-node-mark,
-.flow-node-question + .flow-node-hold,
-.flow-node-mark + .flow-node-hold {
-  margin-left: 4px;
-}
-
-/* flowgate.v02test.0044: 병합 대기 · 병합 중 · 병합 실패 and Not handed over — the head row's 18px box / 16px glyph, shown only. */
-.flow-node-mark {
-  position: relative;
-  display: grid;
-  flex: 0 0 18px;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-left: auto;
-}
-.flow-node-mark svg { display: block; width: 16px; height: 16px; }
-.flow-node-mark--info { color: var(--fg2-status-info-fg); }
-.flow-node-mark--warning { color: var(--fg2-status-warning-fg); }
-.flow-node-mark--danger { color: var(--fg2-status-danger-fg); }
-.flow-node-mark.is-spinning svg { animation: flow-node-state-spin 1s linear infinite; }
-
-/* The name an icon carries for assistive technology (its hover text is the title). */
-.flow-node-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-/* flowgate.v02test.0063 (#38 B): a 26px strip below the content, always there — the head row's 1px line on top
-   (inside the 26px), a little darker than the card. */
-.flow-node-footer {
-  display: flex;
-  flex: none;
-  align-items: center;
-  box-sizing: border-box;
-  gap: 4px;
-  height: 26px;
-  padding: 0 6px 0 8px;
-  border-top: 1px solid rgba(128, 160, 199, 0.18);
-  background: rgba(4, 10, 18, 0.35);
-}
-/* One line only: the card's height is fixed, a second row would be cut off. */
-.flow-node-documents { display: flex; flex: 1; flex-wrap: nowrap; gap: 4px; min-width: 0; overflow: hidden; }
-/* Tinted with the card's kind color, the same rounded box as the head row's kind icon (quieter). */
-.flow-node-document {
-  position: relative; z-index: 4; display: grid; place-items: center;
-  box-sizing: border-box; width: 20px; height: 20px; padding: 0;
-  border: 1px solid color-mix(in srgb, var(--flow-node-accent) 38%, transparent);
-  border-radius: 5px; background: color-mix(in srgb, var(--flow-node-accent) 14%, transparent);
-  flex: none; color: color-mix(in srgb, var(--flow-node-accent) 45%, #fff); cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-.flow-node-document svg { display: block; width: 13px; height: 13px; }
-.flow-node-document:hover {
-  border-color: color-mix(in srgb, var(--flow-node-accent) 75%, transparent);
-  background: color-mix(in srgb, var(--flow-node-accent) 30%, transparent);
-  color: #fff;
-}
-.flow-node-document:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: 1px; }
-/* a document without a body yet looks disabled (dashed, faded) but still opens on a press. */
-.flow-node-document.is-empty {
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--flow-node-accent) 30%, transparent);
-  background: transparent;
-  color: color-mix(in srgb, var(--flow-node-accent) 30%, #8a8f98);
-  opacity: 0.55;
-}
-.flow-node-document.is-empty:hover {
-  opacity: 0.85;
-  border-color: color-mix(in srgb, var(--flow-node-accent) 55%, transparent);
-  background: color-mix(in srgb, var(--flow-node-accent) 10%, transparent);
-  color: color-mix(in srgb, var(--flow-node-accent) 45%, #fff);
-}
-
-/* flowgate.v02test.0063: the title cell is a fixed 47px; the title keeps the top padding it had on the 92px card. */
-.flow-node-body {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: flex-start;
-  box-sizing: border-box;
-  gap: 5px;
-  height: 47px;
-  padding: 7px 11px 0;
-}
-
-/* flowgate.v02.0056 F2-1: the card state colours are the status tokens (승인 대기 stands out, 승인됨 is quiet). */
-.flow-node-state.is-card.flow-node-state--info {
-  color: var(--fg2-status-info-fg);
-}
-
-.flow-node-state.is-card.flow-node-state--warning {
-  color: var(--fg2-status-warning-fg);
-  font-weight: 700;
-}
-
-.flow-node-state.is-card.flow-node-state--danger {
-  color: var(--fg2-status-danger-fg);
-}
-
-/* flowgate.v02test.0044: the footer's action buttons (병합 충돌, [승인]) — 20x20 icon buttons like the document buttons,
-   at the right end; above the connection strips (z-index 2) so a press reaches them. */
-.flow-node-action {
-  position: relative;
-  z-index: 4;
-  display: grid;
-  flex: none;
-  place-items: center;
-  box-sizing: border-box;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid;
-  border-radius: 5px;
-  font: inherit;
-  cursor: pointer;
-  transition: background 0.14s ease, filter 0.14s ease;
-}
-.flow-node-action svg { display: block; width: 13px; height: 13px; }
-.flow-node-action:focus-visible { outline: 2px solid var(--fg2-focus); outline-offset: 1px; }
-
-.flow-node-conflict {
-  border-color: var(--fg2-status-danger-border);
-  background: var(--fg2-status-danger-bg);
-  color: var(--fg2-status-danger-fg);
-}
-.flow-node-conflict:hover { background: color-mix(in srgb, var(--fg2-status-danger-fg) 26%, transparent); }
-
-/* flowgate.v02test.0064 #22/#29: [취소] is a red outline X — colored so it reads as "stop this run", but unfilled so it
-   stays lighter than the filled conflict mark and the amber approve button; it fills lightly on hover. */
-.flow-node-cancel {
-  border-color: var(--fg2-status-danger-border);
-  background: transparent;
-  color: var(--fg2-status-danger-fg);
-}
-.flow-node-cancel:hover:not(:disabled) { border-color: var(--fg2-status-danger-fg); background: var(--fg2-status-danger-bg); }
-.flow-node-cancel:disabled { cursor: not-allowed; opacity: var(--fg2-control-disabled-opacity); }
-
-.flow-node-approve {
-  border-color: var(--fg2-status-warning-border);
-  background: var(--fg2-status-warning-bg);
-  color: var(--fg2-status-warning-fg);
-}
-.flow-node-approve:hover:not(:disabled) { filter: brightness(1.25); }
-.flow-node-approve:disabled {
-  cursor: progress;
-  opacity: var(--fg2-control-disabled-opacity);
-}
-
-.flow-node-title {
-  align-self: stretch;
-  margin: 0;
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 680;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Edge anchors only: invisible and inert. */
-.flow-node-card :deep(.flow-node-handle) {
-  width: 1px;
-  min-width: 0;
-  height: 1px;
-  min-height: 0;
-  border: 0;
-  background: transparent;
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* : a draft node's connection areas, no dots.
-   Start: a strip along each of the four sides (inside the card — the card clips what sticks
-   out). Hovering the card shows the strips as a soft frame in the card color; the cursor turns to
-   a crosshair over them. The middle of the card still drags the card.
-   End: the target handle covers the whole card and stays out of the pointer's way until a
-   connection is dragged (FlowCanvas). Where the drawn Edge attaches is not these handles' business
-   (FlowEdgePath picks the facing sides). */
-.flow-node-card :deep(.flow-node-handle.is-connectable) {
-  min-width: 0;
-  min-height: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  opacity: 1;
-  transform: none;
-}
-
-.flow-node-card :deep(.flow-node-link) {
-  z-index: 2;
-  pointer-events: all;
-  cursor: crosshair;
-  transition: background 0.14s ease, box-shadow 0.14s ease;
-}
-
-.flow-node-card :deep(.flow-node-link-top),
-.flow-node-card :deep(.flow-node-link-bottom) {
-  right: auto;
-  left: 0;
-  width: 100%;
-  height: 14px;
-}
-
-.flow-node-card :deep(.flow-node-link-top) {
-  top: 0;
-  bottom: auto;
-}
-
-.flow-node-card :deep(.flow-node-link-bottom) {
-  top: auto;
-  bottom: 0;
-}
-
-.flow-node-card :deep(.flow-node-link-left),
-.flow-node-card :deep(.flow-node-link-right) {
-  top: 0;
-  bottom: auto;
-  width: 24px;
-  height: 100%;
-}
-
-.flow-node-card :deep(.flow-node-link-left) {
-  right: auto;
-  left: 0;
-}
-
-.flow-node-card :deep(.flow-node-link-right) {
-  right: 0;
-  left: auto;
-}
-
-.flow-node-card[data-connectable='true']:hover :deep(.flow-node-link-top) {
-  background: linear-gradient(to top, transparent, color-mix(in srgb, var(--flow-node-accent) 16%, transparent));
-  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--flow-node-accent) 70%, transparent);
-}
-
-.flow-node-card[data-connectable='true']:hover :deep(.flow-node-link-bottom) {
-  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--flow-node-accent) 16%, transparent));
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--flow-node-accent) 70%, transparent);
-}
-
-.flow-node-card[data-connectable='true']:hover :deep(.flow-node-link-left) {
-  background: linear-gradient(to left, transparent, color-mix(in srgb, var(--flow-node-accent) 16%, transparent));
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--flow-node-accent) 70%, transparent);
-}
-
-.flow-node-card[data-connectable='true']:hover :deep(.flow-node-link-right) {
-  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--flow-node-accent) 16%, transparent));
-  box-shadow: inset -2px 0 0 color-mix(in srgb, var(--flow-node-accent) 70%, transparent);
-}
-
-.flow-node-card :deep(.flow-node-link:hover) {
-  background-color: color-mix(in srgb, var(--flow-node-accent) 22%, transparent);
-}
-
-.flow-node-card :deep(.flow-node-drop) {
-  top: 0;
-  bottom: auto;
-  left: 0;
-  z-index: 3;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.flow-node-card.has-issue {
-  outline: 2px solid #ff9d51;
-  outline-offset: 2px;
-}
-</style>
+<style scoped src="./flowNodeCard.css"></style>

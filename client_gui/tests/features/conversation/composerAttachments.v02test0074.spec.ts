@@ -139,7 +139,7 @@ describe('📎 button of the chat input', () => {
   })
 
   it('uses theme tokens only: no fixed colour in its rules', () => {
-    const style = readFileSync(resolve(__dirname, '../../../src/features/conversation/ConversationComposer.vue'), 'utf8').split('<style')[1] ?? ''
+    const style = readFileSync(resolve(__dirname, '../../../src/features/conversation/conversationComposer.css'), 'utf8')
     for (const selector of ['.conv-attach', '.conv-attach:hover', '.conv-attach:focus-visible', '.conv-attach.is-open', '.conv-attach-badge']) {
       const at = style.indexOf(`${selector} {`)
       expect(at, selector).toBeGreaterThanOrEqual(0)

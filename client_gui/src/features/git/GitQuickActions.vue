@@ -223,6 +223,36 @@ const REASONS: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[
   // The run's conflict session (받아오기 or 병합) was aborted instead of resolved.
   merge_aborted: { ko: '충돌 세션 중단됨 · 다시 실행하면 처음부터 확인', en: 'Conflict session aborted · run again to start over', ja: '競合セッション中断 · 再実行で最初から確認' },
 }
+// flowgate.v02test.0120 / 0128: why a remote git command (fetch of the update step, fetch around a push, ...) still
+// failed after the server's own retries — the run's `detail`, a passed-over update's `skippedDetail`, or an individual
+// action's error `cause` beside `git_error`. An unknown cause keeps the generic git_error wording above.
+const FETCH_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[] }> = {
+  timeout: { ko: '원격 응답 없음(시간 초과) · 자동 재시도 후에도 실패', en: 'Remote did not answer (timeout) · failed after automatic retries', ja: 'リモート応答なし(タイムアウト) · 自動再試行後も失敗' },
+  network: { ko: '원격에 연결하지 못함 · 네트워크 확인', en: 'Could not reach the remote · check the network', ja: 'リモートに接続できない · ネットワークを確認' },
+  auth: { ko: '원격 인증 실패 · Git 설정 확인', en: 'Remote authentication failed · check Git settings', ja: 'リモート認証失敗 · Git 設定を確認', fixes: ['settings'] },
+  ref_lock: { ko: '다른 받아오기와 겹침 · 다시 시도', en: 'Overlapped another fetch · retry', ja: '別の取得と重なった · 再試行' },
+  index_lock: { ko: '작업공간 잠금 파일 남음 · 다시 시도', en: 'Workspace lock file left · retry', ja: '作業領域のロックファイルが残存 · 再試行', fixes: ['status'] },
+}
+// flowgate.v02test.0128 F128-3: a run that stopped in its COMMIT step on git_error failed locally (the server
+// already cleared a stale lock file when it could prove no git used it), so it never says 「원격에서 받지 못함」.
+const COMMIT_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[] }> = {
+  index_lock: { ko: '커밋 실패 · 작업공간 잠금 파일(index.lock) · 사용 중이거나 자동 정리 불가', en: 'Commit failed · workspace lock file (index.lock) · in use or not cleared automatically', ja: 'コミット失敗 · 作業領域のロックファイル(index.lock) · 使用中か自動で消せない', fixes: ['status'] },
+  ref_lock: { ko: '커밋 실패 · 브랜치 잠금 파일 · 사용 중이거나 자동 정리 불가', en: 'Commit failed · branch lock file · in use or not cleared automatically', ja: 'コミット失敗 · ブランチのロックファイル · 使用中か自動で消せない', fixes: ['status'] },
+  timeout: { ko: '커밋 실패 · Git 시간 초과', en: 'Commit failed · Git timed out', ja: 'コミット失敗 · Git タイムアウト', fixes: ['status'] },
+  unknown: { ko: '커밋 실패 · Git 오류', en: 'Commit failed · Git error', ja: 'コミット失敗 · Git エラー', fixes: ['status'] },
+}
+// Only the two fields it reads: `plan` is a readonly (deep) execution whose `steps` is a readonly array,
+// which does not fit `Readonly<GitExecution>` and broke `vue-tsc -b`.
+function causeReason(code: string | null | undefined, cause: unknown) {
+  return code === 'git_error' && typeof cause === 'string' && cause ? FETCH_CAUSES[cause] : undefined
+}
+function stopReason(p: { readonly error?: string | null; readonly detail?: string | null; readonly steps?: readonly string[]; readonly cursor?: number } | null | undefined) {
+  if (!p?.error) return undefined
+  if (p.error === 'git_error' && p.steps && typeof p.cursor === 'number' && p.steps[p.cursor] === 'commit') {
+    return (p.detail ? COMMIT_CAUSES[p.detail] : undefined) ?? COMMIT_CAUSES.unknown
+  }
+  return (p.error === 'git_error' && p.detail ? FETCH_CAUSES[p.detail] : undefined) ?? REASONS[p.error]
+}
 // flowgate.v02test.0068: the open session's kind (git_merge_session.kind), as the Git tab names it.
 const SESSION_KINDS: Record<string, { ko: string; en: string; ja: string }> = {
   merge: { ko: '병합 충돌', en: 'merge conflict', ja: 'マージ競合' },
@@ -327,17 +357,32 @@ const commitOn = computed(() => !disabled.value && dirty.value > 0)
 const updateOn = computed(() => !disabled.value && !dirty.value)
 const mergeOn = computed(() => !lockedBase.value && !wt.reasons.value.merge.disabled)
 const pushOn = computed(() => !lockedBase.value && !wt.reasons.value.push.disabled)
+// flowgate.v02test.0128: why the update was passed over, in words on the line itself (not on hover only).
+function skippedUpdateWhy(p: { readonly skipped?: Partial<Record<string, string>>; readonly skippedDetail?: Partial<Record<string, string>> }): string | null {
+  const code = p.skipped?.update
+  return code ? causeReason(code, p.skippedDetail?.update)?.[lang.value] ?? reasonText(code) : null
+}
 const resultTitle = computed(() => {
   const p = plan.value
   if (!p) return ''
-  if (p.status === 'complete' || p.status === 'remaining') return words.value[p.status] + (p.skipped?.update ? ' · ' + words.value.updateSkipped : '')
+  const why = skippedUpdateWhy(p)
+  if (p.status === 'complete' || p.status === 'remaining') {
+    if (!p.skipped?.update) return words.value[p.status]
+    return `${words.value[p.status]} · ${words.value.updateSkipped}${why ? ' · ' + why : ''}`
+  }
   const step = p.steps[p.cursor]
-  return words.value.stoppedAt.replace('{step}', step ? words.value[step] : '—')
+  const stopped = words.value.stoppedAt.replace('{step}', step ? words.value[step] : '—')
+  if (!p.skipped?.update || p.status !== 'stopped') return stopped
+  // A run that passed the update over and then stopped (e.g. 푸시) says so too. The stop reason follows on the same
+  // line (resultText), so the skip's reason is left out when it is the very same sentence.
+  const same = why != null && why === stopReason(p)?.[lang.value]
+  return `${stopped} · ${words.value.updateSkipped}${why && !same ? ' · ' + why : ''}`
 })
 // Why 받아오기 was passed over: on hover only, as the stop reason's code.
 const skipTitle = computed(() => {
   const code = plan.value?.skipped?.update
-  return code ? `${reasonText(code) ?? code} · ${words.value.code}: ${code}` : undefined
+  const cause = plan.value?.skippedDetail?.update
+  return code ? `${reasonText(code) ?? code} · ${words.value.code}: ${code}${cause ? ' · ' + cause : ''}` : undefined
 })
 const waitText = computed(() => {
   const p = plan.value
@@ -366,8 +411,8 @@ const waitTitle = computed(() => {
   if (ai?.state !== 'failed') return undefined
   return [`${words.value.code}: ${ai.code ?? '—'}`, ai.path, ...(ai.lines ?? [])].filter(Boolean).join('\n')
 })
-const resultText = computed(() => reasonText(plan.value?.error) ?? (plan.value?.error ? `${words.value.stopped} · ${plan.value.error}` : words.value.stopped))
-const stopFixes = computed<Fix[]>(() => (plan.value?.error && REASONS[plan.value.error]?.fixes) || [])
+const resultText = computed(() => stopReason(plan.value)?.[lang.value] ?? (plan.value?.error ? `${words.value.stopped} · ${plan.value.error}` : words.value.stopped))
+const stopFixes = computed<Fix[]>(() => stopReason(plan.value)?.fixes || [])
 // The result of an individual update / merge / push, as the mockup's 「방금 · …」 line.
 const noticeLines = computed(() => (['apply', 'push'] as const).flatMap(area => {
   const n = wt.state.notices[area]
@@ -377,7 +422,7 @@ const noticeLines = computed(() => (['apply', 'push'] as const).flatMap(area => 
   if (n.code === 'merge_conflict' && !conflict.value) return []
   const params = n.params ?? {}
   const failedCode = n.code === 'failed' ? String(params.code ?? '') : ''
-  const known = reasonText(failedCode) ?? (n.tone === 'error' ? reasonText(n.code) : null)
+  const known = causeReason(failedCode, params.cause)?.[lang.value] ?? reasonText(failedCode) ?? (n.tone === 'error' ? reasonText(n.code) : null)
   const text = known ? (failedCode ? `${known} · ${failedCode}` : known) : t(`gui.git.worktree.notice.${n.code}`, { ...params })
   const tone = n.tone === 'error' ? 'error' : ['merge_conflict', 'queued', 'judgment_changed'].includes(n.code) ? 'warn' : 'ok'
   return [{ area, text, tone }]

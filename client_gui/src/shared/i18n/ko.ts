@@ -22,7 +22,7 @@ export default {
       os_username: 'OS 계정 이름',
       os_username_placeholder: '예: DOMAIN\\user 또는 user',
       os_submit: 'OS 계정으로 로그인',
-      os_back: 'FlowGate 계정으로 로그인',
+      os_back: `${PRODUCT_NAME} 계정으로 로그인`,
       os_unavailable: '이 서버에서는 OS 로그인을 쓸 수 없습니다.',
       contact_admin: '관리자에게 문의하세요.',
       required: '사용자명과 비밀번호를 입력해 주세요.',

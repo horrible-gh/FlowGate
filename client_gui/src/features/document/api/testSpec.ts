@@ -35,6 +35,10 @@
 import { documentErrorOf } from '../documentError'
 import { normalizeApiInput, normalizeApiError } from '@shared/apiErrors'
 import { getRequest, patchRequest, postRequest, postFormRequest, downloadBlobRequest, deleteRequest } from '@shared/api'
+import type { TestCaseCheck, TestCaseChecker, TestCaseResult, TestRemark, TestRemarkList, TestRemarkPhase, TestRemarkState, TestScenarioReport, TestScenarioRow, TestSpecCase, TestSpecCaseDetail, TestSpecCasePayload, TestSpecCounts, TestSpecDocument, TestSpecError, TestSpecErrorKind, TestSpecEvidence, TestSpecEvidenceListing, TestSpecEvidencePreview, TestSpecFormatError, TestSpecRecordRow, TestSpecResultEntry, TestSpecRun, TestSpecRunAck, TestSpecView } from './testSpecTypes'
+
+// The testSpec types live in testSpecTypes.ts; they stay importable from here.
+export * from './testSpecTypes'
 
 const API = '/api/v1'
 
@@ -45,52 +49,7 @@ const record = (value: unknown): Raw => (value && typeof value === 'object' && !
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 const whole = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null)
 
-/** Result counts of a record (server `compute_overall` / result meta). */
-export interface TestSpecCounts {
-  readonly total: number
-  readonly pass: number
-  readonly fail: number
-  readonly blocked: number
-  readonly notRun: number
-}
-
-/** How a case is checked (F81): the server runs its command, or someone checks it by hand. */
-export type TestCaseCheck = 'code' | 'manual'
-/** Who checks a manual case. */
-export type TestCaseChecker = 'ai' | 'human' | 'external'
-/** A case's result as the screens word it; the stored `BLOCKED` reads as `skip`. */
-export type TestCaseResult = 'not_run' | 'pass' | 'fail' | 'skip'
 export const testSpecCaseResults: readonly TestCaseResult[] = ['not_run', 'pass', 'fail', 'skip']
-/** Who recorded a result. */
-export interface TestCaseResultBy { readonly kind: 'ai' | 'human'; readonly name: string }
-/** Evidence files of a case's latest attempt, by kind (the `test_evidence` tag of a flow attachment). */
-export interface TestCaseEvidenceCounts { readonly input: number; readonly log: number; readonly output: number; readonly total: number }
-export type TestEvidenceKind = 'input' | 'log' | 'output'
-/** The tag a flow attachment carries as a case's evidence. */
-export interface TestEvidenceTag { readonly case_id: string; readonly kind: TestEvidenceKind; readonly attempt: number }
-
-/** One line of the scenario list: a case with its recorded result (server `scenario_report.cases`). */
-export interface TestScenarioRow {
-  readonly caseId: string
-  readonly title: string | null
-  readonly check: TestCaseCheck | null
-  readonly checker: TestCaseChecker | null
-  readonly result: TestCaseResult
-  readonly resultBy: TestCaseResultBy | null
-  readonly resultAt: string | null
-  readonly skipReason: string | null
-  readonly openRemarks: number
-  readonly resolvedRemarks: number
-  readonly evidence: TestCaseEvidenceCounts
-}
-export interface TestScenarioCounts { readonly total: number; readonly pass: number; readonly fail: number; readonly skip: number; readonly notRun: number }
-/** The report: the recorded results tallied and the AI's few lines. Never read from the report's text. */
-export interface TestScenarioReport {
-  readonly runId: string | null
-  readonly counts: TestScenarioCounts
-  readonly overallComment: string | null
-  readonly rows: readonly TestScenarioRow[]
-}
 
 const CHECK_BY_MODE: Readonly<Record<string, readonly [TestCaseCheck, TestCaseChecker | null]>> = {
   automated: ['code', null], ai: ['manual', 'ai'], manual: ['manual', 'human'], external: ['manual', 'external'],
@@ -107,102 +66,6 @@ export function testSpecCheckOf(check: unknown, checker: unknown, mode: unknown)
 export function testSpecResultOf(value: unknown): TestCaseResult {
   const word = typeof value === 'string' ? value.trim().toUpperCase() : ''
   return word === 'PASS' ? 'pass' : word === 'FAIL' ? 'fail' : word === 'BLOCKED' || word === 'SKIP' ? 'skip' : 'not_run'
-}
-
-/** One Case of a specification TS (the parts the section reads). */
-export interface TestSpecCase {
-  readonly caseId: string
-  readonly title: string | null
-  /** `automated` | `ai` | `manual` | `external` (open set). What the runner reads; the screens read `check`. */
-  readonly executionMode: string | null
-  readonly required: boolean
-  /** F81: `code` | `manual`, read from the earlier execution mode when the case has none. */
-  readonly check?: TestCaseCheck | null
-  readonly checker?: TestCaseChecker | null
-}
-
-/** A run / result record (`shape_run`). */
-export interface TestSpecRun {
-  readonly runId: string
-  /** `running` | `cancelling` | `passed` | `failed` | `cancelled`. */
-  readonly status: string | null
-  /** spec execution phase: `queued` | `preparing` | `executing` | `finalizing` | `finished`. */
-  readonly phase: string | null
-  /** Server-computed verdict: `PASS` | `FAIL` | `BLOCKED` | `NOT_RUN`. */
-  readonly overall: string | null
-  /** `spec_execution` (a server run) or a result record. */
-  readonly runKind: string | null
-  readonly caseTotal: number | null
-  readonly selectedCaseIds?: readonly string[]
-  readonly passedCases?: number
-  readonly selectedCases: number
-  readonly reportedCases: number
-  readonly counts: TestSpecCounts | null
-  /** Execution error code, when the run did not produce a result. */
-  readonly error: string | null
-  /** Why the run was refused while it prepared, when it was. */
-  readonly prepareRefused: string | null
-  readonly tsrDocId: string | null
-  readonly startedAt: string | null
-  readonly finishedAt: string | null
-  readonly createdAt: string | null
-}
-
-/** The TS / TSR test view of one document (`GET /documents/{doc_id}/test-document`). */
-export interface TestSpecView {
-  readonly docId: string
-  /** `TS` | `TSR` | another type (no test view). */
-  readonly kind: string
-  /** `test_contract_version`: 1 = legacy executable TS, 2 = specification TS. */
-  readonly contractVersion: number | null
-  /** The TS the runs belong to: the document itself (TS) or its target (TSR). */
-  readonly tsDocId: string | null
-  /** The TS's review status (a TSR reads it from its TS). */
-  readonly tsReviewStatus: string | null
-  /** The report the TS feeds (TS) or the document itself (TSR). */
-  readonly tsrDocId: string | null
-  readonly tsrReviewStatus: string | null
-  readonly cases: readonly TestSpecCase[]
-  /** Case id -> what the server runner can do with it (`case_selectable` | `suite_only` | …). */
-  readonly caseCapabilities: Readonly<Record<string, string>>
-  readonly specErrors: number
-  /** Full editor data from the same response; existing summary consumers need not use it. */
-  readonly details?: {
-    readonly complete: boolean
-    readonly title: string | null
-    readonly intro: string | null
-    readonly cases: readonly TestSpecCaseDetail[]
-    readonly errors: readonly TestSpecFormatError[]
-    readonly rows: readonly TestSpecRecordRow[]
-    readonly storedRows: readonly TestSpecRecordRow[]
-  }
-  /** TS: the newest result record; TSR: the record the report was assembled from. */
-  readonly latest: TestSpecRun | null
-  readonly activeRun: TestSpecRun | null
-  readonly lastExecution: TestSpecRun | null
-  /** Newest first (the server keeps the last 30). */
-  readonly history: readonly TestSpecRun[]
-  /** The valid result on the live source: its verdict and counts. */
-  readonly effective: { readonly overall: string | null; readonly counts: TestSpecCounts | null } | null
-  /** false: the newest result is stale for the live source; null: not judged (unchecked). */
-  readonly basisValid: boolean | null
-  readonly basisState: string | null
-  readonly progress: { readonly automatedTotal: number; readonly automatedCompleted: number } | null
-  /** TSR only: the test gate. */
-  readonly gate: { readonly applies: boolean; readonly passed: boolean; readonly overall: string | null } | null
-  /** F81: the scenario list with its recorded results and the AI's comment (null on an answer without it). */
-  readonly scenario?: TestScenarioReport | null
-  /**
-   * F81: whether the server can run this TS now (`run_available`); an answer without the field (an earlier server)
-   * reads as true. `runBlockReason` is why not (`managed_worktree_missing`: the Flow has no working folder).
-   */
-  readonly runAvailable?: boolean
-  readonly runBlockReason?: string | null
-  /**
-   * F81: every specification run id of the TS, oldest first (testSpecRunOrderRead), so a run's number does not depend
-   * on the newest 30 `history` keeps. Read only while that list is full; absent otherwise, null when the read failed.
-   */
-  readonly runOrder?: readonly string[] | null
 }
 
 const amount = (value: unknown): number => whole(value) ?? 0
@@ -271,6 +134,7 @@ export function toTestSpecRun(raw: unknown): TestSpecRun | null {
     runId,
     status: text(row.status),
     phase: text(row.phase),
+    worktreeWait: text(row.worktree_wait),
     overall: text(row.overall),
     runKind: text(row.run_kind),
     caseTotal: whole(row.case_total),
@@ -309,6 +173,7 @@ export function toTestSpecView(raw: unknown): TestSpecView {
   const progress = record(data.progress)
   const gate = record(data.gate)
   const capabilities = record(data.case_capabilities)
+  const timeouts = record(data.case_timeouts)
   return {
     docId,
     kind,
@@ -319,6 +184,7 @@ export function toTestSpecView(raw: unknown): TestSpecView {
     tsrReviewStatus: text(tsr ? data.doc_review_status : data.tsr_review_status),
     cases: list(data.cases).flatMap((item) => toTestSpecCase(item) ?? []),
     caseCapabilities: Object.fromEntries(Object.entries(capabilities).flatMap(([id, value]) => (text(value) ? [[id, value as string]] : []))),
+    caseTimeouts: Object.fromEntries(Object.entries(timeouts).flatMap(([id, value]) => (typeof value === 'number' && Number.isFinite(value) ? [[id, value]] : []))),
     specErrors: list(data.errors).length,
     details: {
       complete: whole(data.contract_version) !== 2 || Array.isArray(data.cases),
@@ -371,12 +237,6 @@ export async function testSpecRunOrderRead(tsDocId: string): Promise<string[]> {
     .reverse()
 }
 
-/** What a start or a cancel answered. */
-export interface TestSpecRunAck {
-  readonly runId: string | null
-  readonly status: string | null
-}
-
 export function toTestSpecRunAck(raw: unknown): TestSpecRunAck {
   const row = record(raw)
   return { runId: text(row.run_id), status: text(row.status) }
@@ -392,36 +252,6 @@ export async function testSpecRunStart(tsDocId: string): Promise<TestSpecRunAck>
 export async function testSpecRunCancel(runId: string): Promise<TestSpecRunAck> {
   const response = await postRequest<unknown>(`${API}/documents/test-run/${encodeURIComponent(runId)}/cancel`, {})
   return toTestSpecRunAck(response.data)
-}
-
-/**
- * Why a test call was refused:
- * forbidden = 403 (no perm_test_run, not admin, or not a user session); running = a run of the TS is
- * in flight (409 run_in_progress) or an AI run owns the group (423); disposed = the group was disposed;
- * not_approved = the TS is not approved (409 doc_not_approved); report_approved = its report is approved
- * (409 tsr_already_approved); origin_pending = a FAIL waits for its origin review (409
- * failure_origin_pending); no_automated = no automated Case the server can run (422
- * no_automated_bindings); conflict = another 409; invalid = another 400 / 422; not_found 404;
- * network = no answer.
- */
-export type TestSpecErrorKind =
-  | 'forbidden'
-  | 'running'
-  | 'disposed'
-  | 'not_approved'
-  | 'report_approved'
-  | 'origin_pending'
-  | 'no_automated'
-  | 'conflict'
-  | 'invalid'
-  | 'not_found'
-  | 'network'
-  | 'other'
-
-export interface TestSpecError {
-  readonly kind: TestSpecErrorKind
-  readonly status: number | null
-  readonly code: string | null
 }
 
 const KIND_BY_CODE: Readonly<Record<string, TestSpecErrorKind>> = {
@@ -479,78 +309,6 @@ export function testSpecMutationErrorOf(error: unknown, rawSave = false) {
 // TestSpecPanel and TestReportPanel, read only) need the Cases' written fields and the report rows of the
 // same `/test-document` answer. Same endpoint, same read; TestSpecView is left as it is.
 
-/** The written fields of a Case (null when empty). */
-export interface TestSpecCaseFields {
-  /** F81: what is checked and in which state; an earlier case reads its requirement and precondition here. */
-  readonly content?: string | null
-  readonly requirement: string | null
-  readonly precondition: string | null
-  readonly input: string | null
-  readonly procedure: string | null
-  readonly expected: string | null
-  readonly checkPoints: string | null
-  /** Kept for a Case saved with a target; a new command names its test files itself (0094 B0005). */
-  readonly automationRef?: string | null
-  /** The automated Case's execution command (any language or framework); a stored working directory is kept. */
-  readonly runCommand?: string | null
-  readonly runCwd?: string | null
-  readonly testAssets?: string | null
-}
-
-/** A Case of a specification TS as the scenario view shows it. */
-export interface TestSpecCaseDetail extends TestSpecCase {
-  /** `normal` | `negative` | `boundary` | `regression` (open set). */
-  readonly category: string | null
-  readonly fields: TestSpecCaseFields
-}
-
-export interface TestSpecEvidence {
-  readonly kind: string | null
-  readonly value: string
-  readonly label: string | null
-}
-
-/** One Case of the result: the valid result on the live source first, else the stored record's row. */
-export interface TestSpecResultRow {
-  readonly caseId: string
-  readonly title: string | null
-  /** `PASS` | `FAIL` | `BLOCKED` | `NOT_RUN`. */
-  readonly status: string | null
-  readonly required: boolean
-  readonly executionMode: string | null
-  readonly expected: string | null
-  readonly actual: string | null
-  readonly evidence: readonly TestSpecEvidence[]
-  readonly defectRef: string | null
-}
-
-/** A row as the record holds it: also who checked the Case and when (the report text writes them, test_spec_service normalize_results: any text). */
-export interface TestSpecRecordRow extends TestSpecResultRow {
-  readonly checkedBy: string | null
-  readonly checkedAt: string | null
-}
-
-/** The TS / TSR as the document window shows it. */
-export interface TestSpecDocument {
-  readonly view: TestSpecView
-  /** The specification's own title and intro paragraph. */
-  readonly title: string | null
-  readonly intro: string | null
-  readonly cases: readonly TestSpecCaseDetail[]
-  readonly errors: readonly TestSpecFormatError[]
-  readonly rows: readonly TestSpecRecordRow[]
-  /** The rows of the stored record itself (a TSR's report run, a TS's latest result), whatever the valid result is. */
-  readonly storedRows: readonly TestSpecRecordRow[]
-  /** Overall verdict of the result (valid result first, else the stored record). */
-  readonly overall: string | null
-  readonly counts: TestSpecCounts | null
-  readonly requiredCounts: TestSpecCounts | null
-  /** Cases the live run has not reported yet. */
-  readonly pendingCaseIds: readonly string[]
-  readonly unmapped: number
-  readonly conflicts: number
-}
-
 const written = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value : null)
 
 function toTestSpecEvidence(raw: unknown): TestSpecEvidence | null {
@@ -578,6 +336,7 @@ export function toTestSpecCaseDetail(raw: unknown): TestSpecCaseDetail | null {
       automationRef: written(row.automation_ref),
       runCommand: written(row.run_command),
       runCwd: written(row.run_cwd),
+      timeoutSec: typeof row.timeout_sec === 'number' && Number.isFinite(row.timeout_sec) ? row.timeout_sec : null,
       testAssets: written(row.test_assets),
     },
   }
@@ -633,39 +392,6 @@ export async function testSpecDocumentRead(docId: string): Promise<TestSpecDocum
   return toTestSpecDocument(response.data)
 }
 
-
-export interface TestSpecFormatError {
-  readonly code: string | null
-  readonly caseId: string | null
-  readonly field: string | null
-  readonly message: string | null
-}
-
-/**
- * The structured editor contract (F81 case shape). A case is saved with `content` / `check` / `checker`; the
- * earlier `requirement` / `precondition` / `execution_mode` are read (into `content` / `check`) and not sent
- * again. The fields below `checker` are not on the case window: they are sent back as stored so a save keeps them.
- * No client copy of trailing prose is sent.
- */
-export interface TestSpecCasePayload {
-  readonly case_id: string
-  readonly title: string
-  readonly content: string | null
-  readonly procedure: string | null
-  readonly expected: string | null
-  readonly check: TestCaseCheck | null
-  readonly checker: TestCaseChecker | null
-  readonly category: string | null
-  readonly required: boolean
-  readonly input: string | null
-  readonly check_points: string | null
-  readonly automation_ref: string | null
-  /** Sent only when written, so a case without an execution command keeps its payload shape. */
-  readonly run_command?: string | null
-  readonly run_cwd?: string | null
-  readonly test_assets: string | null
-}
-
 export function testSpecCasePayload(item: TestSpecCaseDetail): TestSpecCasePayload {
   const { check, checker } = testSpecCheckOf(item.check, item.checker, item.executionMode)
   return { case_id: item.caseId, title: item.title ?? '', content: item.fields.content ?? null,
@@ -673,7 +399,8 @@ export function testSpecCasePayload(item: TestSpecCaseDetail): TestSpecCasePaylo
     category: item.category, required: item.required, input: item.fields.input, check_points: item.fields.checkPoints,
     automation_ref: item.fields.automationRef ?? null, test_assets: item.fields.testAssets ?? null,
     ...(item.fields.runCommand ? { run_command: item.fields.runCommand } : {}),
-    ...(item.fields.runCwd ? { run_cwd: item.fields.runCwd } : {}) }
+    ...(item.fields.runCwd ? { run_cwd: item.fields.runCwd } : {}),
+    ...(typeof item.fields.timeoutSec === 'number' ? { timeout_sec: item.fields.timeoutSec } : {}) }
 }
 
 // the v1 TS editing calls (GET/PUT test-brief, PUT test-spec) are gone from the client. The
@@ -682,40 +409,6 @@ export function testSpecCasePayload(item: TestSpecCaseDetail): TestSpecCasePaylo
 export async function testSpecCaseRun(tsDocId: string, caseId: string): Promise<TestSpecRunAck> {
   const response = await postRequest<unknown>(`${API}/documents/${encodeURIComponent(tsDocId)}/test-spec/cases/${encodeURIComponent(caseId)}/run`, {})
   return toTestSpecRunAck(response.data)
-}
-
-export interface TestSpecResultEntry {
-  readonly case_id: string
-  /** The stored verdict; left out when `result` says it. */
-  readonly status?: 'PASS' | 'FAIL' | 'BLOCKED' | 'NOT_RUN'
-  /** F81: the case window's result buttons. `skip` needs `skip_reason`. */
-  readonly result?: TestCaseResult
-  readonly skip_reason?: string
-  readonly actual?: string
-  readonly evidence?: readonly TestSpecEvidence[]
-}
-
-// F81 remarks: GET /documents/{ts}/test-spec/remarks · POST …/test-spec/cases/{case}/remarks ·
-// PATCH …/test-spec/remarks/{remark}. People and AIs write into the same per-case list.
-export type TestRemarkPhase = 'case_write' | 'test_run'
-export type TestRemarkState = 'open' | 'resolved'
-export interface TestRemark {
-  readonly remarkId: string
-  readonly caseId: string
-  readonly text: string
-  readonly phase: TestRemarkPhase
-  readonly state: TestRemarkState
-  readonly author: { readonly kind: 'ai' | 'human'; readonly name: string }
-  /** The AI's one-line answer, once it handled the remark. */
-  readonly aiReply: string | null
-  readonly createdAt: string | null
-  readonly resolvedAt: string | null
-  /** F81: who resolved it — a person's name when a person pressed ✓ 해결 (the server's `resolved_by`), else null. */
-  readonly resolvedBy: string | null
-}
-export interface TestRemarkList {
-  readonly docId: string
-  readonly remarks: readonly TestRemark[]
 }
 
 export function toTestSpecRemark(raw: unknown): TestRemark | null {
@@ -768,16 +461,6 @@ export async function testSpecResultEnter(docId: string, result: TestSpecResultE
   }
 }
 
-
-export interface TestSpecEvidenceFile {
-  key: string; filename: string; download_url: string; preview_url: string
-  test_evidence: { kind: 'input' | 'log' | 'output'; attempt: number }
-}
-export interface TestSpecEvidencePreview { kind: string; text?: string; src?: string; download?: boolean }
-export interface TestSpecEvidenceListing {
-  attachments: TestSpecEvidenceFile[]
-  cases: Record<string, { attempt: number; pass_reason: string | null }>
-}
 const evidenceBase = (tsId: string) => `${API}/documents/${encodeURIComponent(tsId)}/test-spec`
 export async function testSpecEvidenceList(tsId: string, caseId: string) {
   return (await getRequest<TestSpecEvidenceListing>(`${evidenceBase(tsId)}/evidence?case_id=${encodeURIComponent(caseId)}`)).data

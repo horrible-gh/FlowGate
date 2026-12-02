@@ -1,0 +1,486 @@
+.tl-edit-input { width: 100%; min-height: 5em; box-sizing: border-box; font: inherit; }
+/* card 4 (시안 v7): small titles only — no background, border or icon; the colour tells the kind. */
+.tl-quick-titles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+.tl-quick-title {
+  cursor: default;
+  white-space: nowrap;
+}
+.tl-quick-title.is-sticky {
+  color: var(--fg2-status-danger-fg);
+}
+.tl-quick-title.is-once {
+  color: var(--fg2-status-info-fg);
+}
+.tl-seen-during-run {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border: 1px solid var(--fg2-status-warning-border);
+  border-radius: 8px;
+  background: var(--fg2-status-warning-bg);
+  color: var(--fg2-status-warning-fg);
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tl-waiting {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--fg2-status-info-bg);
+  color: var(--fg2-status-info-fg);
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 600;
+}
+
+.tl-msg {
+  display: flex;
+  width: 100%;
+}
+
+.tl-msg--user {
+  justify-content: flex-end;
+}
+
+.tl-bubble {
+  max-width: 92%;
+  min-width: 0;
+  border: 1px solid var(--fg2-line);
+  border-radius: var(--fg2-control-radius);
+  background: var(--fg2-control-surface);
+  padding: 7px 8px 8px;
+  color: var(--fg2-control-fg);
+}
+
+.tl-msg--user .tl-bubble {
+  border-color: var(--fg2-status-info-border);
+  background: var(--fg2-status-info-bg);
+  color: var(--fg2-text);
+}
+
+.tl-msg.is-pending .tl-bubble {
+  opacity: 0.7;
+}
+
+.tl-msg.is-failed .tl-bubble {
+  border-color: var(--fg2-status-danger-border);
+}
+
+/* One line that never widens the bubble: the model badge gives way first (ellipsis); the rest keep their size. */
+.tl-meta {
+  min-width: 0;
+  min-height: 18px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 3px;
+  color: var(--fg2-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.tl-speaker {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: var(--fg2-text);
+}
+
+.tl-avatar {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--fg2-control-surface-strong);
+  color: var(--fg2-status-info-fg);
+  font-size: 8px;
+}
+
+.tl-msg--ai .tl-avatar {
+  color: var(--fg2-violet);
+}
+
+.tl-msg--system .tl-bubble {
+  border-style: dashed;
+  background: transparent;
+}
+
+.tl-msg--system .tl-avatar {
+  color: var(--fg2-muted);
+}
+
+/* B: no fixed cap -- the name is shown in full and the bubble widens to fit it (up to its own
+   max-width, 92% of the panel), so a short reply such as "ok" still shows the whole name. Only when the line has no
+   more room (narrow panel, zoom) does the slot shrink (flex-shrink 1, min-width 0) and the badge end in an ellipsis;
+   the speaker / time / copy / menu never shrink. The title keeps the full name. */
+.tl-provider-slot {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.tl-provider {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 5px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius-pill);
+  color: var(--fg2-muted);
+}
+
+.tl-time {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--fg2-muted-2);
+}
+
+.tl-copy {
+  flex-shrink: 0;
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--fg2-control-radius-sm);
+  background: transparent;
+  color: var(--fg2-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* The time already takes the free space; the copy button then sits right after it. */
+.tl-time + .tl-copy {
+  margin-left: 0;
+}
+
+.tl-copy:hover,
+.tl-copy:focus-visible {
+  border-color: var(--fg2-line-strong);
+  color: var(--fg2-text);
+}
+
+.tl-copy.is-done {
+  color: var(--fg2-status-success-fg);
+}
+
+.tl-copy.is-failed {
+  color: var(--fg2-status-danger-fg);
+}
+
+.tl-more {
+  margin-left: auto;
+}
+
+.tl-time + .tl-more,
+.tl-copy + .tl-more,
+.tl-sr + .tl-more {
+  margin-left: 0;
+}
+
+.tl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.tl-text {
+  font-size: 12px;
+  line-height: 1.48;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* the rendered AI message. HTML carries its own line breaks, so pre-wrap is not kept here (the
+   user's plain text keeps it). Wide tables and long code lines scroll inside the bubble and never widen the panel. */
+.tl-md {
+  min-width: 0;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.tl-md :deep(> :first-child) {
+  margin-top: 0;
+}
+
+.tl-md :deep(> :last-child) {
+  margin-bottom: 0;
+}
+
+.tl-md :deep(p) {
+  margin: 0 0 0.6em;
+}
+
+.tl-md :deep(h1),
+.tl-md :deep(h2),
+.tl-md :deep(h3),
+.tl-md :deep(h4),
+.tl-md :deep(h5),
+.tl-md :deep(h6) {
+  margin: 0.8em 0 0.4em;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--fg2-text);
+}
+
+.tl-md :deep(ul),
+.tl-md :deep(ol) {
+  margin: 0 0 0.6em;
+  padding-left: 1.4em;
+}
+
+.tl-md :deep(ul) {
+  list-style: disc;
+}
+
+.tl-md :deep(ol) {
+  list-style: decimal;
+}
+
+.tl-md :deep(li > ul),
+.tl-md :deep(li > ol) {
+  margin-bottom: 0;
+}
+
+.tl-md :deep(blockquote) {
+  margin: 0 0 0.6em;
+  padding-left: 8px;
+  border-left: 2px solid var(--fg2-line-strong);
+  color: var(--fg2-muted);
+}
+
+.tl-md :deep(a) {
+  color: var(--fg2-blue);
+}
+
+.tl-md :deep(hr) {
+  border: 0;
+  border-top: 1px solid var(--fg2-line);
+  margin: 0.8em 0;
+}
+
+.tl-md :deep(code) {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+}
+
+.tl-md :deep(:not(pre) > code) {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--fg2-control-surface-strong);
+  overflow-wrap: anywhere;
+}
+
+.tl-md :deep(table) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 0 0 0.6em;
+  font-size: 11.5px;
+}
+
+.tl-md :deep(th),
+.tl-md :deep(td) {
+  border: 1px solid var(--fg2-line-strong);
+  padding: 3px 6px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.tl-md :deep(th) {
+  background: var(--fg2-control-surface-flat);
+  color: var(--fg2-text);
+  font-weight: 600;
+}
+
+.tl-md :deep(.code-block-wrapper) {
+  position: relative;
+  margin: 0 0 0.6em;
+}
+
+.tl-md :deep(pre) {
+  margin: 0;
+  padding: 7px 30px 7px 9px;
+  overflow-x: auto;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+  background: var(--fg2-bg);
+  border: 1px solid var(--fg2-line);
+  border-radius: var(--fg2-control-radius);
+  line-height: 1.45;
+}
+
+.tl-md :deep(.code-copy-btn) {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--fg2-muted);
+  background: var(--fg2-panel);
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius-sm);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s;
+}
+
+/* Shown on hover and on keyboard focus (not hover-only), and while it reports a result. */
+.tl-md :deep(.code-block-wrapper:hover .code-copy-btn),
+.tl-md :deep(.code-copy-btn:focus-visible) {
+  opacity: 1;
+}
+
+.tl-md :deep(.code-copy-btn--copied) {
+  color: var(--fg2-status-success-fg);
+  border-color: var(--fg2-status-success-border);
+  opacity: 1;
+}
+
+.tl-md :deep(.code-copy-btn--failed) {
+  color: var(--fg2-status-danger-fg);
+  border-color: var(--fg2-status-danger-border);
+  opacity: 1;
+}
+
+/* v02test.0074: a linked file as a chip inside the text (the chip is renderer / attachmentLinks.ts HTML, hence :deep).
+   Theme variables only. One line, never wider than the bubble: the name gives way with an ellipsis. */
+.tl-text :deep(.tl-fchip) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin: 0 1px;
+  padding: 0 3px 0 5px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius-sm);
+  background: var(--fg2-control-surface-flat);
+  color: var(--fg2-text);
+  font-size: 11.5px;
+  line-height: 1.5;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.tl-text :deep(.tl-fchip-ico) {
+  flex: 0 0 auto;
+  font-size: 11px;
+}
+
+.tl-text :deep(.tl-fchip-name) {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-text :deep(button.tl-fchip-name) {
+  cursor: pointer;
+}
+
+.tl-text :deep(button.tl-fchip-name:hover),
+.tl-text :deep(button.tl-fchip-name:focus-visible) {
+  color: var(--fg2-blue);
+  text-decoration: underline;
+}
+
+.tl-text :deep(.tl-fchip-size),
+.tl-text :deep(.tl-fchip-tag) {
+  flex: 0 0 auto;
+  color: var(--fg2-muted);
+  font-size: 10.5px;
+}
+
+.tl-text :deep(.tl-fchip--replaced .tl-fchip-tag) {
+  color: var(--fg2-status-warning-fg);
+}
+
+.tl-text :deep(.tl-fchip-dl) {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 16px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-left: 1px solid var(--fg2-line-strong);
+  background: transparent;
+  color: var(--fg2-status-info-fg);
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tl-text :deep(.tl-fchip-dl:hover),
+.tl-text :deep(.tl-fchip-dl:focus-visible) {
+  color: var(--fg2-text);
+  background: var(--fg2-control-surface-strong);
+}
+
+/* A deleted file: grey, struck through, no button. */
+.tl-text :deep(.tl-fchip--deleted) {
+  border-style: dashed;
+  background: transparent;
+  color: var(--fg2-muted);
+}
+
+.tl-text :deep(.tl-fchip--deleted .tl-fchip-name) {
+  font-weight: 400;
+  text-decoration: line-through;
+}
+
+.tl-note {
+  margin: 5px 0 0;
+  font-size: 10px;
+  color: var(--fg2-status-warning-fg);
+}
+
+.tl-note--failed {
+  color: var(--fg2-status-danger-fg);
+}
+
+.tl-failure {
+  margin-left: 4px;
+}
+
+.tl-retry {
+  margin-left: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--fg2-status-info-fg);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

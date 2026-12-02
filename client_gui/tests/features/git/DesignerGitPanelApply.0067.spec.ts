@@ -1,6 +1,5 @@
 import { openGitWindowTab } from './openGitWindow'
-import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { gitPanelCss } from './gitPanelCss'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
@@ -91,7 +90,7 @@ async function confirmDialog() {
   await flushPromises()
 }
 
-const css = () => readFileSync(join(resolve(__dirname, '../../..'), 'src/features/git/gitPanel.css'), 'utf8')
+const css = () => gitPanelCss()
 const rule = (selector: string) => {
   const escaped = selector.replace(/[.]/g, '\\.').replace(/,\s*/g, ',\\s*')
   // The block whose selector list is exactly `selector` (after a `}` or a comment, never mid-list).

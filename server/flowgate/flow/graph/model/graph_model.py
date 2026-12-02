@@ -8,7 +8,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-NODE_TYPES = ("document", "gate", "custom")
+# "exec" is the command card: a person registers commands on it and the server runs them when the card opens (no AI,
+# no document).
+NODE_TYPES = ("document", "gate", "custom", "exec")
+COMMAND_NODE_TYPE = "exec"
 # S3-5 / the earlier implementation: the Palette's document types and the root types.
 PALETTE_DOC_TYPES = frozenset({"D", "P", "L", "DB", "N", "WP", "T", "TS"})
 ROOT_DOC_TYPES = frozenset({"R", "B"})
@@ -113,4 +116,6 @@ def node_kind(node: GraphNode, kind_for_type) -> str:
         return kind_for_type(node.doc_type)
     if node.node_type == "gate":
         return "approval"
+    if node.node_type == COMMAND_NODE_TYPE:
+        return "exec"
     return node.palette_item_id or "unknown"

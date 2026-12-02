@@ -77,6 +77,8 @@ export interface FlowGraphNode {
    * sent them; null / absent while it has no number (a card not saved yet, an older server). Display and copy only.
    */
   readonly cardRef?: FlowCardRef | null
+  /** A command card's summary (its command count and last run) as the server sent it; absent on other nodes. */
+  readonly commands?: import('@/features/project/types').FlowCardCommandsSummary | null
   /**
    * the `tmp_` key the node had until its draft save answered its server key (draft remapGraph).
    * The Canvas keeps dragging a card held through that rename under the name it grabbed it with. Absent otherwise.

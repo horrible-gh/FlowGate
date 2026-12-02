@@ -76,34 +76,6 @@ def test_audit_keys_and_idempotent_decision(monkeypatch):
 
 
 @pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
-def test_worker_token_http_route_uses_live_token_metadata(monkeypatch):
- captured={}
- token={
-  "token_id":"tok_live", "project":"flowgate", "group_id":"flowgate.default.0517",
-  "ai_run_id":"run_live", "provider_id":"provider_live", "issued_to":"worker_user",
-  "action_scope":"new", "doc_ref":"flowgate.default.0517.0014-T",
- }
- run={"run_id":"run_live","token_id":"tok_live","project_id":"flowgate",
-      "group_id":"flowgate.default.0517","action_scope":"new",
-      "doc_ref":"flowgate.default.0517.0014-T"}
- monkeypatch.setattr(snapshot_routes.token_service,"verify",lambda raw:token)
- monkeypatch.setattr(snapshot_routes.ai_invoke_runs,"get",lambda run_id:run)
- monkeypatch.setattr(service.db_documents,"get_by_id",lambda doc_id:{"type_code":"T"})
- monkeypatch.setattr(snapshot_routes.service,"create_request",lambda data,actor:captured.update(data=data,actor=actor) or data)
- request=type("WorkerRequest",(),{"headers":{"Authorization":"Bearer live-token"}})()
- body=snapshot_routes.RequestIn(
-  reason="build requires a tree", scope="single_file", requested_paths=["server/app.py"],
-  purpose="run tests", source_kind="current_worktree",
- )
- result=snapshot_routes.request_snapshot(request)
- assert result["ok"] is True
- assert captured["data"]["project_id"]=="flowgate"
- assert captured["data"]["provider_id"]=="provider_live"
- assert captured["data"]["run_id"]=="run_live"
- assert captured["actor"]=="worker_user"
-
-
-@pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
 def test_human_approval_http_endpoint_materializes_to_created(monkeypatch):
  from fastapi import FastAPI
  from fastapi.testclient import TestClient
@@ -122,83 +94,6 @@ def test_human_approval_http_endpoint_materializes_to_created(monkeypatch):
  assert response.json()["request"]["status"]=="created"
  assert captured==[("snap_route","human")]
 
-
-# the client's Pending badge/list and the auto-open dialog have nothing
-# to refresh on without a signal; allows a small connection fix within the earlier implementation's scope.
-@pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
-def test_create_and_approve_broadcast_refresh_signal_not_the_list_itself(monkeypatch):
- events=[]
- monkeypatch.setattr(service,"broadcast_event_threadsafe",lambda event:events.append(event) or 1)
- monkeypatch.setattr(service,"get_store",lambda:_Store())
- monkeypatch.setattr(service.db,"pending_for_owner",lambda *args:None)
- monkeypatch.setattr(service.db,"create",lambda n:BASE|{"snapshot_id":"snap_evt","status":"requested"})
- monkeypatch.setattr(service.workflow_events,"create",lambda data:data)
- row=service.create_request(BASE,"worker_user")
- assert len(events)==1
- assert events[0].event_type=="snapshot_request_updated"
- assert events[0].payload=={"snapshot_id":"snap_evt","group_id":"p.m.0001","status":"requested"}
- assert events[0].project=="p" and events[0].group_id=="p.m.0001"
- assert "reason" not in events[0].payload and "purpose" not in events[0].payload
-
- approved=BASE|{"snapshot_id":"snap_evt","status":"approved"}
- monkeypatch.setattr(service.db,"transition",lambda *args:(approved,True))
- service.decide("snap_evt","approved","human")
- assert len(events)==2
- assert events[1].payload["status"]=="approved"
-
- # A no-op decision (already-decided request) changes nothing and must not re-broadcast.
- monkeypatch.setattr(service.db,"transition",lambda *args:(approved,False))
- service.decide("snap_evt","approved","human")
- assert len(events)==2
-
-
-@pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
-def test_broadcast_failure_never_breaks_the_decision(monkeypatch):
- def _boom(event): raise RuntimeError("no subscribers reachable")
- monkeypatch.setattr(service,"broadcast_event_threadsafe",_boom)
- monkeypatch.setattr(service,"get_store",lambda:_Store())
- monkeypatch.setattr(service.db,"pending_for_owner",lambda *args:None)
- monkeypatch.setattr(service.db,"create",lambda n:BASE|{"snapshot_id":"snap_evt2","status":"requested"})
- monkeypatch.setattr(service.workflow_events,"create",lambda data:data)
- row=service.create_request(BASE,"worker_user")
- assert row["snapshot_id"]=="snap_evt2"
-
-
-@pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
-def test_c16_pending_reused_per_chain_without_duplicate_events(monkeypatch):
- rows={}
- events=[]
- signals=[]
- lock=__import__("threading").Lock()
- monkeypatch.setattr(service,"get_store",lambda:_Store())
- monkeypatch.setattr(service.workflow_events,"create",events.append)
- monkeypatch.setattr(service,"_notify",lambda *args:signals.append(args))
- def pending(project,group,chain,run):
-  with lock:
-   return next((dict(row) for row in rows.values() if row["project_id"]==project and row["group_id"]==group and row["status"]=="requested" and (row.get("chain_id") or row["run_id"])==(chain or run)),None)
- def create(data):
-  with lock:
-   owner=data.get("chain_id") or data["run_id"]
-   if any(row["status"]=="requested" and (row.get("chain_id") or row["run_id"])==owner for row in rows.values()):
-    raise sqlite3.IntegrityError("uq_snapshot_pending_owner")
-   row=dict(data)|{"snapshot_id":data["snapshot_id"],"status":"requested","requested_at":"now"}
-   rows[row["snapshot_id"]]=row
-   return dict(row)
- monkeypatch.setattr(service.db,"pending_for_owner",pending)
- monkeypatch.setattr(service.db,"create",create)
- first=service.create_request(BASE|{"chain_id":"chain-a","snapshot_id":"snap_a"},"worker")
- assert first["reused_pending"] is False
- from concurrent.futures import ThreadPoolExecutor
- with ThreadPoolExecutor(max_workers=10) as pool:
-  repeated=list(pool.map(lambda _:service.create_request(BASE|{"chain_id":"chain-a","snapshot_id":"snap_other"},"worker"),range(10)))
- assert {row["snapshot_id"] for row in repeated}=={"snap_a"}
- assert all(row["reused_pending"] for row in repeated)
- assert len(rows)==len(events)==len(signals)==1
- other=service.create_request(BASE|{"chain_id":"chain-b","snapshot_id":"snap_b"},"worker")
- assert other["snapshot_id"]=="snap_b"
- rows["snap_a"]["status"]="rejected"
- replacement=service.create_request(BASE|{"chain_id":"chain-a","snapshot_id":"snap_new"},"worker")
- assert replacement["snapshot_id"]=="snap_new"
 
 def test_active_route_lists_created_and_refreshes_stale_when_group_scoped(monkeypatch):
  created_row=BASE|{"snapshot_id":"snap_active","status":"created","stale":False}

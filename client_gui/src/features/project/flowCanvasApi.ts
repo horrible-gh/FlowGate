@@ -34,6 +34,7 @@ import type {
   FlowCanvasView,
   FlowCanvasViewport,
   FlowCardRef,
+  FlowCardCommandsSummary,
   FlowGraphAssignee,
   FlowQuestionState,
 } from './types'
@@ -266,6 +267,31 @@ function toNode(raw: Raw): FlowCanvasNode {
     ...('title_state' in raw ? { titleState: toTitleState(raw.title_state) } : {}),
     // flowgate.v02test.0077: the card's display ids, kept only when sent (null = no number yet).
     ...('card_ref' in raw ? { cardRef: toCardRef(raw.card_ref) } : {}),
+    // A command card's summary, kept only when sent (null: the server could not read it).
+    ...('commands' in raw ? { commands: toCommandsSummary(raw.commands) } : {}),
+  }
+}
+
+/** `commands` of a command card -> FlowCardCommandsSummary, or null (not readable, or malformed). */
+export function toCommandsSummary(raw: unknown): FlowCardCommandsSummary | null {
+  const value = raw as Raw | null
+  if (!value || typeof value !== 'object') return null
+  const last = value.last_run as Raw | null | undefined
+  return {
+    count: count(value.count) ?? 0,
+    first: str(value.first),
+    lastRun: last && typeof last === 'object'
+      ? {
+          runNo: count(last.run_no) ?? 0,
+          status: String(last.status ?? ''),
+          total: count(last.total) ?? 0,
+          succeeded: count(last.succeeded) ?? 0,
+          stoppedAt: count(last.stopped_at),
+          current: count(last.current),
+          startedAt: str(last.started_at),
+          finishedAt: str(last.finished_at),
+        }
+      : null,
   }
 }
 

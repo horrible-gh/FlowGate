@@ -1,4 +1,5 @@
 // Git execution runs of the Group worktree session (gitWorktreeSession.ts): execute, reconstruct and update from base.
+import { randomUuid } from '@shared/utils/uuid'
 import { worktreeErrorOf } from './api'
 import { executeGit, newExecution, type GitExecutionScope } from './gitExecution'
 import {
@@ -80,7 +81,9 @@ export function createWorktreeExecution(core: WorktreeCore, deps: WorktreeExecut
       try {
         const execution = await api.startExecution(held.groupId, {
           scope, target: state.mergeTarget, message: state.message, provider_id: state.providerId,
-          ...selection, request_id: crypto.randomUUID(),
+          // flowgate.v02test.0128: crypto.randomUUID() is secure-context-only — undefined on a plain-http origin
+          // (http://flowgate.test2), where the run never reached the server ("요청이 실패했습니다. ()").
+          ...selection, request_id: randomUuid(),
           ...(resume && state.execution?.jobId ? { resume_from: state.execution.jobId } : {}),
           commit_remaining: commitRemaining,
         })

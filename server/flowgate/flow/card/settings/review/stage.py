@@ -281,8 +281,11 @@ def on_run_ended(run: dict) -> None:
         _clear_handoffs(run.get("run_id"))
         return
     try:
+        from flowgate.flow.card.settings import brief_stage
         from flowgate.flow.card.settings import ts_execution as test_execution
         if test_execution.finish(run):
+            return
+        if brief_stage.finish(run):
             return
         if run.get("document_review_loop"):
             from flowgate.flow.card.settings.wait import question_loop as question_loop_wait  # noqa: PLC0415
@@ -891,7 +894,8 @@ def review_instruction(flow_id: str, node: dict, doc_id: str, actor: str, run_id
                                                  assigned_review.HELD if hold is not None else assigned_review.AUTO)
         return True
     stored = repository.values(flow_id, node["node_key"])
-    count = stored.get("instruction_review_count") or 0
+    test_card = fields.card_kind(node.get("node_type"), node.get("doc_type")) == fields.TEST
+    count = 0 if test_card else (stored.get("instruction_review_count") or 0)     # a test card's: its brief's
     if count == 0 or (completion_records.document(doc_id) or {}).get("doc_review_status") in APPROVED:
         return False
     if hold is None and not run_reads.attempt_owns(run_id, node["node_key"], attempt_id, "instruction_review_start"):
@@ -1177,7 +1181,8 @@ def _reconcile_instruction(flow_id: str, run_id: str, row: dict) -> None:
         auto_approval.record_approval_wait(flow_id, key, doc_id, auto_approval.REVIEW_RESULT_UNKNOWN, stage=fields.INSTRUCTION_STAGE)
 
     try:
-        setting = review_setting(flow_id, key, "instruction_review_count")
+        setting = (NO_REVIEW if fields.card_kind(node.get("node_type"), node.get("doc_type")) == fields.TEST
+                   else review_setting(flow_id, key, "instruction_review_count"))
         loops = run_reads.review_loops(doc_id)
         if setting is None or (setting == NO_REVIEW and loops):
             return unknown()

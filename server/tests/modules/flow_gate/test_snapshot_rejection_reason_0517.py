@@ -86,7 +86,6 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(service, "get_store", lambda: holder["store"])
     events: list[dict] = []
     monkeypatch.setattr(service.workflow_events, "create", events.append)
-    monkeypatch.setattr(service, "_notify", lambda *args: None)
 
     # Worker-token boundary: the bearer names a run; the run record is the live one.
     monkeypatch.setattr(

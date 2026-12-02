@@ -263,7 +263,7 @@ export function createGitWorktreeSession(options: GitWorktreeSessionOptions): Gi
     const known = WORKTREE_NOTICE_CODES.includes(code)
     const notice: WorktreeNotice = known
       ? { code, tone: 'error' }
-      : { code: 'failed', tone: 'error', params: { code: code || String(err.httpStatus ?? '') } }
+      : { code: 'failed', tone: 'error', params: { code: code || String(err.httpStatus ?? ''), ...(err.details.cause ? { cause: err.details.cause } : {}) } }
     if (code === 'staged_protected_paths') notice.link = 'unstage_all'
     setNotice(area, notice)
     if (err.httpStatus === 409 || REREAD_CODES.includes(code)) requestReads({ e1: true })

@@ -106,6 +106,7 @@ CAUSE_COMPLETED, CAUSE_IDLE, CAUSE_WORK_RESUMED = "completed", "run_idle", "work
 
 
 _log = logging.getLogger(__name__)
+COMMAND_NODE_TYPE = "exec"                              # the command card (``graph_model.COMMAND_NODE_TYPE``)
 
 
 def _node_type(ctx, key: str) -> Optional[str]:
@@ -149,8 +150,8 @@ def _intervention_kind(ctx, row: dict) -> Optional[str]:
     """T-2: ``needs_intervention`` / ``system_error`` of a general card in review that nothing completes, else
     None (``node_approval.intervention``: not in review with a result, AI still working, its integration waiting).
     T-2 rework: a card open in its instruction stage whose instruction's automatic path failed: ``system_error``."""
-    if row["status"] not in ("review", "open"):
-        return None
+    if row["status"] not in ("review", "open") or _node_type(ctx, row["node_key"]) == COMMAND_NODE_TYPE:
+        return None                                                       # a command card has no writer to wait on
     found = engine.intervention(ctx.flow_id, row, _node_type(ctx, row["node_key"]))
     return found.get("kind") if found else None
 
@@ -166,6 +167,8 @@ def _needs_intervention(ctx, row: dict) -> bool:
     after its automatic rework, an assigned stage in review that waits for a person; an open card a person writes (0083
     WP-2 / the earlier implementation revision), an assigned stage that waits for a person, an AI question nobody answered."""
     node_type = _node_type(ctx, row["node_key"])
+    if node_type == COMMAND_NODE_TYPE:
+        return False                                    # a command card: the server runs it, or it failed (``_failed``)
     if node_type == engine.GATE_NODE_TYPE:
         return False
     from flowgate.flow.card.intervention.judge import question_pending
@@ -233,6 +236,14 @@ def _asks(ctx, row: dict) -> bool:
 
 
 def _failed(ctx, row: dict) -> bool:
+    """An open card that failed. A command card has failed when its commands stopped on a failure (its open row
+    carries an error code); any other card is judged by ``_writer_failed``."""
+    if _node_type(ctx, row["node_key"]) == COMMAND_NODE_TYPE:
+        return row["status"] == "open" and bool(row.get("dispatch_error_code"))
+    return _writer_failed(ctx, row)
+
+
+def _writer_failed(ctx, row: dict) -> bool:
     """An open non-gate with a failed dispatch or a finished writer missing its result. the earlier implementation (T-A1): a writer that
     ended asking and waits for its answers (``write_failure`` ``question_pending``) has not failed: no ``error``."""
     from flowgate.flow.graph.run.execution.service import QUESTION_PENDING, write_failure
@@ -265,6 +276,13 @@ def working(ctx, rows: list[dict]) -> bool:
         return True
     if execution_store.working(ctx.run_id):
         return True
+    from flowgate.card_commands import engine as command_cards
+    if command_cards.working(ctx.run_id):
+        return True                                     # a command card's commands still run
+    if ctx.run.get("idle_reason") != IDLE_STOPPED and any(
+            r["status"] == "open" and not r.get("dispatch_error_code")
+            and _node_type(ctx, r["node_key"]) == COMMAND_NODE_TYPE for r in rows):
+        return True                                     # an open command card: its commands are about to run or end
     return ctx.run.get("status") in (engine.RUNNING, engine.PAUSED) and (
         execution_store.handing_off(ctx.run_id) or result_merge.in_progress(ctx.run_id) or gate_live(ctx.run_id)
         or _qa_held(ctx, rows) or _qa_held_past(ctx, rows))
@@ -529,11 +547,28 @@ def settle_run(ctx) -> None:
                                CAUSE_COMPLETED if value == IDLE_COMPLETED else CAUSE_IDLE)
         if value == IDLE_COMPLETED:
             _end_cleanup(ctx)
+        _tell_stopped(ctx, str(value))
     elif action == "running":
         _assert_one(engine.set_run_status(ctx.run_id, engine.IDLE, engine.RUNNING), "work resumed")
         ctx.run["idle_reason"] = None
         engine.emit_run_status(ctx, engine.IDLE, engine.RUNNING, CAUSE_WORK_RESUMED)
-    elif engine.set_idle_reason(ctx.run_id, str(value)) == 1:
-        ctx.run["idle_reason"] = str(value)
-        if value == IDLE_COMPLETED:
-            _end_cleanup(ctx)
+    else:
+        before = ctx.run.get("idle_reason")
+        if engine.set_idle_reason(ctx.run_id, str(value)) == 1:
+            ctx.run["idle_reason"] = str(value)
+            if value == IDLE_COMPLETED:
+                _end_cleanup(ctx)
+            if before == IDLE_GATE_PUBLISH:
+                _tell_stopped(ctx, str(value))                   # F95: the apply work it waited on is over
+
+
+# F95: a stop the chat that started the run wakes up for. ``gate_publish`` is the apply work of a confirm still going
+# on (its end settles the run again); a Stop never comes here (``stopped`` is set by the Stop itself).
+_NO_WAKE = (IDLE_GATE_PUBLISH, IDLE_STOPPED)
+
+
+def _tell_stopped(ctx, reason: str) -> None:
+    if reason in _NO_WAKE:
+        return
+    from flowgate.flow.graph.ports import run_stop_hooks
+    run_stop_hooks.stopped(ctx.flow_id, ctx.run_id, reason)

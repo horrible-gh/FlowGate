@@ -47,14 +47,16 @@ def test_seconds_write_read_legacy_and_clamp(env):
 def test_seconds_reject_non_integer(value):
     from flowgate.flow.card.settings import fields as f
     with pytest.raises(f.InvalidValue):
-        f.check_value(f.field_of(f.TEST, "auto_case_timeout_sec"), value,
+        f.check_value(f.field_of(f.TEST, "ai_judge_run_sec"), value,
                       repeat_choices=(), team_exists=lambda _: True, ai_exists=lambda _: True)
 
 
 def test_ts_defaults_and_mode_preserves_count(env):
     key = put_draft(env, FB, 0, [node("tmp_test", "TS")])["key_map"]["tmp_test"]
     shown = get_settings(env, FB, key)["fields"]
-    assert [shown[n]["value"] for n in ("auto_case_timeout_sec", "ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs")] == [120, "case_count", 120, 5]
+    assert [shown[n]["value"] for n in ("ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs")] == ["case_count", 120, 5]
+    # F81: a code case has its own time limit; the card no longer has one.
+    assert "auto_case_timeout_sec" not in shown
     setting(env, FB, key, "ai_judge_runs", 9)
     setting(env, FB, key, "ai_judge_mode", "fixed")
     shown = setting(env, FB, key, "ai_judge_mode", "case_count")["fields"]
@@ -65,19 +67,20 @@ def test_ts_defaults_and_mode_preserves_count(env):
 def test_chat_placement_patch_and_audit(env, decided, guard):
     from flowgate.interaction.chat.control import card_roles
     cards = _place([{"label": "work", "settings": {"time_limit": 240, "verify_run_minutes": 1}},
-                    {"label": "test", "doc_type": "TS", "settings": {"auto_case_timeout_sec": 5,
-                     "ai_judge_mode": "fixed", "ai_judge_run_sec": 150, "ai_judge_runs": 7}}])["cards"]
+                    {"label": "test", "doc_type": "TS", "settings": {
+                     "ai_judge_mode": "fixed", "ai_judge_run_sec": 5, "ai_judge_runs": 7}}])["cards"]
     assert cards[0]["settings"]["time_limit_sec"] == 14400
     assert cards[1]["clamped"] is True
     key = cards[1]["node_key"]
     read = card_roles.view(_caller(), key)
-    assert read["settings"]["auto_case_timeout_sec"]["value"] == 60
+    assert read["settings"]["ai_judge_run_sec"]["value"] == 60
+    assert "auto_case_timeout_sec" not in read["settings"]
     changed = card_roles.change(_caller(), key, {"settings": {"ai_judge_mode": "case_count", "ai_judge_run_sec": 5000},
                                                 "expected_settings_version": read["settings_version"]})
     assert changed["clamped"] is True
     assert changed["settings"]["ai_judge_run_sec"]["value"] == 1800
     assert changed["settings"]["ai_judge_runs"]["value"] == 7
-    assert {r["field"] for r in _setting_audit(key)} >= {"auto_case_timeout_sec", "ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs"}
+    assert {r["field"] for r in _setting_audit(key)} >= {"ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs"}
 
 
 def test_migration_converts_rows_and_audit_without_double_conversion():
@@ -167,3 +170,69 @@ def test_automatic_timeout_reaches_spawn_and_wait(monkeypatch, tmp_path):
     result, _, code, _ = spec.ExistingRunnerAdapter.run_pytest('test.py::test_one', tmp_path, tmp_path, active)
     assert (result, code) == ('pass', 0)
     assert observed == [('spawn', 150), ('wait', 150)]
+
+
+def test_case_timeout_comes_from_the_case_then_the_card_then_the_default(monkeypatch):
+    from flowgate.ai.invoke import spec_execution as spec
+    monkeypatch.setattr(spec, '_automatic_timeout', lambda active: 300)
+    assert spec._case_timeout({'timeout_sec': 600}, None) == 600
+    assert spec._case_timeout({'timeout_sec': 5}, None) == 60
+    assert spec._case_timeout({'timeout_sec': 99999}, None) == 1800
+    assert spec._case_timeout({'timeout_sec': None}, None) == 300
+    assert spec._case_timeout(None, None) == 300
+
+
+def test_case_timeout_reaches_run_command(monkeypatch, tmp_path):
+    import threading
+    from flowgate.ai.invoke import spec_execution as spec
+    from flowgate.delivery.verify.runs import service as runner
+    from flowgate.delivery.report.self_check import executor
+    observed = []
+    monkeypatch.setattr(spec, '_automatic_timeout', lambda active: 120)
+    monkeypatch.setattr(runner, '_allocate_port', lambda: 12345)
+    monkeypatch.setattr(runner, '_execution_env', lambda *_: {})
+    monkeypatch.setattr(spec.process_runner, 'child_env', lambda env, **kw: env)
+    monkeypatch.setattr(spec.command_policy, 'controlled_path', lambda root, path: ('', None))
+    monkeypatch.setattr(spec.command_policy, 'validate_cwd', lambda root, cwd: root)
+    monkeypatch.setattr(spec.command_policy, 'resolve_command',
+                        lambda program, args, root, path: SimpleNamespace(executable=program, argv_prefix=[]))
+    monkeypatch.setattr(runner, '_set_current_control', lambda *_: None)
+    monkeypatch.setattr(runner, '_clear_current_control', lambda *_: None)
+    control = SimpleNamespace(close=lambda: None)
+    def spawn(argv, cwd, env, timeout, run_id):
+        observed.append(('spawn', timeout))
+        return control, None
+    def wait(control, timeout, cancelled):
+        observed.append(('wait', timeout))
+        return SimpleNamespace(stdout_tail='', stderr_tail='', timed_out=True, exit_code=None)
+    monkeypatch.setattr(executor, 'spawn', spawn)
+    monkeypatch.setattr(executor, 'wait', wait)
+    active = SimpleNamespace(run_id='r', cancel_event=threading.Event())
+    loc = {'command': {'program': 'echo', 'args': ['x'], 'cwd': '.'}, 'path': None}
+    result = spec.ExistingRunnerAdapter.run_command({'case_id': 'TC-1', 'timeout_sec': 600}, loc, tmp_path, tmp_path,
+                                                    active, submitted_by='u', source_identity=None)
+    assert observed == [('spawn', 600), ('wait', 600)]
+    assert result['status'] == 'BLOCKED' and result['actual'] == 'timeout after 600s'
+
+
+def test_case_timeout_round_trips_in_the_scenario_document():
+    from flowgate.delivery.verify.runs import spec as s
+    cases, errors = s.validate_cases_payload([
+        {'case_id': 'TC-1', 'title': 'code', 'procedure': 'p', 'expected': 'e', 'check': 'code',
+         'run_command': 'echo ok', 'timeout_sec': 600},
+        {'case_id': 'TC-2', 'title': 'manual', 'procedure': 'p', 'expected': 'e', 'check': 'manual',
+         'checker': 'human', 'timeout_sec': 600},
+        {'case_id': 'TC-3', 'title': 'too long', 'procedure': 'p', 'expected': 'e', 'check': 'code',
+         'run_command': 'echo ok', 'timeout_sec': 99999},
+        {'case_id': 'TC-4', 'title': 'none', 'procedure': 'p', 'expected': 'e', 'check': 'code',
+         'run_command': 'echo ok'},
+    ])
+    assert errors == []
+    assert [c['timeout_sec'] for c in cases] == [600, None, 1800, None]
+    body = s.render_spec_body([{'case_id': 'TC-2', 'title': 'm', 'procedure': 'p', 'expected': 'e',
+                                'check': 'manual', 'checker': 'human', 'timeout_sec': 600}], title='t')
+    assert 'timeout_sec' not in body
+    parsed = s.parse_spec("---\n" + s.CONTRACT_KEY + ": " + str(s.CONTRACT_SPEC) + "\n---\n# t\n\n## "
+                          + s.SPEC_SECTION_NAMES[0] + "\n\n### TC-1: a\n- procedure: p\n- expected: e\n"
+                          "- check: code\n- run_command: echo ok\n- 시간 제한: abc\n")
+    assert [e['code'] for e in parsed['errors']] == ['invalid_timeout']

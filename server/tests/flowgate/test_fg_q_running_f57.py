@@ -149,17 +149,19 @@ def test_a_failed_read_holds_nothing(reads):
 
 @pytest.fixture()
 def quiet(monkeypatch):
-    """No execution, hand-off, merge, gate job or auto-resolve works: only the question decides."""
+    """No execution, hand-off, merge, gate job, auto-resolve or command card works: only the question decides."""
     from flowgate.flow.graph.run.execution import store as execution_store
     from flowgate.flow.graph.run.result import merge as result_merge
     from flowgate.delivery.gate.decisions.intake import run_hold
     from flowgate.flow.card.merge import auto_resolve
+    from flowgate.card_commands import engine as command_cards
 
     monkeypatch.setattr(execution_store, "working", lambda run_id: False)
     monkeypatch.setattr(execution_store, "handing_off", lambda run_id: False)
     monkeypatch.setattr(result_merge, "in_progress", lambda run_id: False)
     monkeypatch.setattr(run_hold, "gate_live", lambda run_id: False)
     monkeypatch.setattr(auto_resolve, "working", lambda run_id: False)
+    monkeypatch.setattr(command_cards, "working", lambda run_id: False)
 
 
 @pytest.fixture()
@@ -183,7 +185,8 @@ OPEN = [{"run_id": "run_1", "node_key": "gn_1", "status": "open"}]
 
 
 def _ctx(status, idle_reason=None):
-    return SimpleNamespace(run_id="run_1", flow_id=FLOW, run={"status": status, "idle_reason": idle_reason})
+    # ``node_rows``: the run's graph nodes ``settle._node_type`` reads (no command card among them).
+    return SimpleNamespace(run_id="run_1", flow_id=FLOW, run={"status": status, "idle_reason": idle_reason}, node_rows={})
 
 
 @pytest.mark.parametrize("status", ["running", "paused"])

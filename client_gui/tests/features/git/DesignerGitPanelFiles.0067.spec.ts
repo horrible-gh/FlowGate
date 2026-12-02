@@ -1,6 +1,5 @@
 import { openGitWindowTab } from './openGitWindow'
-import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { gitPanelCss } from './gitPanelCss'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
@@ -59,7 +58,7 @@ const folderBox = (folder: string, section = 'changes') =>
 const rowBox = (path: string, section = 'changes') =>
   document.body.querySelector<HTMLInputElement>(`[data-test="git-row"][data-path="${path}"][data-section="${section}"] [data-test="git-row-select"]`)
 const bulk = () => [...q('git-changes-bulk')!.children].map((c) => (c as HTMLElement).dataset.test)
-const css = () => readFileSync(join(resolve(__dirname, '../../..'), 'src/features/git/gitPanel.css'), 'utf8')
+const css = () => gitPanelCss()
 const rule = (selector: string) => css().match(new RegExp(`${selector.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
 
 async function click(target: string | HTMLElement | null) {

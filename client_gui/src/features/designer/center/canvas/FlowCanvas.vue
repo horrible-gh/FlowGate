@@ -245,6 +245,7 @@ import FlowNodeCard from './FlowNodeCard.vue'
 import { toVueFlowEdges, toVueFlowNodes } from './vueFlowMapping'
 import { NO_RUN_MARKS, type FlowRunMarks } from '../run/flowRunLock'
 import type { FlowCardMenuItem, FlowCardMenuKey } from '../run/flowCardMenu'
+import type { CanvasContextMenu } from './canvasMenuContract'
 
 const props = withDefaults(
   defineProps<{
@@ -562,14 +563,6 @@ function onCardMenuSelect(entry: ContextMenuItem) {
 
 // ── the earlier change the earlier implementation: the Designer context menu ─────────────────────────────────────────────
 
-/** The Designer context menu's Canvas side (contextMenu/attach), provided by the Designer Shell; null elsewhere. */
-interface CanvasContextMenu {
-  canvas(
-    event: MouseEvent,
-    entry: { flowId: string; kind: 'canvas' | 'node' | 'edge'; nodeId?: string; edgeId?: string; canvas?: { x: number; y: number }; fallback?: HTMLElement | null },
-  ): boolean
-  guardCanvas(element: HTMLElement): () => void
-}
 const contextMenu = inject<CanvasContextMenu | null>(Symbol.for('flowgate.designer.contextMenu'), null)
 let releaseGuard: (() => void) | null = null
 
@@ -803,88 +796,4 @@ watch(
 )
 </script>
 
-<style scoped>
-/* Fills the Canvas area; Vue Flow needs a parent with a real width and height. */
-.flow-canvas {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: var(--fg2-bg);
-}
-
-.flow-canvas-grid {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(circle, rgba(154, 181, 210, 0.22) 1px, transparent 1.2px);
-  pointer-events: none;
-}
-
-.flow-canvas-flow {
-  position: absolute;
-  inset: 0;
-}
-
-/* Vue Flow's own look is not used (its default theme stylesheet is never loaded):
-   FlowNodeCard / FlowEdgePath draw everything, the library wrappers stay transparent. */
-.flow-canvas-flow :deep(.vue-flow__node) {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.flow-canvas-flow :deep(.vue-flow__pane) {
-  cursor: grab;
-}
-
-.flow-canvas-flow :deep(.vue-flow__pane.dragging) {
-  cursor: grabbing;
-}
-
-.flow-canvas.is-placing :deep(.vue-flow__pane) {
-  cursor: crosshair;
-}
-
-/* flowgate.v02.0059 T#1: [선택] mode — a drag on the empty Canvas draws the selection rectangle. */
-.flow-canvas.is-select-mode :deep(.vue-flow__pane) {
-  cursor: crosshair;
-}
-
-.flow-canvas-flow :deep(.vue-flow__selection) {
-  border: 1px dashed rgba(88, 166, 255, 0.85);
-  background: rgba(88, 166, 255, 0.1);
-}
-
-/* Vue Flow's own box around the selected cards is not used: the cards stay clickable (add /
-   remove) and a selection is dragged by any of its cards, through the usual Node drop. */
-.flow-canvas-flow :deep(.vue-flow__nodesselection) {
-  display: none;
-}
-
-/* while a connection is dragged, a connectable card takes the
-   drop anywhere on it (its whole-card target handle) and lights up under the pointer; the start
-   strips step aside so they never catch the drop. */
-.flow-canvas.is-connecting :deep(.flow-node-drop) {
-  pointer-events: all;
-  cursor: crosshair;
-}
-
-.flow-canvas.is-connecting :deep(.flow-node-link) {
-  pointer-events: none;
-}
-
-.flow-canvas.is-connecting :deep(.flow-node-drop:hover),
-.flow-canvas.is-connecting :deep(.flow-node-drop.vue-flow__handle-valid) {
-  background: color-mix(in srgb, var(--flow-node-accent) 14%, transparent);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--flow-node-accent) 75%, transparent);
-}
-
-.flow-canvas-sample {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  pointer-events: none;
-}
-
-/* the run lock's note, top left (the sample badge keeps the top right). */
-</style>
+<style scoped src="./flowCanvas.css"></style>

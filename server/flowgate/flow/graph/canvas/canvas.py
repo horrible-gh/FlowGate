@@ -157,12 +157,22 @@ def _project(flow_id: str, state: str, snap: FlowSnapshot, row_keys, protected, 
         if mode == "revision" and run is not None:
             view.node_runs = {r["node_key"]: {k: v for k, v in r.items() if k not in ("node_key", "root_bound")}
                               for r in run["node_runs"]}
-        return project_graph(flow_id, state, snap.documents, view, lookup)
+        return _with_command_cards(flow_id, project_graph(flow_id, state, snap.documents, view, lookup))
     draft_view = d.view("draft") if state == "unassigned" and mode == "draft" else None
     hidden = draft_view.hidden_doc_ids if draft_view is not None else frozenset()
     proj = project(flow_id, state, snap.documents, snap.sequence, snap.rows, row_keys, protected, lookup, hidden)
     if draft_view is not None:
         add_draft(proj, state, snap.documents, draft_view, lookup, flow_id=flow_id)
+    return _with_command_cards(flow_id, proj)
+
+
+def _with_command_cards(flow_id: str, proj: Projection) -> Projection:
+    """A command card (node type ``exec``) carries its ``commands`` block: how many commands it holds and its last
+    run (``command_card_wire``; None when no handler is registered or the block cannot be read)."""
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    for node in proj.nodes:
+        if (node.get("graph_node") or {}).get("node_type") == "exec":
+            node["commands"] = graph_execution_hooks.call("command_card_wire", flow_id, node["node_key"])
     return proj
 
 

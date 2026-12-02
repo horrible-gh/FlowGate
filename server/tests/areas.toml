@@ -316,7 +316,6 @@ tests = [
   "tests/integration/remote_tools/test_remote_history_show_0524.py",
   "tests/integration/snapshots/test_snapshot_access_0517.py",
   "tests/integration/snapshots/test_snapshot_actor_fk_connected_0624.py",
-  "tests/integration/snapshots/test_snapshot_cli_lineage_connected_0517.py",
   "tests/integration/src_content/test_t509_src_content_routes.py",
   "tests/integration/startup_sweep/test_snapshot_delete_journal_0090.py",
   "tests/integration/startup_sweep/test_snapshot_materialization_0517.py",
@@ -601,6 +600,7 @@ source = [
   "flowgate/infra/git/config.py",
   "flowgate/infra/git/credentials.py",
   "flowgate/infra/git/execution.py",
+  "flowgate/infra/git/lockfile.py",
   "flowgate/infra/git/locks/instance_registry.py",
   "flowgate/infra/git/locks/manager.py",
   "flowgate/infra/git/locks/mutex.py",
@@ -633,7 +633,9 @@ tests = [
   "tests/modules/flow_gate/test_git_service_error_envelope_0233.py",
   "tests/modules/flow_gate/test_git_status_slot_query_budget_0552.py",
   "tests/regression/git_concurrency/test_git_concurrency_store_0669.py",
+  "tests/regression/git/test_git_lockfile_recovery_0128.py",
   "tests/regression/git_error_contract/test_git_error_contract_0578.py",
+  "tests/regression/manual_merge/test_git_lockfile_commit_run_0128.py",
 ]
 also = []
 
@@ -2193,9 +2195,12 @@ source = [
   "flowgate/infra/db/connection.py",
   "flowgate/infra/db/dialect.py",
   "requirements.txt",
+  "flowgate/card_commands/**",
+  "flowgate/flow/graph/engine/run/command_node_service.py",
   "sql/migrations/**",
 ]
 tests = [
+  "tests/flowgate/test_card_commands_0105.py",
   "tests/flowgate/test_fg_card_execution_defaults_0144.py",
   "tests/flowgate/test_fg_card_settings.py",
   "tests/flowgate/test_fg_card_settings_part02.py",

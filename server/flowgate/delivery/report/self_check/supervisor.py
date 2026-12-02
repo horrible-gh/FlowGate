@@ -258,9 +258,23 @@ def main() -> None:
         return
     run_id = (payload.get("env") or {}).get(proof.MARKER_ENV)
     started_at = time.time()  # before spawning any target descendants
-    proc = subprocess.Popen(payload["argv"], shell=False, cwd=payload["cwd"], env=payload["env"],
-                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            start_new_session=True)
+    # The checked real file (executor.ExecTarget), proved and pinned here -- in the process that
+    # starts the target, right before its Popen. argv[0] stays the found path; the kernel runs the
+    # pinned file, so a link retargeted or a file replaced after the request's checks is never run.
+    try:
+        exec_args, pinned = executor.target_popen_args(payload.get("target"))
+    except executor.TargetChanged:
+        # No target: the server reads this as a refused spawn, not as an owner failure.
+        sys.stdout.write(json.dumps({"event": "target_changed"}) + "\n")
+        sys.stdout.flush()
+        return
+    try:
+        proc = subprocess.Popen(payload["argv"], shell=False, cwd=payload["cwd"], env=payload["env"],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                start_new_session=True, **exec_args)
+    finally:
+        if pinned is not None:
+            os.close(pinned)
     # Read before anything can reap the target: the identity every later signal is checked
     # against, and the one the server records (its own read could meet a reused PID).
     leader_start = executor.start_identity(proc.pid)
