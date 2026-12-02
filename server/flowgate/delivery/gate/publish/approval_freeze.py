@@ -37,10 +37,14 @@ Deviations from L, recorded as design changes (0669 chat):
   spawn / exec_* recording of L 2.20.3 is not built yet, so RESULT_UNKNOWN_PROTECTED
   never occurs; a timeout is judged by the following pin observation (4.6 (3)), which
   L already makes authoritative.
-* ``handle_lockfile`` never clears: a lockfile younger than LOCKFILE_STALE_AGE_SEC is
-  WAIT, an older one UNCONFIRMED (no spawn registry to prove FlowGate's own children
-  gone). UNCONFIRMED parks the job; no owner lock is protected because the durable
-  claim already closes the Group.
+* ``handle_lockfile`` (changed by flowgate.v02test.0128 F128-3; it never cleared before, for want
+  of a spawn registry to prove FlowGate's own children gone): the verdict is
+  ``infra.git.lockfile.judge``. A lockfile younger than LOCKFILE_STALE_AGE_SEC is WAIT; an older
+  one of the Group checkout (index.lock / HEAD.lock / branch ref lock) with no FlowGate git
+  running in the repository (``lockfile.running``) and no live git in the OS process list is
+  removed (GONE); one whose owner cannot be ruled out (no /proc, a git we cannot look into, a
+  path outside those three) stays UNCONFIRMED. UNCONFIRMED parks the job; no owner lock is
+  protected because the durable claim already closes the Group.
 * Orphan pins are deleted one ``update-ref -d <name> <recorded sha>`` at a time (at most
   M_MAX_CMDS_PER_HOLD per M hold), not as one ``--stdin`` batch; a refused delete is
   logged and skipped, which is the batch-failure fallback of L 2.25 anyway. Only
@@ -54,8 +58,6 @@ from __future__ import annotations
 import json
 import logging
 import math
-import re
-import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -69,6 +71,7 @@ from flowgate.infra.git.locks import instance_registry as registry
 from flowgate.delivery.gate.jobs import notifier as notifier
 from flowgate.delivery.gate.jobs import store as store
 from flowgate.infra.git.locks import manager as locks
+from flowgate.infra.git import lockfile
 from flowgate.infra.git.command import GIT_LOCAL_TIMEOUT_SEC
 from flowgate.infra.git.credentials import GitServiceError
 from flowgate.infra.git.locks.manager import _env_num, _fixed_num
@@ -93,8 +96,8 @@ def m_max_cmds_per_hold() -> int:
 
 
 def lockfile_stale_age_sec() -> int:
-    floor = 2 * max(GIT_LOCAL_TIMEOUT_SEC, m_cmd_timeout_sec())
-    return int(_fixed_num("FLOWGATE_LOCKFILE_STALE_AGE_SEC", floor, floor, 86400))
+    """One value for every git lock rule (``infra.git.lockfile.stale_age_sec``, F128-3)."""
+    return lockfile.stale_age_sec()
 
 
 def orphan_pin_sweep_every_ticks(tick_sec: float) -> int:
@@ -295,26 +298,18 @@ WAIT = "wait"
 UNCONFIRMED = "unconfirmed"
 
 
-def handle_lockfile(path: Path) -> str:
-    """L 2.21.2 without clearing (module docstring)."""
-    try:
-        st = path.stat()
-    except FileNotFoundError:
+def handle_lockfile(path: Path, checkout: Optional[Path] = None) -> str:
+    """L 2.21.2 with the shared rule of ``infra.git.lockfile`` (module docstring): GONE (absent, or
+    stale and removed now), WAIT or UNCONFIRMED. ``checkout`` is the Group worktree the lock belongs
+    to; without it nothing is removed."""
+    verdict = lockfile.clear(path, checkout, command="approval_freeze")
+    if verdict.kind in (lockfile.GONE, lockfile.STALE):
         return GONE
-    except OSError:
-        return WAIT
-    if time.time() - st.st_mtime < lockfile_stale_age_sec():
-        return WAIT
-    _log.error("git_lockfile_owner_unconfirmed: %s", path)
-    return UNCONFIRMED
-
-
-_LOCKFILE_RE = re.compile(r"Unable to create '([^']+\.lock)'")
+    return UNCONFIRMED if verdict.kind == lockfile.UNCONFIRMED else WAIT
 
 
 def _lockfile_in(stderr: Optional[str]) -> Optional[Path]:
-    m = _LOCKFILE_RE.search(stderr or "")
-    return Path(m.group(1)) if m else None
+    return lockfile.lockfile_in(stderr)
 
 
 # ── M (pin commands only; see module docstring) ──────────────────────────────
@@ -461,7 +456,7 @@ def reconcile_freeze(ctx: store.JobContext, g: _Group) -> Verdict:
     except Exception:
         return Verdict(TRANSIENT, code="lockfile_check_failed")
     for path in lockfiles:
-        r = handle_lockfile(path)
+        r = handle_lockfile(path, g.wt_path)
         if r == WAIT:
             return Verdict(TRANSIENT, code="group_lockfile_present")
         if r == UNCONFIRMED:
@@ -655,7 +650,7 @@ def _freeze_under_g(ctx: store.JobContext, origin: str) -> str:
             _release(ctx, m)
         # the exit status only feeds the lockfile branch; the pin is judged by observation (4.6)
         path = _lockfile_in(u.stderr) if u.returncode != 0 else None
-        if path is not None and handle_lockfile(path) == UNCONFIRMED:
+        if path is not None and handle_lockfile(path, g.wt_path) == UNCONFIRMED:
             return finish_freeze_recovery(ctx, "pin_lockfile_owner_unconfirmed", _FREEZING)
 
     store.ensure_lease(ctx)

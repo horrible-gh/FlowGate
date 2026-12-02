@@ -9,6 +9,8 @@ export default {
     command_card: {
       count: 'コマンド {count}件',
       empty: 'コマンドなし',
+      edit: 'コマンドを編集',
+      run_title: '実行 #{no} · {result}',
       running: '実行中 {current}/{total}',
       succeeded: '成功 {succeeded}/{total}',
       partial: '一部失敗 {succeeded}/{total}',
@@ -189,6 +191,9 @@ export default {
       incomplete: '実行未完了',
       // an open card no AI execution works on — it waits for an answer or for its writer.
       waiting_answer: '回答待ち',
+      // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+      answering_ai: 'AI回答中',
+      waiting_human_answer: '人の回答待ち',
       waiting_writer: '作成待ち',
       writing_instruction: '◌ 指示書作成中',
       writing_result: '◌ 結果作成中',

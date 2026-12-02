@@ -600,6 +600,7 @@ source = [
   "flowgate/infra/git/config.py",
   "flowgate/infra/git/credentials.py",
   "flowgate/infra/git/execution.py",
+  "flowgate/infra/git/lockfile.py",
   "flowgate/infra/git/locks/instance_registry.py",
   "flowgate/infra/git/locks/manager.py",
   "flowgate/infra/git/locks/mutex.py",
@@ -632,7 +633,9 @@ tests = [
   "tests/modules/flow_gate/test_git_service_error_envelope_0233.py",
   "tests/modules/flow_gate/test_git_status_slot_query_budget_0552.py",
   "tests/regression/git_concurrency/test_git_concurrency_store_0669.py",
+  "tests/regression/git/test_git_lockfile_recovery_0128.py",
   "tests/regression/git_error_contract/test_git_error_contract_0578.py",
+  "tests/regression/manual_merge/test_git_lockfile_commit_run_0128.py",
 ]
 also = []
 
@@ -1168,6 +1171,7 @@ source = [
   "flowgate/workspace/question/repository/answers.py",
   "flowgate/workspace/question/repository/question_items.py",
   "flowgate/workspace/question/repository/questions.py",
+  "flowgate/workspace/question/repository/user_policy_sections.py",
   "flowgate/workspace/question/repository/user_question_policies.py",
   "flowgate/workspace/question/search.py",
   "flowgate/workspace/question/tapi_routes.py",
@@ -1196,6 +1200,7 @@ source = [
   "flowgate/infra/db/dialect.py",
   "flowgate/workspace/question/repository/question_items.py",
   "flowgate/workspace/question/repository/questions.py",
+  "flowgate/workspace/question/repository/user_policy_sections.py",
   "flowgate/workspace/question/repository/user_question_policies.py",
   "flowgate/ai/invoke/q_answer_invoke.py",
   "flowgate/workspace/question/q.py",
@@ -1228,7 +1233,9 @@ also = []
 [area."conversation.question.card"]
 source = [
   "db_bootstrap.py",
+  "flowgate/ai/invoke/flow_activity.py",
   "flowgate/ai/invoke/q_answer_invoke.py",
+  "flowgate/flow/card/settings/wait/question_turn.py",
   "flowgate/infra/db/connection.py",
   "flowgate/infra/db/dialect.py",
   "flowgate/workspace/question/policy.py",
@@ -1240,7 +1247,9 @@ source = [
   "flowgate/workspace/question/repository/answers.py",
   "flowgate/workspace/question/repository/question_items.py",
   "flowgate/workspace/question/repository/questions.py",
+  "flowgate/workspace/question/repository/user_policy_sections.py",
   "flowgate/workspace/question/repository/user_question_policies.py",
+  "flowgate/workspace/question/report_policy_check.py",
   "flowgate/workspace/question/search.py",
   "flowgate/workspace/question/tapi_routes.py",
   "flowgate/workspace/question/tools.py",
@@ -1250,7 +1259,13 @@ source = [
 tests = [
   "tests/flowgate/test_chat_card_questions_v02gui_0010.py",
   "tests/flowgate/test_fg_command_result_qa_0143.py",
+  "tests/flowgate/test_fg_flow_ai_activity_f57.py",
+  "tests/flowgate/test_fg_policy_sections_f57.py",
+  "tests/flowgate/test_fg_q_running_f57.py",
+  "tests/flowgate/test_fg_q_flow_f57.py",
+  "tests/flowgate/test_fg_q_replay_f57.py",
   "tests/flowgate/test_fg_question_wait_loop_v02test_0032.py",
+  "tests/flowgate/test_fg_report_policy_f57.py",
   "tests/flowgate/test_fg_run_wire_qa_responding_0143.py",
   "tests/flowgate/test_question_policy_0021.py",
 ]
@@ -1272,6 +1287,7 @@ source = [
   "flowgate/workspace/question/repository/answers.py",
   "flowgate/workspace/question/repository/question_items.py",
   "flowgate/workspace/question/repository/questions.py",
+  "flowgate/workspace/question/repository/user_policy_sections.py",
   "flowgate/workspace/question/repository/user_question_policies.py",
   "flowgate/workspace/question/search.py",
   "flowgate/workspace/question/tapi_routes.py",
@@ -1307,6 +1323,7 @@ source = [
   "flowgate/workspace/question/repository/answers.py",
   "flowgate/workspace/question/repository/question_items.py",
   "flowgate/workspace/question/repository/questions.py",
+  "flowgate/workspace/question/repository/user_policy_sections.py",
   "flowgate/workspace/question/repository/user_question_policies.py",
   "flowgate/workspace/question/search.py",
   "flowgate/workspace/question/tapi_routes.py",
@@ -1339,6 +1356,7 @@ source = [
   "flowgate/workspace/question/repository/answers.py",
   "flowgate/workspace/question/repository/question_items.py",
   "flowgate/workspace/question/repository/questions.py",
+  "flowgate/workspace/question/repository/user_policy_sections.py",
   "flowgate/workspace/question/repository/user_question_policies.py",
   "flowgate/workspace/question/search.py",
   "flowgate/workspace/question/tapi_routes.py",
@@ -1359,6 +1377,7 @@ source = [
   "flowgate/infra/db/dialect.py",
   "flowgate/workspace/question/policy.py",
   "flowgate/workspace/question/policy_assistant.py",
+  "flowgate/workspace/question/policy_precheck.py",
   "flowgate/workspace/question/precheck.py",
   "flowgate/workspace/question/q.py",
   "flowgate/workspace/question/qa.py",
@@ -1366,6 +1385,7 @@ source = [
   "flowgate/workspace/question/repository/answers.py",
   "flowgate/workspace/question/repository/question_items.py",
   "flowgate/workspace/question/repository/questions.py",
+  "flowgate/workspace/question/repository/user_policy_sections.py",
   "flowgate/workspace/question/repository/user_question_policies.py",
   "flowgate/workspace/question/search.py",
   "flowgate/workspace/question/tapi_routes.py",
@@ -1375,6 +1395,8 @@ source = [
 ]
 tests = [
   "tests/flowgate/test_ai_text_guard_0051.py",
+  "tests/flowgate/test_fg_qa_policy_precheck_f57.py",
+  "tests/flowgate/test_fg_qa_section_f57.py",
   "tests/flowgate/test_question_loop_precheck_integration_0051.py",
   "tests/flowgate/test_question_precheck_ingress_0051.py",
   "tests/flowgate/test_question_search_precheck_0051.py",
@@ -2169,6 +2191,7 @@ source = [
   "flowgate/flow/card/settings/wait/action_guard.py",
   "flowgate/flow/card/settings/wait/question.py",
   "flowgate/flow/card/settings/wait/question_loop.py",
+  "flowgate/flow/card/settings/wait/question_turn.py",
   "flowgate/infra/db/connection.py",
   "flowgate/infra/db/dialect.py",
   "requirements.txt",
@@ -2718,6 +2741,7 @@ source = [
   "flowgate/flow/card/settings/wait/action_guard.py",
   "flowgate/flow/card/settings/wait/question.py",
   "flowgate/flow/card/settings/wait/question_loop.py",
+  "flowgate/flow/card/settings/wait/question_turn.py",
   "flowgate/flow/graph/engine/run/result_binder.py",
   "tests/flowgate/l3_states_support_0127.py",
   "tests/flowgate/l3verify_support_0127.py"
@@ -2820,6 +2844,7 @@ source = [
   "flowgate/flow/card/settings/wait/action_guard.py",
   "flowgate/flow/card/settings/wait/question.py",
   "flowgate/flow/card/settings/wait/question_loop.py",
+  "flowgate/flow/card/settings/wait/question_turn.py",
   "flowgate/flow/graph/engine/run/result_binder.py",
   "tests/flowgate/l3_states_support_0127.py",
   "tests/flowgate/l3verify_support_0127.py"
@@ -2848,7 +2873,7 @@ tests = [
 also = []
 
 [area."card.settings.retry_review.1"]
-source = ["tests/flowgate/settings_retry_support_0126.py", "db_bootstrap.py", "flowgate/flow/card/settings/__init__.py", "flowgate/flow/card/settings/context.py", "flowgate/flow/card/settings/fields.py", "flowgate/flow/card/settings/integration.py", "flowgate/flow/card/settings/repository.py", "flowgate/flow/card/settings/review/assigned.py", "flowgate/flow/card/settings/review/exhaustion.py", "flowgate/flow/card/settings/review/report_baseline.py", "flowgate/flow/card/settings/review/result_recovery.py", "flowgate/flow/card/settings/review/stage.py", "flowgate/flow/card/settings/routes.py", "flowgate/flow/card/settings/runtime/__init__.py", "flowgate/flow/card/settings/runtime/auto_approval.py", "flowgate/flow/card/settings/runtime/flow_access.py", "flowgate/flow/card/settings/runtime/question_reads.py", "flowgate/flow/card/settings/runtime/run_reads.py", "flowgate/flow/card/settings/runtime/run_steps.py", "flowgate/flow/card/settings/settings.py", "flowgate/flow/card/settings/stages/assignment.py", "flowgate/flow/card/settings/stages/manual.py", "flowgate/flow/card/settings/stages/view.py", "flowgate/flow/card/settings/ts_execution.py", "flowgate/flow/card/settings/verify_limits.py", "flowgate/flow/card/settings/wait/action_guard.py", "flowgate/flow/card/settings/wait/question.py", "flowgate/flow/card/settings/wait/question_loop.py", "flowgate/infra/db/connection.py", "flowgate/infra/db/dialect.py", "requirements.txt", "sql/migrations/**"]
+source = ["tests/flowgate/settings_retry_support_0126.py", "db_bootstrap.py", "flowgate/flow/card/settings/__init__.py", "flowgate/flow/card/settings/context.py", "flowgate/flow/card/settings/fields.py", "flowgate/flow/card/settings/integration.py", "flowgate/flow/card/settings/repository.py", "flowgate/flow/card/settings/review/assigned.py", "flowgate/flow/card/settings/review/exhaustion.py", "flowgate/flow/card/settings/review/report_baseline.py", "flowgate/flow/card/settings/review/result_recovery.py", "flowgate/flow/card/settings/review/stage.py", "flowgate/flow/card/settings/routes.py", "flowgate/flow/card/settings/runtime/__init__.py", "flowgate/flow/card/settings/runtime/auto_approval.py", "flowgate/flow/card/settings/runtime/flow_access.py", "flowgate/flow/card/settings/runtime/question_reads.py", "flowgate/flow/card/settings/runtime/run_reads.py", "flowgate/flow/card/settings/runtime/run_steps.py", "flowgate/flow/card/settings/settings.py", "flowgate/flow/card/settings/stages/assignment.py", "flowgate/flow/card/settings/stages/manual.py", "flowgate/flow/card/settings/stages/view.py", "flowgate/flow/card/settings/ts_execution.py", "flowgate/flow/card/settings/verify_limits.py", "flowgate/flow/card/settings/wait/action_guard.py", "flowgate/flow/card/settings/wait/question.py", "flowgate/flow/card/settings/wait/question_loop.py", "flowgate/flow/card/settings/wait/question_turn.py", "flowgate/infra/db/connection.py", "flowgate/infra/db/dialect.py", "requirements.txt", "sql/migrations/**"]
 tests = [
   "tests/flowgate/settings_retry_0126/test_changed_review_to_no_review_drives_completion_without_old_ai.py",
   "tests/flowgate/settings_retry_0126/test_changed_review_to_no_review_drives_completion_without_old_ai_full.py",
@@ -2862,7 +2887,7 @@ tests = [
 also = []
 
 [area."card.settings.retry_review.2"]
-source = ["tests/flowgate/settings_retry_support_0126.py", "db_bootstrap.py", "flowgate/flow/card/settings/__init__.py", "flowgate/flow/card/settings/context.py", "flowgate/flow/card/settings/fields.py", "flowgate/flow/card/settings/integration.py", "flowgate/flow/card/settings/repository.py", "flowgate/flow/card/settings/review/assigned.py", "flowgate/flow/card/settings/review/exhaustion.py", "flowgate/flow/card/settings/review/report_baseline.py", "flowgate/flow/card/settings/review/result_recovery.py", "flowgate/flow/card/settings/review/stage.py", "flowgate/flow/card/settings/routes.py", "flowgate/flow/card/settings/runtime/__init__.py", "flowgate/flow/card/settings/runtime/auto_approval.py", "flowgate/flow/card/settings/runtime/flow_access.py", "flowgate/flow/card/settings/runtime/question_reads.py", "flowgate/flow/card/settings/runtime/run_reads.py", "flowgate/flow/card/settings/runtime/run_steps.py", "flowgate/flow/card/settings/settings.py", "flowgate/flow/card/settings/stages/assignment.py", "flowgate/flow/card/settings/stages/manual.py", "flowgate/flow/card/settings/stages/view.py", "flowgate/flow/card/settings/ts_execution.py", "flowgate/flow/card/settings/verify_limits.py", "flowgate/flow/card/settings/wait/action_guard.py", "flowgate/flow/card/settings/wait/question.py", "flowgate/flow/card/settings/wait/question_loop.py", "flowgate/infra/db/connection.py", "flowgate/infra/db/dialect.py", "requirements.txt", "sql/migrations/**"]
+source = ["tests/flowgate/settings_retry_support_0126.py", "db_bootstrap.py", "flowgate/flow/card/settings/__init__.py", "flowgate/flow/card/settings/context.py", "flowgate/flow/card/settings/fields.py", "flowgate/flow/card/settings/integration.py", "flowgate/flow/card/settings/repository.py", "flowgate/flow/card/settings/review/assigned.py", "flowgate/flow/card/settings/review/exhaustion.py", "flowgate/flow/card/settings/review/report_baseline.py", "flowgate/flow/card/settings/review/result_recovery.py", "flowgate/flow/card/settings/review/stage.py", "flowgate/flow/card/settings/routes.py", "flowgate/flow/card/settings/runtime/__init__.py", "flowgate/flow/card/settings/runtime/auto_approval.py", "flowgate/flow/card/settings/runtime/flow_access.py", "flowgate/flow/card/settings/runtime/question_reads.py", "flowgate/flow/card/settings/runtime/run_reads.py", "flowgate/flow/card/settings/runtime/run_steps.py", "flowgate/flow/card/settings/settings.py", "flowgate/flow/card/settings/stages/assignment.py", "flowgate/flow/card/settings/stages/manual.py", "flowgate/flow/card/settings/stages/view.py", "flowgate/flow/card/settings/ts_execution.py", "flowgate/flow/card/settings/verify_limits.py", "flowgate/flow/card/settings/wait/action_guard.py", "flowgate/flow/card/settings/wait/question.py", "flowgate/flow/card/settings/wait/question_loop.py", "flowgate/flow/card/settings/wait/question_turn.py", "flowgate/infra/db/connection.py", "flowgate/infra/db/dialect.py", "requirements.txt", "sql/migrations/**"]
 tests = [
   "tests/flowgate/settings_retry_0126/test_known_changed_version_can_reask_the_same_revision.py",
   "tests/flowgate/settings_retry_0126/test_known_changed_version_can_reask_the_same_revision_full.py",
@@ -2876,7 +2901,7 @@ tests = [
 also = []
 
 [area."card.settings.retry_review.3"]
-source = ["tests/flowgate/settings_retry_support_0126.py", "db_bootstrap.py", "flowgate/flow/card/settings/__init__.py", "flowgate/flow/card/settings/context.py", "flowgate/flow/card/settings/fields.py", "flowgate/flow/card/settings/integration.py", "flowgate/flow/card/settings/repository.py", "flowgate/flow/card/settings/review/assigned.py", "flowgate/flow/card/settings/review/exhaustion.py", "flowgate/flow/card/settings/review/report_baseline.py", "flowgate/flow/card/settings/review/result_recovery.py", "flowgate/flow/card/settings/review/stage.py", "flowgate/flow/card/settings/routes.py", "flowgate/flow/card/settings/runtime/__init__.py", "flowgate/flow/card/settings/runtime/auto_approval.py", "flowgate/flow/card/settings/runtime/flow_access.py", "flowgate/flow/card/settings/runtime/question_reads.py", "flowgate/flow/card/settings/runtime/run_reads.py", "flowgate/flow/card/settings/runtime/run_steps.py", "flowgate/flow/card/settings/settings.py", "flowgate/flow/card/settings/stages/assignment.py", "flowgate/flow/card/settings/stages/manual.py", "flowgate/flow/card/settings/stages/view.py", "flowgate/flow/card/settings/ts_execution.py", "flowgate/flow/card/settings/verify_limits.py", "flowgate/flow/card/settings/wait/action_guard.py", "flowgate/flow/card/settings/wait/question.py", "flowgate/flow/card/settings/wait/question_loop.py", "flowgate/infra/db/connection.py", "flowgate/infra/db/dialect.py", "requirements.txt", "sql/migrations/**"]
+source = ["tests/flowgate/settings_retry_support_0126.py", "db_bootstrap.py", "flowgate/flow/card/settings/__init__.py", "flowgate/flow/card/settings/context.py", "flowgate/flow/card/settings/fields.py", "flowgate/flow/card/settings/integration.py", "flowgate/flow/card/settings/repository.py", "flowgate/flow/card/settings/review/assigned.py", "flowgate/flow/card/settings/review/exhaustion.py", "flowgate/flow/card/settings/review/report_baseline.py", "flowgate/flow/card/settings/review/result_recovery.py", "flowgate/flow/card/settings/review/stage.py", "flowgate/flow/card/settings/routes.py", "flowgate/flow/card/settings/runtime/__init__.py", "flowgate/flow/card/settings/runtime/auto_approval.py", "flowgate/flow/card/settings/runtime/flow_access.py", "flowgate/flow/card/settings/runtime/question_reads.py", "flowgate/flow/card/settings/runtime/run_reads.py", "flowgate/flow/card/settings/runtime/run_steps.py", "flowgate/flow/card/settings/settings.py", "flowgate/flow/card/settings/stages/assignment.py", "flowgate/flow/card/settings/stages/manual.py", "flowgate/flow/card/settings/stages/view.py", "flowgate/flow/card/settings/ts_execution.py", "flowgate/flow/card/settings/verify_limits.py", "flowgate/flow/card/settings/wait/action_guard.py", "flowgate/flow/card/settings/wait/question.py", "flowgate/flow/card/settings/wait/question_loop.py", "flowgate/flow/card/settings/wait/question_turn.py", "flowgate/infra/db/connection.py", "flowgate/infra/db/dialect.py", "requirements.txt", "sql/migrations/**"]
 tests = [
   "tests/flowgate/settings_retry_0126/test_review_failed_review.py",
   "tests/flowgate/settings_retry_0126/test_review_failed_review_full.py",
@@ -2887,7 +2912,7 @@ also = []
 
 
 [area."card.settings.retry_recovery.1"]
-source = ["tests/flowgate/settings_retry_support_0126.py", "db_bootstrap.py", "flowgate/flow/card/settings/__init__.py", "flowgate/flow/card/settings/context.py", "flowgate/flow/card/settings/fields.py", "flowgate/flow/card/settings/integration.py", "flowgate/flow/card/settings/repository.py", "flowgate/flow/card/settings/review/assigned.py", "flowgate/flow/card/settings/review/exhaustion.py", "flowgate/flow/card/settings/review/report_baseline.py", "flowgate/flow/card/settings/review/result_recovery.py", "flowgate/flow/card/settings/review/stage.py", "flowgate/flow/card/settings/routes.py", "flowgate/flow/card/settings/runtime/__init__.py", "flowgate/flow/card/settings/runtime/auto_approval.py", "flowgate/flow/card/settings/runtime/flow_access.py", "flowgate/flow/card/settings/runtime/question_reads.py", "flowgate/flow/card/settings/runtime/run_reads.py", "flowgate/flow/card/settings/runtime/run_steps.py", "flowgate/flow/card/settings/settings.py", "flowgate/flow/card/settings/stages/assignment.py", "flowgate/flow/card/settings/stages/manual.py", "flowgate/flow/card/settings/stages/view.py", "flowgate/flow/card/settings/ts_execution.py", "flowgate/flow/card/settings/verify_limits.py", "flowgate/flow/card/settings/wait/action_guard.py", "flowgate/flow/card/settings/wait/question.py", "flowgate/flow/card/settings/wait/question_loop.py", "flowgate/infra/db/connection.py", "flowgate/infra/db/dialect.py", "requirements.txt", "sql/migrations/**"]
+source = ["tests/flowgate/settings_retry_support_0126.py", "db_bootstrap.py", "flowgate/flow/card/settings/__init__.py", "flowgate/flow/card/settings/context.py", "flowgate/flow/card/settings/fields.py", "flowgate/flow/card/settings/integration.py", "flowgate/flow/card/settings/repository.py", "flowgate/flow/card/settings/review/assigned.py", "flowgate/flow/card/settings/review/exhaustion.py", "flowgate/flow/card/settings/review/report_baseline.py", "flowgate/flow/card/settings/review/result_recovery.py", "flowgate/flow/card/settings/review/stage.py", "flowgate/flow/card/settings/routes.py", "flowgate/flow/card/settings/runtime/__init__.py", "flowgate/flow/card/settings/runtime/auto_approval.py", "flowgate/flow/card/settings/runtime/flow_access.py", "flowgate/flow/card/settings/runtime/question_reads.py", "flowgate/flow/card/settings/runtime/run_reads.py", "flowgate/flow/card/settings/runtime/run_steps.py", "flowgate/flow/card/settings/settings.py", "flowgate/flow/card/settings/stages/assignment.py", "flowgate/flow/card/settings/stages/manual.py", "flowgate/flow/card/settings/stages/view.py", "flowgate/flow/card/settings/ts_execution.py", "flowgate/flow/card/settings/verify_limits.py", "flowgate/flow/card/settings/wait/action_guard.py", "flowgate/flow/card/settings/wait/question.py", "flowgate/flow/card/settings/wait/question_loop.py", "flowgate/flow/card/settings/wait/question_turn.py", "flowgate/infra/db/connection.py", "flowgate/infra/db/dialect.py", "requirements.txt", "sql/migrations/**"]
 tests = [
   "tests/flowgate/settings_retry_0126/test_instruction_verdict_hold_resolves_current_instruction_reworker_and_limit.py",
   "tests/flowgate/settings_retry_0126/test_instruction_verdict_hold_resolves_current_instruction_reworker_and_limit_full.py",
@@ -2901,7 +2926,7 @@ tests = [
 also = []
 
 [area."card.settings.retry_recovery.2"]
-source = ["tests/flowgate/settings_retry_support_0126.py", "db_bootstrap.py", "flowgate/flow/card/settings/__init__.py", "flowgate/flow/card/settings/context.py", "flowgate/flow/card/settings/fields.py", "flowgate/flow/card/settings/integration.py", "flowgate/flow/card/settings/repository.py", "flowgate/flow/card/settings/review/assigned.py", "flowgate/flow/card/settings/review/exhaustion.py", "flowgate/flow/card/settings/review/report_baseline.py", "flowgate/flow/card/settings/review/result_recovery.py", "flowgate/flow/card/settings/review/stage.py", "flowgate/flow/card/settings/routes.py", "flowgate/flow/card/settings/runtime/__init__.py", "flowgate/flow/card/settings/runtime/auto_approval.py", "flowgate/flow/card/settings/runtime/flow_access.py", "flowgate/flow/card/settings/runtime/question_reads.py", "flowgate/flow/card/settings/runtime/run_reads.py", "flowgate/flow/card/settings/runtime/run_steps.py", "flowgate/flow/card/settings/settings.py", "flowgate/flow/card/settings/stages/assignment.py", "flowgate/flow/card/settings/stages/manual.py", "flowgate/flow/card/settings/stages/view.py", "flowgate/flow/card/settings/ts_execution.py", "flowgate/flow/card/settings/verify_limits.py", "flowgate/flow/card/settings/wait/action_guard.py", "flowgate/flow/card/settings/wait/question.py", "flowgate/flow/card/settings/wait/question_loop.py", "flowgate/infra/db/connection.py", "flowgate/infra/db/dialect.py", "requirements.txt", "sql/migrations/**"]
+source = ["tests/flowgate/settings_retry_support_0126.py", "db_bootstrap.py", "flowgate/flow/card/settings/__init__.py", "flowgate/flow/card/settings/context.py", "flowgate/flow/card/settings/fields.py", "flowgate/flow/card/settings/integration.py", "flowgate/flow/card/settings/repository.py", "flowgate/flow/card/settings/review/assigned.py", "flowgate/flow/card/settings/review/exhaustion.py", "flowgate/flow/card/settings/review/report_baseline.py", "flowgate/flow/card/settings/review/result_recovery.py", "flowgate/flow/card/settings/review/stage.py", "flowgate/flow/card/settings/routes.py", "flowgate/flow/card/settings/runtime/__init__.py", "flowgate/flow/card/settings/runtime/auto_approval.py", "flowgate/flow/card/settings/runtime/flow_access.py", "flowgate/flow/card/settings/runtime/question_reads.py", "flowgate/flow/card/settings/runtime/run_reads.py", "flowgate/flow/card/settings/runtime/run_steps.py", "flowgate/flow/card/settings/settings.py", "flowgate/flow/card/settings/stages/assignment.py", "flowgate/flow/card/settings/stages/manual.py", "flowgate/flow/card/settings/stages/view.py", "flowgate/flow/card/settings/ts_execution.py", "flowgate/flow/card/settings/verify_limits.py", "flowgate/flow/card/settings/wait/action_guard.py", "flowgate/flow/card/settings/wait/question.py", "flowgate/flow/card/settings/wait/question_loop.py", "flowgate/flow/card/settings/wait/question_turn.py", "flowgate/infra/db/connection.py", "flowgate/infra/db/dialect.py", "requirements.txt", "sql/migrations/**"]
 tests = [
   "tests/flowgate/settings_retry_0126/test_race_review_not_started.py",
   "tests/flowgate/settings_retry_0126/test_race_review_not_started_full.py",
@@ -2915,7 +2940,7 @@ tests = [
 also = []
 
 [area."card.settings.retry_recovery.3"]
-source = ["tests/flowgate/settings_retry_support_0126.py", "db_bootstrap.py", "flowgate/flow/card/settings/__init__.py", "flowgate/flow/card/settings/context.py", "flowgate/flow/card/settings/fields.py", "flowgate/flow/card/settings/integration.py", "flowgate/flow/card/settings/repository.py", "flowgate/flow/card/settings/review/assigned.py", "flowgate/flow/card/settings/review/exhaustion.py", "flowgate/flow/card/settings/review/report_baseline.py", "flowgate/flow/card/settings/review/result_recovery.py", "flowgate/flow/card/settings/review/stage.py", "flowgate/flow/card/settings/routes.py", "flowgate/flow/card/settings/runtime/__init__.py", "flowgate/flow/card/settings/runtime/auto_approval.py", "flowgate/flow/card/settings/runtime/flow_access.py", "flowgate/flow/card/settings/runtime/question_reads.py", "flowgate/flow/card/settings/runtime/run_reads.py", "flowgate/flow/card/settings/runtime/run_steps.py", "flowgate/flow/card/settings/settings.py", "flowgate/flow/card/settings/stages/assignment.py", "flowgate/flow/card/settings/stages/manual.py", "flowgate/flow/card/settings/stages/view.py", "flowgate/flow/card/settings/ts_execution.py", "flowgate/flow/card/settings/verify_limits.py", "flowgate/flow/card/settings/wait/action_guard.py", "flowgate/flow/card/settings/wait/question.py", "flowgate/flow/card/settings/wait/question_loop.py", "flowgate/infra/db/connection.py", "flowgate/infra/db/dialect.py", "requirements.txt", "sql/migrations/**"]
+source = ["tests/flowgate/settings_retry_support_0126.py", "db_bootstrap.py", "flowgate/flow/card/settings/__init__.py", "flowgate/flow/card/settings/context.py", "flowgate/flow/card/settings/fields.py", "flowgate/flow/card/settings/integration.py", "flowgate/flow/card/settings/repository.py", "flowgate/flow/card/settings/review/assigned.py", "flowgate/flow/card/settings/review/exhaustion.py", "flowgate/flow/card/settings/review/report_baseline.py", "flowgate/flow/card/settings/review/result_recovery.py", "flowgate/flow/card/settings/review/stage.py", "flowgate/flow/card/settings/routes.py", "flowgate/flow/card/settings/runtime/__init__.py", "flowgate/flow/card/settings/runtime/auto_approval.py", "flowgate/flow/card/settings/runtime/flow_access.py", "flowgate/flow/card/settings/runtime/question_reads.py", "flowgate/flow/card/settings/runtime/run_reads.py", "flowgate/flow/card/settings/runtime/run_steps.py", "flowgate/flow/card/settings/settings.py", "flowgate/flow/card/settings/stages/assignment.py", "flowgate/flow/card/settings/stages/manual.py", "flowgate/flow/card/settings/stages/view.py", "flowgate/flow/card/settings/ts_execution.py", "flowgate/flow/card/settings/verify_limits.py", "flowgate/flow/card/settings/wait/action_guard.py", "flowgate/flow/card/settings/wait/question.py", "flowgate/flow/card/settings/wait/question_loop.py", "flowgate/flow/card/settings/wait/question_turn.py", "flowgate/infra/db/connection.py", "flowgate/infra/db/dialect.py", "requirements.txt", "sql/migrations/**"]
 tests = [
   "tests/flowgate/settings_retry_0126/test_writer_no_result.py",
   "tests/flowgate/settings_retry_0126/test_writer_no_result_full.py",

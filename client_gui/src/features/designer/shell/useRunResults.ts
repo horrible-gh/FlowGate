@@ -67,7 +67,8 @@ export function useRunResults(deps: RunResultDeps): {
   watch(
     () => Object.keys(runResult.pending).map((flowId) => {
       const run = center.runStatus(flowId).run
-      return [flowId, isOpenTab(flowId), run?.runId ?? '', run?.status ?? '', run?.lastEventSeq ?? ''].join('|')
+      // F57-3 (Q-8): an AI's question hold ending (a person's turn) is a change too, even with the same sequence.
+      return [flowId, isOpenTab(flowId), run?.runId ?? '', run?.status ?? '', run?.lastEventSeq ?? '', run?.qaResponding === true ? 'qa' : ''].join('|')
     }).join('\n'),
     () => {
       for (const flowId of Object.keys(runResult.pending)) {

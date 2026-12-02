@@ -1,5 +1,5 @@
 // Graph run, time machine and role wait / submission types of a Flow, re-exported by types.ts.
-import type { UncarriedChanges } from './canvasTypes'
+import type { ReportPolicyRecord, UncarriedChanges } from './canvasTypes'
 
 // the Graph run of a Flow (S5: start / current / stop / resume). The top
 // band's "다음 단계" · "전체 실행" · "중지" drive it; the Canvas shows the node states it causes.
@@ -26,6 +26,11 @@ export interface FlowRunNode extends RoleRunFields {
   hold?: boolean
   /** the card's AI asked a question still unanswered; absent when not sent. */
   question?: boolean
+  /**
+   * F57-3 (0057 0001-R 4.3.2, Q-10): whose turn the card's unanswered question is (`question_state`) — `ai_answering`
+   * (an AI holds one of them: "AI 답변 중") or `awaiting_human` ("사람 답 대기"); null with no question. Absent when not sent.
+   */
+  questionState?: FlowQuestionState | null
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
   /**
    * the card is running now — the card settings' running lock a title save is refused by
@@ -41,6 +46,8 @@ export interface FlowRunNode extends RoleRunFields {
   /** (B-2): why the result was not approved automatically while the card awaits its approval (the latest B-1 reason, e.g. `approval_refused`, `review_not_passed:review_count_exhausted`), or null; absent when not sent. */
   reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
   approvalWaitReason?: string | null
+  /** F57-5: the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
+  reportPolicy?: ReportPolicyRecord | null
   /** v02gui.0015 T2: the earlier attempts' uncommitted changes not carried over, null when none; absent when not sent. */
   uncarriedChanges?: UncarriedChanges | null
   /** abandoned gate recovery waits for the existing Time Machine. */
@@ -85,6 +92,11 @@ export interface FlowRun {
    * the server's word; the header holds "다음 단계" / "전체 실행" on it). Absent when not sent (an older server).
    */
   qaResponding?: boolean
+  /**
+   * F57-3 (0057 0001-R 4.3.2, Q-9): the run's Q-answer AIs (`qa_responders`), one per question an AI holds — shown to
+   * whoever reads the run as "<card name> · Q 답변". Absent when not sent (an older server).
+   */
+  qaResponders?: FlowQaResponder[]
 }
 
 /**
@@ -171,4 +183,25 @@ export interface RoleRunFields {
   waitReason?: RoleWaitReason | null
   stageAssignments?: RoleStageAssignment[] | null
   approvalWaitSubmission?: RoleSubmission | null
+}
+
+/** F57-3 (0057 0001-R 4.3.2, Q-10): whose turn a card's unanswered question is (`node_runs[].question_state`). */
+export type FlowQuestionState = 'ai_answering' | 'awaiting_human'
+
+/**
+ * F57-3 (0057 0001-R 4.3.2, Q-9): one Q-answer AI of a run read (`qa_responders[]`): the server's label
+ * ("<card name> · Q 답변"), the card, the question and its responder. `state`: `answering` (a responder run works),
+ * `starting` (none claimed it yet / between retries) or `retry_wait` (fast retries spent, the next try waits) — all the
+ * AI's turn (open key, as sent).
+ */
+export interface FlowQaResponder {
+  label: string
+  nodeKey: string
+  cardName: string
+  itemId: number | null
+  seq: number | null
+  docId: string | null
+  responderRunId: string | null
+  providerId: string | null
+  state: string
 }

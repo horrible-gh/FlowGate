@@ -29,6 +29,7 @@
       :notifications-open="notificationsOpen"
       :notification-project-id="projectId"
       :notification-project="notificationProject"
+      :flow-activity="flowActivity"
       @close-notifications="notificationsOpen = false"
       :run-phase="runPhase"
       :density="top.density"
@@ -387,7 +388,7 @@ const explorerSelection = ref<ExplorerSelection>(null)
 const explorerExpanded = ref<readonly string[]>([])
 
 const {
-  runPhase, runBand, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity, moveStep,
+  runPhase, runBand, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity, moveStep,
 } = useDesignerTopBand({ center, top, layout, projectId, hasWorkTarget, explorerSelection, runRefusal })
 
 // Bumped after a Group / Flow was created so the Explorer re-reads the tree it shows.

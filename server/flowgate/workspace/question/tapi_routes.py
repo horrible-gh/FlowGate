@@ -17,6 +17,7 @@ Auth:
 from __future__ import annotations
 
 import functools
+import logging
 from typing import List, Optional, Tuple, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -340,8 +341,12 @@ class AiAnswerRequest(BaseModel):
 
 
 class EscalateRequest(BaseModel):
-    """[사용자 판단 이관] body (0661 T0004 F5) — the responder's reason a human must decide."""
+    """[사용자 판단 이관] body (0661 T0004 F5) — the responder's reason a human must decide. F57 ⓪ rule 3: the
+    question policy's item that makes it a person's (``policy_item``, kept on the item's hand-off message) is required:
+    the route refuses a hand-off without it (422 ``policy_item_required``) and the item stays the AI's. Optional here only
+    so that refusal is the route's own, after the encoding check."""
     reason: str
+    policy_item: Optional[str] = None
 
     @field_validator("reason")
     @classmethod
@@ -434,6 +439,7 @@ def _in_document_write(handler):
 @_in_document_write
 def _add_questions_response(
     doc_id: str, body: AddQuestionsRequest, user_id: str, ai_run_id: Optional[str] = None,
+    policy_answers: Optional[dict] = None,
 ) -> JSONResponse:
     project_id = _doc_project_or_403(doc_id, user_id, "project.document.create", reject_disposed=True)
     if isinstance(project_id, JSONResponse):
@@ -448,10 +454,48 @@ def _add_questions_response(
             project_id=project_id or None,
             notify_audience=user_id if body.asker_kind == "ai" else None,
             asker_provenance=_resolve_ai_provenance(ai_run_id) if body.asker_kind == "ai" else None,
+            policy_answers=policy_answers if body.asker_kind == "ai" else None,
         )
     except HTTPException as exc:
         return _fail(exc.status_code, exc.detail)
     return JSONResponse(content={"ok": True, **result})
+
+
+def _policy_precheck(request: Request, doc_id: str, body: AddQuestionsRequest) -> dict:
+    """F57 (requirement 4.2 item 2): {question index: AI-decided answer} for an AI worker's questions its user's QA
+    policy leaves to the AI (``policy_precheck.decide``); {} for a person's questions and on any doubt.
+
+    It runs before the write session and the document guard, so its AI call never holds the Stop gate, the Flow's
+    guard or a transaction. Only read-only judgements are made here; the registration below judges everything again
+    (authentication, fencing, encoding, permission) and applies an answer only to a question it would register.
+    """
+    try:
+        raw = _extract_bearer(request)
+        if raw is None:
+            return {}
+        try:
+            token_rec = token_service.verify(raw)
+        except HTTPException:
+            return {}
+        if not token_rec or token_rec.get("doc_ref") not in (None, "", doc_id):
+            return {}
+        ai_run_id = token_rec.get("ai_run_id")
+        if q_service.is_question_responder_run(ai_run_id) or _reject_conversation_doc(doc_id) is not None:
+            return {}
+        if any(ai_text_guard.corruption_signal(q.title) or ai_text_guard.corruption_signal(q.body)
+               for q in body.questions):
+            return {}                   # the encoding gate refuses it below; no call is spent on it
+        anchor = q_service.resolve_question_anchor(doc_id)
+        if isinstance(_doc_project_or_403(anchor, token_rec["issued_to"], "project.document.create",
+                                          reject_disposed=True), JSONResponse):
+            return {}
+        from flowgate.workspace.question import policy_precheck
+        return policy_precheck.decide(anchor, [q.model_dump() for q in body.questions],
+                                      issued_to=token_rec["issued_to"], ai_run_id=ai_run_id,
+                                      provenance=_resolve_ai_provenance(ai_run_id))
+    except Exception:  # noqa: BLE001 -- the check never blocks a registration
+        logging.getLogger(__name__).warning("question policy precheck failed doc=%s", doc_id, exc_info=True)
+        return {}
 
 
 @_in_document_write
@@ -508,11 +552,23 @@ def _detail_response(doc_id: str, user_id: str) -> JSONResponse:
 # ── POST /q/{doc_id}/questions — add query ──────────────────────────────────────
 
 @router.post("/q/{doc_id}/questions")
-@_in_write_session
 def post_add_questions(
     doc_id: str,
     body: AddQuestionsRequest,
     request: Request,
+):
+    """Add N queries to a document; an AI worker's questions pass the QA policy check first (``_policy_precheck``,
+    before the write session) and the registration itself runs in ``_post_add_questions``."""
+    policy_answers = _policy_precheck(request, doc_id, body)
+    return _post_add_questions(doc_id, body, request, policy_answers)
+
+
+@_in_write_session
+def _post_add_questions(
+    doc_id: str,
+    body: AddQuestionsRequest,
+    request: Request,
+    policy_answers: Optional[dict] = None,
 ):
     """Add N queries to a document (lazily creates the container if missing).
 
@@ -565,7 +621,8 @@ def post_add_questions(
         # current work-context document (in-progress report doc, else its predecessor
         # instruction doc). Human [+query] (forced_kind is None) registers where it clicks.
         doc_id = q_service.resolve_question_anchor(doc_id)
-    return _add_questions_response(doc_id, body, user_id, ai_run_id=ai_run_id)
+    return _add_questions_response(doc_id, body, user_id, ai_run_id=ai_run_id,
+                                   policy_answers=policy_answers if forced_kind is not None else None)
 
 
 # ── POST /q/{doc_id}/items/{item_id}/answers — register answer ────────────────────────
@@ -650,15 +707,23 @@ def post_escalate_to_user(
     project_id = _doc_project_or_403(doc_id, user_id, "project.document.create", reject_disposed=True)
     if isinstance(project_id, JSONResponse):
         return project_id
-    rejected, cleaned = _encoding_gate(request, {"reason": body.reason}, ("reason",))
+    texts = {"reason": body.reason, **({"policy_item": body.policy_item} if body.policy_item else {})}
+    rejected, cleaned = _encoding_gate(request, texts, ("reason",))
     if rejected is not None:
         return rejected
     if not cleaned["reason"].strip():
         return _fail(422, "reason must not be empty")
+    policy_item = " ".join((cleaned.get("policy_item") or "").split())
+    if not policy_item:
+        # F57 ⓪ rule 3 (0057 0001-R 4.3.1, Q-3): a person's turn only under the question policy, and the Q keeps
+        # which item — a hand-off naming none is refused before the item is touched (it stays the AI's turn)
+        return _fail(422, "policy_item must name the question policy item that makes this a person's decision",
+                     {"code": "policy_item_required", "field": "policy_item"})
     try:
         result = q_service.escalate_to_user(
             doc_id, item_id, cleaned["reason"],
             writer_ai_run_id=ai_run_id, actor_user_id=user_id, notify_audience=user_id,
+            policy_item=policy_item,
         )
     except HTTPException as exc:
         return _fail(exc.status_code, exc.detail)

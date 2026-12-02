@@ -139,6 +139,7 @@ export default {
       retry_max_delay_sec: 'Longest retry interval',
       inbox_content_max_bytes: 'Largest size',
       inbox_dryrun_max: 'Previews per run',
+      policy_reject_limit: 'Policy rejection limit',
       source_max_files: 'Files',
       source_max_total_bytes: 'Total size',
       source_measure_seconds: 'Longest time',
@@ -148,6 +149,7 @@ export default {
     hints: {
       selfcheck_serial_reserve: 'Not given to parallel runs',
       selfcheck_unblocked: 'Names unblocked on this server',
+      policy_reject_limit: 'Times one result is rejected per policy section; after that it passes marked as policy not met',
     },
     unblock: {
       none: 'None unblocked',

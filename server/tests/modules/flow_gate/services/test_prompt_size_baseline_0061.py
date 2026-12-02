@@ -359,6 +359,28 @@ def test_representative_sum_within_baseline(env):
     _check("prompts", "SUM.P1-P10", total)
 
 
+def test_policy_share_of_the_representative_sum(env, monkeypatch):
+    """flowgate.v02test.0057 F57-4: how much of SUM.P1-P10 is the user's policy put into the instructions.
+
+    Every representative case is built twice in the same stubbed world: as delivered, and with no policy block
+    (``question_policy.prompt_parts`` empty; the card's Q guide then keeps its help-item pointer). One
+    ``POLICY_SHARE|<key>|<with>|<without>|<delta>`` line per case and for the sum (run with -s). The policy block
+    may only add text, and it reaches the card work AI (P1) and the chat AI (P9).
+    """
+    cases = [(case_id, build) for case_id, _builders, representative, build in CASES if representative]
+    with_policy = {case_id: delivered_chars(build(env)) for case_id, build in cases}
+    monkeypatch.setattr(question_policy, "prompt_parts", lambda *a, **kw: ("", ()))
+    without = {case_id: delivered_chars(build(env)) for case_id, build in cases}
+    for case_id, _build in cases:
+        print(f"POLICY_SHARE|{case_id}|{with_policy[case_id]}|{without[case_id]}|"
+              f"{with_policy[case_id] - without[case_id]}")
+    total_with, total_without = sum(with_policy.values()), sum(without.values())
+    print(f"POLICY_SHARE|SUM.P1-P10|{total_with}|{total_without}|{total_with - total_without}")
+    assert all(with_policy[case_id] >= without[case_id] for case_id, _build in cases)
+    assert with_policy["P1.new_remote"] > without["P1.new_remote"]
+    assert with_policy["P9.chat_read"] > without["P9.chat_read"]
+
+
 def test_every_prompt_builder_is_measured():
     found = discover_builders()
     unmeasured = sorted(found - set(REGISTRY))

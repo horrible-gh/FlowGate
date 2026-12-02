@@ -309,6 +309,17 @@ def item_wait_phases(flow_id: str) -> dict:
 
 # ── resume ─────────────────────────────────────────────────────────────────────
 
+def resume_stage(wait: dict) -> str:
+    """The hop the resumed loop starts with. F57 ⓪ rule 1 (0057 0001-R 4.3.1): a rework AI that asked inside the loop
+    (its rework done, ``resume_stage`` review) works again with the answers first — the successor starts in rework, by the
+    loop's rework AI, and the review follows it. That rework opens no review round (``round_no`` stays the stored one;
+    rounds are counted by review hops). Any other wait goes on from the stage its checkpoint reserved, as before."""
+    stage = wait.get("resume_stage")
+    if wait.get("asked_hop_kind") == "rework" and stage == "review" and wait.get("hop_outcome") != "failed":
+        return "rework"
+    return stage
+
+
 def resume(flow_id: str, wait: dict) -> Optional[str]:
     """Request the parked loop's next execution once (the Flow guard; the caller woke the run and settles after).
 
@@ -350,15 +361,18 @@ def resume(flow_id: str, wait: dict) -> Optional[str]:
             cancelled.append("loop_" + str((loop or {}).get("current_stage") or "missing"))
             return None
         payload = json.loads(ended["request_json"])
-        payload["loop"] = dict(loop)
+        stage = resume_stage(cur)
+        # F57 ⓪ rule 1: the request's answer rework flags go on with the loop (the row does not keep them)
+        flags = {k: v for k, v in (payload.get("loop") or {}).items()
+                 if k in ("answer_rework", "answer_rework_only")}
+        payload["loop"] = {**flags, **loop, "current_stage": stage}
         payload["review_run_ids"] = sorted(set(payload.get("review_run_ids") or []) | {cur["loop_run_id"]})
-        hop_origin = execution._hop_origin(payload, loop)
+        hop_origin = execution._hop_origin(payload, payload["loop"])
         if hop_origin is not None:
             payload["invocation_origin"] = hop_origin
         payload["question_wait_id"] = cur["wait_id"]
         ref = (ended["assignment_stage"], ended["assignment_seq"]) if ended.get("assignment_stage") else None
-        successor = ledger.request(ended["attempt_id"], ended["run_id"], cur["resume_stage"], payload,
-                                   assignment=ref)
+        successor = ledger.request(ended["attempt_id"], ended["run_id"], stage, payload, assignment=ref)
         if cur["status"] == db.WAITING:
             claimed = db.claim_resume(cur["wait_id"], successor)
         else:

@@ -139,6 +139,7 @@ export default {
       retry_max_delay_sec: '再試行の最大間隔',
       inbox_content_max_bytes: '最大サイズ',
       inbox_dryrun_max: '実行ごとのプレビュー回数',
+      policy_reject_limit: 'ポリシー差し戻し上限',
       source_max_files: 'ファイル数',
       source_max_total_bytes: '合計サイズ',
       source_measure_seconds: '最大時間',
@@ -148,6 +149,7 @@ export default {
     hints: {
       selfcheck_serial_reserve: '並列実行に回さない',
       selfcheck_unblocked: 'このサーバーで解除する名前',
+      policy_reject_limit: '同じ成果物をセクションごとに差し戻す回数。超えると方針未充足の表示で通過',
     },
     unblock: {
       none: '解除なし',

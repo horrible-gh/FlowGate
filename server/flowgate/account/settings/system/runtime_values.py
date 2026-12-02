@@ -69,6 +69,8 @@ SPECS: dict[str, Spec] = {spec.key: spec for spec in (
     # Documents an AI submits
     Spec("inbox_content_max_bytes", "int", 10 * MIB, 1 * MIB, 1024 * MIB),
     Spec("inbox_dryrun_max", "int", 5, 1, 100),
+    # F57-5: how many times the policy layer rejects one result per section before passing it as "방침 미충족"
+    Spec("policy_reject_limit", "int", 2, 1, 10),
     # Source check limits
     Spec("source_max_files", "int", 20000, 1, 10_000_000),
     Spec("source_max_total_bytes", "int", 500 * MIB, 1 * MIB, 1024 * 1024 * MIB),

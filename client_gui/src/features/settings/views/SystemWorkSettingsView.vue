@@ -72,7 +72,7 @@ import { useAutoSettings } from '../components/useAutoSettings'
 import { getRuntimeSettings, saveRuntimeSettings, type RuntimeItem, type RuntimeValue } from '../systemRuntimeApi'
 
 type UnitSet = 'short' | 'long' | 'size'
-interface Row { key: string; units?: UnitSet }
+interface Row { key: string; units?: UnitSet; hint?: boolean }
 
 const SECTIONS: readonly { id: string; rows: readonly Row[] }[] = [
   { id: 'jobs', rows: [
@@ -83,6 +83,7 @@ const SECTIONS: readonly { id: string; rows: readonly Row[] }[] = [
   { id: 'inbox', rows: [
     { key: 'inbox_content_max_bytes', units: 'size' },
     { key: 'inbox_dryrun_max' },
+    { key: 'policy_reject_limit', hint: true },
   ] },
   { id: 'source', rows: [
     { key: 'source_max_files' },
@@ -140,6 +141,7 @@ function rowProps(row: Row) {
     min: item.min,
     max: item.max,
     units: row.units ? UNITS.value[row.units] : [],
+    hint: row.hint ? t(`gui.settings.run.hints.${row.key}`) : '',
     serverProblem: auto.problems.value[row.key] ?? '',
   }
 }
