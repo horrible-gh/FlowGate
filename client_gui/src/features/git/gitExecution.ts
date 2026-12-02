@@ -32,6 +32,8 @@ export interface GitExecution {
   detail?: string | null
   // A step passed over without stopping the run (only 받아오기), with the server's code.
   skipped?: Partial<Record<GitExecutionStep, string>>
+  // flowgate.v02test.0128: why that step was passed over, when the server said (the git_error's cause).
+  skippedDetail?: Partial<Record<GitExecutionStep, string>>
   // flowgate.v02test.0068: the AI resolver of the conflict session this run waits on (`mergeId`): running, or
   // failed (it ended with conflicts left) with the server's refusal code and the lines it lost. null = none.
   conflictAi?: GitConflictAi | null
@@ -123,7 +125,9 @@ export async function executeGit(plan: GitExecution, api: GitWorktreeSource, inp
         const state = await status()
         if (state.counts.changed === null || state.counts.changed > 0) throw new Stopped('uncommitted_changes')
         delete plan.skipped?.update
+        delete plan.skippedDetail?.update
         let code: string | null = null
+        let cause: string | null = null
         if (!api.updateFromBase) code = 'update_unavailable'
         else {
           try {
@@ -135,9 +139,11 @@ export async function executeGit(plan: GitExecution, api: GitWorktreeSource, inp
             const failure = worktreeErrorOf(error)
             if (!failure.code || !UPDATE_SKIP_CODES.includes(failure.code)) throw error
             code = failure.code
+            cause = failure.code === 'git_error' ? failure.details.cause : null
           }
         }
         if (code) plan.skipped = { ...plan.skipped, update: code }
+        if (cause) plan.skippedDetail = { ...plan.skippedDetail, update: cause }
       } else if (step === 'merge') {
         const view = await request(() => api.loadManualMerge(input.groupId, plan.target))
         if (!plan.target) plan.target = view.defaultTarget

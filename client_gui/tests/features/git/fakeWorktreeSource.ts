@@ -31,6 +31,7 @@ export function noDetails(overrides: Partial<WorktreeErrorDetails> = {}): Worktr
     count: null,
     counts: {},
     protectedUncommitted: null,
+    cause: null,
     ...overrides,
   }
 }
