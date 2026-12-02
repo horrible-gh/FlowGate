@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import TimelineMessage from '@/features/conversation/TimelineMessage.vue'
-import source from '@/features/conversation/TimelineMessage.vue?raw'
+import source from '@/features/conversation/timelineMessage.css?raw'
 import menuSource from '@/features/conversation/TimelineMessageMenu.vue?raw'
 import type { ConversationTurn } from '@/features/conversation/types'
 
@@ -28,9 +28,9 @@ function mountMessage(turn: ConversationTurn, extra: Record<string, unknown> = {
   return wrapper
 }
 
-/** The declarations of one top-level rule (`selector { ... }`) of a component's style block. */
+/** The declarations of one top-level rule (`selector { ... }`) of a component's style block or stylesheet. */
 function ruleOf(raw: string, selector: string): string {
-  const style = raw.slice(raw.indexOf('<style'))
+  const style = raw.includes('<style') ? raw.slice(raw.indexOf('<style')) : raw
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const match = new RegExp(`(^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(style)
   expect(match, `${selector} rule`).not.toBeNull()

@@ -15,7 +15,7 @@ const rule = (css: string, selector: string) => {
 
 describe('composer AI picker popover width (flowgate.v02gui.0003)', () => {
   it('makes the composer an inline-size container', () => {
-    expect(rule(styleOf('ConversationComposer.vue'), '.conv-compose')).toMatch(/container-type:\s*inline-size;/)
+    expect(rule(readFileSync(join(CONV, 'conversationComposer.css'), 'utf8'), '.conv-compose')).toMatch(/container-type:\s*inline-size;/)
   })
 
   it('caps the popover to the composer width, border included', () => {
