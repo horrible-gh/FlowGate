@@ -54,12 +54,32 @@ def root() -> Path:
     return Path(override).resolve() if override else get_storage_root().resolve() / "voice"
 
 
+def platform_key():
+    return platform.system() + "-" + platform.machine()
+
+
+def resolve(entry):
+    """A catalog service with the build (version, files, notices) for this server.
+
+    Each build lists the platforms its upstream files run on. A service without a
+    build for this server resolves with no platforms and no files: it is unavailable.
+    """
+    key = platform_key()
+    build = next((b for b in entry.get("builds", []) if key in b["platforms"]), None)
+    service = {k: v for k, v in entry.items() if k != "builds"}
+    return service | (build or {"platforms": [], "version": None, "artifacts": [], "native_notices": [], "notice_keys": []})
+
+
+def services():
+    return [resolve(entry) for entry in CATALOG["services"]]
+
+
 def specification(service, model=None):
     entry = next((s for s in CATALOG["services"] if s["id"] == service), None)
     if entry is None:
         raise VoiceError("voice_unknown_service", "Unknown service", 404)
     if model is None:
-        return entry
+        return resolve(entry)
     if (service, model) in RETIRED_MODELS:
         raise VoiceError("voice_model_retired", "Model is no longer supported", 410)
     item = next((m for m in entry["models"] if m["id"] == model), None)
@@ -69,7 +89,8 @@ def specification(service, model=None):
 
 
 def available(entry):
-    return platform.system() + "-" + platform.machine() in entry["platforms"]
+    """True when ``entry`` (a resolved service) has upstream files for this server."""
+    return platform_key() in entry.get("platforms", ())
 
 
 def atomic_json(path, data):
@@ -150,30 +171,31 @@ class Manager:
 
     def catalog(self, can_manage):
         config = configuration()
-        services = []
-        for entry in CATALOG["services"]:
-            supported = available(entry)
+        rows = []
+        for entry in services():
+            # Engines without upstream files for this server are left out entirely.
+            if not available(entry):
+                continue
             models = []
             for spec in entry["models"]:
                 installed = self.installed(entry["id"], spec["id"])
                 if not can_manage and not installed:
                     continue
                 models.append({k: copy.deepcopy(v) for k, v in spec.items() if k not in ("url", "sha256", "filename", "self_test")} | {
-                    "installed": installed, "available": supported,
-                    "unavailable_reason": None if supported else "This release requires Windows x64",
+                    "installed": installed, "available": True, "unavailable_reason": None,
                     "is_default": config["default"] == {"service": entry["id"], "model": spec["id"]}})
             if can_manage or models:
-                services.append({"id": entry["id"], "name": entry["name"], "version": entry["version"],
-                                 "components": [{"filename": a["filename"], "component_type": a["component_type"],
-                                                 "license": a["license"], "license_url": a.get("license_url"),
-                                                 "distribution": a["distribution"],
-                                                 "url": a["url"]} for a in entry["artifacts"]],
-                                 "native_notices": entry.get("native_notices", []),
-                                 "notice_keys": entry.get("notice_keys", []),
-                                 "license": entry["license"], "installed": any(m["installed"] for m in models),
-                                 "available": supported, "unavailable_reason": None if supported else "This release requires Windows x64",
-                                 "models": models})
-        return {"ok": True, "services": services}
+                rows.append({"id": entry["id"], "name": entry["name"], "version": entry["version"],
+                             "components": [{"filename": a["filename"], "component_type": a["component_type"],
+                                             "license": a["license"], "license_url": a.get("license_url"),
+                                             "distribution": a["distribution"],
+                                             "url": a["url"]} for a in entry["artifacts"]],
+                             "native_notices": entry.get("native_notices", []),
+                             "notice_keys": entry.get("notice_keys", []),
+                             "license": entry["license"], "installed": any(m["installed"] for m in models),
+                             "available": True, "unavailable_reason": None,
+                             "models": models})
+        return {"ok": True, "services": rows}
 
     def status(self, can_manage=False):
         config = configuration()
@@ -215,11 +237,13 @@ class Manager:
             raise VoiceError("voice_busy", "Finish live transcription before installing", 409)
         entry = specification(service)
         spec = specification(service, model)
+        # The platform decides first: an engine this server has no build for is
+        # unsupported, whichever source (download or local files) was asked for.
+        if not available(entry):
+            raise VoiceError("voice_platform_unsupported", "Not available on this server", 422)
         if from_dir is not None:
             from flowgate.workspace.voice.distribution import validate_local_install
             validate_local_install(entry, spec)
-        if not available(entry):
-            raise VoiceError("voice_platform_unsupported", "This release requires Windows x64", 422)
         with voice_streams._condition, self.lock:
             if voice_streams.active(service):
                 raise VoiceError("voice_busy", "Live transcription is active", 409)
@@ -298,11 +322,12 @@ class Manager:
                     completed += artifact["size_bytes"]
                 self._update_job(job_id, step="extracting", received_bytes=total)
                 staging.mkdir(parents=True, exist_ok=True)
-                for item in files[:-1]:
+                for item, artifact in zip(files[:-1], artifacts[:-1]):
                     if item.is_dir():
                         shutil.copytree(item, staging, dirs_exist_ok=True)
-                    elif item.suffix == ".zip" or item.name.endswith((".tar.bz2", ".tar")):
-                        download.extract(item, staging, cancel)
+                    elif download.is_archive(item):
+                        # unused_paths: upstream extras the runtime never runs (e.g. ffplay, docs).
+                        download.extract(item, staging, cancel, excluded_parts=tuple(artifact.get("unused_paths", ())))
                     else:
                         shutil.copyfile(item, staging / item.name)
                 if from_dir:
@@ -389,7 +414,11 @@ class Manager:
                         if not target.exists() or not filecmp.cmp(source, target, shallow=False):
                             temporary_target = target.with_name(target.name + ".installing")
                             shutil.copyfile(source, temporary_target)
+                            if os.name != "nt":
+                                shutil.copymode(source, temporary_target)  # Keep execute bits.
                             os.replace(temporary_target, target)
+                        elif os.name != "nt":
+                            shutil.copymode(source, target)
                     atomic_json(destination / (model + ".installed.json"), {"sha256": spec["sha256"], "version": entry["version"]})
                     promoted = True
                     config = configuration()

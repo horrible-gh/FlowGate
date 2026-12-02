@@ -62,8 +62,6 @@ export interface VoiceModel {
   installed: boolean
   realtime: boolean
   isDefault: boolean
-  available: boolean
-  unavailableReason: string | null
   languages: readonly string[]
   gpuRequired: boolean
   license?: string
@@ -90,8 +88,6 @@ export interface VoiceService {
   version: string
   license: string
   installed: boolean
-  available: boolean
-  unavailableReason: string | null
   components?: readonly VoiceComponent[]
   nativeNotices?: readonly string[]
   /** F86 contract 1: fixed notice keys, shown as `t('gui.licenses.notice.<key>')`; empty when the server sends none. */
@@ -236,8 +232,6 @@ function toModel(raw: Record<string, unknown>): VoiceModel {
     installed: raw.installed === true,
     realtime: raw.realtime === true,
     isDefault: raw.is_default === true,
-    available: raw.available !== false,
-    unavailableReason: textOrNull(raw.unavailable_reason),
     languages: Array.isArray(raw.languages) ? raw.languages.filter((l): l is string => typeof l === 'string') : [],
     gpuRequired: raw.gpu_required === true,
     license: text(raw.license),
@@ -272,8 +266,6 @@ export function toVoiceCatalog(raw: unknown): VoiceService[] {
       nativeNotices: Array.isArray(s.native_notices) ? s.native_notices.filter((n): n is string => typeof n === 'string') : [],
       noticeKeys: Array.isArray(s.notice_keys) ? s.notice_keys.filter((k): k is string => typeof k === 'string' && k !== '') : [],
       installed: s.installed === true || models.some((m) => m.installed),
-      available: s.available !== false,
-      unavailableReason: textOrNull(s.unavailable_reason),
       models,
     }]
   })

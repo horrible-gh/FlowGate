@@ -95,9 +95,6 @@
                   </select>
                 </div>
               </div>
-              <div v-if="selModelInfo && !selModelInfo.available" class="fgs-row sub">
-                <span class="fgs-error" data-testid="voice-unavailable">{{ t('gui.voice.system.unavailable') }}<template v-if="selModelInfo.unavailableReason"> · {{ voiceReasonText(selModelInfo.unavailableReason, t, te) }}</template></span>
-              </div>
 
               <!-- F86: one summary line (engine and model license) and the link to the license window; the rest lives there. -->
               <div v-if="selServiceInfo && selModelInfo" class="fgs-row sub vx-license" data-testid="voice-license-summary">
@@ -132,7 +129,7 @@
                 <button
                   type="button"
                   class="fgs-btn sm pri"
-                  :disabled="state.busy || !selModelInfo.available || (selModelInfo.installed && selModelInfo.defaultEligible === false)"
+                  :disabled="state.busy || (selModelInfo.installed && selModelInfo.defaultEligible === false)"
                   data-testid="voice-apply-go"
                   @click="apply"
                 >{{ applyText }}</button>
@@ -252,7 +249,7 @@ import Button from '@/components/ui/Button.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import { testTranscribe, type VoiceModel, type VoiceSelection, type VoiceService, type VoiceTranscription } from '@/features/conversation/voice/api'
-import { formatBytes, installVoiceMessages, voiceErrorKey, voiceReasonText } from '@/features/conversation/voice/messages'
+import { formatBytes, installVoiceMessages, voiceErrorKey } from '@/features/conversation/voice/messages'
 import { startRecording, type RecordingHandle } from '@/features/conversation/voice/recorder'
 import { errorCodeOf, formatClock } from '@/features/conversation/voice/useVoiceInput'
 import {
@@ -320,11 +317,11 @@ const selModelInfo = computed(() => findModel(state.catalog, { service: selServi
 const isDefaultChoice = computed(() => sameSelection(status.value?.defaultSelection, { service: selService.value, model: selModel.value }))
 const choiceLabel = computed(() => selectionLabel({ service: selService.value, model: selModel.value }))
 
-/** The model to suggest for a service: an installed one, else the first usable one. */
+/** The model to suggest for a service: an installed one, else the first one. The server lists only usable models. */
 function suggestedModel(service: VoiceService | null): string {
   if (!service) return ''
   const eligible = service.models.filter((m) => m.defaultEligible !== false)
-  return (eligible.find((m) => m.installed) ?? eligible.find((m) => m.available) ?? eligible[0])?.id ?? ''
+  return (eligible.find((m) => m.installed) ?? eligible[0])?.id ?? ''
 }
 
 function revert(): void {
@@ -357,7 +354,7 @@ function onServiceChange(): void {
 }
 
 function serviceOption(service: VoiceService): string {
-  const tags = [service.version ? `v${service.version}` : '', service.installed ? t('gui.voice.system.installed_tag') : '', service.available ? '' : t('gui.voice.system.unavailable')]
+  const tags = [service.version ? `v${service.version}` : '', service.installed ? t('gui.voice.system.installed_tag') : '']
   return [service.name, ...tags.filter(Boolean)].join(' · ')
 }
 
@@ -366,7 +363,6 @@ function modelOption(model: VoiceModel): string {
     formatBytes(model.sizeBytes),
     model.isDefault ? t('gui.voice.system.default_tag') : model.installed ? t('gui.voice.system.installed_tag') : '',
     model.realtime ? t('gui.voice.system.realtime_tag') : '',
-    model.available ? '' : t('gui.voice.system.unavailable'),
   ]
   return [model.name, ...tags.filter(Boolean)].join(' · ')
 }

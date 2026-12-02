@@ -79,7 +79,6 @@
               <span class="cvs-pct">{{ progressPercent }}%</span>
               <button type="button" class="cvs-can" data-test="conv-voice-install-cancel" @click.stop="cancelInstall()">{{ t('gui.voice.mic.cancel') }}</button>
             </template>
-            <span v-else-if="!item.installed && !item.available" class="cvs-dim" :title="voiceReasonText(item.unavailableReason, t, te)">{{ t('gui.voice.system.unavailable') }}</span>
             <button
               v-else-if="!item.installed && state.status?.canManage"
               type="button"
@@ -131,7 +130,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { VoicePrefs } from './voice/api'
 import { LicenseInfoLink } from '@/features/licenses'
-import { formatBytes, voiceErrorKey, voiceReasonText } from './voice/messages'
+import { formatBytes, voiceErrorKey } from './voice/messages'
 import { errorCodeOf } from './voice/useVoiceInput'
 import { cancelInstall, findService, installModel, loadVoice, sameSelection, updatePrefs, useVoice } from './voice/voiceStore'
 
