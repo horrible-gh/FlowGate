@@ -397,6 +397,15 @@ def run(ctx, entry):
         if exc.code in WAIT_CODES:
             _wait(ctx, ev, exc.code)
             return
+        if exc.code == "git_error" and step == "commit":
+            # flowgate.v02test.0128 F128-3: why the commit step's git failed (index_lock, ref_lock,
+            # timeout, ...) -- the run's ``detail`` the Git tab words, and the path-free git step / last
+            # line in the run record. A stale lock was already cleared by ``_run_git`` when it could be.
+            details = exc.details or {}
+            ev["detail"] = details.get("cause") or "unknown"
+            ev["git_failure"] = {k: details[k] for k in ("stage", "cause", "summary") if details.get(k)}
+            _log.warning("git_execution commit failed: job=%s stage=%s cause=%s git=%s", ctx.job_id,
+                         details.get("stage"), ev["detail"], details.get("summary"))
         store.job_write(ctx, evidence=ev)
         return store.RunResult(store.PERMANENT, code=exc.code)
 
