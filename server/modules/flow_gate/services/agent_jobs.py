@@ -94,6 +94,18 @@ def _hash(value):
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+AUTH_HEADER_PREFIX = "Authorization: Bearer "
+AUTH_HEADER_MAX_CHARS = 4096
+
+
+def _valid_auth_header(value):
+    """One printable `Authorization: Bearer <token>` line, as curl -H @file reads it."""
+    return (isinstance(value, str) and value.startswith(AUTH_HEADER_PREFIX)
+            and len(value) > len(AUTH_HEADER_PREFIX) and len(value) <= AUTH_HEADER_MAX_CHARS
+            and value.isascii() and value.isprintable()
+            and not any(ch.isspace() for ch in value[len(AUTH_HEADER_PREFIX):]))
+
+
 def _conflict(code, message):
     raise AgentError(409, code, message)
 
@@ -136,10 +148,12 @@ class AgentJobService:
         job_id=None, attempt_id=None, target_agent_id=None,
         requested_by_user_id=None, project_id=None,
         ai_run_id=None, graph_exec_id=None, retrieval_owner=None,
-        ai_group_id=None, ai_token_id=None,
+        ai_group_id=None, ai_token_id=None, auth_header=None,
     ):
         if not isinstance(command_line, str) or not command_line.strip() or "\n" in command_line or "\r" in command_line:
             raise AgentError(422, "validation_failed", "command_line must be one nonempty line")
+        if auth_header is not None and not _valid_auth_header(auth_header):
+            raise AgentError(422, "validation_failed", "auth_header must be one Authorization header line")
         if not isinstance(stdin_text, str) or not isinstance(cwd, str) or not cwd:
             raise AgentError(422, "validation_failed", "stdin_text and cwd are required")
         if type(timeout_seconds) is not int or timeout_seconds < 0:
@@ -172,6 +186,8 @@ class AgentJobService:
             payload.update(requested_by_user_id=requested_by_user_id, project_id=project_id)
         if ai_run_id is not None:
             payload.update(ai_run_id=ai_run_id, graph_exec_id=graph_exec_id)
+        if auth_header is not None:
+            payload.update(auth_header=auth_header)
         fingerprint = _hash(payload)
         # Zero means no execution deadline on the Agent wire. Hash that logical value
         # above, then preserve the original database CHECK(timeout_seconds>0).
@@ -197,23 +213,26 @@ class AgentJobService:
                 inserted = self.s._execute_affected(
                     """INSERT INTO agent_jobs(job_id,attempt_id,execution_type,command_line,stdin_text,cwd,
                        timeout_seconds,timeout_unlimited,status,target_agent_id,payload_digest,cancel_requested,
-                       stdout_truncated,stderr_truncated,created_at,updated_at,requested_by_user_id,project_id)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,FALSE,FALSE,FALSE,?,?,?,?) ON CONFLICT DO NOTHING""",
+                       stdout_truncated,stderr_truncated,created_at,updated_at,requested_by_user_id,project_id,
+                       auth_header)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,FALSE,FALSE,FALSE,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                     [job_id, attempt_id, "remote_cli", command_line, stdin_text, cwd,
                      stored_timeout_seconds, timeout_unlimited, "NEW", target_agent_id, fingerprint,
-                     ts, ts, requested_by_user_id, project_id],
+                     ts, ts, requested_by_user_id, project_id, auth_header],
                 )
             else:
                 inserted = self.s._execute_affected(
                     """INSERT INTO agent_jobs(job_id,attempt_id,execution_type,command_line,stdin_text,cwd,
                        timeout_seconds,timeout_unlimited,status,target_agent_id,payload_digest,cancel_requested,
                        stdout_truncated,stderr_truncated,created_at,updated_at,requested_by_user_id,project_id,
-                       ai_run_id,graph_exec_id,retrieval_state,retrieval_owner,ai_group_id,ai_token_id)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,FALSE,FALSE,FALSE,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
+                       ai_run_id,graph_exec_id,retrieval_state,retrieval_owner,ai_group_id,ai_token_id,
+                       auth_header)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,FALSE,FALSE,FALSE,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                     [job_id, attempt_id, "remote_cli", command_line, stdin_text, cwd,
                      stored_timeout_seconds, timeout_unlimited, "NEW", target_agent_id, fingerprint,
                      ts, ts, requested_by_user_id, project_id,
-                     ai_run_id, graph_exec_id, RETRIEVAL_PENDING, retrieval_owner, ai_group_id, ai_token_id],
+                     ai_run_id, graph_exec_id, RETRIEVAL_PENDING, retrieval_owner, ai_group_id, ai_token_id,
+                     auth_header],
                 )
             if inserted != 1:
                 existing = self.s._fetch_one(
@@ -299,7 +318,7 @@ class AgentJobService:
             self.s._execute_affected(
                 """UPDATE agent_jobs SET status='CANCELLED',end_reason='not_claimed',terminal_cause=?,
                        claim_wait_cause=?,diagnostics=?,
-                       stdin_text='',command_line='',retrieval_state=?,scrubbed_at=?,finished_at=?,updated_at=?
+                       stdin_text='',auth_header=NULL,command_line='',retrieval_state=?,scrubbed_at=?,finished_at=?,updated_at=?
                        WHERE job_id=? AND attempt_id=? AND ai_run_id IS NOT NULL AND status='NEW'""",
                 [CAUSE_CLAIM_TIMEOUT, cause, note, RETRIEVAL_HANDED_OVER, ts, ts, ts,
                  row["job_id"], row["attempt_id"]],
@@ -329,7 +348,7 @@ class AgentJobService:
         self.s._execute_affected(
             """UPDATE agent_jobs SET status='FAILED',end_reason='remote_termination_unconfirmed',
                    terminal_cause=?,diagnostics='AI Job ended without a terminal Agent report',
-                   stdin_text='',command_line='',stdout=NULL,stderr=NULL,retrieval_state=?,scrubbed_at=?,
+                   stdin_text='',auth_header=NULL,command_line='',stdout=NULL,stderr=NULL,retrieval_state=?,scrubbed_at=?,
                    finished_at=?,updated_at=?
                    WHERE ai_run_id IS NOT NULL AND status IN ('CLAIMED','STARTED')
                    AND (lease_expires_at IS NULL OR lease_expires_at<=?
@@ -414,7 +433,7 @@ class AgentJobService:
             ts = _stamp(_now())
             won = self.s._execute_affected(
                 """UPDATE agent_jobs SET status='CANCELLED',end_reason='cancelled_before_claim',
-                       terminal_cause=?,cancel_requested=TRUE,cancel_requested_at=?,stdin_text='',command_line='',
+                       terminal_cause=?,cancel_requested=TRUE,cancel_requested_at=?,stdin_text='',auth_header=NULL,command_line='',
                        retrieval_state=?,scrubbed_at=?,finished_at=?,updated_at=?
                        WHERE job_id=? AND attempt_id=? AND ai_run_id IS NOT NULL AND status='NEW'""",
                 [CAUSE_SERVER_CANCELLED, ts, RETRIEVAL_HANDED_OVER, ts, ts, ts, job_id, attempt_id],
@@ -449,7 +468,7 @@ class AgentJobService:
             won = 0
             if row.get("retrieval_state") == RETRIEVAL_PENDING and row.get("retrieval_owner") == owner:
                 won = self.s._execute_affected(
-                    """UPDATE agent_jobs SET retrieval_state=?,stdout=NULL,stderr=NULL,stdin_text='',
+                    """UPDATE agent_jobs SET retrieval_state=?,stdout=NULL,stderr=NULL,stdin_text='',auth_header=NULL,
                            command_line='',scrubbed_at=?,updated_at=?
                            WHERE job_id=? AND attempt_id=? AND retrieval_state=? AND retrieval_owner=?""",
                     [RETRIEVAL_COLLECTED, ts, ts, job_id, attempt_id, RETRIEVAL_PENDING, owner],
@@ -484,7 +503,7 @@ class AgentJobService:
             where.append("job_id=? AND attempt_id=?")
             params += [job_id, attempt_id]
         return self.s._execute_affected(
-            "UPDATE agent_jobs SET stdout=NULL,stderr=NULL,stdin_text='',command_line='',scrubbed_at=?,updated_at=? "
+            "UPDATE agent_jobs SET stdout=NULL,stderr=NULL,stdin_text='',auth_header=NULL,command_line='',scrubbed_at=?,updated_at=? "
             "WHERE " + " AND ".join(where),
             [ts, ts, *params],
         )
@@ -527,7 +546,7 @@ class AgentJobService:
                 if row["status"] == "NEW":
                     won = self.s._execute_affected(
                         """UPDATE agent_jobs SET status='CANCELLED',end_reason='cancelled_before_claim',
-                               terminal_cause=?,cancel_requested=TRUE,cancel_requested_at=?,stdin_text='',
+                               terminal_cause=?,cancel_requested=TRUE,cancel_requested_at=?,stdin_text='',auth_header=NULL,
                                command_line='',retrieval_state=?,scrubbed_at=?,finished_at=?,updated_at=?
                                WHERE job_id=? AND attempt_id=? AND status='NEW'""",
                         [CAUSE_SERVER_CANCELLED, ts, RETRIEVAL_HANDED_OVER, ts, ts, ts,
@@ -702,11 +721,15 @@ class AgentJobService:
                            "timeout_seconds": 0 if row["timeout_unlimited"] else row["timeout_seconds"],
                            "cancel_requested": bool(row["cancel_requested"]),
                            "lease_token": token, "lease_expires_at": expiry}
-                    if row.get("ai_run_id"):
+                    if row.get("auth_header"):
+                        # The Agent writes this line to a private file in the Job's working
+                        # directory; the prompt only names that file.
+                        job["auth_header"] = row["auth_header"]
+                    if row.get("ai_run_id") or row.get("auth_header"):
                         # Delivered exactly once (one claim only): the token-bearing input
                         # is not kept after this hand-off ("on receipt").
                         self.s._execute_affected(
-                            """UPDATE agent_jobs SET stdin_text='',command_line='',updated_at=?
+                            """UPDATE agent_jobs SET stdin_text='',auth_header=NULL,command_line='',updated_at=?
                                WHERE job_id=? AND attempt_id=?""",
                             [ts, row["job_id"], row["attempt_id"]],
                         )

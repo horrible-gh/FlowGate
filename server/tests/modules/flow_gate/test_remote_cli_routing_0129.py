@@ -376,7 +376,10 @@ def test_remote_runs_only_on_target_agent_and_result_is_reflected(env, caplog):
     # the Agent's setting with ${AGENT_JOB_ID} replaced, no fixed path.
     assert job["cwd"] == f"/tmp/flowgate/{job['job_id']}"
     assert run["remote_job"]["workdir"] == job["cwd"]
-    assert TOKEN in job["stdin_text"] and TOKEN_SCRATCH not in job["stdin_text"]
+    # the token never rides in the prompt: the Agent receives it as a separate header line.
+    assert TOKEN not in job["stdin_text"] and TOKEN_SCRATCH not in job["stdin_text"]
+    assert provider_remote.AUTH_HEADER_LINE in job["stdin_text"]
+    assert job["auth_header"] == f"Authorization: Bearer {TOKEN}"
     assert job["command_line"] == COMMAND
     assert run["last_message"] == "line one\n\nfinal answer" and run["exit_code"] == 0
     assert run["stdout_tail"].endswith("final answer") and not run.get("timed_out")
@@ -386,6 +389,7 @@ def test_remote_runs_only_on_target_agent_and_result_is_reflected(env, caplog):
     assert (row["status"], row["lease_owner_agent_id"], row["target_agent_id"]) == ("DONE", "agt_a", "agt_a")
     assert row["ai_run_id"] == run["run_id"] and row["retrieval_state"] == "collected"
     assert (row["stdin_text"], row["command_line"], row["stdout"], row["stderr"]) == ("", "", None, None)
+    assert row["auth_header"] is None
     assert row["scrubbed_at"] and row["terminal_cause"] == "agent_report"
     assert run.get("remote_job_active") is False and terminal.provider_stopped(run)
     assert TOKEN not in caplog.text and COMMAND not in caplog.text
@@ -691,6 +695,55 @@ def test_retrieval_ownership_and_orphan_sweep(env):
     assert row["stdout"] is None and row["retrieval_state"] == "handed_over" and row["scrubbed_at"]
     late = env.svc.collect_ai_result("r", "a", owner)
     assert late["collected"] is False and late["stdout"] is None
+
+
+@pytest.mark.parametrize("dialect", ["sqlite", "mysql", "postgres"])
+def test_migration_217_adds_a_nullable_auth_header(dialect):
+    sql = re.sub(r"--[^\n]*", "", (MIG / dialect / "217_agent_job_auth_header.sql").read_text(encoding="utf-8"))
+    lines = [line.strip().lower() for line in sql.splitlines() if line.strip()]
+    assert lines and all(line.startswith("alter table agent_jobs add column auth_header ") for line in lines)
+    assert all("not null" not in line and "default" not in line for line in lines)
+
+
+def test_auth_header_is_delivered_once_and_scrubbed(env):
+    header = f"Authorization: Bearer {TOKEN}"
+    owner = jobs.retrieval_owner_for("run_h")
+    env.svc.enqueue_remote_cli(command_line="c", stdin_text="s", cwd="flowgate-runs/h", timeout_seconds=30,
+                               job_id="h", attempt_id="a", target_agent_id="agt_a",
+                               ai_run_id="run_h", retrieval_owner=owner, auth_header=header)
+    job = env.svc.claim(env.creds["agt_a"])["job"]
+    assert job["auth_header"] == header
+    row = env.store._fetch_one("SELECT stdin_text,auth_header FROM agent_jobs WHERE job_id='h'")
+    assert (row["stdin_text"], row["auth_header"]) == ("", None)
+
+
+def test_a_job_without_auth_header_keeps_the_old_wire_shape(env):
+    env.svc.enqueue_remote_cli(command_line="c", stdin_text="s", cwd="flowgate-runs/n", timeout_seconds=30,
+                               job_id="n", attempt_id="a", target_agent_id="agt_a",
+                               ai_run_id="run_n", retrieval_owner=jobs.retrieval_owner_for("run_n"))
+    assert "auth_header" not in env.svc.claim(env.creds["agt_a"])["job"]
+
+
+@pytest.mark.parametrize("value", [
+    "Authorization: Bearer a\nX-Other: b", "Authorization: Bearer a b", "Authorization: Bearer ",
+    "Cookie: a", "Authorization: Bearer " + "a" * 5000, 7,
+])
+def test_enqueue_refuses_a_malformed_auth_header(env, value):
+    with pytest.raises(AgentError) as exc:
+        env.svc.enqueue_remote_cli(command_line="c", stdin_text="s", cwd="flowgate-runs/m", timeout_seconds=30,
+                                   job_id="m", attempt_id="a", target_agent_id="agt_a",
+                                   ai_run_id="run_m", retrieval_owner="o", auth_header=value)
+    assert exc.value.code == "validation_failed"
+
+
+def test_detach_token_replaces_header_and_bare_token():
+    run = make_run()
+    prompt = f"POST {BASE}/inbox\nAuthorization: Bearer {TOKEN}\nor ?t={TOKEN}"
+    text, header = provider_remote._detach_token(prompt, run)
+    assert header == f"Authorization: Bearer {TOKEN}" and TOKEN not in text
+    assert provider_remote.AUTH_HEADER_LINE in text and provider_remote.AUTH_TOKEN_REF in text
+    assert provider_remote._detach_token("no secret here", run) == ("no secret here", None)
+    assert provider_remote._detach_token(prompt, make_run(raw_token=None)) == (prompt, None)
 
 
 def test_startup_sweep_cancels_unclaimed_job_of_a_previous_process(env):

@@ -277,6 +277,31 @@ def _sanitize_prompt(prompt: str, run: dict) -> str:
     return prompt
 
 
+# The Agent writes the worker's Authorization header to this file in the Job's working
+# directory. The prompt names the file instead of carrying the token, so the CLI never
+# types the token into a command line (visible in `ps`), and it stays out of the provider
+# request and the CLI's own session logs.
+AUTH_HEADER_FILE = ".flowgate-auth-header"
+AUTH_HEADER_LINE = (f"Authorization: (in file ./{AUTH_HEADER_FILE} - send it with "
+                    f"curl -H @{AUTH_HEADER_FILE}; never print or copy its contents)")
+AUTH_TOKEN_REF = f"(token in ./{AUTH_HEADER_FILE})"
+
+
+def _detach_token(prompt: str, run: dict) -> tuple[str, Optional[str]]:
+    """Replace the run's raw token in a remote prompt with a reference to the header file.
+
+    Returns the prompt and the header line the Agent must write, or None when the prompt
+    carries no token (a title-only Job, for example).
+    """
+    raw = run.get("raw_token")
+    if not raw or str(raw) not in prompt:
+        return prompt, None
+    raw = str(raw)
+    header = "Authorization: Bearer " + raw
+    prompt = prompt.replace(header, AUTH_HEADER_LINE).replace(raw, AUTH_TOKEN_REF)
+    return prompt, header
+
+
 def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]:
     """Run one remote CLI attempt on the target Agent only. Same return shape as _cli_execute."""
     from modules.flow_gate.services import agent_jobs, graph_execution_hooks
@@ -346,9 +371,10 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
         timeout_seconds = max(1, int(_absolute_remaining_sec(run)))
     from .provider_cli import _cli_stdin
 
+    remote_prompt, auth_header = _detach_token(_sanitize_prompt(prompt, run), run)
     try:
         svc.enqueue_remote_cli(
-            command_line=command, stdin_text=_cli_stdin(kind, _sanitize_prompt(prompt, run)),
+            command_line=command, stdin_text=_cli_stdin(kind, remote_prompt), auth_header=auth_header,
             cwd=workdir, timeout_seconds=timeout_seconds,
             job_id=job_id, attempt_id=attempt_id, target_agent_id=target,
             # The requester follows the connection's owner rule (§3-1); the project is the
