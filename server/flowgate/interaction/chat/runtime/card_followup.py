@@ -108,41 +108,83 @@ def _mode(user_id: str, project_id: str, flow_id: str) -> str:
     return user_chat_source_access.resolve_source_access_mode(user_id, project_id, flow_id)
 
 
-def arm(caller) -> None:
-    """A chat (``authz.Caller`` of an edit / edit-once chat token) started the Flow's card run. Never raises."""
+def arm(caller) -> bool:
+    """A chat (``authz.Caller`` of an edit / edit-once chat token) asked the Flow's card run to start. True when the
+    run now works and its stop will call this chat again; False otherwise (nothing armed). Never raises."""
     try:
-        _arm(caller)
+        return _arm(caller)
     except Exception:  # noqa: BLE001 -- the start already happened; the chat just will not wake
         _log.warning("card follow-up arm failed", exc_info=True)
+        return False
 
 
-def _arm(caller) -> None:
+def after_start(caller, result):
+    """:func:`arm`, and tell the chat in the start's answer whether it is called again (``followup.wakes``)."""
+    wakes = arm(caller)
+    if isinstance(result, dict):
+        result["followup"] = {"wakes": wakes}
+    return result
+
+
+def _running(flow_id: str) -> bool:
+    """The Flow's run works now. A start that ran nothing (no card to run, every card waits, a restart still
+    pending) leaves it idle / paused: no stop will come, so nothing may wait for one."""
+    from flowgate.flow.graph.store import run_store
+    run = run_store.active_run(flow_id)
+    return bool(run) and run.get("status") == run_store.RUNNING
+
+
+def _drop_stale(flow_id: str, chat_doc_id: str) -> None:
+    """No run works: this chat's ``armed`` row can never be woken. Close it (and put an edit-once chain back to read
+    only). Another chat's row is left to its own stop hook."""
+    row = get(flow_id)
+    if row and row.get("state") == ARMED and row.get("chat_doc_id") == chat_doc_id and _close(flow_id):
+        _end(row)
+
+
+def _arm(caller) -> bool:
     if not available():
-        return
+        return False
     scope, token = caller.scope, caller.token or {}
     chat_doc_id, flow_id = caller.chat_doc_id, (caller.group or {}).get("group_id")
     user_id, project_id = getattr(scope, "user_id", None), getattr(scope, "project_id", None)
     if not (chat_doc_id and flow_id and user_id and project_id):
-        return
+        return False
+    if not _running(flow_id):
+        # seq 26: a start with no card to run armed anyway; no stop ever came, so the chain stayed armed and the
+        # edit-once mode it held stayed open. A start that ran nothing arms nothing.
+        _drop_stale(flow_id, chat_doc_id)
+        return False
     mode = _mode(user_id, project_id, flow_id)
     if mode == EDIT:
         armed_mode = EDIT
     elif token.get("source_access") == "read_write":
         armed_mode = EDIT_ONCE                       # the call's edit-once claim already turned the mode to read only
     else:
-        return
+        return False
     ai_run_id = getattr(scope, "ai_run_id", None) or token.get("ai_run_id")
     row = get(flow_id)
     woken = bool(row and ai_run_id and row.get("last_wake_ai_run_id") == ai_run_id
                  and row.get("chat_doc_id") == chat_doc_id)
+    used = int(row["wakes_used"]) if woken else 0
     now = _now()
-    _upsert({"group_id": flow_id, "chat_doc_id": chat_doc_id, "user_id": user_id, "project_id": project_id,
-             "armed_mode": armed_mode, "state": ARMED, "wakes_used": int(row["wakes_used"]) if woken else 0,
-             "armed_ai_run_id": ai_run_id, "last_wake_ai_run_id": row.get("last_wake_ai_run_id") if woken else None,
-             "armed_at": now, "updated_at": now})
+    armed = {"group_id": flow_id, "chat_doc_id": chat_doc_id, "user_id": user_id, "project_id": project_id,
+             "armed_mode": armed_mode, "state": ARMED, "wakes_used": used, "armed_ai_run_id": ai_run_id,
+             "last_wake_ai_run_id": row.get("last_wake_ai_run_id") if woken else None,
+             "armed_at": now, "updated_at": now}
+    _upsert(armed)
     if armed_mode == EDIT_ONCE:
         from flowgate.interaction.chat.repository import user_chat_source_access
         user_chat_source_access.hold_once(user_id, project_id, flow_id, now)
+    if not _running(flow_id):
+        # The run stopped between the check and the row: its stop hook may have found nothing armed. Never leave
+        # the row (and the held edit-once) waiting for a stop that already went by.
+        if _close(flow_id):
+            _end(armed)
+        return False
+    from flowgate.interaction.chat.runtime import doc_settings
+    limit = doc_settings.card_followup_limit_safe(user_id, chat_doc_id)
+    return limit > 0 and used < limit
 
 
 # ── wake ─────────────────────────────────────────────────────────────────────
@@ -243,7 +285,9 @@ def wake_section(flow_id: str, run_id: str, reason: str, number: int, limit: int
             f"- Flow {flow_id} · 실행 {run_id} · 멈춘 이유: {label} ({reason}) · 후속 처리 {number}/{limit}회째",
             "- 할 일: 카드 상태와 레포트를 읽고, 사용자가 이 채팅에서 요청한 목표를 기준으로 판정합니다. 끝났으면 끝난 것을"
             " 확인하고, 아니면 지시서 수정, 카드 다시 실행, 채팅에서 직접 수정, 테스트 서버 확인 중 필요한 일을 바로 합니다."
-            " 카드를 다시 실행하면 멈출 때 또 불립니다.",
+            " 카드를 다시 실행하면 멈출 때 또 불립니다(시작 응답의 followup.wakes가 true일 때).",
+            "- 카드를 다시 실행했으면 기다리거나 상태를 반복 조회하지 말고 바로 답을 마칩니다. 이 호출이 도는 동안에는"
+            " 카드 AI가 시작하지 못합니다.",
             "- 사용자와 이미 정한 일입니다. 질의 방침에서 물으라고 한 것이 아니면 묻지 않습니다. 확정 칸은 누르지 않습니다.",
             "- 답 턴은 평소 답처럼 한 일과 결과만 짧게 씁니다. \"깨어났습니다\" 같은 알림은 쓰지 않습니다.",
             "- 아래 '지금 할 일'의 '마지막 사용자 메시지'는 이번에는 이 절을 뜻합니다.",
@@ -255,7 +299,10 @@ def wake_section(flow_id: str, run_id: str, reason: str, number: int, limit: int
         f"- Flow {flow_id} · run {run_id} · stopped: {label} ({reason}) · follow-up {number}/{limit}",
         "- Read the card state and reports and judge them against what the user asked for in this chat. If the work is"
         " done, confirm it; otherwise do what is needed now (fix the instruction, run the card again, fix it from the"
-        " chat, check on the test server). Running a card again calls you again when it stops.",
+        " chat, check on the test server). Running a card again calls you again when it stops (when the start answer's"
+        " followup.wakes is true).",
+        "- After running a card again, end your answer at once: do not wait or poll. While this call runs, the cards"
+        " cannot start their AI.",
         "- The work was already agreed with the user. Ask only what the decision policy says to ask. Never press a confirm.",
         "- Write your turn like an ordinary answer: what you did and the result, briefly. No \"I woke up\" notice.",
         "- 'The last user message' in 'What to do now' below means this section this time.",

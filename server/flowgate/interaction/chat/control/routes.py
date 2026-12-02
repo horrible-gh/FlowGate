@@ -72,8 +72,7 @@ async def post_run(flow_id: str, request: Request):
     def handle():
         caller = authz.caller_from_bearer(_bearer(request), flow_id, write=True)
         result = service.start(caller.group, caller.scope.user_id, _body(raw))
-        card_followup.arm(caller)                    # F95: this chat is called again when the run stops
-        return result
+        return card_followup.after_start(caller, result)   # F95: called again when the run stops (followup)
 
     return await run_in_threadpool(response, request, handle, 201)
 
@@ -133,8 +132,7 @@ async def post_card_retry(flow_id: str, node_key: str, request: Request):
     def handle():
         caller = authz.caller_from_bearer(_bearer(request), flow_id, write=True)
         result = recovery.change(caller, _body(raw), node_key)
-        card_followup.arm(caller)
-        return result
+        return card_followup.after_start(caller, result)
     return await run_in_threadpool(response, request, handle)
 
 
@@ -144,6 +142,5 @@ async def post_flow_restart(flow_id: str, request: Request):
     def handle():
         caller = authz.caller_from_bearer(_bearer(request), flow_id, write=True)
         result = recovery.change(caller, _body(raw))
-        card_followup.arm(caller)
-        return result
+        return card_followup.after_start(caller, result)
     return await run_in_threadpool(response, request, handle)

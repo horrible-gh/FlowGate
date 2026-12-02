@@ -43,6 +43,15 @@ def store(migrated_sqlite_db, monkeypatch):
     value = Store(db)
     for module in (settings_db, access, followup):
         monkeypatch.setattr(module, "get_store", lambda: value)
+    # the Flow's run as ``arm`` reads it: ``running`` is the answer to every read, or a list of answers in turn.
+    value.running = True
+
+    def running(_flow_id):
+        if isinstance(value.running, list):
+            return value.running.pop(0) if len(value.running) > 1 else value.running[0]
+        return value.running
+
+    monkeypatch.setattr(followup, "_running", running)
     yield value
     db.close()
 
@@ -70,7 +79,7 @@ def woken(store, monkeypatch):
         return f"ai-wake-{len(calls)}"
 
     monkeypatch.setattr(followup, "start_chat", start_chat)
-    return SimpleNamespace(calls=calls, state=state)
+    return SimpleNamespace(calls=calls, state=state, store=store)
 
 
 def caller(ai_run_id="ai-user-1", source_access="read_write", chat=CHAT):
@@ -127,6 +136,52 @@ def test_read_chat_never_arms(store):
     assert followup.get(FLOW) is None
 
 
+def test_start_that_runs_nothing_arms_nothing(store):
+    """seq 26: "전체 실행" with no card to run left the run idle; nothing may wait for a stop that never comes."""
+    access.upsert(USER, PROJECT, FLOW, "read_only", T0)          # the edit-once call's claim
+    store.running = False
+    assert followup.arm(caller()) is False
+    assert followup.get(FLOW) is None
+    assert mode() == "read_only"
+
+
+def test_stale_armed_row_of_this_chat_is_closed_when_nothing_runs(store):
+    access.upsert(USER, PROJECT, FLOW, "read_only", T0)
+    assert followup.arm(caller()) is True
+    assert mode() == "edit_once"
+    store.running = False                                         # e.g. a row left armed before this fix
+    assert followup.arm(caller(ai_run_id="ai-user-2")) is False
+    assert followup.get(FLOW)["state"] == "done"
+    assert mode() == "read_only"
+
+
+def test_another_chats_armed_row_is_left_alone(store):
+    access.upsert(USER, PROJECT, FLOW, "edit", T0)
+    followup.arm(caller(chat="fgp.v02.0001.0009-CH"))
+    store.running = False
+    assert followup.arm(caller()) is False
+    row = followup.get(FLOW)
+    assert (row["chat_doc_id"], row["state"]) == ("fgp.v02.0001.0009-CH", "armed")
+
+
+def test_run_stopping_while_arming_leaves_nothing_armed(store):
+    access.upsert(USER, PROJECT, FLOW, "read_only", T0)
+    store.running = [True, False]                                 # running at the check, idle after the row
+    assert followup.arm(caller()) is False
+    assert followup.get(FLOW)["state"] == "done"
+    assert mode() == "read_only"
+
+
+@pytest.mark.parametrize("limit,wakes", [(None, True), (0, False), (1, True)])
+def test_start_answer_says_whether_the_chat_is_called_again(store, limit, wakes):
+    access.upsert(USER, PROJECT, FLOW, "edit", T0)
+    settings.save_settings(USER, CHAT, {"card_followup_limit": limit}, project_id=None)
+    result = followup.after_start(caller(), {"flow_id": FLOW})
+    assert result["followup"] == {"wakes": wakes}
+    store.running = False
+    assert followup.after_start(caller(), {"flow_id": FLOW})["followup"] == {"wakes": False}
+
+
 # ── wake ───────────────────────────────────────────────────────────────────
 
 def test_stop_wakes_the_chat_once(woken):
@@ -149,6 +204,19 @@ def test_woken_call_keeps_the_count_and_a_user_call_starts_over(woken):
     assert [c["number"] for c in woken.calls] == [1, 2]
     followup.arm(caller(ai_run_id="ai-user-2"))                  # the user's own call
     assert followup.get(FLOW)["wakes_used"] == 0
+
+
+def test_woken_call_that_starts_nothing_ends_the_edit_once(woken):
+    """seq 26: the woken call's start ran nothing, and 1회 편집 stayed open for 8 minutes."""
+    access.upsert(USER, PROJECT, FLOW, "read_only", T0)
+    followup.arm(caller())
+    followup.on_run_stopped(FLOW, "run-1", "completed")
+    assert len(woken.calls) == 1
+    access.upsert(USER, PROJECT, FLOW, "read_only", T0)          # the woken call's own edit-once claim
+    woken.store.running = False
+    assert followup.arm(caller(ai_run_id="ai-wake-1")) is False
+    assert followup.get(FLOW)["state"] == "done"
+    assert mode() == "read_only"
 
 
 def test_spent_count_wakes_nobody_and_edit_once_goes_back_to_read(woken):
