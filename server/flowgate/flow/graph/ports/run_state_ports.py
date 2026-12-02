@@ -36,10 +36,11 @@ RECORD_COMMAND = "record_command"
 RECORD_STEP_TARGETS = "record_step_targets"
 REQUIRE_EDITABLE = "require_editable"
 PROTECT_DEFINITION = "protect_definition"
+PROTECT_PLACEMENT = "protect_placement"
 ADOPT_REVISION = "adopt_revision"
 STOP = "stop"
 PORT_NAMES = (SETTLE, SETTLE_PLAN, COMMAND_OF, RECORD_COMMAND, RECORD_STEP_TARGETS,
-              REQUIRE_EDITABLE, PROTECT_DEFINITION, ADOPT_REVISION, STOP)
+              REQUIRE_EDITABLE, PROTECT_DEFINITION, PROTECT_PLACEMENT, ADOPT_REVISION, STOP)
 
 _handlers: dict[str, Callable[..., Any]] = {}
 _lock = threading.Lock()
@@ -81,6 +82,13 @@ def protect_definition(flow_id: str, nodes: list, edges: list, *, restore_missin
         _handler(PROTECT_DEFINITION)(flow_id, nodes, edges, restore_missing=True)
     else:
         _handler(PROTECT_DEFINITION)(flow_id, nodes, edges)
+
+
+def protect_placement(flow_id: str, nodes: list, edges: list) -> None:
+    """F116-2 card attach rule (requirement 3.5), next to ``protect_definition``: a new arrow out of a card whose next
+    card has started is refused (409 ``graph_anchor_closed``). Not registered (an isolated harness): nothing to check."""
+    if registered(PROTECT_PLACEMENT):
+        _handler(PROTECT_PLACEMENT)(flow_id, nodes, edges)
 
 
 def adopt_revision(group: dict, run: dict, actor: str, jobs: list) -> bool:

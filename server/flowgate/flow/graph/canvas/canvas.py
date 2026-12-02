@@ -190,7 +190,9 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
     proj = _project(flow_id, own.state, snap, ident.row_keys, ident.protected, d, mode,
                     lookup if lookup is not None else lambda ids: lookup_documents(ids),
                     run, latest_definition=view == "latest")
-    _place(proj, layout_store.positions(flow_id))
+    lines = _drawn_lines(flow_id, own.state, mode, d, run, view)
+    _place(proj, layout_store.positions(flow_id), lines)
+    _decorate_lines(proj, lines)
     actor = None
     if user_id and project_id:
         from flowgate.account.identity.repository.users import get_by_id
@@ -232,6 +234,7 @@ def _read(group: dict, user_id: Optional[str], ident, view: Optional[str], colla
             "retired_node_keys": list(ident.retired),
         },
         "collapsed": {"applied": applied, "ignored_keys": ignored, "hidden_counts": hidden_counts},
+        "lines": lines.as_wire() if lines is not None else None,
     }
 
 
@@ -314,9 +317,43 @@ def title_views(flow_id: str) -> tuple[list[GraphView], dict]:
     return views, by_id
 
 
-def _place(proj: Projection, saved: dict) -> None:
+def _drawn_lines(flow_id: str, state: str, mode: Optional[str], d: _Definition, run: Optional[dict],
+                 view: Optional[str]):
+    """F116-2: the lines of the definition the Canvas draws (the draft, or the revision of the view), None when it
+    draws no Graph definition (v0.1, a free-document-only Flow)."""
+    from flowgate.flow.graph.engine import line_service                                 # noqa: PLC0415
+    if mode == "draft" and state in ("unassigned", "graph", "conflict"):
+        record = d.draft
+    elif mode == "revision" and state in ("graph", "conflict"):
+        record = d.revision(run["revision_no"] if run is not None and view != "latest" else None)
+    else:
+        return None
+    return line_service.lines_of(flow_id, record) if record is not None else None
+
+
+def _decorate_lines(proj: Projection, lines) -> None:
+    """F116-2 (for F116-5's line bands): each card's ``line`` (number, ``_02`` suffix, whether it heads / is pinned)
+    and ``join_card_needed`` (a plain card fed by two or more lines: "use a join card"); each execution arrow's
+    ``line_no`` (the line it carries: a branch arrow that starts a new line carries that line, also into a join point)
+    and ``continues_line`` (the line it carries is the line of both its cards). Null / false when no Graph definition
+    is drawn."""
+    bad = lines.violating_keys() if lines is not None else set()
+    for node in proj.nodes:
+        node["line"] = lines.node_block(node["node_key"]) if lines is not None else None
+        node["join_card_needed"] = node["node_key"] in bad
+    for edge in proj.edges:
+        if edge.get("edge_class") == "execution":
+            if lines is None:
+                edge["line_no"], edge["continues_line"] = None, False
+                continue
+            edge["line_no"] = lines.carried(edge["source"], edge["target"], edge.get("edge_id"))
+            edge["continues_line"] = lines.continues(edge["source"], edge["target"], edge.get("edge_id"))
+
+
+def _place(proj: Projection, saved: dict, lines=None) -> None:
     placed = layout(proj.projection, chain=proj.chain, free_docs=proj.free_docs, graph_nodes=proj.graph_nodes,
-                    graph_edges=proj.graph_edges, saved=saved)
+                    graph_edges=proj.graph_edges, saved=saved,
+                    lines=lines.line_of if lines is not None else None)
     for node in proj.nodes:
         pos = placed.get(node["node_key"]) or {"x": 0, "y": 0, "source": "auto"}
         node["position"] = {"x": pos["x"], "y": pos["y"], "source": pos["source"]}

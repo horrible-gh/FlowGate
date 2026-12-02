@@ -25,6 +25,7 @@ def register() -> None:
     ports.register(ports.STOP, stop.stop_run)
     ports.register(ports.REQUIRE_EDITABLE, editing.require_editable)
     ports.register(ports.PROTECT_DEFINITION, editing.protect_definition)
+    ports.register(ports.PROTECT_PLACEMENT, editing.protect_placement)
     ports.register(ports.ADOPT_REVISION, revision.adopt_revision)
     ports.register(ports.SETTLE, settle.settle_run)
     ports.register(ports.SETTLE_PLAN, settle.settle_plan)

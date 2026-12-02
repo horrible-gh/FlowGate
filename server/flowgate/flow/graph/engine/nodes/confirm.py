@@ -52,6 +52,7 @@ def confirm_revision(group: dict, user_id: str, draft_version: int, base_revisio
         if draft["draft_version"] != draft_version:
             raise version_conflict(flow_id, draft_version, draft)
         run_state_ports.protect_definition(flow_id, draft["nodes"], draft["edges"])
+        run_state_ports.protect_placement(flow_id, draft["nodes"], draft["edges"])     # F116-2 attach rule
         issues, binding = check_draft(flow_id, own, draft)                       # 4 structure and binding
         if issues:
             raise GraphApiError(422, "graph_validation_failed",

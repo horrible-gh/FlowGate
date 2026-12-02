@@ -1809,6 +1809,7 @@ source = [
   "sql/migrations/**",
 ]
 tests = [
+  "tests/flowgate/test_graph_lines_f116_2.py",
   "tests/modules/flow_gate/graph_workflow/domain/test_graph_canvas_domain_0045.py",
   "tests/modules/flow_gate/graph_workflow/domain/test_graph_definition_domain_0045.py",
   "tests/modules/flow_gate/graph_workflow/projection/test_graph_canvas_projection_0045.py",

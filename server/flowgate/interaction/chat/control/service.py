@@ -300,8 +300,12 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                                 f"cards[{i}].settings")
 
     chooses = any(c.get("roles") or c.get("settings") for c in cards)
-    saved = graph_service.save_draft(group, user_id, request, None, _locale(locale),
-                                     after_save=write_roles if chooses else None)
+    # F116-2: the chat's save is the AI's placement: the card attach rule (409 ``graph_anchor_closed`` with the cards it
+    # may attach to, answered as is) and the join rule (422 ``graph_join_card_required``) judge it as the AI.
+    from flowgate.flow.graph.run import editing
+    with editing.acting_as(editing.AI):
+        saved = graph_service.save_draft(group, user_id, request, None, _locale(locale),
+                                         after_save=write_roles if chooses else None, join_rule=True)
     key_map = saved.get("key_map") or {}
     placed = []
     for i, card in enumerate(cards):
@@ -414,6 +418,12 @@ def start(group: dict, user_id: str, body: Any = None) -> dict:
     """Confirm the chat's draft (when there is one) and start / go on with the Flow's run in ``full`` mode."""
     flow_id = group["group_id"]
     allow = parse_start(body)
+    from flowgate.flow.graph.run import editing
+    with editing.acting_as(editing.AI):          # F116-2: the confirmation and the adoption judge the AI's cards
+        return _start(group, user_id, body, flow_id, allow)
+
+
+def _start(group: dict, user_id: str, body: Any, flow_id: str, allow: bool) -> dict:
     draft = definition_store.draft(flow_id)
     latest = definition_store.latest_revision_no(flow_id)
     record = draft if draft is not None else (definition_store.revision(flow_id, latest) if latest else None)
