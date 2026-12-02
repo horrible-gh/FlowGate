@@ -5,6 +5,7 @@
         <slot name="nav" />
       </SettingsNav>
       <main class="fgs-content">
+        <SystemRestartBanner v-if="scope === 'system'" />
         <slot />
       </main>
     </div>
@@ -17,8 +18,10 @@
 // (../settingsMenu) and, under the scope shown, the page's own sub-navigation from the `nav` slot
 // — and the screen's content card on the right. The breadcrumb and the scope tab row of 0076 are
 // gone: the navigation already says where the screen is. Loading the page's data stays with the
-// page itself.
+// page itself. F127-2: every System screen starts with the "재시작 대기 N건 · 서버 재시작" strip
+// (SystemRestartBanner), shown only while a start-time value waits for a restart.
 import SettingsNav from './SettingsNav.vue'
+import SystemRestartBanner from './SystemRestartBanner.vue'
 import type { SettingsScopeKey } from '../settingsMenu'
 import '../settings.css'
 

@@ -237,6 +237,12 @@
             </div>
           </div>
         </template>
+        <!-- F127-2: the voice model folder moved here from 서버 시작 설정; read when the server starts. -->
+        <StartupLoadState :keys="['voice_dir']" :auto="auto" />
+        <div v-if="startup.item('voice_dir')" class="fgs-sec" data-card="voice-folder">
+          <div class="fgs-sec-head"><h3>{{ t('gui.settings.startup.rows.voice_dir') }}</h3></div>
+          <div class="fgs-rows voice-folder"><StartupSettingRows :keys="['voice_dir']" :auto="auto" /></div>
+        </div>
       </div>
     </section>
   </SettingsShell>
@@ -246,6 +252,7 @@
 // 시스템 › 음성 입력: install, choose the default, switch on/off, restart, test and delete the voice models every
 // user's chat microphone transcribes with. Contract: server/VOICE_API.md (administrator routes). The chat ⚙ popover
 // uses the same store and installation API.
+// F127-2: the voice model folder (a start-time value, 재시작 필요) is the last card here.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
@@ -273,7 +280,11 @@ import { LicenseInfoLink } from '@/features/licenses'
 import SettingsIcon from '../SettingsIcon.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
+import StartupLoadState from '../components/StartupLoadState.vue'
+import StartupSettingRows from '../components/StartupSettingRows.vue'
 import { useSystemNav } from '../components/systemNav'
+import { useSystemStartup } from '../components/systemStartup'
+import { useAutoSettings } from '../components/useAutoSettings'
 
 const STEPS = ['queued', 'downloading', 'extracting', 'testing', 'complete'] as const
 
@@ -281,6 +292,8 @@ const composer = useI18n({ useScope: 'global' })
 installVoiceMessages(composer)
 const { t, te } = composer
 const systemNav = useSystemNav()
+const startup = useSystemStartup()
+const auto = useAutoSettings()
 const { state, installedModels } = useVoice()
 
 const status = computed(() => state.status)
@@ -546,6 +559,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.voice-folder { --asr-ctl: 360px; }
 .vx-select {
   min-width: 280px;
   max-width: 100%;
