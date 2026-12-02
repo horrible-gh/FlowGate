@@ -110,6 +110,8 @@ export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
   readonly runningExecutionCount?: number
   readonly requestedExecutionCount?: number
   readonly attemptId?: string | null
+  /** F57-5: the run API sends the full report policy record (reasons included); narrows CardRunFacts' display subset so the run merges into FlowGraphNodeRun. */
+  readonly reportPolicy?: import('@/features/project/types').ReportPolicyRecord | null
   /** v02gui.0015 T2: the earlier attempts' uncommitted changes the attempt did not take, null when none. */
   readonly uncarriedChanges?: import('@/features/project/types').UncarriedChanges | null
 }
