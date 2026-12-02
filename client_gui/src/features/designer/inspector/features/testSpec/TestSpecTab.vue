@@ -3,16 +3,16 @@
     <InspectorPaneState v-if="card?.test.status.value === 'loading' && !view" state="loading" />
     <InspectorPaneState v-if="card?.test.errorKey.value" state="error" :message="t(k(card.test.errorKey.value))" retryable @retry="card?.reload()" />
     <div class="test-card-lines" data-test="inspector-slot-list">
-      <InspectorSlotRow v-if="brief.shown" :name="t(k('slot.brief'))" :id="brief.id" :class="{ 'is-empty': !brief.written }" data-slot="brief" :data-doc="brief.id ?? undefined" :data-omitted="brief.written ? undefined : 'true'" :openable="brief.written" @open="openBrief">
+      <InspectorSlotRow v-if="brief.shown" :name="t(k('slot.brief'))" :id="brief.id" :class="{ 'is-empty': !brief.written }" data-slot="brief" :data-doc="brief.id ?? undefined" :openable="brief.written" @open="openBrief">
         <template #summary>
-          <InspectorStatusChip :label="brief.written ? t(k('card.written')) : t(k('empty.omitted'))" :tone="brief.written ? 'success' : 'neutral'" data-test="test-card-brief-state" :data-state="brief.written ? 'written' : 'omitted'" />
+          <InspectorStatusChip :label="brief.written ? t(k('card.written')) : t(k('empty.blank'))" :tone="brief.written ? 'success' : 'neutral'" data-test="test-card-brief-state" :data-state="brief.written ? 'written' : 'blank'" />
         </template>
         <InspectorOpenButton v-if="brief.written" :title="t(k('open_hint'))" data-test="test-card-brief-open" @click="openBrief" />
         <IconButton :label="t('gui.designer.inspector.slot.edit')" :title="refusals.update.value ?? t('gui.designer.inspector.slot.edit')" variant="secondary" size="sm" :disabled="!brief.editable" data-test="test-card-brief-edit" :data-refused="refusals.update.value !== null ? 'true' : undefined" @click="editBrief">✎</IconButton>
       </InspectorSlotRow>
       <InspectorSlotRow v-for="line in lines" :key="line.key" :name="t(k(`slot.${line.key}`))" :id="line.id" :decision-layout="decisionOf(line).visible" :class="{ 'is-empty': line.blank }" :focus="line.key === 'report' && (stage.stage === 5 || card?.reportRecentlyConfirmed.value)" :data-slot="line.key" :data-doc="line.id" :openable="canOpen(line.kind)" @open="openWindow(line.kind)">
         <template #summary>
-          <InspectorStatusChip :label="decisionLabel(line)" :tone="decisionTone(line)" :data-test="line.key === 'report' ? 'test-spec-state' : `test-card-${line.key}-state`" :data-state="line.key === 'report' ? runState.key : undefined" />
+          <InspectorStatusChip :label="decisionLabel(line)" :tone="decisionTone(line)"  :data-test="line.key === 'report' ? 'test-spec-state' : `test-card-${line.key}-state`" :data-state="line.key === 'report' ? runState.key : undefined" />
           <!-- F81: a line is its name and its state chip, as on every other card: no text button, no pass tally.
                The pass / fail numbers are in the scenario window only. The report line draws no [업로드] (the server
                makes the report again from the case results); its download stays. -->
@@ -25,7 +25,7 @@
           <InspectorHistoryButton v-if="stage.hasScenario && line.id" :count="reviewCount" data-test="test-card-review-history" @click="openDocumentHistory(line.id)" />
         </template>
         <template v-if="line.key === 'report'">
-          <IconButton v-if="form !== 'legacy' && !card?.test.availability.value.cancel.visible" :label="t(k('card.run'))" :title="shownReason ? t(k(shownReason)) : t(k('card.run'))" variant="secondary" size="sm" :disabled="!runAvailability.enabled" data-test="test-spec-run" :data-busy="card?.test.busy.value === 'run' ? 'true' : undefined" @click="card?.run()">▶</IconButton>
+          <IconButton v-if="form !== 'legacy' && runDrawn && !card?.test.availability.value.cancel.visible" :label="t(k('card.run'))" :title="shownReason ? t(k(shownReason)) : t(k('card.run'))" variant="secondary" size="sm" :disabled="!runAvailability.enabled" data-test="test-spec-run" :data-busy="card?.test.busy.value === 'run' ? 'true' : undefined" @click="card?.run()">▶</IconButton>
           <IconButton v-if="form !== 'legacy' && card?.test.availability.value.cancel.visible" :label="t(k('card.cancel'))" :title="shownReason ? t(k(shownReason)) : t(k('card.cancel'))" variant="secondary" size="sm" :disabled="!card.test.availability.value.cancel.enabled" data-test="test-spec-cancel" :data-busy="card.test.busy.value === 'cancel' ? 'true' : undefined" @click="card?.cancel()">■</IconButton>
           <Dropdown v-if="card?.test.history.value.length">
             <template #trigger="{ toggle, triggerAttrs }"><IconButton v-bind="triggerAttrs" :label="t(k('card.run_number'), { n: card.test.history.value[0].number ?? '–' })" :title="t(k('card.run_number'), { n: card.test.history.value[0].number ?? '–' })" variant="secondary" size="sm" data-test="test-card-run-history" @click="toggle">↺</IconButton></template>
@@ -49,21 +49,23 @@
           :reason="decisionOf(line).reason" @click="decide(line)" />
       </InspectorSlotRow>
     </div>
-    <InspectorReason v-if="lines.some(line => line.key === 'report' && line.id) && stage.hasScenario && stage.resultState.key === 'none' && !card?.test.runState.value.active && card?.test.status.value === 'ready'" :text="t(k('missing_case_results'))" data-test="test-spec-missing-results" />
+    <InspectorReason v-if="lines.some(line => line.key === 'report' && line.id) && stage.hasScenario && stage.resultState.key === 'none' && !card?.test.runState.value.active && card?.test.status.value === 'ready'" :text="t(k('missing_case_results_lead'))" data-test="test-spec-missing-results">
+      <button type="button" class="test-card-record" :disabled="!canOpen('scenario')" :title="openReason('scenario')" data-test="test-spec-record-results" @click="recordResults">{{ t(k('record_results')) }}</button>
+    </InspectorReason>
     <InspectorReason v-if="decisions.failure.value" tone="danger" :text="decisions.failure.value" role="alert" data-test="document-decision-failure" />
     <InspectorReason v-if="card?.test.failure.value" tone="danger" :text="t(k(card.test.failure.value.key))" data-test="test-spec-failure" />
+    <ToastHost :toasts="toasts" @dismiss="toasts = []" />
     <InspectorReason v-if="runError" tone="danger" :text="t(k(runError.key), { code: runError.code })" data-test="test-spec-run-error" :data-code="runError.code" />
   </section>
 </template>
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Dropdown from '../../../../../components/ui/Dropdown.vue'
 import IconButton from '../../../../../components/ui/IconButton.vue'
-import { TEST_BRIEF_SLOT, testBriefWritten } from '../../../center/graph/testCardLines'
+import ToastHost, { type ToastHostItem } from '../../../../../components/ui/ToastHost.vue'
 import { INSPECTOR_HOST } from '../../inspectorHost'
-import { inspectorCardNodeKey } from '../../inspectorTarget'
-import { openCardLineAction, openDocument, useCardDocumentDecisions } from '../../openDocument'
+import { useCardDocumentDecisions } from '../../openDocument'
 import InspectorDocumentDecision from '../../parts/InspectorDocumentDecision.vue'
 import InspectorAiButton from '../../parts/InspectorAiButton.vue'
 import InspectorHistoryButton from '../../parts/InspectorHistoryButton.vue'
@@ -74,8 +76,9 @@ import InspectorPaneState from '../../parts/InspectorPaneState.vue'
 import InspectorReason from '../../parts/InspectorReason.vue'
 import type { InspectorTarget } from '../../inspectorTarget'
 import { cardDocumentContext, DocumentIoGroup, openDocumentHistory, useDocumentRefusals } from '../../openDocument'
-import { type TestCardWindowKind } from './testCardSession'
-import { testCardPresentation, testSpecRunError, type TestSpecSlotTone } from './testSpecModel'
+import { editTestBrief, openTestBrief, testBriefLine } from './testBrief'
+import { SCENARIO_RESULT_FOCUS, testBriefSettingOmitted, type TestCardWindowKind } from './testCardSession'
+import { testCardPresentation, testSpecLiveRun, testSpecRunError, testSpecWorktreeGaveUp, type TestSpecSlotTone } from './testSpecModel'
 import { useTestCard } from './useTestCard'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
@@ -93,6 +96,19 @@ const runState = computed(() => card.value?.test.runState.value ?? stage.value.r
 /** flowgate.v02test.0090: why the newest run failed to prepare / execute, as a sentence (the chip keeps "준비 실패"). */
 const runError = computed(() => testSpecRunError(runState.value))
 const runAvailability = computed(() => card.value?.can('run') ?? { enabled: false, reason: 'reason.busy' })
+/** F81-34: ▶ is not drawn for a project without Git integration (`run_available=false`); a missing working folder is the server's. */
+const runDrawn = computed(() => card.value?.test.view.value?.runAvailable !== false)
+const liveRun = computed(() => testSpecLiveRun(card.value?.test.view.value ?? null))
+// F81-34: a run seen preparing its working folder that the server then gave up shows one passing notice; the line goes
+// back to 실행 대기 with ▶ on.
+const toasts = ref<ToastHostItem[]>([])
+const preparingSeen = new Set<string>()
+watch(liveRun, (run) => { if (run?.phase === 'preparing_worktree') preparingSeen.add(run.runId) }, { immediate: true })
+watch(() => card.value?.test.view.value?.lastExecution ?? null, (last) => {
+  if (!last || !preparingSeen.has(last.runId) || !testSpecWorktreeGaveUp(last)) return
+  preparingSeen.delete(last.runId)
+  toasts.value = [{ id: last.runId, message: t(k('run_prepare_failed')), tone: 'warning', duration: 6000 }]
+})
 const shownReason = computed(() => card.value?.test.availability.value.cancel.visible ? card.value.test.availability.value.cancel.reason : runAvailability.value.reason)
 const writing = computed(() => card.value?.writing.value === 'initial' || card.value?.writing.value === 'rewrite-all')
 const aiKey = computed(() => `gui.designer.inspector.slot.actions.${writing.value ? 'ai_invoke_running' : 'ai_invoke'}`)
@@ -116,24 +132,20 @@ function openWindow(kind: TestCardWindowKind) {
   if (!canOpen(kind)) return
   card.value?.openWindow(kind)
 }
-// F81-22: the short 지시서 (slot `brief`) above the scenario: 생략 until it has text, ✎ writes it (no approval, no review).
+/** [결과 기록 ↗]: the scenario window, its focus on the first case without a result. */
+function recordResults() {
+  if (canOpen('scenario')) card.value?.openWindow('scenario', SCENARIO_RESULT_FOCUS)
+}
+// F81-30: the short 지시서 (slot `brief`) above the scenario: no line when omitted in settings; used, 비어 있음 until it
+// has text. ✎ writes it (no approval, no review).
 // F81-27: ✎ is a document change — the server's refusal of `project.document.update` turns it off, its sentence is
-// the button's tooltip, and a press opens no window.
+// the button's tooltip, and a press opens no window (editTestBrief returns early while `editable` is false).
 const brief = computed(() => {
-  const line = props.target.cardDocuments.find((item) => item.slot === TEST_BRIEF_SLOT) ?? null
-  const stored = inspectorCardNodeKey(props.target) !== null
-  return { shown: stored, id: line?.docId ?? null, written: testBriefWritten(line), editable: stored && props.target.readOnly === null && refusals.update.value === null }
+  const line = testBriefLine(props.target, testBriefSettingOmitted(card.value))
+  return { ...line, editable: line.editable && refusals.update.value === null }
 })
-function openBrief() {
-  const id = brief.value.id
-  if (id && brief.value.written) openDocument(id, 'view', { card: cardDocumentContext(props.target, id, TEST_BRIEF_SLOT) })
-}
-function editBrief() {
-  if (!brief.value.editable) return
-  const id = brief.value.id
-  if (id) { openDocument(id, 'edit', { card: cardDocumentContext(props.target, id, TEST_BRIEF_SLOT) }); return }
-  openCardLineAction(props.target, { name: t(k('slot.brief')), nameKey: k('slot.brief'), cardSlot: TEST_BRIEF_SLOT }, 'write', host)
-}
+function openBrief() { openTestBrief(props.target, brief.value) }
+function editBrief() { editTestBrief(props.target, brief.value, t(k('slot.brief')), host) }
 // F81: the scenario and the report lines, under the 지시서.
 interface Line { key: 'scenario' | 'report'; kind: TestCardWindowKind; id: string | null; blank: boolean; label: string; tone: TestSpecSlotTone }
 /**
@@ -176,6 +188,8 @@ const lines = computed<Line[]>(() => {
 .inspector-test-spec, .test-card-lines { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .test-card-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg2-muted); font-size: 11.5px; min-width: 0; }
 .test-card-danger { color: var(--fg2-status-danger-fg); }
+.test-card-record { margin-left: 6px; padding: 0 6px; border: 1px solid var(--fg2-line-strong); border-radius: 6px; background: none; color: var(--fg2-status-info-fg, #5b9cf5); font: inherit; cursor: pointer; }
+.test-card-record:disabled { opacity: .5; cursor: default; }
 .test-card-history { padding: 8px; margin: 0; max-width: 560px; max-height: 320px; overflow: auto; list-style: none; color: var(--fg2-text); font-size: 12px; }
 .test-card-history li { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
 @container (max-width: 420px) { .test-card-summary { display: none; } }

@@ -162,7 +162,7 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
       if (view.kind !== 'TSR' || !view.tsDocId) return withRunOrder(view)
       const ts = await testSpecRead(view.tsDocId)
       // F81: the TS's run judgment counts too (either answer saying "cannot run" turns ▶ off).
-      return withRunOrder({ ...view, cases: ts.cases, caseCapabilities: ts.caseCapabilities,
+      return withRunOrder({ ...view, cases: ts.cases, caseCapabilities: ts.caseCapabilities, caseTimeouts: ts.caseTimeouts,
         runAvailable: view.runAvailable !== false && ts.runAvailable !== false, runBlockReason: view.runBlockReason ?? ts.runBlockReason ?? null,
         details: ts.details ? { ...ts.details, rows: view.details?.rows ?? [], storedRows: view.details?.storedRows ?? [] } : view.details })
     },

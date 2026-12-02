@@ -449,6 +449,8 @@ export default {
         interrupted: '中断',
       },
       card_document_scenario: 'シナリオ',
+      card_document_brief: '指示書',
+      card_document_brief_blank: '{kind} · 空 — 押して書く',
       latest_definition_notice: '最新定義 {latest} を表示中。実行はリビジョン {revision} を維持します。保護されたカードと入力は変更できません。',
       pinned_revision_notice: '実行に固定されたリビジョン {revision} を表示中（最新 {latest}）。この画面では編集できません。最新リビジョンに追加されたカードは表示されません。',
       past_revision_notice: 'リビジョン {revision} を表示中（最新 {latest}）。この画面では編集できません。最新リビジョンに追加されたカードは表示されません。',
@@ -977,7 +979,6 @@ export default {
         verify_max_runs: '検証 最大回数',
         verify_run_sec: '検証 1回の時間',
         // flowgate.v02test.0081: a test card's time settings (the test run work AI's ⚙).
-        auto_case_timeout_sec: '自動ケース',
         ai_judge_mode: 'AI 判定',
         ai_judge_run_sec: '1回の時間',
         ai_judge_runs: '回数',

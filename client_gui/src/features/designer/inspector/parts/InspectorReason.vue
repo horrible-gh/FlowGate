@@ -2,7 +2,7 @@
   <!-- reason line of an unavailable operation (parts): a
        visible but disabled operation shows why. The feature resolves its own reason key to text;
        this part only shows it. -->
-  <p class="inspector-reason" role="note" data-test="inspector-reason" :data-tone="tone">{{ text }}</p>
+  <p class="inspector-reason" role="note" data-test="inspector-reason" :data-tone="tone">{{ text }}<slot /></p>
 </template>
 
 <script setup lang="ts">

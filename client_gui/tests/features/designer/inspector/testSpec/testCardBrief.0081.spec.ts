@@ -1,5 +1,6 @@
-// F81-22 (flowgate.v02test.0081.0043-T): the TS card's short 지시서 line (slot `brief`) above the scenario. 생략 until it
-// has text; ✎ writes it (the line's [작성] window without a document, the document editor with one). No approval.
+// F81-22 (flowgate.v02test.0081.0043-T), F81-30: the TS card's short 지시서 line (slot `brief`) above the scenario. Omitted
+// in the card's settings, there is no line and no Canvas button; used, it is 비어 있음 until it has text. ✎ writes it (the
+// line's [작성] window without a document, the document editor with one). No approval.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -8,7 +9,9 @@ import TestSpecTab from '@/features/designer/inspector/features/testSpec/TestSpe
 import { toInspectorTarget, type InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 import { INSPECTOR_HOST } from '@/features/designer/inspector/inspectorHost'
 import { cardDocumentButtons } from '@/features/designer/center/canvas/cardDocumentButtons'
-import { testBriefWritten } from '@/features/designer/center/graph/testCardLines'
+import { noteTestBriefSetting, testBriefUsed, testBriefWritten } from '@/features/designer/center/graph/testCardLines'
+import { testBriefLine } from '@/features/designer/inspector/features/testSpec/testBrief'
+import FlowNodeCard from '@/features/designer/center/canvas/FlowNodeCard.vue'
 import { closeAllDocumentWindows, documentWindowList } from '@/features/documentWindow/documentWindows'
 import { closeSlotWriteWindow, slotWriteWindowList } from '@/features/documentWindow/slotWriteWindows'
 import { useSlotWrite } from '@/features/documentWindow/useSlotWrite'
@@ -77,34 +80,81 @@ afterEach(() => {
   for (const win of [...slotWriteWindowList()]) closeSlotWriteWindow(win.key)
 })
 
-describe('F81-22 the 지시서 is written or 생략', () => {
+const used = { instructionOmitted: false } as const
+
+describe('F81-30 the 지시서 is used, written or blank', () => {
+  it('is used only when the server\'s brief line says it is not omitted', () => {
+    expect(testBriefUsed(null)).toBe(false)
+    expect(testBriefUsed({ slot: 'brief', docId: null })).toBe(false)
+    expect(testBriefUsed({ slot: 'brief', docId: null, instructionOmitted: true })).toBe(false)
+    expect(testBriefUsed({ slot: 'brief', docId: null, instructionOmitted: false })).toBe(true)
+  })
   it('is written only with a document whose body is not known empty', () => {
     expect(testBriefWritten(null)).toBe(false)
     expect(testBriefWritten({ slot: 'brief', docId: null })).toBe(false)
     expect(testBriefWritten({ slot: 'brief', docId: 'b', hasBody: false })).toBe(false)
-    expect(testBriefWritten({ slot: 'brief', docId: 'b', instructionOmitted: true })).toBe(false)
-    expect(testBriefWritten({ slot: 'brief', docId: 'b', instructionOmitted: true, hasBody: true })).toBe(true)
     expect(testBriefWritten({ slot: 'brief', docId: 'b', hasBody: true })).toBe(true)
     expect(testBriefWritten({ slot: 'brief', docId: 'b' })).toBe(true)
   })
-  it('the Canvas TS card shows the 지시서 button only when it is written, before the 시나리오', () => {
+  it('the Canvas TS card: no 지시서 button when omitted; used, it comes before the 시나리오, dimmed while blank', () => {
     const lines = (brief: FlowGraphCardDocument) => [brief, line('scenario', 'ts', 'TS'), line('report', 'tsr', 'TSR')]
-    const keys = (brief: FlowGraphCardDocument) => cardDocumentButtons({ cardDocuments: lines(brief), document: null }).map(b => [b.docId, b.ownerSlot])
-    expect(keys(line('brief', null, 'TB'))).toEqual([['ts', 'scenario'], ['tsr', 'report']])
-    expect(keys(line('brief', 'b', 'TB', { hasBody: false }))).toEqual([['ts', 'scenario'], ['tsr', 'report']])
-    expect(keys(line('brief', 'b', 'TB', { instructionOmitted: true }))).toEqual([['ts', 'scenario'], ['tsr', 'report']])
-    expect(keys(line('brief', 'b', 'TB', { hasBody: true }))).toEqual([['b', 'brief'], ['ts', 'scenario'], ['tsr', 'report']])
+    const buttons = (brief: FlowGraphCardDocument) => cardDocumentButtons({ cardDocuments: lines(brief), document: null })
+      .map(b => [b.docId, b.ownerSlot, !!b.brief, !!b.empty])
+    expect(buttons(line('brief', null, 'T', { instructionOmitted: true }))).toEqual([['ts', 'scenario', false, false], ['tsr', 'report', false, false]])
+    expect(buttons(line('brief', 'b', 'T', { hasBody: true, instructionOmitted: true }))).toEqual([['ts', 'scenario', false, false], ['tsr', 'report', false, false]])
+    expect(buttons(line('brief', null, 'T', used))[0]).toEqual(['', 'brief', true, true])
+    expect(buttons(line('brief', 'b', 'T', { hasBody: false, ...used }))[0]).toEqual(['b', 'brief', true, true])
+    expect(buttons(line('brief', 'b', 'T', { hasBody: true, ...used }))).toEqual([['b', 'brief', true, false], ['ts', 'scenario', false, false], ['tsr', 'report', false, false]])
+  })
+  it('a saved setting turns the Canvas button and the Inspector line together, before the Canvas re-read', () => {
+    const omittedLine = line('brief', null, 'T', { instructionOmitted: true })
+    const node = (brief: FlowGraphCardDocument | null) => ({ id: 'gn_sync', cardDocuments: [...(brief ? [brief] : []), line('scenario', 'ts', 'TS')], document: null })
+    const inspector = (brief: Line | null) => testBriefLine({ ...target(brief), nodeId: 'gn_sync' }, null)
+    noteTestBriefSetting('f_ts', 'gn_sync', false)
+    for (const brief of [omittedLine, null]) {
+      expect(cardDocumentButtons(node(brief), 'f_ts').map(b => [b.ownerSlot, !!b.empty])).toEqual([['brief', true], ['scenario', false]])
+      expect(inspector(brief)).toMatchObject({ shown: true, written: false, editable: true })
+    }
+    noteTestBriefSetting('f_ts', 'gn_sync', true)
+    const usedLine = line('brief', null, 'T', used)
+    expect(cardDocumentButtons(node(usedLine), 'f_ts').map(b => b.ownerSlot)).toEqual(['scenario'])
+    expect(inspector(usedLine)).toMatchObject({ shown: false, editable: false })
+    expect(cardDocumentButtons(node(usedLine), 'f_other').map(b => b.ownerSlot)).toEqual(['brief', 'scenario'])
+  })
+  it('the Canvas 지시서 button is a pencil; blank, its tooltip says it writes', () => {
+    const pencil = 'M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1l1-4z'
+    const documents = [{ docId: '', docType: null, title: '', ownerSlot: 'brief', report: false, brief: true, empty: true }]
+    const w = mount(FlowNodeCard, { props: { id: 'n', data: { kind: 'test', title: 'Card', selected: false, state: null, documents } }, global: { plugins: [i18n], stubs: { Handle: true } } })
+    const button = w.get('[data-brief="true"]')
+    expect(button.attributes('title')).toBe('지시서 · 비어 있음 — 눌러서 쓰기')
+    expect(button.get('path').attributes('d')).toBe(pencil)
+    w.unmount()
   })
 })
 
-describe('F81-22 the inspector 지시서 line', () => {
-  it('a new TS card: 지시서 above the scenario, 생략, no open, no approval; ✎ opens the line\'s write window', async () => {
-    const w = await open(target(null))
-    const slots = w.findAll('[data-slot]').map(row => row.attributes('data-slot'))
-    expect(slots).toEqual(['brief', 'scenario', 'report'])
+describe('F81-30 the inspector 지시서 line', () => {
+  it('omitted in settings: no 지시서 line, only the scenario and the report', async () => {
+    for (const brief of [null, { slot: 'brief', docId: null, instructionOmitted: true }, { slot: 'brief', docId: 'doc_brief', hasBody: true, instructionOmitted: true }]) {
+      const w = await open(target(brief))
+      expect(w.findAll('[data-slot]').map(row => row.attributes('data-slot'))).toEqual(['scenario', 'report'])
+      w.unmount(); wrapper = null
+    }
+  })
+  it('the card\'s settings as read now decide before the Canvas re-read', async () => {
+    fixture.card.settings = { node: ref({ fields: { instruction: { value: 'use' } } }) }
+    let w = await open(target({ slot: 'brief', docId: null, instructionOmitted: true }))
+    expect(w.get('[data-test="test-card-brief-state"]').attributes('data-state')).toBe('blank')
+    w.unmount(); wrapper = null
+    fixture.card.settings = { node: ref({ fields: { instruction: { value: 'omit' } } }) }
+    w = await open(target({ slot: 'brief', docId: 'doc_brief', hasBody: true, ...used }))
+    expect(w.find('[data-slot="brief"]').exists()).toBe(false)
+  })
+  it('used without a document: 지시서 above the scenario, 비어 있음, no open, no approval; ✎ opens the line\'s write window', async () => {
+    const w = await open(target({ slot: 'brief', docId: null, ...used }))
+    expect(w.findAll('[data-slot]').map(row => row.attributes('data-slot'))).toEqual(['brief', 'scenario', 'report'])
     const brief = w.get('[data-slot="brief"]')
-    expect(brief.attributes('data-omitted')).toBe('true')
-    expect(brief.get('[data-test="test-card-brief-state"]').text()).toBe('생략')
+    expect(brief.get('[data-test="test-card-brief-state"]').text()).toBe('비어 있음')
+    expect(brief.get('[data-test="test-card-brief-state"]').attributes('data-state')).toBe('blank')
     expect(brief.find('[data-test="test-card-brief-open"]').exists()).toBe(false)
     expect(brief.find('[data-test="inspector-document-decision"]').exists()).toBe(false)
     expect(w.findAll('[data-test="inspector-document-decision"]')).toHaveLength(2)
@@ -113,27 +163,27 @@ describe('F81-22 the inspector 지시서 line', () => {
     expect(slotWriteWindowList()[0].request).toMatchObject({ flowId: 'f_ts', nodeKey: 'gn_ts', slot: 'brief', name: '지시서' })
     expect(documentWindowList()).toHaveLength(0)
   })
-  it('an omitted 지시서 with an empty document: 생략, ✎ opens its editor on the brief slot', async () => {
-    const w = await open(target({ slot: 'brief', docId: 'doc_brief', hasBody: false, instructionOmitted: true }))
-    expect(w.get('[data-test="test-card-brief-state"]').text()).toBe('생략')
+  it('used with an empty document: 비어 있음, ✎ opens its editor on the brief slot', async () => {
+    const w = await open(target({ slot: 'brief', docId: 'doc_brief', hasBody: false, ...used }))
+    expect(w.get('[data-test="test-card-brief-state"]').text()).toBe('비어 있음')
     await w.get('[data-test="test-card-brief-edit"]').trigger('click')
     expect(documentWindowList()).toHaveLength(1)
     expect(documentWindowList()[0]).toMatchObject({ docId: 'doc_brief', mode: 'edit', card: { flowId: 'f_ts', nodeKey: 'gn_ts', ownerSlot: 'brief', openedDocId: 'doc_brief' } })
     expect(slotWriteWindowList()).toHaveLength(0)
   })
-  it('a written 지시서 shows its state and opens; the scenario and report lines stay as they are', async () => {
-    const w = await open(target({ slot: 'brief', docId: 'doc_brief', hasBody: true }))
+  it('a written 지시서 shows 작성 완료 and opens; the scenario and report lines stay as they are', async () => {
+    const w = await open(target({ slot: 'brief', docId: 'doc_brief', hasBody: true, ...used }))
     const brief = w.get('[data-slot="brief"]')
-    expect(brief.attributes('data-omitted')).toBeUndefined()
+    expect(brief.get('[data-test="test-card-brief-state"]').text()).toBe('작성 완료')
     expect(brief.get('[data-test="test-card-brief-state"]').attributes('data-state')).toBe('written')
     await brief.get('[data-test="test-card-brief-open"]').trigger('click')
     expect(documentWindowList()[0]).toMatchObject({ docId: 'doc_brief', mode: 'view', card: { ownerSlot: 'brief' } })
     expect(w.get('[data-slot="scenario"]').find('[data-test="test-card-scenario-open"]').exists()).toBe(true)
     expect(w.get('[data-slot="report"]').find('[data-test="test-spec-open"]').exists()).toBe(true)
   })
-  it('first save without a document: the line write POST on slot brief (0042-TR); after the Canvas re-read it is 작성됨', async () => {
+  it('first save without a document: the line write POST on slot brief (0042-TR); after the Canvas re-read it is 작성 완료', async () => {
     fixture.post.mockImplementation(async () => ({ data: { flow_id: 'f_ts', node_key: 'gn_ts', slot: 'brief', doc_type: 'T', doc_id: 'doc_brief', bound_as_result: false, line: null } }))
-    const w = await open(target(null))
+    const w = await open(target({ slot: 'brief', docId: null, ...used }))
     await w.get('[data-test="test-card-brief-edit"]').trigger('click')
     const win = slotWriteWindowList()[0]
     const scope = effectScope()
@@ -145,40 +195,38 @@ describe('F81-22 the inspector 지시서 line', () => {
     expect(fixture.post.mock.calls.some(([url]) => String(url).includes('/revisions'))).toBe(false)
     expect(refresh).toHaveBeenCalledWith({ kind: 'refresh-flow', flowId: 'f_ts' })
     expect(slotWriteWindowList()).toHaveLength(0)
-    await w.setProps({ target: target({ slot: 'brief', docId: 'doc_brief', docType: 'T', hasBody: true, instructionOmitted: true }) })
+    await w.setProps({ target: target({ slot: 'brief', docId: 'doc_brief', docType: 'T', hasBody: true, ...used }) })
     const brief = w.get('[data-slot="brief"]')
-    expect(brief.attributes('data-omitted')).toBeUndefined()
     expect(brief.get('[data-test="test-card-brief-state"]').attributes('data-state')).toBe('written')
     await brief.get('[data-test="test-card-brief-open"]').trigger('click')
     expect(documentWindowList()[0]).toMatchObject({ docId: 'doc_brief', mode: 'view', card: { ownerSlot: 'brief' } })
   })
-  it('a written 지시서 cleared and saved goes through revisions on slot brief; the re-read line is 생략 again', async () => {
+  it('a written 지시서 cleared and saved goes through revisions on slot brief; the re-read line is 비어 있음 again', async () => {
     fixture.post.mockImplementation(async () => ({ data: { ok: true } }))
-    const w = await open(target({ slot: 'brief', docId: 'doc_brief', docType: 'T', hasBody: true }))
+    const w = await open(target({ slot: 'brief', docId: 'doc_brief', docType: 'T', hasBody: true, ...used }))
     expect(w.get('[data-test="test-card-brief-state"]').attributes('data-state')).toBe('written')
     await w.get('[data-test="test-card-brief-edit"]').trigger('click')
     const card = documentWindowList()[0].card as CardDocumentContext
     await cardDocumentRevise(card, { expectedDocId: 'doc_brief', expectedRevision: 2, idempotencyKey: 'k1', content: '' })
     expect(fixture.post).toHaveBeenCalledWith('/api/v2/flows/f_ts/nodes/gn_ts/slots/brief/document/revisions',
       { expected_doc_id: 'doc_brief', expected_revision: 2, idempotency_key: 'k1', content: '' })
-    const cleared = line('brief', 'doc_brief', 'T', { hasBody: false, instructionOmitted: true })
+    const cleared = line('brief', 'doc_brief', 'T', { hasBody: false, ...used })
     await w.setProps({ target: target(cleared) })
     const brief = w.get('[data-slot="brief"]')
-    expect(brief.attributes('data-omitted')).toBe('true')
-    expect(brief.get('[data-test="test-card-brief-state"]').text()).toBe('생략')
+    expect(brief.get('[data-test="test-card-brief-state"]').text()).toBe('비어 있음')
     expect(brief.find('[data-test="test-card-brief-open"]').exists()).toBe(false)
-    expect(cardDocumentButtons({ cardDocuments: [cleared, line('scenario', 'ts', 'TS')], document: null }).map(b => b.ownerSlot)).toEqual(['scenario'])
+    expect(cardDocumentButtons({ cardDocuments: [cleared, line('scenario', 'ts', 'TS')], document: null }).map(b => [b.ownerSlot, !!b.empty])).toEqual([['brief', true], ['scenario', false]])
   })
   it('a read-only card keeps ✎ off', async () => {
-    const w = await open(target(null, true))
+    const w = await open(target({ slot: 'brief', docId: null, ...used }, true))
     expect(w.get('[data-test="test-card-brief-edit"]').attributes('disabled')).toBeDefined()
   })
-  it('names the line in every locale', async () => {
-    for (const [locale, name, omitted] of [['en', 'Instructions', 'Omitted'], ['ja', '指示書', '省略']] as const) {
+  it('names the line and its blank state in every locale', async () => {
+    for (const [locale, name, blank] of [['en', 'Instructions', 'Empty'], ['ja', '指示書', '空']] as const) {
       i18n.global.locale.value = locale
-      const w = await open(target(null))
+      const w = await open(target({ slot: 'brief', docId: null, ...used }))
       expect(w.get('[data-slot="brief"] [data-test="inspector-slot-name"]').text()).toBe(name)
-      expect(w.get('[data-test="test-card-brief-state"]').text()).toBe(omitted)
+      expect(w.get('[data-test="test-card-brief-state"]').text()).toBe(blank)
       w.unmount(); wrapper = null
     }
   })
