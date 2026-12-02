@@ -345,18 +345,26 @@ const commitOn = computed(() => !disabled.value && dirty.value > 0)
 const updateOn = computed(() => !disabled.value && !dirty.value)
 const mergeOn = computed(() => !lockedBase.value && !wt.reasons.value.merge.disabled)
 const pushOn = computed(() => !lockedBase.value && !wt.reasons.value.push.disabled)
+// flowgate.v02test.0128: why the update was passed over, in words on the line itself (not on hover only).
+function skippedUpdateWhy(p: { readonly skipped?: Partial<Record<string, string>>; readonly skippedDetail?: Partial<Record<string, string>> }): string | null {
+  const code = p.skipped?.update
+  return code ? causeReason(code, p.skippedDetail?.update)?.[lang.value] ?? reasonText(code) : null
+}
 const resultTitle = computed(() => {
   const p = plan.value
   if (!p) return ''
+  const why = skippedUpdateWhy(p)
   if (p.status === 'complete' || p.status === 'remaining') {
-    const skippedCode = p.skipped?.update
-    if (!skippedCode) return words.value[p.status]
-    // flowgate.v02test.0128: why the update was passed over, in words on the line itself (not on hover only).
-    const why = causeReason(skippedCode, p.skippedDetail?.update)?.[lang.value] ?? reasonText(skippedCode)
+    if (!p.skipped?.update) return words.value[p.status]
     return `${words.value[p.status]} · ${words.value.updateSkipped}${why ? ' · ' + why : ''}`
   }
   const step = p.steps[p.cursor]
-  return words.value.stoppedAt.replace('{step}', step ? words.value[step] : '—')
+  const stopped = words.value.stoppedAt.replace('{step}', step ? words.value[step] : '—')
+  if (!p.skipped?.update || p.status !== 'stopped') return stopped
+  // A run that passed the update over and then stopped (e.g. 푸시) says so too. The stop reason follows on the same
+  // line (resultText), so the skip's reason is left out when it is the very same sentence.
+  const same = why != null && why === stopReason(p)?.[lang.value]
+  return `${stopped} · ${words.value.updateSkipped}${why && !same ? ' · ' + why : ''}`
 })
 // Why 받아오기 was passed over: on hover only, as the stop reason's code.
 const skipTitle = computed(() => {

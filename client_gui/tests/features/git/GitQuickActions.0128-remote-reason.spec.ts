@@ -72,4 +72,30 @@ describe('0128 remote failure reason', () => {
     const result = w!.find('[data-test=git-execution-result]')
     expect(result.text()).toContain('완료 · 받아오기 건너뜀 · 원격 응답 없음(시간 초과)')
   })
+  // A run that passed the update over and then stopped (at 푸시) said only 「푸시에서 멈춤 · …」: the skip showed as a
+  // grey chip and nothing else.
+  const stoppedAfterSkip = (skipCause: string, error: string, detail: string | null): GitExecution => ({
+    ...newExecution('push', 'v0.2'), jobId: 'job-1', completed: ['commit', 'update', 'merge'], cursor: 3, status: 'stopped',
+    error, detail, skipped: { update: 'git_error' }, skippedDetail: { update: skipCause } })
+  it('says the update was passed over on the stop line too, without repeating the same reason', async () => {
+    const run = stoppedAfterSkip('network', 'git_error', 'network')
+    await setup({ loadExecution: async () => run, startExecution: async () => run }, done())
+    const reason = w!.find('[data-test=git-stop-reason]').text()
+    expect(reason).toContain('푸시에서 멈춤 · 받아오기 건너뜀 · 원격에 연결하지 못함 · 네트워크 확인')
+    expect(reason.split('원격에 연결하지 못함').length - 1).toBe(1)
+  })
+  it('names both reasons when the skip and the stop differ', async () => {
+    const run = stoppedAfterSkip('timeout', 'push_rejected', null)
+    await setup({ loadExecution: async () => run, startExecution: async () => run }, done())
+    const reason = w!.find('[data-test=git-stop-reason]').text()
+    expect(reason).toContain('푸시에서 멈춤 · 받아오기 건너뜀 · 원격 응답 없음(시간 초과)')
+    expect(reason).toContain('푸시 거절됨')
+  })
+  it('keeps the plain stop line when nothing was passed over', async () => {
+    const run: GitExecution = { ...stoppedAfterSkip('network', 'git_error', 'network'), skipped: {}, skippedDetail: {} }
+    await setup({ loadExecution: async () => run, startExecution: async () => run }, done())
+    const reason = w!.find('[data-test=git-stop-reason]').text()
+    expect(reason).toContain('푸시에서 멈춤 · 원격에 연결하지 못함')
+    expect(reason).not.toContain('받아오기 건너뜀')
+  })
 })
