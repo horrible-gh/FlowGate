@@ -207,6 +207,70 @@ def test_busy_start_retries_then_fails(repo, monkeypatch):
     assert len(settled) == len(execution.BUSY_RETRY_DELAYS) and execution._busy_retries == {}
 
 
+# -- F95: a request refused run_in_progress (a chat call holds the group's AI lease) asks for its own settle ----------
+
+def _lease_refusal():
+    from fastapi import HTTPException
+    return HTTPException(409, detail={"code": "run_in_progress", "message": "An AI run is already in progress."})
+
+
+def _lease_timers(monkeypatch, execution):
+    timers, settled = [], []
+
+    class Timer:
+        def __init__(self, delay, fn):
+            self.delay, self.fn, self.daemon = delay, fn, False
+            timers.append(self)
+
+        def start(self):
+            pass
+    monkeypatch.setattr(execution.threading, "Timer", Timer)
+    monkeypatch.setattr(execution, "settle", settled.append)
+    monkeypatch.setattr(execution, "_lease_retries", {})
+    monkeypatch.setattr(execution, "_lease_pending", set())
+    monkeypatch.setattr(execution, "_busy_pending", set())
+    return timers, settled
+
+
+def test_lease_refused_start_asks_for_its_settle_and_keeps_the_request(repo, monkeypatch):
+    from flowgate.flow.graph.run.execution import service as execution
+    timers, settled = _lease_timers(monkeypatch, execution)
+    item = repo.new()
+    assert execution.start_failed(item.execution, _lease_refusal()) is True
+    assert execution.start_failed(item.execution, _lease_refusal()) is True   # one timer per request
+    assert [t.delay for t in timers] == [execution.LEASE_RETRY_DELAY] and timers[0].daemon
+    # the timer owns nothing: a restart replay refused against no owner is still closed as unowned
+    assert not execution.busy_retry_pending(item.execution)
+    timers[0].fn()
+    assert settled == ["p.default.1"] and execution._lease_pending == set()
+    assert ledger.get(item.execution)["status"] == "requested"
+    assert workspace.attempt(item.attempt)["status"] == "active"
+
+
+def test_lease_retry_stops_after_the_last_try_without_failing(repo, monkeypatch):
+    from flowgate.flow.graph.run.execution import service as execution
+    timers, settled = _lease_timers(monkeypatch, execution)
+    monkeypatch.setattr(execution, "LEASE_RETRY_MAX", 2)
+    item = repo.new()
+    for _ in range(2):
+        assert execution.start_failed(item.execution, _lease_refusal()) is True
+        timers[-1].fn()
+    assert execution.start_failed(item.execution, _lease_refusal()) is True
+    assert len(timers) == 2 and len(settled) == 2                              # no third timer
+    assert ledger.get(item.execution)["status"] == "requested"
+    assert workspace.attempt(item.attempt)["status"] == "active"               # waits as before, never failed
+
+
+def test_lease_retry_skips_an_admitted_request(repo, monkeypatch):
+    from flowgate.flow.graph.run.execution import service as execution
+    timers, settled = _lease_timers(monkeypatch, execution)
+    item = repo.new()
+    execution._retry_lease(item.execution)
+    ledger.acquire(item.execution, "ai")                           # admitted once the chat let the lease go
+    timers[-1].fn()
+    assert settled == [] and execution._lease_retries == {}
+
+
 def test_busy_retry_skips_an_admitted_request(repo, monkeypatch):
     from flowgate.flow.graph.run.execution import service as execution
     timers, settled = [], []

@@ -153,6 +153,9 @@ export default {
       open: '変更を見る',
       open_file: '{path} の変更を見る',
       no_stats: '統計なし',
+      unfold: 'ファイル一覧を開く',
+      fold: 'ファイル一覧を閉じる',
+      more_below: '下にあと {n} 件 · 一覧内でスクロール',
     },
     diff: {
       loading: '変更内容を読み込み中...',
@@ -254,7 +257,7 @@ export default {
         read_only: 'AI はソースを読み取るだけで、コマンドは実行しません',
         execute: 'AI はテスト・ビルドなどのコマンドを実行できますが、ソースや文書は変更しません',
         edit: 'AI がソースを変更できます',
-        edit_once: '次の AI 呼び出し 1 回だけソースを変更できます',
+        edit_once: 'この作業が終わるまでソースを変更できます',
       },
       // the Flow's Graph run only allows switching to read mode.
       source_locked: 'このフローの Graph 実行中（実行中・一時停止中・停止中）または実行状態の確認前は、読み取りモードへの切り替えのみ可能です',
@@ -314,6 +317,10 @@ export default {
       context_checkpoint_recent: 'チェックポイント + 最大Xターン',
       // flowgate.v02test.0108 F108-6 — コマンド実行制限 (会話 tab) / チャット最大時間 (AI tab) and their [数値][単位▾] units.
       command_limit: 'コマンド実行制限',
+      // F95 — カード後続処理 (会話タブ): [3][回まで ▾ / しない].
+      card_followup: 'カード後続処理',
+      card_followup_times: '回まで',
+      card_followup_none: 'しない',
       chat_limit: 'チャット最大時間',
       duration_unit_none: '制限なし',
       duration_unit_hour: '時間',

@@ -394,6 +394,8 @@ export interface ChatDocSettings {
   timeoutSeconds?: number | null
   /** 명령 실행 제한 in seconds (null = not set, shown as 300; 0 = 제한 없음; 1~1800). */
   commandTimeoutSeconds?: number | null
+  /** F95 카드 후속 처리: wake-ups after a card run this chat started stops (null = not set, shown as 3; 0 = 안 함; 1~10). */
+  cardFollowupLimit?: number | null
   providerId: string | null
   checkpointSeq: number | null
   /** 'include' = send from the checkpoint message, 'exclude' = from the next message; null without a checkpoint. */
@@ -405,6 +407,7 @@ export type CheckpointKind = 'include' | 'exclude'
 export interface ChatDocSettingsPatch {
   timeout_seconds?: number | null
   command_timeout_seconds?: number | null
+  card_followup_limit?: number | null
   provider_id?: string | null
   context_checkpoint_seq?: number | null
   context_checkpoint_kind?: CheckpointKind
@@ -421,6 +424,7 @@ export interface ChatSettings {
   /** The open chat's per-chat 채팅 최대 시간 / 명령 실행 제한 (ChatDocSettings), carried with my settings for the ⚙ window. */
   timeoutSeconds?: number | null
   commandTimeoutSeconds?: number | null
+  cardFollowupLimit?: number | null
   sendAction: SendAction
   contextMode: ContextMode
   checkpointMaxTurns?: number
@@ -457,6 +461,7 @@ export interface ChatSettingsPatch {
   /** Per-chat values: saved through the chat's settings, not /me/chat-settings. */
   timeout_seconds?: number | null
   command_timeout_seconds?: number | null
+  card_followup_limit?: number | null
   send_action?: SendAction
   context_mode?: ContextMode
   checkpoint_max_turns?: number

@@ -246,6 +246,74 @@
   gap: 2px;
 }
 
+.tl-change-scroll {
+  position: relative;
+}
+
+/* 0126 (0073 #41): an unfolded card's list scrolls inside, the card never grows past it.
+   The height stops in the middle of the 10th row (row pitch ≈ 20.9px: 18.9px row + 2px gap), so a half-cut row shows
+   there is more. The app-wide `* { scrollbar-width: thin }` made Chromium drop the 12px ::-webkit-scrollbar and draw a
+   thin dark bar that vanished on this card; this list draws a full-width, high-contrast bar of its own (as the AI base
+   select list does) and keeps its gutter. */
+.tl-change-files--scroll {
+  max-height: 197px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: auto;
+  scrollbar-color: var(--fg2-muted) var(--fg2-bg);
+  scrollbar-gutter: stable;
+}
+
+/* 0126: a fade over the bottom of the list while rows remain below; gone at the end. */
+.tl-change-scroll.is-more::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: var(--tl-change-sb, 0px);
+  bottom: 0;
+  height: 26px;
+  background: linear-gradient(to bottom, transparent, var(--fg2-bg));
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.tl-change-more {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--fg2-status-success-fg);
+}
+
+/* 0126 (0073 #41): the fold header is a <button> that must look exactly like the plain header of a small card. */
+button.tl-change-fold {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--fg2-line);
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.tl-change-fold:hover {
+  background: var(--fg2-bg);
+}
+
+button.tl-change-fold:focus-visible {
+  outline: 2px solid var(--fg2-focus);
+  outline-offset: -2px;
+}
+
+.tl-fold-caret {
+  display: inline-block;
+  transition: transform 0.12s;
+}
+
+.tl-fold-caret.is-open {
+  transform: rotate(90deg);
+}
+
 .tl-change-file {
   width: 100%;
   display: flex;

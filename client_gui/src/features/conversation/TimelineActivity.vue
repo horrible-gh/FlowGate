@@ -110,11 +110,24 @@
   </div>
 
   <div v-else-if="activity.kind === 'change'" class="tl-act tl-act--change" data-test="tl-change">
-    <div class="tl-act-head">
+    <!-- flowgate.v02test.0126 (0073 #41): with more than 5 files the whole header is the fold button
+         (keyboard, aria-expanded / aria-controls); up to 5 files it stays the plain header it always was. -->
+    <component
+      :is="foldable ? 'button' : 'div'"
+      class="tl-act-head"
+      :class="{ 'tl-change-fold': foldable }"
+      :type="foldable ? 'button' : undefined"
+      :aria-expanded="foldable ? changeOpen : undefined"
+      :aria-controls="foldable ? changeFilesId : undefined"
+      :title="foldable ? (changeOpen ? t('gui.conversation.change.fold') : t('gui.conversation.change.unfold')) : undefined"
+      :data-test="foldable ? 'tl-change-fold' : undefined"
+      @click="foldable ? toggleChange() : undefined"
+    >
+      <span v-if="foldable" class="tl-fold-caret" :class="{ 'is-open': changeOpen }" aria-hidden="true">▸</span>
       <span aria-hidden="true">±</span>
       <span>{{ t('gui.conversation.change.title') }}</span>
       <span class="tl-act-state" data-test="tl-change-count">{{ t('gui.conversation.change.files', { n: summary.fileCount }) }}</span>
-    </div>
+    </component>
     <div class="tl-act-body">
       <div class="tl-change-stats">
         <span class="tl-stat" data-test="tl-change-added">+{{ summary.added ?? '—' }}</span>
@@ -123,24 +136,44 @@
           {{ summary.fileCount > 1 ? t('gui.conversation.change.and_more', { name: summary.firstName, n: summary.fileCount - 1 }) : summary.firstName }}
         </span>
       </div>
-      <ul class="tl-change-files" data-test="tl-change-files">
-        <li v-for="file in activity.files" :key="file.path">
-          <button
-            type="button"
-            class="tl-change-file"
-            data-test="tl-change-file"
-            :data-path="file.path"
-            aria-haspopup="dialog"
-            :title="t('gui.conversation.change.open_file', { path: file.path })"
-            @click="emit('open-file', activity.runId, file.path)"
-          >
-            <span class="tl-file-status" :data-status="file.status ?? ''">{{ file.status ?? '?' }}</span>
-            <span class="tl-file-path">{{ file.path }}</span>
-            <span v-if="file.insertions == null && file.deletions == null" class="tl-file-nums">{{ t('gui.conversation.change.no_stats') }}</span>
-            <span v-else class="tl-file-nums">+{{ file.insertions ?? 0 }} −{{ file.deletions ?? 0 }}</span>
-          </button>
-        </li>
-      </ul>
+      <!-- 0126: an unfolded long list must show that it scrolls — its own visible scrollbar, a half-cut last row,
+           a fade while rows remain below and a 「N개 더」 line under it (the app-wide thin dark scrollbar hid it). -->
+      <div
+        v-if="!foldable || changeOpen"
+        class="tl-change-scroll"
+        :class="{ 'is-more': foldable && changeMore > 0 }"
+        :style="foldable ? { '--tl-change-sb': `${changeScrollbar}px` } : undefined"
+        data-test="tl-change-scroll"
+      >
+        <ul
+          ref="changeListEl"
+          :id="foldable ? changeFilesId : undefined"
+          class="tl-change-files"
+          :class="{ 'tl-change-files--scroll': foldable }"
+          data-test="tl-change-files"
+          @scroll="measureChangeList"
+        >
+          <li v-for="file in activity.files" :key="file.path">
+            <button
+              type="button"
+              class="tl-change-file"
+              data-test="tl-change-file"
+              :data-path="file.path"
+              aria-haspopup="dialog"
+              :title="t('gui.conversation.change.open_file', { path: file.path })"
+              @click="emit('open-file', activity.runId, file.path)"
+            >
+              <span class="tl-file-status" :data-status="file.status ?? ''">{{ file.status ?? '?' }}</span>
+              <span class="tl-file-path">{{ file.path }}</span>
+              <span v-if="file.insertions == null && file.deletions == null" class="tl-file-nums">{{ t('gui.conversation.change.no_stats') }}</span>
+              <span v-else class="tl-file-nums">+{{ file.insertions ?? 0 }} −{{ file.deletions ?? 0 }}</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <div v-if="foldable && changeOpen && changeMore > 0" class="tl-change-more" data-test="tl-change-more">
+        <span aria-hidden="true">↓</span> {{ t('gui.conversation.change.more_below', { n: changeMore }) }}
+      </div>
       <div class="tl-act-actions">
         <button type="button" class="tl-act-btn" data-test="tl-change-open" @click="emit('open-change')">
           {{ t('gui.conversation.change.open') }}
@@ -229,6 +262,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { copyToClipboard } from '../../core/interaction/clipboard'
 import { formatTimelineTime, summarizeChange } from './timeline'
+import { isChangeFoldable, isChangeOpen, toggleChangeOpen } from './changeFold'
 import { dyingMessagePreview, hiddenDyingLines } from './dyingMessage'
 import { openAiNotificationDetail } from '@/features/designer/top/notifications/aiNotificationDetailWindow'
 import type { CommandDecision, TimelineActivityEntry } from './types'
@@ -277,6 +311,50 @@ const commandStateText = computed(() => {
   const key = `gui.conversation.command.state.${a.state}`
   return te(key) ? t(key) : a.state
 })
+
+// flowgate.v02test.0126 (0073 #41): the fold state of a change card lives outside this component (per run id).
+const foldable = computed(() => props.activity.kind === 'change' && isChangeFoldable(props.activity.files.length))
+const changeOpen = computed(() => props.activity.kind === 'change' && isChangeOpen(props.activity.runId))
+const changeFilesId = computed(() => `tl-change-files-${props.activity.kind === 'change' ? props.activity.runId : props.activity.id}`)
+function toggleChange(): void {
+  if (props.activity.kind === 'change') toggleChangeOpen(props.activity.runId)
+}
+
+// 0126: how many rows of an unfolded long list are still below its visible part (0 once scrolled to the end), and the
+// width of its scrollbar so the fade over the list stops short of it.
+const changeListEl = ref<HTMLElement | null>(null)
+const changeMore = ref(0)
+const changeScrollbar = ref(0)
+function measureChangeList(): void {
+  const el = changeListEl.value
+  if (!el || !foldable.value) {
+    changeMore.value = 0
+    return
+  }
+  changeScrollbar.value = Math.max(0, el.offsetWidth - el.clientWidth)
+  if (el.scrollHeight - el.scrollTop - el.clientHeight <= 1) {
+    changeMore.value = 0
+    return
+  }
+  const bottom = el.getBoundingClientRect().bottom
+  changeMore.value = Array.from(el.children).filter((row) => row.getBoundingClientRect().bottom > bottom + 1).length
+}
+
+let changeResize: ResizeObserver | null = null
+watch(changeListEl, (el) => {
+  changeResize?.disconnect()
+  changeResize = null
+  if (el && typeof ResizeObserver !== 'undefined') {
+    changeResize = new ResizeObserver(() => measureChangeList())
+    changeResize.observe(el)
+  }
+  void nextTick(measureChangeList)
+})
+watch(
+  () => (props.activity.kind === 'change' ? props.activity.files.length : 0),
+  () => void nextTick(measureChangeList),
+)
+onBeforeUnmount(() => { changeResize?.disconnect(); changeResize = null })
 
 const detailOpen = ref(false)
 const detailId = computed(() => `tl-command-detail-${props.activity.id}`)

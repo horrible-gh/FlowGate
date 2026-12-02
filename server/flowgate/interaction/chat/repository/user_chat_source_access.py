@@ -132,6 +132,43 @@ def rollback(token_id: str, updated_at: str) -> bool:
     return affected == 1
 
 
+def hold_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:
+    """F95: an edit-once chat started a card run -- keep ``edit_once`` until the work is over.
+
+    The claim of the call already turned the mode to ``read_only`` (and its commit cleared the marker). Putting
+    ``edit_once`` back lets the call the card run's stop wakes claim it again, so the start, every wake-up and the work
+    each does are one edit-once. Guarded like the claim: only a settled ``read_only`` row (no claim in flight) is
+    changed. Returns True when this call put it back.
+    """
+    affected = get_store()._execute_affected(
+        "UPDATE user_chat_source_access "
+        "SET source_access_mode = 'edit_once', "
+        "updated_at = ? "
+        "WHERE user_id = ? AND project_id = ? AND group_id = ? "
+        "AND source_access_mode = 'read_only' "
+        "AND one_shot_token_id IS NULL",
+        [updated_at, user_id, project_id, group_id],
+    )
+    return affected == 1
+
+
+def end_once(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:
+    """F95: the edit-once work is over with no further wake-up (count spent, 안 함): back to ``read_only``.
+
+    Only an unclaimed ``edit_once`` row changes; a mode the user picked meanwhile (edit, execute, read) stays.
+    """
+    affected = get_store()._execute_affected(
+        "UPDATE user_chat_source_access "
+        "SET source_access_mode = 'read_only', "
+        "updated_at = ? "
+        "WHERE user_id = ? AND project_id = ? AND group_id = ? "
+        "AND source_access_mode = 'edit_once' "
+        "AND one_shot_token_id IS NULL",
+        [updated_at, user_id, project_id, group_id],
+    )
+    return affected == 1
+
+
 def clear_b_type_marker(user_id: str, project_id: str, group_id: str, updated_at: str) -> bool:
     """Fail-closed repair for a B-type corrupted marker (DB0008 §4.7, §5.2).
 

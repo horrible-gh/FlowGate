@@ -39,6 +39,8 @@ describe('features/conversation structure (flowgate.v02.0031)', () => {
         'ComposerAiSettings.vue',
         // flowgate.v02test.0108 F108-6: the [숫자][단위▾] time input of 명령 실행 제한 / 채팅 최대 시간.
         'ComposerDurationInput.vue',
+        // F95: the [3][회까지 ▾ / 안 함] count input of 카드 후속 처리.
+        'ComposerCountInput.vue',
         'floatingWindow.ts',
         'ComposerSourceModes.vue',
         'ComposerToolsMenu.vue',
@@ -50,6 +52,8 @@ describe('features/conversation structure (flowgate.v02.0031)', () => {
         'RunChangeDiff.vue',
         'RunChangeWindow.vue',
         'TimelineActivity.vue',
+        // flowgate.v02test.0126: the per-run fold state of a change card with more than 5 files.
+        'changeFold.ts',
         // the AI attachment request block of a run (rows drawn by the container's component).
         'TimelineAttachments.vue',
         'TimelineImages.vue',

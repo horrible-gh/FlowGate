@@ -97,7 +97,9 @@ START_DESCRIPTION = (
     "line are refused (409 chat_run_instruction_missing) unless allow_instruction_ai=true lets their instruction AI "
     "write one. The answer's `waiting` lists cards that already wait instead of running and why (manual_write_wait: "
     "the card has no AI for that role; ai_setup_required / ai_unavailable; needs_intervention): tell the user. "
-    "This chat is not woken when the run stops: tell the user and ask them to message you when it is done."
+    "The answer's `followup.wakes` says whether this chat is called again when the run stops (card follow-up); "
+    "if false, tell the user and ask them to message you when it is done. Either way end your answer right after "
+    "the start: while this chat call runs, the cards cannot start their AI."
 )
 
 _ROLE_VALUE = {
@@ -260,8 +262,10 @@ def place_call(run, tool_input):
 def start_call(run, tool_input):
     def handle():
         flow_id, body = _split(tool_input if tool_input is not None else {})
-        scope, group = authz.from_run(run, flow_id or (run or {}).get("group_id"))
-        return service.start(group, scope.user_id, body or None)
+        caller = authz.caller_from_run(run, flow_id or (run or {}).get("group_id"), write=True)
+        result = service.start(caller.group, caller.scope.user_id, body or None)
+        from flowgate.interaction.chat.runtime import card_followup
+        return card_followup.after_start(caller, result)   # F95: called again when the run stops (followup)
     return _result(handle)
 
 
@@ -401,8 +405,10 @@ def contract_roles(api_base, raw_token):
         "save). 422 setting_not_applicable (a TS card also has ai_judge_mode, ai_judge_run_sec and ai_judge_runs) / not_a_choice. Any placed type.",
         "",
         "flow_id is this chat's group id. Edit mode only: reading mode answers 403 chat_edit_mode_required.",
-        "You are not woken when the run stops: report what you started and ask the user to message you when it",
-        "is done, then read runs/current and the canvas. Neither call consumes this token."
+        "The start answer's `followup.wakes` says whether you are called again when the run stops (card follow-up).",
+        "If false, report what you started and ask the user to message you when it is done, then read runs/current",
+        "and the canvas. Either way end your answer right after a start: while this chat call runs, the cards cannot",
+        "start their AI. Neither call consumes this token."
     ])
 
 
