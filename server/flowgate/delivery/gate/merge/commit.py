@@ -8,7 +8,7 @@ import logging
 import re
 import uuid
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Callable, Optional, Sequence
 
 from flowgate.workspace.document.repository import documents as db_documents
 from flowgate.workspace.project.repository import groups as db_groups
@@ -345,7 +345,8 @@ def _artifact_payload(
 TR_COMMIT_LOCK_WAIT_SEC = 0
 
 
-def create_tr_commit(group_id: str, subject: str) -> dict:
+def create_tr_commit(group_id: str, subject: str, *,
+                     before_commit: Optional[Callable[[Path], Optional[str]]] = None) -> dict:
     """Commit the group worktree's pending work as one TR's commit point.
 
     Called right after a TR approval has committed, so it must **never
@@ -414,6 +415,11 @@ def create_tr_commit(group_id: str, subject: str) -> dict:
         wt_path = _gs.src_root(project_name, state["branch"])
         if not wt_path.is_dir():
             return skip("no_worktree")
+        if before_commit is not None:
+            # F132: e.g. a user_stop attempt's kept changes brought into the group worktree first.
+            reason = before_commit(wt_path)
+            if reason:
+                return skip(reason)
 
         return _commit_worktree(wt_path, subject, cfg, group_id)
     except Exception:

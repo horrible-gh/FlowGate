@@ -25,19 +25,42 @@ from flowgate.infra.git.locks import mutex as lock, manager as lock_manager
 from flowgate.delivery.gate.merge.branches import manual_path_policy as policy
 from flowgate.infra.git.base import scope as scope_base
 from flowgate.infra.git.credentials import GitServiceError
+from flowgate.infra.git.command import (
+    GIT_LOCAL_TIMEOUT_SEC, git_failure_details, git_failure_summary, git_subcommand)
 
 OPERATIONS = ("stage", "unstage", "commit", "revert", "remove")
 OWNERSHIP_OPERATIONS = ("stage", "commit", "revert", "remove", "suggest")
 FLOOR_ERRORS = ("group_work_base_unverified", "group_work_base_diverged")
 
 
+# flowgate.v02test.0128 F128-3: commands that write the index or objects. They get the local (write)
+# limit, not the 15 s read limit: F57's `git add` was killed at 15 s under load and left index.lock.
+_INDEX_WRITING = frozenset(("add", "reset", "read-tree", "write-tree", "update-index", "checkout",
+                            "rm", "mv", "commit", "merge", "apply", "stash", "restore", "hash-object"))
+
+
+def _git_timeout(args: list[str]) -> int:
+    return GIT_LOCAL_TIMEOUT_SEC if git_subcommand(args) in _INDEX_WRITING else gs.GIT_READ_TIMEOUT_SEC
+
+
+def _git_error(proc, stage: str | None, message: str) -> GitServiceError:
+    """``git_error`` with why (flowgate.v02test.0128 F128-3): ``details`` = the failed git step, its
+    cause (``index_lock``, ``ref_lock``, ``timeout``, ...) and git's last line with every path and
+    quoted name replaced (``git_failure_summary``); the raw stderr stays in the server log."""
+    details = git_failure_details(proc, stage or "git")
+    details["summary"] = git_failure_summary(proc.stderr)
+    return GitServiceError(500, "git_error", message, details=details,
+                           diagnostic=f"{details['stage']}: {details['cause']}: {details['summary']}")
+
+
 def _git(root: Path, args: list[str]) -> str:
-    proc = gs._run_git(args, cwd=root, timeout=gs.GIT_READ_TIMEOUT_SEC)
+    proc = gs._run_git(args, cwd=root, timeout=_git_timeout(args))
     if proc.returncode:
         # Git stderr can contain paths not present in the requested path list.
-        # Keep it server-side, never copy it into a response or exception message.
+        # Keep it server-side, never copy it into a response or exception message
+        # (the error carries only git_failure_summary's path-free line).
         gs._log.warning("Manual Git command failed: %s", proc.stderr)
-        raise GitServiceError(500, "git_error", "Git operation failed")
+        raise _git_error(proc, git_subcommand(args), "Git operation failed")
     return proc.stdout or ""
 
 
@@ -450,7 +473,7 @@ def commit(group_id: str, *, message, worktree_token: str | None = None,
                            author_env=gs._author_env_from_cfg(cfg))
         if proc.returncode:
             gs._log.warning("Manual Git commit failed: %s", proc.stderr)
-            raise GitServiceError(500, "git_error", "Git commit failed")
+            raise _git_error(proc, "commit", "Git commit failed")
         sha = _git(root, ["rev-parse", "--verify", "HEAD"]).strip()
         paths = [row["path"] for row in staged]
         result = {"commit_sha": sha, "commit": sha[:7], "subject": subject,

@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextvars
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator, Optional
 
+from flowgate.infra.git import lockfile
 from flowgate.infra.git.credentials import GitServiceError, _scrub
 
 GIT_LOCAL_TIMEOUT_SEC = 30
@@ -172,6 +174,10 @@ def git_failure_cause(proc: subprocess.CompletedProcess) -> str:
         return "auth"
     if any(p in stderr for p in _CONNECT_FAILURES) or any(p in stderr for p in _TRANSFER_DROPS):
         return "network"
+    if "index.lock'" in stderr and "file exists" in stderr:
+        # flowgate.v02test.0128 F128-3: a checkout's index lock (a commit / add / reset met it), told
+        # apart from a ref lock so the screen can say "workspace lock file", not "overlapped a fetch".
+        return "index_lock"
     if "cannot lock ref" in stderr or (".lock" in stderr and "file exists" in stderr):
         return "ref_lock"
     return "unknown"
@@ -230,7 +236,7 @@ def remote_failure_retryable(proc: subprocess.CompletedProcess) -> bool:
     cause = getattr(proc, "cause", None) or git_failure_cause(proc)
     if cause == "auth":
         return False
-    if cause in ("timeout", "network", "ref_lock"):
+    if cause in ("timeout", "network", "ref_lock", "index_lock"):
         return True
     permanent = getattr(proc, "permanent", None)
     if permanent is None:
@@ -247,6 +253,17 @@ def _never_reached_remote(proc: subprocess.CompletedProcess) -> bool:
 
 def git_failure_details(proc: subprocess.CompletedProcess, stage: str) -> dict:
     return {"stage": stage, "cause": getattr(proc, "cause", None) or git_failure_cause(proc)}
+
+
+_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+_PATHLIKE = re.compile(r"(?:[A-Za-z]:)?[\\/][^\s'\",;:]+|\S+[\\/]\S+")
+
+
+def git_failure_summary(stderr: Optional[str]) -> str:
+    """git's last line with every quoted string and path replaced (flowgate.v02test.0128 F128-3): what
+    went wrong, never which file -- safe for a response detail and the run record."""
+    line = _last_stderr_line(stderr)
+    return _PATHLIKE.sub("<path>", _QUOTED.sub("'<path>'", line))[:200]
 
 
 def _git_result(args, returncode, stdout, stderr, secret=None) -> subprocess.CompletedProcess:
@@ -289,6 +306,15 @@ def _run_git(
         return proc
     sub = git_subcommand(args)
     if sub not in REMOTE_GIT_COMMANDS:
+        # flowgate.v02test.0128 F128-3: a lock a dead git left behind (index.lock, HEAD.lock, the branch
+        # ref lock) is removed when it is old and no git works in the checkout any more
+        # (``lockfile.clear_stale``), and the command runs ONCE more. Anything unconfirmed keeps the lock
+        # and the first failure (with its cause) goes back to the caller.
+        if lockfile.clear_stale(proc.stderr, lockfile.work_dir(args, cwd), command=sub):
+            retry = once()
+            _log.warning("git %s re-run after clearing a stale lock: %s", sub,
+                         "ok" if retry.returncode == 0 else _last_stderr_line(retry.stderr))
+            return retry
         return proc
     tries = [proc]
     for delay in REMOTE_RETRY_DELAYS:
@@ -368,21 +394,37 @@ def _run_git_once(
         env["GIT_ASKPASS"] = str(launcher)
         env["FLOWGATE_GIT_ASK_USER"] = username or ""
         env["FLOWGATE_GIT_ASK_PASS"] = secret
+    where = lockfile.work_dir(args, cwd)
+    # flowgate.v02test.0128 F128-3: only a LOCAL git's locks are ever cleared after a kill; a remote
+    # command (fetch/push/...) keeps its own retry and nothing else.
+    local = git_subcommand(args) not in REMOTE_GIT_COMMANDS
+    run: Optional[lockfile.Run] = None
+    seen: Optional[lockfile.Watch] = None
     try:
         try:
-            proc = subprocess.run(
-                ["git", *args],
-                cwd=str(cwd) if cwd else None,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                env=env,
-            )
+            # The registry ``lockfile`` asks before it removes a lock; ``watch`` notes, after this git
+            # is registered and right before it starts, which of its checkout's locks are not there yet.
+            with lockfile.running(where) as run:
+                if local:
+                    seen = lockfile.watch(where, index_file=(extra_env or {}).get("GIT_INDEX_FILE"))
+                proc = subprocess.run(
+                    ["git", *args],
+                    cwd=str(cwd) if cwd else None,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=timeout,
+                    env=env,
+                )
         except subprocess.TimeoutExpired:
             if budget is not None and budget.remaining() <= 0:
                 budget.expired = True
+            # ``subprocess.run`` killed git and waited for it. A lock it is shown to have made (not there
+            # at its start, no other git in the repository meanwhile or now) is FlowGate's own and nobody
+            # else would ever remove it (F57's index.lock); anything not shown stays for rule 2.
+            if local:
+                lockfile.clear_after_kill(seen, run, command=git_subcommand(args))
             return _git_result(
                 ["git", *args], returncode=-1, stdout="", stderr="timeout_expired", secret=secret
             )

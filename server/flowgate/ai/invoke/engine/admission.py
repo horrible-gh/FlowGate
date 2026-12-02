@@ -1451,6 +1451,9 @@ def start_run(
         else:
             document_review_loop = dict(document_review_loop)
             document_review_loop.update(_svc().compute_review_baseline(doc_ref))
+            if document_review_loop.get("answer_rework") and document_review_loop.get("rework_provider_id"):
+                # F57 ⓪ rule 1: the writer reworks with its questions' answers first (``execution._loop_baseline``)
+                document_review_loop["starts_with_rework"] = True
             initial_stage = (
                 REWORK_HOP_KIND if document_review_loop["starts_with_rework"] else REVIEW_HOP_KIND
             )

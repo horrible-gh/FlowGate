@@ -50,6 +50,7 @@ import { gateApprovalView } from '../../inspector/features/gateCard/useGateAppro
 import { gateHeaderState, type GateHeaderState } from './gateHeaderState'
 import { cardNodeRun, cardStateView, type CardStateView } from '../graph/cardStateView'
 import { COMMAND_NODE_TYPE, commandCardView, type CommandCardView } from '../graph/commandCardView'
+import type { CommandCardRef } from '../../inspector/features/commandCard/useCommandCard'
 import { progressedEdgeIds } from '../graph/edgeProgress'
 import { lineWarns, type FlowGraph } from '../graph/flowGraph'
 import { NO_RUN_MARKS, isEdgeProtected, type FlowRunMarks } from '../run/flowRunLock'
@@ -102,6 +103,8 @@ export interface FlowGateNodeData {
   /** the card's document holds a question still unanswered (the [Q] mark). */
   question?: boolean
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
+  /** F57-3 (Q-10): whose turn the [Q] is — `ai_answering` ("AI 답변 중") / `awaiting_human` ("사람 답 대기"); absent: not told. */
+  questionState?: 'ai_answering' | 'awaiting_human'
   bodyUnreadable?: boolean
   /**
    * flowgate.v02test.0077: the card number in its Flow (`#3`, after the kind name) and its short id (`F74-3`, the hover
@@ -114,8 +117,10 @@ export interface FlowGateNodeData {
    * (kept, never carried over automatically) — the `미인계` chip; absent when none.
    */
   uncarried?: { files: number; attempts: number; unknown: boolean }
-  /** A command card's footer line (its command count and how its last run ended); absent on other cards. */
+  /** A command card's ✎ (its command count) and head-row run icon (how its last run ended); absent on other cards. */
   commandCard?: CommandCardView
+  /** The stored command card its ✎ opens the commands window of; absent until the card is stored (a `tmp_` card). */
+  commandCardRef?: CommandCardRef
 }
 
 /** integration states the card chip names (an integrated / absent one says nothing). */
@@ -198,9 +203,12 @@ export function toVueFlowNodes(
       data.approvalBlocked = approval.blocked
       data.approvalReason = approval.reason
     }
-    // A command card has no AI and no document: its Canvas state stands as sent and its footer says how its commands ended.
+    // A command card has no AI and no document: its footer holds the ✎ of its commands, its head row how they last ended.
     const commandCard = node.definition?.nodeType === COMMAND_NODE_TYPE
-    if (commandCard) data.commandCard = commandCardView(node.commands)
+    if (commandCard) {
+      data.commandCard = commandCardView(node.commands)
+      if (!node.id.startsWith('tmp_')) data.commandCardRef = { flowId: graph.flowId, nodeKey: node.id, short: node.cardRef?.short ?? '', title: node.title }
+    }
     const cardState = node.definition?.nodeType !== 'gate' && !commandCard ? cardStateView(cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id)), node.cardDocuments?.find(line => line.slot === 'report')?.docReviewStatus ?? node.document?.docReviewStatus) : null
     if (cardState) {
       data.cardState = cardState
@@ -226,6 +234,8 @@ export function toVueFlowNodes(
     if (question === true) {
       data.question = true
       data.questionWait = runNode && 'questionWait' in runNode ? runNode.questionWait : node.nodeRun?.questionWait
+      const questionState = runNode && 'questionState' in runNode ? runNode.questionState : node.nodeRun?.questionState
+      if (questionState === 'ai_answering' || questionState === 'awaiting_human') data.questionState = questionState
     }
     // v02gui.0015 T2: from the run read's node run first, as the integration chip.
     const uncarried = runNode && 'uncarriedChanges' in runNode ? runNode.uncarriedChanges : node.nodeRun?.uncarriedChanges
