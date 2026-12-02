@@ -83,6 +83,22 @@ describe('Palette and Canvas', () => {
     expect(placed.data.commandCardRef).toBeUndefined()
     expect(inspectorCardState({ nodeType: 'exec', nodeId: 'gn_1', nodeRun: null })).toBeNull()
   })
+
+  it('F133: a card the run holds pending (rewound) shows no mark for its earlier run; a run going on still turns', () => {
+    const node = {
+      id: 'gn_1', kind: 'exec', title: '실행', state: 'draft', x: 0, y: 0,
+      definition: { nodeType: 'exec', docType: null, paletteItemId: 'exec', label: '실행', assignee: null, rootBound: false },
+      nodeRun: { status: 'pending', openedAt: null, finishedAt: null, resultDocId: null },
+      commands: { count: 2, first: 'echo a', lastRun: { runNo: 3, startedAt: null, finishedAt: null, ...run({ total: 2, succeeded: 2 }) } },
+    }
+    const [rewound] = toVueFlowNodes({ flowId: 'f', nodes: [node], edges: [] } as never, null)
+    expect(rewound.data.commandCard?.run).toBeNull()
+    expect(rewound.data.commandCard?.count.params.count).toBe(2)
+    const going = { ...node, commands: { ...node.commands, lastRun: { ...node.commands.lastRun, status: 'running', succeeded: 1, current: 2 } } }
+    expect(toVueFlowNodes({ flowId: 'f', nodes: [going], edges: [] } as never, null)[0].data.commandCard?.run?.glyph).toBe('running')
+    const done = { ...node, nodeRun: { ...node.nodeRun, status: 'done' } }
+    expect(toVueFlowNodes({ flowId: 'f', nodes: [done], edges: [] } as never, null)[0].data.commandCard?.run?.glyph).toBe('check')
+  })
 })
 
 describe('API mapping', () => {

@@ -29,14 +29,8 @@
       >
         <template v-if="dialog.phase === 'confirm' || dialog.phase === 'running'">
           <p class="graph-tm-label" data-test="graph-time-machine-start" :data-node-id="dialog.nodeId">{{ titleOf(dialog.nodeId) }}</p>
+          <!-- flowgate.v02test.0001 T#1: the card and one line only; how the restore works is not the person's to read. -->
           <p class="graph-tm-text">{{ t('gui.designer.center.time_machine.confirm_line') }}</p>
-          <ol class="graph-tm-facts" data-test="graph-time-machine-steps">
-            <li>{{ t('gui.designer.center.time_machine.step_check') }}</li>
-            <li>{{ t('gui.designer.center.time_machine.step_restore') }}</li>
-            <li>{{ t('gui.designer.center.time_machine.step_keep') }}</li>
-            <li>{{ t('gui.designer.center.time_machine.step_commit') }}</li>
-          </ol>
-          <p class="graph-tm-note">{{ t('gui.designer.center.time_machine.conflict_rule') }}</p>
           <p v-if="dialog.notice" class="graph-tm-text is-notice" role="alert" data-test="graph-time-machine-notice" :data-notice="dialog.notice">
             {{ t(`gui.designer.center.time_machine.notice_${dialog.notice}`) }}
           </p>
@@ -82,13 +76,6 @@
         </template>
         <template v-else-if="done">
           <p class="graph-tm-text" role="status" data-test="graph-time-machine-result">{{ t('gui.designer.center.time_machine.done_line') }}</p>
-          <ol v-if="doneSteps.length" class="graph-tm-progress" data-test="graph-time-machine-progress">
-            <li v-for="step in doneSteps" :key="step.key" class="is-done" data-state="done" :data-node-id="step.nodeKey">
-              <span class="graph-tm-state">✓ {{ t('gui.designer.center.time_machine.state_done') }}</span>
-              <span>{{ step.text }}</span>
-            </li>
-          </ol>
-          <p class="graph-tm-note" data-test="graph-time-machine-reverts">{{ t('gui.designer.center.time_machine.done_reverts', { n: done.revertedCommitCount }) }}</p>
         </template>
         <template v-else-if="blocked">
           <p class="graph-tm-text" role="alert" data-test="graph-time-machine-reasons">{{ blockedText }}</p>
@@ -224,8 +211,7 @@ const failureText = computed(() => {
   color: var(--fg2-muted);
 }
 
-.graph-tm-list,
-.graph-tm-facts {
+.graph-tm-list {
   max-height: 180px;
   margin: 0 0 10px;
   padding-left: 20px;
