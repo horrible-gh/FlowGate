@@ -233,10 +233,10 @@ def snapshot(store) -> dict:
     workspaces = {r["workspace_id"]: r for r in store._fetch_all("SELECT * FROM workspaces")}
     default_ws = next((wid for wid, w in workspaces.items() if w.get("is_default")), None)
     project_ws = {p["project_id"]: (p.get("workspace_id") or default_ws) for p in projects}
-    members = {
-        (r["workspace_id"], r["user_id"]): r["role"]
-        for r in store._fetch_all("SELECT workspace_id, user_id, role FROM workspace_members")
-    }
+    from flowgate.account.identity.rbac import permission as _permission
+
+    # direct members and members through an active team added to the workspace
+    members = {key: entry["role"] for key, entry in _permission.workspace_memberships(store).items()}
     exceptions = {
         (r["project_id"], r["user_id"]): r["access"]
         for r in store._fetch_all("SELECT project_id, user_id, access FROM workspace_project_access")

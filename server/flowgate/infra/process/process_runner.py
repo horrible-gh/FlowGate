@@ -477,11 +477,17 @@ def child_env(
     policy: str = CHILD_ENV_POLICY_DEFAULT,
     base=None,
 ) -> dict[str, str]:
-    """The complete env for a child: filtered inheritance plus the caller's explicit keys.
+    """The complete env for a child: filtered inheritance, registered variables, explicit keys.
 
     `base` (default os.environ) is filtered by `policy`; key names compare upper-cased, as
-    Windows does. `extra` is applied unfiltered afterwards, replacing an inherited key that
-    differs only in case so the child never sees two spellings of one variable.
+    Windows does. The administrator-registered variables (server-secret names excluded) are
+    applied next under both policies (one spelling per upper-cased name), then `extra`
+    unfiltered exactly as before registration existed: every `extra` key is kept as given
+    and an earlier key that differs only in case is dropped. Finally the registered PATH
+    directories are prepended to the resulting PATH in their saved order, with the PATH
+    spellings merged into one key. With nothing registered (or the lookup failing) the
+    result is the filtered inheritance plus `extra` alone, identical to the pre-registration
+    behaviour.
     """
     if policy not in (CHILD_ENV_POLICY_CLI, CHILD_ENV_POLICY_DEFAULT):
         raise ValueError(f"unknown child env policy: {policy!r}")
@@ -489,11 +495,86 @@ def child_env(
     passthrough = _cli_passthrough(base) if policy == CHILD_ENV_POLICY_CLI else frozenset()
     env = {key: value for key, value in base.items()
            if _inherits(key.upper(), policy, passthrough)}
+    registered_vars, registered_dirs = _registered_env()
+    if registered_vars:
+        _overlay(env, {key: value for key, value in registered_vars.items()
+                       if not _is_server_secret(key.upper())})
     if extra:
         explicit = {key.upper() for key in extra}
         env = {key: value for key, value in env.items() if key.upper() not in explicit}
         env.update(extra)
+    if registered_dirs:
+        _prepend_path(env, registered_dirs)
     return env
+
+
+def _overlay(env: dict[str, str], values: dict[str, str]) -> None:
+    """Apply `values` on `env`, keeping one spelling per upper-cased name.
+
+    Case variants inside `values` collapse to the last one; any `env` key that differs
+    from an applied key only in case is dropped.
+    """
+    resolved: dict[str, tuple[str, str]] = {}
+    for key, value in values.items():
+        resolved.pop(key.upper(), None)
+        resolved[key.upper()] = (key, value)
+    for key in [key for key in env if key.upper() in resolved]:
+        del env[key]
+    env.update(resolved.values())
+
+
+def _path_entry_key(entry: str) -> str:
+    return os.path.normcase(os.path.normpath(entry)) if entry else entry
+
+
+def _prepend_path(env: dict[str, str], dirs: list[str]) -> None:
+    """Put `dirs` at the very front of the final PATH, in their saved order, once each.
+
+    A registered directory already on PATH moves to the front; the remaining entries keep
+    their order. Every case spelling of PATH collapses into one key so the directories reach
+    the variable command lookup actually reads: a lone spelling (Windows `Path`) is kept,
+    otherwise the key is `PATH`. The base value is `PATH` when present, else the last
+    spelling seen; `PATH` is created if absent.
+    """
+    front: list[str] = []
+    front_keys: set[str] = set()
+    for dir_ in dirs:
+        if not dir_:
+            continue
+        key = _path_entry_key(dir_)
+        if key in front_keys:
+            continue
+        front_keys.add(key)
+        front.append(dir_)
+    if not front:
+        return
+    spellings = [key for key in env if key.upper() == "PATH"]
+    if "PATH" in spellings:
+        current = env["PATH"]
+    else:
+        current = env[spellings[-1]] if spellings else ""
+    path_key = spellings[0] if len(spellings) == 1 else "PATH"
+    for key in spellings:
+        del env[key]
+    rest = ([entry for entry in current.split(os.pathsep)
+             if not entry or _path_entry_key(entry) not in front_keys] if current else [])
+    env[path_key] = os.pathsep.join(front + rest)
+
+
+def _registered_env() -> tuple[dict[str, str], list[str]]:
+    """Administrator-registered variables and PATH directories for every child.
+
+    Read on each call so an edit applies to the next spawn. When the store is not ready or
+    a query fails the child runs on the inherited environment alone (one warning line).
+    """
+    try:
+        from flowgate.workspace.project.repository import env_vars, system_paths
+
+        return dict(env_vars.get_all_as_map() or {}), list(system_paths.list_dirs() or [])
+    except Exception as exc:
+        logger.warning("child env: registered variables/PATH unavailable, using inherited env only (%s)",
+                       type(exc).__name__)
+        return {}, []
 
 
 def popen_kwargs(

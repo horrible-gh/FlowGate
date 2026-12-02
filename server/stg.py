@@ -7,6 +7,13 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # FLOWGATE_STORAGE_DIR is provided by server/.env (no hardcoded host path).
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
+# Values saved on the System > Server start settings screen win over .env and the service
+# definition (see startup_env).
+sys.path.insert(0, BASE_DIR)
+import startup_env  # noqa: E402
+
+startup_env.apply()
+
 # Resolve static/ relative paths relative to server/
 os.chdir(BASE_DIR)
 sys.path.insert(0, BASE_DIR)

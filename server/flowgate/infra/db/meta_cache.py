@@ -29,7 +29,8 @@ from flowgate.shared.ttl_cache import TTLCache
 
 
 def _configured_ttl() -> float:
-    raw = os.environ.get("FLOWGATE_META_CACHE_TTL")
+    from flowgate.shared import fixed_tuning
+    raw = fixed_tuning.override("FLOWGATE_META_CACHE_TTL")      # fixed in code; a test run may override
     if raw is None or raw.strip() == "":
         return 0.0 if os.environ.get("TESTING") else 5.0
     try:

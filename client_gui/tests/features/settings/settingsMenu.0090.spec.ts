@@ -77,9 +77,9 @@ describe('the settings menu follows the server\'s capabilities', () => {
     expect(keys()).toEqual(ME)
   })
 
-  it('menu move: 관리 › 사용자 comes before 프로젝트, 시스템 is 일반 · 에이전트 · 음성 only, and no page uses an old address', () => {
+  it('menu move: 관리 › 사용자 comes before 프로젝트, 시스템 is 일반 · AI 실행 · 연결 · 로그 · 서버 시작 설정 · 에이전트 · 음성 (F113 added the middle three), and no page uses an old address', () => {
     system(['system.user.read', 'system.settings.read', 'system.settings.manage'])
-    expect(keys()).toEqual([...ME, 'manage:users', 'project:project', 'system:general', 'system:agents', 'system:voice'])
+    expect(keys()).toEqual([...ME, 'manage:users', 'project:project', 'system:general', 'system:run', 'system:connection', 'system:startup', 'system:agents', 'system:voice'])
     const users = SETTINGS_PAGES.find((p) => p.key === 'users')!
     expect(users).toMatchObject({ scope: 'manage', routeName: 'settings-manage-users', path: '/settings/manage/users', requires: { system: ['system.user.read'] } })
     expect(users.modern).toBeFalsy()

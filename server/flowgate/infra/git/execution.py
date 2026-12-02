@@ -7,6 +7,8 @@ run for recovery rather than replaying a commit or update against new user edits
 from __future__ import annotations
 
 import json
+import logging
+import time
 
 from flowgate.infra.db import operation_job as jobs
 from flowgate.infra.db.connection import now_iso
@@ -31,6 +33,16 @@ UPDATE_SKIP = frozenset(("git_error", "base_dirty", "base_diverged", "merge_conf
     "group_work_base_source_rewritten", "group_work_base_record_failed"))
 WAIT_CODES = frozenset(("git_busy", "group_lease_active", "run_already_active",
                        "branch_merge_claim_active", "graph_execution_active"))
+# flowgate.v02test.0120: the fetch before a push and the one of the final check fail now and then on a
+# passing remote / network fault (a retry by hand almost always went through). Seconds before each
+# automatic retry; a failure that would fail again (auth) stops at once. The retry waits inside the
+# same claim (no Git lock held, the lease renewer keeps running): parking the job in retry_wait made
+# each retry wait for the sweeper (FLOWGATE_SWEEP_TICK_SEC, 30 s), not these seconds.
+FETCH_RETRY_DELAYS = (2, 5)
+FETCH_NO_RETRY = frozenset(("auth",))
+
+_log = logging.getLogger(__name__)
+_sleep = time.sleep
 
 
 def _json(value):
@@ -149,15 +161,39 @@ def _save(ctx, phase, ev):
     store.job_write(ctx, phase=phase, evidence=ev, last_error_code=None)
 
 
-def _wait(ctx, ev, code=None):
+def _wait(ctx, ev, code=None, seconds=3):
     # Polling children and human conflict review is not a failed attempt, nor a worker wait.
     store.job_write(ctx, evidence=ev, status="retry_wait", last_error_code=code,
-        available_at=instance_registry.add_seconds(now_iso(), 3),
+        available_at=instance_registry.add_seconds(now_iso(), seconds),
         lease_owner=None, lease_token=None, lease_until=None)
 
 
 def _fail(code):
     raise GitServiceError(409, code, code)
+
+
+def _fetch(ctx, ev):
+    """Refresh the remote-tracking refs, retrying a passing fetch failure (flowgate.v02test.0120).
+
+    Each failure is logged with git's last line (it reached no log before). A retry waits
+    ``FETCH_RETRY_DELAYS`` seconds in this claim and fetches again; the last failure keeps its
+    cause in ``ev["detail"]`` for the stop reason."""
+    for tries, delay in enumerate((*FETCH_RETRY_DELAYS, None)):
+        try:
+            remote_refresh.fetch_refs(ctx.job["project_id"], ctx.job["group_id"])
+            return
+        except GitServiceError as exc:
+            details = exc.details or {}
+            if exc.code != "git_error" or details.get("stage") != "fetch":
+                raise
+            cause = details.get("cause") or "unknown"
+            _log.warning("git_execution fetch failed: job=%s cause=%s try=%d git=%s",
+                         ctx.job_id, cause, tries + 1, exc.diagnostic)
+            if cause in FETCH_NO_RETRY or delay is None:
+                ev["detail"] = cause
+                raise
+        _sleep(delay)
+        store.ensure_lease(ctx)     # LeaseLost: another worker may own the run now - stop here
 
 
 def _advance(ctx, ev, step):
@@ -253,7 +289,7 @@ def _child(ctx, p, ev, step):
                 _fail((state["blocked"] or [{"code": "merge_blocked"}])[0]["code"])
             child = dict(action=manual_merge.MANUAL_MERGE, git_action="merge_only", target_branch=p["target"])
         else:
-            remote_refresh.fetch_refs(ctx.job["project_id"], gid)
+            _fetch(ctx, ev)
             row = _merge_result(gid, p["target"])
             if row is None:
                 # Never merged into the target: nothing ahead means nothing to push, not an unreadable status.
@@ -295,7 +331,7 @@ def _remaining(ctx, p, ev):
         state = manual_merge.merge_view(gid, p["target"])
         remains |= state["ahead_of_target"] != 0 or (not ev.get("skipped", {}).get("update") and state["work_base_behind"] != 0)
     if p["scope"] == "push":
-        remote_refresh.fetch_refs(ctx.job["project_id"], gid)
+        _fetch(ctx, ev)
         row = _merge_result(gid, p["target"])
         # No merge result: commits not merged yet are already counted by ahead_of_target above.
         if row is not None:

@@ -50,19 +50,25 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'theme', scope: 'me', routeName: 'settings-me-theme', path: '/settings/me/theme', labelKey: 'gui.taskbar.theme', icon: 'gear' },
   { key: 'agents', scope: 'me', routeName: 'settings-me-agents', path: '/settings/me/agents', labelKey: 'gui.agent_screen.title', icon: 'bot' },
   { key: 'security', scope: 'me', routeName: 'settings-me-security', path: '/settings/me/security', labelKey: 'gui.settings.me_nav.security', icon: 'shield' },
-  // Manage scope order: users, then teams (people grouped), then workspaces (the space a team belongs to).
+  // Manage scope order: users, then teams (people grouped), then workspaces (where teams are added).
   // Users keeps its system action (system.user.read) and is not `modern`: it uses the existing /system/users API, so an
   // older server still offers it to administrators. The old /settings/system/users address redirects here (app router).
   // The former System > All projects entry is gone: its table lives in the project selection screen (views/ProjectSettingsLayout).
   { key: 'users', scope: 'manage', requires: { system: ['system.user.read'] }, routeName: 'settings-manage-users', path: '/settings/manage/users', labelKey: 'gui.settings.users.title', icon: 'user' },
-  { key: 'teams', scope: 'manage', modern: true, requires: { system: [], workspace: ['workspace.team.manage'] }, routeName: 'settings-manage-teams', path: '/settings/manage/teams', labelKey: 'gui.settings.manage_nav.teams', icon: 'users' },
+  { key: 'teams', scope: 'manage', modern: true, requires: { system: [], systemAdmin: true, workspace: ['workspace.member.manage'] }, routeName: 'settings-manage-teams', path: '/settings/manage/teams', labelKey: 'gui.settings.manage_nav.teams', icon: 'users' },
   // 관리 › 워크스페이스 (설정) is a management entry: offered to someone who may manage a workspace, not to
   // every member who may only look at it (v02test.0090 C-2). The route itself still opens read-only for a
   // member reaching it by URL (access.ts keeps `workspace.view` there).
   { key: 'workspace', scope: 'manage', modern: true, requires: { system: [], workspace: ['workspace.member.manage', 'workspace.admin'] }, routeName: 'settings-workspaces', path: '/settings/workspaces', labelKey: 'gui.settings.manage_nav.workspaces', icon: 'grid' },
   { key: 'project', scope: 'project', requires: { system: ['system.settings.read'], project: ['project.settings.read', 'project.member.read'] }, routeName: 'settings-project', path: '/settings/project', labelKey: 'gui.settings.project_nav.select', icon: 'folder' },
   { key: 'general', scope: 'system', requires: SYSTEM_READ, routeName: 'settings-system-general', path: '/settings/system/general', labelKey: 'gui.settings.system_nav.general', icon: 'gear', groupKey: 'gui.settings.system_groups.ops' },
+  // F113: the server's operating values, moved here from environment variables.
+  { key: 'run', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-run', path: '/settings/system/run', labelKey: 'gui.settings.system_nav.run', icon: 'timer', groupKey: 'gui.settings.system_groups.ops' },
+  { key: 'connection', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-connection', path: '/settings/system/connection', labelKey: 'gui.settings.system_nav.connection', icon: 'globe', groupKey: 'gui.settings.system_groups.ops' },
+  { key: 'startup', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-startup', path: '/settings/system/startup', labelKey: 'gui.settings.system_nav.startup', icon: 'server', groupKey: 'gui.settings.system_groups.ops' },
   { key: 'agents', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-agents', path: '/settings/system/agents', labelKey: 'gui.settings.system_nav.agents', icon: 'bot', groupKey: 'gui.settings.system_groups.resources' },
+  // F114-5: 환경변수 · PATH. The /env-vars · /system-paths · /commands API answers `is_admin` only, hence systemAdmin.
+  { key: 'env', scope: 'system', requires: { system: [], systemAdmin: true }, routeName: 'settings-system-env', path: '/settings/system/env', labelKey: 'gui.settings.system_nav.env', icon: 'code', groupKey: 'gui.settings.system_groups.resources' },
   { key: 'voice', scope: 'system', requires: { system: ['system.settings.manage'] }, routeName: 'settings-system-voice', path: '/settings/system/voice', labelKey: 'gui.settings.system_nav.voice', icon: 'mic', groupKey: 'gui.settings.system_groups.resources' },
 ]
 

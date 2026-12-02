@@ -22,11 +22,23 @@
         />
       </div>
 
+      <!-- F90-50: only a manager picks whose group a new one is; everyone else makes their own (no field). -->
+      <div v-if="kind === 'group' && ownerChoice && !isEdit" class="form-group">
+        <span id="ai-group-edit-owner-label" class="form-label">{{ t('gui.role_profiles.owner_scope') }}</span>
+        <div class="owner-choice" role="radiogroup" aria-labelledby="ai-group-edit-owner-label">
+          <label v-for="owner in OWNER_SCOPES" :key="owner" class="owner-option" :class="{ on: form.owner_scope === owner }">
+            <input v-model="form.owner_scope" type="radio" name="ai-group-edit-owner" :value="owner" :disabled="saving" />
+            <AiIcon :name="owner === 'system' ? 'building' : 'person'" />
+            {{ t(owner === 'system' ? 'gui.role_profiles.owner_system' : 'gui.role_profiles.owner_user') }}
+          </label>
+        </div>
+      </div>
+
       <div v-if="kind === 'group'" class="form-group">
         <label class="form-label" for="ai-group-edit-type">{{ t('gui.role_profiles.group_type') }}</label>
         <select id="ai-group-edit-type" v-model="form.group_type" class="type-select" :disabled="saving || isEdit">
           <option value="general">{{ t('gui.role_profiles.general_group') }}</option>
-          <option value="role" :disabled="!isEdit && roleGroupExists">{{ t('gui.role_profiles.role_group') }}</option>
+          <option value="role" :disabled="!isEdit && roleTaken">{{ t('gui.role_profiles.role_group') }}</option>
         </select>
       </div>
 
@@ -76,7 +88,11 @@ import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import ModalShell from '@/components/ui/ModalShell.vue'
 import Textarea from '@/components/ui/Textarea.vue'
-import { EVALUATION_CRITERIA, type AiGroupRoleInput, type AiGroupType } from '../types'
+import AiIcon from '../AiIcon.vue'
+import { EVALUATION_CRITERIA, type AiGroupRoleInput, type AiGroupType, type AiOwnerScope } from '../types'
+
+const OWNER_SCOPES: readonly AiOwnerScope[] = ['system', 'user']
+type GroupSave = AiGroupRoleInput & { group_type?: AiGroupType; owner_scope?: AiOwnerScope }
 
 const props = withDefaults(
   defineProps<{
@@ -84,16 +100,21 @@ const props = withDefaults(
     kind?: 'group' | 'role'
     initial?: (AiGroupRoleInput & { group_type?: AiGroupType }) | null
     roleGroupExists?: boolean
+    // Owners that already have a role group (one per owner). When given, it decides instead of roleGroupExists.
+    roleGroupOwners?: AiOwnerScope[] | null
+    // A manager picks 공용 그룹 / 내 그룹 for a new group; the first value is defaultOwnerScope.
+    ownerChoice?: boolean
+    defaultOwnerScope?: AiOwnerScope
     defaultGroupType?: AiGroupType
     saving?: boolean
     error?: string | null
   }>(),
-  { kind: 'group', initial: null, defaultGroupType: 'general', saving: false, error: null },
+  { kind: 'group', initial: null, roleGroupOwners: null, ownerChoice: false, defaultOwnerScope: 'system', defaultGroupType: 'general', saving: false, error: null },
 )
 
 const emit = defineEmits<{
   close: []
-  save: [input: AiGroupRoleInput & { group_type?: AiGroupType }]
+  save: [input: GroupSave]
 }>()
 
 const { t } = useI18n()
@@ -104,19 +125,22 @@ const title = computed(() => {
   return isEdit.value ? t('gui.role_profiles.edit_group_title') : t('gui.ai.groups.add_title')
 })
 
-const form = ref<{ name: string; description: string; criteria: string[]; group_type: AiGroupType }>({ name: '', description: '', criteria: [], group_type: 'general' })
+const form = ref<{ name: string; description: string; criteria: string[]; group_type: AiGroupType; owner_scope: AiOwnerScope }>({ name: '', description: '', criteria: [], group_type: 'general', owner_scope: 'system' })
 
 watch(
-  () => [props.open, props.initial, props.defaultGroupType] as const,
+  () => [props.open, props.initial, props.defaultGroupType, props.defaultOwnerScope] as const,
   ([open, initial]) => {
     if (!open) return
-    form.value = { group_type: initial?.group_type ?? props.defaultGroupType, name: initial?.name ?? '', description: initial?.description ?? '', criteria: [...(initial?.criteria ?? [])] }
+    form.value = { group_type: initial?.group_type ?? props.defaultGroupType, owner_scope: props.defaultOwnerScope, name: initial?.name ?? '', description: initial?.description ?? '', criteria: [...(initial?.criteria ?? [])] }
   },
   { immediate: true }
 )
 
+// The role type is taken when the chosen owner (공용 / 내 그룹) already has a role group.
+const roleTaken = computed(() => (props.roleGroupOwners ? props.roleGroupOwners.includes(form.value.owner_scope) : !!props.roleGroupExists))
+
 const isValid = computed(() => !props.saving && form.value.name.trim().length > 0
-  && !(props.kind === 'group' && !isEdit.value && form.value.group_type === 'role' && props.roleGroupExists))
+  && !(props.kind === 'group' && !isEdit.value && form.value.group_type === 'role' && roleTaken.value))
 
 function onClose() {
   if (props.saving) return
@@ -125,16 +149,24 @@ function onClose() {
 
 function onSave() {
   if (!isValid.value) return
-  const input: AiGroupRoleInput & { group_type?: AiGroupType } = { name: form.value.name.trim() }
+  const input: GroupSave = { name: form.value.name.trim() }
   if (props.kind === 'role') {
     input.description = form.value.description.trim() || null
     input.criteria = [...form.value.criteria]
-  } else input.group_type = form.value.group_type
+  } else {
+    input.group_type = form.value.group_type
+    // Creation only: the owner never changes afterwards.
+    if (!isEdit.value && props.ownerChoice) input.owner_scope = form.value.owner_scope
+  }
   emit('save', input)
 }
 </script>
 
 <style scoped>
+.owner-choice { display: flex; flex-wrap: wrap; gap: 8px; }
+.owner-option { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--fg2-line); border-radius: 8px; color: var(--fg2-muted); font-size: 13px; cursor: pointer; }
+.owner-option.on { border-color: rgba(40, 110, 201, 0.6); color: var(--fg2-text); }
+.owner-option input { margin: 0; }
 .type-select { height: 37px; border: 1px solid var(--fg2-line); border-radius: 8px; background: #0b192a; color: var(--fg2-text); padding: 0 12px; }
 .dialog-header {
   padding: 16px 20px 12px;

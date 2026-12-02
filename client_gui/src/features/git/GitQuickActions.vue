@@ -223,6 +223,20 @@ const REASONS: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[
   // The run's conflict session (받아오기 or 병합) was aborted instead of resolved.
   merge_aborted: { ko: '충돌 세션 중단됨 · 다시 실행하면 처음부터 확인', en: 'Conflict session aborted · run again to start over', ja: '競合セッション中断 · 再実行で最初から確認' },
 }
+// flowgate.v02test.0120: why the fetch around a push still failed after the server's own retries (the run's
+// `detail` beside `git_error`). An unknown cause keeps the generic git_error wording above.
+const FETCH_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[] }> = {
+  timeout: { ko: '원격 응답 없음(시간 초과) · 자동 재시도 후에도 실패', en: 'Remote did not answer (timeout) · failed after automatic retries', ja: 'リモート応答なし(タイムアウト) · 自動再試行後も失敗' },
+  network: { ko: '원격에 연결하지 못함 · 네트워크 확인', en: 'Could not reach the remote · check the network', ja: 'リモートに接続できない · ネットワークを確認' },
+  auth: { ko: '원격 인증 실패 · Git 설정 확인', en: 'Remote authentication failed · check Git settings', ja: 'リモート認証失敗 · Git 設定を確認', fixes: ['settings'] },
+  ref_lock: { ko: '다른 받아오기와 겹침 · 다시 시도', en: 'Overlapped another fetch · retry', ja: '別の取得と重なった · 再試行' },
+}
+// Only the two fields it reads: `plan` is a readonly (deep) execution whose `steps` is a readonly array,
+// which does not fit `Readonly<GitExecution>` and broke `vue-tsc -b`.
+function stopReason(p: { readonly error?: string | null; readonly detail?: string | null } | null | undefined) {
+  if (!p?.error) return undefined
+  return (p.error === 'git_error' && p.detail ? FETCH_CAUSES[p.detail] : undefined) ?? REASONS[p.error]
+}
 // flowgate.v02test.0068: the open session's kind (git_merge_session.kind), as the Git tab names it.
 const SESSION_KINDS: Record<string, { ko: string; en: string; ja: string }> = {
   merge: { ko: '병합 충돌', en: 'merge conflict', ja: 'マージ競合' },
@@ -366,8 +380,8 @@ const waitTitle = computed(() => {
   if (ai?.state !== 'failed') return undefined
   return [`${words.value.code}: ${ai.code ?? '—'}`, ai.path, ...(ai.lines ?? [])].filter(Boolean).join('\n')
 })
-const resultText = computed(() => reasonText(plan.value?.error) ?? (plan.value?.error ? `${words.value.stopped} · ${plan.value.error}` : words.value.stopped))
-const stopFixes = computed<Fix[]>(() => (plan.value?.error && REASONS[plan.value.error]?.fixes) || [])
+const resultText = computed(() => stopReason(plan.value)?.[lang.value] ?? (plan.value?.error ? `${words.value.stopped} · ${plan.value.error}` : words.value.stopped))
+const stopFixes = computed<Fix[]>(() => stopReason(plan.value)?.fixes || [])
 // The result of an individual update / merge / push, as the mockup's 「방금 · …」 line.
 const noticeLines = computed(() => (['apply', 'push'] as const).flatMap(area => {
   const n = wt.state.notices[area]

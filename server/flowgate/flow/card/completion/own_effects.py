@@ -130,7 +130,7 @@ def _announce(doc: dict, admitted: dict) -> None:
 def _ts(doc_id: str, revision: int, runner_id: str, write: Callable[[], object]):
     from flowgate.workspace.document.repository import documents as db_docs  # noqa: PLC0415
     from flowgate.flow.workflow.repository import events as db_events  # noqa: PLC0415
-    from flowgate.infra.db.connection import get_store  # noqa: PLC0415
+    from flowgate.infra.db.connection import get_store, in_transaction  # noqa: PLC0415
     from flowgate.ai.invoke import spec_execution as spec_execution_service
     from flowgate.delivery.verify.runs import basis as test_basis_service  # noqa: PLC0415
     from flowgate.delivery.verify.runs import service as runner  # noqa: PLC0415
@@ -138,7 +138,9 @@ def _ts(doc_id: str, revision: int, runner_id: str, write: Callable[[], object])
     store = get_store()
     admitted = None
     shown = None
-    with runner._admission_lock, store.transaction():
+
+    def effect():
+        nonlocal admitted, shown
         doc = db_docs.get_by_id(doc_id)
         if doc is None or int(doc.get("revision_no") or 0) != revision:
             raise EffectRevisionMoved(doc_id)
@@ -162,6 +164,23 @@ def _ts(doc_id: str, revision: int, runner_id: str, write: Callable[[], object])
         fresh = db_docs.get_by_id(doc_id)
         if fresh is None or int(fresh.get("revision_no") or 0) != revision:
             raise EffectRevisionMoved(doc_id)
+        return written
+
+    if in_transaction():
+        # a human cascade owns the outer Flow transaction: the effect joins it.
+        with runner._admission_lock, store.transaction():
+            written = effect()
+    else:
+        # v02test.0081: the report the admission opens is written under the TS's guard (its Flow's), so the
+        # effect's transaction must be that guard, never a plain one (``GuardNotHeld``). Same boundary as the
+        # v0.1 approval (``pipeline_service``): admission lock first, then the guard.
+        from flowgate.flow.graph.ports.card_document_ports import dedicated_write  # noqa: PLC0415
+
+        first = db_docs.get_by_id(doc_id)
+        if first is None:
+            raise EffectRevisionMoved(doc_id)
+        with runner._admission_lock:
+            written = dedicated_write("generated_boundary", first, effect)
     if admitted:
         _announce(shown, admitted)
     return written
@@ -218,12 +237,28 @@ def _tr2(flow_id: str, doc_id: str, revision: int, issuer: str, permissions, wri
     def hook(_fresh: dict) -> None:                      # inside the TR2's finalize transaction
         out["written"] = write()
 
+    from flowgate.delivery.report.tr2 import retirement  # noqa: PLC0415
+    from flowgate.delivery.report.tr2 import service as tr2_service  # noqa: PLC0415
+    # F99-5: a card whose result is a TR2 no longer applies the proposal. An applied revision (above)
+    # still completes. Otherwise the call still enters ``approve`` so its request-key replay and the
+    # rollback of an interrupted (stale in_progress) attempt run first; ``approve`` then refuses the
+    # new attempt with ``tr2_retired`` before any attempt, backup or source change, and the hook
+    # (the completion write) never runs. That refusal is returned as a refused effect.
     for attempt in range(2):
         digest = hashlib.sha256(f"{doc_id}:{revision}:{attempt}".encode("utf-8")).hexdigest()
         try:
             _tr2_apply(flow_id, doc_id, revision, issuer, permissions,
                        TR2_REQUEST_KEY_PREFIX + digest[:TR2_REQUEST_KEY_LEN], hook)
+            if retirement.is_retired() and "written" not in out:
+                # a replayed answer with no completion written here: never treat it as applied
+                raise EffectRefused(retirement.RETIRED_CODE, "TR2 apply proposals are retired")
             return out.get("written")
+        except tr2_service.Tr2ValidationError as exc:
+            if exc.code == retirement.RETIRED_CODE:
+                raise EffectRefused(retirement.RETIRED_CODE, "TR2 apply proposals are retired") from exc
+            if attempt == 0 and _retryable_tr2(exc):
+                continue
+            raise
         except Exception as exc:  # noqa: BLE001 — a retryable refusal is tried once more with a new key
             if attempt == 0 and _retryable_tr2(exc):
                 continue

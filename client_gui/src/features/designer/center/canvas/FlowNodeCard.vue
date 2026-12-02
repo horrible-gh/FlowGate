@@ -132,13 +132,20 @@
     </div>
     <div class="flow-node-footer" data-test="designer-canvas-node-footer">
       <div class="flow-node-documents">
+        <!-- A command card has no document: its footer says how many commands it holds and how its last run ended. -->
+        <span v-if="data.commandCard" class="flow-node-commands" data-test="designer-canvas-node-commands"
+          :title="commandCardTitle">
+          <span class="flow-node-commands-count">{{ t(data.commandCard.count.key, data.commandCard.count.params) }}</span>
+          <span v-if="data.commandCard.run" class="flow-node-commands-run" :data-tone="data.commandCard.run.tone"
+            data-test="designer-canvas-node-command-run">{{ t(data.commandCard.run.key, data.commandCard.run.params) }}</span>
+        </span>
         <button v-for="doc in data.documents" :key="cardDocumentButtonKey(doc)" type="button"
           class="flow-node-document nodrag nopan" :class="{ 'is-empty': doc.empty }"
           :title="documentLabel(doc)" :aria-label="documentLabel(doc)"
-          data-test="designer-canvas-node-document" :data-doc-id="doc.docId" :data-report="doc.report" :data-scenario="doc.scenario ? 'true' : 'false'"
+          data-test="designer-canvas-node-document" :data-doc-id="doc.docId" :data-report="doc.report" :data-scenario="doc.scenario ? 'true' : 'false'" :data-brief="doc.brief ? 'true' : undefined"
           :data-empty="doc.empty ? 'true' : 'false'"
           @pointerdown.stop @mousedown.stop @dblclick.stop @keydown.stop @keyup.stop
-          @click.stop="emit('open-document', doc.scenario ? { nodeId: id, docId: doc.docId, scenario: true } : { nodeId: id, docId: doc.docId })">
+          @click.stop="emit('open-document', doc.scenario ? { nodeId: id, docId: doc.docId, scenario: true } : doc.brief ? { nodeId: id, docId: doc.docId, brief: true } : { nodeId: id, docId: doc.docId })">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path
             :d="documentIcon(doc)"
             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -229,9 +236,11 @@ const CARD_DOCUMENT_ICONS = {
   report: 'M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 3h6v3H9z M9 14l2 2l4-4',
   // flowgate.v02test.0041: the test card's 시나리오 — a checkbox list, apart from the report's clipboard with a check.
   scenario: 'M3.5 6.5l1.5 1.5l3-3 M3.5 14.5l1.5 1.5l3-3 M12 7h8 M12 15h8 M12 19h5',
+  // F81-30 (시안 2): the test card's 지시서 — a pencil.
+  brief: 'M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1l1-4z',
 } as const
 function documentIcon(doc: CardDocumentButton): string {
-  return doc.scenario ? CARD_DOCUMENT_ICONS.scenario : doc.report ? CARD_DOCUMENT_ICONS.report : CARD_DOCUMENT_ICONS.instruction
+  return doc.scenario ? CARD_DOCUMENT_ICONS.scenario : doc.brief ? CARD_DOCUMENT_ICONS.brief : doc.report ? CARD_DOCUMENT_ICONS.report : CARD_DOCUMENT_ICONS.instruction
 }
 
 /** flowgate.v02test.0044: the integration / Not handed over marks and the footer's action glyphs (mockup v4). 병합 실패 is a merge
@@ -253,9 +262,13 @@ const questionTitle = computed(() => (props.data.questionWait ?? []).map(item =>
 }).join('\\n') || t('gui.inspector.qna.wait_pending'))
 
 function documentLabel(doc: CardDocumentButton): string {
-  const kind = doc.scenario ? t('gui.designer.center.card_document_scenario') : doc.docType ?? t('gui.designer.center.document')
+  // F81-30 (시안 2): a blank 지시서 opens its write window.
+  if (doc.brief && doc.empty) return t('gui.designer.center.card_document_brief_blank', { kind: t('gui.designer.center.card_document_brief') })
+  const kind = doc.scenario ? t('gui.designer.center.card_document_scenario')
+    : doc.brief ? t('gui.designer.center.card_document_brief') : doc.docType ?? t('gui.designer.center.document')
   // F81-9: the 시나리오 button's title never shows a stored 「지시서」 role (an old TS kept in the instruction slot).
-  const shownTitle = doc.scenario ? documentTitleShown(doc.title, 'TS', t('gui.document_window.scenario_title')) ?? doc.docId : doc.title
+  const shownTitle = doc.scenario ? documentTitleShown(doc.title, 'TS', t('gui.document_window.scenario_title')) ?? doc.docId
+    : doc.brief ? doc.title || kind : doc.title
   const label = t('gui.designer.center.open_card_document', { kind, title: shownTitle })
   return doc.empty ? t('gui.designer.center.card_document_empty', { label }) : label
 }
@@ -263,6 +276,11 @@ function documentLabel(doc: CardDocumentButton): string {
 // flowgate.v02.0070 T#4 (B4): the same kind display as the Inspector header (a B root is a 버그).
 const kind = computed(() => flowNodeKindView(props.data.kind, props.data.docType))
 const kindLabelKey = computed(() => kind.value.labelKey)
+const commandCardTitle = computed(() => {
+  const view = props.data.commandCard
+  if (!view) return undefined
+  return [t(view.count.key, view.count.params), view.run ? t(view.run.key, view.run.params) : null].filter(Boolean).join(' · ')
+})
 const state = computed(() => flowNodeStateDisplay(props.data.state))
 
 const headerState = computed(() => props.data.gateState ?? (props.data.cardState ? props.data.cardState.key === 'pending' ? null : props.data.cardState : state.value ? {
@@ -552,6 +570,13 @@ const showTitle = computed(() => !isDefaultCardTitle(props.data.title, kindLabel
 }
 /* One line only: the card's height is fixed, a second row would be cut off. */
 .flow-node-documents { display: flex; flex: 1; flex-wrap: nowrap; gap: 4px; min-width: 0; overflow: hidden; }
+.flow-node-commands { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 10.5px; line-height: 1.2; white-space: nowrap; }
+.flow-node-commands-count { flex: none; color: var(--fg2-muted); }
+.flow-node-commands-run { overflow: hidden; color: var(--fg2-muted); font-weight: 650; text-overflow: ellipsis; }
+.flow-node-commands-run[data-tone="info"] { color: var(--fg2-status-info-fg); }
+.flow-node-commands-run[data-tone="success"] { color: var(--fg2-status-success-fg); }
+.flow-node-commands-run[data-tone="warning"] { color: var(--fg2-status-warning-fg); }
+.flow-node-commands-run[data-tone="danger"] { color: var(--fg2-status-danger-fg); }
 /* Tinted with the card's kind color, the same rounded box as the head row's kind icon (quieter). */
 .flow-node-document {
   position: relative; z-index: 4; display: grid; place-items: center;

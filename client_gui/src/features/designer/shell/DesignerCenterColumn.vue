@@ -53,7 +53,8 @@ import { openMergeWindow, type MergeUndoHost } from '../inspector/features/merge
 import { useMergeAutoOpen, type MergeAutoCandidate } from '../inspector/features/merge/useMergeAutoOpen'
 import { OPEN_CARD_EVENT } from '../inspector/features/verification/verificationModel'
 import { openDocument } from '../inspector/openDocument'
-import { requestTestCardScenario } from '../inspector/features/testSpec/testCardSession'
+import { requestTestCardBrief, requestTestCardReport, requestTestCardScenario } from '../inspector/features/testSpec/testCardSession'
+import { isTestCardLines } from '../center/graph/testCardLines'
 import { cardDocumentButtons, type CardDocumentOpen } from '../center/canvas/cardDocumentButtons'
 import type { CanvasViewport } from '../center/canvasView'
 import type { DesignerCenterSession } from '../center/designerCenterSession'
@@ -303,13 +304,27 @@ function openCardDocument(flowId: string, requested: CardDocumentOpen) {
   if (load?.status !== 'ready') return
   const node = load.graph.nodes.find(item => item.id === requested.nodeId)
   if (!node) return
-  const doc = cardDocumentButtons(node).find(item => item.docId === requested.docId && !!item.scenario === !!requested.scenario)
+  const doc = cardDocumentButtons(node, flowId).find(item => item.docId === requested.docId && !!item.scenario === !!requested.scenario && !!item.brief === !!requested.brief)
   if (!doc) return
+  // F81-30: the test card's 지시서 opens as the Inspector's 지시서 line does (written: the document, blank: ✎'s window).
+  if (doc.brief) {
+    const projectId = props.center.state.projectId
+    if (projectId) requestTestCardBrief({ projectId, flowId, nodeKey: node.id })
+    props.center.selectNode(flowId, node.id)
+    return
+  }
   // F81-9: a TS document always opens as the scenario — the card is selected and its scenario window opens (the
   // Inspector's TestCardWindowHost), never a 지시서 document window.
   if (doc.scenario) {
     const projectId = props.center.state.projectId
     if (projectId) requestTestCardScenario({ projectId, flowId, nodeKey: node.id })
+    props.center.selectNode(flowId, node.id)
+    return
+  }
+  // F81-23: a test card's report opens as the report window (the result list), never a document window.
+  if (doc.report && (isTestCardLines(node.cardDocuments) || doc.docType?.trim().toUpperCase() === 'TSR')) {
+    const projectId = props.center.state.projectId
+    if (projectId) requestTestCardReport({ projectId, flowId, nodeKey: node.id })
     props.center.selectNode(flowId, node.id)
     return
   }

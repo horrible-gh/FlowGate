@@ -8,7 +8,11 @@ DELETE /api/v1/workspaces/{wid}                             delete an empty work
 GET    /api/v1/workspaces/{wid}/member-candidates?q=        users that can be added
 POST   /api/v1/workspaces/{wid}/members                     add a member (owner/admin)
 PATCH  /api/v1/workspaces/{wid}/members/{uid}               change role admin/member
-DELETE /api/v1/workspaces/{wid}/members/{uid}               remove (also leaves its projects)
+DELETE /api/v1/workspaces/{wid}/members/{uid}               remove a directly added person (409
+                                                            member_via_team when in through a team only)
+POST   /api/v1/workspaces/{wid}/owner                       transfer Owner to a member; a team-only member becomes a direct Owner (owner / system admin)
+GET/PUT/DELETE /api/v1/workspaces/{wid}/teams[/{tid}]       teams added to the workspace (teams_routes)
+*      /api/v1/teams...                                     system-wide teams (teams_routes)
 PUT    /api/v1/workspaces/{wid}/access/defaults             role default project access
 PUT    /api/v1/workspaces/{wid}/access/exceptions           per-person exception for one project
 PUT    /api/v1/workspaces/{wid}/policy                      AI mode, who may create projects
@@ -39,7 +43,7 @@ def _run(call):
     try:
         return call()
     except svc.WorkspaceError as exc:
-        raise HTTPException(status_code=exc.status, detail={"code": exc.code}) from None
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, **exc.details}) from None
 
 
 class WorkspaceCreate(BaseModel):
@@ -63,6 +67,11 @@ class MemberAdd(BaseModel):
 class MemberPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: Literal["admin", "member"]
+
+
+class OwnerTransfer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_id: str
 
 
 class AccessDefaults(BaseModel):
@@ -137,12 +146,13 @@ def member_candidates(workspace_id: str, q: Optional[str] = Query(None), user: d
     return {"users": _run(lambda: svc.list_member_candidates(user, workspace_id, q))}
 
 
-def _change(user, workspace_id, operation, target, apply, revision, preview, *, project_id=None):
+def _change(user, workspace_id, operation, target, apply, revision, preview, *, project_id=None,
+            allowed=svc.can_manage):
     from flowgate.account.identity.rbac import mutation
 
     def prepare():
         workspace = svc._require(workspace_id)
-        svc._check(svc.can_manage(user, workspace))
+        svc._check(allowed(user, workspace))
         if project_id is not None and svc.workspace_id_of_project(project_id) != workspace_id:
             raise svc.WorkspaceError(403, "project_outside_workspace")
         return [project["project_id"] for project in svc._projects_of(workspace)], apply
@@ -170,6 +180,14 @@ def remove_member(workspace_id: str, member_user_id: str,
                 revision: int | None = None, preview: bool = False, user: dict = Depends(get_current_user)):
     return _change(user, workspace_id, "workspace_member_remove", member_user_id, lambda: svc.remove_member(user, workspace_id, member_user_id),
                    revision, preview)
+
+
+@router.post("/workspaces/{workspace_id}/owner")
+def transfer_owner(workspace_id: str, body: OwnerTransfer,
+                   revision: int | None = None, preview: bool = False, user: dict = Depends(get_current_user)):
+    return _change(user, workspace_id, "workspace_owner_transfer", body.user_id,
+                   lambda: svc.transfer_owner(user, workspace_id, body.user_id),
+                   revision, preview, allowed=svc.can_admin)
 
 
 @router.put("/workspaces/{workspace_id}/access/defaults")

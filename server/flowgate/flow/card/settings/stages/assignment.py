@@ -147,7 +147,7 @@ def stage_plan_of(kind: Optional[str], node: dict, stored) -> dict:
     """L-2 §2.5.1: the attempt's plan, once, at the node's opening. Unreadable settings plan with the defaults."""
     stored = stored if isinstance(stored, dict) else {}
     if kind == fields.TEST:
-        return {"instruction_type": None if stored.get("instruction") == "omit" else "TS", "result_type": "TSR"}
+        return {"instruction_type": None if card_slots.scenario_omitted(stored) else "TS", "result_type": "TSR"}
     if kind == fields.PLAN:
         return {"instruction_type": None, "result_type": "WP"}
     nt, dt = node.get("node_type"), node.get("doc_type")
@@ -690,7 +690,10 @@ def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
         token_failed(ctx.run_id, key, attempt_id, first, 0, TOKEN_NODE, issued_to, ctx)
         return {"token_issued": False, "mention_id": None, "issued_to": shown, "error_code": TOKEN_ISSUE_FAILED}
     run_steps.map_token(token["token_id"], ctx.run_id, key)
-    if first == INSTRUCTION:
+    from flowgate.flow.card.settings import brief_stage  # noqa: PLC0415
+    if first == INSTRUCTION and kind == fields.TEST and brief_stage.defer(ctx, node, a, issued_to, stored):
+        error = None                                                 # the instruction AI writes the brief first
+    elif first == INSTRUCTION:
         error = act_instruction_stage(ctx, node, a, issued_to, token, found, plan)
     else:
         error = act_result_stage(ctx, node, a, issued_to, reuse, plan, token)

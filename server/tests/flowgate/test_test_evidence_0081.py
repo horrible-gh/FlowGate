@@ -137,6 +137,22 @@ def test_exit_summary_and_error_tail_are_registered_files(scenario, monkeypatch)
     assert len(tail.splitlines()) == 200 and tail.splitlines()[0] == "50"
 
 
+def test_exit_zero_keeps_the_command_output_as_output_evidence(scenario, monkeypatch):
+    doc, cases, history = scenario
+    run = {"run_id": "r1", "runner_id": WORKER_USER["user_id"], "locale": "en", "revision_no": doc.get("revision_no"),
+           "result_meta": json.dumps({"run_kind": "spec_execution", "selected_case_ids": ["TC-002"]})}
+    history.append(run)
+    monkeypatch.setattr(svc.test_runs, "list_cases", lambda rid: [{"id": 7, "case_no": "TC-002", "exit_code": 0}])
+    monkeypatch.setattr(svc.test_runs, "update_case_observation", lambda **kw: None)
+    svc.record_execution(doc, run, "TC-002", 0, 5, "hello\n")
+    outputs = svc.listing(doc, "TC-002", "output")["attachments"]
+    assert [item["test_evidence"]["attempt"] for item in outputs] == [1]
+    assert svc.preview(doc, outputs[0]["key"]) == {"kind": "text", "text": "hello"}
+    assert len(svc.listing(doc, "TC-002", "log")["attachments"]) == 1
+    # The server run can now record its own exit-0 result as PASS.
+    svc.validate_passes(doc, cases, [{"case_id": "TC-002", "status": "PASS"}], "r1")
+
+
 def test_previews_are_bounded_and_unknown_files_are_download_only(scenario):
     doc, _, _ = scenario
     for name, data, kind in [("data.csv", b"row\n" * 30, "text"), ("result.bin", b"xyz", "file"), ("picture.png", b"png", "image")]:
@@ -188,7 +204,7 @@ def test_http_upload_filter_preview_download_and_invalid_kind(scenario, monkeypa
 
 
 @pytest.mark.parametrize("human", [True, False])
-def test_missing_worktree_run_endpoint_returns_409_before_insert(scenario, monkeypatch, human):
+def test_git_disabled_run_endpoint_returns_409_before_insert(scenario, monkeypatch, human):
     from starlette.requests import Request
     from flowgate.delivery.verify.runs import routes
     from flowgate.ai.invoke import spec_execution as execution
@@ -203,11 +219,12 @@ def test_missing_worktree_run_endpoint_returns_409_before_insert(scenario, monke
     monkeypatch.setattr(runner, "_active_tsr_for_ts", lambda doc: None)
     monkeypatch.setattr(tr_self_check_service.git_service, "effective_src_root_ex",
                         lambda *args: (None, "missing"))
+    monkeypatch.setattr(execution, "_git_enabled", lambda project_id: False)
     monkeypatch.setattr(execution, "_insert_run", lambda *a, **kw: pytest.fail("run inserted"))
     response = routes.post_spec_case_run(DOC2, "TC-002",
         Request({"type": "http", "method": "POST", "path": "/", "headers": []}))
     assert response.status_code == 409
-    assert json.loads(response.body)["error"] == "managed_worktree_missing"
+    assert json.loads(response.body)["error"] == "git_integration_disabled"
 
 
 def test_manual_reset_starts_a_new_attempt_without_discarding_files(scenario, monkeypatch):

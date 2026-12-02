@@ -43,7 +43,7 @@ describe('cardSettingsModel — fields and values (flowgate.v02.0053 T#7)', () =
     // flowgate.v02test.0081 (0029-T): the time settings are seconds (time_limit_sec · verify_run_sec); a test card keeps its
     // test run's time settings (자동 케이스 · AI 판정 방식 · 1회 시간 · 고정 횟수).
     expect(CARD_SETTINGS_FIELDS.run).toEqual(['instruction', 'instruction_ai', 'run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted'])
-    expect(CARD_SETTINGS_FIELDS.test).toEqual(['instruction', 'run_ai', 'review_ai', 'review_count', 'case_review_count', 'result_cause', 'follow_scope', 'auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'])
+    expect(CARD_SETTINGS_FIELDS.test).toEqual(['instruction', 'run_ai', 'review_ai', 'review_count', 'case_review_count', 'result_cause', 'follow_scope', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'])
     expect(CARD_SETTINGS_FIELDS.plan).toContain('time_limit_sec')
     for (const kind of ['run', 'test', 'plan'] as const) expect(CARD_SETTINGS_FIELDS[kind] as readonly string[]).not.toEqual(expect.arrayContaining(['time_limit']))
   })
@@ -98,7 +98,7 @@ describe('cardSettingsModel — fields and values (flowgate.v02.0053 T#7)', () =
     ['time_limit_sec', '', undefined],
     ['verify_run_sec', '60', 60],
     ['verify_run_sec', '1801', 1800],
-    ['auto_case_timeout_sec', '30', 60],
+    ['ai_judge_run_sec', '30', 60],
     ['ai_judge_run_sec', '2.5', undefined],
     ['ai_judge_mode', 'fixed', 'fixed'],
     ['restart', 'x', undefined],

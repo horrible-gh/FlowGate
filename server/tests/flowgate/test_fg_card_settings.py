@@ -418,7 +418,8 @@ def test_card_kinds_and_their_settings_follow_the_v7_blocks():
     names = {kind: [x.name for x in f.fields_of(kind)] for kind in f.CARD_KINDS}
     assert names == {
         f.RUN: RUN_FIELDS,
-        f.TEST: ["instruction", "run_ai", "review_ai", "review_count", "case_review_count", "result_cause", "follow_scope"],
+        f.TEST: ["instruction", "instruction_ai", "run_ai", "review_ai", "review_count", "case_review_count",
+                 "result_cause", "follow_scope", "instruction_review_ai", "instruction_review_count"],
         f.REQUIREMENT: [],
         # no usage; the earlier change the earlier implementation: the local merge branch next to the remote
         f.CHECK: ["archive", "merge_mode", "merge_target", "merge_target_branch", "push", "keep_branch"],
@@ -519,6 +520,26 @@ def test_case_review_count_is_saved_separately_and_used_for_preparation(env):
     current = get_settings(env, FB, key)["fields"]
     assert current["case_review_count"]["value"] == 1
     assert current["review_count"]["value"] == 3
+
+
+def test_a_test_card_s_instruction_ai_is_its_own_value_not_the_case_writer_role(env):
+    from flowgate.ai_roles import role_store
+
+    draft = put_draft(env, FB, 0, [node("tmp_ts", "TS")])
+    key = draft["key_map"]["tmp_ts"]
+    body = get_settings(env, FB, key)
+    assert (shown(body)["instruction_ai"], shown(body)["instruction_review_ai"],
+            shown(body)["instruction_review_count"]) == (None, None, 0)
+    assert body["brief"] == {"omitted": True, "written": False}
+    ts = setting(env, FB, key, "instruction_ai", "aip_card")
+    assert shown(ts)["instruction_ai"] == "aip_card" and ts["ai_roles"]["preserved"]["instruction_ai"] == "aip_card"
+    assert "instruction" not in role_store.slots(FB, key)                 # the case writer's role is untouched
+    setting(env, FB, key, "instruction_review_ai", "aip_card")
+    setting(env, FB, key, "instruction_review_count", 1)
+    ts = setting(env, FB, key, "instruction", "use")
+    assert (shown(ts)["instruction_review_ai"], shown(ts)["instruction_review_count"]) == ("aip_card", 1)
+    assert ts["brief"]["omitted"] is False
+    setting(env, FB, key, "instruction_ai", "aip_missing", expect=422)
 
 
 def test_each_card_kind_keeps_its_own_settings(env):

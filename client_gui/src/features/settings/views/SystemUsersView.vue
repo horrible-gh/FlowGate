@@ -386,6 +386,7 @@ import { useManageNav } from '../components/manageNav'
 import { usePagedList } from '../components/usePagedList'
 import type { SettingsIconName } from '../icons'
 import {
+  SettingsRequestError,
   createSystemUser,
   disableSystemUser,
   enableSystemUser,
@@ -571,6 +572,11 @@ async function runPending() {
     pending.value = null
   } catch (err) {
     pushToast(err instanceof Error ? err.message : String(err), 'danger')
+    // The server refused (4xx, e.g. a workspace Owner cannot be disabled): pressing again gets the same
+    // answer, so the confirmation closes and the refusal notice stays. A failure without an answer
+    // (network, 5xx) keeps it open for another try.
+    const status = err instanceof SettingsRequestError ? err.status : null
+    if (status !== null && status >= 400 && status < 500) pending.value = null
   } finally {
     busy.value = false
   }

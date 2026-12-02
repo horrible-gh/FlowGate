@@ -71,7 +71,7 @@ from flowgate.delivery.gate.jobs import store as store
 from flowgate.infra.git.locks import manager as locks
 from flowgate.infra.git.command import GIT_LOCAL_TIMEOUT_SEC
 from flowgate.infra.git.credentials import GitServiceError
-from flowgate.infra.git.locks.manager import _env_num
+from flowgate.infra.git.locks.manager import _env_num, _fixed_num
 
 _log = logging.getLogger(__name__)
 
@@ -85,16 +85,16 @@ APPROVAL_ACTIONS = ("merge", "merge_only", "push", "commit_push")
 # ── parameters (L 1.4, 1.5; FLOWGATE_ env override, clamped) ─────────────────
 
 def m_cmd_timeout_sec() -> int:
-    return int(_env_num("FLOWGATE_M_CMD_TIMEOUT_SEC", 10, 2, 30))
+    return int(_fixed_num("FLOWGATE_M_CMD_TIMEOUT_SEC", 10, 2, 30))
 
 
 def m_max_cmds_per_hold() -> int:
-    return int(_env_num("FLOWGATE_M_MAX_CMDS_PER_HOLD", 4, 1, 8))
+    return int(_fixed_num("FLOWGATE_M_MAX_CMDS_PER_HOLD", 4, 1, 8))
 
 
 def lockfile_stale_age_sec() -> int:
     floor = 2 * max(GIT_LOCAL_TIMEOUT_SEC, m_cmd_timeout_sec())
-    return int(_env_num("FLOWGATE_LOCKFILE_STALE_AGE_SEC", floor, floor, 86400))
+    return int(_fixed_num("FLOWGATE_LOCKFILE_STALE_AGE_SEC", floor, floor, 86400))
 
 
 def orphan_pin_sweep_every_ticks(tick_sec: float) -> int:
@@ -102,6 +102,10 @@ def orphan_pin_sweep_every_ticks(tick_sec: float) -> int:
 
 
 def pin_awaiting_cleanup_alert_sec() -> int:
+    from flowgate.account.settings.system import runtime_values
+    saved = runtime_values.stored_int("pin_awaiting_cleanup_alert_sec")
+    if saved is not None:
+        return saved
     return int(_env_num("FLOWGATE_PIN_AWAITING_CLEANUP_ALERT_SEC", 86400, 3600, 604800))
 
 

@@ -37,6 +37,10 @@ def _query_log_enabled() -> bool:
     Off by default. One line accumulates per request, so leaving it on permanently would be as
     noisy as the SQL log it set out to reduce. Turn it on with ``FLOWGATE_QUERY_LOG=1`` only while measuring.
     """
+    from flowgate.account.settings.system import runtime_values
+    saved = runtime_values.stored_bool("query_log")      # System > Connection and logs
+    if saved is not None:
+        return saved
     return os.environ.get("FLOWGATE_QUERY_LOG", "").strip() not in ("", "0", "false", "False")
 
 

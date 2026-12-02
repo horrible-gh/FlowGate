@@ -31,7 +31,7 @@ COUNTER_TABLE = "graph_card_counters"
 DOC_KEY_PREFIX = "doc:"
 # Which line of a card stands for it when a typed card id opens a document.
 SLOT_RANK = {"instruction": 0, "requirement": 1, "delegation": 2, "plan": 3, "deploy": 4, "scenario": 5,
-             "report": 6}
+             "report": 6, "brief": 7}
 RESOLVE_LIMIT = 20
 
 

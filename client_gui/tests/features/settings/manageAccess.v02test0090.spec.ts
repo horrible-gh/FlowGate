@@ -155,6 +155,14 @@ describe('decideSettingsAccess with capabilities', () => {
     expect(decideSettingsAccess(target('/settings/manage/users'), ready(PROJECT_ADMIN, waiting))).toEqual({ kind: 'home', notice: 'no_permission' })
   })
 
+  it('Teams follow GET /teams: a person who holds system.settings.manage without being an administrator is refused', () => {
+    // the server answers 403 unless is_admin or workspace.member.manage, so the screen must not open on a system action alone
+    const manageOnly = { ...PROJECT_ADMIN, capabilities: block(SYSTEM_ACTIONS, ['system.settings.manage']) }
+    expect(decideSettingsAccess(target('/settings/manage/teams'), ready(manageOnly, projectLists))).toEqual({ kind: 'home', notice: 'no_permission' })
+    const manager: AccessLists = { ...projectLists, workspaces: [{ workspace_id: 'w1', name: 'WS', status: 'active', capabilities: block(WORKSPACE_ACTIONS, ['workspace.view', 'workspace.member.manage']) }] }
+    expect(decideSettingsAccess(target('/settings/manage/teams'), ready(manageOnly, manager))).toEqual({ kind: 'allow' })
+  })
+
   it('the system administrator opens everything the server allows, the Workspace screens included', () => {
     const auth = ready(ADMIN, { status: 'ready', workspaces: [{ workspace_id: 'w1', name: 'WS', status: 'active', capabilities: block(WORKSPACE_ACTIONS, WORKSPACE_ACTIONS) }], projects: projectLists.projects })
     expect(decideSettingsAccess(target('/settings/manage/users'), auth)).toEqual({ kind: 'allow' })
@@ -209,7 +217,7 @@ describe('the settings menu', () => {
     expect(pages(w)).toEqual([
       'me:account', 'me:theme', 'me:agents', 'me:security',
       'manage:users', 'manage:teams', 'manage:workspace', 'project:project',
-      'system:general', 'system:agents', 'system:voice',
+      'system:general', 'system:run', 'system:connection', 'system:startup', 'system:agents', 'system:voice',
     ])
     expect(w.get('[data-page="manage:workspace"]').attributes('data-path')).toBe('/settings/workspaces') // two workspaces: the list
   })
@@ -247,16 +255,22 @@ describe('the settings menu', () => {
     expect(w.get('[data-page="manage:users"]').attributes('data-path')).toBe('/settings/manage/users')
   })
 
-  it('without system.user.read there is no 관리 › 사용자, even for a person who manages teams', async () => {
-    serve(['workspace.view', 'workspace.team.manage'], ['project.member.read'])
+  it('without system.user.read there is no 관리 › 사용자, even for a person who manages workspace members', async () => {
+    serve(['workspace.view', 'workspace.member.manage'], ['project.member.read'])
     setCurrentUser(PROJECT_ADMIN)
     const w = await render()
     expect(pages(w)).not.toContain('manage:users')
     expect(pages(w)).toContain('manage:teams')
   })
 
-  it('a person who may manage teams sees 팀', async () => {
-    serve(['workspace.view', 'workspace.team.manage'], ['project.member.read'])
+  it('system.settings.manage without being an administrator does not offer 팀 (GET /teams would answer 403)', async () => {
+    serve(['workspace.view'], ['project.member.read'])
+    setCurrentUser({ ...PROJECT_ADMIN, capabilities: block(SYSTEM_ACTIONS, ['system.settings.manage']) })
+    expect(pages(await render())).not.toContain('manage:teams')
+  })
+
+  it('a person who may manage workspace members sees 팀 (teams are read by them, changed by system administrators)', async () => {
+    serve(['workspace.view', 'workspace.member.manage'], ['project.member.read'])
     setCurrentUser(PROJECT_ADMIN)
     expect(pages(await render())).toContain('manage:teams')
   })
@@ -278,7 +292,7 @@ describe('the settings menu', () => {
   it('an older server keeps the old menu: administrators get 관리 › 사용자, 프로젝트 and 시스템, nobody gets the new screens, nothing is read', async () => {
     setCurrentUser({ username: 'admin', email: null, isAdmin: true })
     const w = await render()
-    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security', 'manage:users', 'project:project', 'system:general', 'system:agents', 'system:voice'])
+    expect(pages(w)).toEqual(['me:account', 'me:theme', 'me:agents', 'me:security', 'manage:users', 'project:project', 'system:general', 'system:run', 'system:connection', 'system:startup', 'system:agents', 'system:voice'])
     expect(m.listWorkspaces).not.toHaveBeenCalled()
     expect(m.listAllProjects).not.toHaveBeenCalled()
     resetSettingsAccess()

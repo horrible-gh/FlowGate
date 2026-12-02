@@ -12,6 +12,10 @@ import type {
   ChangePreview,
   ChangeRequest,
   CreateUserInput,
+  EnvVar,
+  EnvVarChanges,
+  EnvVarCreate,
+  EnvVarsResponse,
   MemberCandidate,
   PolicyResource,
   ProjectAccess,
@@ -21,6 +25,8 @@ import type {
   ProjectMemberCandidates,
   ProjectStorageRoot,
   ProjectTeamRole,
+  RegisteredCommand,
+  RegisteredCommandChanges,
   ResourceType,
   SecurityPolicy,
   ScratchUnit,
@@ -28,17 +34,25 @@ import type {
   SystemAgent,
   SystemAgentChanges,
   SystemAgentCreate,
+  SystemPath,
+  SystemPathsResponse,
   SystemSettingRow,
   SystemStorageRoot,
   SystemUser,
   SystemUserDetail,
   SystemUsersResponse,
   Team,
+  TeamCatalogDetail,
+  TeamCatalogEntry,
   TeamDetail,
+  TeamListResponse,
   UserCredentialResult,
   WorkspaceDetail,
   WorkspaceListResponse,
   WorkspaceRole,
+  WorkspaceTeam,
+  WorkspaceTeamLink,
+  WorkspaceTeamRole,
 } from './types'
 
 const API = '/api/v1'
@@ -48,8 +62,17 @@ const agent = (id: string) => `${API}/system/agents/${encodeURIComponent(id)}`
 const project = (id: string) => `${API}/projects/${encodeURIComponent(id)}`
 
 export class SettingsRequestError extends Error {
-  /** `status` is the HTTP status when there was a response (401 / 403 / 500 …), else null. */
-  constructor(message: string, readonly code: string | null, readonly status: number | null = null) {
+  /**
+   * `status` is the HTTP status when there was a response (401 / 403 / 500 …), else null.
+   * `details` holds the other fields of the error body next to `code` (e.g. workspace_not_empty's counts);
+   * empty when there were none.
+   */
+  constructor(
+    message: string,
+    readonly code: string | null,
+    readonly status: number | null = null,
+    readonly details: Readonly<Record<string, unknown>> = {},
+  ) {
     super(message)
     this.name = 'SettingsRequestError'
   }
@@ -61,15 +84,59 @@ function codeOf(error: unknown): string | null {
   return code ?? (status === 403 ? 'forbidden' : null)
 }
 
+/** The error body's fields other than `code` ({"detail": {"code", …}} or {"error": {"code", …}}). */
+function detailsOf(error: unknown): Readonly<Record<string, unknown>> {
+  const rest: Record<string, unknown> = { ...normalizeApiError(error).source }
+  delete rest.code
+  return Object.freeze(rest)
+}
+
+const countOf = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0)
+
+/**
+ * A refusal whose body carries more than the code, worded with those fields; null when the fields are missing
+ * (the code's plain message is shown then).
+ * - workspace_not_empty: the projects / members / teams still there, leaving out the ones at 0.
+ * - workspace_owner: the workspaces whose Owner the person is (hand them over first).
+ */
+function detailedMessage(code: string | null, details: Readonly<Record<string, unknown>>): string | null {
+  const t = (key: string, params: Record<string, unknown>) => String(i18n.global.t(key, params))
+  if (code === 'workspace_not_empty') {
+    const fields = (['projects', 'members', 'teams'] as const).filter((field) => countOf(details[field]) > 0)
+    if (!fields.length) return null
+    const list = fields.map((field) => t(`gui.settings.workspaces.not_empty_${field}`, { n: countOf(details[field]) })).join(', ')
+    // Korean picks the particle by the last item (…명이 / …개가): a list ending in members has its own wording.
+    return t(fields[fields.length - 1] === 'members' ? 'gui.settings.workspaces.not_empty_counts_members' : 'gui.settings.workspaces.not_empty_counts', { list })
+  }
+  if (code === 'workspace_owner') {
+    const rows = Array.isArray(details.workspaces) ? details.workspaces : []
+    const names = rows
+      .map((row) => (row && typeof row === 'object' ? (row as { name?: unknown; workspace_id?: unknown }) : null))
+      .map((row) => (typeof row?.name === 'string' && row.name ? row.name : typeof row?.workspace_id === 'string' ? row.workspace_id : ''))
+      .filter(Boolean)
+    return names.length ? t('gui.settings.users.workspace_owner_names', { names: names.join(', ') }) : null
+  }
+  return null
+}
+
+/**
+ * Why a workspace cannot be deleted, from the counts its list row carries (`delete_blockers`): the same
+ * wording as the server's workspace_not_empty refusal. null when nothing is left.
+ */
+export const workspaceNotEmptyMessage = (counts: Readonly<Record<string, unknown>>): string | null =>
+  detailedMessage('workspace_not_empty', counts)
+
 async function call<T>(request: () => Promise<{ data: T }>, fallbackKey: string): Promise<T> {
   try {
     return (await request()).data
   } catch (error) {
     const code = codeOf(error)
+    const details = detailsOf(error)
     const key = code ? `gui.settings.errors.${code}` : ''
     const fallback = String(i18n.global.t(`gui.settings.errors.${fallbackKey}`))
-    const message = key && i18n.global.te(key) ? String(i18n.global.t(key)) : extractApiErrorMessage(error, fallback)
-    throw new SettingsRequestError(message, code, normalizeApiError(error).status)
+    const message =
+      detailedMessage(code, details) ?? (key && i18n.global.te(key) ? String(i18n.global.t(key)) : extractApiErrorMessage(error, fallback))
+    throw new SettingsRequestError(message, code, normalizeApiError(error).status, details)
   }
 }
 
@@ -115,6 +182,13 @@ export const changeMemberRole = (id: string, userId: string, role: Exclude<Works
 export const removeMember = (id: string, userId: string): ChangeRequest<WorkspaceDetail> => (mode) =>
   call(() => deleteRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
 
+/**
+ * Hand the workspace's Owner to a member; the current owner becomes Admin (workspace.admin). Someone in only
+ * through a team is accepted too: they become a direct Owner and stay in the team.
+ */
+export const transferOwner = (id: string, userId: string): ChangeRequest<WorkspaceDetail> => (mode) =>
+  call(() => postRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/owner`, mode), { user_id: userId }), 'save_failed')
+
 export const setDefaultAccess = (id: string, defaults: Partial<Record<WorkspaceRole, ProjectAccess>>): ChangeRequest<WorkspaceDetail> => (mode) =>
   call(() => putRequest<ChangeAnswer<WorkspaceDetail>>(changePath(`${ws(id)}/access/defaults`, mode), defaults), 'save_failed')
 
@@ -125,29 +199,56 @@ export const setProjectAccess = (id: string, projectId: string, userId: string, 
   )
 
 // ── Teams (설정 › 팀) ─────────────────────────────────────────────────────────────
-const teamsOf = (workspaceId: string) => `${ws(workspaceId)}/teams`
-const team = (workspaceId: string, teamId: string) => `${teamsOf(workspaceId)}/${encodeURIComponent(teamId)}`
+// A team belongs to no workspace: /api/v1/teams. Changing one is for system administrators only.
+const teams = `${API}/teams`
+const team = (teamId: string) => `${teams}/${encodeURIComponent(teamId)}`
 
-export const listTeams = async (workspaceId: string) =>
-  (await call(() => getRequest<{ teams: Team[] }>(teamsOf(workspaceId)), 'load_failed')).teams
+export const listTeams = () => call(() => getRequest<TeamListResponse>(teams), 'load_failed')
 
-export const getTeam = (workspaceId: string, teamId: string) =>
-  call(() => getRequest<TeamDetail>(team(workspaceId, teamId)), 'load_failed')
+export const getTeam = (teamId: string) => call(() => getRequest<TeamDetail>(team(teamId)), 'load_failed')
 
-export const createTeam = (workspaceId: string, name: string): ChangeRequest<Team> => (mode) =>
-  call(() => postRequest<ChangeAnswer<Team>>(changePath(teamsOf(workspaceId), mode), { name }), 'save_failed')
+export const createTeam = (name: string): ChangeRequest<Team> => (mode) =>
+  call(() => postRequest<ChangeAnswer<Team>>(changePath(teams, mode), { name }), 'save_failed')
 
-export const renameTeam = (workspaceId: string, teamId: string, name: string): ChangeRequest<Team> => (mode) =>
-  call(() => patchRequest<ChangeAnswer<Team>>(changePath(team(workspaceId, teamId), mode), { name }), 'save_failed')
+export const renameTeam = (teamId: string, name: string): ChangeRequest<Team> => (mode) =>
+  call(() => patchRequest<ChangeAnswer<Team>>(changePath(team(teamId), mode), { name }), 'save_failed')
 
-export const disableTeam = (workspaceId: string, teamId: string): ChangeRequest<Team> => (mode) =>
-  call(() => postRequest<ChangeAnswer<Team>>(changePath(`${team(workspaceId, teamId)}/disable`, mode), {}), 'save_failed')
+export const disableTeam = (teamId: string): ChangeRequest<Team> => (mode) =>
+  call(() => postRequest<ChangeAnswer<Team>>(changePath(`${team(teamId)}/disable`, mode), {}), 'save_failed')
 
-export const addTeamMember = (workspaceId: string, teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
-  call(() => putRequest<ChangeAnswer<unknown>>(changePath(`${team(workspaceId, teamId)}/members/${encodeURIComponent(userId)}`, mode), {}), 'save_failed')
+/** Turn a disabled team back on: the same request and answer as disableTeam. */
+export const enableTeam = (teamId: string): ChangeRequest<Team> => (mode) =>
+  call(() => postRequest<ChangeAnswer<Team>>(changePath(`${team(teamId)}/enable`, mode), {}), 'save_failed')
 
-export const removeTeamMember = (workspaceId: string, teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
-  call(() => deleteRequest<ChangeAnswer<unknown>>(changePath(`${team(workspaceId, teamId)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
+export const addTeamMember = (teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
+  call(() => putRequest<ChangeAnswer<unknown>>(changePath(`${team(teamId)}/members/${encodeURIComponent(userId)}`, mode), {}), 'save_failed')
+
+export const removeTeamMember = (teamId: string, userId: string): ChangeRequest<unknown> => (mode) =>
+  call(() => deleteRequest<ChangeAnswer<unknown>>(changePath(`${team(teamId)}/members/${encodeURIComponent(userId)}`, mode)), 'save_failed')
+
+// ── Teams added to a workspace (v02test.0090 F90-45) ─────────────────────────────────
+// Teams live outside the workspaces (/teams); a workspace adds a team with a role (admin | member,
+// never owner) and its people become members. Adding / changing / taking out goes through the
+// common change path like the other access changes.
+const workspaceTeam = (workspaceId: string, teamId: string) => `${ws(workspaceId)}/teams/${encodeURIComponent(teamId)}`
+
+/** The teams added to the workspace with their people (workspace.member.manage). */
+export const listWorkspaceTeams = async (workspaceId: string) =>
+  (await call(() => getRequest<{ teams: WorkspaceTeam[] }>(`${ws(workspaceId)}/teams`), 'load_failed')).teams
+
+/** Every team, to pick the one to add (system admin, or workspace.member.manage on some workspace). */
+export const listTeamCatalog = async () =>
+  (await call(() => getRequest<{ teams: TeamCatalogEntry[] }>(`${API}/teams`), 'load_failed')).teams
+
+export const getTeamCatalogDetail = (teamId: string) =>
+  call(() => getRequest<TeamCatalogDetail>(`${API}/teams/${encodeURIComponent(teamId)}`), 'load_failed')
+
+/** Add the team to the workspace, or change its role when it is already in. */
+export const setWorkspaceTeam = (workspaceId: string, teamId: string, role: WorkspaceTeamRole): ChangeRequest<WorkspaceTeamLink> => (mode) =>
+  call(() => putRequest<ChangeAnswer<WorkspaceTeamLink>>(changePath(workspaceTeam(workspaceId, teamId), mode), { role }), 'save_failed')
+
+export const removeWorkspaceTeam = (workspaceId: string, teamId: string): ChangeRequest<WorkspaceTeamLink> => (mode) =>
+  call(() => deleteRequest<ChangeAnswer<WorkspaceTeamLink>>(changePath(workspaceTeam(workspaceId, teamId), mode)), 'save_failed')
 
 // ── Project members (설정 › 프로젝트 › 멤버): the /rbac routes ───────────────────────
 const rbacProject = (projectId: string) => `/rbac/projects/${encodeURIComponent(projectId)}`
@@ -370,3 +471,55 @@ export const getSecurity = () => call(() => getRequest<SecurityResponse>(`${API}
 
 export const saveSecurity = (patch: Partial<SecurityPolicy>) =>
   call(() => putRequest<SecurityResponse>(`${API}/system/security`, patch), 'save_failed')
+
+// ── System › 환경변수 · PATH (flowgate.v02test.0114) ───────────────────────────────
+// The common contract of cards 1~5: /env-vars, /system-paths and /commands (administrators only).
+// Bodies are built field by field; a PUT /env-vars without `value` keeps the stored (secret) value.
+
+const envVar = (id: string) => `${API}/env-vars/${encodeURIComponent(id)}`
+const systemPath = (id: string) => `${API}/system-paths/${encodeURIComponent(id)}`
+const command = (id: string) => `${API}/commands/${encodeURIComponent(id)}`
+
+export const listEnvVars = () => call(() => getRequest<EnvVarsResponse>(`${API}/env-vars`), 'load_failed')
+
+export const getEnvVarValue = async (id: string) =>
+  (await call(() => getRequest<{ value: string | null }>(`${envVar(id)}/value`), 'load_failed')).value
+
+export const createEnvVar = (input: EnvVarCreate) =>
+  call(() => postRequest<EnvVar>(`${API}/env-vars`, { name: input.name, value: input.value, is_secret: input.is_secret }), 'save_failed')
+
+export const updateEnvVar = (id: string, changes: EnvVarChanges) => {
+  const body: EnvVarChanges = {}
+  if (changes.name !== undefined) body.name = changes.name
+  if (changes.value !== undefined) body.value = changes.value
+  if (changes.is_secret !== undefined) body.is_secret = changes.is_secret
+  return call(() => putRequest<EnvVar>(envVar(id), body), 'save_failed')
+}
+
+export const deleteEnvVar = (id: string) => call(() => deleteRequest<unknown>(envVar(id)), 'action_failed')
+
+export const listSystemPaths = () => call(() => getRequest<SystemPathsResponse>(`${API}/system-paths`), 'load_failed')
+
+export const addSystemPath = (dir: string) =>
+  call(() => postRequest<SystemPath>(`${API}/system-paths`, { dir }), 'save_failed')
+
+/** Every path_id in the new order; answers the reordered list. */
+export const reorderSystemPaths = async (pathIds: string[]) =>
+  (await call(() => putRequest<{ paths: SystemPath[] }>(`${API}/system-paths/order`, { path_ids: pathIds }), 'save_failed')).paths
+
+export const deleteSystemPath = (id: string) => call(() => deleteRequest<unknown>(systemPath(id)), 'action_failed')
+
+export const listCommands = async () =>
+  (await call(() => getRequest<{ commands?: RegisteredCommand[] }>(`${API}/commands`), 'load_failed')).commands ?? []
+
+export const createCommand = (name: string, template: string) =>
+  call(() => postRequest<RegisteredCommand>(`${API}/commands`, { name, template }), 'save_failed')
+
+export const updateCommand = (id: string, changes: RegisteredCommandChanges) => {
+  const body: RegisteredCommandChanges = {}
+  if (changes.name !== undefined) body.name = changes.name
+  if (changes.template !== undefined) body.template = changes.template
+  return call(() => putRequest<RegisteredCommand>(command(id), body), 'save_failed')
+}
+
+export const deleteCommand = (id: string) => call(() => deleteRequest<unknown>(command(id)), 'action_failed')

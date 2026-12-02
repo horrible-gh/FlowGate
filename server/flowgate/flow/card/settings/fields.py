@@ -47,8 +47,9 @@ How a run applies them (``run_plan``, ``instruction_stage``, ``result_doc_type``
   stage then writes the card's report (NR, TR, TR2, the design document D / P / L / DB, a Custom card's TR)
   with the run AI, the instruction attached as a reference; that report is the node's result and the review
   below applies to it alone. So a work card that wrote only its T now goes on to its TR, and a design card
-  that wrote only its design document now writes its DS first. A test card (TS) has no instruction AI and
-  writes as before (the TS series is reorganized later);
+  that wrote only its design document now writes its DS first. A test card (TS) has no instruction stage of its
+  own: its instruction AI writes an empty brief before the cases (``brief_stage``), reviewed by its instruction
+  review AI / count;
 - instruction omit: the AI writes the card's report instead of the instruction-led node's own type
   (N -> NR, T -> TR, v0.1 AUTO_REPORT_MAP) and that report is the node's result. A Custom card runs as a
   work instruction, so it folds like a work card: T -> TR. A design card
@@ -73,7 +74,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional
 
-from flowgate.flow.card.documents.slots import CUSTOM_DOC_TYPES, instruction_and_report
+from flowgate.flow.card.documents.slots import BRIEF_SETTING, CUSTOM_DOC_TYPES, brief_omitted, instruction_and_report
 
 RUN, TEST, REQUIREMENT, CHECK, PLAN = "run", "test", "requirement", "check", "plan"
 CARD_KINDS = (RUN, TEST, REQUIREMENT, CHECK, PLAN)
@@ -142,6 +143,7 @@ class Field:
 # the check card's local merge branch (null: the group's work base).
 MERGE_TARGET_BRANCH = Field("merge_target_branch", LOCAL_BRANCH)
 _INSTRUCTION = Field("instruction", CHOICE, "use", ("use", "omit"))
+_BRIEF = Field("instruction", CHOICE, "omit", ("use", "omit"))     # a test card's brief, omitted by default
 _INSTRUCTION_AI = Field("instruction_ai", AI)    # None: the run AI, else the node's assignee AI
 _RUN_AI = Field("run_ai", AI)                    # None: the node's assignee AI
 _REVIEW_AI = Field("review_ai", AI)              # None: the project's default reviewer
@@ -156,6 +158,8 @@ _AFTER_EXHAUSTED = Field("after_review_exhausted", CHOICE, "continue", ("continu
 VERIFY_MAX_RUNS = Field("verify_max_runs", VERIFY_RUNS, DEFAULT_VERIFY_MAX_RUNS, VERIFY_RUN_CHOICES)
 DEFAULT_VERIFY_RUN_SEC = 60
 VERIFY_RUN_SEC = Field("verify_run_sec", "seconds", DEFAULT_VERIFY_RUN_SEC)
+# auto_case_timeout_sec is no longer a TS setting (F81: a code case has its own timeout_sec);
+# its range stays so the value a card stored before can still be read for older cases.
 SECOND_RANGES = {"time_limit_sec": (1800, 14400), "verify_run_sec": (60, 1800),
                  "auto_case_timeout_sec": (60, 1800), "ai_judge_run_sec": (60, 1800)}
 LEGACY_SECONDS = {"time_limit": "time_limit_sec", "verify_run_minutes": "verify_run_sec"}
@@ -193,13 +197,13 @@ _FIELDS = {
         Field("run_pre_instruction", "stage_text", ""),
     ),
     TEST: (
-        _INSTRUCTION, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT,
-        Field("auto_case_timeout_sec", "seconds", 120),
+        _BRIEF, _INSTRUCTION_AI, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT,
         Field("ai_judge_mode", CHOICE, "case_count", ("case_count", "fixed")),
         Field("ai_judge_run_sec", "seconds", 120),
         Field("ai_judge_runs", VERIFY_RUNS, 5, VERIFY_RUN_CHOICES),
         Field("result_cause", CHOICE, "ai", ("ai", "human")),
         Field("follow_scope", CHOICE, "summary", ("summary", "full")),
+        Field("instruction_review_ai", AI), Field("instruction_review_count", REPEAT, 0),
     ),
     # Historical delegation values stay stored, but are no longer writable settings.
     REQUIREMENT: (),
@@ -349,7 +353,7 @@ def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int]) -> di
     choices = tuple(repeat_choices)
     out = {}
     for f in fields_of(kind) + (HOLD,):
-        has = f.name in stored
+        has = f.name in stored and (f != _BRIEF or stored.get(BRIEF_SETTING) is True)
         value = stored.get(_REVIEW_COUNT.name, f.default) if f == CASE_REVIEW_COUNT else f.default
         out[f.name] = {"value": _shown(kind, f, stored[f.name]) if has else value, "stored": has,
                        "default": f.default, "choices": choices_of(f, choices)}
@@ -395,6 +399,16 @@ def instruction_stage(node_type: Optional[str], doc_type: Optional[str], stored:
 def instruction_provider(stored: dict) -> Optional[str]:
     """The AI of the instruction stage: the card's instruction AI, else its run AI; None = the node's assignee."""
     return stored.get("instruction_ai") or stored.get("run_ai") or None
+
+
+def brief_writer(stored: dict) -> Optional[str]:
+    """A test card's instruction AI, the writer of its empty brief before the cases are written; None when the brief
+    is omitted (the value is kept, unused) or no instruction AI is set."""
+    stored = stored if isinstance(stored, dict) else {}
+    value = stored.get(_INSTRUCTION_AI.name)
+    if brief_omitted(stored) or not isinstance(value, str) or not value.strip():
+        return None
+    return value.strip()
 
 
 def result_doc_type(node_type: Optional[str], doc_type: Optional[str], stored: dict,

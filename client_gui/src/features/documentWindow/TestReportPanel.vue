@@ -10,19 +10,19 @@
 <script setup lang="ts">
 // F81: the report is not a text of its own. It is the scenario list with the recorded results tallied, and the
 // AI's few lines under it — the same component as the scenario (TestScenarioList), in the inspector and here.
-// Nothing is read from the report document's text to build it.
+// `plannedRows` stand in only when the record has no rows (F81-23: the saved text's rows, else the scenario not run).
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { TestSpecDocument } from '@/features/document'
+import type { TestScenarioRow, TestSpecDocument } from '@/features/document'
 import TestMarkBadge from './TestMarkBadge.vue'
 import TestScenarioList from './TestScenarioList.vue'
 import { testDocumentFlags, testScenarioRows } from './specialDocumentModel'
 
-const props = defineProps<{ doc: TestSpecDocument }>()
+const props = defineProps<{ doc: TestSpecDocument; plannedRows?: readonly TestScenarioRow[] }>()
 const { t } = useI18n()
 const k = (key: string) => `gui.document_window.${key}`
 const flags = computed(() => testDocumentFlags(props.doc))
-const rows = computed(() => testScenarioRows(props.doc))
+const rows = computed(() => { const own = testScenarioRows(props.doc); return own.length ? own : [...(props.plannedRows ?? [])] })
 </script>
 
 <style scoped>

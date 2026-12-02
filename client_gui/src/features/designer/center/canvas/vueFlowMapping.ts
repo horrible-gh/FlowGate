@@ -49,6 +49,7 @@ import { cardDocumentButtons, type CardDocumentButton } from './cardDocumentButt
 import { gateApprovalView } from '../../inspector/features/gateCard/useGateApproval'
 import { gateHeaderState, type GateHeaderState } from './gateHeaderState'
 import { cardNodeRun, cardStateView, type CardStateView } from '../graph/cardStateView'
+import { COMMAND_NODE_TYPE, commandCardView, type CommandCardView } from '../graph/commandCardView'
 import { progressedEdgeIds } from '../graph/edgeProgress'
 import { lineWarns, type FlowGraph } from '../graph/flowGraph'
 import { NO_RUN_MARKS, isEdgeProtected, type FlowRunMarks } from '../run/flowRunLock'
@@ -113,6 +114,8 @@ export interface FlowGateNodeData {
    * (kept, never carried over automatically) — the `미인계` chip; absent when none.
    */
   uncarried?: { files: number; attempts: number; unknown: boolean }
+  /** A command card's footer line (its command count and how its last run ended); absent on other cards. */
+  commandCard?: CommandCardView
 }
 
 /** integration states the card chip names (an integrated / absent one says nothing). */
@@ -171,7 +174,7 @@ export function toVueFlowNodes(
     const connectable = node.structureEditable === true && !!node.definition && !locked
     const selected = selectedIds.has(node.id)
     const data: FlowGateNodeData = { kind: node.kind, title: node.title, state: node.state ?? null, selected }
-    data.documents = cardDocumentButtons(node)
+    data.documents = cardDocumentButtons(node, graph.flowId)
     if (node.cardDocuments?.some(lineWarns)) data.bodyUnreadable = true
     if (node.docType) data.docType = node.docType
     if (node.cardRef) {
@@ -195,7 +198,10 @@ export function toVueFlowNodes(
       data.approvalBlocked = approval.blocked
       data.approvalReason = approval.reason
     }
-    const cardState = node.definition?.nodeType !== 'gate' ? cardStateView(cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id)), node.cardDocuments?.find(line => line.slot === 'report')?.docReviewStatus ?? node.document?.docReviewStatus) : null
+    // A command card has no AI and no document: its Canvas state stands as sent and its footer says how its commands ended.
+    const commandCard = node.definition?.nodeType === COMMAND_NODE_TYPE
+    if (commandCard) data.commandCard = commandCardView(node.commands)
+    const cardState = node.definition?.nodeType !== 'gate' && !commandCard ? cardStateView(cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id)), node.cardDocuments?.find(line => line.slot === 'report')?.docReviewStatus ?? node.document?.docReviewStatus) : null
     if (cardState) {
       data.cardState = cardState
     }

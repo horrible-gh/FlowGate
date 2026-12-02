@@ -55,7 +55,7 @@ PLACE_DESCRIPTION = (
     "or a disabled AI is 422 ai_not_selectable and nothing is placed. The answer names each new card's node_key, "
     "instruction line and roles (source chat / default / unset; `defaults_used` lists the roles you left to the "
     "defaults); write the instruction into the line (card document edit, slot=instruction) before starting the run. "
-    "Each card may also carry `settings` ({review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec}; TS also accepts auto_case_timeout_sec, ai_judge_mode, ai_judge_run_sec, ai_judge_runs): choose "
+    "Each card may also carry `settings` ({review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec}; TS also accepts ai_judge_mode, ai_judge_run_sec, ai_judge_runs): choose "
     "the review count yourself; a value the card cannot take is 422 with its `choices` and nothing is placed. "
     "doc_type: T work (default), TS test, N research, D basic design, P protocol, L logic, DB DB design; each is "
     "the card a person drops from the palette (label omitted: the palette name) with the same roles, instruction "
@@ -120,7 +120,6 @@ _SETTINGS_OBJECT = {
         "review_count": {**_SETTING_INT, "description": "AI reviews of the result: 0 none, -1 until it passes, 1..max."},
         "restart": {**_SETTING_INT, "description": "Restarts after a failed run: -1 until done, 0 none, 1..max (not TS)."},
         "time_limit_sec": {**_SETTING_INT, "description": "Seconds per run: 1800..14400, default 14400; clamped (not TS)."},
-        "auto_case_timeout_sec": {**_SETTING_INT, "description": "TS automatic case seconds: 60..1800, default 120; clamped."},
         "ai_judge_mode": {"type": ["string", "null"], "enum": ["case_count", "fixed", None],
                           "description": "TS AI budget: non-automatic case count (minimum 1), or fixed runs."},
         "ai_judge_run_sec": {**_SETTING_INT, "description": "TS AI seconds per run: 60..1800, default 120; clamped."},
@@ -174,7 +173,7 @@ SET_ROLES_DESCRIPTION = (
     "from_group: an AI group id (get_ai_options role_groups) whose role profile fills the roles — only when the user "
     "names that group (roles sent with it win); "
     "settings: {review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec} (a value from its get_card_roles `choices` or seconds range, null = default; verify_* also take any whole number in their range; a TS "
-    "card also has auto_case_timeout_sec, ai_judge_mode, ai_judge_run_sec and ai_judge_runs) — roles, settings or both; "
+    "card also has ai_judge_mode, ai_judge_run_sec and ai_judge_runs) — roles, settings or both; "
     "expected_settings_version (and expected_context) from get_card_roles. All or nothing. Refusals: 403 "
     "chat_edit_mode_required / chat_card_not_owned, 422 role_not_applicable / ai_not_selectable (another user's or a "
     "disabled AI) / setting_not_applicable / not_a_choice, 409 node_settings_locked (the card runs) / "
@@ -403,7 +402,7 @@ def contract_roles(api_base, raw_token):
         "group's role profile to the card: only when the user names the group (roles sent with it win).",
         '{"settings": {"review_count": 2}, "expected_settings_version": <from GET>} changes the run settings',
         "(review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec; a value from its `choices` or seconds range, null = default; with or without roles, one",
-        "save). 422 setting_not_applicable (a TS card also has auto_case_timeout_sec, ai_judge_mode, ai_judge_run_sec and ai_judge_runs) / not_a_choice. Any placed type.",
+        "save). 422 setting_not_applicable (a TS card also has ai_judge_mode, ai_judge_run_sec and ai_judge_runs) / not_a_choice. Any placed type.",
         "",
         "flow_id is this chat's group id. Edit mode only: reading mode answers 403 chat_edit_mode_required.",
         "The start answer's `followup.wakes` says whether you are called again when the run stops (card follow-up).",

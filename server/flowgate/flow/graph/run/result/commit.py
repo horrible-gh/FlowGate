@@ -12,6 +12,7 @@ from flowgate.flow.graph.store import run_store
 from flowgate.delivery.report.commit import commit as tr_commit_service
 from flowgate.delivery.gate.merge import commit as git_commit
 from flowgate.flow.graph.run.execution import fencing, workspace
+from flowgate.delivery.report.reflection import record as reflection
 
 
 def _ready(attempt_id, doc_id):
@@ -78,6 +79,11 @@ def commit_result(attempt_id: str, doc_id: str) -> dict:
         outcome = git_commit.create_attempt_commit(
             project_id, root, branch, row["input_commit"], attempt_id, doc_id,
             tr_commit_service.commit_subject(doc), **({"ref": ref} if ref else {}))
+        if outcome.get("committed") and outcome.get("commit_sha"):
+            # F99-2: the card's work commit gets its reflection now; never blocks the commit.
+            reflection.record_commit(group_id=flow_id, node_key=row["node_key"], commit_sha=outcome["commit_sha"],
+                                     commit_kind="work", root=root, project_id=project_id,
+                                     doc_id=doc_id, attempt_id=attempt_id)
         reason = outcome.get("skipped_reason")
         if not outcome.get("committed") and reason not in ("no_changes", "artifacts_only"):
             def failed():

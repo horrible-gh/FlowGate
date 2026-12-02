@@ -2,11 +2,12 @@
   <div class="special-body" data-test="test-document-body" :data-state="state" :data-kind="doc?.view.kind ?? ''">
     <template v-if="state === 'structured' && doc">
       <TestSpecPanel v-if="doc.view.kind === 'TS'" :doc="doc" />
-      <!-- F81: the report is the scenario list with its recorded results; its saved text is not read for it. -->
-      <TestReportPanel v-else :doc="doc" />
+      <!-- F81: the report is the scenario list with its recorded results (the saved text only when the record has no rows). -->
+      <TestReportPanel v-else :doc="doc" :planned-rows="plannedRows" />
     </template>
     <!-- Until the answer is known the Markdown body is mounted but hidden (as in v0.1): a legacy document
          then appears without a flash or a remount; a specification replaces it before it is ever shown. -->
+    <TestScenarioList v-else-if="report" :rows="[]" :counts="null" :overall-comment="null" :pending-case-ids="[]" />
     <div v-else v-show="state === 'fallback'" class="test-doc-source" data-test="test-doc-markdown">
       <slot name="fallback" />
     </div>
@@ -24,20 +25,25 @@
 // reads it again on its document's events and on its period (DocumentWindowBody.refresh → reload); a read
 // that fails while a view is shown keeps it.
 // F81: a report is the scenario list with the recorded results and the AI's comment
-// (the answer's `scenario_report`). The report's saved text is not read and no table is built from it.
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { testSpecDocumentRead, type TestSpecDocument } from '@/features/document'
+// (the answer's `scenario_report`). F81-23: only a report the answer has no rows for is read from its saved text.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { documentContentRead, testSpecDocumentRead, type TestScenarioRow, type TestSpecDocument } from '@/features/document'
 import TestReportPanel from './TestReportPanel.vue'
+import TestScenarioList from './TestScenarioList.vue'
 import TestSpecPanel from './TestSpecPanel.vue'
-import { testDocumentStructured } from './specialDocumentModel'
+import { testDocumentStructured, testReportPlannedRows, testReportTextRows, testScenarioRows } from './specialDocumentModel'
 
 const props = defineProps<{
   docId: string
   /** The document's title: the server writes a report's title as the first heading of its text. */
   title?: string | null
+  /** The document's type: a TSR never falls back to its Markdown text (F81-23). */
+  typeCode?: string | null
 }>()
 
+const report = computed(() => (props.typeCode ?? '').trim().toUpperCase() === 'TSR')
 const doc = ref<TestSpecDocument | null>(null)
+const plannedRows = ref<TestScenarioRow[]>([])
 const state = ref<'loading' | 'structured' | 'fallback'>('loading')
 // Request order: only the latest read may set the view.
 let generation = 0
@@ -48,7 +54,9 @@ async function reload(): Promise<void> {
   try {
     const read = await testSpecDocumentRead(docId)
     const structured = testDocumentStructured(read)
+    const planned = read.view.kind === 'TSR' && !testScenarioRows(read).length ? await reportRowsWithoutRecord(docId, read) : []
     if (seq !== generation) return
+    plannedRows.value = planned
     doc.value = read
     state.value = structured ? 'structured' : 'fallback'
   } catch {
@@ -56,6 +64,17 @@ async function reload(): Promise<void> {
     // Fail open to the Markdown body; a view that was already showing stays.
     if (state.value !== 'structured') state.value = 'fallback'
   }
+}
+
+/**
+ * A report the answer gives no rows for: the cases and results its saved text says (a contract 1 report keeps
+ * them only there); a report with no case table yet lists its scenario's cases, every one not run.
+ */
+async function reportRowsWithoutRecord(docId: string, read: TestSpecDocument): Promise<TestScenarioRow[]> {
+  const written = await documentContentRead(docId).then((body) => testReportTextRows(body.content), () => null)
+  if (written) return written
+  const tsDocId = read.view.tsDocId
+  return tsDocId ? testReportPlannedRows(await testSpecDocumentRead(tsDocId).catch(() => null)) : []
 }
 
 watch(

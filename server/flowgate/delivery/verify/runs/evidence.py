@@ -216,17 +216,22 @@ def record_execution(doc, run, case_id, exit_code, duration_ms, stderr):
     attempt = attempt_for(doc["doc_id"], case_id, run["run_id"])
     # Server-owned output of an already admitted execution, not a user upload.
     user = {"user_id": run["runner_id"], "is_admin": True}
-    def attach(name, content):
+    def attach(name, content, kind="log"):
         part = UploadFile(filename=name, file=io.BytesIO(content.encode("utf-8")))
         try:
             return flow.upload(doc["group_id"], part, user, "keep_both", test_evidence={
-                "ts_doc_id": doc["doc_id"], "case_id": case_id, "kind": "log", "attempt": attempt})
+                "ts_doc_id": doc["doc_id"], "case_id": case_id, "kind": kind, "attempt": attempt})
         finally:
             part.file.close()
     # Attachment failure must not erase the observation or abort the following case.
     try:
         attach(f"{case_id}-attempt-{attempt}-exit.txt", summary)
-        if exit_code != 0:
+        if exit_code == 0:
+            # A code case passes on exit 0 plus an output file of the same attempt; the server
+            # run is the only writer of that attempt, so it keeps what the command printed.
+            tail = "\n".join(stderr.splitlines()[-200:]).strip()
+            attach(f"{case_id}-attempt-{attempt}-output.txt", (tail + "\n") if tail else summary, "output")
+        else:
             attach(f"{case_id}-attempt-{attempt}-error.log", "\n".join(stderr.splitlines()[-200:]))
     except (AttachmentError, HTTPException) as exc:
         meta = spec.load_result_meta((test_runs.get_run(run["run_id"]) or run).get("result_meta"))

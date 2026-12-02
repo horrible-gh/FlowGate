@@ -70,8 +70,8 @@ NEXT_AFTER_CHANGE = ("Read the card's roles again (GET / get_card_roles): only t
 SETTING_NOTE = ("review_count: AI reviews of the result (0 none, -1 until it passes); restart: restarts after a failed "
                 "run (-1 until done); time_limit_sec: 1800..14400 seconds (default 14400); "
                 "verify_max_runs: verification count (default 10); verify_run_sec: 60..1800 seconds (default 60). "
-                "TS: auto_case_timeout_sec=120, ai_judge_mode=case_count or fixed, ai_judge_run_sec=120, "
-                "ai_judge_runs=5 (positive integer). Times are clamped to their range. "
+                "TS: ai_judge_mode=case_count or fixed, ai_judge_run_sec=120, "
+                "ai_judge_runs=5 (positive integer). A code case's time limit is the case's own timeout_sec, not a card setting. Times are clamped to their range. "
                 "null in a change takes the default back.")
 
 
@@ -270,7 +270,7 @@ def change(caller: authz.Caller, node_key: Any, body: Any) -> dict:
                                 message="Card AI roles are not available on this server yet.")
         applicable = applicable_roles(kind)
         if group_id:
-            preset = placement_roles.group_values(group_id, node.get("doc_type"))
+            preset = placement_roles.group_values(group_id, node.get("doc_type"), user_id)
             requested.update({r: v for r, v in preset.items() if r in applicable and r not in explicit})
         roles = requested
         foreign = [r for r in roles if r not in applicable]
