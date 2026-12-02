@@ -16,7 +16,7 @@ from flowgate.flow.card.settings import repository
 from flowgate.flow.graph.engine.errors import GraphApiError
 
 FIELDS = ("review_count", "restart", "time_limit_sec", "verify_max_runs", "verify_run_sec",
-          "auto_case_timeout_sec", "ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs")
+          "ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs")
 UNAVAILABLE = "chat_card_settings_unavailable"
 VIEW_KEYS = ("value", "stored", "default", "choices")
 

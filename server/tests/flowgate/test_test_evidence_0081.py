@@ -204,7 +204,7 @@ def test_http_upload_filter_preview_download_and_invalid_kind(scenario, monkeypa
 
 
 @pytest.mark.parametrize("human", [True, False])
-def test_missing_worktree_run_endpoint_returns_409_before_insert(scenario, monkeypatch, human):
+def test_git_disabled_run_endpoint_returns_409_before_insert(scenario, monkeypatch, human):
     from starlette.requests import Request
     from flowgate.delivery.verify.runs import routes
     from flowgate.ai.invoke import spec_execution as execution
@@ -219,11 +219,12 @@ def test_missing_worktree_run_endpoint_returns_409_before_insert(scenario, monke
     monkeypatch.setattr(runner, "_active_tsr_for_ts", lambda doc: None)
     monkeypatch.setattr(tr_self_check_service.git_service, "effective_src_root_ex",
                         lambda *args: (None, "missing"))
+    monkeypatch.setattr(execution, "_git_enabled", lambda project_id: False)
     monkeypatch.setattr(execution, "_insert_run", lambda *a, **kw: pytest.fail("run inserted"))
     response = routes.post_spec_case_run(DOC2, "TC-002",
         Request({"type": "http", "method": "POST", "path": "/", "headers": []}))
     assert response.status_code == 409
-    assert json.loads(response.body)["error"] == "managed_worktree_missing"
+    assert json.loads(response.body)["error"] == "git_integration_disabled"
 
 
 def test_manual_reset_starts_a_new_attempt_without_discarding_files(scenario, monkeypatch):

@@ -768,6 +768,10 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
     One worker handles all cases. Its budget is seconds per judgement multiplied
     by the fixed count or by the current non-automatic case count (minimum one).
     Review and restart counts remain independent.
+
+    ``auto_case_timeout_sec`` is no longer a card setting: a code case carries its own
+    ``timeout_sec``. The value a card stored before is still read here, only for a case
+    saved without its own limit.
     """
     from flowgate.flow.card.documents import repository as documents
     from flowgate.flow.card.settings import fields, repository as settings
@@ -796,6 +800,7 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
 
 
 def automatic_case_timeout(doc: dict) -> int:
+    """The limit of a case without its own ``timeout_sec``: its card's earlier value, else 2 min."""
     return execution_time_settings(doc, cases=[])["auto_case_timeout_sec"]
 
 
@@ -1105,6 +1110,7 @@ def shape_run(run: dict, *, include_cases: bool = False) -> dict:
             out["selected_case_ids"] = meta.get("selected_case_ids") or []
             out["reported_case_ids"] = meta.get("reported_case_ids") or []
             out["prepare_refused"] = meta.get("prepare_refused")
+            out["worktree_wait"] = meta.get("worktree_wait")
     if include_cases:
         items = [_shape_case_item(case) for case in db_test_runs.list_cases(run["run_id"])]
         out["setup"] = [item for item in items if item["kind"] in {"setup", "service", "wait"}]
@@ -2117,8 +2123,8 @@ def describe_test_document(doc: dict) -> dict:
                      "doc_title": doc.get("title") or "",
                      "intro": test_spec_service.brief_parts(content)[1]}
         if contract == test_spec_service.CONTRACT_SPEC:
-            from flowgate.ai.invoke.spec_execution import run_availability
-            out.update(run_availability(doc))
+            from flowgate.ai.invoke.spec_execution import display_availability
+            out.update(display_availability(doc))
             parsed = test_spec_service.parse_spec(content)
             latest = db_test_runs.latest_spec_run(doc["doc_id"])
             out.update({
@@ -2153,6 +2159,7 @@ def describe_test_document(doc: dict) -> dict:
             out["active_run"] = (shape_run(running, include_cases=True) if running and
                                  running.get("contract_version") == test_spec_service.CONTRACT_SPEC
                                  else None)
+            out["run_phase"] = (out["active_run"] or {}).get("phase")
             # PENDING is a display state -- the Cases the live run has not reported.
             out["pending_case_ids"] = []
             if out["active_run"] is not None:
@@ -2167,6 +2174,19 @@ def describe_test_document(doc: dict) -> dict:
             out["case_capabilities"] = {
                 case["case_id"]: test_basis_service.locator(case)["capability"]
                 for case in parsed["cases"]
+            }
+            # F81: the seconds each code case may run -- its own limit, else (a case saved
+            # before the limit moved onto the case) its card's earlier value.
+            code_cases = [case for case in parsed["cases"] if case.get("execution_mode") == "automated"]
+            fallback = None
+            if any(case.get("timeout_sec") in (None, "") for case in code_cases):
+                try:
+                    fallback = automatic_case_timeout(doc)
+                except Exception:  # noqa: BLE001 -- a display path; the default applies
+                    fallback = None
+            out["case_timeouts"] = {
+                case["case_id"]: test_spec_service.case_timeout(case, fallback)
+                for case in code_cases
             }
             # a display path. The Basis shown is the one the newest
             # result of this revision was made on; it is judged against the memo of the last
@@ -2241,7 +2261,8 @@ def describe_test_document(doc: dict) -> dict:
                 for key in ("test_basis", "basis_valid", "basis_verdict", "basis_source",
                             "effective_result",
                             "stale_previous_result", "run_history", "active_run", "progress",
-                            "pending_case_ids", "last_execution", "run_available", "run_block_reason"):
+                            "pending_case_ids", "last_execution", "run_available", "run_block_reason",
+                            "run_phase"):
                     out[key] = ts_view.get(key)
                 # the TSR body offers [run again] only while its TS may run.
                 out["ts_review_status"] = ts_view.get("doc_review_status")

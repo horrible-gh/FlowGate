@@ -25,6 +25,12 @@
           <InspectorReason v-if="draft.check === 'code' && commandCode" tone="danger" :text="commandText" data-test="case-command-error" />
           <InspectorReason v-if="runFailure" tone="danger" :text="runFailure" data-test="case-run-failure" />
         </div></div>
+        <!-- F81: a code case's own time limit, right under the check (a manual case runs no command, so it has none).
+             [number][unit ▾], 1 to 30 minutes; a value outside is moved to the nearest edge and the line under it says so. -->
+        <div v-if="draft.check === 'code'" class="field" role="group" :aria-label="t(k('timeout'))" data-test="case-timeout-field"><span>{{ t(k('timeout')) }}</span><div class="control">
+          <InspectorDurationInput :model-value="draft.timeout_sec" :min="CASE_TIMEOUT.min" :max="CASE_TIMEOUT.max" :disabled="locked" :label="t(k('timeout'))" test-id="case-timeout" @update:model-value="setTimeoutSec" />
+          <span class="hint" data-test="case-timeout-hint">{{ t(k('timeout_hint')) }}</span>
+        </div></div>
         <!-- The result is on the window from the start: four buttons, anyone may press one, and who did is shown. -->
         <div class="field" role="group" :aria-label="t(k('result'))"><span>{{ t(k('result')) }}</span><div class="control">
           <InspectorSegment :model-value="skipping ? 'skip' : shownResult" :options="resultOptions" :disabled="!resultEnabled" :aria-label="t(k('result'))" data-test="case-result" @update:model-value="pickResult" />
@@ -92,8 +98,9 @@ import { documentHistoryWhen, TestEvidenceRows as EvidenceRows, TestEvidenceWind
 import InspectorReason from '../../../parts/InspectorReason.vue'
 import InspectorPaneState from '../../../parts/InspectorPaneState.vue'
 import InspectorSegment from '../../../parts/InspectorSegment.vue'
+import InspectorDurationInput from '../../../parts/InspectorDurationInput.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
-import { besideSpot, caseDraft, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, useScenarioWindow, notifySaved, type CaseDraft } from './scenarioWindowModel'
+import { besideSpot, caseDraft, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t, locale } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.window.case.${key}`
@@ -103,7 +110,7 @@ const adding = computed(() => state.value?.caseId === '__new__')
 const draft = computed(() => {
   const c = card.value, item = c?.cases.value.find(item => item.caseId === state.value?.caseId)
   if (c && adding.value) return sessionDraft<CaseDraft>(c.drafts, 't2:case:__new__', () => newCaseDraft(c.cases.value, c.view.value?.details?.title ?? null, c.view.value?.tsDocId ?? null))
-  return c && item ? sessionDraft<CaseDraft>(c.drafts, `t2:case:${item.caseId}`, () => caseDraft(item, c.cases.value, c.view.value?.details?.title ?? null, c.view.value?.tsDocId ?? null)) : null
+  return c && item ? sessionDraft<CaseDraft>(c.drafts, `t2:case:${item.caseId}`, () => caseDraft(item, c.cases.value, c.view.value?.details?.title ?? null, c.view.value?.tsDocId ?? null, c.view.value?.caseTimeouts?.[item.caseId] ?? null)) : null
 })
 /** Which case the window edits: its id and, once written, its title. */
 const caseLabel = computed(() => [draft.value?.original.case_id, draft.value?.original.title?.trim()].filter(Boolean).join(' · '))
@@ -230,9 +237,11 @@ function recordSkip() { if (skipReason.value.trim()) void record('skip', skipRea
 const runAvailability = computed(() => adding.value || !state.value?.caseId ? { enabled: false, reason: 'guard.save_first' } : card.value?.can('rerunCase', state.value.caseId) ?? { enabled: false, reason: 'reason.busy' })
 const runningCase = computed(() => card.value?.test.busy.value === 'rerunCase')
 /** A changed command or check is judged by the server on save; the run uses the saved one, so save first. */
-const runUnsaved = computed(() => !!draft.value && !adding.value && runChanged(draft.value))
+const runUnsaved = computed(() => !!draft.value && !adding.value && (runChanged(draft.value) || timeoutChanged(draft.value)))
 const runEnabled = computed(() => runAvailability.value.enabled && !runningCase.value && !runUnsaved.value && !checking.value)
-const runReason = computed(() => { if (runUnsaved.value) return t(k('run_save_first')); const key = runAvailability.value.reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' })
+const runReason = computed(() => { if (runUnsaved.value) return t(k(draft.value && runChanged(draft.value) ? 'run_save_first' : 'run_save_first_timeout')); const key = runAvailability.value.reason; return key ? t(`gui.inspector.testSpec.${key}`) : '' })
+/** F81: the time limit box gives seconds already moved inside 1..30 minutes. */
+function setTimeoutSec(seconds: number) { if (draft.value && !locked.value) draft.value.timeout_sec = seconds }
 const runFailure = ref('')
 async function runCase() {
   const c = card.value, id = state.value?.caseId
