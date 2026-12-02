@@ -389,23 +389,22 @@ import {
   cardSettingsText,
   cardSettingsValue,
   cardSettingsValueOf,
-  cardSettingsVerifyCustomValue,
   AI_JUDGE_MODE_DEFAULT,
   AI_JUDGE_RUNS_DEFAULT,
   DURATION_DEFAULT,
   DURATION_RANGE,
   VERIFY_CUSTOM,
-  VERIFY_RANGE,
   type CardSettingsField,
 } from './cardSettingsModel'
 import { settingsRowPhase, type SettingsField, type SettingsOption } from './settingsModel'
 import { useSharedCardSettings } from './useCardSettings'
 import { AiRoleSelect, installAiRoleMessages } from '@/features/ai'
 import type { AiRoleValue } from '@/features/document'
-import { visibleReviewCountOptions } from './reviewCountModel'
 import { AI_ADVANCED_FIELDS, AI_FIELDS, AI_GEAR_FIELDS, TEST_AI_ZONES, TEST_GEAR_FIELDS, cardRoleRows, instructionWritten } from './cardRolesModel'
 import { useSettings } from './useSettings'
 import { useSettingsGearWindow } from './useSettingsGearWindow'
+import { useSettingsFieldText, type FieldView } from './useSettingsFieldText'
+import { useVerifyCustom } from './useVerifyCustom'
 
 const props = withDefaults(defineProps<{ target: InspectorTarget; panel?: 'settings' | 'ai' }>(), { panel: 'settings' })
 
@@ -539,10 +538,6 @@ const gearGroups = computed(() => {
 function gearFields(role: string): readonly CardSettingsField[] {
   return gearGroups.value[role as GearRole] ?? []
 }
-const isInstructionReview = (field: CardSettingsField) => (AI_ADVANCED_FIELDS.instructionReview as readonly string[]).includes(field)
-function advancedLabel(field: CardSettingsField): string {
-  return isInstructionReview(field) ? t(`gui.inspector.ai.${field}`) : fieldLabel(field)
-}
 /** A field whose shown value (a sent one included) is not the server's default for it (the contract's when it sends none). */
 function fieldModified(field: CardSettingsField): boolean {
   const item = card.node.value?.fields[field]
@@ -637,16 +632,6 @@ const cardReason = computed(() => {
   })
 })
 
-const labelOf = (option: SettingsOption) => option.label ?? t(k(option.key ?? ''), option.params)
-
-interface FieldView {
-  readonly value: string
-  readonly options: readonly SettingsOption[]
-  readonly disabled: boolean
-  /** Why it is off (message key), or null. */
-  readonly reason: string | null
-}
-
 function cardField(field: CardSettingsField): FieldView {
   const node = card.node.value
   const value = cardSettingsValue(node, card.pending.value, field)
@@ -685,6 +670,9 @@ const views = computed(() => {
   for (const field of fields) out[field] = source.value === 'card' ? cardField(field) : sequenceField(field)
   return out
 })
+
+const { labelOf, isInstructionReview, advancedLabel, planHint, optionsOf, hintOf } = useSettingsFieldText(views, kind, (key, params) => t(key, params ?? {}))
+const { verifyCustom, verifyCustomShown, verifyCustomText, verifyCustomRange, verifyCustomInvalid, selectValue, onVerifyPick, onVerifyCustomInput, commitVerifyCustom } = useVerifyCustom(views, onChange)
 
 /** the WP card's AI pre-instruction writing switch: its value, whether it may change, its tooltip. */
 const preInstruction = computed(() => {
@@ -739,10 +727,6 @@ function failureOf(field: CardSettingsField): string | null {
 
 const RUN_BLOCK_FIELDS: readonly InspectorRunSettingsField[] = ['run_ai', 'restart', 'review_ai', 'review_count', 'time_limit_sec', 'verify_max_runs', 'verify_run_sec', 'review_basis', 'after_review_exhausted']
 
-function fieldLabel(field: CardSettingsField): string {
-  return field === 'after_review_exhausted' ? t(k('after_review_exhausted.label')) : t(runKey(field))
-}
-
 /** the WP card names its run AI task AI; the other cards keep the common names. */
 const runLabels = computed<Partial<Record<InspectorRunSettingsField, string>>>(() => ({ after_review_exhausted: t(k('after_review_exhausted.label')), ...(kind.value === 'plan' ? { run_ai: t(k('plan.run_ai')) } : {}), ...(kind.value === 'test' ? { run_ai: t(k('test_zone.work_ai')) } : {}) }))
 
@@ -770,11 +754,6 @@ const runFields = computed<InspectorRunSettingsFields>(() => {
   return out
 })
 
-/** flowgate.v02.0083 WP-4 — a WP card's 검수 횟수 says how a person's WP is reviewed (once per submission). */
-function planHint(name: InspectorRunSettingsField): string | null {
-  return kind.value === 'plan' && name === 'review_count' ? t(k('plan.review_count_hint')) : null
-}
-
 function onChange(field: CardSettingsField, text: string) {
   if (views.value[field].disabled) return
   if (source.value === 'card') {
@@ -784,73 +763,6 @@ function onChange(field: CardSettingsField, text: string) {
   }
   const mapped = SEQUENCE_FIELD[field]
   if (mapped) void sequence.change(mapped, text)
-}
-
-/**
- * a select's options on the AI tab. the earlier change B: the two review counts offer the
- * server's choices up to its effective maximum (안 함 · 1 time … n times), without "until it passes" (-1); a stored value
- * outside them stays shown so nothing is changed by opening the card.
- */
-function optionsOf(field: CardSettingsField) {
-  const view = views.value[field]
-  const counted = field === 'review_count' || field === 'instruction_review_count' || field === 'case_review_count'
-  return (counted ? visibleReviewCountOptions(view.options, view.value) : view.options)
-    .map(option => ({ value: option.value, label: labelOf(option) }))
-}
-
-/**
- * Why the field is off (its label's tooltip), or the WP card's 검수 횟수 tooltip. flowgate.v02gui.0029 (0003-CH): what
- * when the review limit is exhausted does (for the chosen value) and that instruction review follows it are their labels' tooltips — never a line
- * drawn in the ⚙ window.
- */
-function hintOf(field: CardSettingsField): string | null {
-  const reason = views.value[field].reason
-  if (reason) return t(k(reason))
-  if (field === 'after_review_exhausted') return t(k(`after_review_exhausted.${views.value.after_review_exhausted.value === 'stop' ? 'stop' : 'continue'}_hint`))
-  if (field === 'instruction_review_count') return t(k('after_review_exhausted.instruction_hint'))
-  if (field === 'verify_max_runs') return t(k('verify.max_runs_hint'))
-  if (field === 'verify_run_sec') return t(k('verify.run_sec_hint'))
-  if (field === 'time_limit_sec') return t(k('time.time_limit_hint'))
-  if (field === 'ai_judge_mode') return t(k(`test_time.mode_${views.value.ai_judge_mode.value === 'fixed' ? 'fixed' : 'case_count'}_hint`))
-  if (field === 'ai_judge_run_sec') return t(k('test_time.run_hint'))
-  if (field === 'ai_judge_runs') return t(k('test_time.runs_hint'))
-  return field === 'review_count' ? planHint('review_count') : null
-}
-
-/**
- * flowgate.v02test.0053 0003-T (1-A): a 검증 option's 사용자 정의 — picking that entry of the combo opens a number box beside it
- * (the typed text per field, closed once a value is saved or another entry is picked). Only a whole number inside the
- * option's range is sent (count 1 or more, minutes 1..30); anything else keeps the box open, marked, and sends nothing.
- */
-const verifyCustom = ref<Partial<Record<CardSettingsField, string>>>({})
-const verifyCustomShown = (field: CardSettingsField) => cardSettingsIsVerifyField(field) && field in verifyCustom.value
-const verifyCustomText = (field: CardSettingsField) => verifyCustom.value[field] ?? ''
-const verifyCustomRange = (field: CardSettingsField): readonly [number, number | null] => (cardSettingsIsVerifyField(field) ? VERIFY_RANGE[field] : [0, 0])
-const verifyCustomInvalid = (field: CardSettingsField) => cardSettingsIsVerifyField(field) && verifyCustomText(field) !== '' && cardSettingsVerifyCustomValue(field, verifyCustomText(field)) === undefined
-/** The combo shows 사용자 정의 while its box is open, else the field's value. */
-const selectValue = (field: CardSettingsField) => (verifyCustomShown(field) ? VERIFY_CUSTOM : views.value[field].value)
-function closeVerifyCustom(field: CardSettingsField) {
-  const next = { ...verifyCustom.value }
-  delete next[field]
-  verifyCustom.value = next
-}
-function onVerifyPick(field: CardSettingsField, text: string) {
-  if (text === VERIFY_CUSTOM) {
-    verifyCustom.value = { ...verifyCustom.value, [field]: views.value[field].value }
-    return
-  }
-  closeVerifyCustom(field)
-  onChange(field, text)
-}
-function onVerifyCustomInput(field: CardSettingsField, text: string) {
-  verifyCustom.value = { ...verifyCustom.value, [field]: text }
-}
-function commitVerifyCustom(field: CardSettingsField) {
-  if (!cardSettingsIsVerifyField(field) || !verifyCustomShown(field)) return
-  const value = cardSettingsVerifyCustomValue(field, verifyCustomText(field))
-  if (value === undefined) return
-  closeVerifyCustom(field)
-  onChange(field, String(value))
 }
 
 function onAiChange(field: CardSettingsField, text: string) {

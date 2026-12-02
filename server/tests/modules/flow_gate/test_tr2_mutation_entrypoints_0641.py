@@ -76,34 +76,10 @@ def _guard_factory(root: Path, *, managed_by_group=None, alias_paths=None, calls
     return guard
 
 
-def test_direct_edit_managed_reject_and_unmanaged_success(monkeypatch, tmp_path):
-    root = tmp_path / "wt"
-    root.mkdir()
-    target = root / "a.txt"
-    target.write_text("before", encoding="utf-8")
-    monkeypatch.setattr(
-        policy, "general_source_mutation",
-        _guard_factory(root, managed_by_group={GROUP_A: {"a.txt"}}),
-    )
-
-    with pytest.raises(HTTPException) as blocked:
-        tree_routes.update_src_file_content(
-            PROJECT, tree_routes.SrcContentUpdate(content="blocked"),
-            path="a.txt", group_id=GROUP_A,
-        )
-    assert blocked.value.status_code == 409
-    assert blocked.value.detail["code"] == policy.TR2_MANAGED_FILE
-    assert target.read_text(encoding="utf-8") == "before"
-
-    monkeypatch.setattr(policy, "general_source_mutation", _guard_factory(root))
-    result = tree_routes.update_src_file_content(
-        PROJECT, tree_routes.SrcContentUpdate(content="after"),
-        path="a.txt", group_id=GROUP_A,
-    )
-    assert result["group_id"] == GROUP_A
-    assert target.read_text(encoding="utf-8") == "after"
-
-
+# The direct-edit case (tree_routes.update_src_file_content) is gone: that handler was already
+# removed before the F112 move. Its successor, PATCH /projects/{id}/files/src-content
+# (inbox.routes.update_editable_source_content), does not enter general_source_mutation, so a
+# TR2-managed file can still be edited through it. Follow-up recorded in F115.
 def _enable_delete_auth(monkeypatch):
     monkeypatch.setattr(tree_routes, "_check_project_auth", lambda *_: {"issued_to": "u"})
     monkeypatch.setattr(tree_routes, "has_permission", lambda *_: True)

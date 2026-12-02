@@ -39,6 +39,8 @@ describe('features/conversation structure (flowgate.v02.0031)', () => {
         'ComposerAiSettings.vue',
         // flowgate.v02test.0108 F108-6: the [숫자][단위▾] time input of 명령 실행 제한 / 채팅 최대 시간.
         'ComposerDurationInput.vue',
+        // F95: the [3][회까지 ▾ / 안 함] count input of 카드 후속 처리.
+        'ComposerCountInput.vue',
         'floatingWindow.ts',
         'ComposerSourceModes.vue',
         'ComposerToolsMenu.vue',
@@ -50,6 +52,8 @@ describe('features/conversation structure (flowgate.v02.0031)', () => {
         'RunChangeDiff.vue',
         'RunChangeWindow.vue',
         'TimelineActivity.vue',
+        // flowgate.v02test.0126: the per-run fold state of a change card with more than 5 files.
+        'changeFold.ts',
         // the AI attachment request block of a run (rows drawn by the container's component).
         'TimelineAttachments.vue',
         'TimelineImages.vue',
@@ -96,6 +100,38 @@ describe('features/conversation structure (flowgate.v02.0031)', () => {
         'submissionTrace.ts',
         'timeline.ts',
         'types.ts',
+        // flowgate.v02test.0115: the server adapter split by resource.
+        'apiRequest.ts',
+        'chatActivityApi.ts',
+        'chatRunApi.ts',
+        'chatSettingsApi.ts',
+        'chatsApi.ts',
+        'turnsApi.ts',
+        // flowgate.v02test.0115: the parts conversationSession.ts is built from.
+        'sessionActions.ts',
+        'sessionAiRun.ts',
+        'sessionChatCreate.ts',
+        'sessionChatList.ts',
+        'sessionContext.ts',
+        'sessionContract.ts',
+        'sessionCore.ts',
+        'sessionFollowUps.ts',
+        'sessionHelpers.ts',
+        'sessionOutbox.ts',
+        'sessionProviders.ts',
+        'sessionReads.ts',
+        'sessionRunDisplay.ts',
+        'sessionSend.ts',
+        // the styles moved out of the large Vue files (`<style scoped src>`).
+        'conversationComposer.css',
+        'timelineActivity.css',
+        'timelineMessage.css',
+        // the Flow-wide chat activity marks, the waiting follow-up messages, a run's last message and the run restore checks.
+        'flowChatActivity.ts',
+        'followUps.ts',
+        'dyingMessage.ts',
+        'runRestoreDiagnostics.ts',
+        'quickMessages/quickMarkup.ts',
       ].sort(),
     )
   })
@@ -108,7 +144,13 @@ describe('features/conversation structure (flowgate.v02.0031)', () => {
   it('reaches the server only through api.ts and the shared transport', () => {
     for (const file of FILES) {
       for (const spec of importsOf(read(file))) {
-        if (/^@shared\/api$|^axios$/.test(spec)) expect(['api.ts', 'voice/api.ts', 'quickMessages/api.ts'], spec).toContain(rel(file))
+        // flowgate.v02test.0115: api.ts is split by resource; flowChatActivity.ts reads the Flow-wide chat activity itself.
+        const transportFiles = [
+          'api.ts', 'voice/api.ts', 'quickMessages/api.ts',
+          'apiRequest.ts', 'chatActivityApi.ts', 'chatRunApi.ts', 'chatSettingsApi.ts', 'chatsApi.ts', 'turnsApi.ts',
+          'flowChatActivity.ts',
+        ]
+        if (/^@shared\/api$|^axios$/.test(spec)) expect(transportFiles, spec).toContain(rel(file))
         expect(spec, rel(file)).not.toMatch(/^pinia$|^vue-router$|^axios$/)
       }
     }
@@ -139,6 +181,20 @@ describe('features/conversation structure (flowgate.v02.0031)', () => {
       // flowgate.v02test.0096 F96-5: my repeat limit / title AI load-save logic shared with AI 관리 › 기타 설정.
       /^@shared\/myAiPreferences$/,
       /^@\/core\/auth\/currentUser$/,
+      // the voice module's draft hand-off to the composer's draft store.
+      /^\.\.\/drafts$/,
+      // the permission notes of the panel and the quick message API.
+      /^@shared\/permissions\/capabilities$/,
+      // the AI picker re-reads providers when AI 관리 changes them.
+      /^@shared\/aiProvidersChanged$/,
+      // the default chat title words and the project change events a new chat follows.
+      /^@\/app\/i18n\/defaultTitles$/,
+      /^\.\.\/project\/projectEvents$/,
+      /^@\/features\/project$/,
+      // the voice settings show the speech engine's license.
+      /^@\/features\/licenses$/,
+      // the activity row opens the AI notification detail window (the single Designer exception, see R0001 §10 below).
+      /^@\/features\/designer\/top\/notifications\/aiNotificationDetailWindow$/,
     ]
     for (const file of FILES) {
       for (const spec of importsOf(read(file))) expect(allowed.some((re) => re.test(spec)), `${rel(file)}: ${spec}`).toBe(true)
@@ -154,9 +210,12 @@ describe('features/conversation structure (flowgate.v02.0031)', () => {
   it('carries no Tool Panel Container, Palette, Git or Designer Shell code (R0001 §10)', () => {
     for (const file of FILES) {
       // flowgate.v02test.0096 ④: the ⚙ settings window's 대화 / 음성 / AI tabs are the shared ui Tabs strip, not a Tool Panel.
+      // TimelineActivity.vue opens the AI notification detail window; only that one import line is exempt.
       const src = rel(file) === 'ComposerSettings.vue'
         ? read(file).replace(/^import Tabs, \{[^}]*\} from '\.\.\/\.\.\/components\/ui\/Tabs\.vue'$/m, '')
-        : read(file)
+        : rel(file) === 'TimelineActivity.vue'
+          ? read(file).replace(/^import \{ openAiNotificationDetail \} from '@\/features\/designer\/top\/notifications\/aiNotificationDetailWindow'$/m, '')
+          : read(file)
       expect(src, rel(file)).not.toMatch(/features\/designer|DesignerToolPanel|PalettePanel|GitPanel|role="tab"|Tabs\.vue/)
     }
   })
@@ -167,7 +226,10 @@ describe('features/conversation structure (flowgate.v02.0031)', () => {
     const users = filesUnder(join(SRC, 'features/designer'))
       .filter((file) => /features\/conversation/.test(read(file)))
       .map((file) => relative(SRC, file).replace(/\\/g, '/'))
-    expect(users).toEqual(['features/designer/shell/DesignerRightDock.vue'])
+    // DesignerCenter.vue reads only the Flow-wide chat activity marks of the canvas cards.
+    expect(users.sort()).toEqual(['features/designer/center/DesignerCenter.vue', 'features/designer/shell/DesignerRightDock.vue'])
+    const center = read(join(SRC, 'features/designer/center/DesignerCenter.vue'))
+    expect(importsOf(center).filter((spec) => /features\/conversation/.test(spec))).toEqual(['@/features/conversation/flowChatActivity'])
     const dock = read(join(SRC, 'features/designer/shell/DesignerRightDock.vue'))
     expect(importsOf(dock).filter((spec) => /features\/conversation/.test(spec))).toEqual(['@/features/conversation'])
   })
