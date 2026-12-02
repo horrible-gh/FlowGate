@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { PRODUCT_NAME } from '@shared/productName'
@@ -30,6 +30,11 @@ describe('product name in one place', () => {
       'src/app/components/Sidebar.vue', 'src/login/LoginApp.vue', 'src/features/designer/top/DesignerHeader.vue',
       'scripts/third-party-notices.ts', 'index.html', 'login.html',
     ]
+    // The app dictionaries keep most sections in per-locale part files merged by src/app/i18n/<locale>.ts.
+    for (const locale of ['ko', 'en', 'ja']) {
+      const dir = `src/app/i18n/${locale}`
+      files.push(...readdirSync(resolve(process.cwd(), dir)).filter((name) => name.endsWith('.ts')).map((name) => `${dir}/${name}`))
+    }
     for (const file of files) {
       const code = readFileSync(resolve(process.cwd(), file), 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/\/\/.*$/gm, '')

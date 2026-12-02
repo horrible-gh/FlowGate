@@ -1,0 +1,163 @@
+.document-window-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.document-window-copy-action {
+  display: inline-flex;
+  align-items: center;
+}
+
+.document-window-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-window-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fg2-muted-2);
+}
+
+.document-window-dot--info {
+  background: var(--fg2-status-info-fg);
+}
+
+.document-window-dot--success {
+  background: var(--fg2-status-success-fg);
+}
+
+.document-window-dot--warning {
+  background: var(--fg2-status-warning-fg);
+}
+
+.document-window-dot--danger {
+  background: var(--fg2-status-danger-fg);
+}
+
+/* The shell body pads and scrolls; the window fills it so the viewer and the editor own their scroll.
+   The height adds back the body's 12px top and bottom padding the margins cancel, so the window ends at
+   the shell's bottom edge (the editor bar's space below the buttons equals the space above them). */
+.document-window {
+  display: flex;
+  flex-direction: column;
+  height: calc(100% + 24px);
+  min-height: 0;
+  margin: -12px -14px;
+}
+
+/* the exact window's part under the body (its own scroll, at most half the window). */
+.document-window-aside {
+  flex: none;
+  max-height: 45%;
+  overflow: auto;
+  padding: 10px 12px;
+  border-top: 1px solid var(--fg2-line);
+}
+
+.document-window-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 18px;
+  color: var(--fg2-muted);
+  font-size: 13px;
+}
+
+.document-window-note--danger {
+  color: var(--fg2-status-danger-fg);
+}
+
+.document-window-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.document-window-textarea {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 14px 18px;
+  border: none;
+  outline: none;
+  resize: none;
+  background: var(--fg2-bg);
+  color: var(--fg2-text);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  tab-size: 2;
+}
+
+.document-window-textarea:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--fg2-focus);
+}
+
+.document-window-editor-bar,
+.document-window-viewer-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--fg2-line);
+}
+
+/* A narrow window (360px) wraps whole buttons, still at the right end; the button text never wraps (ui-btn). */
+.document-window-viewer-bar {
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+
+.document-window-editor-bar .document-window-cancel {
+  border-color: var(--fg2-status-warning-border);
+  background: var(--fg2-status-warning-bg);
+  color: var(--fg2-status-warning-fg);
+}
+
+.document-window-editor-bar .document-window-cancel:hover:not(:disabled) {
+  border-color: var(--fg2-status-warning-fg);
+  color: var(--fg2-status-warning-fg);
+}
+
+.document-window-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--fg2-line);
+}
+
+.document-window-latest {
+  min-height: 80px;
+  max-height: 160px;
+  resize: vertical;
+  background: var(--fg2-bg);
+  color: var(--fg2-muted);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.document-window-remote {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.document-window-save-error {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg2-status-danger-fg);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
