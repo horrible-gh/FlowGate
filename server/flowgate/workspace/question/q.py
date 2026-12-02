@@ -934,8 +934,13 @@ def escalate_to_user(
     writer_ai_run_id: Optional[str],
     actor_user_id: Optional[str] = None,
     notify_audience: Optional[str] = None,
+    policy_item: Optional[str] = None,
 ) -> dict:
     """The assigned AI responder says a HUMAN must decide this question.
+
+    F57 ⓪ rule 3 (0057 0001-R 4.3.1): ``policy_item`` — the question policy's item that makes it a person's — is kept
+    on the item as the first line of its hand-off message (``question_turn.escalation_message``), so the Q tells why
+    (read back as ``handoff_policy_item``).
 
     A separate signal from an answer POST: no answer row is written, answer_count stays 0,
     the container stays 'pending' and the parked chain stays parked. Only the responder
@@ -966,7 +971,8 @@ def escalate_to_user(
         )
     if int(item.get("answer_count") or 0) > 0:
         raise HTTPException(status_code=409, detail="This question already has an answer.")
-    message = _clip_message(reason)
+    from flowgate.flow.card.settings.wait import question_turn  # noqa: PLC0415
+    message = _clip_message(question_turn.escalation_message(reason, policy_item))
     if item.get("responder_state") == db_question_items.RESPONDER_USER_DECISION:
         return {
             "doc_id": doc_id, "item_id": item_id,

@@ -91,11 +91,25 @@ def test_a_dispatched_responder_counts_only_while_its_run_is_live(reads):
     assert _nodes() == frozenset({"gn_1"})          # a live responder has no time bound
 
 
-@pytest.mark.parametrize("state, code", [("failed", "provider_exhausted"), ("failed", "no_independent_responder"),
-                                         ("user_decision", None), ("answered", None)])
+@pytest.mark.parametrize("state, code", [("failed", "no_independent_responder"),
+                                         ("user_decision", None), ("user_decision", "stopped_by_user"),
+                                         ("answered", None)])
 def test_a_question_handed_to_a_person_failed_or_answered_is_not_held(reads, state, code):
+    # F57 ⓪-서버 rule 2: an AI-side failure (``provider_exhausted`` before) is no longer a person's — see below
     _item(reads).update(responder_state=state, responder_error_code=code)
     assert _nodes() == frozenset()
+
+
+def test_an_ai_side_responder_failure_is_still_the_ai_s_turn_even_with_its_fast_retries_spent(reads):
+    from flowgate.flow.card.settings.wait import question_turn
+
+    question_turn._backoff.clear()
+    _item(reads).update(responder_state="failed", responder_error_code="provider_exhausted", responder_attempts=1,
+                        responder_run_id="air_old")
+    assert _nodes() == frozenset({"gn_1"})          # rule 2: it goes to another AI, the run stays "Q 답변 중"
+    _item(reads).update(responder_attempts=question_turn.RESPONDER_ATTEMPTS_MAX)
+    assert _nodes() == frozenset({"gn_1"})          # spent fast retries: its next try waits, still the AI's (never a person's)
+    question_turn._backoff.clear()
 
 
 def test_an_answered_item_is_not_held(reads):
@@ -187,11 +201,28 @@ def test_it_never_wakes_an_idle_run_nor_holds_a_stopping_one(quiet, held, status
     assert not settle.working(_ctx(status, reason), OPEN)
 
 
-def test_no_open_row_reads_nothing(quiet, held):
+def test_no_open_row_reads_nothing(quiet, held, monkeypatch):
     from flowgate.flow.graph.run.execution import settle
+    from flowgate.flow.card.settings.runtime import question_reads
 
     assert not settle.working(_ctx("running"), [])
+    # a card past its step is judged by rule 4's Flow-wide read only (no open-card read): no AI-turn question, no hold
+    monkeypatch.setattr(question_reads, "open_ai_questions", lambda fid: [])
     assert not settle.working(_ctx("running"), [{"run_id": "run_1", "node_key": "gn_1", "status": "review"}])
+    assert held["calls"] == []
+
+
+def test_an_unread_question_state_of_a_past_card_keeps_the_run_working(quiet, held, monkeypatch):
+    """F57 ⓪ rule 4: when the questions cannot be read, whether one still blocks is unknown — the running run keeps
+    working (it opens nothing and does not complete) instead of being judged as if nothing blocked."""
+    from flowgate.flow.graph.run.execution import settle
+    from flowgate.flow.card.settings.runtime import question_reads
+
+    def broken(fid):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(question_reads, "open_ai_questions", broken)
+    assert settle.working(_ctx("running"), [{"run_id": "run_1", "node_key": "gn_1", "status": "review"}])
     assert held["calls"] == []
 
 

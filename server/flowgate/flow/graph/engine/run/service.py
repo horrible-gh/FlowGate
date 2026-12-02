@@ -67,7 +67,7 @@ from __future__ import annotations
 import contextlib
 import logging
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Iterable, Optional
 
 from flowgate.flow.graph.model.frontier import MODE_FULL, MODE_STEP, RunEvent, resolve
 from flowgate.flow.graph.model.run_policies import (
@@ -517,8 +517,14 @@ def stop_run(group: dict, run_id: str, reason: Optional[str], user_id: str) -> d
     or paused run becomes stopping at once, and idle (stopped) once its AI processes ended and the worktrees of the
     attempts it invalidated are removed; a stopping run goes on with its stop; any other is 409 ``run_not_running``."""
     require_writable(group["group_id"])
-    if run_store.run_by_id(run_id) is None:
+    run = run_store.run_by_id(run_id)
+    if run is None:
         raise GraphApiError(404, "run_not_found", {"run_id": run_id})
+    if run["status"] in (run_store.RUNNING, run_store.PAUSED):
+        # F57 ⓪ (0057 0001-R 4.3.2, Q-7): Stop during a Q answer stops the answering AI and the question becomes a
+        # person's (``user_decision`` / ``stopped_by_user``) — one of the two kinds a run may end with (rule 4)
+        from flowgate.flow.card.settings.wait import question_turn  # noqa: PLC0415
+        question_turn.stop_ai_turns(run["group_id"], user_id)
     return run_state_ports.stop(group, run_id, reason, user_id)
 
 
@@ -533,6 +539,12 @@ def resume_run(group: dict, run_id: str, reason: Optional[str], user_id: str, mo
     def body_of(run: dict, jobs: list) -> dict:
         if run["status"] not in (run_store.PAUSED, run_store.IDLE):              # 1
             raise GraphApiError(409, "run_not_stopped", {"run_id": run_id, "status": run["status"]})
+        responding = qa_responding_nodes(run_id, run["group_id"])
+        if responding:
+            # F57 ⓪ (0057 0001-R 4.3.2, Q-6): 다음 단계 / 전체 실행 wait while an AI answers a card's question — the
+            # server refuses them too, not only the screen (a paused run gets its answers and goes on once resumed after)
+            raise GraphApiError(409, QA_RESPONDING_CODE, {"run_id": run_id, "status": run["status"],
+                                                          "node_keys": sorted(responding)})
         own = read_ownership(run["group_id"])                                     # 2
         if own.state != "graph":
             raise _ownership_error(run["group_id"], own)
@@ -585,13 +597,15 @@ def run_payload(run_id: str, with_nodes: bool) -> Optional[dict]:
                   if run["status"] in (run_store.IDLE, run_store.RUNNING, run_store.PAUSED) else frozenset())
     out["qa_responding"] = bool(responding)
     out["qa_responding_node_keys"] = sorted(responding)
+    # F57 ⓪ (4.3.2, Q-9): the run tab's Q-answer AIs ("<card name> · Q 답변"), for whoever reads the run
+    out["qa_responders"] = qa_responders(run_id, run["group_id"], responding) if responding else []
     from flowgate.flow.graph.ports import graph_execution_hooks
     out.update(graph_execution_hooks.call("execution_wire", run_id, run["group_id"]))
     if with_nodes:
         attempts = run_store.current_attempts(run_id)
-        held = frozenset(graph_execution_hooks.call("held_nodes", run["group_id"]) or ())          # 
+        held = frozenset(graph_execution_hooks.call("held_nodes", run["group_id"]) or ())          #
         asked = question_nodes(run_id, run["group_id"])                                           # 0063
-        gates = gate_wire(run, rows)                                                              # 
+        gates = gate_wire(run, rows)                                                              #
         out["node_runs"] = [{**node_run_wire(r, run["group_id"], attempts.get(r["node_key"]), held, asked),
                              **({"gate": gates[r["node_key"]]} if r["node_key"] in gates else {})} for r in rows]
     return out
@@ -662,11 +676,15 @@ def question_wait_details(flow_id: str, row: dict) -> list[dict]:
         # phase (``loop_wait``) and the stage the loop goes on with, so the card tells it from a running loop.
         from flowgate.flow.card.settings.wait import question_loop as question_loop_wait  # noqa: PLC0415
         loop_waits = question_loop_wait.item_wait_phases(flow_id) if items else {}
+        from flowgate.flow.card.settings.wait import question_turn  # noqa: PLC0415
         details = []
         for item in items.values():
+            # F57 ⓪ (4.3.2 / Q-3 / Q-10): whose turn it is (``turn`` ai / human) and, for a person's, why
+            # (``handoff_kind``, ``handoff_reason``, ``handoff_policy_item``)
             detail = {"seq": item["seq"], "state": item.get("responder_state") or "pending",
                       "code": item.get("responder_error_code"),
-                      "message": (item.get("responder_error_message") or "")[:1000]}
+                      "message": (item.get("responder_error_message") or "")[:1000],
+                      "turn": question_turn.turn(item) or question_turn.HUMAN, **question_turn.handoff(item)}
             wait = loop_waits.get(int(item["id"]))
             if wait is not None:
                 detail.update(phase=question_loop_wait.PHASE, wait_status=wait["status"],
@@ -691,9 +709,54 @@ def node_asks(flow_id: str, row: dict) -> bool:
 
 
 QA_PENDING_GRACE_SEC = 600      # F57 ⓪: how long an unclaimed question counts as the AI's turn (``_qa_held``)
+QA_RESPONDING_CODE = "qa_responding"        # F57 ⓪: ``resume_run`` refused while an AI answers a card's question
 
 
-def qa_responding_nodes(run_id: str, flow_id: str, rows: Optional[list[dict]] = None, *, now=None) -> frozenset:
+def qa_responders(run_id: str, flow_id: str, node_keys: Iterable[str]) -> list[dict]:
+    """F57 ⓪ (0057 0001-R 4.3.2, Q-9): the run tab's Q-answer AIs — one entry per question of ``node_keys`` (the run's
+    ``qa_responding_node_keys``) that is the AI's turn: ``label`` "<card name> · Q 답변", the card (``node_key``,
+    ``card_name``), the question (``item_id``, ``seq``, ``doc_id``) and its responder (``responder_run_id``,
+    ``provider_id``, ``state``: ``answering`` while a responder run works, ``starting`` before one claimed it /
+    between retries, ``retry_wait`` while its fast retries are spent and the next try waits for its interval — still
+    the AI's turn, rule 2). Part of the run read, so whoever may read the Flow's run sees it, not only who started it.
+    Reads only; a failed read lists nothing."""
+    from flowgate.ai.invoke.engine.finalize import open_questions_raised_by_run  # noqa: PLC0415
+    from flowgate.flow.card.settings.wait import question_turn  # noqa: PLC0415
+
+    keys = sorted({k for k in node_keys or () if k})
+    if not keys:
+        return []
+    try:
+        from flowgate.flow.card.identity import document_cards  # noqa: PLC0415
+        titles = document_cards.card_titles(flow_id, keys)
+    except Exception:  # noqa: BLE001 — the node key stands in for its name
+        _log.warning("qa responder card titles read failed flow=%s", flow_id, exc_info=True)
+        titles = {}
+    out: list[dict] = []
+    try:
+        for key in keys:
+            name = titles.get(key) or key
+            seen: set = set()
+            for ai_run_id in run_store.ai_runs_of_node(run_id, key):
+                for item in open_questions_raised_by_run(flow_id, ai_run_id):
+                    if item.get("id") in seen or not question_turn.ai_turn(item):
+                        continue
+                    seen.add(item.get("id"))
+                    dispatched = item.get("responder_state") == "dispatched" and item.get("responder_run_id")
+                    out.append({"label": f"{name} · Q 답변", "node_key": key, "card_name": name,
+                                "item_id": item.get("id"), "seq": item.get("seq"),
+                                "doc_id": item.get("anchor_doc_id"),
+                                "responder_run_id": item.get("responder_run_id") if dispatched else None,
+                                "provider_id": item.get("responder_requested_provider_id") if dispatched else None,
+                                "state": "answering" if dispatched else (
+                                    "retry_wait" if question_turn.retry_waiting(item) else "starting")})
+    except Exception:  # noqa: BLE001 — the run read goes on
+        _log.warning("qa responder list read failed run=%s", run_id, exc_info=True)
+    return out
+
+
+def qa_responding_nodes(run_id: str, flow_id: str, rows: Optional[list[dict]] = None, *, now=None,
+                        any_status: bool = False) -> frozenset:
     """(W1, NR the earlier change; F57 ⓪ 0001-R 4.3.2): the open nodes of the run whose own AI — a run of its live
     attempt (``run_store.ai_runs_of_node``) — asked a question (``finalize.open_questions_raised_by_run``) that an AI holds
     now (``_qa_held``):
@@ -710,14 +773,15 @@ def qa_responding_nodes(run_id: str, flow_id: str, rows: Optional[list[dict]] = 
     mark. An item failed, handed to a person or answered, another run's or attempt's question, and a failed read tell
     none (a hold that never locks). ``rows``: the run's node runs when the caller read them already. The run read tells
     it for an idle, running or paused run; ``settle.working`` keeps a running / paused run working while it is so.
-    Reads only."""
+    ``any_status`` (F57 ⓪ rule 4, ``settle``): every node of ``rows``, not only open ones — a card already past its
+    step whose AI's question an AI still answers keeps the run from moving on. Reads only."""
     from flowgate.ai.invoke.engine.finalize import open_questions_raised_by_run  # noqa: PLC0415
 
     try:
         nodes: set[str] = set()
         moment = _instant(now) or datetime.now(timezone.utc)
         for row in (run_store.node_runs(run_id) if rows is None else rows):
-            if row.get("status") != "open":
+            if row.get("status") != "open" and not any_status:
                 continue
             for ai_run_id in run_store.ai_runs_of_node(run_id, row["node_key"]):
                 if any(_qa_held(item, moment) for item in open_questions_raised_by_run(flow_id, ai_run_id)):
@@ -791,6 +855,11 @@ def node_run_wire(row: dict, flow_id: str, attempt_id: Optional[str] = None, hel
     running = running_lock(flow_id, row)
     state = intervention(flow_id, row)                                                     # T-2
     reason = approval_wait_reason(flow_id, row) if state else None
+    waits = question_wait_details(flow_id, row) if row["node_key"] in asked else []
+    # F57 ⓪ (0057 0001-R 4.3.2, Q-10): the card [Q] — "AI 답변 중" (an AI holds one of its questions) or "사람 답 대기"
+    question_state = None
+    if row["node_key"] in asked:
+        question_state = ("ai_answering" if any(w.get("turn") == "ai" for w in waits) else "awaiting_human")
     return {**graph_execution_hooks.call("execution_wire", row["run_id"], flow_id, attempt_id or ""),
             **(graph_execution_hooks.call("integration_wire", attempt_id) or {}),
             "node_key": row["node_key"], "status": row["status"], "opened_at": row.get("opened_at"),
@@ -801,7 +870,7 @@ def node_run_wire(row: dict, flow_id: str, attempt_id: Optional[str] = None, hel
             "intervention": state,                                                                  # T-2
             "stage": row.get("stage"), "instruction_doc_id": row.get("instruction_doc_id"),
             "attempt_id": attempt_id, "hold": row["node_key"] in held, "question": row["node_key"] in asked,
-            "question_wait": question_wait_details(flow_id, row) if row["node_key"] in asked else [],
+            "question_wait": waits, "question_state": question_state,
             "node_running": running, "node_running_cause": running_cause(flow_id, row, running), **stage_view(flow_id, row, attempt_id, reason),
             **uncarried_changes(row, attempt_id)}
 

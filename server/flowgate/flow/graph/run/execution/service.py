@@ -212,9 +212,18 @@ def request_result_recovery(project_id, flow_id, doc_id, issued_to, loop):
                         attempt["node_key"], attempt_id=attempt["attempt_id"])
 
 
+def _loop_baseline(baseline: dict, loop: dict) -> dict:
+    """F57 ⓪ rule 1 (0057 0001-R 4.3.1): a loop built for a result writer's answered questions (``fields.answer_rework``)
+    starts with the writer's rework (``starts_with_rework``) even on a document no review rejected; that first rework is
+    no review round (the loop counts review hops)."""
+    if loop.get("answer_rework") and loop.get("rework_provider_id"):
+        return {**baseline, "starts_with_rework": True}
+    return baseline
+
+
 def request_loop(project_id, flow_id, doc_id, issued_to, loop, basis, node_key, existing=None, attempt_id=None):
     from flowgate.ai.invoke.engine import review
-    baseline = review.compute_review_baseline(doc_id)
+    baseline = _loop_baseline(review.compute_review_baseline(doc_id), loop)
     kind = "rework" if baseline.get("starts_with_rework") else "review"
     return _request_document(flow_id, doc_id, kind, {
         "type": "loop", "project_id": project_id, "flow_id": flow_id, "doc_id": doc_id,
@@ -234,7 +243,7 @@ def request_loop_locked(project_id, flow_id, doc_id, issued_to, loop, basis, nod
     if held_guard() != ("flow", flow_id):
         raise RuntimeError("request_loop_locked runs inside its Flow guard")
     from flowgate.ai.invoke.engine import review
-    baseline = review.compute_review_baseline(doc_id)
+    baseline = _loop_baseline(review.compute_review_baseline(doc_id), loop)
     kind = "rework" if baseline.get("starts_with_rework") else "review"
     payload = {"type": "loop", "project_id": project_id, "flow_id": flow_id, "doc_id": doc_id,
                "issued_to": issued_to, "loop": {**loop, **baseline, "current_stage": kind},
@@ -376,6 +385,22 @@ def reopen_attempt(ctx, row, *, automatic=False):
     if attempt_id:
         ctx.jobs.append(lambda: workspace.cleanup(attempt_id))
     return dispatch
+
+
+def answer_rework_only(exec_id):
+    """F57 ⓪ rule 1 (0057 0001-R 4.3.1): the loop execution ``exec_id`` was requested as a writer's answer rework on a
+    card with no review (``fields.answer_rework_loop``): its gate ends it passed after the rework, never a review.
+    Read from the execution's own request, whatever its status; False when it cannot tell."""
+    if not exec_id:
+        return False
+    row = ledger.get(exec_id)
+    if not row:
+        return False
+    try:
+        payload = json.loads(row["request_json"])
+    except (TypeError, ValueError):
+        return False
+    return payload.get("type") == "loop" and bool((payload.get("loop") or {}).get("answer_rework_only"))
 
 
 def loop_state(exec_id):
@@ -1174,6 +1199,8 @@ _ACTIONS = {
     "execution_wire": scheduling.wire, "opening": scheduling.opening, "can_open": scheduling.can_open,
     "prepare_workspace": workspace.prepare,
     "map_token": map_token, "validate_write": validate_write, "loop_state": loop_state,
+    # F57 ⓪ rule 1: a no-review card's answer rework loop (its gate stops it passed after the rework)
+    "answer_rework_only": answer_rework_only,
     "settle": settle, "request_write": request_write, "request_hop": request_hop, "request_loop": request_loop,
     # the review assignment's locked loop request and the explicit command's new attempt.
     "request_loop_locked": request_loop_locked, "request_result_recovery": request_result_recovery,
