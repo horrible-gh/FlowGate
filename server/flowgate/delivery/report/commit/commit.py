@@ -486,6 +486,13 @@ def _apply_stopped_attempt(row: dict, wt_path) -> Optional[str]:
     return None
 
 
+# ``tr_commit_ledger.skip_reason`` CHECK (migration 086d). Any other reason (a branch merge claim, F132's
+# stopped_attempt_*) is stored as ``commit_failed``; without this the INSERT failed and the round left no row.
+_LEDGER_SKIP_REASONS = frozenset({
+    "no_changes", "artifacts_only", "git_inactive", "no_worktree", "git_busy", "commit_failed",
+})
+
+
 def _record(*, group_id: str, doc_id: str, outcome: dict, subject: str) -> None:
     """One ledger row per approval round, whichever way the commit went."""
     try:
@@ -496,10 +503,12 @@ def _record(*, group_id: str, doc_id: str, outcome: dict, subject: str) -> None:
                 commit_subject=outcome.get("subject") or subject,
             )
         else:
-            db_ledger.record_no_commit(
-                group_id=group_id, doc_id=doc_id,
-                skip_reason=outcome.get("skipped_reason") or "commit_failed",
-            )
+            reason = outcome.get("skipped_reason") or "commit_failed"
+            if reason not in _LEDGER_SKIP_REASONS:
+                # The ledger column admits only its closed set (086d CHECK); the payload keeps the exact reason.
+                _log.warning("tr commit skipped for %s: %s (ledger row: commit_failed)", doc_id, reason)
+                reason = "commit_failed"
+            db_ledger.record_no_commit(group_id=group_id, doc_id=doc_id, skip_reason=reason)
     except Exception:
         _log.warning("tr commit ledger write failed for %s", doc_id, exc_info=True)
 

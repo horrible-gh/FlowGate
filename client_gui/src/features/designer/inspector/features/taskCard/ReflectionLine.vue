@@ -61,6 +61,7 @@ import {
   reflectionZipDownload, useReflectionSummary,
 } from '@/features/reflectionWindow'
 import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'
+import { useInspectorEvents } from '../../useInspectorResource'
 import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
 import InspectorSlotRow from '../../parts/InspectorSlotRow.vue'
 
@@ -88,6 +89,16 @@ const moved = () => {
   return [run?.status, run?.attemptId, run?.integrationStatus, run?.finishedAt, run?.resultDocId].join('|')
 }
 const { summary, error, reload } = useReflectionSummary(card, moved)
+// F132: a commit can be made with no run movement at all (a stopped card's report approved from this panel is
+// committed at the approval), so a document decision or a document change of the Flow reads the summary again.
+useInspectorEvents(
+  () => (card() ? { projectId: props.target.projectId, flowId: props.target.flowId, docId: null } : null),
+  {
+    events: ['doc_review_status_changed', 'graph_canvas_changed'],
+    matches: (frame, scope) => frame.groupId === scope.flowId || frame.payload.flow_id === scope.flowId,
+    changed: reload,
+  },
+)
 
 const noCommit = computed(() => summary.value === null || reflectionEmpty(summary.value))
 const busy = ref(false)
