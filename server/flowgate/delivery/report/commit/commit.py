@@ -412,6 +412,25 @@ def _stopped_attempt_apply(authored: dict):
     return lambda wt_path: _apply_stopped_attempt(row, wt_path)
 
 
+def on_graph_report_approved(group_id: str, doc_id: str) -> Optional[dict]:
+    """F132: the Graph card panel approval (``flow/card/documents/decisions.write``) never ran
+    ``on_document_approved``. A TR whose authoring attempt was stopped by the user has no result
+    merge left to commit it, so commit its kept changes right at the approval. Every other TR
+    stays deferred to its attempt's result merge (returns None). Never raises."""
+    try:
+        doc = db_docs.get_by_id(doc_id)
+        if not doc or (doc.get("type_code") or "").upper() != TR_TYPE_CODE:
+            return None
+        from flowgate.flow.graph.store import run_store
+        authored = run_store.registered_document_attempt(group_id, doc_id)
+        if not authored or _stopped_attempt_apply(authored) is None:
+            return None
+        return on_document_approved(doc_id, doc)
+    except Exception:
+        _log.warning("stopped attempt commit failed for %s", doc_id, exc_info=True)
+        return None
+
+
 def _apply_stopped_attempt(row: dict, wt_path) -> Optional[str]:
     """Bring a stopped attempt's source into the group worktree: its latest user_stop snapshot
     (``refs/flowgate/preserved/<key>/*``), else its still-kept tree snapshotted with a private

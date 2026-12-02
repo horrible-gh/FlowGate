@@ -309,4 +309,9 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
     if body["action"] == "approve":
         from flowgate.flow.card.completion import human
         human.refresh(flow_id)
+        if not (isinstance(result, dict) and result.get("replayed")):
+            # F132: a report written by an attempt the user stopped has no result merge left;
+            # commit its kept changes now, outside the Flow guard (git takes the group lock).
+            from flowgate.delivery.report.commit import commit as tr_commit
+            tr_commit.on_graph_report_approved(flow_id, body["doc_id"])
     return result
