@@ -5,6 +5,19 @@ a Git worktree is held back (``defer_done``, inside the approval's Flow guard): 
 attempt's ``integration_status`` becomes ``pending`` and the integration is requested after the commit (the step's
 jobs). A gate, a node with no attempt, an attempt never prepared and a document-only attempt are done at once.
 
+F116-3 (lines): "the group branch / worktree" below is the branch of the attempt's line. An attempt whose workspace
+record names a line branch (line N >= 2, ``execution.lines``) is merged into ``<Flow branch>_0N`` in that line's own
+worktree; any other (line 1, prepared before F116-3) into the Flow branch in the group worktree, as before. The merge
+queue is the line branch (line 1 keeps the order-free drain it had, ``lines.queue_key``): the drain takes the merges
+of one line in attempt order, one at a time. An earlier merge of the
+line that is not done -- whether it still waits after its turn in the pass or the pass does not ask it at all (a
+conflict with or without a session, an integrating one, a failed one a pending-only drain leaves, one this drain
+aborted) -- holds the later merges of that line, never another line's (``_unfinished``, ``_queue_of``). G
+stays the group's lock and one open session per group stays (DB0007 I3); a ``graph_attempt_merge`` session of one
+line's worktree does not hold a clean merge into another line (``_session_blocks``), and a conflict there waits for
+the session as before. A conflict session of a line names its branch (``line_branch``), and the conflict screen works
+in that line's worktree (``conflict._session_context``).
+
 Every integration of a Flow runs in that Flow's one drain (``retry``: in attempt order, one at a time), outside every
 Flow guard and DB transaction (``integrate``):
 
@@ -90,7 +103,7 @@ from flowgate.delivery.gate.merge.branches import catalog as branches
 from flowgate.delivery.gate.merge import commit as git_commit, conflict
 from flowgate.infra.git.locks import manager as lock_manager
 from flowgate.infra.git.credentials import GitServiceError
-from flowgate.flow.graph.run.execution import fencing, workspace
+from flowgate.flow.graph.run.execution import fencing, lines, workspace
 from flowgate.flow.graph.run.result import commit as result_commit, verify as result_verify
 
 log = logging.getLogger(__name__)
@@ -184,7 +197,8 @@ def blocked_by(row: Optional[dict]) -> Optional[str]:
         session = db_git.get_open_session_by_group(run["group_id"]) if run else None
         if session is not None and db_git.session_kind(session) == SESSION_KIND:
             key = db_git.session_context(session).get("node_key")
-            if key and key != row["node_key"]:
+            # F116-3: a session of another line's worktree does not hold this merge (``_session_blocks``)
+            if key and key != row["node_key"] and _session_blocks_row(session, row):
                 return str(key)
         other = run_store._one(
             "SELECT node_key FROM graph_node_attempts WHERE run_id = ? AND status = 'active' "
@@ -194,6 +208,18 @@ def blocked_by(row: Optional[dict]) -> Optional[str]:
     except Exception:  # noqa: BLE001
         log.warning("Graph integration could not tell what %s waits for", row.get("node_key"), exc_info=True)
         return None
+
+
+def _session_blocks_row(session: dict, row: dict) -> bool:
+    """``_session_blocks`` for the node run ``row`` (its active attempt's merge target); a target that cannot be read
+    counts as held, as before F116-3."""
+    try:
+        active = _active(row["run_id"], row["node_key"])
+        current = workspace.attempt(active["attempt_id"]) if active else None
+        target = _group_root(current)[2] if current else None
+    except Exception:  # noqa: BLE001 -- a read only
+        target = None
+    return _session_blocks(session, target)
 
 
 def hold_of(run_id: str) -> Optional[str]:
@@ -393,7 +419,9 @@ def _begin(attempt_id: str, flow_id: str) -> bool:
 
 
 def _group_root(row: dict) -> tuple[Optional[str], Optional[Path], Optional[str]]:
-    """(project_id, the group worktree, the group branch) or Nones."""
+    """(project_id, the worktree the attempt's result is merged in, its branch) or Nones. F116-3: the attempt's line
+    branch and worktree when its workspace record names one (``lines.merge_branch``), else the group worktree and
+    branch (line 1, an attempt prepared before F116-3). A record naming another Flow's branch merges nowhere."""
     try:
         project_id = workspace._project(row)
     except port.GraphSourceError:
@@ -402,7 +430,42 @@ def _group_root(row: dict) -> tuple[Optional[str], Optional[Path], Optional[str]
     name = git._project_name(project_id)
     if not state.get("worktree_registered") or not state.get("branch") or not name:
         return project_id, None, None
+    try:
+        line_branch = lines.merge_branch(workspace._mode(row), state["branch"])
+    except port.GraphSourceError:
+        log.warning("Graph integration found a line branch of another Flow attempt=%s", row.get("attempt_id"))
+        return project_id, None, None
+    if line_branch:
+        return project_id, git.src_root(name, line_branch), line_branch
     return project_id, git.src_root(name, state["branch"]), state["branch"]
+
+
+def _line_target(row: dict, target_branch: Optional[str]) -> bool:
+    """F116-3: ``target_branch`` is the line branch (N >= 2) the attempt's workspace record names, not the group
+    branch. An unreadable record is the group branch, as before."""
+    try:
+        number, branch = lines.recorded(workspace._mode(row))
+    except Exception:  # noqa: BLE001 -- a read only
+        return False
+    return number > lines.FIRST_LINE and bool(target_branch) and branch == target_branch
+
+
+def _session_target(session: dict) -> Optional[str]:
+    """The branch an open ``graph_attempt_merge`` session merges into: its line branch, else the group branch."""
+    context = db_git.session_context(session) or {}
+    return context.get("line_branch") or context.get("branch")
+
+
+def _session_blocks(session: Optional[dict], target_branch: Optional[str]) -> bool:
+    """One open session per group (DB0007 I3) stays; F116-3: a ``graph_attempt_merge`` session of another line's
+    worktree does not hold a merge into this branch (each line merges in its own worktree). Any other session, or one
+    whose target cannot be told, holds it as before."""
+    if session is None:
+        return False
+    if db_git.session_kind(session) != SESSION_KIND:
+        return True
+    other = _session_target(session)
+    return not other or not target_branch or other == target_branch
 
 
 def _in_group(row: dict) -> bool:
@@ -453,12 +516,20 @@ def _merge(row: dict, keep_session: bool = False, *, automatic: bool = False) ->
     if lock is None:
         return PENDING, "git_busy"
     try:
-        if git.db_git.get_open_session_by_group(flow_id):
+        if _session_blocks(git.db_git.get_open_session_by_group(flow_id), group_branch):
             return PENDING, "session_busy"
         if git.get_branch_merge_group_claim(flow_id) is not None:
             return PENDING, "git_busy"
         if _gate_snapshot_reserved(flow_id):
             return PENDING, GATE_SNAPSHOT_RESERVED
+        line = _line_target(row, group_branch)
+        if line and not root.is_dir():
+            # F116-3: a line worktree the run's end let go comes back on its branch (G is held)
+            try:
+                lines.reattach(project_id, flow_id, group_branch)
+            except port.GraphSourceError as exc:
+                why = (getattr(exc, "details", None) or {}).get("reason")
+                return FAILED, str(why or "line_worktree_unavailable")
         if not root.is_dir():
             return FAILED, "no_group_worktree"
         if branches.check_git_operation_in_progress(root):
@@ -501,7 +572,9 @@ def _merge(row: dict, keep_session: bool = False, *, automatic: bool = False) ->
             doc_id=doc.get("doc_id") or "", doc_code=tr_commit_service.doc_code(doc) if doc else "",
             target_sha=result, original_sha=None, subject=subject, body=_trailer(row),
             extra_context={"attempt_id": row["attempt_id"], "node_key": row["node_key"], "run_id": row["run_id"],
-                           "result_commit": result, "auto_resolve_requested": automatic})
+                           "result_commit": result, "auto_resolve_requested": automatic,
+                           # F116-3: the session's files live in the line worktree (``conflict._session_context``)
+                           **({"line_branch": group_branch} if line else {})})
         if session is None:
             proc = git._abort_merge(root)
             if proc.returncode != 0 or git._rev_parse(root, "MERGE_HEAD") is not None:
@@ -839,6 +912,22 @@ def _closed_conflicts(flow_id: str) -> set[str]:
     return aborted
 
 
+def _queue_of(attempt_id: str):
+    """F116-3: the merge queue of an attempt -- its line (``lines.queue_key``). The drain takes each queue in attempt
+    order and one merge at a time; an earlier merge of the line that is not done holds the later merges of its line,
+    never another line's (``_unfinished``)."""
+    row = workspace.attempt(attempt_id)
+    return lines.queue_key(attempt_id, workspace._mode(row) if row else None)
+
+
+def _unfinished(flow_id: str) -> list[str]:
+    """F116-3: every approved attempt of the run whose merge is not done (``WAITING``: pending, integrating, conflict,
+    failed), in attempt order -- the order a line's merges keep. One the pass does not ask (a conflict with or without
+    a session, an integrating one, a failed one of a pending-only drain, one this drain aborted) still holds the later
+    merges of its line."""
+    return _waiting(flow_id, (), WAITING)
+
+
 def _requeue(attempt_id: str) -> bool:
     return _status(workspace.attempt(attempt_id)) == PENDING or _set(attempt_id, PENDING, "retry", (FAILED,))
 
@@ -849,7 +938,8 @@ def retry(flow_id: str, skip=(), *, failed: bool = True) -> None:
     at a time. A retry asked while one runs in this process is taken by it (one more pass); a pass repeats while an
     integration succeeded (another attempt's integration ended). The attempts aborted by a session close this drain
     took (``skip``) are not merged again before the drain ends. When it ends, a hold that waited for it ends
-    (``_end_hold``)."""
+    (``_end_hold``). F116-3: the merges of one line keep attempt order -- a merge is asked only once every earlier
+    merge of its line is done; an earlier one not done (asked in the pass or not) holds it, never another line."""
     with _drain_lock:
         _skips.setdefault(flow_id, set()).update(skip)
         if flow_id in _draining:
@@ -866,9 +956,19 @@ def retry(flow_id: str, skip=(), *, failed: bool = True) -> None:
                 _skips[flow_id] |= aborted
                 skip = set(_skips[flow_id])
             progressed = False
-            for attempt_id in _waiting(flow_id, skip, (PENDING, FAILED) if failed else (PENDING,)):
+            asked = set(_waiting(flow_id, skip, (PENDING, FAILED) if failed else (PENDING,)))
+            held_queues: set = set()
+            for attempt_id in _unfinished(flow_id):
+                queue = _queue_of(attempt_id)
+                if queue in held_queues:
+                    continue                     # F116-3: an earlier merge of its line is not done
+                if attempt_id not in asked:
+                    held_queues.add(queue)       # not asked in this pass, not done: its line waits behind it
+                    continue
                 if _requeue(attempt_id) and integrate(attempt_id) == INTEGRATED:
                     progressed = True
+                elif _status(workspace.attempt(attempt_id)) in WAITING:
+                    held_queues.add(queue)
             with _drain_lock:
                 more = _again.get(flow_id)
                 if not progressed and more is None:
@@ -1057,6 +1157,7 @@ def _dispatch() -> None:
     queue = _local.__dict__.setdefault("closed", [])
     scopes = _local.__dict__.setdefault("released", set())
     seen: set[str] = set()
+    line_seen: set[str] = set()
     _local.dispatching = True
     try:
         while queue or scopes:
@@ -1074,6 +1175,8 @@ def _dispatch() -> None:
                     _retry_released(project_id, group_id, seen)
                 except Exception:  # noqa: BLE001
                     log.exception("Graph retry could not read released scope %s/%s", project_id, group_id)
+                # F116-3: a run's end that found G / M busy settles its lines now (each Flow once per dispatch)
+                lines.after_release(project_id, group_id, line_seen)
     finally:
         _local.dispatching = False
 

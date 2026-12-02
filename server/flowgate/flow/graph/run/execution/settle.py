@@ -413,6 +413,28 @@ def _end_cleanup(ctx) -> None:
     from flowgate.delivery.gate.decisions.publish import auto_archive, cleanup
     cleanup.request(ctx)
     auto_archive.request(ctx)
+    _line_cleanup(ctx)
+
+
+def _line_cleanup(ctx) -> None:
+    """F116-3: after the completion's commit, outside every guard, the run's line branches are settled
+    (``lines.end_of_run``): a line the Flow branch holds is closed, an unmerged one keeps its branch for the branch
+    merge and loses its worktree. Never raises into the completion."""
+    jobs = getattr(ctx, "jobs", None)
+    if jobs is None:
+        return
+    flow_id, project_id = getattr(ctx, "flow_id", None), getattr(ctx, "project_id", None)
+    if not flow_id:
+        return
+
+    def job() -> None:
+        from flowgate.flow.graph.run.execution import lines
+        from flowgate.workspace.project.repository import groups as db_groups
+        try:
+            lines.end_of_run(project_id or (db_groups.get_by_id(flow_id) or {}).get("project_id"), flow_id)
+        except Exception:  # noqa: BLE001 -- a job after the commit never fails the completion it follows
+            _log.exception("line cleanup after the completion of %s failed", flow_id)
+    jobs.append(job)
 
 
 def settle_run(ctx) -> None:
