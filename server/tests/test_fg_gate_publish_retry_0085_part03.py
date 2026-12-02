@@ -102,7 +102,7 @@ def test_approval_general_retry_cap_still_applies_to_transients(approval_retry_p
     (128, "fatal: Authentication failed for 'https://example.invalid/repo'", "auth"),
     (128, "Permission denied (publickey).", "auth"),
     (128, "fatal: cannot lock ref 'refs/remotes/origin/main'", "ref_lock"),
-    (128, "fatal: Unable to create '/repo/.git/index.lock': File exists.", "ref_lock"),
+    (128, "fatal: Unable to create '/repo/.git/index.lock': File exists.", "index_lock"),  # F128-3
     (128, "fatal: unable to access 'https://example.invalid': unspecified error", "unknown"),
     (128, "unexpected 401 bytes received", "unknown"),
     (128, "permission denied", "unknown"),

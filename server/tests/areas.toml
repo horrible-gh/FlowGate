@@ -600,6 +600,7 @@ source = [
   "flowgate/infra/git/config.py",
   "flowgate/infra/git/credentials.py",
   "flowgate/infra/git/execution.py",
+  "flowgate/infra/git/lockfile.py",
   "flowgate/infra/git/locks/instance_registry.py",
   "flowgate/infra/git/locks/manager.py",
   "flowgate/infra/git/locks/mutex.py",
@@ -632,7 +633,9 @@ tests = [
   "tests/modules/flow_gate/test_git_service_error_envelope_0233.py",
   "tests/modules/flow_gate/test_git_status_slot_query_budget_0552.py",
   "tests/regression/git_concurrency/test_git_concurrency_store_0669.py",
+  "tests/regression/git/test_git_lockfile_recovery_0128.py",
   "tests/regression/git_error_contract/test_git_error_contract_0578.py",
+  "tests/regression/manual_merge/test_git_lockfile_commit_run_0128.py",
 ]
 also = []
 
