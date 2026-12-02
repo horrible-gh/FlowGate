@@ -83,6 +83,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE
 from flowgate.flow.graph.run import run_state as engine
 from flowgate.flow.graph.run.execution import scheduling
 
@@ -110,6 +111,13 @@ _log = logging.getLogger(__name__)
 
 def _node_type(ctx, key: str) -> Optional[str]:
     return (ctx.node_rows.get(key) or {}).get("node_type")
+
+
+def _join_card(ctx, key: str) -> bool:
+    """F116-4: a join card hands no work out (no token, as a gate) and waits for no person: while open its merge is
+    an integration (working while pending / integrating, ``merge_conflict`` once it conflicts or fails), never a failed
+    dispatch, an intervention or a confirm wait."""
+    return _node_type(ctx, key) == JOIN_NODE_TYPE
 
 
 def _gate_reserved(ctx) -> dict:
@@ -151,6 +159,8 @@ def _intervention_kind(ctx, row: dict) -> Optional[str]:
     T-2 rework: a card open in its instruction stage whose instruction's automatic path failed: ``system_error``."""
     if row["status"] not in ("review", "open"):
         return None
+    if _join_card(ctx, row["node_key"]):
+        return None
     found = engine.intervention(ctx.flow_id, row, _node_type(ctx, row["node_key"]))
     return found.get("kind") if found else None
 
@@ -167,6 +177,8 @@ def _needs_intervention(ctx, row: dict) -> bool:
     WP-2 / the earlier implementation revision), an assigned stage that waits for a person, an AI question nobody answered."""
     node_type = _node_type(ctx, row["node_key"])
     if node_type == engine.GATE_NODE_TYPE:
+        return False
+    if _join_card(ctx, row["node_key"]):
         return False
     from flowgate.flow.card.intervention.judge import question_pending
     if question_pending(ctx.flow_id, row):
@@ -236,7 +248,8 @@ def _failed(ctx, row: dict) -> bool:
     """An open non-gate with a failed dispatch or a finished writer missing its result. the earlier implementation (T-A1): a writer that
     ended asking and waits for its answers (``write_failure`` ``question_pending``) has not failed: no ``error``."""
     from flowgate.flow.graph.run.execution.service import QUESTION_PENDING, write_failure
-    return row["status"] == "open" and _node_type(ctx, row["node_key"]) != engine.GATE_NODE_TYPE and (
+    return row["status"] == "open" and _node_type(ctx, row["node_key"]) != engine.GATE_NODE_TYPE \
+        and not _join_card(ctx, row["node_key"]) and (
         row.get("dispatch_token_issued") is None or bool(row.get("dispatch_error_code"))
         or write_failure(row) not in (None, "", QUESTION_PENDING) or _assignment_unreadable(ctx, row))
 

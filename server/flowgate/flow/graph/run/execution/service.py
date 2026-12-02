@@ -15,6 +15,7 @@ from flowgate.flow.graph.ports import graph_execution_hooks
 from flowgate.flow.graph.run.execution import store as ledger, workspace, scheduling, fencing
 from flowgate.flow.graph.run import stop, hold, editing, command
 from flowgate.flow.graph.run.result import merge as result_merge
+from flowgate.flow.graph.run.result import join as join_card
 
 log = logging.getLogger(__name__)
 
@@ -1180,6 +1181,8 @@ def execution_wire(run_id, flow_id, attempt_id=None):
 
 
 _ACTIONS = {
+    # F116-4: the join card's opening (its merge requested) and the line documents it hands the next card
+    "join_open": join_card.open_join, "join_documents": join_card.handed_documents,
     "manual_git_blocker": manual_git_blocker,
     "admission": scheduling.admission, "admit": scheduling.admit, "legacy_acquire": scheduling.legacy_acquire,
     # a refused start that only repeated a start of the same execution (no refusal record)

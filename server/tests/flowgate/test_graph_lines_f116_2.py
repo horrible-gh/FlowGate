@@ -153,16 +153,16 @@ def test_a_pinned_first_card_keeps_its_number_with_no_arrow_left():
     assert (later.line_of["C"], later.line_of["D"]) == (2, 3)    # a branch drawn later never takes the number
 
 
-def test_the_join_card_type_is_defined_for_the_model_and_validator_but_not_yet_saved():
+def test_the_join_card_type_is_saved_and_no_longer_held_by_the_validator():
+    # F116-4 runs the join card: a draft save keeps it (no document type) and the validator holds nothing for it
     from flowgate.flow.graph.model import draft_request, graph_model, graph_validator
     assert graph_model.JOIN_NODE_TYPE in graph_model.NODE_TYPES
     req = draft_request.parse_draft({"draft_version": 0, "edges": [], "nodes": [
         {"node_key": None, "client_key": "tmp_j", "node_type": "join", "doc_type": None, "palette_item_id": None,
          "label": "Join", "assignee": None}]})
-    assert "join_card_not_available" in {e["reason"] for e in req.errors}
+    assert req.errors == [] and req.nodes[0].node_type == "join" and req.nodes[0].doc_type is None
     g = graph_model.Graph(nodes=(graph_model.GraphNode("gn_j", "join", None, "Join"),), edges=())
-    found = [i for i in graph_validator.structural_issues(g, {}) if i.get("structure") == "join_node"]
-    assert found and found[0]["rule_ref"] == "F116-4"
+    assert [i for i in graph_validator.structural_issues(g, {}) if i.get("structure") == "join_node"] == []
     assert graph_model.node_kind(g.nodes[0], lambda t: t) == "join"
 
 

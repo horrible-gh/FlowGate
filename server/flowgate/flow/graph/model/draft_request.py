@@ -136,10 +136,6 @@ def _node(errors: list[dict], i: int, raw: Any) -> Optional[NodeInput]:
         _err(errors, f"{f}.doc_type", "required_for_document_node")
     elif node_type in ("gate", "custom", JOIN_NODE_TYPE) and doc_type is not None:
         _err(errors, f"{f}.doc_type", "must_be_null_for_non_document")
-    if node_type == JOIN_NODE_TYPE:
-        # F116-2: the join card is defined for the model and the validator only; it is stored and run once F116-4
-        # (join card) brings its run and storage. Until then a save refuses it instead of keeping a card no run knows.
-        _err(errors, f"{f}.node_type", "join_card_not_available")
     palette = raw.get("palette_item_id")
     if palette is not None and (not isinstance(palette, str) or len(palette) > PALETTE_ITEM_ID_MAX_LEN):
         _err(errors, f"{f}.palette_item_id", "invalid_palette_item_id")

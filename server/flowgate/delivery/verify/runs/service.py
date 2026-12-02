@@ -863,11 +863,14 @@ def _build_test_run_mention(
     continuous: bool = False,
     locale: Optional[str] = None,
     specification: bool = False,
+    ref_doc_ids: Optional[list] = None,
 ) -> str:
+    """F116-4: ``ref_doc_ids`` (a Graph card right after a join card: the result documents of the lines it joined) are
+    listed after the TS in the reference section; none keeps the mention byte for byte."""
     if specification:
         return _build_spec_result_mention(
             doc=doc, api_base_url=api_base_url, raw_token=raw_token,
-            continuous=continuous, locale=locale,
+            continuous=continuous, locale=locale, ref_doc_ids=ref_doc_ids,
         )
     continuous_block = ""
     hand_off_note = ""
@@ -896,9 +899,7 @@ def _build_test_run_mention(
         "---\n"
         "Run the approved TS document through FlowGate. Do not edit the document in this step.\n"
         f"{hand_off_note}\n"
-        "## Reference document\n"
-        "---\n"
-        f"GET {api_base_url}/document/{doc['doc_id']}\n\n"
+        f"{_reference_section(api_base_url, doc['doc_id'], ref_doc_ids)}"
         "## Artifact registration\n"
         "---\n"
         f"POST {api_base_url}/inbox\n"
@@ -911,6 +912,15 @@ def _build_test_run_mention(
     )
 
 
+def _reference_section(api_base_url: str, doc_id: str, ref_doc_ids: Optional[list] = None) -> str:
+    """The test-run mention's reference section: the TS, then ``ref_doc_ids`` (F116-4) each once."""
+    refs = [d for d in dict.fromkeys(ref_doc_ids or []) if d and d != doc_id]
+    if not refs:
+        return f"## Reference document\n---\nGET {api_base_url}/document/{doc_id}\n\n"
+    listed = "".join(f"GET {api_base_url}/document/{d}\n" for d in (doc_id, *refs))
+    return f"## Reference documents\n---\n{listed}\n"
+
+
 def _build_spec_result_mention(
     *,
     doc: dict,
@@ -918,6 +928,7 @@ def _build_spec_result_mention(
     raw_token: str,
     continuous: bool = False,
     locale: Optional[str] = None,
+    ref_doc_ids: Optional[list] = None,
 ) -> str:
     """Hand-off for a specification TS: ai/manual/external result entry only.
 
@@ -1011,9 +1022,7 @@ def _build_spec_result_mention(
         f"{entry_block}\n\n"
         "Automated Cases -- server run only (do not submit):\n"
         f"{server_block}\n\n"
-        "## Reference document\n"
-        "---\n"
-        f"GET {api_base_url}/document/{doc['doc_id']}\n\n"
+        f"{_reference_section(api_base_url, doc['doc_id'], ref_doc_ids)}"
         "## Artifact registration\n"
         "---\n"
         f"POST {api_base_url}/inbox\n"

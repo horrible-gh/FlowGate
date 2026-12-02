@@ -8,10 +8,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-# F116-2: the join card (requirement 3.3 / 3.4) — the only card that takes arrows from two or more lines. Defined here
-# for the model and the validator only: it has no document, its run (merging the lines) is F116-4's, and until then a
-# draft save refuses it (``draft_request``: ``join_card_not_available``) and the validator holds its confirmation
-# (``rule_undecided/join_node``).
+# F116-2 / F116-4: the join card (requirement 3.3 / 3.4) — the only card that takes arrows from two or more lines. It has
+# no document and hands no work out; its run merges the incoming line branches into its own line (``run.result.join``),
+# and without git it waits for every line and hands their result documents to the next card.
 JOIN_NODE_TYPE = "join"
 NODE_TYPES = ("document", "gate", "custom", JOIN_NODE_TYPE)
 # S3-5 / the earlier implementation: the Palette's document types and the root types.
