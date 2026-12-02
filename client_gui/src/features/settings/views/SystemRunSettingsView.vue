@@ -96,6 +96,7 @@ const SECTIONS: readonly { id: string; rows: readonly Row[] }[] = [
   { id: 'inbox', rows: [
     { key: 'inbox_content_max_bytes', units: 'size' },
     { key: 'inbox_dryrun_max' },
+    { key: 'policy_reject_limit', hint: true },
   ] },
   { id: 'source', rows: [
     { key: 'source_max_files' },

@@ -203,6 +203,8 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   /** (B-2): why the result was not approved automatically while the card awaits its approval (the latest B-1 reason, e.g. `approval_refused`, `review_not_passed:review_count_exhausted`), or null; absent when not sent. */
   readonly reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
   readonly approvalWaitReason?: string | null
+  /** F57-5: the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
+  readonly reportPolicy?: import('@/features/project/types').ReportPolicyRecord | null
   /** v02gui.0015 T2: the earlier attempts' uncommitted changes the attempt did not take, null when none; absent when not sent. */
   readonly uncarriedChanges?: import('@/features/project/types').UncarriedChanges | null
 }

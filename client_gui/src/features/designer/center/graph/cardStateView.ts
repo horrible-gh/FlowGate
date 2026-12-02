@@ -21,6 +21,8 @@ export interface CardRunFacts {
   /** (B-2): why the result was not approved automatically, or null / absent. */
   readonly reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
   readonly approvalWaitReason?: string | null
+  /** F57-5: the report section's policy record; `unmet` = passed with the "방침 미충족" mark after the rejection cap. */
+  readonly reportPolicy?: { readonly rejections?: number; readonly unmet?: boolean } | null
   /** the card is actually running (the server's `node_running`); absent: not known. */
   readonly nodeRunning?: boolean
 }
@@ -125,6 +127,10 @@ function reasonText(
     const count = state.reason.split(':')[1]
     return t('gui.inspector.settings.after_review_exhausted.approved') + (count ? ` · ${count}` : '')
   }
+  if (state.reason.startsWith('report_policy_unmet:')) {
+    const count = state.reason.split(':')[1]
+    return t('gui.inspector.documents.policy.unmet') + (count ? ` · ${t('gui.inspector.documents.policy.title')} ${count}` : '')
+  }
   if (state.key === 'incomplete' && (CARD_FAILURE_REASONS as readonly string[]).includes(state.reason)) {
     return t(`gui.designer.center.card_failure_reasons.${state.reason}`)
   }
@@ -174,8 +180,13 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
     case 'done':
       // v02gui.0029: approved after the review count ran out (no review passed it) - still 승인됨, drawn in the warning tone
       // (flowNodeHeaderIcon: the check with an exclamation mark) so it is told apart from a reviewed approval at a glance.
-      return run?.reviewExhaustionApproval
-        ? view('approved', 'approved', 'warning', `approved_after_review_exhausted:${run.reviewExhaustionApproval.review_count ?? ''}`)
+      if (run?.reviewExhaustionApproval) {
+        return view('approved', 'approved', 'warning', `approved_after_review_exhausted:${run.reviewExhaustionApproval.review_count ?? ''}`)
+      }
+      // F57-5 (0057 0001-R 3.3): its report passed the policy check only as "방침 미충족" (the rejection cap) — 승인됨 in the
+      // warning tone, the reason naming how many policy rejections came first.
+      return run?.reportPolicy?.unmet
+        ? view('approved', 'approved', 'warning', `report_policy_unmet:${run.reportPolicy.rejections ?? ''}`)
         : view('approved', 'approved', 'success')
     case 'review': {
       // F57-3: a review card whose rework AI asked a question tells whose turn it is, once the server says so.

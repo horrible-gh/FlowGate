@@ -40,6 +40,7 @@ def _effective() -> dict[str, object]:
     from flowgate.delivery.report.self_check import policy, queue
     from flowgate.infra.db import request_cache
     from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.workspace.question import report_policy_check
 
     cap, reserve = policy.host_capacity()
     return {
@@ -52,6 +53,7 @@ def _effective() -> dict[str, object]:
         "retry_max_delay_sec": int(store.retry_max_delay_sec()),
         "inbox_content_max_bytes": inbox_routes._content_max(),
         "inbox_dryrun_max": inbox_routes._dryrun_max(),
+        "policy_reject_limit": report_policy_check.reject_limit(),
         "source_max_files": source_fingerprint.max_files(),
         "source_max_total_bytes": source_fingerprint.max_total_bytes(),
         "source_measure_seconds": source_fingerprint.measure_seconds(),
