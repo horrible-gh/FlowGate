@@ -1466,6 +1466,9 @@ export default {
       open: '変更を見る',
       open_file: '{path} の変更を見る',
       no_stats: '統計なし',
+      unfold: 'ファイル一覧を開く',
+      fold: 'ファイル一覧を閉じる',
+      more_below: '下にあと {n} 件 · 一覧内でスクロール',
     },
     diff: {
       loading: '変更内容を読み込み中...',

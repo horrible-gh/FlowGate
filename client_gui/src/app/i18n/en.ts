@@ -1466,6 +1466,9 @@ export default {
       open: 'View changes',
       open_file: 'View changes of {path}',
       no_stats: 'no stats',
+      unfold: 'Expand the file list',
+      fold: 'Collapse the file list',
+      more_below: '{n} more below · scroll the list',
     },
     diff: {
       loading: 'Loading the change...',
