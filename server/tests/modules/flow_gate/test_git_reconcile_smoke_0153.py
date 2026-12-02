@@ -14,7 +14,7 @@ from flowgate.delivery.gate.merge.finalize import reconcile_plan as rp
 
 
 @pytest.mark.parametrize('rc,stderr,cause,push_class', [
-    pytest.param(128, 'RPC failed: connection reset by peer', 'unknown',
+    pytest.param(128, 'RPC failed: connection reset by peer', 'network',
                  rp.PUSH_UNKNOWN, id='unclassified'),
     pytest.param(-1, 'timeout_expired', 'timeout', rp.PUSH_UNKNOWN, id='timeout'),
     pytest.param(128, 'fatal: Authentication failed', 'auth', rp.PUSH_AUTH, id='auth'),

@@ -23,6 +23,8 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 os.environ.setdefault("ALLOWED_ORIGIN", "http://localhost")
 os.environ.setdefault("CONTEXT", "/flowgate")
 os.environ.setdefault("DB_TYPE", "sqlite3")
+# A failing remote git command is retried by _run_git (flowgate.v02test.0128); keep the tries, drop the waits.
+os.environ.setdefault("FLOWGATE_GIT_REMOTE_RETRY_DELAYS", "0,0")
 
 _SERVER_DIR = Path(__file__).resolve().parents[1]
 _MIGRATIONS_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
