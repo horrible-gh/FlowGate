@@ -91,6 +91,7 @@ export default {
       retry_max_delay_sec: '재시도 최대 간격',
       inbox_content_max_bytes: '최대 크기',
       inbox_dryrun_max: '실행당 미리보기 횟수',
+      policy_reject_limit: '폴리시 반려 상한',
       source_max_files: '파일 수',
       source_max_total_bytes: '전체 크기',
       source_measure_seconds: '최대 시간',
@@ -100,6 +101,7 @@ export default {
     hints: {
       selfcheck_serial_reserve: '동시 실행 중 순서대로 돌릴 자리',
       selfcheck_unblocked: '기본 차단 목록 중 이 서버에서 풀 이름',
+      policy_reject_limit: '같은 결과물을 섹션당 반려하는 횟수. 넘으면 방침 미충족 표시로 통과',
     },
     unblock: {
       none: '풀어 둔 것 없음',

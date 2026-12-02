@@ -17,6 +17,10 @@ from test_fg_ai_roles_l2_assignment import (  # noqa: F401 — fixtures used by 
 )
 
 WIRE_KEYS = {"wait_reason", "stage_assignments", "approval_wait_submission"}
+# ``stage_view.wire`` adds two evidence keys after the three: the review exhaustion approval (v02gui) and the report
+# section's policy record (F57-5 ``report_policy``). Each is None when the attempt has no such record.
+EVIDENCE_KEYS = {"review_exhaustion_approval", "report_policy"}
+NULL_WIRE = dict.fromkeys(WIRE_KEYS | EVIDENCE_KEYS)
 ASSIGNMENT_KEYS = {"stage", "seq", "current", "role", "actor", "actor_reason", "provider_id", "provider_name",
                    "role_value", "source", "cause", "plan", "reused_doc_id", "review_rounds", "rework_provider_id",
                    "author", "author_provider_id", "basis", "decided_at", "stage_state", "fail_cause", "verdict",
@@ -108,7 +112,7 @@ def test_p1_null_and_empty_contracts(env, decided, monkeypatch, case):
     row = node_run(env, key)
     attempt = _sql(env["db"], "SELECT attempt_id FROM graph_node_attempts WHERE node_key = ?", (key,))[0]["attempt_id"]
     if case == "no_attempt":
-        assert stage_view.wire(FA, row, None, None) == dict.fromkeys(WIRE_KEYS)
+        assert stage_view.wire(FA, row, None, None) == NULL_WIRE
         return
     if case == "feature_off":
         monkeypatch.setattr(stage_assignment, "enabled", lambda: False)
@@ -116,10 +120,9 @@ def test_p1_null_and_empty_contracts(env, decided, monkeypatch, case):
         monkeypatch.setattr(assignment_store, "for_node", lambda *a: (_ for _ in ()).throw(RuntimeError("down")))
     if case == "pre_feature":
         feature["on"] = True
-        assert stage_view.wire(FA, row, attempt, None) == {"wait_reason": None, "stage_assignments": [],
-                                                           "approval_wait_submission": None}
+        assert stage_view.wire(FA, row, attempt, None) == {**NULL_WIRE, "stage_assignments": []}
         return
-    assert stage_view.wire(FA, row, attempt, None) == dict.fromkeys(WIRE_KEYS)
+    assert stage_view.wire(FA, row, attempt, None) == NULL_WIRE
     assert _wire(env, key)["stage_assignments"] is None                        # the read itself goes on
 
 

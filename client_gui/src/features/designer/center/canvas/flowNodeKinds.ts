@@ -177,7 +177,7 @@ export const HEADER_GLYPHS = {
 export const HEADER_ICON_KEYS: Readonly<Record<string, keyof typeof HEADER_GLYPHS>> = {
   instruction_write_wait: 'clock', result_write_wait: 'clock', waiting: 'clock', manual_write_wait: 'clock',
   ai_setup_required: 'warning', ai_unavailable: 'error', no_result: 'error', incomplete: 'error',
-  waiting_answer: 'clock', waiting_writer: 'clock', writing_instruction: 'clock', writing_result: 'clock',
+  waiting_answer: 'clock', answering_ai: 'clock', waiting_human_answer: 'clock', waiting_writer: 'clock', writing_instruction: 'clock', writing_result: 'clock',
   working: 'clock', needs_intervention: 'intervention', system_error: 'error', approved: 'check',
   rejected: 'rejected', revised: 'revised', closed: 'clock', waiting_confirm: 'hand', publishing: 'clock',
   conflict_review: 'conflict', recovery_required: 'error', confirmed: 'check', canceled: 'canceled',

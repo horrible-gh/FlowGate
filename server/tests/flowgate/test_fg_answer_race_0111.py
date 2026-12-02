@@ -316,7 +316,8 @@ def _answered_writer_reviewed(env, monkeypatch, questions, racing_wake):
     assert len(racing_wake) == 1                                          # the responder's end found it under way
     [loop_exec] = starts
     assert loop_exec is not None and len(_executions(env)) == execs + 1
-    assert _kinds(env)[-1] == ("review", "requested") and _run_status(env) == "running"
+    # F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): the answered writer's review loop starts with the writer's rework
+    assert _kinds(env)[-1] == ("rework", "requested") and _run_status(env) == "running"
     assert auto_approval.approval_waits(_run_id(env), key, result) == []
     return key, result, starts, loop_exec
 

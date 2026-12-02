@@ -69,9 +69,13 @@ def test_an_answered_result_writer_raced_idle_is_approved_once(env, decided, mon
     _answer(questions, WORK_RUN, "both")
 
     _once_and_unrefused(env, racing_wake)
-    assert (_node_status(env, key), _review_status(result)) == ("done", "approved")
+    # F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): a card with no review is not approved at once after answers — the writer's
+    # answer rework is requested on the ledger first, and only that rework's end approves (``_answer_rework_first``)
+    assert (_node_status(env, key), _review_status(result)) == ("review", "pending_review")
+    assert _kinds(env)[-1][0] == "rework"
+    execs = len(_executions(env))
     _answer(questions, WORK_RUN, "both")
-    assert _node_status(env, key) == "done" and _refusals(env) == []
+    assert _node_status(env, key) == "review" and len(_executions(env)) == execs and _refusals(env) == []
 def test_an_answered_result_writer_raced_idle_starts_its_review_once(env, decided, monkeypatch, questions, racing_wake):
     """``_after_work`` with a review: the review loop's start (``review_start``), an explicit request on an idle run —
     its durable execution requested once; the same answers told again while it works start nothing."""
