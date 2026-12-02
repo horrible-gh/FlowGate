@@ -211,7 +211,7 @@ describe('V01 메뉴 — hub, scope tabs and 시스템 sub-navigation', () => {
     expect(hub.get('[data-scope-card="me"] a').attributes('href')).toBe('/app/settings/me/account')
     expect(hub.get('[data-scope-card="me"]').findAll('.tag').map((t) => t.text())).toEqual(['계정 · 화면', '테마', '에이전트', '보안 · 세션'])
     expect(hub.get('[data-scope-card="system"] a').attributes('href')).toBe('/app/settings/system/general')
-    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', 'AI 실행', '연결 · 로그', '서버 시작 설정', '시스템 에이전트', '음성 입력'])
+    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', 'AI 실행', '연결 · 로그', '서버 시작 설정', '시스템 에이전트', '환경변수 · PATH', '음성 입력'])
     expectNoRetiredOrInertEntries(hub)
     expect(settingsRequests()).toEqual(HUB_ADMIN_READ) // the overview's only read: 확인 필요 (0077)
     hub.unmount()
@@ -226,7 +226,7 @@ describe('V01 메뉴 — hub, scope tabs and 시스템 sub-navigation', () => {
     page.unmount()
 
     const system = await enterDirectly('/settings/system/general')
-    expect(system.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'run', 'connection', 'startup', 'agents', 'voice'])
+    expect(system.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'run', 'connection', 'startup', 'agents', 'env', 'voice'])
     // (mockup ⑩): the pages under their group headings; the accounts heading went with Users / All projects.
     expect(system.findAll('.subnav-group').map((g) => g.text())).toEqual(['운영', '실행 자원'])
     for (const href of hrefs(system)) expect(href).not.toMatch(/\/settings\/(workspaces|system\/security)/)

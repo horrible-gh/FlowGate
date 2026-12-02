@@ -16,7 +16,7 @@ export default {
   licenses: {
     "window_title": "오픈소스 라이선스",
     "close": "닫기",
-    "tab_project": "FlowGate 전체",
+    "tab_project": `${PRODUCT_NAME} 전체`,
     "col_component": "구성요소",
     "col_file": "파일",
     "col_license": "라이선스",

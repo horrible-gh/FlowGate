@@ -13,7 +13,7 @@ export default {
   licenses: {
     "window_title": "オープンソースライセンス",
     "close": "閉じる",
-    "tab_project": "FlowGate 全体",
+    "tab_project": `${PRODUCT_NAME} 全体`,
     "col_component": "構成要素",
     "col_file": "ファイル",
     "col_license": "ライセンス",

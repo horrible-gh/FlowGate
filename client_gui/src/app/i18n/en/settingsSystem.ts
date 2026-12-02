@@ -1,4 +1,5 @@
 // Part of the gui.settings strings: agents, system_nav, env. Merged by ../en.ts.
+import { PRODUCT_NAME } from '../../../shared/productName.ts'
 
 export default {
   agents: {
@@ -294,7 +295,7 @@ export default {
   // flowgate.v02test.0114 F114-5: System › Resources › Environment variables · PATH.
   env: {
     title: 'Environment variables · PATH',
-    sub: 'Applied to every command FlowGate runs.',
+    sub: `Applied to every command ${PRODUCT_NAME} runs.`,
     tabs_aria: 'Environment variables · PATH tabs',
     tabs: {
       vars: 'Variables',
@@ -320,7 +321,7 @@ export default {
       hide: 'Hide',
       builtin: 'Filled in automatically',
       empty: 'No variables registered.',
-      reserved: 'FlowGate uses this name, so it cannot be registered.',
+      reserved: `${PRODUCT_NAME} uses this name, so it cannot be registered.`,
       created: 'Added variable {name}.',
       delete_confirm: 'Delete variable {name}?',
     },

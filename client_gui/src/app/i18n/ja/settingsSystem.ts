@@ -1,4 +1,5 @@
 // Part of the gui.settings strings: agents, system_nav, env. Merged by ../ja.ts.
+import { PRODUCT_NAME } from '../../../shared/productName.ts'
 
 export default {
   agents: {
@@ -294,7 +295,7 @@ export default {
   // flowgate.v02test.0114 F114-5: システム › 実行リソース › 環境変数 · PATH.
   env: {
     title: '環境変数 · PATH',
-    sub: 'FlowGate が実行するすべてのコマンドに適用されます。',
+    sub: `${PRODUCT_NAME} が実行するすべてのコマンドに適用されます。`,
     tabs_aria: '環境変数 · PATH タブ',
     tabs: {
       vars: '変数',
@@ -320,7 +321,7 @@ export default {
       hide: '隠す',
       builtin: '自動で設定される変数',
       empty: '登録された変数はありません。',
-      reserved: 'この名前は FlowGate が使用しているため登録できません。',
+      reserved: `この名前は ${PRODUCT_NAME} が使用しているため登録できません。`,
       created: '変数 {name} を追加しました。',
       delete_confirm: '変数 {name} を削除しますか？',
     },
