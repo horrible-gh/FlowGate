@@ -867,6 +867,9 @@ def recover():
 
     # Outside all Flow guards and DB transactions. the earlier implementation: invalidated and integrated (ended) attempts' trees.
     workspace.cleanup_finished()
+    # F116-3: a run's end whose line cleanup found G / M busy before the restart is settled now (no later run needed)
+    from flowgate.flow.graph.run.execution import lines
+    lines.recover()
 
 
 def recover_execution(exec_id):
@@ -1166,12 +1169,22 @@ def _settle():
     return settle
 
 
+def execution_wire(run_id, flow_id, attempt_id=None):
+    """The execution counts of a run read (``scheduling.wire``); F116-3: the run read itself (no attempt) also tells
+    the Flow's line branches the Flow branch does not hold (``lines.wire``)."""
+    out = scheduling.wire(run_id, flow_id, attempt_id)
+    if attempt_id is None:
+        from flowgate.flow.graph.run.execution import lines
+        out.update(lines.wire(run_id, flow_id))
+    return out
+
+
 _ACTIONS = {
     "manual_git_blocker": manual_git_blocker,
     "admission": scheduling.admission, "admit": scheduling.admit, "legacy_acquire": scheduling.legacy_acquire,
     # a refused start that only repeated a start of the same execution (no refusal record)
     "duplicate_start": scheduling.duplicate_start,
-    "execution_wire": scheduling.wire, "opening": scheduling.opening, "can_open": scheduling.can_open,
+    "execution_wire": execution_wire, "opening": scheduling.opening, "can_open": scheduling.can_open,
     "prepare_workspace": workspace.prepare,
     "map_token": map_token, "validate_write": validate_write, "loop_state": loop_state,
     "settle": settle, "request_write": request_write, "request_hop": request_hop, "request_loop": request_loop,
