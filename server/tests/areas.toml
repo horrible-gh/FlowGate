@@ -1813,6 +1813,7 @@ source = [
 ]
 tests = [
   "tests/flowgate/test_graph_join_card_api_f116_4.py",
+  "tests/flowgate/test_graph_line_bands_f116_5.py",
   "tests/flowgate/test_graph_lines_f116_2.py",
   "tests/modules/flow_gate/graph_workflow/domain/test_graph_canvas_domain_0045.py",
   "tests/modules/flow_gate/graph_workflow/domain/test_graph_definition_domain_0045.py",

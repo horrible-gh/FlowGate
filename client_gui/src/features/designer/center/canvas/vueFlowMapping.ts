@@ -52,6 +52,7 @@ import { cardNodeRun, cardStateView, type CardStateView } from '../graph/cardSta
 import { progressedEdgeIds } from '../graph/edgeProgress'
 import { lineWarns, type FlowGraph } from '../graph/flowGraph'
 import { NO_RUN_MARKS, isEdgeProtected, type FlowRunMarks } from '../run/flowRunLock'
+import { isJoinNode, lineBand, lineColor, type LineBandView } from './lineBands'
 
 /** Custom node / edge type key: FlowCanvas renders it with FlowNodeCard / FlowEdgePath. */
 export const FLOWGATE_NODE_TYPE = 'flowgate'
@@ -113,6 +114,15 @@ export interface FlowGateNodeData {
    * (kept, never carried over automatically) — the `미인계` chip; absent when none.
    */
   uncarried?: { files: number; attempts: number; unknown: boolean }
+  /**
+   * F116-5: the card's line band — the line's color, name (`_02` ...) and, with a git branch, its branch name — as the
+   * server computed it; absent for a card on no line or not read yet.
+   */
+  line?: LineBandView
+  /** F116-5: a join card (its own shape). */
+  join?: boolean
+  /** F116-5: a plain card fed by two or more lines (an existing Flow): "use a join card". */
+  joinCardNeeded?: boolean
 }
 
 /** integration states the card chip names (an integrated / absent one says nothing). */
@@ -146,6 +156,9 @@ export interface FlowGateEdgeData {
   protected?: boolean
   /** an execution line into a node the work is going through now. */
   running?: boolean
+  /** F116-5: the line the arrow carries and its color (drawn under the run state color); absent when none. */
+  lineNo?: number
+  lineColor?: string
 }
 
 /** flowgate.v02.0056 F2-1: the approval fields (FlowGateApprovalOptions) ride along; absent = no [승인]. */
@@ -224,6 +237,10 @@ export function toVueFlowNodes(
     // v02gui.0015 T2: from the run read's node run first, as the integration chip.
     const uncarried = runNode && 'uncarriedChanges' in runNode ? runNode.uncarriedChanges : node.nodeRun?.uncarriedChanges
     if (uncarried && uncarried.attempts > 0) data.uncarried = { files: uncarried.files, attempts: uncarried.attempts, unknown: uncarried.unknown }
+    const band = lineBand(graph, node)
+    if (band) data.line = band
+    if (isJoinNode(node)) data.join = true
+    if (node.joinCardNeeded === true) data.joinCardNeeded = true
     const mapped: FlowGateVueFlowNode = {
       id: node.id,
       type: FLOWGATE_NODE_TYPE,
@@ -279,6 +296,11 @@ export function toVueFlowEdges(
       data.issueText = issues.get(edge.id)
     }
     if (edge.id === selectedEdgeId) data.selected = true
+    const color = edge.edgeClass === 'reference' ? null : lineColor(edge.lineNo)
+    if (color && typeof edge.lineNo === 'number') {
+      data.lineNo = edge.lineNo
+      data.lineColor = color
+    }
     edges.push({
       id: edge.id,
       type: FLOWGATE_EDGE_TYPE,

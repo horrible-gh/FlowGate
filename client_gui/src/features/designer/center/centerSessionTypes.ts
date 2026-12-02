@@ -118,6 +118,16 @@ export interface DesignerCenterState {
   timeMachine: FlowTimeMachineDialog | null
 }
 
+/**
+ * F116-5: what merging an unmerged line branch did — merged, stopped on a conflict (the existing merge attempt waits for
+ * the resolver), refused (the server's words), or not offered now.
+ */
+export type LineMergeOutcome =
+  | { readonly kind: 'merged' }
+  | { readonly kind: 'conflict'; readonly mergeId: number | null }
+  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'unavailable' }
+
 export interface DesignerCenterSession {
   /** Read-only view of the whole Center state. */
   readonly state: DeepReadonly<DesignerCenterState>
@@ -237,6 +247,19 @@ export interface DesignerCenterSession {
   readonly activeCanValidate: ComputedRef<boolean>
   /** Read the Flow again, dropping local draft edits a refused save left. */
   reloadDraft(flowId: string): void
+  /**
+   * F116-5: makes the arrow the one that continues its source card's line (F116-2 mainline) and reads the Flow again, so
+   * the lines not pinned yet are numbered and banded anew at once. A refusal is told through the draft notice. Whether
+   * the server took it (false: nothing to change, not offered now, or refused).
+   */
+  continueLine(flowId: string, edgeId: string): Promise<boolean>
+  /** F116-5: the source can merge a line branch the run left unmerged (the existing branch merge). */
+  readonly canMergeLines: boolean
+  /**
+   * F116-5 (requirement 3.6): merges a line branch the completed run left unmerged into its Flow branch with the existing
+   * branch merge (never pushed), then reads the Flow again.
+   */
+  mergeUnmergedLine(flowId: string, lineNo: number): Promise<LineMergeOutcome>
 
   // the Flow's server run (run/flowRunControl.ts).
   /** The source can run Flows (the sample source cannot). */

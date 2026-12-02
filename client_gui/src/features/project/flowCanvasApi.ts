@@ -25,12 +25,16 @@ import type {
   FlowCanvasGraphNode,
   FlowCanvasLayoutInput,
   FlowCanvasLayoutResult,
+  FlowCanvasLine,
+  FlowCanvasLines,
   FlowCanvasNode,
+  FlowCanvasNodeLine,
   FlowCanvasNodeRun,
   FlowCanvasOwnership,
   FlowCanvasRun,
   FlowCanvasSlot,
   FlowCanvasTitleState,
+  FlowCanvasUnmergedLine,
   FlowCanvasView,
   FlowCanvasViewport,
   FlowCardRef,
@@ -208,7 +212,62 @@ function toRunBand(raw: Raw): Partial<FlowCanvasRun> {
       : {}),
     // (W1): the same read's automatic Q&A responder fact, kept only when sent.
     ...(typeof raw.qa_responding === 'boolean' ? { qaResponding: raw.qa_responding } : {}),
+    // F116-5 (F116-3): the line branches the Flow branch does not hold and whether the completed run left one.
+    ...(Array.isArray(raw.unmerged_lines) ? { unmergedLines: toUnmergedLines(raw.unmerged_lines) } : {}),
+    ...(typeof raw.has_unmerged_lines === 'boolean' ? { hasUnmergedLines: raw.has_unmerged_lines } : {}),
   }
+}
+
+/** F116-5 (F116-3): `unmerged_lines` -> the lines with a branch name, in the server's order. */
+export function toUnmergedLines(raw: unknown): FlowCanvasUnmergedLine[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter((line): line is Raw => !!line && typeof line === 'object' && typeof line.branch === 'string' && !!line.branch && count(line.line_no) !== null)
+    .map((line) => ({
+      lineNo: count(line.line_no)!,
+      suffix: str(line.suffix),
+      branch: line.branch,
+      head: str(line.head),
+      worktree: line.worktree === true,
+    }))
+}
+
+/** F116-5: a card's `line` block -> FlowCanvasNodeLine, or null (no line, or malformed). */
+export function toNodeLine(raw: unknown): FlowCanvasNodeLine | null {
+  const value = raw as Raw | null
+  const lineNo = count(value?.line_no)
+  if (!value || typeof value !== 'object' || !lineNo) return null
+  return { lineNo, suffix: str(value.suffix), head: value.head === true, pinned: value.pinned === true }
+}
+
+/** F116-5: the top-level `lines` block -> FlowCanvasLines, or null (none drawn, or malformed). */
+export function toLines(raw: unknown): FlowCanvasLines | null {
+  const value = raw as Raw | null
+  if (!value || typeof value !== 'object' || !Array.isArray(value.lines)) return null
+  const lines: FlowCanvasLine[] = value.lines
+    .filter((line: unknown): line is Raw => !!line && typeof line === 'object' && !!count((line as Raw).line_no))
+    .map((line: Raw) => ({
+      lineNo: count(line.line_no)!,
+      suffix: str(line.suffix),
+      headNodeKey: str(line.head_node_key),
+      pinned: line.pinned === true,
+      edgeIds: Array.isArray(line.edge_ids) ? line.edge_ids.filter((id: unknown): id is string => typeof id === 'string') : [],
+      branch: str(line.branch),
+    }))
+  const mainlines = Array.isArray(value.mainlines)
+    ? value.mainlines
+      .filter((m: unknown): m is Raw => !!m && typeof (m as Raw).source === 'string' && typeof (m as Raw).target === 'string')
+      .map((m: Raw) => ({ source: m.source as string, target: m.target as string }))
+    : []
+  const violations = Array.isArray(value.violations)
+    ? value.violations
+      .filter((v: unknown): v is Raw => !!v && typeof (v as Raw).node_key === 'string')
+      .map((v: Raw) => ({
+        nodeKey: v.node_key as string,
+        lines: Array.isArray(v.lines) ? v.lines.filter((n: unknown): n is number => typeof n === 'number') : [],
+      }))
+    : []
+  return { flowBranch: str(value.flow_branch) || null, lines, mainlines, violations }
 }
 
 function toView(raw: Raw | null | undefined): FlowCanvasView | null {
@@ -261,6 +320,9 @@ function toNode(raw: Raw): FlowCanvasNode {
     ...('title_state' in raw ? { titleState: toTitleState(raw.title_state) } : {}),
     // flowgate.v02test.0077: the card's display ids, kept only when sent (null = no number yet).
     ...('card_ref' in raw ? { cardRef: toCardRef(raw.card_ref) } : {}),
+    // F116-5: the card's line and whether it needs a join card, kept only when sent.
+    ...('line' in raw ? { line: toNodeLine(raw.line) } : {}),
+    ...(typeof raw.join_card_needed === 'boolean' ? { joinCardNeeded: raw.join_card_needed } : {}),
   }
 }
 
@@ -293,6 +355,9 @@ function toEdge(raw: Raw): FlowCanvasEdge {
     target: String(raw.target),
     relation: str(raw.relation),
     editable: raw.editable === true,
+    // F116-5: the line the execution arrow carries, kept only when sent.
+    ...('line_no' in raw ? { lineNo: num(raw.line_no) } : {}),
+    ...(typeof raw.continues_line === 'boolean' ? { continuesLine: raw.continues_line } : {}),
   }
 }
 
@@ -342,6 +407,8 @@ export function toFlowCanvas(raw: Raw): FlowCanvas {
     graph: toGraphBlock(raw.graph),
     // Absent from an older server's answer: the Canvas then says nothing about the run.
     ...('run' in raw ? { run: toRun(raw.run) } : {}),
+    // F116-5: the lines of the drawn definition, kept only when sent.
+    ...('lines' in raw ? { lines: toLines(raw.lines) } : {}),
   }
 }
 

@@ -1,7 +1,7 @@
 <template>
   <p v-if="notice?.kind === 'error'" class="draft-action-notice" role="alert"
     data-test="designer-draft-notice" :data-code="notice.code">
-    {{ t(noticeKey(notice.code), { code: notice.code }) }}
+    {{ notice.message ? notice.message : t(noticeKey(notice.code), { code: notice.code }) }}
   </p>
 </template>
 
@@ -14,6 +14,8 @@ import type { DraftEditState } from './draftController'
 // F104-2: a new Flow's default 요구사항 card that could not be placed (`default_card_*` codes) is told
 // with its own words: the card is missing and can be dragged from the Palette. Its first save failing
 // (`default_card_save_failed`) is told apart: the card is on the Canvas and the save is retried.
+// F116-5: a placement rule's refusal (and a refused line change) is told in the server's words, which name the cards a new
+// card may follow (`graph_anchor_closed`) or ask for a join card (`graph_join_card_required`).
 defineProps<{ notice: DraftEditState['notice'] }>()
 const { t } = useI18n()
 const noticeKey = (code: string) => code === 'default_card_save_failed'

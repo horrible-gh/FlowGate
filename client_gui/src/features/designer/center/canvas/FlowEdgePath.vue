@@ -23,6 +23,8 @@
   >
     <title v-if="issue && issueText">{{ issueText }}</title>
     <path class="flow-edge-hit" :d="path" data-test="designer-canvas-edge-hit" />
+    <!-- F116-5: the line the arrow carries, a wide translucent band in the line's color under the run state line. -->
+    <path v-if="lineColor" class="flow-edge-line" :d="path" :style="{ stroke: lineColor }" data-test="designer-canvas-edge-line" :data-line-no="lineNo ?? undefined" />
     <path class="flow-edge-path" :d="path" data-test="designer-canvas-edge-path" />
     <path v-if="routedEdge?.drawArrow !== false" class="flow-edge-arrow" :d="arrow" data-test="designer-canvas-edge-arrow" />
     <g
@@ -86,6 +88,9 @@ const props = withDefaults(
     protectedTarget?: boolean
     /** a line into a node the work is going through now. */
     running?: boolean
+    /** F116-5: the color of the line the arrow carries, and its number; null when none. */
+    lineColor?: string | null
+    lineNo?: number | null
   }>(),
   {
     sourcePosition: Position.Right,
@@ -101,6 +106,8 @@ const props = withDefaults(
     deletable: false,
     protectedTarget: false,
     running: false,
+    lineColor: null,
+    lineNo: null,
   },
 )
 
@@ -165,6 +172,16 @@ const arrow = computed(() => {
 </script>
 
 <style scoped>
+/* F116-5: the line band under the arrow (never takes the pointer: the hit path does). */
+.flow-edge-line {
+  fill: none;
+  stroke-width: 8;
+  stroke-opacity: 0.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
 /* Keep the line and arrow opaque and scaled together by the Canvas viewport. */
 .flow-edge-path {
   fill: none;

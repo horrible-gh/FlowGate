@@ -35,11 +35,12 @@
        was (same top padding); the buttons are 20x20 with a 13px icon. -->
   <div
     class="flow-node-card"
-    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown', 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict' }"
-    :style="{ '--flow-node-accent': kind.accent }"
+    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'has-line': !!data.line, 'needs-join': data.joinCardNeeded === true }"
+    :style="data.line ? { '--flow-node-accent': kind.accent, '--flow-node-line': data.line.color } : { '--flow-node-accent': kind.accent }"
     data-test="designer-canvas-node"
     :data-node-id="id"
-    :data-kind="kind.key"
+    :data-kind="data.join ? 'join' : kind.key"
+    :data-line-no="data.line?.lineNo"
     :data-connectable="data.connectable ? 'true' : 'false'"
     :data-issue="data.issue ? 'true' : 'false'"
     :title="data.issue && data.issueText ? data.issueText : undefined"
@@ -194,6 +195,10 @@ import { cardDocumentButtonKey, type CardDocumentButton, type CardDocumentOpen }
 import { cardStateReasonText } from '../graph/cardStateView'
 import { documentTitleShown } from '@/features/documentWindow/documentWindowModel'
 
+/** F116-5: the join card's glyph (two lines meeting into one) and color. */
+const JOIN_CARD_ICON = 'M4 5c5 0 6 7 11 7h5 M4 19c5 0 6-7 11-7 M17 9l3 3-3 3'
+const JOIN_CARD_ACCENT = '#2dd4bf'
+
 const props = defineProps<{
   id: string
   data: FlowGateNodeData
@@ -261,7 +266,11 @@ function documentLabel(doc: CardDocumentButton): string {
 }
 
 // flowgate.v02.0070 T#4 (B4): the same kind display as the Inspector header (a B root is a 버그).
-const kind = computed(() => flowNodeKindView(props.data.kind, props.data.docType))
+// F116-5: a join card has its own glyph, color and name (it is no work card: no document, no AI).
+const kind = computed(() => {
+  const view = flowNodeKindView(props.data.kind, props.data.docType)
+  return props.data.join ? { ...view, icon: JOIN_CARD_ICON, accent: JOIN_CARD_ACCENT, labelKey: 'gui.designer.lines.join_card' } : view
+})
 const kindLabelKey = computed(() => kind.value.labelKey)
 const state = computed(() => flowNodeStateDisplay(props.data.state))
 
@@ -777,5 +786,35 @@ const showTitle = computed(() => !isDefaultCardTitle(props.data.title, kindLabel
 .flow-node-card.has-issue {
   outline: 2px solid #ff9d51;
   outline-offset: 2px;
+}
+
+/* F116-5: the line the card is on — a band of the line's color along the card's left edge. */
+.flow-node-card.has-line::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  background: var(--flow-node-line);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* F116-5: a join card — a double frame with round ends on a striped ground, told apart from a work card at a glance. */
+.flow-node-card.is-join {
+  border: 4px double var(--flow-node-accent);
+  border-radius: 32px;
+  background: repeating-linear-gradient(135deg, #12293b 0 9px, #0e2132 9px 18px);
+}
+
+.flow-node-card.is-join .flow-node-head {
+  padding-left: 16px;
+}
+
+/* F116-5: a plain card fed by two or more lines — "use a join card" (the note under it says so). */
+.flow-node-card.needs-join {
+  outline: 2px dashed var(--fg2-status-warning-fg, #f59e0b);
+  outline-offset: 3px;
 }
 </style>
