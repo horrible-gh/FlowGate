@@ -441,6 +441,8 @@ export default {
       command_card: {
         count: '{count} command(s)',
         empty: 'No commands',
+        edit: 'Edit commands',
+        run_title: 'Run #{no} · {result}',
         running: 'Running {current}/{total}',
         succeeded: 'Succeeded {succeeded}/{total}',
         partial: 'Partly failed {succeeded}/{total}',

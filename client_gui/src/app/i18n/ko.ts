@@ -444,6 +444,8 @@ export default {
       command_card: {
         count: '커맨드 {count}개',
         empty: '커맨드 없음',
+        edit: '커맨드 편집',
+        run_title: '실행 #{no} · {result}',
         running: '실행 중 {current}/{total}',
         succeeded: '성공 {succeeded}/{total}',
         partial: '일부 실패 {succeeded}/{total}',
