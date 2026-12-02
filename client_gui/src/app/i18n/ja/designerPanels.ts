@@ -126,7 +126,6 @@ export default {
       verify_max_runs: '検証 最大回数',
       verify_run_sec: '検証 1回の時間',
       // flowgate.v02test.0081: a test card's time settings (the test run work AI's ⚙).
-      auto_case_timeout_sec: '自動ケース',
       ai_judge_mode: 'AI 判定',
       ai_judge_run_sec: '1回の時間',
       ai_judge_runs: '回数',

@@ -134,6 +134,7 @@ export function toTestSpecRun(raw: unknown): TestSpecRun | null {
     runId,
     status: text(row.status),
     phase: text(row.phase),
+    worktreeWait: text(row.worktree_wait),
     overall: text(row.overall),
     runKind: text(row.run_kind),
     caseTotal: whole(row.case_total),
@@ -172,6 +173,7 @@ export function toTestSpecView(raw: unknown): TestSpecView {
   const progress = record(data.progress)
   const gate = record(data.gate)
   const capabilities = record(data.case_capabilities)
+  const timeouts = record(data.case_timeouts)
   return {
     docId,
     kind,
@@ -182,6 +184,7 @@ export function toTestSpecView(raw: unknown): TestSpecView {
     tsrReviewStatus: text(tsr ? data.doc_review_status : data.tsr_review_status),
     cases: list(data.cases).flatMap((item) => toTestSpecCase(item) ?? []),
     caseCapabilities: Object.fromEntries(Object.entries(capabilities).flatMap(([id, value]) => (text(value) ? [[id, value as string]] : []))),
+    caseTimeouts: Object.fromEntries(Object.entries(timeouts).flatMap(([id, value]) => (typeof value === 'number' && Number.isFinite(value) ? [[id, value]] : []))),
     specErrors: list(data.errors).length,
     details: {
       complete: whole(data.contract_version) !== 2 || Array.isArray(data.cases),
@@ -333,6 +336,7 @@ export function toTestSpecCaseDetail(raw: unknown): TestSpecCaseDetail | null {
       automationRef: written(row.automation_ref),
       runCommand: written(row.run_command),
       runCwd: written(row.run_cwd),
+      timeoutSec: typeof row.timeout_sec === 'number' && Number.isFinite(row.timeout_sec) ? row.timeout_sec : null,
       testAssets: written(row.test_assets),
     },
   }
@@ -395,7 +399,8 @@ export function testSpecCasePayload(item: TestSpecCaseDetail): TestSpecCasePaylo
     category: item.category, required: item.required, input: item.fields.input, check_points: item.fields.checkPoints,
     automation_ref: item.fields.automationRef ?? null, test_assets: item.fields.testAssets ?? null,
     ...(item.fields.runCommand ? { run_command: item.fields.runCommand } : {}),
-    ...(item.fields.runCwd ? { run_cwd: item.fields.runCwd } : {}) }
+    ...(item.fields.runCwd ? { run_cwd: item.fields.runCwd } : {}),
+    ...(typeof item.fields.timeoutSec === 'number' ? { timeout_sec: item.fields.timeoutSec } : {}) }
 }
 
 // the v1 TS editing calls (GET/PUT test-brief, PUT test-spec) are gone from the client. The

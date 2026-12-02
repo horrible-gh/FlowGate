@@ -230,219 +230,39 @@
         </div>
       </section>
 
-      <!-- ── Project access ── -->
-      <section v-else-if="tab === 'projects'" class="fgs-panel" data-panel="projects">
-        <div class="fgs-phead">
-          <span class="fgs-tico"><SettingsIcon name="folder" size="lg" /></span>
-          <h2>{{ t('gui.settings.detail.project_access') }}</h2>
-        </div>
-        <div class="fgs-panel-body">
-          <div class="fgs-card">
-            <div class="fgs-card-h"><span class="fgs-tico sm"><SettingsIcon name="gear" /></span><b>{{ t('gui.settings.detail.default_access') }}</b></div>
-            <div v-for="role in ROLES" :key="role" class="fgs-line" :data-default-role="role">
-              <div class="k"><span class="fgs-pill" :class="rolePillClass(role)"><SettingsIcon :name="roleIcon(role)" size="sm" />{{ roleLabel(role) }}</span></div>
-              <div class="v end">
-                <div class="fgs-segment" role="radiogroup">
-                  <button
-                    v-for="level in ACCESS"
-                    :key="level"
-                    type="button"
-                    :class="{ on: detail.access.defaults[role] === level }"
-                    :title="t(`gui.settings.access_title.${level}`)"
-                    :disabled="!canManage || busy"
-                    :data-access="level"
-                    @click="saveDefault(role, level)"
-                  >
-                    <SettingsIcon :name="accessIcon(level)" size="sm" />{{ t(`gui.settings.access.${level}`) }}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="fgs-card">
-            <div class="fgs-card-h">
-              <span class="fgs-tico sm warn"><SettingsIcon name="user" /></span>
-              <b>{{ t('gui.settings.detail.exceptions') }}</b>
-              <span class="fgs-pill warn" data-testid="exception-count">{{ exceptionCount }}</span>
-              <div class="fgs-push">
-                <div class="fgs-chips">
-                  <button
-                    v-for="project in detail.projects"
-                    :key="project.project_id"
-                    type="button"
-                    class="fgs-chip"
-                    :class="{ on: project.project_id === selectedProject }"
-                    :data-project="project.project_id"
-                    @click="selectedProject = project.project_id"
-                  >
-                    <SettingsIcon v-if="project.project_id === selectedProject" name="folder" size="sm" />{{ project.project_name }}
-                  </button>
-                </div>
-              </div>
-            </div>
-            <p v-if="!detail.projects.length" class="fgs-empty">{{ t('gui.settings.detail.no_projects') }}</p>
-            <div v-for="member in (selectedProject ? detail.members : [])" :key="member.user_id" class="fgs-line" :data-exception-member="member.user_id">
-              <div class="k"><div class="fgs-who"><div class="fgs-av sm">{{ initials(member.username) }}</div><b>{{ member.username }}</b></div></div>
-              <div class="v">
-                <span class="fgs-pill" :class="rolePillClass(member.role)"><SettingsIcon :name="roleIcon(member.role)" size="sm" />{{ roleLabel(member.role) }}</span>
-                <span class="fgs-spacer" />
-                <span class="excmark"><span v-if="exceptionOf(member.user_id)" class="exc" :title="t('gui.settings.detail.exception')" /></span>
-                <div class="fgs-segment" role="radiogroup">
-                  <button
-                    type="button"
-                    :class="{ on: !exceptionOf(member.user_id) }"
-                    :title="t('gui.settings.detail.role_default')"
-                    :disabled="!canManage || busy"
-                    data-access="default"
-                    @click="saveException(member.user_id, 'default')"
-                  >
-                    {{ t('gui.settings.detail.default_is', { access: t(`gui.settings.access.${detail.access.defaults[member.role]}`) }) }}
-                  </button>
-                  <button
-                    v-for="level in ACCESS"
-                    :key="level"
-                    type="button"
-                    :class="{ on: exceptionOf(member.user_id) === level }"
-                    :title="t(`gui.settings.access_title.${level}`)"
-                    :disabled="!canManage || busy"
-                    :data-access="level"
-                    @click="saveException(member.user_id, level)"
-                  >
-                    <SettingsIcon :name="accessIcon(level)" size="sm" />{{ t(`gui.settings.access.${level}`) }}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Project roles of the teams added to this workspace (the project's team-roles). -->
-          <div v-if="teamList.length && selectedProject && (canManage || teamRolesReady)" class="fgs-card" data-testid="team-project-roles">
-            <div class="fgs-card-h">
-              <span class="fgs-tico sm teal"><SettingsIcon name="users" /></span>
-              <b>{{ t('gui.settings.ws_team.project_roles') }}</b>
-              <span class="fgs-muted">{{ projectName(selectedProject) }}</span>
-            </div>
-            <p v-if="teamRolesError" class="fgs-error" role="alert">{{ teamRolesError }}</p>
-            <div v-for="team in teamList" :key="team.team_id" class="fgs-line" :class="{ dim: !isOn(team.is_active) }" :data-team-project-role="team.team_id">
-              <div class="k">
-                <div class="fgs-who"><div class="fgs-av sm">{{ initials(team.name) }}</div><b>{{ team.name }}</b></div>
-              </div>
-              <div class="v end">
-                <div class="fgs-segment" role="radiogroup">
-                  <button
-                    type="button"
-                    :class="{ on: !teamProjectRole(team.team_id) }"
-                    :disabled="!canManage || busy || !teamRolesReady"
-                    data-team-role="none"
-                    @click="saveTeamProjectRole(team, null)"
-                  >
-                    {{ t('gui.settings.ws_team.no_project_role') }}
-                  </button>
-                  <button
-                    v-for="role in PROJECT_ROLE_IDS"
-                    :key="role"
-                    type="button"
-                    :class="{ on: teamProjectRole(team.team_id) === role }"
-                    :disabled="!canManage || busy || !teamRolesReady || !isOn(team.is_active)"
-                    :data-team-role="role"
-                    @click="saveTeamProjectRole(team, role)"
-                  >
-                    {{ t(`gui.settings.project_roles.${role}`) }}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <!-- ── Project access (components/WorkspaceProjectAccess.vue) ── -->
+      <WorkspaceProjectAccess
+        v-else-if="tab === 'projects'"
+        v-model:selected-project="selectedProject"
+        :workspace-id="workspaceId"
+        :detail="detail"
+        :can-manage="canManage"
+        :busy="busy"
+        :team-list="teamList"
+        :apply="apply"
+        :run-change="runChange"
+        :user-name="userName"
+        :project-name="projectName"
+      />
     </template>
 
-    <!-- Add member: a person or a team -->
-    <ModalShell :open="addOpen" size="sm" :aria-label="t('gui.settings.detail.add_member')" @close="addOpen = false">
-      <template #header><h2 class="fgs-modal-title">{{ t('gui.settings.detail.add_member') }}</h2></template>
-      <div class="fgs-formfield">
-        <div class="fgs-segment" role="radiogroup" data-testid="add-kind">
-          <button type="button" :class="{ on: addKind === 'user' }" data-add-kind="user" @click="setAddKind('user')">
-            <SettingsIcon name="user" size="sm" />{{ t('gui.settings.members.kind_user') }}
-          </button>
-          <button type="button" :class="{ on: addKind === 'team' }" data-add-kind="team" @click="setAddKind('team')">
-            <SettingsIcon name="users" size="sm" />{{ t('gui.settings.members.kind_team') }}
-          </button>
-        </div>
-      </div>
-      <div v-if="addKind === 'team'" class="fgs-formfield">
-        <span class="label">{{ t('gui.settings.members.kind_team') }}</span>
-        <div class="candidates" role="listbox">
-          <button
-            v-for="team in teamCandidates"
-            :key="team.team_id"
-            type="button"
-            class="candidate"
-            role="option"
-            :class="{ on: team.team_id === pickedTeam }"
-            :aria-selected="team.team_id === pickedTeam"
-            :data-team-candidate="team.team_id"
-            @click="pickTeam(team.team_id)"
-          >
-            <span class="fgs-av sm">{{ initials(team.name) }}</span>
-            <span><b>{{ team.name }}</b><small>{{ t('gui.settings.ws_team.people', { n: team.member_count }) }}</small></span>
-          </button>
-          <p v-if="teamCatalogLoading" class="fgs-muted">{{ t('gui.common.loading') }}</p>
-          <p v-else-if="!teamCandidates.length" class="fgs-muted">{{ t('gui.settings.ws_team.no_team') }}</p>
-        </div>
-      </div>
-      <div v-else class="fgs-formfield">
-        <span class="label">{{ t('gui.settings.detail.user') }}</span>
-        <label class="fgs-search" style="flex: none">
-          <SettingsIcon name="search" class="fgs-search-icon" />
-          <input v-model="candidateQuery" class="fgs-input" :placeholder="t('gui.settings.search_people')" data-testid="candidate-search" @input="searchCandidates" />
-        </label>
-        <div class="candidates" role="listbox">
-          <button
-            v-for="candidate in candidates"
-            :key="candidate.user_id"
-            type="button"
-            class="candidate"
-            role="option"
-            :class="{ on: candidate.user_id === pickedCandidate }"
-            :aria-selected="candidate.user_id === pickedCandidate"
-            :data-candidate="candidate.user_id"
-            @click="pickedCandidate = candidate.user_id"
-          >
-            <span class="fgs-av sm">{{ initials(candidate.username) }}</span>
-            <span><b>{{ candidate.username }}</b><small>{{ candidate.email }}</small></span>
-          </button>
-          <p v-if="!candidates.length" class="fgs-muted">{{ t('gui.settings.no_match') }}</p>
-        </div>
-      </div>
-      <div class="fgs-formfield">
-        <span class="label">{{ t('gui.settings.detail.col_role') }}</span>
-        <div class="fgs-chips">
-          <button type="button" class="fgs-chip" :class="{ on: addRole === 'member' }" data-add-role="member" @click="addRole = 'member'">
-            <SettingsIcon name="user" size="sm" />Member
-          </button>
-          <button type="button" class="fgs-chip" :class="{ on: addRole === 'admin' }" data-add-role="admin" @click="addRole = 'admin'">
-            <SettingsIcon name="star" size="sm" />Admin
-          </button>
-        </div>
-      </div>
-      <p v-if="addKind === 'team' && pickedTeamEntry" class="fgs-hintline" data-testid="team-incoming">
-        {{ t('gui.settings.ws_team.incoming', { n: pickedTeamEntry.member_count }) }}
-      </p>
-      <RouterLink v-if="canInviteUsers && addKind === 'user'" to="/settings/manage/users?create=1" class="fgs-link">
-        <SettingsIcon name="plus" size="sm" />{{ t('gui.settings.detail.new_account') }}
-      </RouterLink>
-      <p v-if="formError" class="fgs-error" role="alert">{{ formError }}</p>
-      <template #footer>
-        <div class="fgs-modal-actions">
-          <button type="button" class="fgs-btn" @click="addOpen = false">{{ t('gui.common.cancel') }}</button>
-          <button type="button" class="fgs-btn pri" :disabled="busy || (addKind === 'team' ? !pickedTeam : !pickedCandidate)" data-testid="member-add-confirm" @click="submitAdd">
-            {{ t('gui.settings.detail.add_confirm') }}
-          </button>
-        </div>
+    <!-- Add member: a person or a team (components/WorkspaceAddMemberDialog.vue) -->
+    <WorkspaceAddMemberDialog
+      v-model:open="addOpen"
+      v-model:form-error="formError"
+      :workspace-id="workspaceId"
+      :team-list="teamList"
+      :busy="busy"
+      :apply="apply"
+      :apply-and-reload="applyAndReload"
+      @update:team-people="pickedTeamPeople = $event"
+    >
+      <template #user-extra>
+        <RouterLink v-if="canInviteUsers" to="/settings/manage/users?create=1" class="fgs-link">
+          <SettingsIcon name="plus" size="sm" />{{ t('gui.settings.detail.new_account') }}
+        </RouterLink>
       </template>
-    </ModalShell>
+    </WorkspaceAddMemberDialog>
 
     <!-- Member menu -->
     <ModalShell :open="!!memberMenu" size="sm" :aria-label="memberMenu?.username" @close="memberMenu = null">
@@ -582,6 +402,9 @@ import { useCurrentUser } from '@/core/auth/currentUser'
 import { systemCan } from '@shared/permissions/capabilities'
 import SettingsIcon from '../SettingsIcon.vue'
 import ChangeImpactDialog from '../components/ChangeImpactDialog.vue'
+import WorkspaceAddMemberDialog from '../components/WorkspaceAddMemberDialog.vue'
+import WorkspaceProjectAccess from '../components/WorkspaceProjectAccess.vue'
+import { isOn, roleIcon, rolePillClass, stateDot } from '../components/workspaceLabels'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav, { type SubnavItem } from '../components/SettingsSubnav.vue'
 import { useManageNav } from '../components/manageNav'
@@ -590,46 +413,12 @@ import { useSettingsToasts } from '../components/useSettingsToasts'
 import { usePagedList } from '../components/usePagedList'
 import { allows, refusalReason, reportsCapabilities, useAccessLists } from '../capabilities'
 import type { SettingsIconName } from '../icons'
-import {
-  addMember,
-  assignProjectTeamRole,
-  changeMemberRole,
-  getTeamCatalogDetail,
-  getWorkspace,
-  listMemberCandidates,
-  listProjectTeamRoles,
-  listTeamCatalog,
-  listWorkspaceTeams,
-  removeMember,
-  removeWorkspaceTeam,
-  revokeProjectTeamRole,
-  setDefaultAccess,
-  setProjectAccess,
-  setWorkspaceTeam,
-  transferOwner,
-} from '../api'
+import { changeMemberRole, getWorkspace, listWorkspaceTeams, removeMember, removeWorkspaceTeam, setWorkspaceTeam, transferOwner } from '../api'
 import { downloadCsv, initials, relativeTime, toCsv } from '../format'
-import {
-  PROJECT_ROLE_IDS,
-  type MemberCandidate,
-  type ProjectAccess,
-  type ProjectRoleId,
-  type ProjectTeamRole,
-  type TeamCatalogEntry,
-  type UserState,
-  type WorkspaceDetail,
-  type WorkspaceMember,
-  type WorkspaceMemberSource,
-  type WorkspaceRole,
-  type WorkspaceTeam,
-  type WorkspaceTeamMember,
-  type WorkspaceTeamRole,
-} from '../types'
+import type { WorkspaceDetail, WorkspaceMember, WorkspaceMemberSource, WorkspaceRole, WorkspaceTeam, WorkspaceTeamMember, WorkspaceTeamRole } from '../types'
 
 type DetailTab = 'members' | 'projects'
 
-const ROLES: WorkspaceRole[] = ['owner', 'admin', 'member']
-const ACCESS: ProjectAccess[] = ['admin', 'dev', 'review', 'none']
 // A team is added as Member or Admin, never Owner.
 const TEAM_ROLES: WorkspaceTeamRole[] = ['member', 'admin']
 
@@ -732,11 +521,6 @@ async function apply(spec: ChangeSpec<WorkspaceDetail>, message?: string): Promi
 
 // ── labels ──
 const roleLabel = (role: WorkspaceRole) => t(`gui.settings.roles.${role}`)
-const roleIcon = (role: WorkspaceRole): SettingsIconName => (role === 'owner' ? 'crown' : role === 'admin' ? 'star' : 'user')
-const rolePillClass = (role: WorkspaceRole) => (role === 'member' ? '' : role)
-const stateDot = (state: UserState) => (state === 'active' ? 'fgs-c-ok' : state === 'invited' ? 'fgs-c-warn' : 'fgs-c-off')
-const accessIcon = (level: ProjectAccess): SettingsIconName =>
-  level === 'admin' ? 'key' : level === 'dev' ? 'code' : level === 'review' ? 'eye' : 'ban'
 
 // ── members ──
 const memberQuery = ref('')
@@ -801,99 +585,13 @@ function exportMembers() {
   downloadCsv(`${detail.value.name}-members.csv`, csv)
 }
 
-// add
+// add (components/WorkspaceAddMemberDialog.vue); the people of a team it picked are kept for the impact dialog's names
 const addOpen = ref(false)
-const candidateQuery = ref('')
-const candidates = ref<MemberCandidate[]>([])
-const pickedCandidate = ref<string | null>(null)
-const addRole = ref<'member' | 'admin'>('member')
-let searchSeq = 0
-
-async function searchCandidates() {
-  const seq = ++searchSeq
-  try {
-    const found = await listMemberCandidates(props.workspaceId, candidateQuery.value.trim())
-    if (seq === searchSeq) candidates.value = found
-  } catch (err) {
-    if (seq === searchSeq) formError.value = err instanceof Error ? err.message : String(err)
-  }
-}
+const pickedTeamPeople = ref<WorkspaceTeamMember[]>([])
 
 function openAdd() {
-  candidateQuery.value = ''
-  pickedCandidate.value = null
-  addRole.value = 'member'
-  addKind.value = 'user'
-  pickedTeam.value = null
-  pickedTeamPeople.value = []
   formError.value = null
   addOpen.value = true
-  void searchCandidates()
-}
-
-// add a team: the enabled teams not yet in this workspace
-const addKind = ref<'user' | 'team'>('user')
-const teamCatalog = ref<TeamCatalogEntry[]>([])
-const teamCatalogLoading = ref(false)
-const pickedTeam = ref<string | null>(null)
-const pickedTeamPeople = ref<WorkspaceTeamMember[]>([])
-let teamPickSeq = 0
-
-const teamCandidates = computed(() => {
-  const added = new Set(teamList.value.map((team) => team.team_id))
-  return teamCatalog.value.filter(
-    (team) => isOn(team.is_active) && !added.has(team.team_id) && !team.workspaces.some((w) => w.workspace_id === props.workspaceId),
-  )
-})
-const pickedTeamEntry = computed(() => teamCandidates.value.find((team) => team.team_id === pickedTeam.value) ?? null)
-
-async function setAddKind(kind: 'user' | 'team') {
-  if (addKind.value === kind) return
-  addKind.value = kind
-  formError.value = null
-  if (kind !== 'team') return
-  teamCatalogLoading.value = true
-  try {
-    teamCatalog.value = await listTeamCatalog()
-  } catch (err) {
-    teamCatalog.value = []
-    formError.value = err instanceof Error ? err.message : String(err)
-  } finally {
-    teamCatalogLoading.value = false
-  }
-}
-
-/** Pick a team; its people are read too so the impact dialog can name them. */
-async function pickTeam(teamId: string) {
-  pickedTeam.value = teamId
-  pickedTeamPeople.value = []
-  const seq = ++teamPickSeq
-  try {
-    const found = await getTeamCatalogDetail(teamId)
-    if (seq === teamPickSeq) pickedTeamPeople.value = found.members ?? []
-  } catch {
-    // Names fall back to the user ID in the dialog; adding still works.
-  }
-}
-
-async function submitAdd() {
-  if (addKind.value === 'team') {
-    const team = pickedTeamEntry.value
-    if (!team) return
-    const role = addRole.value
-    if (await applyAndReload(
-      { title: t('gui.settings.ws_team.add_title', { name: team.name, role: roleLabel(role) }), request: setWorkspaceTeam(props.workspaceId, team.team_id, role), confirmEmpty: true },
-      t('gui.settings.ws_team.added', { name: team.name }),
-    )) {
-      addOpen.value = false
-    }
-    return
-  }
-  const picked = candidates.value.find((c) => c.user_id === pickedCandidate.value)
-  if (!picked) return
-  if (await apply({ title: t('gui.settings.ws_change.add', { name: picked.username }), request: addMember(props.workspaceId, picked.user_id, addRole.value) }, t('gui.settings.detail.added', { name: picked.username }))) {
-    addOpen.value = false
-  }
 }
 
 // member menu
@@ -981,7 +679,6 @@ const TeamNames: FunctionalComponent<{ sources: WorkspaceMemberSource[] }> = (pr
 TeamNames.props = ['sources']
 
 // ── teams added to the workspace ──
-const isOn = (value: boolean | number | undefined) => value === true || value === 1
 const teams = ref<WorkspaceTeam[]>([])
 const teamsLoaded = ref(false)
 const openTeams = ref(new Set<string>())
@@ -1070,7 +767,7 @@ function sourceTitle(member: WorkspaceMember): string | undefined {
     .join('\n')
 }
 
-// ── project access ──
+// ── project access (components/WorkspaceProjectAccess.vue) ──
 const selectedProject = ref<string | null>(null)
 
 watch(detail, (value) => {
@@ -1080,104 +777,19 @@ watch(detail, (value) => {
   }
 })
 
-const exceptionCount = computed(() =>
-  (detail.value?.access.exceptions ?? []).filter((e) => e.project_id === selectedProject.value).length,
-)
-
-function exceptionOf(userId: string): ProjectAccess | null {
-  return detail.value?.access.exceptions.find((e) => e.project_id === selectedProject.value && e.user_id === userId)?.access ?? null
-}
-
-function saveDefault(role: WorkspaceRole, level: ProjectAccess) {
-  if (detail.value?.access.defaults[role] === level) return
-  void apply({ title: t('gui.settings.ws_change.default', { role: roleLabel(role), access: t(`gui.settings.access.${level}`) }), request: setDefaultAccess(props.workspaceId, { [role]: level }), confirmEmpty: true })
-}
-
-function saveException(userId: string, level: ProjectAccess | 'default') {
-  const project = selectedProject.value
-  if (!project) return
-  const current = exceptionOf(userId)
-  if ((level === 'default' && !current) || current === level) return
-  void apply({ title: t('gui.settings.ws_change.exception', { name: userName(userId), project: projectName(project) }), request: setProjectAccess(props.workspaceId, project, userId, level), confirmEmpty: true })
-}
-
-// team project roles of the selected project (the existing /rbac/projects/{id}/team-roles)
-const teamRoles = ref<ProjectTeamRole[]>([])
-const teamRolesLoaded = ref(false)
-const teamRolesError = ref<string | null>(null)
-/** The project `teamRoles` belong to. */
-const teamRolesFor = ref<string | null>(null)
-let teamRolesSeq = 0
-
-/** The roles shown are the selected project's own: nothing shows or saves until its answer arrives. */
-const teamRolesReady = computed(() => teamRolesLoaded.value && !!selectedProject.value && teamRolesFor.value === selectedProject.value)
-
-async function loadTeamRoles() {
-  const project = selectedProject.value
-  const seq = ++teamRolesSeq
-  teamRolesError.value = null
-  if (teamRolesFor.value !== project) {
-    // another project: drop the previous project's roles at once
-    teamRoles.value = []
-    teamRolesLoaded.value = false
-    teamRolesFor.value = null
-  }
-  if (!project || tab.value !== 'projects' || !teamList.value.length) {
-    teamRoles.value = []
-    teamRolesLoaded.value = false
-    teamRolesFor.value = null
-    return
-  }
-  try {
-    const found = await listProjectTeamRoles(project)
-    if (seq !== teamRolesSeq) return
-    teamRoles.value = found
-    teamRolesFor.value = project
-    teamRolesLoaded.value = true
-  } catch (err) {
-    if (seq !== teamRolesSeq) return
-    teamRoles.value = []
-    teamRolesLoaded.value = false
-    teamRolesFor.value = null
-    teamRolesError.value = err instanceof Error ? err.message : String(err)
-  }
-}
-
-const teamProjectRole = (teamId: string): string | null =>
-  teamRolesReady.value ? teamRoles.value.find((r) => r.team_id === teamId)?.role_id ?? null : null
-
-async function saveTeamProjectRole(team: WorkspaceTeam, roleId: ProjectRoleId | null) {
-  const project = selectedProject.value
-  if (!project || !canManage.value || !teamRolesReady.value || teamRolesFor.value !== project) return
-  const current = teamProjectRole(team.team_id)
-  if (current === roleId) return
-  const roleText = roleId ? t(`gui.settings.project_roles.${roleId}`) : t('gui.settings.ws_team.no_project_role')
-  const title = t('gui.settings.ws_team.project_role_title', { name: team.name, project: projectName(project), role: roleText })
-  const request = roleId ? assignProjectTeamRole(project, team.team_id, roleId) : revokeProjectTeamRole(project, team.team_id)
+/** A change whose answer is not used (team project roles): the toast once it is applied; the caller reads again. */
+async function runChange<T>(spec: ChangeSpec<T>, message: string): Promise<boolean> {
   formError.value = null
-  const applied = await run({ title, request, confirmEmpty: true })
-  if (!applied) return
-  pushToast(t('gui.settings.ws_team.project_role_changed', { name: team.name }))
-  await loadTeamRoles()
+  const applied = await run(spec)
+  if (!applied) return false
+  pushToast(message)
+  return true
 }
 
-watch([selectedProject, tab, () => teamList.value.length], () => void loadTeamRoles())
 watch(() => props.workspaceId, () => void load())
 onMounted(load)
 </script>
 
 <style scoped src="./workspaceDetailView.css"></style>
 
-<style>
-/* Not scoped: the links are also drawn by the TeamNames function component, which gets no scope attribute. */
-.ws-team-name-link {
-  color: inherit;
-  text-decoration: none;
-}
-
-.ws-team-name-link:hover,
-.ws-team-name-link:focus-visible {
-  color: #54a2ff;
-  text-decoration: underline;
-}
-</style>
+<style src="./workspaceTeamLinks.css"></style>

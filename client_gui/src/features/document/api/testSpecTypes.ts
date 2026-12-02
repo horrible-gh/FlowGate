@@ -72,8 +72,10 @@ export interface TestSpecRun {
   readonly runId: string
   /** `running` | `cancelling` | `passed` | `failed` | `cancelled`. */
   readonly status: string | null
-  /** spec execution phase: `queued` | `preparing` | `executing` | `finalizing` | `finished`. */
+  /** spec execution phase: `queued` | `preparing_worktree` | `preparing` | `executing` | `finalizing` | `finished`. */
   readonly phase: string | null
+  /** F81-32: while `preparing_worktree`, what it waits for — `merge` (the Flow's merge) | `retry` | null. */
+  readonly worktreeWait?: string | null
   /** Server-computed verdict: `PASS` | `FAIL` | `BLOCKED` | `NOT_RUN`. */
   readonly overall: string | null
   /** `spec_execution` (a server run) or a result record. */
@@ -111,6 +113,8 @@ export interface TestSpecView {
   readonly cases: readonly TestSpecCase[]
   /** Case id -> what the server runner can do with it (`case_selectable` | `suite_only` | …). */
   readonly caseCapabilities: Readonly<Record<string, string>>
+  /** F81: code case id -> the seconds its command may run (its own limit, else its card's earlier value). */
+  readonly caseTimeouts?: Readonly<Record<string, number>>
   readonly specErrors: number
   /** Full editor data from the same response; existing summary consumers need not use it. */
   readonly details?: {
@@ -140,7 +144,7 @@ export interface TestSpecView {
   readonly scenario?: TestScenarioReport | null
   /**
    * F81: whether the server can run this TS now (`run_available`); an answer without the field (an earlier server)
-   * reads as true. `runBlockReason` is why not (`managed_worktree_missing`: the Flow has no working folder).
+   * reads as true. `runBlockReason` is why not (`git_integration_disabled`); a missing working folder is prepared by the server.
    */
   readonly runAvailable?: boolean
   readonly runBlockReason?: string | null
@@ -202,6 +206,8 @@ export interface TestSpecCaseFields {
   /** The automated Case's execution command (any language or framework); a stored working directory is kept. */
   readonly runCommand?: string | null
   readonly runCwd?: string | null
+  /** F81: a code case's own time limit in seconds (null: none written; the run uses its fallback). */
+  readonly timeoutSec?: number | null
   readonly testAssets?: string | null
 }
 
@@ -288,6 +294,8 @@ export interface TestSpecCasePayload {
   /** Sent only when written, so a case without an execution command keeps its payload shape. */
   readonly run_command?: string | null
   readonly run_cwd?: string | null
+  /** F81: a code case's time limit in seconds; sent only when written. */
+  readonly timeout_sec?: number | null
   readonly test_assets: string | null
 }
 

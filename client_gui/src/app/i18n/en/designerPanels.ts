@@ -127,7 +127,6 @@ export default {
       verify_max_runs: 'Max verifications',
       verify_run_sec: 'Time per verification',
       // flowgate.v02test.0081: a test card's time settings (the test run work AI's ⚙).
-      auto_case_timeout_sec: 'Automatic case',
       ai_judge_mode: 'AI judgement',
       ai_judge_run_sec: 'Time per run',
       ai_judge_runs: 'Runs',
