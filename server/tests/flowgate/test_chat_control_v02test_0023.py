@@ -306,6 +306,8 @@ def test_api_tool_answers_refusals_in_the_graph_envelope(monkeypatch):
         raise GraphApiError(403, "chat_edit_mode_required", {})
 
     monkeypatch.setattr(authz, "from_run", refuse)
+    # the start keeps its token and run (F95 arms the chat with them): ``caller_from_run``.
+    monkeypatch.setattr(authz, "caller_from_run", lambda run, flow_id, write: refuse(run, flow_id))
     status, body = tools.place_call({"group_id": FA}, {"cards": [{}]})
     assert status == 403 and body["ok"] is False and body["error"]["code"] == "chat_edit_mode_required"
     status, body = tools.start_call({"group_id": FA}, {})
@@ -322,8 +324,13 @@ def test_api_tool_passes_the_flow_and_body_to_the_service(monkeypatch):
     monkeypatch.setattr(service, "start", lambda group, user, body: {"started": body})
     status, body = tools.place_call({"group_id": FA}, {"cards": [{"label": "x"}]})
     assert status == 200 and body["placed"] == {"cards": [{"label": "x"}]} and seen["flow"] == FA
+    from flowgate.interaction.chat.runtime import card_followup
+    monkeypatch.setattr(authz, "caller_from_run", lambda run, flow_id, write: seen.update(start=(flow_id, write))
+                        or authz.Caller(_Scope(), {"group_id": flow_id}, {}, run))
+    monkeypatch.setattr(card_followup, "arm", lambda caller: False)
     status, body = tools.start_call({"group_id": FA}, {"flow_id": FA, "allow_instruction_ai": True})
-    assert status == 200 and body["started"] == {"allow_instruction_ai": True}
+    assert status == 200 and body["started"] == {"allow_instruction_ai": True} and seen["start"] == (FA, True)
+    assert body["followup"] == {"wakes": False}                  # F95: the answer says whether the chat is called again
 
 
 def test_cli_routes_authenticate_before_the_body():

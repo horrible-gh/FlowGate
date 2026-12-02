@@ -5,10 +5,13 @@
   <TestCardWindows v-for="[key, card] in cards" :key="key" :target="card" @idle="releaseTestCardWindows(key)" />
 </template>
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, inject, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { INSPECTOR_HOST } from '../../inspectorHost'
 import type { InspectorTarget } from '../../inspectorTarget'
 import TestCardWindows from './TestCardWindows.vue'
-import { followTestCardWindows, releaseTestCardWindows, testCardScenarioRequest, testCardScenarioRequested, testCardWindowCards } from './testCardSession'
+import { editTestBrief, openTestBrief, TEST_BRIEF_NAME_KEY, testBriefLine } from './testBrief'
+import { followTestCardWindows, releaseTestCardWindows, testBriefSettingOmitted, testCardScenarioRequest, testCardScenarioRequested, testCardWindowCards } from './testCardSession'
 import { useTestCard } from './useTestCard'
 const props = defineProps<{ target: InspectorTarget | null }>()
 const cards = computed(() => [...testCardWindowCards.entries()])
@@ -21,8 +24,18 @@ watch(() => props.target, (target) => {
   if (testCardScenarioRequest.value && target && !testCardScenarioRequested(testCardScenarioRequest.value, target)) testCardScenarioRequest.value = null
 })
 const requestedWindow = computed(() => testCardScenarioRequest.value?.window ?? 'scenario')
-watch(() => !!requested.value && !!requestedCard.value?.canOpen(requestedWindow.value), (ready) => {
+watch(() => requestedWindow.value !== 'brief' && !!requested.value && !!requestedCard.value?.canOpen(requestedWindow.value as 'scenario' | 'report'), (ready) => {
   if (!ready || !requestedCard.value) return
-  if (requestedCard.value.openWindow(requestedWindow.value)) testCardScenarioRequest.value = null
+  if (requestedCard.value.openWindow(requestedWindow.value as 'scenario' | 'report')) testCardScenarioRequest.value = null
+}, { immediate: true })
+// F81-30: the Canvas 지시서 button's request — the 지시서 opens as the Inspector line's 열기 (written) or ✎ (blank).
+const { t } = useI18n()
+const host = inject(INSPECTOR_HOST, null)
+watch(() => (requestedWindow.value === 'brief' ? requested.value : null), (target) => {
+  if (!target) return
+  testCardScenarioRequest.value = null
+  const brief = testBriefLine(target, testBriefSettingOmitted(requestedCard.value))
+  if (brief.written) openTestBrief(target, brief)
+  else editTestBrief(target, brief, t(TEST_BRIEF_NAME_KEY), host)
 }, { immediate: true })
 </script>

@@ -386,6 +386,9 @@ export interface WorktreeErrorDetails {
   // Per-class counts (e.g. hidden / managed / excluded_new), numbers only, server keys.
   counts: Record<string, number>
   protectedUncommitted: number | null
+  // flowgate.v02test.0128: why a remote git command still failed after the server's own retries
+  // (timeout / network / auth / ref_lock / unknown), beside a git_error.
+  cause: string | null
 }
 
 /** A server error carried inside an answer body (floor error, preview error, merge block). */

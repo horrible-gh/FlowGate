@@ -1,0 +1,473 @@
+/* Git panel styles, part 3 of 5: the worktree area and the file management tab. */
+/* flowgate.v02.0066 T#6 — the worktree area (v19 mock-up `gw-*`): summary line, the changed-files
+   list and the commit line. flowgate.v02.0067 T#2: the list is the `파일 관리` tab of the Git
+   modeless (v27 `gw-dialog-*`); it scrolls inside its viewport, so 100+ files never push the commit
+   line below out of the window. */
+.gw-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.gw-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 2px 6px;
+  border-bottom: 1px solid var(--fg2-line);
+  font-size: 10.5px;
+  color: var(--fg2-text);
+}
+
+.gw-summary.is-muted,
+.gw-line.is-muted {
+  color: var(--fg2-muted);
+}
+
+.gw-dot {
+  opacity: 0.6;
+}
+
+.gw-chip {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--fg2-status-warning-border);
+  border-radius: 999px;
+  background: var(--fg2-status-warning-bg);
+  font-size: 9.5px;
+}
+
+.gw-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--fg2-status-info-fg);
+}
+
+.gw-line.is-error {
+  color: var(--fg2-status-danger-fg);
+}
+
+.gw-link {
+  border: 0;
+  padding: 0 2px;
+  background: transparent;
+  color: var(--fg2-blue);
+  font: inherit;
+  cursor: pointer;
+}
+
+.gw-link:disabled,
+.gw-act:disabled,
+.gw-icon:disabled,
+.gw-ai:disabled,
+.gw-iconbtn:disabled {
+  opacity: var(--fg2-control-disabled-opacity);
+  cursor: not-allowed;
+}
+
+.gw-caret {
+  width: 10px;
+  color: var(--fg2-muted);
+}
+
+.gw-num,
+.gw-folder-count {
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--fg2-control-surface);
+  font: 700 9.5px ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: var(--fg2-muted);
+}
+
+.gw-iconbtn,
+.gw-act,
+.gw-ai {
+  flex: none;
+  height: 25px;
+  padding: 0 7px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius-sm);
+  background: var(--fg2-control-surface);
+  color: var(--fg2-control-fg);
+  font: inherit;
+  font-size: 10px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gw-iconbtn {
+  min-width: 26px;
+  padding: 0 4px;
+  font-size: 14px;
+}
+
+.gw-iconbtn.is-on {
+  border-color: var(--fg2-blue);
+}
+
+.gw-act.primary {
+  border-color: var(--fg2-blue);
+  background: var(--fg2-blue);
+  color: #fff;
+}
+
+/* The `파일 관리` tab body (v27 `gw-dialog-stats` / `-search` / `-bulk` / `-files`): it takes the
+   height the commit line leaves and gives it to the list viewport. */
+.gw-files {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.gw-files-stats {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--fg2-line);
+  color: var(--fg2-muted);
+  font-size: 11px;
+}
+
+.gw-files-stats strong {
+  margin-left: 4px;
+  color: var(--fg2-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gw-files-search {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) 104px;
+  gap: 7px;
+}
+
+.gw-files-search .gw-input,
+.gw-files-search .gw-select {
+  width: 100%;
+  height: 34px;
+  padding: 0 11px;
+  font-size: 11px;
+}
+
+/* The selection bar: adjacent on the left in the R §4-4 order, one colour per action. */
+.gw-files-bulk {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-height: 31px;
+}
+
+.gw-files-bulk .gw-act {
+  height: 31px;
+  padding: 0 11px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.gw-bulk-stage {
+  border-color: var(--fg2-blue);
+  background: var(--fg2-blue);
+  color: #fff;
+}
+
+.gw-bulk-unstage {
+  border-color: var(--fg2-status-warning-border);
+  background: var(--fg2-status-warning-bg);
+  color: var(--fg2-status-warning-fg);
+}
+
+.gw-bulk-all {
+  border-color: var(--fg2-status-success-border);
+  background: var(--fg2-status-success-bg);
+  color: var(--fg2-status-success-fg);
+}
+
+.gw-files-count {
+  margin-left: auto;
+  color: var(--fg2-muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.gw-files-empty {
+  margin: 0;
+  padding: 30px 12px;
+  color: var(--fg2-muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.gw-input,
+.gw-select {
+  height: 28px;
+  min-width: 0;
+  padding: 0 7px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius-sm);
+  background: var(--fg2-bg);
+  color: var(--fg2-text);
+  font: inherit;
+  font-size: 10.5px;
+}
+
+.gw-select {
+  width: 86px;
+}
+
+/* The list viewport (v27 `gw-dialog-files`): the rest of the tab, scrolling inside; never
+   shorter than a few rows (a very small window scrolls its body instead). */
+.gw-viewport {
+  flex: 1 1 0;
+  min-height: 88px;
+  overflow: auto;
+  padding: 3px 7px 6px;
+  border: 1px solid var(--fg2-line);
+  border-radius: 8px;
+}
+
+.gw-section + .gw-section {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--fg2-line);
+}
+
+.gw-section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 2px;
+  font-weight: 700;
+}
+
+.gw-grow {
+  flex: 1 1 auto;
+}
+
+/* The folder head: its checkbox (v27 `gw-dir-select`) apart from the fold button. */
+.gw-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 3px;
+  border-top: 1px solid var(--fg2-line);
+}
+
+.gw-folder-head .gw-folder-check {
+  margin: 0 1px 0 5px;
+}
+
+.gw-folder-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg2-muted);
+  font: inherit;
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gw-folder-toggle:hover {
+  color: var(--fg2-text);
+}
+
+.gw-folder-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gw-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 33px;
+  padding: 0 2px 0 8px;
+  border-radius: 5px;
+}
+
+.gw-row:hover,
+.gw-row:focus-within,
+.gw-row.is-selected {
+  background: var(--fg2-control-surface);
+}
+
+.gw-check {
+  flex: none;
+  margin: 0 3px 0 0;
+}
+
+.gw-row-main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg2-text);
+  font: inherit;
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gw-mark {
+  flex: 0 0 19px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: 4px;
+  font: 700 9px ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: var(--fg2-yellow);
+}
+
+.gw-mark.mk-a {
+  color: var(--fg2-status-success-fg);
+}
+
+.gw-mark.mk-u {
+  color: var(--fg2-status-info-fg);
+}
+
+.gw-mark.mk-d {
+  color: var(--fg2-status-danger-fg);
+}
+
+.gw-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gw-tag {
+  flex: none;
+  font-size: 9px;
+  color: var(--fg2-muted);
+}
+
+.gw-row-btns {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.gw-icon {
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg2-muted);
+  font: 600 14px var(--fg2-font);
+  cursor: pointer;
+}
+
+.gw-icon:hover:not(:disabled) {
+  background: var(--fg2-control-surface);
+  color: var(--fg2-text);
+}
+
+.gw-icon.danger:hover:not(:disabled) {
+  color: var(--fg2-status-danger-fg);
+}
+
+.gw-more {
+  width: 100%;
+  height: 25px;
+  margin: 3px 0 5px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg2-blue);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.gw-empty,
+.gw-hidden-staged,
+.gw-count-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 5px 4px;
+  font-size: 10px;
+  color: var(--fg2-muted);
+}
+
+/* The commit line at the bottom of the `파일 관리` tab (v27 `gw-dialog-commit`): message, 🤖, 커밋. */
+.gw-commit {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fg2-line);
+}
+
+.gw-commit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px minmax(75px, auto);
+  align-items: center;
+  gap: 7px;
+}
+
+.gw-commit-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.gw-commit-input:disabled {
+  opacity: var(--fg2-control-disabled-opacity);
+  cursor: not-allowed;
+}
+
+.gw-ai {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 15px;
+}
+
+.gw-commit-btn {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 11px;
+  font-weight: 700;
+}
+

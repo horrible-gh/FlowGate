@@ -2105,8 +2105,8 @@ def test_0081_human_result_name_saved_and_legacy_uuid_read(env, monkeypatch, use
     assert legacy["result_by"] == {"kind": "human", "id": uid, "name": expected, "at": "old"}
 
 
-@pytest.mark.parametrize("exists", [False, True])
-def test_0081_run_availability_matches_self_check_and_rejects_before_insert(env, monkeypatch, tmp_path, exists):
+@pytest.mark.parametrize("exists,git", [(True, True), (False, True), (False, False)])
+def test_0081_missing_worktree_is_prepared_unless_git_is_off(env, monkeypatch, tmp_path, exists, git):
     from flowgate.ai.invoke import spec_execution as execution
     from flowgate.delivery.report.self_check import service as self_check
     root = tmp_path / "worktree"
@@ -2114,20 +2114,32 @@ def test_0081_run_availability_matches_self_check_and_rejects_before_insert(env,
         root.mkdir()
     monkeypatch.setattr(self_check.git_service, "effective_src_root_ex",
                         lambda *args: (str(root), "worktree"))
+    monkeypatch.setattr(execution, "_git_enabled", lambda project_id: git)
+    warmed, prepared = [], []
+    monkeypatch.setattr(execution, "_warm_worktree", lambda doc: warmed.append(doc["doc_id"]))
+    monkeypatch.setattr(execution, "_prepare_worktree", lambda doc, run_id: prepared.append(run_id))
     env.contents[TS_ID] = SPEC.replace("- check_points: 권한 검사 / 응답 코드\n",
         "- check_points: 권한 검사 / 응답 코드\n- run_command: python -V\n")
     view = env.svc.describe_test_document(env.docs[TS_ID])
-    assert view["run_available"] is exists
-    assert view["run_block_reason"] == (None if exists else "managed_worktree_missing")
-    if exists:
-        result = execution.admit(TS_ID, case_id="TC-001", runner_id="u", locale="ko")
-        assert result["selected_case_ids"] == ["TC-001"]
-    else:
+    assert view["run_available"] is git
+    assert view["run_block_reason"] == (None if git else "git_integration_disabled")
+    assert view["worktree_ready"] is exists
+    assert warmed == ([] if exists or not git else [TS_ID])
+    if not git:
         monkeypatch.setattr(execution, "_insert_run", lambda *a, **kw: pytest.fail("run inserted"))
         with pytest.raises(HTTPException) as error:
             execution.admit(TS_ID, case_id="TC-001", runner_id="u", locale="ko")
         assert error.value.status_code == 409
-        assert error.value.detail["error"] == "managed_worktree_missing"
+        assert error.value.detail["error"] == "git_integration_disabled"
+        return
+    result = execution.admit(TS_ID, case_id="TC-001", runner_id="u", locale="ko")
+    assert result["selected_case_ids"] == ["TC-001"]
+    assert result["phase"] == ("queued" if exists else "preparing_worktree")
+    for _ in range(50):
+        if exists or prepared:
+            break
+        time.sleep(0.01)
+    assert prepared == ([] if exists else [result["run_id"]])
 
 
 def test_0081_attempt_tree_does_not_fall_back_to_group(env, monkeypatch, tmp_path):

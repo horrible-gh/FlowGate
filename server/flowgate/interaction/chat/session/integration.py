@@ -170,6 +170,8 @@ def register() -> None:
     first_names_hooks.register_completion(schedule_completed)
     from flowgate.interaction.chat.session.first_names_triggers import submitted_title, title_request
     first_names_hooks.register_title(submitted_title, title_request)
+    from flowgate.interaction.chat.runtime import card_followup
+    card_followup.register()                                   # F95: a card run's stop calls its chat again
     for name, handler in HANDLERS.items():
         hooks.register(name, handler)
 
@@ -179,6 +181,8 @@ def unregister() -> None:
     first_names_hooks.register(None)
     first_names_hooks.register_completion(None)
     first_names_hooks.register_title(None, None)
+    from flowgate.interaction.chat.runtime import card_followup
+    card_followup.unregister()
     for name in HANDLERS:
         hooks.unregister(name)
 

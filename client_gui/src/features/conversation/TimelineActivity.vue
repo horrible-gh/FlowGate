@@ -110,11 +110,24 @@
   </div>
 
   <div v-else-if="activity.kind === 'change'" class="tl-act tl-act--change" data-test="tl-change">
-    <div class="tl-act-head">
+    <!-- flowgate.v02test.0126 (0073 #41): with more than 5 files the whole header is the fold button
+         (keyboard, aria-expanded / aria-controls); up to 5 files it stays the plain header it always was. -->
+    <component
+      :is="foldable ? 'button' : 'div'"
+      class="tl-act-head"
+      :class="{ 'tl-change-fold': foldable }"
+      :type="foldable ? 'button' : undefined"
+      :aria-expanded="foldable ? changeOpen : undefined"
+      :aria-controls="foldable ? changeFilesId : undefined"
+      :title="foldable ? (changeOpen ? t('gui.conversation.change.fold') : t('gui.conversation.change.unfold')) : undefined"
+      :data-test="foldable ? 'tl-change-fold' : undefined"
+      @click="foldable ? toggleChange() : undefined"
+    >
+      <span v-if="foldable" class="tl-fold-caret" :class="{ 'is-open': changeOpen }" aria-hidden="true">▸</span>
       <span aria-hidden="true">±</span>
       <span>{{ t('gui.conversation.change.title') }}</span>
       <span class="tl-act-state" data-test="tl-change-count">{{ t('gui.conversation.change.files', { n: summary.fileCount }) }}</span>
-    </div>
+    </component>
     <div class="tl-act-body">
       <div class="tl-change-stats">
         <span class="tl-stat" data-test="tl-change-added">+{{ summary.added ?? '—' }}</span>
@@ -123,24 +136,44 @@
           {{ summary.fileCount > 1 ? t('gui.conversation.change.and_more', { name: summary.firstName, n: summary.fileCount - 1 }) : summary.firstName }}
         </span>
       </div>
-      <ul class="tl-change-files" data-test="tl-change-files">
-        <li v-for="file in activity.files" :key="file.path">
-          <button
-            type="button"
-            class="tl-change-file"
-            data-test="tl-change-file"
-            :data-path="file.path"
-            aria-haspopup="dialog"
-            :title="t('gui.conversation.change.open_file', { path: file.path })"
-            @click="emit('open-file', activity.runId, file.path)"
-          >
-            <span class="tl-file-status" :data-status="file.status ?? ''">{{ file.status ?? '?' }}</span>
-            <span class="tl-file-path">{{ file.path }}</span>
-            <span v-if="file.insertions == null && file.deletions == null" class="tl-file-nums">{{ t('gui.conversation.change.no_stats') }}</span>
-            <span v-else class="tl-file-nums">+{{ file.insertions ?? 0 }} −{{ file.deletions ?? 0 }}</span>
-          </button>
-        </li>
-      </ul>
+      <!-- 0126: an unfolded long list must show that it scrolls — its own visible scrollbar, a half-cut last row,
+           a fade while rows remain below and a 「N개 더」 line under it (the app-wide thin dark scrollbar hid it). -->
+      <div
+        v-if="!foldable || changeOpen"
+        class="tl-change-scroll"
+        :class="{ 'is-more': foldable && changeMore > 0 }"
+        :style="foldable ? { '--tl-change-sb': `${changeScrollbar}px` } : undefined"
+        data-test="tl-change-scroll"
+      >
+        <ul
+          ref="changeListEl"
+          :id="foldable ? changeFilesId : undefined"
+          class="tl-change-files"
+          :class="{ 'tl-change-files--scroll': foldable }"
+          data-test="tl-change-files"
+          @scroll="measureChangeList"
+        >
+          <li v-for="file in activity.files" :key="file.path">
+            <button
+              type="button"
+              class="tl-change-file"
+              data-test="tl-change-file"
+              :data-path="file.path"
+              aria-haspopup="dialog"
+              :title="t('gui.conversation.change.open_file', { path: file.path })"
+              @click="emit('open-file', activity.runId, file.path)"
+            >
+              <span class="tl-file-status" :data-status="file.status ?? ''">{{ file.status ?? '?' }}</span>
+              <span class="tl-file-path">{{ file.path }}</span>
+              <span v-if="file.insertions == null && file.deletions == null" class="tl-file-nums">{{ t('gui.conversation.change.no_stats') }}</span>
+              <span v-else class="tl-file-nums">+{{ file.insertions ?? 0 }} −{{ file.deletions ?? 0 }}</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <div v-if="foldable && changeOpen && changeMore > 0" class="tl-change-more" data-test="tl-change-more">
+        <span aria-hidden="true">↓</span> {{ t('gui.conversation.change.more_below', { n: changeMore }) }}
+      </div>
       <div class="tl-act-actions">
         <button type="button" class="tl-act-btn" data-test="tl-change-open" @click="emit('open-change')">
           {{ t('gui.conversation.change.open') }}
@@ -229,6 +262,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { copyToClipboard } from '../../core/interaction/clipboard'
 import { formatTimelineTime, summarizeChange } from './timeline'
+import { isChangeFoldable, isChangeOpen, toggleChangeOpen } from './changeFold'
 import { dyingMessagePreview, hiddenDyingLines } from './dyingMessage'
 import { openAiNotificationDetail } from '@/features/designer/top/notifications/aiNotificationDetailWindow'
 import type { CommandDecision, TimelineActivityEntry } from './types'
@@ -277,6 +311,50 @@ const commandStateText = computed(() => {
   const key = `gui.conversation.command.state.${a.state}`
   return te(key) ? t(key) : a.state
 })
+
+// flowgate.v02test.0126 (0073 #41): the fold state of a change card lives outside this component (per run id).
+const foldable = computed(() => props.activity.kind === 'change' && isChangeFoldable(props.activity.files.length))
+const changeOpen = computed(() => props.activity.kind === 'change' && isChangeOpen(props.activity.runId))
+const changeFilesId = computed(() => `tl-change-files-${props.activity.kind === 'change' ? props.activity.runId : props.activity.id}`)
+function toggleChange(): void {
+  if (props.activity.kind === 'change') toggleChangeOpen(props.activity.runId)
+}
+
+// 0126: how many rows of an unfolded long list are still below its visible part (0 once scrolled to the end), and the
+// width of its scrollbar so the fade over the list stops short of it.
+const changeListEl = ref<HTMLElement | null>(null)
+const changeMore = ref(0)
+const changeScrollbar = ref(0)
+function measureChangeList(): void {
+  const el = changeListEl.value
+  if (!el || !foldable.value) {
+    changeMore.value = 0
+    return
+  }
+  changeScrollbar.value = Math.max(0, el.offsetWidth - el.clientWidth)
+  if (el.scrollHeight - el.scrollTop - el.clientHeight <= 1) {
+    changeMore.value = 0
+    return
+  }
+  const bottom = el.getBoundingClientRect().bottom
+  changeMore.value = Array.from(el.children).filter((row) => row.getBoundingClientRect().bottom > bottom + 1).length
+}
+
+let changeResize: ResizeObserver | null = null
+watch(changeListEl, (el) => {
+  changeResize?.disconnect()
+  changeResize = null
+  if (el && typeof ResizeObserver !== 'undefined') {
+    changeResize = new ResizeObserver(() => measureChangeList())
+    changeResize.observe(el)
+  }
+  void nextTick(measureChangeList)
+})
+watch(
+  () => (props.activity.kind === 'change' ? props.activity.files.length : 0),
+  () => void nextTick(measureChangeList),
+)
+onBeforeUnmount(() => { changeResize?.disconnect(); changeResize = null })
 
 const detailOpen = ref(false)
 const detailId = computed(() => `tl-command-detail-${props.activity.id}`)
@@ -509,478 +587,4 @@ async function copyError(): Promise<void> {
 }
 </script>
 
-<style scoped>
-.tl-act {
-  margin: 0 4px;
-  border: 1px solid var(--fg2-line-strong);
-  border-radius: var(--fg2-control-radius);
-  background: var(--fg2-control-surface-flat);
-  overflow: hidden;
-  /* a direct child of the column-flex .conv-log must never be
-     shrunk below its content height (overflow:hidden would clip it to ~2px). */
-  flex-shrink: 0;
-}
-
-.tl-act--command {
-  border-color: var(--fg2-status-warning-border);
-  background: var(--fg2-status-warning-bg);
-}
-
-.tl-act--change {
-  border-color: var(--fg2-status-success-border);
-  background: var(--fg2-status-success-bg);
-}
-
-.tl-act-head {
-  height: 29px;
-  padding: 0 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border-bottom: 1px solid var(--fg2-line);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.tl-act--command .tl-act-head {
-  color: var(--fg2-status-warning-fg);
-}
-
-.tl-act--change .tl-act-head {
-  color: var(--fg2-status-success-fg);
-}
-
-.tl-act-state {
-  margin-left: auto;
-  font-size: 10px;
-  font-weight: 600;
-  opacity: 0.85;
-}
-
-.tl-act-body {
-  padding: 7px 8px;
-  font-size: 11px;
-  line-height: 1.42;
-  color: var(--fg2-muted);
-}
-
-.tl-command-line {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10.5px;
-  color: var(--fg2-text);
-  background: var(--fg2-bg);
-  border: 1px solid var(--fg2-line);
-  border-radius: var(--fg2-control-radius-sm);
-  padding: 5px 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tl-act-detail {
-  margin: 5px 0 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.tl-act-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 5px;
-  margin-top: 6px;
-}
-
-.tl-act-btn {
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--fg2-status-info-border);
-  border-radius: var(--fg2-control-radius-sm);
-  background: var(--fg2-status-info-bg);
-  color: var(--fg2-status-info-fg);
-  font: inherit;
-  font-size: 10.5px;
-  cursor: pointer;
-}
-
-.tl-act-btn:disabled {
-  cursor: not-allowed;
-  opacity: var(--fg2-control-disabled-opacity);
-}
-
-.tl-act-btn:focus-visible {
-  outline: 2px solid var(--fg2-focus);
-  outline-offset: 1px;
-}
-
-.tl-act-btn--detail {
-  margin-right: auto;
-  border-color: var(--fg2-line-strong);
-  background: var(--fg2-bg);
-  color: var(--fg2-text);
-}
-
-.tl-act-btn--detail[aria-expanded='true'] {
-  border-color: var(--fg2-status-info-border);
-  background: var(--fg2-status-info-bg);
-  color: var(--fg2-status-info-fg);
-}
-
-.tl-cmd-detail {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--fg2-line);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.tl-cmd-meta {
-  margin: 0;
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 3px 8px;
-  align-items: baseline;
-}
-
-.tl-cmd-meta dt {
-  font-weight: 600;
-  color: var(--fg2-muted);
-  white-space: nowrap;
-}
-
-.tl-cmd-meta dd {
-  margin: 0;
-  min-width: 0;
-  color: var(--fg2-text);
-  overflow-wrap: anywhere;
-}
-
-.tl-cmd-mono,
-.tl-cmd-pre {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10.5px;
-}
-
-.tl-cmd-pre {
-  margin: 0;
-  padding: 5px 6px;
-  border: 1px solid var(--fg2-line);
-  border-radius: var(--fg2-control-radius-sm);
-  background: var(--fg2-bg);
-  color: var(--fg2-text);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.tl-cmd-out {
-  max-height: 240px;
-  overflow: auto;
-}
-
-.tl-cmd-meta dd.tl-cmd-error {
-  color: var(--fg2-status-danger-fg);
-}
-
-.tl-cmd-stream {
-  min-width: 0;
-}
-
-.tl-cmd-stream-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 2px;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--fg2-muted);
-}
-
-.tl-cmd-cut {
-  font-family: inherit;
-  font-weight: 600;
-  color: var(--fg2-status-warning-fg);
-}
-
-.tl-cmd-empty,
-.tl-cmd-notice {
-  margin: 0;
-  color: var(--fg2-muted);
-  font-style: italic;
-}
-
-.tl-act-btn--ok {
-  border-color: var(--fg2-status-success-border);
-  background: var(--fg2-status-success-bg);
-  color: var(--fg2-status-success-fg);
-}
-
-.tl-act-btn--reject {
-  border-color: var(--fg2-status-danger-border);
-  background: var(--fg2-status-danger-bg);
-  color: var(--fg2-status-danger-fg);
-}
-
-.tl-change-stats {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-
-.tl-stat {
-  flex: 0 0 auto;
-  padding: 2px 5px;
-  border-radius: 4px;
-  background: var(--fg2-status-success-bg);
-  color: var(--fg2-status-success-fg);
-}
-
-.tl-stat--del {
-  background: var(--fg2-status-danger-bg);
-  color: var(--fg2-status-danger-fg);
-}
-
-.tl-change-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tl-change-files {
-  list-style: none;
-  margin: 5px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.tl-change-file {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: var(--fg2-control-radius-sm);
-  background: transparent;
-  color: var(--fg2-text);
-  font: inherit;
-  font-size: 10.5px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.tl-change-file:hover,
-.tl-change-file[aria-expanded='true'] {
-  background: var(--fg2-bg);
-}
-
-.tl-change-file:focus-visible {
-  outline: 2px solid var(--fg2-focus);
-  outline-offset: 1px;
-}
-
-.tl-file-status {
-  flex: 0 0 auto;
-  width: 12px;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-weight: 700;
-  color: var(--fg2-status-success-fg);
-}
-
-.tl-file-status[data-status='D'] {
-  color: var(--fg2-status-danger-fg);
-}
-
-.tl-file-path {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tl-file-nums {
-  flex: 0 0 auto;
-  color: var(--fg2-muted);
-}
-
-.tl-status {
-  align-self: center;
-  max-width: 92%;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
-  border: 1px solid var(--fg2-line);
-  border-radius: var(--fg2-control-radius-pill);
-  font-size: 10.5px;
-  color: var(--fg2-muted);
-}
-
-.tl-status--success {
-  color: var(--fg2-status-success-fg);
-  border-color: var(--fg2-status-success-border);
-}
-
-.tl-status--flow-wait {
-  border-color: var(--fg2-status-warning-border);
-  background: var(--fg2-status-warning-bg);
-  color: var(--fg2-status-warning-fg);
-}
-.tl-status--warning {
-  color: var(--fg2-status-warning-fg);
-  border-color: var(--fg2-status-warning-border);
-}
-
-.tl-status--danger {
-  color: var(--fg2-status-danger-fg);
-  border-color: var(--fg2-status-danger-border);
-}
-
-.tl-status-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* same look as the question policy conversation (QuestionPolicyPanel .qp-thinking / .qp-dots). */
-.tl-status--running {
-  align-self: flex-start;
-  padding: 2px 4px;
-  border-color: transparent;
-  font-size: 11px;
-}
-
-.tl-dots {
-  flex: 0 0 auto;
-  display: inline-flex;
-  gap: 3px;
-}
-
-.tl-dots i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--fg2-violet, currentColor);
-  animation: tl-blink 1.2s infinite ease-in-out;
-}
-
-.tl-dots i:nth-child(2) {
-  animation-delay: 0.2s;
-}
-
-.tl-dots i:nth-child(3) {
-  animation-delay: 0.4s;
-}
-
-@keyframes tl-blink {
-  0%, 80%, 100% { opacity: 0.25; }
-  40% { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tl-dots i { animation: none; opacity: 0.6; }
-}
-
-.tl-status-time {
-  flex: 0 0 auto;
-  color: var(--fg2-muted-2);
-}
-
-.tl-status-group {
-  display: contents;
-}
-
-/* F107-14: the last-message box under the no-reply badge — at most 3 lines, never expanded in place. */
-.tl-dying {
-  align-self: center;
-  box-sizing: border-box;
-  width: min(92%, 560px);
-  padding: 6px 9px;
-  border: 1px solid var(--fg2-status-warning-border);
-  border-radius: 8px;
-  background: var(--fg2-status-warning-bg);
-  color: var(--fg2-status-warning-fg);
-  font-size: 11px;
-}
-
-.tl-dying-head {
-  margin-bottom: 3px;
-  font-weight: 600;
-}
-
-.tl-dying-text {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
-  max-height: calc(1.45em * 3);
-  line-height: 1.45;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-}
-
-.tl-dying-foot {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.tl-dying-more {
-  margin-right: auto;
-  color: var(--fg2-muted);
-}
-
-/* C: the message copy button (TimelineMessage .tl-copy), same look and feedback. */
-.tl-copy {
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  border: 1px solid transparent;
-  border-radius: var(--fg2-control-radius-sm);
-  background: transparent;
-  color: var(--fg2-muted);
-  font: inherit;
-  font-size: 11px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.tl-act-state + .tl-copy {
-  margin-left: 2px;
-}
-
-.tl-copy:hover,
-.tl-copy:focus-visible {
-  border-color: var(--fg2-line-strong);
-  color: var(--fg2-text);
-}
-
-.tl-copy.is-done {
-  color: var(--fg2-status-success-fg);
-}
-
-.tl-copy.is-failed {
-  color: var(--fg2-status-danger-fg);
-}
-
-.tl-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-</style>
+<style scoped src="./timelineActivity.css"></style>

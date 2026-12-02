@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import logging
-import time
 
 from flowgate.infra.db import operation_job as jobs
 from flowgate.infra.db.connection import now_iso
@@ -33,16 +32,12 @@ UPDATE_SKIP = frozenset(("git_error", "base_dirty", "base_diverged", "merge_conf
     "group_work_base_source_rewritten", "group_work_base_record_failed"))
 WAIT_CODES = frozenset(("git_busy", "group_lease_active", "run_already_active",
                        "branch_merge_claim_active", "graph_execution_active"))
-# flowgate.v02test.0120: the fetch before a push and the one of the final check fail now and then on a
-# passing remote / network fault (a retry by hand almost always went through). Seconds before each
-# automatic retry; a failure that would fail again (auth) stops at once. The retry waits inside the
-# same claim (no Git lock held, the lease renewer keeps running): parking the job in retry_wait made
-# each retry wait for the sweeper (FLOWGATE_SWEEP_TICK_SEC, 30 s), not these seconds.
-FETCH_RETRY_DELAYS = (2, 5)
-FETCH_NO_RETRY = frozenset(("auth",))
+# flowgate.v02test.0128: a passing remote / network failure is retried where every git command runs
+# (``infra.git.command._run_git``, REMOTE_RETRY_DELAYS), for every step of a run alike - the fetch of
+# the update step as much as the fetch around a push. F120's own retry loop around the push fetch is gone (the
+# two would have multiplied to 9 tries). The retry waits inside the same claim, never in retry_wait.
 
 _log = logging.getLogger(__name__)
-_sleep = time.sleep
 
 
 def _json(value):
@@ -89,7 +84,8 @@ def view(job):
         "status": (result.get("status", "complete") if status == "succeeded" else
                    "stopped" if status in ("failed", "cancelled", "recovery_required") else "running"),
         "error": job.get("last_error_code"), "detail": ev.get("detail"),
-        "skipped": ev.get("skipped", {}), "mergeId": ev.get("merge_id"),
+        "skipped": ev.get("skipped", {}), "skippedDetail": ev.get("skipped_detail", {}),
+        "mergeId": ev.get("merge_id"),
         "jobStatus": status, "childJobId": ev.get("child_id")}
 
 
@@ -125,6 +121,7 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
             return view(active[-1])
         completed = []
         skipped = {}
+        skipped_detail = {}
         retry_sync = False
         if resume_from:
             old = store.get_job(resume_from)
@@ -134,6 +131,7 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
             scope, target = previous["scope"], previous.get("target")
             completed = list(_json(old.get("evidence")).get("completed", []))
             skipped = _json(old.get("evidence")).get("skipped", {})
+            skipped_detail = _json(old.get("evidence")).get("skipped_detail", {})
             retry_sync = old.get("last_error_code") == "push_rejected"
             if commit_remaining:
                 completed = []
@@ -144,7 +142,8 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
             target = manual_merge.merge_view(group_id)["default_target"]
         payload = dict(scope=scope, target=target, steps=STEPS[scope], message=message,
             provider_id=provider_id, selection={"paths": paths} if paths is not None else {"all": True},
-            worktree_token=state["worktree_token"], completed=completed, skipped=skipped, retry_sync=retry_sync,
+            worktree_token=state["worktree_token"], completed=completed, skipped=skipped,
+            skipped_detail=skipped_detail, retry_sync=retry_sync,
             sequence=max((_json(j.get("payload")).get("sequence", 0) for j in rows), default=0)+1)
         cr = store.create_or_get_job(KIND, project_id, request, group_id=group_id,
                                     payload=payload, wake=False)
@@ -173,27 +172,18 @@ def _fail(code):
 
 
 def _fetch(ctx, ev):
-    """Refresh the remote-tracking refs, retrying a passing fetch failure (flowgate.v02test.0120).
-
-    Each failure is logged with git's last line (it reached no log before). A retry waits
-    ``FETCH_RETRY_DELAYS`` seconds in this claim and fetches again; the last failure keeps its
-    cause in ``ev["detail"]`` for the stop reason."""
-    for tries, delay in enumerate((*FETCH_RETRY_DELAYS, None)):
-        try:
-            remote_refresh.fetch_refs(ctx.job["project_id"], ctx.job["group_id"])
-            return
-        except GitServiceError as exc:
-            details = exc.details or {}
-            if exc.code != "git_error" or details.get("stage") != "fetch":
-                raise
-            cause = details.get("cause") or "unknown"
-            _log.warning("git_execution fetch failed: job=%s cause=%s try=%d git=%s",
-                         ctx.job_id, cause, tries + 1, exc.diagnostic)
-            if cause in FETCH_NO_RETRY or delay is None:
-                ev["detail"] = cause
-                raise
-        _sleep(delay)
-        store.ensure_lease(ctx)     # LeaseLost: another worker may own the run now - stop here
+    """Refresh the remote-tracking refs. A passing failure was already retried by ``_run_git``
+    (flowgate.v02test.0128); one that still comes back keeps its cause in ``ev["detail"]`` for the
+    stop reason and is logged with git's last line."""
+    try:
+        remote_refresh.fetch_refs(ctx.job["project_id"], ctx.job["group_id"])
+    except GitServiceError as exc:
+        details = exc.details or {}
+        if exc.code == "git_error" and details.get("stage") == "fetch":
+            ev["detail"] = details.get("cause") or "unknown"
+            _log.warning("git_execution fetch failed after retries: job=%s cause=%s git=%s",
+                         ctx.job_id, ev["detail"], exc.diagnostic)
+        raise
 
 
 def _advance(ctx, ev, step):
@@ -345,6 +335,7 @@ def run(ctx, entry):
     p, ev = _json(ctx.job["payload"]), _json(ctx.job.get("evidence"))
     ev.setdefault("completed", p.get("completed", []))
     ev.setdefault("skipped", p.get("skipped", {}))
+    ev.setdefault("skipped_detail", p.get("skipped_detail", {}))
     step = None
     try:
         if ctx.job["phase"] == "conflict":
@@ -379,6 +370,13 @@ def run(ctx, entry):
                     if exc.code not in UPDATE_SKIP:
                         raise
                     ev.setdefault("skipped", {})["update"] = exc.code
+                    # flowgate.v02test.0128: why the update step's fetch still failed after the retries
+                    # (timeout / network / auth / ...), so the result line can say it, not only the code.
+                    cause = (exc.details or {}).get("cause") if exc.code == "git_error" else None
+                    if cause:
+                        ev.setdefault("skipped_detail", {})["update"] = cause
+                    _log.warning("git_execution update skipped: job=%s code=%s cause=%s git=%s",
+                                 ctx.job_id, exc.code, cause, exc.diagnostic)
             else:
                 if step == "push" and p.get("retry_sync") and not ev.get("sync_done"):
                     if not _sync(ctx, p, ev):

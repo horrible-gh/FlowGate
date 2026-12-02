@@ -29,7 +29,10 @@ from flowgate.interaction.chat.runtime import settings as chat_settings_service
 _log = logging.getLogger(__name__)
 
 PATCH_FIELDS = ("provider_id", "context_checkpoint_seq", "context_checkpoint_kind", "timeout_minutes",
-                "timeout_seconds", "command_timeout_seconds")
+                "timeout_seconds", "command_timeout_seconds", "card_followup_limit")
+# F95 카드 후속 처리: NULL reads as 3 wake-ups, 0 is 안 함 (the card run's stop never calls the chat again).
+CARD_FOLLOWUP_DEFAULT = 3
+CARD_FOLLOWUP_MAX = 10
 CHECKPOINT_KINDS = store.CHECKPOINT_KINDS
 CHECKPOINT_KIND_DEFAULT = store.CHECKPOINT_KIND_DEFAULT
 
@@ -51,6 +54,7 @@ def _view(row: Optional[dict]) -> dict:
         "timeout_minutes": row.get("timeout_minutes"),
         "timeout_seconds": row.get("timeout_seconds"),
         "command_timeout_seconds": row.get("command_timeout_seconds"),
+        "card_followup_limit": row.get("card_followup_limit"),
         "context_checkpoint_seq": row.get("context_checkpoint_seq"),
         "context_checkpoint_kind": row.get("context_checkpoint_kind", "timeout_minutes"),
         "updated_at": row.get("updated_at"),
@@ -136,6 +140,12 @@ def save_settings(user_id: str, doc_id: str, patch: dict, *, project_id: Optiona
         if seconds is not None and (type(seconds) is not int or not 0 <= seconds <= 1800):
             raise ChatDocSettingsError("command_timeout_seconds", "command_timeout_seconds must be null or an integer from 0 to 1800.")
         values["command_timeout_seconds"] = seconds
+    if "card_followup_limit" in patch:
+        count = patch["card_followup_limit"]
+        if count is not None and (type(count) is not int or not 0 <= count <= CARD_FOLLOWUP_MAX):
+            raise ChatDocSettingsError(
+                "card_followup_limit", f"card_followup_limit must be null or an integer from 0 to {CARD_FOLLOWUP_MAX}.")
+        values["card_followup_limit"] = count
     if "provider_id" in patch:
         values["provider_id"] = _validate_provider(patch["provider_id"], project_id, user_id)
     if "context_checkpoint_seq" in patch:
@@ -154,6 +164,22 @@ def save_settings(user_id: str, doc_id: str, patch: dict, *, project_id: Optiona
         values["context_checkpoint_kind"] = kind
     store.upsert(user_id, doc_id, values)
     return get_settings(user_id, doc_id)
+
+
+def card_followup_limit_safe(user_id: Optional[str], doc_id: Optional[str]) -> int:
+    """F95 카드 후속 처리 of this chat: how many wake-ups a card run it started may use (0 = 안 함).
+
+    Never raises: an unreadable or missing value is the default (3)."""
+    if not user_id or not doc_id:
+        return CARD_FOLLOWUP_DEFAULT
+    try:
+        value = (store.get(user_id, doc_id) or {}).get("card_followup_limit")
+    except Exception:  # noqa: BLE001 -- a setting must never stop a chat
+        _log.warning("chat card follow-up read failed doc=%s user=%s", doc_id, user_id, exc_info=True)
+        return CARD_FOLLOWUP_DEFAULT
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= CARD_FOLLOWUP_MAX:
+        return CARD_FOLLOWUP_DEFAULT
+    return value
 
 
 def checkpoint_safe(user_id: Optional[str], doc_id: Optional[str]) -> Optional[tuple[int, bool]]:

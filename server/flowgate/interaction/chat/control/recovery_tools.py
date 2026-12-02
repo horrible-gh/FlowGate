@@ -10,7 +10,9 @@ GUIDE = ("Recovery: read_flow_recovery_basis (omit node_key for a new run; give 
          "request_id. Reuse BOTH on transport retry. A conflicting request_id or changed context is refused. "
          "Only report actual_basis as materialized; selected_basis is the pinned intended input. "
          "Restart may return pending: stop accepted is not stop complete, and there is no new run yet. "
-         "Explicitly repeat the same request to continue; no automatic wake or restart is scheduled. "
+         "Explicitly repeat the same request to continue; a pending restart schedules no automatic wake or restart. "
+         "A retry or restart that starts the run answers `followup.wakes` as start_flow_run does (true: this chat is "
+         "called again when the run stops); end your answer right after it, the cards cannot start their AI meanwhile. "
          "A draft must be confirmed and instructions written before restart. Holds, gate reservations and "
          "joins requiring a merge are not bypassed. These writes require edit mode and Flow write permission.")
 
@@ -42,7 +44,9 @@ def call(run, data, operation):
             return recovery.view(caller, node_key)
         if operation == "retry" and not node_key:
             raise GraphApiError(422, "invalid_request", {"field": "node_key"})
-        return recovery.change(caller, body, node_key)
+        result = recovery.change(caller, body, node_key)
+        from flowgate.interaction.chat.runtime import card_followup
+        return card_followup.after_start(caller, result)   # F95: called again when the run stops (followup)
     return _result(handle)
 
 

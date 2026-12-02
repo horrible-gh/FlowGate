@@ -443,7 +443,8 @@ describe('FlowCanvas (flowgate.v02.0045 T0019)', () => {
 
   it('draws the connection areas without dots: no handle pseudo element, a whole-card drop area only while connecting', () => {
     const read = (rel: string) => readFileSync(join(resolve(__dirname, '../../../src/features/designer/center/canvas'), rel), 'utf8')
-    const card = read('FlowNodeCard.vue')
+    // The card's styles live in flowNodeCard.css next to FlowNodeCard.vue.
+    const card = read('FlowNodeCard.vue') + read('flowNodeCard.css')
     expect(card).not.toMatch(/flow-node-handle[^{]*::?(after|before)/)
     expect(card).not.toMatch(/border-radius:\s*50%/)
     expect(card).toMatch(/\.flow-node-drop\)\s*\{[^}]*width:\s*100%[^}]*pointer-events:\s*none/)

@@ -785,27 +785,4 @@ onBeforeUnmount(() => {
 
 
 
-<style scoped>
-.agent-page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.agent-page-head h2 { margin: 0; font-size: 22px; }
-.fgs-phead { padding: 19px 23px; }
-.fgs-phead h3 { margin: 0; font-size: 16px; }
-.fgs-panel-body { padding: 22px 23px; }
-.agent-list { display: grid; gap: 9px; }
-.agent-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 15px; padding: 16px 17px; border: 1px solid var(--fg2-line-strong); border-radius: 10px; background: var(--fg2-control-surface); }
-.agent-symbol { width: 40px; height: 40px; border: 1px solid var(--fg2-line-strong); border-radius: 10px; display: grid; place-items: center; color: var(--fg2-accent); }
-.agent-title { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.agent-title strong { font-size: 13px; overflow-wrap: anywhere; }
-.agent-info p { font-size: 11px; color: var(--fg2-muted); margin: 5px 0 0; }
-.agent-actions { display: flex; gap: 7px; }
-.agent-icon { width: 33px; min-height: 29px; padding: 0; }
-.confirm { display: grid; justify-items: center; gap: 12px; padding: 10px 0 4px; text-align: center; }
-.conf-who { font-weight: 700; }
-.conf-text { margin: 0; font-size: 13px; }
-.effects { padding-left: 18px; text-align: left; font-size: 13px; }
-@media (max-width: 580px) {
-  .fgs-phead, .fgs-panel-body { padding: 16px; }
-  .agent-row { grid-template-columns: 36px minmax(0, 1fr); gap: 10px; }
-  .agent-actions { grid-column: 2; }
-}
-</style>
+<style scoped src="./systemAgentSettingsView.css"></style>
