@@ -5,6 +5,7 @@ and every other remote command still failed on the first passing fault. The retr
 every git command runs, and an architecture check keeps remote commands from running anywhere else.
 """
 import ast
+import os
 import subprocess
 from pathlib import Path
 
@@ -187,3 +188,96 @@ def test_the_session_runner_sees_the_same_remote_commands():
     from flowgate.delivery.gate.merge import review
     assert review._NETWORK_GIT_COMMANDS == command.REMOTE_GIT_COMMANDS
     assert review._run_git is command._run_git
+
+
+# -- the real git binary against a real remote that drops the connection -------------------------
+
+def _git(*args, cwd=None):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                   cwd=cwd, check=True, capture_output=True)
+
+
+def _flaky(tmp_path, program, fail_times, message=HUNG_UP):
+    """A stand-in for ``git <program>`` on the remote side that fails its first ``fail_times``
+    calls with ``message`` (as a dropped connection looks to the client), then serves for real."""
+    count = tmp_path / f"{program}.count"
+    wrapper = tmp_path / f"flaky-{program}"
+    wrapper.write_text(
+        "#!/bin/sh\n"
+        f'n=$(cat "{count.as_posix()}" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" > "{count.as_posix()}"\n'
+        f'if [ "$n" -le {fail_times} ]; then echo "{message}" >&2; exit 128; fi\n'
+        f'exec git {program} "$@"\n', encoding="utf-8")
+    wrapper.chmod(0o755)
+    return wrapper, (lambda: int(count.read_text().strip()) if count.exists() else 0)
+
+
+@pytest.fixture
+def real_remote(monkeypatch, tmp_path):
+    """A bare remote with one commit on main and a clone of it whose remote is ``origin``."""
+    if not command.git_available() or os.name == "nt":
+        pytest.skip("needs the git binary and a POSIX shell for the flaky remote side")
+    monkeypatch.setattr(command, "REMOTE_RETRY_DELAYS", (0, 0))
+    seed, bare, work = tmp_path / "seed", tmp_path / "remote.git", tmp_path / "work"
+    _git("init", "-q", "--bare", "-b", "main", str(bare))
+    _git("init", "-q", "-b", "main", str(seed))
+    (seed / "a.txt").write_text("one\n", encoding="utf-8")
+    _git("add", "a.txt", cwd=seed)
+    _git("commit", "-q", "-m", "one", cwd=seed)
+    _git("push", "-q", str(bare), "main", cwd=seed)
+    _git("clone", "-q", "-b", "main", str(bare), str(work))
+    return seed, bare, work
+
+
+def test_a_real_fetch_that_drops_twice_goes_through_on_the_third_try(real_remote, tmp_path):
+    seed, bare, work = real_remote
+    (seed / "a.txt").write_text("two\n", encoding="utf-8")
+    _git("commit", "-q", "-am", "two", cwd=seed)
+    _git("push", "-q", str(bare), "main", cwd=seed)
+    wrapper, calls = _flaky(tmp_path, "upload-pack", 2)
+    _git("config", "remote.origin.uploadpack", str(wrapper), cwd=work)
+
+    proc = command._run_git(["fetch", "origin"], cwd=work)
+
+    assert proc.returncode == 0, proc.stderr
+    assert calls() == 3
+    head = subprocess.run(["git", "rev-parse", "main"], cwd=seed, capture_output=True, text=True).stdout
+    fetched = subprocess.run(["git", "rev-parse", "origin/main"], cwd=work, capture_output=True, text=True).stdout
+    assert fetched == head
+
+
+def test_a_real_push_that_drops_twice_lands_on_the_third_try(real_remote, tmp_path):
+    _seed, bare, work = real_remote
+    (work / "a.txt").write_text("from work\n", encoding="utf-8")
+    _git("commit", "-q", "-am", "work", cwd=work)
+    wrapper, calls = _flaky(tmp_path, "receive-pack", 2)
+    _git("config", "remote.origin.receivepack", str(wrapper), cwd=work)
+
+    proc = command._run_git(["push", "origin", "main"], cwd=work)
+
+    assert proc.returncode == 0, proc.stderr
+    assert calls() == 3
+    local = subprocess.run(["git", "rev-parse", "main"], cwd=work, capture_output=True, text=True).stdout
+    remote = subprocess.run(["git", "rev-parse", "main"], cwd=bare, capture_output=True, text=True).stdout
+    assert remote == local
+
+
+def test_a_real_auth_failure_is_not_retried(real_remote, tmp_path):
+    _seed, _bare, work = real_remote
+    wrapper, calls = _flaky(tmp_path, "upload-pack", 99, "fatal: Authentication failed for 'origin'")
+    _git("config", "remote.origin.uploadpack", str(wrapper), cwd=work)
+
+    proc = command._run_git(["fetch", "origin"], cwd=work)
+
+    assert proc.returncode != 0 and proc.cause == "auth"
+    assert calls() == 1
+
+
+def test_a_real_fetch_down_for_good_fails_after_three_tries_as_network(real_remote, tmp_path):
+    _seed, _bare, work = real_remote
+    wrapper, calls = _flaky(tmp_path, "upload-pack", 99)
+    _git("config", "remote.origin.uploadpack", str(wrapper), cwd=work)
+
+    proc = command._run_git(["fetch", "origin"], cwd=work)
+
+    assert proc.returncode != 0 and proc.cause == "network"
+    assert calls() == 3
