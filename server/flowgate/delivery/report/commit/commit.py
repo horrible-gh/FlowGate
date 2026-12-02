@@ -338,12 +338,18 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
         # approval defers Graph history to the attempt's result commit.
         # Do this before every Git/group/ledger gate, including historical attempts.
         from flowgate.flow.graph.store import run_store
-        if run_store.registered_document_attempt(group_id, doc_id):
-            return _payload(
-                committed=False, commit=None, subject=None,
-                skipped_reason="graph_attempt_deferred", artifacts=[],
-                reported_diff={"unreported": [], "missing": []}, quiet=True,
-            )
+        before_commit = None
+        authored = run_store.registered_document_attempt(group_id, doc_id)
+        if authored:
+            # F132: a user_stop attempt never reaches the result merge, so deferring would
+            # leave its approved work uncommitted forever. Commit its kept changes now.
+            before_commit = _stopped_attempt_apply(authored)
+            if before_commit is None:
+                return _payload(
+                    committed=False, commit=None, subject=None,
+                    skipped_reason="graph_attempt_deferred", artifacts=[],
+                    reported_diff={"unreported": [], "missing": []}, quiet=True,
+                )
 
         # A Time Machine reopen preserves the original logical TR message as durable
         # ledger metadata, whether it uncommitted the prior round (a plain live rewind)
@@ -356,7 +362,8 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
             preserved = db_ledger.latest_reopened_subject(group_id, doc["doc_id"])
             if preserved:
                 subject = preserved
-        outcome = git_service.create_tr_commit(group_id, subject)
+        outcome = (git_service.create_tr_commit(group_id, subject, before_commit=before_commit)
+                   if before_commit else git_service.create_tr_commit(group_id, subject))
         artifacts = list(outcome.get("excluded_artifacts") or [])
 
         if outcome.get("committed"):
@@ -390,6 +397,74 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
         # committed must not be turned into a 500 by its own bookkeeping.
         _log.warning("tr commit hook failed for %s", doc_id, exc_info=True)
         return None
+
+
+def _stopped_attempt_apply(authored: dict):
+    """F132: the ``before_commit`` step for a TR whose authoring attempt was stopped by the user
+    (``invalidated`` / ``user_stop``), else None (keep the graph deferral)."""
+    attempt_id = (authored or {}).get("attempt_id")
+    if not attempt_id:
+        return None
+    from flowgate.flow.graph.run.execution import workspace
+    row = workspace.attempt(attempt_id)
+    if not row or row.get("status") != "invalidated" or row.get("invalidated_reason") != "user_stop":
+        return None
+    return lambda wt_path: _apply_stopped_attempt(row, wt_path)
+
+
+def _apply_stopped_attempt(row: dict, wt_path) -> Optional[str]:
+    """Bring a stopped attempt's source into the group worktree: its latest user_stop snapshot
+    (``refs/flowgate/preserved/<key>/*``), else its still-kept tree snapshotted with a private
+    index. The diff from the group HEAD's merge-base is applied; nothing is applied on a
+    conflict. Returns a skip reason or None (go on and commit). Runs under the group lock."""
+    import tempfile
+    from pathlib import Path
+    from flowgate.infra.git.command import _run_git
+    from flowgate.flow.graph.run.execution import workspace
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+
+    def out(args, cwd, env=None):
+        proc = _run_git(args, cwd=cwd, extra_env=env)
+        return (proc.stdout or "").strip() if proc.returncode == 0 else None
+
+    key = merge_target.workspace_key(row["attempt_id"])
+    with tempfile.TemporaryDirectory(prefix="flowgate-stopped-") as scratch:
+        source = out(["for-each-ref", "--sort=-creatordate", "--count=1", "--format=%(objectname)",
+                      workspace.PRESERVED_REF_PREFIX + key], wt_path)
+        if not source:
+            try:
+                _directory, root, _name = workspace.location(row, workspace._project(row))
+            except Exception:
+                return "stopped_attempt_source_missing"
+            if not (root.is_dir() and git_service._worktree_link_ok(root)):
+                return "stopped_attempt_source_missing"
+            env = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
+            head = out(["rev-parse", "HEAD^{commit}"], root)
+            if not head or out(["read-tree", head], root, env) is None \
+                    or out(["add", "--all", "--", "."], root, env) is None:
+                return "stopped_attempt_source_missing"
+            tree = out(["write-tree"], root, env)
+            source = tree and out(["-c", "user.name=FlowGate", "-c", "user.email=flowgate@localhost",
+                                   "commit-tree", tree, "-p", head, "-m",
+                                   "Stopped attempt files " + row["attempt_id"]], root)
+            if not source:
+                return "stopped_attempt_source_missing"
+        base = out(["merge-base", "HEAD", source], wt_path)
+        if not base:
+            return "stopped_attempt_source_missing"
+        patch = str(Path(scratch) / "stopped.patch")
+        if out(["diff", "--binary", "--full-index", "--output=" + patch, base, source], wt_path) is None:
+            return "commit_failed"
+        if Path(patch).stat().st_size == 0:
+            return None  # nothing changed; the commit step reports no_changes
+        if out(["apply", "--check", "--reverse", "--binary", patch], wt_path) is not None:
+            return None  # already in the worktree (a re-approval)
+        if out(["apply", "--check", "--binary", patch], wt_path) is None:
+            _log.warning("stopped attempt %s does not apply to %s", row["attempt_id"], wt_path)
+            return "stopped_attempt_conflict"
+        if out(["apply", "--binary", patch], wt_path) is None:
+            return "stopped_attempt_conflict"
+    return None
 
 
 def _record(*, group_id: str, doc_id: str, outcome: dict, subject: str) -> None:
