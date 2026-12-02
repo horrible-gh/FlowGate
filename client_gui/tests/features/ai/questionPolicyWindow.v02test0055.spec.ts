@@ -59,7 +59,7 @@ describe('v02test.0055 질의 방침 → v02test.0096 AI 관리 window, 방침 t
     expect(document.querySelector(`${WINDOW} .ui-tab.is-active`)?.textContent?.trim()).toBe('방침')
     // The sub-item list holds 질의, then the report and test sections of the policy layer (flowgate.v02test.0057 F57-4).
     expect([...document.querySelectorAll(`${WINDOW} .policy-nav-item`)].map(b => b.getAttribute('data-section'))).toEqual(['question', 'report', 'test'])
-    expect([...document.querySelectorAll(`${WINDOW} .policy-nav-item`)].map(b => b.textContent?.trim())).toEqual(['질의', '레포트', '테스트'])
+    expect([...document.querySelectorAll(`${WINDOW} .policy-nav-item`)].map(b => b.textContent?.trim())).toEqual(['QA (질의)', '레포트', '테스트'])
     expect(document.querySelector(`${WINDOW} [data-test="qp-preview"]`)?.textContent).toContain('기존 방침')
     expect(document.querySelector(`${WINDOW} [data-test="qp-status"]`)?.textContent).toContain('저장됨 · 5 / 4000')
     await clickIn('[data-test="qp-mode-edit"]')

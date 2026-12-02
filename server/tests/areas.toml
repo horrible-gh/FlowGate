@@ -1375,6 +1375,7 @@ source = [
   "flowgate/infra/db/dialect.py",
   "flowgate/workspace/question/policy.py",
   "flowgate/workspace/question/policy_assistant.py",
+  "flowgate/workspace/question/policy_precheck.py",
   "flowgate/workspace/question/precheck.py",
   "flowgate/workspace/question/q.py",
   "flowgate/workspace/question/qa.py",
@@ -1392,6 +1393,8 @@ source = [
 ]
 tests = [
   "tests/flowgate/test_ai_text_guard_0051.py",
+  "tests/flowgate/test_fg_qa_policy_precheck_f57.py",
+  "tests/flowgate/test_fg_qa_section_f57.py",
   "tests/flowgate/test_question_loop_precheck_integration_0051.py",
   "tests/flowgate/test_question_precheck_ingress_0051.py",
   "tests/flowgate/test_question_search_precheck_0051.py",
