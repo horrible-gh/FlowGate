@@ -9,6 +9,8 @@ export default {
     command_card: {
       count: 'コマンド {count}件',
       empty: 'コマンドなし',
+      edit: 'コマンドを編集',
+      run_title: '実行 #{no} · {result}',
       running: '実行中 {current}/{total}',
       succeeded: '成功 {succeeded}/{total}',
       partial: '一部失敗 {succeeded}/{total}',

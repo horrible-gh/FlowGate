@@ -60,12 +60,22 @@
       <span class="flow-node-kind" data-test="designer-canvas-node-kind">{{ t(kindLabelKey) }}</span>
       <!-- flowgate.v02test.0077: the card number right after the kind name (`작업 #3`); its hover names the short id. -->
       <span v-if="data.cardLocal" class="flow-node-no" :title="data.cardShort" data-test="designer-canvas-node-no">{{ data.cardLocal }}</span>
-      <span v-if="!data.hold && headerState && headerGlyph" class="flow-node-state is-card is-icon"
+      <span v-if="!data.hold && !data.commandCard && headerState && headerGlyph" class="flow-node-state is-card is-icon"
         :class="`flow-node-state--${headerGlyph!.tone}`" role="img" :aria-label="headerTitle"
         :title="headerTitle" :data-test="data.gateState ? 'designer-canvas-node-gate-state' : data.cardState ? 'designer-canvas-node-card-state' : 'designer-canvas-node-state'"
         :data-state="headerState.key" :data-phase="data.cardState?.phase">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path :d="headerIcon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </span>
+      <!-- A command card's state is how its last run ended: the same head-row icon as any card state (shown only, never
+           pressed); the words are its hover. -->
+      <span v-if="!data.hold && data.commandCard?.run" class="flow-node-state is-card is-icon"
+        :class="`flow-node-state--${data.commandCard.run.tone}`" role="img" :aria-label="commandRunTitle"
+        :title="commandRunTitle" data-test="designer-canvas-node-command-run"
+        :data-glyph="data.commandCard.run.glyph">
+        <svg viewBox="0 0 24 24" aria-hidden="true" :class="{ 'is-spinning': data.commandCard.run.glyph === 'running' }">
+          <path :d="COMMAND_RUN_ICONS[data.commandCard.run.glyph]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </span>
       <span v-if="data.bodyUnreadable" class="flow-node-body-warning" role="img" :aria-label="t('gui.card.bodyUnreadable')" :title="t('gui.card.bodyUnreadable')" data-test="designer-canvas-node-body-warning">⚠</span>
@@ -132,13 +142,17 @@
     </div>
     <div class="flow-node-footer" data-test="designer-canvas-node-footer">
       <div class="flow-node-documents">
-        <!-- A command card has no document: its footer says how many commands it holds and how its last run ended. -->
-        <span v-if="data.commandCard" class="flow-node-commands" data-test="designer-canvas-node-commands"
-          :title="commandCardTitle">
-          <span class="flow-node-commands-count">{{ t(data.commandCard.count.key, data.commandCard.count.params) }}</span>
-          <span v-if="data.commandCard.run" class="flow-node-commands-run" :data-tone="data.commandCard.run.tone"
-            data-test="designer-canvas-node-command-run">{{ t(data.commandCard.run.key, data.commandCard.run.params) }}</span>
-        </span>
+        <!-- A command card has no document: its footer holds the ✎ that opens its commands window (dashed while it holds
+             none). -->
+        <button v-if="data.commandCard" type="button"
+          class="flow-node-document nodrag nopan" :class="{ 'is-empty': data.commandCard.count.params.count === 0 }"
+          :title="commandEditTitle" :aria-label="commandEditTitle" :disabled="!data.commandCardRef"
+          data-test="designer-canvas-node-command-edit" :data-empty="data.commandCard.count.params.count === 0 ? 'true' : 'false'"
+          @pointerdown.stop @mousedown.stop @dblclick.stop @keydown.stop @keyup.stop
+          @click.stop="openCommands">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="COMMAND_EDIT_ICON"
+            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
         <button v-for="doc in data.documents" :key="cardDocumentButtonKey(doc)" type="button"
           class="flow-node-document nodrag nopan" :class="{ 'is-empty': doc.empty }"
           :title="documentLabel(doc)" :aria-label="documentLabel(doc)"
@@ -195,7 +209,8 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { useI18n } from 'vue-i18n'
 import { isDefaultCardTitle } from '../../cardDefaultTitle'
 import { Handle, Position } from '@vue-flow/core'
-import { FLOW_NODE_HOLD_ICON, flowNodeKindView, flowNodeStateDisplay, flowNodeHeaderIcon } from './flowNodeKinds'
+import { FLOW_NODE_HOLD_ICON, HEADER_GLYPHS, flowNodeKindView, flowNodeStateDisplay, flowNodeHeaderIcon } from './flowNodeKinds'
+import { openCommandCardWindow } from '../../inspector/features/commandCard/useCommandCardWindows'
 import type { FlowGateNodeData } from './vueFlowMapping'
 import { cardDocumentButtonKey, type CardDocumentButton, type CardDocumentOpen } from './cardDocumentButtons'
 import { cardStateReasonText } from '../graph/cardStateView'
@@ -276,11 +291,25 @@ function documentLabel(doc: CardDocumentButton): string {
 // flowgate.v02.0070 T#4 (B4): the same kind display as the Inspector header (a B root is a 버그).
 const kind = computed(() => flowNodeKindView(props.data.kind, props.data.docType))
 const kindLabelKey = computed(() => kind.value.labelKey)
-const commandCardTitle = computed(() => {
+/** A command card's ✎ (a pencil, as the head row's 수정됨 glyph) and its head-row run icons. */
+const COMMAND_EDIT_ICON = 'M4 16v4h4L20 8l-4-4L4 16z M13 7l4 4'
+const COMMAND_RUN_ICONS = {
+  running: CARD_MARK_ICONS.integrating,
+  check: HEADER_GLYPHS.check,
+  warning: HEADER_GLYPHS.warning,
+  error: HEADER_GLYPHS.error,
+} as const
+const commandEditTitle = computed(() => {
   const view = props.data.commandCard
-  if (!view) return undefined
-  return [t(view.count.key, view.count.params), view.run ? t(view.run.key, view.run.params) : null].filter(Boolean).join(' · ')
+  return view ? `${t('gui.designer.center.command_card.edit')} · ${t(view.count.key, view.count.params)}` : undefined
 })
+const commandRunTitle = computed(() => {
+  const run = props.data.commandCard?.run
+  return run ? t('gui.designer.center.command_card.run_title', { no: run.runNo, result: t(run.key, run.params) }) : undefined
+})
+function openCommands() {
+  if (props.data.commandCardRef) openCommandCardWindow(props.data.commandCardRef, 'commands')
+}
 const state = computed(() => flowNodeStateDisplay(props.data.state))
 
 const headerState = computed(() => props.data.gateState ?? (props.data.cardState ? props.data.cardState.key === 'pending' ? null : props.data.cardState : state.value ? {
