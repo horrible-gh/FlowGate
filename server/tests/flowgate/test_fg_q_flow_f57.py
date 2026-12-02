@@ -438,6 +438,54 @@ def test_q7_stop_hands_the_ai_s_questions_to_a_person(run_service, monkeypatch):
     assert calls == [("handed", "flow"), ("stop", "run_1")]
 
 
+# F57-3 (Q-7): an idle run whose card's question an AI holds ("실행 중 · Q 답변 중" on the band) takes 일시정지 / 중지 too
+
+def _idle_controls(run_service, monkeypatch, responding):
+    calls = []
+    run = {"run_id": "run_1", "group_id": "flow", "status": "idle", "idle_reason": "waiting_answer",
+           "active_group_id": "flow"}
+    monkeypatch.setattr(run_service, "_guarded_run", lambda run_id, body_of, **kw: body_of(dict(run), []))
+    monkeypatch.setattr(run_service.run_store, "run_by_id", lambda run_id: dict(run))
+    monkeypatch.setattr(run_service, "qa_responding_nodes",
+                        lambda run_id, flow_id, *a, **kw: frozenset({"gn_1"}) if responding else frozenset())
+    monkeypatch.setattr(run_service, "_hold_flow", lambda r: calls.append(("hold", r["run_id"])))
+    monkeypatch.setattr(run_service.run_store, "set_run_status",
+                        lambda run_id, expected, status, *a: calls.append(("status", expected, status)) or 1)
+    monkeypatch.setattr(run_service, "load_context", lambda *a, **kw: "ctx")
+    monkeypatch.setattr(run_service, "emit_run_status",
+                        lambda ctx, before, after, cause, reason: calls.append(("event", before, after, cause)))
+    monkeypatch.setattr(run_service, "run_payload", lambda run_id, with_nodes: {"run_id": run_id})
+    monkeypatch.setattr(turn, "stop_ai_turns", lambda flow_id, user_id: calls.append(("handed", flow_id)) or [624])
+    monkeypatch.setattr(run_service.run_state_ports, "stop",
+                        lambda group, run_id, reason, user_id: calls.append(("stop", run_id)) or {"ok": True})
+    return calls
+
+
+def test_q7_an_idle_run_an_ai_answers_for_pauses(run_service, monkeypatch):
+    calls = _idle_controls(run_service, monkeypatch, responding=True)
+    out = run_service.pause_run({"group_id": "flow", "project_id": "p"}, "run_1", None, "u")
+    assert out == {"run": {"run_id": "run_1"}}
+    assert calls == [("hold", "run_1"), ("status", "idle", "paused"), ("event", "idle", "paused", "user_pause")]
+
+
+def test_q7_an_idle_run_an_ai_answers_for_stops_its_answer_and_stays_idle(run_service, monkeypatch):
+    calls = _idle_controls(run_service, monkeypatch, responding=True)
+    out = run_service.stop_run({"group_id": "flow"}, "run_1", None, "u")
+    assert calls == [("handed", "flow")]                      # the answering AI stops; nothing of the run to kill
+    assert out["run"] == {"run_id": "run_1"} and out["unconfirmed_exec_ids"] == []
+
+
+def test_q7_an_idle_run_nobody_answers_for_is_still_refused(run_service, monkeypatch):
+    from flowgate.flow.graph.engine.errors import GraphApiError
+
+    calls = _idle_controls(run_service, monkeypatch, responding=False)
+    with pytest.raises(GraphApiError) as refused:
+        run_service.pause_run({"group_id": "flow", "project_id": "p"}, "run_1", None, "u")
+    assert refused.value.status == 409 and refused.value.code == "run_not_running"
+    run_service.stop_run({"group_id": "flow"}, "run_1", None, "u")
+    assert calls == [("stop", "run_1")]                       # the ordinary Stop path decides (409 there), no hand-off
+
+
 def test_q7_stop_ai_turns_cancels_the_responder_and_marks_a_person_s_turn(monkeypatch):
     from flowgate.flow.card.settings.runtime import question_reads
     from flowgate.workspace.question.repository import question_items as db_items

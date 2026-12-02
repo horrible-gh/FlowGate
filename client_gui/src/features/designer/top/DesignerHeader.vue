@@ -12,25 +12,30 @@
         <span class="designer-header-product">{{ PRODUCT_NAME }} <span>Designer</span></span>
       </div>
       <div class="designer-header-actions">
+        <!-- F57-3 (0057 0001-R 4.3.2, Q-9): while an AI works in a Flow of the project (an open Flow's run read: its
+             executions, or an AI holding a card's question; any Flow: the project-wide read every viewer gets) the bell
+             carries a progress mark — a spinning arc beside the "새 소식" colour, named in its label. -->
         <button
           type="button"
           class="designer-header-btn is-icon"
-          :class="{ 'has-unseen': badge }"
-          :aria-label="t('gui.designer.top.header.notifications')"
-          :title="t('gui.designer.top.header.notifications')"
+          :class="{ 'has-unseen': badge, 'is-ai-running': activity.active }"
+          :aria-label="bellLabel"
+          :title="bellLabel"
           ref="notificationAnchor"
           :aria-expanded="notificationsOpen"
           aria-haspopup="dialog"
           :aria-controls="notificationsOpen ? 'designer-notifications' : undefined"
           data-test="designer-header-notifications"
+          :data-ai-running="activity.active ? 'true' : undefined"
           @click="emit('command', 'header.notifications')"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
             <path d="M10 21h4" />
           </svg>
+          <span v-if="activity.active" class="designer-header-progress" aria-hidden="true" data-test="designer-header-ai-progress" />
         </button>
-        <DesignerNotifications v-if="notificationsOpen" :project-id="notificationProjectId" :project="notificationProject" :anchor="notificationAnchor" @close="emit('close-notifications')" />
+        <DesignerNotifications v-if="notificationsOpen" :project-id="notificationProjectId" :project="notificationProject" :anchor="notificationAnchor" :qa-responders="activity.qaResponders" @close="emit('close-notifications')" />
         <NotificationAiDetailHost :project-id="notificationProjectId" />
       </div>
     </div>
@@ -77,8 +82,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useNotificationBadge } from './notifications/useNotificationBadge'
+import { mergeFlowAiActivity, NO_FLOW_AI_ACTIVITY, type FlowAiActivity } from './notifications/flowAiActivity'
+import { useProjectFlowActivity } from './notifications/useProjectFlowActivity'
 import DesignerNotifications from './notifications/DesignerNotifications.vue'
 import NotificationAiDetailHost from './notifications/NotificationAiDetailHost.vue'
 import type { ExplorerProject } from '../projectExplorer/projectExplorerTree'
@@ -89,7 +96,10 @@ import GlobalSearch from './GlobalSearch.vue'
 import LineIcon from '@/components/ui/LineIcon.vue'
 import { DESIGNER_LOCALES, type DesignerLocale, type DesignerSearchRequest, type DesignerTopCommand } from './designerTop'
 
-const props = withDefaults(defineProps<{ notificationsOpen?: boolean; notificationProjectId?: string | null; notificationProject?: ExplorerProject | null }>(), { notificationsOpen: false, notificationProjectId: null, notificationProject: null })
+const props = withDefaults(
+  defineProps<{ notificationsOpen?: boolean; notificationProjectId?: string | null; notificationProject?: ExplorerProject | null; flowActivity?: FlowAiActivity }>(),
+  { notificationsOpen: false, notificationProjectId: null, notificationProject: null, flowActivity: () => NO_FLOW_AI_ACTIVITY },
+)
 const badge = useNotificationBadge(() => props.notificationProjectId, () => props.notificationProject, () => props.notificationsOpen)
 const notificationAnchor = ref<HTMLElement | null>(null)
 
@@ -100,6 +110,15 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+// F57-3 (Q-9): the open Flows' run reads (`flowActivity`) joined with the project-wide read, so a Flow this person has
+// not opened still shows its working AI and its "<card name> · Q 답변" rows (whoever may read the project sees them).
+const projectActivity = useProjectFlowActivity(() => props.notificationProjectId)
+const activity = computed(() => mergeFlowAiActivity(props.flowActivity, projectActivity.value,
+  new Map(props.notificationProject?.groups.flatMap((group) => group.flows.map((flow) => [flow.id, flow.name] as const)) ?? [])))
+// F57-3 (Q-9): the bell's name says an AI works in a Flow while the progress mark shows.
+const bellLabel = computed(() => activity.value.active
+  ? `${t('gui.designer.top.header.notifications')} · ${t('gui.designer.top.bell_ai_running')}`
+  : t('gui.designer.top.header.notifications'))
 // The shared account menu; the Header closes it when the notification panel opens.
 const accountMenu = ref<InstanceType<typeof AccountMenu> | null>(null)
 watch(() => props.notificationsOpen, (open) => { if (open) accountMenu.value?.close() })
@@ -217,6 +236,25 @@ function setLocale(code: DesignerLocale) {
 }
 
 .designer-header-btn.has-unseen { color: var(--fg2-orange); }
+
+/* F57-3 (Q-9): an AI works in an open Flow — a small spinning arc at the bell's corner (static with reduced motion). */
+.designer-header-btn.is-ai-running { position: relative; }
+.designer-header-progress {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border: 2px solid rgba(75, 163, 255, 0.25);
+  border-top-color: var(--fg2-blue);
+  border-radius: 50%;
+  animation: designer-header-progress-spin 0.9s linear infinite;
+}
+@keyframes designer-header-progress-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .designer-header-progress { animation: none; border-color: var(--fg2-blue); }
+}
 
 .designer-header-btn.is-icon svg {
   display: block;

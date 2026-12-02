@@ -88,6 +88,17 @@ def test_only_the_given_project_is_read(world):
     assert world["asked_projects"] == [PROJECT]
 
 
+def test_flows_name_every_flow_with_a_live_ai_of_any_kind(world):
+    # F57-3 (Q-9): the bell's progress mark for a viewer who has not opened the Flow — the card AI (no claim) counts too
+    world["live"].append({"run_id": "aiv_x", "group_id": "proj_f57.none.0002", "project_id": PROJECT,
+                          "doc_ref": "d", "status": "running", "mode": "single"})
+    world["live"].append({"run_id": "aiv_other", "group_id": "other.none.0001", "project_id": "other",
+                          "doc_ref": "d", "status": "running", "mode": "single"})
+    assert _activity()["flows"] == [{"group_id": FLOW, "ai_runs": 2}, {"group_id": "proj_f57.none.0002", "ai_runs": 1}]
+    world["live"].clear()
+    assert _activity() == {"ok": True, "runs": [], "flows": []}
+
+
 def test_a_responder_without_a_card_is_still_listed(world):
     world["graph_run"] = None                             # a Flow with no Graph run (legacy)
     [row] = _activity()["runs"]

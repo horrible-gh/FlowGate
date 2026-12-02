@@ -16,6 +16,8 @@ export interface CardRunFacts {
   readonly requestedExecutionCount?: number
   /** the card's document holds a question still unanswered. */
   readonly question?: boolean
+  /** F57-3 (Q-10): whose turn the card's question is (`ai_answering` "AI 답변 중" / `awaiting_human` "사람 답 대기"); absent: not told. */
+  readonly questionState?: string | null
   /** (B-2): why the result was not approved automatically, or null / absent. */
   readonly reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
   readonly approvalWaitReason?: string | null
@@ -23,7 +25,7 @@ export interface CardRunFacts {
   readonly nodeRunning?: boolean
 }
 
-export const CARD_STATE_KEYS = ['instruction_write_wait', 'result_write_wait', 'waiting', 'manual_write_wait', 'ai_setup_required', 'ai_unavailable', 'no_result', 'incomplete', 'waiting_answer', 'waiting_writer', 'writing_instruction', 'writing_result', 'working', 'needs_intervention', 'system_error', 'approved', 'rejected', 'revised', 'pending', 'closed'] as const
+export const CARD_STATE_KEYS = ['instruction_write_wait', 'result_write_wait', 'waiting', 'manual_write_wait', 'ai_setup_required', 'ai_unavailable', 'no_result', 'incomplete', 'waiting_answer', 'answering_ai', 'waiting_human_answer', 'waiting_writer', 'writing_instruction', 'writing_result', 'working', 'needs_intervention', 'system_error', 'approved', 'rejected', 'revised', 'pending', 'closed'] as const
 
 export type CardStateKey = (typeof CARD_STATE_KEYS)[number]
 
@@ -132,6 +134,19 @@ function reasonText(
   return state.reason
 }
 
+/**
+ * F57-3 (0057 0001-R 4.3.2, Q-10): a card waiting on its unanswered question, by whose turn the server says it is
+ * (`questionState`) — "AI 답변 중" while an AI holds it (the run works on: working, info) and "사람 답 대기" once it is a
+ * person's (awaiting, warning: someone must answer). Null when the server did not tell whose turn (an older server):
+ * the caller keeps the single "응답 대기" as before.
+ */
+function questionTurnView(run: CardRunFacts): CardStateView | null {
+  if (run.question !== true) return null
+  if (run.questionState === 'ai_answering') return view('answering_ai', 'working', 'info')
+  if (run.questionState === 'awaiting_human') return view('waiting_human_answer', 'awaiting', 'warning')
+  return null
+}
+
 /** The card state of a node run, or null (no run, or a status this screen does not know). */
 function runCardStateView(run: CardRunFacts | null | undefined): CardStateView | null {
   const status = run?.status?.trim() ?? ''
@@ -146,6 +161,8 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
   // An absent/null/unknown new wait reason takes the unchanged 0083/0105 branches below.
   if ((status === 'open' || status === 'review') && wait &&
       ['manual_write_wait', 'ai_setup_required', 'ai_unavailable'].includes(wait.code)) {
+    const turn = run ? questionTurnView(run) : null
+    if (turn) return turn
     const key = run?.question === true ? 'waiting_answer' : wait.code as CardStateKey
     const tone = key === 'ai_unavailable' ? 'danger' : key === 'ai_setup_required' ? 'warning' : 'neutral'
     const reason = wait.detail || wait.role || null
@@ -161,6 +178,9 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
         ? view('approved', 'approved', 'warning', `approved_after_review_exhausted:${run.reviewExhaustionApproval.review_count ?? ''}`)
         : view('approved', 'approved', 'success')
     case 'review': {
+      // F57-3: a review card whose rework AI asked a question tells whose turn it is, once the server says so.
+      const turn = run && run.awaitingApproval !== true && run.nodeRunning === false ? questionTurnView(run) : null
+      if (turn) return turn
       if (run?.awaitingApproval !== true) return run?.nodeRunning === false ? view('waiting', 'awaiting', 'neutral') : view('working', 'working', 'info')
       const reason = run.approvalWaitReason?.trim() || null
       return view('needs_intervention', 'other', 'warning', reason || 'completion_missing')
@@ -169,7 +189,7 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
       if (!run?.resultDocId && run?.dispatchErrorCode === 'no_result') return view('no_result', 'other', 'warning')
       // its short cause as the reason (`card_failure_reasons`); the details stay in the logs.
       if (!run?.resultDocId && run?.dispatchErrorCode) return view('incomplete', 'other', 'warning', run.dispatchErrorDetail?.trim() || null)
-      if (run && executing(run) === false) return view(run.question === true ? 'waiting_answer' : 'waiting_writer', 'awaiting', 'neutral')
+      if (run && executing(run) === false) return questionTurnView(run) ?? view(run.question === true ? 'waiting_answer' : 'waiting_writer', 'awaiting', 'neutral')
       if (run?.stage === 'instruction') return view('writing_instruction', 'working', 'info')
       if (run?.stage === 'result') return view('writing_result', 'working', 'info')
       return view('working', 'working', 'info')

@@ -69,13 +69,17 @@
         </svg>
       </span>
       <span v-if="data.bodyUnreadable" class="flow-node-body-warning" role="img" :aria-label="t('gui.card.bodyUnreadable')" :title="t('gui.card.bodyUnreadable')" data-test="designer-canvas-node-body-warning">⚠</span>
+      <!-- F57-3 (0057 0001-R 4.3.2, Q-10): the [Q] tells whose turn it is — AI 답변 중 (blue, a pulsing ring) or 사람 답 대기
+           (orange); without the server's word (an older server) the single mark as before. No new option. -->
       <span
         v-if="data.question"
         class="flow-node-question"
+        :class="{ 'is-ai': data.questionState === 'ai_answering', 'is-human': data.questionState === 'awaiting_human' }"
         role="img"
         :aria-label="questionTitle"
         :title="questionTitle"
         data-test="designer-canvas-node-question-icon"
+        :data-question-state="data.questionState"
       >Q</span>
       <!-- 병합 대기 / 병합 중 / 병합 충돌 / 병합 실패: shown only, never pressed (병합 충돌 is also the footer's button).
            flowgate.v02test.0042 (시안 v7): the conflicting card carries the conflict mark in its head too. -->
@@ -247,10 +251,16 @@ const CARD_MARK_ICONS = {
 } as const
 
 const { t } = useI18n()
-const questionTitle = computed(() => (props.data.questionWait ?? []).map(item => {
-  const state = ['pending', 'dispatched', 'failed', 'user_decision'].includes(item.state) ? item.state : 'pending'
-  return [`Q${item.seq}`, t(`gui.inspector.qna.wait_${state}`), item.code, item.message].filter(Boolean).join(' · ')
-}).join('\\n') || t('gui.inspector.qna.wait_pending'))
+// F57-3 (Q-10): whose turn heads the tooltip (the card state's own words), then each question as before.
+const QUESTION_TURN_LABELS = { ai_answering: 'answering_ai', awaiting_human: 'waiting_human_answer' } as const
+const questionTitle = computed(() => {
+  const items = (props.data.questionWait ?? []).map(item => {
+    const state = ['pending', 'dispatched', 'failed', 'user_decision'].includes(item.state) ? item.state : 'pending'
+    return [`Q${item.seq}`, t(`gui.inspector.qna.wait_${state}`), item.code, item.message].filter(Boolean).join(' · ')
+  }).join('\\n') || t('gui.inspector.qna.wait_pending')
+  const turn = props.data.questionState ? QUESTION_TURN_LABELS[props.data.questionState] : null
+  return turn ? `${t(`gui.designer.center.card_states.${turn}`)}\\n${items}` : items
+})
 
 function documentLabel(doc: CardDocumentButton): string {
   const kind = doc.scenario ? t('gui.designer.center.card_document_scenario') : doc.docType ?? t('gui.designer.center.document')
@@ -500,6 +510,26 @@ const showTitle = computed(() => !isDefaultCardTitle(props.data.title, kindLabel
   font-size: 11px;
   font-weight: 800;
   line-height: 1;
+}
+
+/* F57-3 (Q-10): AI 답변 중 — the info colours with a pulsing ring (the run works on); 사람 답 대기 — the warning colours. */
+.flow-node-question.is-ai {
+  box-shadow: 0 0 0 0 var(--fg2-status-info-fg);
+  animation: flow-node-question-pulse 1.6s ease-out infinite;
+}
+
+.flow-node-question.is-human {
+  background: var(--fg2-status-warning-bg);
+  color: var(--fg2-status-warning-fg);
+}
+
+@keyframes flow-node-question-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--fg2-status-info-fg) 60%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 4px transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-node-question.is-ai { animation: none; outline: 1px solid var(--fg2-status-info-fg); outline-offset: 1px; }
 }
 
 .flow-node-state + .flow-node-question,

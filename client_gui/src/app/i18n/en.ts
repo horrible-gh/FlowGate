@@ -608,6 +608,9 @@ export default {
         incomplete: 'Incomplete',
         // an open card no AI execution works on — it waits for an answer or for its writer.
         waiting_answer: 'Waiting for an answer',
+        // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+        answering_ai: 'AI answering',
+        waiting_human_answer: 'Awaiting a person',
         waiting_writer: 'Waiting for its writer',
         writing_instruction: '◌ Writing instruction',
         writing_result: '◌ Writing result',
@@ -1007,6 +1010,9 @@ export default {
           catching_up: 'The \'{title}\' card\'s merge is in progress',
           open: 'Open',
         },
+        // F57-3 (Q-9): the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+        qa_states: { answering: 'Answering', starting: 'Waiting for the answering AI to start', retry_wait: 'Waiting to retry' },
+        qa_open: 'Open the question document',
         empty_ai: 'No AI notifications.',
           question_all: "View all",
           question_reply: "Answer now",
@@ -1171,6 +1177,10 @@ export default {
       run_requested: 'Requested {n}',
       run_waiting_cards: '{n} next card(s) waiting',
       // a told wait: the other blocking cards, and how the first one is released.
+      // F57-3 (0057 0001-R 4.3.2, Q-5 / Q-9): the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
+      run_qa_responding: 'Running · Answering Q',
+      run_qa_responders: 'Q answer: {cards}',
+      bell_ai_running: 'AI running in a Flow',
       run_wait_more: '+{n} more',
       run_wait_release: {
         new_submission: 'Release: edit the document and submit it again',

@@ -17,7 +17,8 @@
        preset, e.g. 115%) and chooses a preset; the zoom is never shown twice. The density radios set the
        step a card drag moves in.
        runPhase controls the run buttons; runBusy disables commands while pending.
-       the entire status area beside the run buttons is removed.
+       the entire status area beside the run buttons is removed — but for F57-3's one line while an AI holds a card's
+       question ("실행 중 · Q 답변 중", 0057 0001-R 4.3.2 Q-5).
        Run state and command handling remain unchanged. -->
   <div
     class="designer-toolbar"
@@ -119,6 +120,18 @@
         <svg v-else class="is-run" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4l8 6-8 6zM10 4l8 6-8 6z" /></svg>
         <span>{{ t(`gui.designer.top.tools.${run.label}`) }}</span>
       </button>
+      <!-- F57-3 (0057 0001-R 4.3.2, Q-5): the one run band line kept beside the run buttons — "실행 중 · Q 답변 중" while an AI
+           holds a card's question (`runBand.qaResponding`, the server's `qa_responding`; an idle run whose question an AI
+           holds included: its buttons are then 일시정지 / 중지, `runButtonPhase`), so the run reads as working and a locked
+           재개 says why. Nothing in any other state (the
+           0083 status area stays removed); its tooltip names the cards ("<card name> · Q 답변"). -->
+      <span
+        v-if="runBand?.qaResponding && !disabled"
+        class="designer-run-qa"
+        role="status"
+        :title="qaBandTitle"
+        data-test="designer-run-qa-band"
+      ><i class="designer-run-qa-dot" aria-hidden="true" />{{ t('gui.designer.top.run_qa_responding') }}</span>
     </div>
 
     <div class="designer-tool-group" data-test="designer-tool-group">
@@ -236,7 +249,7 @@ const props = withDefaults(
     selectMode?: boolean
     /** what the alignment / layout ▾ commands act on (the Menu Bar's targets). */
     targets?: DesignerMenuTargets
-    /** Retained input contract for run state; the toolbar renders no status area. */
+    /** The open Flow's run band; the toolbar draws only its Q-answer line (F57-3, `qaResponding`), no other status area. */
     runBand?: DesignerRunBand | null
     /** The server refused this person `project.run` here: the run buttons (not ■ 중지) are off. */
     runRefused?: boolean
@@ -279,6 +292,12 @@ function openTerminal() {
   if (props.disabled || terminalState.value === 'hidden') return
   emit('command', 'view.terminal')
 }
+
+// F57-3 (Q-5): the Q-answer line's tooltip — the cards an AI answers for, else the line itself.
+const qaBandTitle = computed(() => {
+  const labels = props.runBand?.qaLabels ?? []
+  return labels.length ? t('gui.designer.top.run_qa_responders', { cards: labels.join(', ') }) : t('gui.designer.top.run_qa_responding')
+})
 
 // Keep Pause visible but disabled while stopping; hide it once execution returns to idle.
 type RunIcon = 'next' | 'all' | 'pause' | 'stop'
@@ -405,6 +424,40 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 
 .designer-tool.is-compact {
   min-width: 46px;
+}
+
+/* F57-3 (Q-5): "실행 중 · Q 답변 중" beside the run buttons — the running (info) colour with a pulsing dot. */
+.designer-run-qa {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin-left: 4px;
+  padding: 0 10px;
+  border: 1px solid rgba(75, 163, 255, 0.45);
+  border-radius: 13px;
+  background: var(--fg2-status-info-bg);
+  color: var(--fg2-status-info-fg);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.designer-run-qa-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: designer-run-qa-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes designer-run-qa-pulse {
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .designer-run-qa-dot { animation: none; }
 }
 
 .designer-tool svg {

@@ -6,7 +6,12 @@ question as part of the Flow's run, whoever started it, so its run is listed her
 (the Flow read permission, ``graph.http.envelope.authorize``), with the card whose question it answers:
 
     {"runs": [{"run_id", "group_id", "doc_ref", "status", "mode", "provider_name", "started_at",
-               "kind": "qa_answer", "node_key", "card_name", "item_seq"}]}
+               "kind": "qa_answer", "node_key", "card_name", "item_seq"}],
+     "flows": [{"group_id", "ai_runs"}]}
+
+F57-3 (Q-9): ``flows`` names every Flow of the project where an AI run of any kind is live (a card's AI, a responder,
+a chat command) with how many, so the bell shows its progress mark to whoever may read the project even when that Flow
+is not open in their Designer.
 
 A run is a responder while it holds a question item's live claim (``question_items.list_by_responder_run``, state
 ``dispatched``, unanswered). Its card is the Flow's open Graph node whose own AI asked it (``asker_ai_run_id`` among the
@@ -25,13 +30,18 @@ QA_ANSWER_KIND = "qa_answer"
 
 
 def flow_ai_activity(project_id: str) -> dict:
-    """The project's live Q&A responder runs with their cards (see the module head)."""
+    """The project's live Q&A responder runs with their cards (see the module head), and (F57-3, Q-9) ``flows``: every
+    Flow of the project with a live AI run of any kind — ``[{"group_id", "ai_runs"}]``, the bell's progress mark for a
+    viewer who has not opened that Flow."""
     from flowgate.ai.invoke import service as ai_invoke_service  # noqa: PLC0415
 
     runs = []
+    working: dict[str, int] = {}
     for live in ai_invoke_service.list_live_runs(project_id=project_id) or []:
         if live.get("project_id") not in (None, project_id):
             continue                                  # never another project's run
+        if live.get("group_id"):
+            working[live["group_id"]] = working.get(live["group_id"], 0) + 1
         try:
             row = _qa_answer_row(live)
         except Exception:  # noqa: BLE001 — one unreadable run must not blank the list
@@ -39,7 +49,8 @@ def flow_ai_activity(project_id: str) -> dict:
             continue
         if row is not None:
             runs.append(row)
-    return {"ok": True, "runs": runs}
+    flows = [{"group_id": group_id, "ai_runs": count} for group_id, count in sorted(working.items())]
+    return {"ok": True, "runs": runs, "flows": flows}
 
 
 def _qa_answer_row(live: dict) -> Optional[dict]:
