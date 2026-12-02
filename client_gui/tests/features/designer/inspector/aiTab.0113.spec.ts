@@ -110,7 +110,7 @@ describe('D §8 UI conditions, settings remainder and preserved values', () => {
     expect(cardRoleRows(roles,'omit').map(row => [row.role, row.held])).toEqual([['instruction',true],['execution',false],['review',false]])
     expect(roles).toEqual(before)
     expect(SETTINGS_FIELDS).toEqual({ run: ['instruction'], test: ['instruction','result_cause','follow_scope'], plan: ['pre_instruction_auto'] })
-    expect(AI_FIELDS.test).toEqual(['review_count', 'auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'])
+    expect(AI_FIELDS.test).toEqual(['review_count', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs'])
   })
   it.each(['run','test','plan'])('%s settings keeps procedure fields only', async kind => {
     const w = await tab('settings',kind)

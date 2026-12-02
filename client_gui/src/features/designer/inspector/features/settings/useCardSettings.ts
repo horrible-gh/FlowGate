@@ -23,6 +23,7 @@ import { INSPECTOR_HOST, type InspectorHost } from '../../inspectorHost'
 import { inspectorCardNodeKey, type InspectorTarget } from '../../inspectorTarget'
 import { captureInspectorResourceContext, useInspectorFieldWrite, useInspectorResource, type InspectorEventMatch, type InspectorEventScope, type InspectorResourceStatus } from '../../useInspectorResource'
 import { cardSettingsBlockedBy, type CardSettingsBlocked, type CardSettingsFailureKind, type CardSettingsField } from './cardSettingsModel'
+import { noteTestBriefSetting } from '../../../center/graph/testCardLines'
 
 /** Server events after which the card's settings are read again (its run, hence its lock, moved). */
 export const CARD_SETTINGS_EVENTS = ['doc_review_status_changed', 'graph_canvas_changed', 'graph_run_status_changed', 'graph_node_state_changed', 'ai_invoke_started', 'ai_invoke_finished'] as const
@@ -146,6 +147,14 @@ export function useCardSettings(target: () => InspectorTarget | null, host?: () 
       return answer
     },
   })
+
+  // F81-30: the `instruction` setting read or saved here is the one the Inspector line and the Canvas 지시서 button use.
+  watch(() => {
+    const current = target()
+    const nodeKey = inspectorCardNodeKey(current)
+    const field = resource.status.value === 'ready' ? resource.data.value?.fields?.instruction : undefined
+    return current && nodeKey && field ? [current.flowId, nodeKey, field.value === 'omit'] as const : null
+  }, (noted) => { if (noted) noteTestBriefSetting(noted[0], noted[1], noted[2]) }, { immediate: true })
 
   const blocked = ref<CardSettingsBlocked>(null)
   watch(
