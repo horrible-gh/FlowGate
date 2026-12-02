@@ -4,6 +4,7 @@ import logging
 import tempfile
 import os
 from pathlib import Path
+import platform
 import secrets
 import socket
 import subprocess
@@ -11,6 +12,30 @@ import sys
 import time
 import urllib.request
 from flowgate.workspace.voice.errors import VoiceError
+
+# Loopback worker script per engine, tried in this order for a service directory.
+WORKERS = (("sherpa-onnx", "sherpa_worker.py"), ("vosk", "vosk_worker.py"))
+# Upstream file names of the native worker hosts by OS naming convention, used when
+# the server's catalog build does not name its library (``worker_library``).
+CONVENTIONAL_LIBRARIES = {
+    "Windows": {"sherpa-onnx": "sherpa-onnx-c-api.dll", "vosk": "libvosk.dll"},
+    "Darwin": {"sherpa-onnx": "libsherpa-onnx-c-api.dylib", "vosk": "libvosk.dylib"},
+}
+POSIX_LIBRARIES = {"sherpa-onnx": "libsherpa-onnx-c-api.so", "vosk": "libvosk.so"}
+
+
+def library_name(service):
+    """File name of the native library that hosts ``service``'s worker on this server.
+
+    The catalog build resolved for this server may name it (``worker_library``), so a
+    new platform is supported by its build entry alone; otherwise the OS convention applies.
+    """
+    from flowgate.workspace.voice import service as voice_service
+    try:
+        declared = voice_service.specification(service).get("worker_library")
+    except VoiceError:
+        declared = None
+    return declared or CONVENTIONAL_LIBRARIES.get(platform.system(), POSIX_LIBRARIES)[service]
 
 
 class SherpaRuntime:
@@ -42,11 +67,12 @@ class SherpaRuntime:
         self.stop()
         # One loopback worker contract (/health, /inference, /start, /chunk, /finish);
         # the service directory decides which native library hosts it.
-        worker = "sherpa_worker.py"
-        libraries = list(directory.rglob("sherpa-onnx-c-api.dll"))
-        if not libraries:
-            worker = "vosk_worker.py"
-            libraries = list(directory.rglob("libvosk.dll"))
+        worker, libraries = None, []
+        for service, script in WORKERS:
+            libraries = sorted(p for p in directory.rglob(library_name(service)) if p.is_file())
+            if libraries:
+                worker = script
+                break
         if not libraries:
             raise VoiceError("voice_not_installed", "Voice runtime is not installed", 409)
         with socket.socket() as sock:

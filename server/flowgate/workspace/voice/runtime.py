@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import socket
 import subprocess
@@ -17,7 +18,8 @@ MAX_SECONDS = 120
 
 
 def executable(root: Path, name: str) -> Path:
-    found = sorted(root.rglob(name + ".exe"))
+    """Windows programs end in .exe; POSIX programs have no extension."""
+    found = sorted(p for p in root.rglob(name + ".exe" if os.name == "nt" else name) if p.is_file())
     if not found:
         raise VoiceError("voice_not_installed", name + " is not installed", 409)
     return found[0]
