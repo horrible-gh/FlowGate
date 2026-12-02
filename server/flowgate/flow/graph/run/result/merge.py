@@ -18,6 +18,12 @@ line's worktree does not hold a clean merge into another line (``_session_blocks
 the session as before. A conflict session of a line names its branch (``line_branch``), and the conflict screen works
 in that line's worktree (``conflict._session_context``).
 
+F116-4 (join card): a join card's attempt is integrated here too, its own way (``result.join``): opening the card
+requests it (``pending`` / ``join``), the drain merges its incoming line branches into its own line's branch (--no-ff,
+one line at a time under G), a conflict keeps the merge as the group's session with no automatic AI resolution (the
+join stops; the screen resolves it), and its end makes the card done by ``join_merged`` (no approval, no result
+document) and closes the merged lines.
+
 Every integration of a Flow runs in that Flow's one drain (``retry``: in attempt order, one at a time), outside every
 Flow guard and DB transaction (``integrate``):
 
@@ -418,10 +424,21 @@ def _begin(attempt_id: str, flow_id: str) -> bool:
     return with_flow_guard(flow_id, body)
 
 
+def _join_card(row: Optional[dict]) -> bool:
+    """F116-4: the attempt is a join card's (``join.is_join``); its merge, target and end are ``join``'s."""
+    from flowgate.flow.graph.run.result import join as join_card
+    return join_card.is_join(row)
+
+
 def _group_root(row: dict) -> tuple[Optional[str], Optional[Path], Optional[str]]:
     """(project_id, the worktree the attempt's result is merged in, its branch) or Nones. F116-3: the attempt's line
     branch and worktree when its workspace record names one (``lines.merge_branch``), else the group worktree and
-    branch (line 1, an attempt prepared before F116-3). A record naming another Flow's branch merges nowhere."""
+    branch (line 1, an attempt prepared before F116-3). A record naming another Flow's branch merges nowhere.
+    F116-4: a join card's attempt merges its incoming lines into its own line's branch and worktree
+    (``join.target_root``)."""
+    if _join_card(row):
+        from flowgate.flow.graph.run.result import join as join_card
+        return join_card.target_root(row)
     try:
         project_id = workspace._project(row)
     except port.GraphSourceError:
@@ -599,11 +616,15 @@ def _merge_commit_of(root: Path, result: str) -> Optional[str]:
 
 def _finish(attempt_id: str, integrated: Optional[str], expect) -> str:
     """(e) in one Flow guard: integrated, the held approval applied (done, the attempt ended, the run settled). A
-    run holding for its integrations keeps the done's propagation waiting and opens nothing."""
+    run holding for its integrations keeps the done's propagation waiting and opens nothing. F116-4: a join card's
+    attempt ends its own way (``join.finish``: its next line, else done by ``join_merged``)."""
     from flowgate.flow.graph.engine.run import apply as run_apply, service as run_service
     row = workspace.attempt(attempt_id)
     if not row:
         return SKIPPED
+    if _join_card(row):
+        from flowgate.flow.graph.run.result import join as join_card
+        return join_card.finish(attempt_id, integrated, expect)
     jobs: list = []
 
     def body() -> str:
@@ -714,6 +735,12 @@ def integrate(attempt_id: str) -> str:
     if not _runnable(attempt_id):
         return SKIPPED
     row = workspace.attempt(attempt_id)
+    if _join_card(row):
+        # F116-4: a join card's merge is its incoming lines into its own line (``join.integrate``), never a result
+        from flowgate.flow.graph.run.result import join as join_card
+        status = join_card.integrate(attempt_id)
+        _after(attempt_id)
+        return status
     node = _node(row)
     if not node or node["status"] != "review" or not node.get("result_doc_id"):
         return SKIPPED

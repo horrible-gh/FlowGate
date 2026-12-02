@@ -1622,6 +1622,7 @@ tests = [
   "tests/regression/graph_workflow/test_graph_attempt_workspaces_0061_part02.py",
   "tests/regression/graph_workflow/test_graph_attempt_workspaces_0061_part03.py",
   "tests/regression/graph_workflow/test_graph_execution_capacity_0061.py",
+  "tests/regression/graph_workflow/test_graph_join_card_f116_4.py",
   "tests/regression/graph_workflow/test_graph_line_branches_f116_3.py",
   "tests/regression/graph_workflow/test_graph_run_base_cross_prepare_v02gui_0025.py",
   "tests/regression/graph_workflow/test_graph_run_base_window_v02gui_0015.py",
@@ -1811,6 +1812,7 @@ source = [
   "sql/migrations/**",
 ]
 tests = [
+  "tests/flowgate/test_graph_join_card_api_f116_4.py",
   "tests/flowgate/test_graph_lines_f116_2.py",
   "tests/modules/flow_gate/graph_workflow/domain/test_graph_canvas_domain_0045.py",
   "tests/modules/flow_gate/graph_workflow/domain/test_graph_definition_domain_0045.py",

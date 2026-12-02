@@ -37,7 +37,8 @@ from flowgate.flow.graph.model.graph_model import ROOT_DOC_TYPES, Graph, GraphEd
 from flowgate.flow.graph.model.run_policies import required_policies
 from flowgate.flow.graph.model.run_scope_ports import run_scope
 
-NODE_EVENTS = ("result_submitted", "revised", "review_approved", "review_rejected", "gate_confirmed", "gate_rejected")
+NODE_EVENTS = ("result_submitted", "revised", "review_approved", "review_rejected", "gate_confirmed", "gate_rejected",
+               "join_merged")
 CONTROL_EVENTS = ("start", "resume", "command")
 MODE_STEP, MODE_FULL = "step", "full"
 RUN_MODES = (MODE_STEP, MODE_FULL)
@@ -53,8 +54,10 @@ _TRANSITIONS = {
     ("review", "revised"): "review",
     ("open", "gate_confirmed"): "done",
     ("open", "gate_rejected"): "rejected",
+    # F116-4: a join card is done once its incoming lines are merged into its own line (``run.result.join``)
+    ("open", "join_merged"): "done",
 }
-_OUTCOME = {"review_approved": "approved", "gate_confirmed": "approved",
+_OUTCOME = {"review_approved": "approved", "gate_confirmed": "approved", "join_merged": "approved",
             "review_rejected": "rejected", "gate_rejected": "rejected"}
 
 
@@ -185,7 +188,7 @@ def transition_doc(s: RunState, nr: NodeRun, event: RunEvent) -> Any:
         if event.doc_id is None or event.doc_id != nr.result_doc_id:
             return "invalid"
         return nr.result_doc_id
-    if event.kind in ("gate_confirmed", "gate_rejected"):
+    if event.kind in ("gate_confirmed", "gate_rejected", "join_merged"):
         return nr.result_doc_id
     return "invalid"
 
