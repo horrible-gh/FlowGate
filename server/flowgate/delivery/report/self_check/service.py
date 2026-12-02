@@ -774,6 +774,7 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
     watch = None
     lease_watch = None
     abandoned = False
+    slot = None
     try:
         try:
             if _claim_lost(run_id, claim):
@@ -786,6 +787,29 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
                 terminal = db_runs.finish_cancelled(run_id, exit_code=None,
                                                     stdout_tail="", stderr_tail="", claim=claim)
                 return
+            # F127-3: the run takes the Self-check line's RAM from the server's command budget
+            # (waiting while it is short) and runs under that RAM ceiling. The line's concurrency
+            # and CPU were applied by the queue's claim. The RAM wait spends what is left of the
+            # request's one wait limit (its wait clock ``enqueued_at``), never a new one.
+            from flowgate.infra.process import command_limits
+            try:
+                slot = command_limits.acquire(
+                    command_limits.SELFCHECK, count_concurrency=False, ref=run_id,
+                    wait_sec=queue.wait_left_sec(db_runs.get_run(run_id)),
+                    cancelled=lambda: ("lease_lost" if lease_lost is not None and lease_lost.is_set()
+                                       else "cancelled" if db_runs.get_run(run_id)["cancel_requested"] else None))
+            except command_limits.LimitRefused as refused:
+                if refused.reason == command_limits.CANCELLED and refused.detail == "lease_lost":
+                    _log.warning("selfcheck %s: queue claim lost while waiting for RAM; this worker stops", run_id)
+                    abandoned = True
+                    return
+                if refused.reason == command_limits.CANCELLED:
+                    terminal = db_runs.finish_cancelled(run_id, exit_code=None,
+                                                        stdout_tail="", stderr_tail="", claim=claim)
+                    return
+                refusal = SelfCheckError(503, refused.code("selfcheck_command"))
+                refusal.created = False       # nothing was spawned
+                raise refusal from None
             cpu_limit = _reserved_cpus(run_id)
             limit = {"cpu_limit": cpu_limit} if cpu_limit is not None else {}
             # argv[0] is the found path (a venv link keeps its venv); the process starts from the
@@ -793,9 +817,10 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
             exec_target = _exec_target(command)
             if exec_target is not None:
                 limit["target"] = exec_target
-            control, ownership = executor.spawn([command.executable, *command.argv_prefix, *args], cwd, env, timeout,
-                                                run_id, job_name=proof.job_name(run_id),
-                                                record=_record_spawn(run_id, claim, lease_lost), **limit)
+            with slot.bind():
+                control, ownership = executor.spawn([command.executable, *command.argv_prefix, *args], cwd, env,
+                                                    timeout, run_id, job_name=proof.job_name(run_id),
+                                                    record=_record_spawn(run_id, claim, lease_lost), **limit)
             with _controls_lock:
                 _controls[run_id] = control, cancelled
             row = db_runs.mark_running(run_id, claim=claim, source_lock_holder=holder,
@@ -834,6 +859,13 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
             # Stopped and its tree proved empty above; recorded as a failure, not a result.
             terminal = db_runs.finish_failed(run_id, error_code="selfcheck_lock_lost", exit_code=result.exit_code,
                                              timed_out=result.timed_out, claim=claim, **tails, **fields)
+        elif getattr(result, "memory_exceeded", False):
+            # F127-3: the tree went over the Self-check line's RAM ceiling and was ended. A failure.
+            note = f"{command_limits.MEMORY_EXCEEDED_TEXT} (RAM {slot.limits.ram_mb} MB)"
+            tails["stderr_tail"] = f"{tails['stderr_tail']}\n{note}" if tails["stderr_tail"] else note
+            terminal = db_runs.finish_failed(run_id, error_code="selfcheck_command_memory_exceeded",
+                                             exit_code=result.exit_code, timed_out=result.timed_out,
+                                             claim=claim, **tails, **fields)
         elif getattr(result, "cpu_limit_violated", False):
             # (D 3.5 , POSIX): a process widened its processor set; the supervisor
             # ended the tree. A failure, never a result.
@@ -908,6 +940,8 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
             keeper.stop()
         if control is not None:
             control.close()
+        if slot is not None:
+            slot.release()
         with _controls_lock:
             _controls.pop(run_id, None)
         if ctx is None:

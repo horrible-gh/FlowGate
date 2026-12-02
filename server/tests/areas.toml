@@ -2364,6 +2364,8 @@ source = [
   "flowgate/flow/workflow/repository/commands.py",
   "flowgate/infra/db/connection.py",
   "flowgate/infra/db/dialect.py",
+  "flowgate/infra/process/command_limits.py",
+  "flowgate/infra/process/memory_limit.py",
   "flowgate/shared/fixed_tuning.py",
   "flowgate/workspace/document/attachments/read_limit.py",
   "flowgate/workspace/project/repository/env_vars.py",
@@ -2396,6 +2398,8 @@ tests = [
   "tests/test_db_log_default_0559.py",
   "tests/test_settings_blank_int_0101.py",
   "tests/test_system_runtime_settings_0113.py",
+  "tests/test_command_limits_f127.py",
+  "tests/test_command_limits_shared_f127.py",
 ]
 also = []
 

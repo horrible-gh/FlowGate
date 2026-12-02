@@ -150,6 +150,24 @@ def _limit(cpu_limit) -> frozenset | None:
     return allowed
 
 
+def _cgroup_joiner(path):
+    """(F127-3) The child's step right before exec: move itself into the command's cgroup v2
+    (``memory.max`` = its RAM ceiling), so the target and everything under it are inside from
+    their first instruction while this supervisor stays outside and survives an out-of-memory end.
+    None = no cgroup. The supervisor has no other thread yet, so the step is safe to run there."""
+    if not path:
+        return None
+    procs = os.path.join(path, "cgroup.procs")
+
+    def join() -> None:
+        fd = os.open(procs, os.O_WRONLY)
+        try:
+            os.write(fd, b"0")
+        finally:
+            os.close(fd)
+    return join
+
+
 def _tasks(pid: int) -> list[int]:
     """Every thread of ``pid``. Linux keeps the processor set per thread (sched_setaffinity(2),
     NOTES), and ``sched_getaffinity(pid)`` answers for the main thread only, so each task under
@@ -268,10 +286,20 @@ def main() -> None:
         sys.stdout.write(json.dumps({"event": "target_changed"}) + "\n")
         sys.stdout.flush()
         return
+    joiner = _cgroup_joiner(payload.get("cgroup"))
+    if joiner is not None:
+        exec_args["preexec_fn"] = joiner
     try:
         proc = subprocess.Popen(payload["argv"], shell=False, cwd=payload["cwd"], env=payload["env"],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 start_new_session=True, **exec_args)
+    except subprocess.SubprocessError:
+        if joiner is None:
+            raise
+        # The child could not join its cgroup and ran nothing: no tree without its limit.
+        sys.stdout.write(json.dumps({"event": "limit_failed"}) + "\n")
+        sys.stdout.flush()
+        return
     finally:
         if pinned is not None:
             os.close(pinned)
