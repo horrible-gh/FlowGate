@@ -26,8 +26,10 @@ const mountPanel = (section: PolicySectionKey) => mount(Panel, { props: { sectio
 it('lists 질의, 레포트 and 테스트 on the 방침 tab and opens each section in its own box', async () => {
   const w = mount(AiPolicyPanel, { global: { plugins: [i18n], stubs } }); await flushPromises()
   const items = w.findAll('.policy-nav-item')
-  expect(items.map(b => b.text())).toEqual(['질의', '레포트', '테스트'])
+  // flowgate.v02test.0057 F57-6: the former 질의 방침 is the policy layer's QA section (R 4.2 item 4).
+  expect(items.map(b => b.text())).toEqual(['QA (질의)', '레포트', '테스트'])
   expect(w.get('[data-test="question-policy"]').attributes('data-policy-section')).toBe('qa')
+  expect(w.get('.qp-title').text()).toBe('QA 방침 (질의)')
   await items[1].trigger('click'); await flushPromises()
   expect(w.get('[data-test="question-policy"]').attributes('data-policy-section')).toBe('report')
   expect(w.get('.qp-title').text()).toBe('레포트 방침')
