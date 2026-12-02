@@ -87,6 +87,8 @@ describe('before installation', () => {
     expect(w.get('[data-testid="voice-state"]').text()).toBe('설치 안 됨')
     expect(w.get('[data-testid="voice-switch"]').attributes('disabled')).toBeDefined()
     expect(w.get('[data-testid="voice-apply-go"]').text()).toBe('설치하고 켜기')
+    // The first model always becomes the default (server), so there is no 설치만 yet.
+    expect(w.find('[data-testid="voice-install-only"]').exists()).toBe(false)
     expect(w.get('[data-testid="voice-test-out"]').text()).toContain('설치 후 사용')
   })
 
@@ -162,6 +164,34 @@ describe('installed', () => {
     await w.get('[data-testid="voice-apply-go"]').trigger('click')
     await flushPromises()
     expect(net.setDefault).toHaveBeenCalledWith({ service: 'whisper.cpp', model: 'base' })
+  })
+
+  it('설치만 installs another model and keeps the default and on/off as they were', async () => {
+    vi.useFakeTimers()
+    net.status.mockResolvedValue(ON)
+    net.catalog.mockResolvedValue(catalog(['small'], 'small'))
+    net.install.mockResolvedValue('vi_only')
+    const w = open()
+    await flushPromises()
+    await w.get('[data-testid="voice-model"]').setValue('base')
+    expect(w.get('[data-testid="voice-apply-go"]').text()).toBe('설치하고 기본으로')
+    expect(w.get('[data-testid="voice-install-only"]').text()).toBe('설치만')
+    await w.get('[data-testid="voice-install-only"]').trigger('click')
+    await flushPromises()
+    expect(net.install).toHaveBeenCalledWith({ service: 'whisper.cpp', model: 'base' })
+
+    net.installJob.mockResolvedValueOnce({ installId: 'vi_only', service: 'whisper.cpp', model: 'base', step: 'complete', receivedBytes: 1, totalBytes: 1, done: true, error: null })
+    net.catalog.mockResolvedValue(catalog(['small', 'base'], 'small'))
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+    expect(net.setDefault).not.toHaveBeenCalled()
+    expect(net.setEnabled).not.toHaveBeenCalled()
+    expect(w.get('[data-testid="voice-state"]').text()).toBe('켜짐')
+    expect(w.get('[data-testid="voice-default"]').text()).toBe('whisper.cpp · small')
+    expect(w.find('[data-model="whisper.cpp/base"]').exists()).toBe(true)
+    // Installed now: try it, then make it the default when ready.
+    expect(w.find('[data-testid="voice-install-only"]').exists()).toBe(false)
+    expect(w.get('[data-testid="voice-apply-go"]').text()).toBe('기본으로 지정')
   })
 
   it('deleting the last model of the service says the program goes too, and the default turns voice off', async () => {

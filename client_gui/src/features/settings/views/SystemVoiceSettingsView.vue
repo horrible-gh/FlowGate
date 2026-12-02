@@ -129,7 +129,9 @@
                   <span v-if="!selModelInfo.installed" class="fgs-muted"> · {{ formatBytes(selModelInfo.sizeBytes) }}</span>
                 </div>
                 <button v-if="status.defaultSelection" type="button" class="fgs-btn sm ghost" data-testid="voice-revert" @click="revert">{{ t('gui.voice.system.revert') }}</button>
-                <button v-if="selModelInfo.installed" type="button" class="fgs-btn sm" :disabled="state.busy || !selModelInfo.available" data-testid="voice-reinstall" @click="reinstallChoice">{{ t('gui.voice.system.reinstall') }}</button>
+                <button v-if="selModelInfo.installed" type="button" class="fgs-btn sm" :disabled="state.busy" data-testid="voice-reinstall" @click="reinstallChoice">{{ t('gui.voice.system.reinstall') }}</button>
+                <!-- Install only: the default and on/off stay; try it in 시험, then make it the default. -->
+                <button v-if="canInstallOnly" type="button" class="fgs-btn sm" :disabled="state.busy" data-testid="voice-install-only" @click="installOnly">{{ t('gui.voice.system.install_only') }}</button>
                 <button
                   type="button"
                   class="fgs-btn sm pri"
@@ -141,7 +143,7 @@
               <!-- The installed default chosen: it can be installed again over a broken engine. -->
               <div v-else-if="selModelInfo?.installed" class="fgs-row vx-apply" data-testid="voice-reinstall-choice">
                 <div class="vx-grow"><strong>{{ choiceLabel }}</strong></div>
-                <button type="button" class="fgs-btn sm" :disabled="state.busy || !selModelInfo.available" data-testid="voice-reinstall" @click="reinstallChoice">{{ t('gui.voice.system.reinstall') }}</button>
+                <button type="button" class="fgs-btn sm" :disabled="state.busy" data-testid="voice-reinstall" @click="reinstallChoice">{{ t('gui.voice.system.reinstall') }}</button>
               </div>
               <div v-if="state.installError" class="fgs-row sub">
                 <span class="fgs-error" role="alert" data-testid="voice-install-error">{{ errorText(state.installError) }}</span>
@@ -218,7 +220,7 @@
                         <td class="r">{{ formatBytes(row.model.sizeBytes) }}</td>
                         <td><span v-if="row.model.isDefault" class="fgs-badge purple">{{ t('gui.voice.system.default_tag') }}</span></td>
                         <td class="r">
-                          <button type="button" class="fgs-btn sm vx-reinstall" :disabled="state.busy || installing || !row.model.available" data-testid="voice-installed-reinstall" @click="reinstall({ service: row.service.id, model: row.model.id })">{{ t('gui.voice.system.reinstall') }}</button>
+                          <button type="button" class="fgs-btn sm vx-reinstall" :disabled="state.busy || installing" data-testid="voice-installed-reinstall" @click="reinstall({ service: row.service.id, model: row.model.id })">{{ t('gui.voice.system.reinstall') }}</button>
                           <button type="button" class="fgs-btn sm danger" :disabled="state.busy || installing" data-testid="voice-remove" @click="askRemove(row.service.id, row.model.id)">{{ t('gui.voice.system.remove') }}</button>
                         </td>
                       </tr>
@@ -400,6 +402,18 @@ async function apply(): Promise<void> {
   if (selModelInfo.value.installed && selModelInfo.value.defaultEligible === false) return
   if (selModelInfo.value.installed) await guarded(() => chooseDefault(selection))
   else await guarded(() => installModel(selection, status.value?.defaultSelection && selModelInfo.value?.defaultEligible !== false ? 'default' : null))
+}
+
+/**
+ * [설치만]: a model not installed yet while a default exists. It installs without touching the default or on/off.
+ * The first model has no button: the server makes it the default and switches voice on by itself.
+ */
+const canInstallOnly = computed(() => !!status.value?.defaultSelection && !!selModelInfo.value && !selModelInfo.value.installed && selModelInfo.value.defaultEligible !== false)
+
+async function installOnly(): Promise<void> {
+  if (!canInstallOnly.value) return
+  removedNotice.value = null
+  await guarded(() => installModel({ service: selService.value, model: selModel.value }, null))
 }
 
 const cancel = () => guarded(() => cancelInstall())
