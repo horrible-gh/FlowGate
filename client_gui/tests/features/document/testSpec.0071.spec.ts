@@ -10,7 +10,9 @@ beforeEach(() => { calls.put.mockReset().mockResolvedValue({ data: {} }); calls.
 describe('0071 full-case read and existing mutation wrappers', () => {
   it('normalizes every server case field, error detail and selected case ID in both read models', () => {
     const view = toTestSpecView(response), doc = toTestSpecDocument(response)
-    expect(testSpecCasePayload(doc.cases[0])).toEqual(caseRow)
+    // The payload carries the written content (requirement + precondition) and check / checker instead of the raw fields.
+    expect(testSpecCasePayload(doc.cases[0])).toEqual({ case_id: 'TC-1', title: 'Case', content: 'R1\nready', procedure: 'run', expected: 'ok', check: 'code', checker: null,
+      category: 'boundary', required: false, input: 'hidden input', check_points: 'hidden checks', automation_ref: 'tests/test_x.py::test_x', test_assets: 'fixtures/input.json' })
     expect(view.details?.cases).toEqual(doc.cases)
     expect(doc.errors).toEqual([{ code: 'invalid_field', caseId: 'TC-1', field: 'input', message: 'Explain' }])
     expect(view.activeRun?.selectedCaseIds).toEqual(['TC-1'])

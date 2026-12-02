@@ -223,8 +223,9 @@ const REASONS: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[
   // The run's conflict session (받아오기 or 병합) was aborted instead of resolved.
   merge_aborted: { ko: '충돌 세션 중단됨 · 다시 실행하면 처음부터 확인', en: 'Conflict session aborted · run again to start over', ja: '競合セッション中断 · 再実行で最初から確認' },
 }
-// flowgate.v02test.0120: why the fetch around a push still failed after the server's own retries (the run's
-// `detail` beside `git_error`). An unknown cause keeps the generic git_error wording above.
+// flowgate.v02test.0120 / 0128: why a remote git command (fetch of the update step, fetch around a push, ...) still
+// failed after the server's own retries — the run's `detail`, a passed-over update's `skippedDetail`, or an individual
+// action's error `cause` beside `git_error`. An unknown cause keeps the generic git_error wording above.
 const FETCH_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[] }> = {
   timeout: { ko: '원격 응답 없음(시간 초과) · 자동 재시도 후에도 실패', en: 'Remote did not answer (timeout) · failed after automatic retries', ja: 'リモート応答なし(タイムアウト) · 自動再試行後も失敗' },
   network: { ko: '원격에 연결하지 못함 · 네트워크 확인', en: 'Could not reach the remote · check the network', ja: 'リモートに接続できない · ネットワークを確認' },
@@ -233,6 +234,9 @@ const FETCH_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?:
 }
 // Only the two fields it reads: `plan` is a readonly (deep) execution whose `steps` is a readonly array,
 // which does not fit `Readonly<GitExecution>` and broke `vue-tsc -b`.
+function causeReason(code: string | null | undefined, cause: unknown) {
+  return code === 'git_error' && typeof cause === 'string' && cause ? FETCH_CAUSES[cause] : undefined
+}
 function stopReason(p: { readonly error?: string | null; readonly detail?: string | null } | null | undefined) {
   if (!p?.error) return undefined
   return (p.error === 'git_error' && p.detail ? FETCH_CAUSES[p.detail] : undefined) ?? REASONS[p.error]
@@ -341,17 +345,32 @@ const commitOn = computed(() => !disabled.value && dirty.value > 0)
 const updateOn = computed(() => !disabled.value && !dirty.value)
 const mergeOn = computed(() => !lockedBase.value && !wt.reasons.value.merge.disabled)
 const pushOn = computed(() => !lockedBase.value && !wt.reasons.value.push.disabled)
+// flowgate.v02test.0128: why the update was passed over, in words on the line itself (not on hover only).
+function skippedUpdateWhy(p: { readonly skipped?: Partial<Record<string, string>>; readonly skippedDetail?: Partial<Record<string, string>> }): string | null {
+  const code = p.skipped?.update
+  return code ? causeReason(code, p.skippedDetail?.update)?.[lang.value] ?? reasonText(code) : null
+}
 const resultTitle = computed(() => {
   const p = plan.value
   if (!p) return ''
-  if (p.status === 'complete' || p.status === 'remaining') return words.value[p.status] + (p.skipped?.update ? ' · ' + words.value.updateSkipped : '')
+  const why = skippedUpdateWhy(p)
+  if (p.status === 'complete' || p.status === 'remaining') {
+    if (!p.skipped?.update) return words.value[p.status]
+    return `${words.value[p.status]} · ${words.value.updateSkipped}${why ? ' · ' + why : ''}`
+  }
   const step = p.steps[p.cursor]
-  return words.value.stoppedAt.replace('{step}', step ? words.value[step] : '—')
+  const stopped = words.value.stoppedAt.replace('{step}', step ? words.value[step] : '—')
+  if (!p.skipped?.update || p.status !== 'stopped') return stopped
+  // A run that passed the update over and then stopped (e.g. 푸시) says so too. The stop reason follows on the same
+  // line (resultText), so the skip's reason is left out when it is the very same sentence.
+  const same = why != null && why === stopReason(p)?.[lang.value]
+  return `${stopped} · ${words.value.updateSkipped}${why && !same ? ' · ' + why : ''}`
 })
 // Why 받아오기 was passed over: on hover only, as the stop reason's code.
 const skipTitle = computed(() => {
   const code = plan.value?.skipped?.update
-  return code ? `${reasonText(code) ?? code} · ${words.value.code}: ${code}` : undefined
+  const cause = plan.value?.skippedDetail?.update
+  return code ? `${reasonText(code) ?? code} · ${words.value.code}: ${code}${cause ? ' · ' + cause : ''}` : undefined
 })
 const waitText = computed(() => {
   const p = plan.value
@@ -391,7 +410,7 @@ const noticeLines = computed(() => (['apply', 'push'] as const).flatMap(area => 
   if (n.code === 'merge_conflict' && !conflict.value) return []
   const params = n.params ?? {}
   const failedCode = n.code === 'failed' ? String(params.code ?? '') : ''
-  const known = reasonText(failedCode) ?? (n.tone === 'error' ? reasonText(n.code) : null)
+  const known = causeReason(failedCode, params.cause)?.[lang.value] ?? reasonText(failedCode) ?? (n.tone === 'error' ? reasonText(n.code) : null)
   const text = known ? (failedCode ? `${known} · ${failedCode}` : known) : t(`gui.git.worktree.notice.${n.code}`, { ...params })
   const tone = n.tone === 'error' ? 'error' : ['merge_conflict', 'queued', 'judgment_changed'].includes(n.code) ? 'warn' : 'ok'
   return [{ area, text, tone }]

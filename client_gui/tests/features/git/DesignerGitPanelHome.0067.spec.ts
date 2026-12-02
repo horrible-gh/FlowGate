@@ -1,6 +1,5 @@
 import { openGitWindowTab } from './openGitWindow'
-import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { gitPanelCss } from './gitPanelCss'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '@shared/i18n'
@@ -134,7 +133,7 @@ describe('Git tab home (0067-R §2)', () => {
   })
 
   it('stacks the four entries one per row, all the same size (CSS of the v27 menu rows)', () => {
-    const css = readFileSync(join(resolve(__dirname, '../../..'), 'src/features/git/gitPanel.css'), 'utf8')
+    const css = gitPanelCss()
     const list = css.match(/\.gw-entries\s*\{([^}]*)\}/)?.[1] ?? ''
     expect(list).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\);/)
     const row = css.match(/\.gw-entry\s*\{([^}]*)\}/)?.[1] ?? ''
@@ -358,7 +357,7 @@ describe('Git modeless — opened again, in front, on screen (0067-R §3)', () =
     expect(qa('[data-test="git-window-tab"]')).toHaveLength(4)
     expect(q('git-commit-bar')).not.toBeNull()
     // The tab row stays; only the body scrolls inside the smaller window.
-    const css = readFileSync(join(resolve(__dirname, '../../..'), 'src/features/git/gitPanel.css'), 'utf8')
+    const css = gitPanelCss()
     expect(css.match(/\.gw-win\s*\{([^}]*)\}/)?.[1] ?? '').toMatch(/height:\s*100%/)
     expect(css.match(/\.gw-win-tabs\s*\{([^}]*)\}/)?.[1] ?? '').toMatch(/flex:\s*none/)
     expect(css.match(/\.gw-win-body\s*\{([^}]*)\}/)?.[1] ?? '').toMatch(/overflow:\s*auto/)

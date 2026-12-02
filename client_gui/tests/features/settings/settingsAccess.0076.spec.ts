@@ -226,9 +226,9 @@ describe('V01 메뉴 — hub, scope tabs and 시스템 sub-navigation', () => {
     page.unmount()
 
     const system = await enterDirectly('/settings/system/general')
-    expect(system.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'run', 'connection', 'startup', 'agents', 'voice'])
+    expect(system.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'connection', 'keys', 'logs', 'voice', 'work', 'commands', 'env', 'agents'])
     // (mockup ⑩): the pages under their group headings; the accounts heading went with Users / All projects.
-    expect(system.findAll('.subnav-group').map((g) => g.text())).toEqual(['운영', '실행 자원'])
+    expect(system.findAll('.subnav-group').map((g) => g.text())).toEqual(['서버', 'AI · 명령 실행'])
     for (const href of hrefs(system)) expect(href).not.toMatch(/\/settings\/(workspaces|system\/security)/)
     for (const key of ['storage', 'environment', 'logs', 'security', 'info', 'workspace']) {
       expect(system.find(`[data-subnav="${key}"]`).exists()).toBe(false)

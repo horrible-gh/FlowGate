@@ -35,7 +35,7 @@ def current_mode_section(
             "edit": "소스·문서 조회, 명령 실행, 소스·문서 수정이 가능합니다.",
         }
         policy = "사용자가 고른 모드입니다. 모드를 바꾸라고 요구하지 말고 이 모드 안에서 끝내십시오. 더 높은 모드가 꼭 필요하면 한 줄로 한 번만 말하십시오."
-        once = "이번 한 번만 편집 가능, 다음 대화부터 읽기."
+        once = "이번 호출에 편집 가능. 카드를 실행하면 카드가 멈춘 뒤 다시 불리는 호출까지 이어지고, 일이 끝나면 읽기."
     elif locale == "ja":
         title = "現在のモード"
         names = {"read": "読み取り", "execute": "実行", "edit": "編集", "edit_once": "一回編集"}
@@ -45,7 +45,7 @@ def current_mode_section(
             "edit": "ソース・文書の参照、コマンド実行、ソース・文書の変更が可能です。",
         }
         policy = "ユーザーが選んだモードです。モード変更を要求せず、このモード内で完了してください。上位モードが不可欠な場合のみ、一行で一度だけ伝えてください。"
-        once = "今回だけ編集可能です。次の会話から読み取りモードになります。"
+        once = "今回の呼び出しで編集可能です。カードを実行すると、止まった後に呼ばれる呼び出しまで続き、作業が終わると読み取りモードになります。"
     else:
         title = "Current mode"
         names = {"read": "Read", "execute": "Execute", "edit": "Edit", "edit_once": "Edit once"}
@@ -55,7 +55,7 @@ def current_mode_section(
             "edit": "You may read source/documents, run commands, and edit source/documents.",
         }
         policy = "The user chose this mode. Do not ask them to change modes; finish within this mode. If a higher mode is indispensable, mention it only once in one line."
-        once = "Editing is allowed for this invocation only; the next conversation returns to read mode."
+        once = "Editing is allowed for this invocation; if you run cards it carries on to the calls made when they stop, and returns to read mode when the work is over."
     lines = [f"## {title}", "---", names[mode], rules["edit" if mode == "edit_once" else mode], policy]
     if mode == "edit_once":
         lines.append(once)

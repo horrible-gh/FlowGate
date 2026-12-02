@@ -167,8 +167,10 @@ def _original_card_contract(api_base, raw_token):
         "save). 422 setting_not_applicable (a TS card has only review_count) / not_a_choice. Any placed type.",
         "",
         "flow_id is this chat's group id. Edit mode only: reading mode answers 403 chat_edit_mode_required.",
-        "You are not woken when the run stops: report what you started and ask the user to message you when it",
-        "is done, then read runs/current and the canvas. Neither call consumes this token.",
+        "The start answer's `followup.wakes` says whether you are called again when the run stops (card follow-up).",
+        "If false, report what you started and ask the user to message you when it is done, then read runs/current",
+        "and the canvas. Either way end your answer right after a start: while this chat call runs, the cards cannot",
+        "start their AI. Neither call consumes this token.",
     ])
 
 def test_card_contract_is_unchanged():

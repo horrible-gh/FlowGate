@@ -113,6 +113,10 @@ vi.mock('@shared/api', async (importOriginal) => {
     // F127-2: every System screen reads the start-time values once for the restart strip and the menu counts.
     // Nothing waits for a restart here; the read is not part of the General / Users contracts pinned below.
     if (call === 'GET /api/v1/system/startup-settings') return { data: { items: [], keys: [], pending_count: 0, restart_supported: false, interrupted: { ai_runs: null, self_checks: null }, agent_count: null } }
+    // The settings menus read the workspace and project lists for their capabilities (settings/capabilities.ts).
+    // Those reads belong to the menus, not to the screens under test: answered with empty lists, not recorded.
+    if (call === 'GET /api/v1/workspaces') return { data: { can_create: false, workspaces: [] } }
+    if (call === 'GET /api/v1/projects') return { data: { projects: [] } }
     net.requests.push(call)
     if (body !== undefined) net.bodies.push({ call, body })
     if (call === 'GET /api/v1/system/storage-root') {
@@ -269,6 +273,11 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  // Clean up first, so a failed check below cannot leave this view (and its leave guards) mounted for the next test.
+  wrapper?.unmount()
+  wrapper = null
+  setCurrentUser(null)
+  delete window.__accessToken__
   // V20 (this screen's share): nothing here ever writes the Root, project paths/migrate, Git,
   // Workspace or the legacy /users/{uid} routes, and no PATCH carries storage_root or a third key.
   const forbidden = net.requests.filter((r) =>
@@ -280,10 +289,6 @@ afterEach(() => {
     expect(keys).not.toContain('storage_root')
     expect([['scratch_ttl_unit', 'scratch_ttl_value'], ['attach_read_max_mb']]).toContainEqual(keys)
   }
-  wrapper?.unmount()
-  wrapper = null
-  setCurrentUser(null)
-  delete window.__accessToken__
 })
 
 describe('V01 (시스템 부분) — 일반 joins the menus', () => {

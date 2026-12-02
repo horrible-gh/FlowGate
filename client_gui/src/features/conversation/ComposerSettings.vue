@@ -104,6 +104,20 @@
                 @update:model-value="onCommandLimit"
               />
             </div>
+            <!-- F95: 카드 후속 처리 — how many times this chat is called again when a card run it started stops. -->
+            <div class="csx-row" data-test="conv-setting-card-followup-row">
+              <span class="csx-label">{{ t('gui.conversation.settings.card_followup') }}</span>
+              <ComposerCountInput
+                :model-value="cardFollowupShown"
+                :min="CARD_FOLLOWUP_MIN"
+                :max="CARD_FOLLOWUP_MAX"
+                :fallback="CARD_FOLLOWUP_DEFAULT"
+                :disabled="timeoutEnabled === false"
+                :label="t('gui.conversation.settings.card_followup')"
+                data-test="conv-setting-card-followup"
+                @update:model-value="onCardFollowup"
+              />
+            </div>
           </div>
           <ComposerVoiceSettings v-else-if="tab === 'voice'" />
           <ComposerAiSettings v-else :providers="providers">
@@ -134,6 +148,7 @@ import { useI18n } from 'vue-i18n'
 import Tabs, { type TabItem, type TabOrientation } from '../../components/ui/Tabs.vue'
 import ComposerAiSettings from './ComposerAiSettings.vue'
 import ComposerDurationInput from './ComposerDurationInput.vue'
+import ComposerCountInput from './ComposerCountInput.vue'
 import ComposerVoiceSettings from './ComposerVoiceSettings.vue'
 import { useFloatingWindow } from './floatingWindow'
 import type { ChatProvider, ChatSettings, ChatSettingsPatch, SendAction } from './types'
@@ -165,6 +180,10 @@ const COMMAND_LIMIT_MIN = 1
 const COMMAND_LIMIT_MAX = 1800
 const CHAT_LIMIT_MIN = 60
 const CHAT_LIMIT_MAX = 604800
+// F95 카드 후속 처리 (per-chat): card_followup_limit null = not set (shown as 3), 0 = 안 함, 1~10.
+const CARD_FOLLOWUP_DEFAULT = 3
+const CARD_FOLLOWUP_MIN = 1
+const CARD_FOLLOWUP_MAX = 10
 
 const { t } = useI18n()
 
@@ -235,6 +254,14 @@ function onChatLimit(seconds: number | null): void {
   draftChatLimit.value = seconds
   commit()
 }
+// 카드 후속 처리 in the server's form (0 = 안 함).
+const draftCardFollowup = ref(CARD_FOLLOWUP_DEFAULT)
+const cardFollowupShown = computed(() => (draftCardFollowup.value === 0 ? null : draftCardFollowup.value))
+
+function onCardFollowup(count: number | null): void {
+  draftCardFollowup.value = count ?? 0
+  commit()
+}
 const draftSendAction = ref<SendAction>('none')
 // A preset's number as text, 'custom' ("사용자 입력"), 'all' or 'checkpoint' ("체크포인트 사용").
 const draftRange = ref('20')
@@ -272,6 +299,7 @@ function toggleSettings(): void {
 function resetDrafts(): void {
   draftCommandLimit.value = props.settings.commandTimeoutSeconds ?? COMMAND_LIMIT_DEFAULT
   draftChatLimit.value = props.settings.timeoutSeconds ?? null
+  draftCardFollowup.value = props.settings.cardFollowupLimit ?? CARD_FOLLOWUP_DEFAULT
   draftSendAction.value = props.settings.sendAction
   // A saved number that is not a preset reopens as "사용자 입력" with that number filled in.
   draftRange.value =
@@ -307,6 +335,7 @@ function buildPatch(): ChatSettingsPatch | null {
     const times: ChatSettingsPatch = {}
     if (draftChatLimit.value !== (s.timeoutSeconds ?? null)) times.timeout_seconds = draftChatLimit.value
     if (draftCommandLimit.value !== (s.commandTimeoutSeconds ?? COMMAND_LIMIT_DEFAULT)) times.command_timeout_seconds = draftCommandLimit.value
+    if (draftCardFollowup.value !== (s.cardFollowupLimit ?? CARD_FOLLOWUP_DEFAULT)) times.card_followup_limit = draftCardFollowup.value
     return Object.keys(times).length ? times : null
   }
   const patch: ChatSettingsPatch = { send_action: draftSendAction.value }
@@ -325,7 +354,9 @@ function buildPatch(): ChatSettingsPatch | null {
   }
   if (draftChatLimit.value !== (s.timeoutSeconds ?? null)) patch.timeout_seconds = draftChatLimit.value
   if (draftCommandLimit.value !== (s.commandTimeoutSeconds ?? COMMAND_LIMIT_DEFAULT)) patch.command_timeout_seconds = draftCommandLimit.value
+  if (draftCardFollowup.value !== (s.cardFollowupLimit ?? CARD_FOLLOWUP_DEFAULT)) patch.card_followup_limit = draftCardFollowup.value
   const unchanged = sameContext && patch.send_action === s.sendAction && !('timeout_seconds' in patch) && !('command_timeout_seconds' in patch)
+    && !('card_followup_limit' in patch)
   return unchanged ? null : patch
 }
 

@@ -133,7 +133,7 @@ const showPassword = ref(false)
 const usernameInput = ref<HTMLInputElement | null>(null)
 const isOs = computed(() => props.mode === 'os')
 // The server answered 503 os_login_unavailable (or login-options said no): the OS form cannot be sent
-// again; the error line stays and "FlowGate 계정으로 로그인" still goes back.
+// again; the error line stays and the os_back link (back to password sign-in) still goes back.
 const osBlocked = computed(() => isOs.value && props.osAvailable === false)
 
 // Switching sign-in keeps nothing typed for the other kind of account: both fields are cleared.

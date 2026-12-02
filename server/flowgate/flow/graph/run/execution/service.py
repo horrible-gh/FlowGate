@@ -710,6 +710,59 @@ def _retry_busy(exec_id, provision_error=None):
     timer.start()
 
 
+# F95: a start refused ``run_in_progress`` because a chat call holds the group's AI lease (an edit chat that started
+# the run and is still writing its answer, or a chat call woken by the run's stop that ran a card again) keeps its
+# request as before, but that chat's end settles nothing either: the card waited until something else settled the
+# Flow (a run read, another card's end). So the refusal asks for the settle itself every LEASE_RETRY_DELAY seconds,
+# at most LEASE_RETRY_MAX times in a row. It never fails the attempt: after the last try the request just waits as it
+# did before. One timer per request (``_lease_pending``). The timer owns nothing: a request refused against a live
+# lease is owned by that lease (``_request_has_owner``); one refused against no owner at all (a restart replay) is still
+# closed as unowned, and its timer then finds it cancelled and does nothing.
+LEASE_RETRY_DELAY = 15.0
+LEASE_RETRY_MAX = 120             # 30 minutes
+_lease_retries: dict = {}         # exec_id -> (refusals so far, monotonic time of the last one)
+_lease_pending: set = set()       # the requests whose run_in_progress timer is scheduled and has not fired yet
+
+
+def _retry_lease(exec_id):
+    """Count this ``run_in_progress`` refusal of ``exec_id`` and schedule, outside every guard, its settle."""
+    import time
+    if not exec_id:
+        return
+    now = time.monotonic()
+    with _busy_retries_lock:
+        for key in [k for k, (_n, at) in _lease_retries.items() if now - at > _BUSY_RETRY_TTL]:
+            del _lease_retries[key]
+        if exec_id in _lease_pending or exec_id in _busy_pending:
+            return                                   # its timer (this one or a git_busy one) is already scheduled
+        tries = _lease_retries.get(exec_id, (0, now))[0] + 1
+        if tries > LEASE_RETRY_MAX:
+            return                                   # spent: the request waits for the next settle, as before
+        _lease_retries[exec_id] = (tries, now)
+        _lease_pending.add(exec_id)
+
+    def fire():
+        with _busy_retries_lock:
+            _lease_pending.discard(exec_id)          # a refusal of the settle below schedules the next one
+        try:
+            row = ledger.get(exec_id)
+            if not row or row["status"] != "requested" or row.get("ai_run_id"):
+                with _busy_retries_lock:
+                    _lease_retries.pop(exec_id, None)
+                return                               # admitted, ended or cancelled meanwhile
+            graph = run_store.run_by_id(row["run_id"]) or {}
+            if graph.get("group_id"):
+                settle(graph["group_id"])
+        except Exception:
+            log.warning("Graph run_in_progress retry failed for %s", exec_id, exc_info=True)
+
+    log.info("Graph execution %s refused run_in_progress: settle again in %.0fs (%d/%d)",
+             exec_id, LEASE_RETRY_DELAY, tries, LEASE_RETRY_MAX)
+    timer = threading.Timer(LEASE_RETRY_DELAY, fire)
+    timer.daemon = True
+    timer.start()
+
+
 def start_failed(exec_id, error=None):
     if error is not None:
         fencing.recorded(error)          # a refusal judged inside the start's guard, recorded after its rollback
@@ -726,6 +779,7 @@ def start_failed(exec_id, error=None):
     if isinstance(detail, dict) and detail.get("reason") == "worktree_failed":
         return True  # Workspace preparation already invalidated/reset the node.
     if isinstance(detail, dict) and detail.get("code") == "run_in_progress":
+        _retry_lease(exec_id)  # F95: nothing settles when the holder (e.g. a chat call) lets the lease go
         return True  # Admission is busy; keep the durable request, including duplicate launches.
     row = ledger.get(exec_id)
     if not row or row["status"] != "requested":

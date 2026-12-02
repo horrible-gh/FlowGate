@@ -102,6 +102,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
       const settings = stored ?? { providerId: null, checkpointSeq: state.checkpointSeq, checkpointKind: state.checkpointKind }
       state.settings.timeoutSeconds = settings.timeoutSeconds ?? null
       state.settings.commandTimeoutSeconds = settings.commandTimeoutSeconds ?? null
+      state.settings.cardFollowupLimit = settings.cardFollowupLimit ?? null
       state.checkpointSeq = settings.checkpointSeq
       state.checkpointKind = settings.checkpointKind
       // A pick made on this screen while the read was out wins: it is the newer one (and is being saved).
@@ -182,6 +183,7 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
       ...settings,
       timeoutSeconds: settings.timeoutSeconds === undefined ? state.settings.timeoutSeconds : settings.timeoutSeconds,
       commandTimeoutSeconds: settings.commandTimeoutSeconds === undefined ? state.settings.commandTimeoutSeconds : settings.commandTimeoutSeconds,
+      cardFollowupLimit: settings.cardFollowupLimit === undefined ? state.settings.cardFollowupLimit : settings.cardFollowupLimit,
       sourceAccessMode: scope ? settings.sourceAccessMode : 'read_only' }
     return true
   }

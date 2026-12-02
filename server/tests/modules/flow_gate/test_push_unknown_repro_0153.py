@@ -32,7 +32,7 @@ from flowgate.infra.db.connection import get_store
 
 
 FAILURES = {
-    'unclassified': (128, 'RPC failed: connection reset by peer', 'unknown'),
+    'unclassified': (128, 'RPC failed: connection reset by peer', 'network'),
     'timeout': (-1, 'timeout_expired', 'timeout'),
     'auth': (128, 'fatal: Authentication failed', 'auth'),
     'rejected': (1, ' ! [remote rejected] main -> main (pre-receive hook declined)', 'unknown'),

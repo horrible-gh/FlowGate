@@ -121,8 +121,8 @@ describe('GET /q/{doc_id} (flowgate.v02.0048 T#7)', () => {
     expect(answered.answerCount).toBe(1)
     expect(answered.provider).toBeNull()
     expect(answered.answers).toEqual([
-      { id: 9, body: 'ok', authorKind: 'human', authorId: 'b584fdac', selectedOptionIds: ['o9'], provider: null, createdAt: '2026-09-23T00:02:25.819Z' },
-      { id: 11, body: '보완했습니다.', authorKind: 'ai', authorId: null, selectedOptionIds: [], provider: { runId: 'aiv_2', providerId: null, providerName: null }, createdAt: null },
+      { id: 9, body: 'ok', authorKind: 'human', authorId: 'b584fdac', authorName: null, selectedOptionIds: ['o9'], provider: null, createdAt: '2026-09-23T00:02:25.819Z' },
+      { id: 11, body: '보완했습니다.', authorKind: 'ai', authorId: null, authorName: null, selectedOptionIds: [], provider: { runId: 'aiv_2', providerId: null, providerName: null }, createdAt: null },
     ])
   })
 
