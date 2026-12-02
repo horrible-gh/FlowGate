@@ -564,6 +564,18 @@ export interface UncarriedChanges {
 }
 
 /** P0008 §2.6 `node_run`: what the Inspector shows of a Graph node's run (status kept as the server sends it). */
+/**
+ * F57-5 (0057 0001-R 3.3): the card record of the report section's policy check for the node's current attempt —
+ * how many times the policy AI rejected the report and why (no card review round), and whether the report then passed
+ * with the "방침 미충족" mark after the rejection cap (`limit`).
+ */
+export interface ReportPolicyRecord {
+  rejections: number
+  reasons: { reason: string; doc_id?: string | null; seq?: number | null }[]
+  unmet: boolean
+  limit?: number | null
+}
+
 export interface FlowCanvasNodeRun extends RoleRunFields {
   /** v02gui.0015 T2: null when none; absent when not sent. */
   uncarriedChanges?: UncarriedChanges | null
@@ -584,6 +596,8 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
   /** (B-2): why the result was not approved automatically while the card awaits its approval (the latest B-1 reason, e.g. `approval_refused`, `review_not_passed:review_count_exhausted`), or null; absent when not sent. */
   reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
   approvalWaitReason?: string | null
+  /** F57-5: the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
+  reportPolicy?: ReportPolicyRecord | null
   /**
    * the node's attempt result integration (`pending` | `integrating` | `integrated` |
    * `conflict` | `failed`, open key) and why; absent when not sent, null when the attempt has none.
@@ -899,6 +913,8 @@ export interface FlowRunNode extends RoleRunFields {
   /** (B-2): why the result was not approved automatically while the card awaits its approval (the latest B-1 reason, e.g. `approval_refused`, `review_not_passed:review_count_exhausted`), or null; absent when not sent. */
   reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
   approvalWaitReason?: string | null
+  /** F57-5: the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
+  reportPolicy?: ReportPolicyRecord | null
   /** v02gui.0015 T2: the earlier attempts' uncommitted changes not carried over, null when none; absent when not sent. */
   uncarriedChanges?: UncarriedChanges | null
   /** abandoned gate recovery waits for the existing Time Machine. */

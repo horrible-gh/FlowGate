@@ -1247,6 +1247,7 @@ source = [
   "flowgate/workspace/question/repository/questions.py",
   "flowgate/workspace/question/repository/user_policy_sections.py",
   "flowgate/workspace/question/repository/user_question_policies.py",
+  "flowgate/workspace/question/report_policy_check.py",
   "flowgate/workspace/question/search.py",
   "flowgate/workspace/question/tapi_routes.py",
   "flowgate/workspace/question/tools.py",
@@ -1262,6 +1263,7 @@ tests = [
   "tests/flowgate/test_fg_q_flow_f57.py",
   "tests/flowgate/test_fg_q_replay_f57.py",
   "tests/flowgate/test_fg_question_wait_loop_v02test_0032.py",
+  "tests/flowgate/test_fg_report_policy_f57.py",
   "tests/flowgate/test_fg_run_wire_qa_responding_0143.py",
   "tests/flowgate/test_question_policy_0021.py",
 ]

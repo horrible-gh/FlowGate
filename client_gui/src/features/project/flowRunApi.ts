@@ -27,7 +27,7 @@ import { toRunGateState } from '@/features/document/api/run'
 // The run events (P0008 §8.2 `graph_run_status_changed` / `graph_node_state_changed`) are refresh
 // signals of the Canvas (flowCanvasEvents.ts), never state.
 import { getRequest, postRequest } from '@shared/api'
-import { canvasHeaders, num, str, toQuestionState, toQuestionWait, toRoleRunFields, toUncarriedChanges, type Raw } from './flowCanvasApi'
+import { canvasHeaders, num, str, toQuestionState, toQuestionWait, toReportPolicy, toRoleRunFields, toUncarriedChanges, type Raw } from './flowCanvasApi'
 import { FlowGraphApiError, toGraphError, serverRequestIdOf } from './flowGraphApi'
 import type { FlowQaResponder, FlowRun, FlowRunNode, FlowRunTimeMachine, FlowRunTimeMachineRefusal } from './types'
 
@@ -59,6 +59,8 @@ function toRunNode(raw: Raw): FlowRunNode {
     ...('attempt_id' in raw ? { attemptId: str(raw.attempt_id) } : {}),
     ...('review_exhaustion_approval' in raw ? { reviewExhaustionApproval: raw.review_exhaustion_approval ?? null } : {}),
     ...('approval_wait_reason' in raw ? { approvalWaitReason: str(raw.approval_wait_reason) } : {}),
+    // F57-5: the report section's policy rejections and "방침 미충족" mark, kept only when sent.
+    ...('report_policy' in raw ? { reportPolicy: toReportPolicy(raw.report_policy) } : {}),
     // v02gui.0015 T2: the earlier attempts' uncommitted changes the card's attempt did not take.
     ...('uncarried_changes' in raw ? { uncarriedChanges: toUncarriedChanges(raw.uncarried_changes) } : {}),
     ...toRoleRunFields(raw),
