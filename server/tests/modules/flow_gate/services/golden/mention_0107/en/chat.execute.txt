@@ -21,8 +21,8 @@ probe: fg-probe:golden-𠮷
 
 ## Help
 GET https://example.invalid/flowgate/api/v1/help (Index; help/items/{name}[/{child}])
-Read first: notices, conversation/read, conversation/turn, conversation/encoding
-When needed: documents/list, documents/partial, documents/unreadable, attachments/link, source_tools, cards/state, cards/ai_options, conversation/commands, attachments/upload_request, cards/questions, cards/recovery, question/policy
+Read first: notices, conversation/read, conversation/turn, conversation/encoding, conversation/commands
+When needed: documents/list, documents/partial, documents/unreadable, attachments/link, source_tools, cards/state, cards/ai_options, attachments/upload_request, cards/questions, cards/recovery, question/policy
 
 ## Materials
 ---
