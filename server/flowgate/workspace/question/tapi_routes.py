@@ -341,8 +341,12 @@ class AiAnswerRequest(BaseModel):
 
 
 class EscalateRequest(BaseModel):
-    """[사용자 판단 이관] body (0661 T0004 F5) — the responder's reason a human must decide."""
+    """[사용자 판단 이관] body (0661 T0004 F5) — the responder's reason a human must decide. F57 ⓪ rule 3: the
+    question policy's item that makes it a person's (``policy_item``, kept on the item's hand-off message) is required:
+    the route refuses a hand-off without it (422 ``policy_item_required``) and the item stays the AI's. Optional here only
+    so that refusal is the route's own, after the encoding check."""
     reason: str
+    policy_item: Optional[str] = None
 
     @field_validator("reason")
     @classmethod
@@ -703,15 +707,23 @@ def post_escalate_to_user(
     project_id = _doc_project_or_403(doc_id, user_id, "project.document.create", reject_disposed=True)
     if isinstance(project_id, JSONResponse):
         return project_id
-    rejected, cleaned = _encoding_gate(request, {"reason": body.reason}, ("reason",))
+    texts = {"reason": body.reason, **({"policy_item": body.policy_item} if body.policy_item else {})}
+    rejected, cleaned = _encoding_gate(request, texts, ("reason",))
     if rejected is not None:
         return rejected
     if not cleaned["reason"].strip():
         return _fail(422, "reason must not be empty")
+    policy_item = " ".join((cleaned.get("policy_item") or "").split())
+    if not policy_item:
+        # F57 ⓪ rule 3 (0057 0001-R 4.3.1, Q-3): a person's turn only under the question policy, and the Q keeps
+        # which item — a hand-off naming none is refused before the item is touched (it stays the AI's turn)
+        return _fail(422, "policy_item must name the question policy item that makes this a person's decision",
+                     {"code": "policy_item_required", "field": "policy_item"})
     try:
         result = q_service.escalate_to_user(
             doc_id, item_id, cleaned["reason"],
             writer_ai_run_id=ai_run_id, actor_user_id=user_id, notify_audience=user_id,
+            policy_item=policy_item,
         )
     except HTTPException as exc:
         return _fail(exc.status_code, exc.detail)

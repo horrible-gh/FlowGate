@@ -29,6 +29,10 @@ __all__ = ["default_reviewer", "last_rejection", "start_review_loop", "approve",
 _log = logging.getLogger(__name__)
 
 LOCALE = "ko"
+# F57 ⓪ rule 1 (0057 0001-R 4.3.1): what the result writer is told when it works again with its questions' answers
+ANSWER_REWORK_NOTE = ("질의 답변 반영 재작업: 이 문서를 작성하며 올린 질의(Q)에 답이 달렸습니다. 아래 Q&A의 답을 읽고 "
+                      "결과물과 이 문서에 반영해 수정 제출하십시오. 바꿀 것이 없으면 답을 확인한 근거를 문서에 적어 "
+                      "제출하십시오. 이 재작업 뒤에 검수가 이어집니다.")
 APPROVE_PERMISSION = "document.approve"
 # (B-4): an AI card's automatic approval authority — approval alone, no other permission.
 AUTOMATION = "automation"
@@ -204,8 +208,11 @@ def start_review_loop(project_id: Optional[str], flow_id: str, doc_id: str, issu
             from flowgate.flow.graph.ports import graph_execution_hooks
             live = ai_invoke_service.get_run_record(ai_run_id) if ai_run_id else None
             graph_execution_hooks.call("map_token", (live or {}).get("graph_exec_id") or graph_exec_id, issued["token_id"])
-            return {**issued, "mention": card_memo_hooks.prepend_memo_section(
-                issued.get("mention") or "", flow_id, node_key=node_key)}
+            mention = card_memo_hooks.prepend_memo_section(issued.get("mention") or "", flow_id, node_key=node_key)
+            if loop.get("answer_rework") and mention and last_rejection(doc_id) is None:
+                # F57 ⓪ rule 1: the writer's rework that takes its questions' answers (no review rejected it yet)
+                mention = invoke_mention_service.prepend_messages_section(mention, [ANSWER_REWORK_NOTE], LOCALE)
+            return {**issued, "mention": mention}
         issued = workflow_decision_service.request_review(
             doc_id=doc_id, issued_to=issued_to, api_base_url=api_base_url(issued_to), ref_doc_ids=None, locale=LOCALE,
             ai_run_id=ai_run_id)
