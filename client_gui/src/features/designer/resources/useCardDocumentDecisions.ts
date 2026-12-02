@@ -42,8 +42,13 @@ export function useCardDocumentDecisions(target: () => InspectorTarget | null) {
     const t = target(), view = resource.data.value, context = t?.settingsContext
     if (!t || !view || view.flow_id !== t.flowId || view.node_key !== t.nodeId) return false
     if (!context) return t.viewMode !== 'revision'
-    return (['run_id', 'graph_revision_no', 'draft_version'] as const)
-      .every((key) => context[key] === view.context[key])
+    if (context.run_id !== view.context.run_id) return false
+    // Only a revision view pins a revision number. The latest/draft view leaves graph_revision_no (and, with a run,
+    // draft_version) null, while the server reports the run's revision_no or the draft version; a stopped run that
+    // still holds an older revision must not disable every decision. The POST still sends view.context.
+    if (t.viewMode === 'revision') return context.graph_revision_no === view.context.graph_revision_no
+    return (['graph_revision_no', 'draft_version'] as const)
+      .every((key) => context[key] == null || view.context[key] == null || context[key] === view.context[key])
   }
   function row(slot: string, docId: string | null | undefined) {
     const t = target(), view = resource.data.value
