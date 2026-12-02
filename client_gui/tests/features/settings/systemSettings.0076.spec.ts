@@ -110,6 +110,9 @@ vi.mock('@shared/api', async (importOriginal) => {
 
   const handle = async (method: string, path: string, body?: unknown) => {
     const call = `${method} ${path}`
+    // F127-2: every System screen reads the start-time values once for the restart strip and the menu counts.
+    // Nothing waits for a restart here; the read is not part of the General / Users contracts pinned below.
+    if (call === 'GET /api/v1/system/startup-settings') return { data: { items: [], keys: [], pending_count: 0, restart_supported: false, interrupted: { ai_runs: null, self_checks: null }, agent_count: null } }
     net.requests.push(call)
     if (body !== undefined) net.bodies.push({ call, body })
     if (call === 'GET /api/v1/system/storage-root') {
@@ -288,12 +291,12 @@ describe('V01 (시스템 부분) — 일반 joins the menus', () => {
   it('A: hub 시스템 card opens 일반 and lists 일반 · 시스템 에이전트 · 음성 입력 (사용자 is under 관리, 전체 프로젝트 under 프로젝트 선택)', async () => {
     const hub = await open('/settings')
     expect(hub.get('[data-scope-card="system"] a').attributes('href')).toBe('/app/settings/system/general')
-    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', 'AI 실행', '연결 · 로그', '서버 시작 설정', '시스템 에이전트', '음성 입력'])
+    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', '접속', '보안 키', '로그 · 진단', '음성 입력', 'AI 작업', '명령 실행', '환경변수 · PATH', '시스템 에이전트'])
     expect(hub.get('[data-scope-card="manage"] a').attributes('href')).toBe('/app/settings/manage/users')
     expect(net.requests).toEqual(['GET /api/v1/system/agents']) // the overview's 확인 필요 read (0077)
     hub.unmount()
     const page = await open('/settings/system/general')
-    expect(page.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'run', 'connection', 'startup', 'agents', 'voice'])
+    expect(page.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'connection', 'keys', 'logs', 'voice', 'work', 'commands', 'env', 'agents'])
     expect(page.get('.subnav [data-subnav="general"]').attributes('aria-current')).toBe('page')
     expect(page.find('.disabled, [aria-disabled="true"]').exists()).toBe(false)
     expect(page.text()).not.toContain('준비 중')

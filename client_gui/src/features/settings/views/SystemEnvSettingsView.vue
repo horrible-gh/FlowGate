@@ -12,6 +12,9 @@
       </div>
 
       <div class="fgs-panel-body">
+        <!-- F127-2: the three tabs answer `is_admin` only; someone with system.settings.manage alone gets the AI CLI line below. -->
+        <p v-if="!isAdmin" class="env-lead" data-testid="env-admin-only">{{ t('gui.settings.env.admin_only') }}</p>
+        <template v-else>
         <div class="fgs-segment env-tabs" role="tablist" :aria-label="t('gui.settings.env.tabs_aria')">
           <button v-for="key in TABS" :key="key" type="button" role="tab" :class="{ on: tab === key }" :aria-selected="tab === key" :data-tab="key" @click="tab = key">
             {{ t(`gui.settings.env.tabs.${key}`) }}
@@ -122,6 +125,13 @@
             </table>
           </div>
         </div>
+        </template>
+        <!-- F127-2: what an AI CLI inherits (a start-time value) moved here from 서버 시작 설정. Its read is reported
+             on its own (StartupLoadState), apart from the three tabs. -->
+        <StartupLoadState :keys="CLI_KEYS" :auto="auto" />
+        <div v-if="startup.item('cli_env_passthrough')" class="fgs-sec" data-card="cli-passthrough">
+          <div class="fgs-rows env-cli"><StartupSettingRows :keys="CLI_KEYS" :auto="auto" /></div>
+        </div>
       </div>
     </section>
 
@@ -209,12 +219,16 @@
 </template>
 
 <script setup lang="ts">
-// 설정 › 시스템 › 실행 자원 › 환경변수 · PATH (flowgate.v02test.0114 F114-5, approved mockup v2).
+// 설정 › 시스템 › AI · 명령 실행 › 환경변수 · PATH (flowgate.v02test.0114 F114-5, approved mockup v2).
 // Three tabs on the common contract of cards 1~4: 변수 (/env-vars), PATH (/system-paths) and
 // 등록 명령어 (/commands). Administrators only (the server answers 403 to anyone else). No
 // substitution preview and no "which executable runs" lookup — both were dropped from the mockup.
+// F127-2: below the tabs, the environment variables an AI CLI inherits (a start-time value, 재시작 필요) — the
+// value system.settings.manage changed on the former 서버 시작 설정 screen. So the screen also opens for that action
+// (access.ts, settingsMenu); without `is_admin` the three tabs are not shown and their lists are not requested.
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useCurrentUser } from '@/core/auth/currentUser'
 import Button from '@/components/ui/Button.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
@@ -224,7 +238,11 @@ import SettingsIcon from '../SettingsIcon.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useSettingsToasts } from '../components/useSettingsToasts'
+import StartupLoadState from '../components/StartupLoadState.vue'
+import StartupSettingRows from '../components/StartupSettingRows.vue'
 import { useSystemNav } from '../components/systemNav'
+import { useSystemStartup } from '../components/systemStartup'
+import { useAutoSettings } from '../components/useAutoSettings'
 import {
   SettingsRequestError,
   addSystemPath, createCommand, createEnvVar, deleteCommand, deleteEnvVar, deleteSystemPath, getEnvVarValue,
@@ -236,9 +254,15 @@ type TabKey = 'vars' | 'path' | 'commands'
 const TABS: readonly TabKey[] = ['vars', 'path', 'commands']
 const SECRET_MASK = '••••••••'
 const COMMAND_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/
+const CLI_KEYS = ['cli_env_passthrough'] as const
 
 const { t } = useI18n()
 const systemNav = useSystemNav()
+const startup = useSystemStartup()
+const auto = useAutoSettings()
+const { user } = useCurrentUser()
+/** The /env-vars · /system-paths · /commands API answers a system administrator only. */
+const isAdmin = computed(() => user.value?.isAdmin === true)
 const { toasts, pushToast, dismissToast } = useSettingsToasts()
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err))
 const codeOf = (err: unknown) => (err instanceof SettingsRequestError ? err.code : null)
@@ -302,6 +326,7 @@ async function loadCommands() {
 const sortPaths = (rows: SystemPath[]) => [...rows].sort((a, b) => a.position - b.position)
 
 onMounted(() => {
+  if (!isAdmin.value) return
   void loadVars()
   void loadPaths()
   void loadCommands()
@@ -579,6 +604,7 @@ async function runPending() {
 </script>
 
 <style scoped>
+.env-cli { --asr-ctl: 360px; }
 .fgs-phead { padding: 19px 23px; }
 .fgs-panel-body { padding: 22px 23px; display: grid; gap: 16px; }
 .env-tabs { justify-self: start; }
