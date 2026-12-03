@@ -1,16 +1,20 @@
 """The command run queue and its controller (F127-1 R5, F127-5).
 
 A place that runs a command registers it (``enqueue``) and, when it needs the result, waits for
-it (``wait``). The controller -- one per server instance, all reading one table
-(``command_runs``) -- compares the lines' oldest requests and starts the oldest one only when its
-line's concurrency and the server's command RAM budget have room (``command_limits.acquire``: the same
-values, the same ledger and lock as before, so not-yet-moved callers and the queue share them).
+it (``wait``); no place starts a command process itself (F127-6, ``test_command_spawn_guard``).
+The controller -- one per server instance, all reading one table (``command_runs``) -- compares
+the lines' oldest requests and starts the oldest one only when its line's concurrency and the
+server's command RAM budget have room. Room is counted from the queue rows themselves (running
+``command_runs`` rows and admitted ``tr_self_check_runs`` rows of this host, ``ram_mb`` /
+``command_ram_mb``) under one lock row (``command_queue_lock``), so it holds across instances.
 A request that does not fit stays queued. After every start the heads are compared again; a full
 line is passed over, but when the oldest head waits for RAM no younger request takes it.
 
-- Lines: ``ai``, ``card``, ``test``. Self-check stays on its own queue rows
-  (``tr_self_check_runs``: order, CPU reservation ``decide_reservation``, serial reserve, recovery)
-  and takes RAM through the same ledger; ``status`` lists both.
+- Lines: ``ai``, ``card``, ``test`` and ``selfcheck`` (TR approval validation). Self-check runs stay
+  on their own queue rows (``tr_self_check_runs``: order, CPU reservation ``decide_reservation``,
+  serial reserve, recovery); their room on the ``selfcheck`` line and their RAM are admitted here
+  (``selfcheck_slot``, the same lock and counts as the queue rows) and the controller starts them
+  (``spawn_selfcheck``); ``usage`` lists both.
 - A request runs on the host it was registered on (its cwd is local there).
 - Restart: queued rows stay. A running row whose claim lapsed is recovered by the Self-check
   release rule (``self_check.proof``): only when its owning server is proved dead (or is this
@@ -20,7 +24,8 @@ line is passed over, but when the oldest head waits for RAM no younger request t
   ``failed(command_interrupted)``; it is never run again. Not proved -> held, proved again next pass.
 - Wait limit: a request queued longer than ``command_limits.wait_limit_sec()`` fails.
 - env: ``env_ref`` names a builder registered with ``register_env`` (``name`` or ``name:arg``);
-  no env values are stored. ``None`` / ``inherit`` = the server's environment.
+  no env values are stored. ``None`` / ``inherit`` = the server's environment. The callers'
+  builders live in ``command_requests`` (loaded on first use, so every instance has them).
 """
 from __future__ import annotations
 
@@ -33,12 +38,13 @@ import uuid
 from pathlib import Path
 from typing import Callable, Optional
 
-from flowgate.infra.process import command_limits
+from flowgate.infra.process import command_limits, memory_limit
 from flowgate.infra.process import command_runs as db
 
 _log = logging.getLogger(__name__)
 
-QUEUE_LINES = (command_limits.AI, command_limits.CARD, command_limits.TEST)
+QUEUE_LINES = (command_limits.AI, command_limits.CARD, command_limits.TEST, command_limits.SELFCHECK)
+LOCK_ID = "command_queue"
 LEASE_SEC = 60
 POLL_SEC = 1.0
 MAINTAIN_SEC = 15.0
@@ -76,6 +82,9 @@ def _resolve_env(env_ref: str | None) -> dict[str, str]:
     name, _, arg = (env_ref or "inherit").partition(":")
     builder = _env_builders.get(name)
     if builder is None:
+        from flowgate.infra.process import command_requests  # noqa: F401 -- registers the callers' builders
+        builder = _env_builders.get(name)
+    if builder is None:
         raise QueueError(ENV_UNKNOWN)
     return {str(k): str(v) for k, v in builder(arg or None).items()}
 
@@ -83,7 +92,12 @@ def _resolve_env(env_ref: str | None) -> dict[str, str]:
 # ── public functions ────────────────────────────────────────────────────────
 
 def _host() -> str:
-    return command_limits._host()
+    try:
+        from flowgate.infra.git.locks import instance_registry
+        return instance_registry.node_key()
+    except Exception:  # noqa: BLE001
+        import socket
+        return socket.gethostname().lower()
 
 
 def enqueue(line: str, argv: list[str], cwd: str | Path, *, env_ref: str | None = None,
@@ -247,34 +261,183 @@ def dispatch_once() -> int:
     return started
 
 
+# ── admission (counted from the queue rows, under ``command_queue_lock``) ──
+
+def _store():
+    from flowgate.infra.db.connection import get_store
+    return get_store()
+
+
+def _lock(store) -> None:
+    """First statement of an admission transaction: one admission at a time across instances
+    (SQLite: a no-op UPDATE takes the write lock; PostgreSQL / MySQL: SELECT ... FOR UPDATE)."""
+    from flowgate.infra.db import dialect
+    if store.dialect == dialect.SQLITE:
+        locked = store._execute_affected(
+            "UPDATE command_queue_lock SET updated_at = updated_at WHERE lock_id = ?", [LOCK_ID])
+    else:
+        locked = store._fetch_one(
+            "SELECT lock_id FROM command_queue_lock WHERE lock_id = ? FOR UPDATE", [LOCK_ID]) is not None
+    if not locked:
+        raise RuntimeError("command_queue_lock row is missing")
+
+
+_SC_ACTIVE = "status IN ('pending', 'running') AND (host_node_key = ? OR host_node_key IS NULL)"
+
+
+def _selfcheck_reserved_mb(host: str) -> int:
+    row = _store()._fetch_one(
+        f"SELECT COALESCE(SUM(command_ram_mb), 0) AS n FROM tr_self_check_runs WHERE {_SC_ACTIVE}", [host]) or {}
+    return int(row.get("n") or 0)
+
+
+def _selfcheck_admitted(host: str, exclude: str | None = None) -> int:
+    """Active Self-check runs of this host admitted by ``selfcheck_slot`` (``command_ram_mb`` set)."""
+    row = _store()._fetch_one(
+        f"SELECT COUNT(*) AS n FROM tr_self_check_runs WHERE {_SC_ACTIVE} AND command_ram_mb IS NOT NULL"
+        " AND self_check_run_id <> ?", [host, exclude or ""]) or {}
+    return int(row.get("n") or 0)
+
+
+def _reserved_mb(host: str) -> int:
+    """RAM taken from the budget on this host: running queue rows and admitted Self-check runs."""
+    return db.reserved_mb(host) + _selfcheck_reserved_mb(host)
+
+
+def _line_running(line: str, host: str, exclude: str | None = None) -> int:
+    """Running requests of the line on this host. ``selfcheck``: TR approval commands plus the
+    admitted Self-check runs, so both count against one concurrency."""
+    count = db.running_count(host, line)
+    if line == command_limits.SELFCHECK:
+        count += _selfcheck_admitted(host, exclude)
+    return count
+
+
+def _budget() -> tuple[bool, int | None]:
+    """``(RAM ceilings apply, budget MiB or None = no budget wait)``."""
+    enforced = bool(memory_limit.status()["enforced"])
+    return enforced, (command_limits.budget_mb()[0] if enforced else None)
+
+
 def _admit(row: dict) -> str:
     """Take the line's room and the RAM for ``row`` and claim it (``ADMITTED``). ``LINE_FULL`` /
     ``NO_RAM``: no room, it stays queued. ``SKIPPED``: it ended here (refused) or is no longer
     queued."""
-    line = row["cmd_line"]
-    if command_limits.line_full(line):
-        return LINE_FULL
-    try:
-        slot = command_limits.acquire(line, wait_sec=0, ref=row["run_id"])
-    except command_limits.LimitRefused as exc:
-        if exc.reason == command_limits.DISABLED:
-            _ended(db.end_queued(row["run_id"], db.FAILED, DISABLED))
-            return SKIPPED
-        if exc.reason == command_limits.OVER_BUDGET:
-            _ended(db.end_queued(row["run_id"], db.FAILED, OVER_BUDGET))
-            return SKIPPED
-        return LINE_FULL if command_limits.line_full(line) else NO_RAM
-    owner = f"{_instance()}#{uuid.uuid4().hex[:12]}"
-    try:
-        claimed = db.claim(row["run_id"], owner, db.stamp(LEASE_SEC), slot.slot_id)
-    except Exception:  # noqa: BLE001
-        slot.release()
-        raise
-    if not claimed:
-        slot.release()                       # cancelled or taken by another instance meanwhile
+    line, rid = row["cmd_line"], row["run_id"]
+    current = command_limits.limits(line)
+    if current.concurrency == 0:
+        _ended(db.end_queued(rid, db.FAILED, DISABLED))
         return SKIPPED
+    enforced, budget = _budget()
+    need = current.ram_mb if budget is not None else 0
+    if budget is not None and need > budget:
+        _ended(db.end_queued(rid, db.FAILED, OVER_BUDGET))
+        return SKIPPED
+    host = _host()
+
+    def full() -> bool:
+        return _line_running(line, host) >= current.concurrency
+
+    if full():
+        return LINE_FULL                     # plainly full: no lock taken
+    owner = f"{_instance()}#{uuid.uuid4().hex[:12]}"
+    store = _store()
+    with store.transaction():
+        _lock(store)
+        if full():
+            return LINE_FULL
+        if budget is not None and _reserved_mb(host) + need > budget:
+            return NO_RAM
+        claimed = db.claim(rid, owner, db.stamp(LEASE_SEC), need)
+    if not claimed:
+        return SKIPPED                       # cancelled or taken by another instance meanwhile
+    slot = command_limits.Slot(current, need, enforced, on_drop=lambda: db.drop_ram(rid))
     _start_run(dict(row, lease_owner=owner), slot)
     return ADMITTED
+
+
+class Refused(Exception):
+    """A Self-check run that may not take its RAM (``selfcheck_slot``): ``reason`` is a
+    ``command_limits`` refusal reason, ``detail`` the caller's cancel answer."""
+
+    def __init__(self, reason: str, detail: str | None = None):
+        super().__init__(detail or reason)
+        self.reason, self.detail = reason, detail
+
+    @property
+    def text(self) -> str:
+        return command_limits.REFUSAL_TEXT.get(self.reason, self.reason)
+
+    def code(self, prefix: str) -> str:
+        return f"{prefix}_{self.reason}"
+
+
+def _set_selfcheck_ram(run_id: str, ram_mb: int | None) -> None:
+    _store()._execute("UPDATE tr_self_check_runs SET command_ram_mb = ? WHERE self_check_run_id = ?",
+                      [ram_mb, run_id])
+
+
+def selfcheck_slot(run_id: str, *, wait_sec: float,
+                   cancelled: Optional[Callable[[], object]] = None) -> "command_limits.Slot":
+    """The Self-check run ``run_id`` (claimed by its own queue: order and CPU reservation) is
+    admitted on the ``selfcheck`` line: under the controller's lock, the line's concurrency
+    (TR approval requests and admitted Self-check runs together) and the RAM budget must have room;
+    it waits while they do not, up to ``wait_sec``. Stored on its row (``command_ram_mb``), so every
+    instance counts it; given back by the slot's release. Raises ``Refused`` (DISABLED /
+    OVER_BUDGET at once, CANCELLED with ``cancelled()``'s answer, WAIT_EXPIRED)."""
+    deadline = time.monotonic() + max(0.0, float(wait_sec))
+    host = _host()
+    try:
+        _set_selfcheck_ram(run_id, None)     # a run put back in its queue is admitted again
+    except Exception:  # noqa: BLE001 -- the admission below writes it again
+        _log.warning("selfcheck %s: clearing its admission failed", run_id, exc_info=True)
+    while True:
+        current = command_limits.limits(command_limits.SELFCHECK)
+        if current.concurrency == 0:
+            raise Refused(command_limits.DISABLED)
+        enforced, budget = _budget()
+        need = current.ram_mb if budget is not None else 0
+        if budget is not None and need > budget:
+            raise Refused(command_limits.OVER_BUDGET)
+        admitted = False
+        try:
+            store = _store()
+            with store.transaction():
+                _lock(store)
+                if (_line_running(command_limits.SELFCHECK, host, exclude=run_id) < current.concurrency
+                        and (budget is None or _reserved_mb(host) + need <= budget)):
+                    _set_selfcheck_ram(run_id, need)
+                    admitted = True
+        except Exception:  # noqa: BLE001 -- a store error waits like a short budget
+            _log.warning("selfcheck %s: RAM admission failed; waiting", run_id, exc_info=True)
+        if admitted:
+            def give_back() -> None:
+                _set_selfcheck_ram(run_id, 0)
+                _ended({})
+                wake()
+            slot = command_limits.Slot(current, need, enforced,
+                                       on_drop=lambda: (_set_selfcheck_ram(run_id, 0), _ended({})),
+                                       on_release=give_back)
+            slot.selfcheck_run = run_id
+            return slot
+        reason = cancelled() if cancelled is not None else None
+        if reason:
+            raise Refused(command_limits.CANCELLED, str(reason))
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise Refused(command_limits.WAIT_EXPIRED)
+        with _done:
+            _done.wait(min(WAIT_POLL_SEC, left))
+
+
+def spawn_selfcheck(slot, argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
+                    run_id: str, **spawn_kwargs):
+    """Start the Self-check run admitted by ``selfcheck_slot`` under that slot (its worker keeps
+    its own records, proof and recovery). Returns ``executor.spawn``'s answer."""
+    if getattr(slot, "selfcheck_run", None) != run_id:
+        raise QueueError(f"selfcheck run not admitted: {run_id}")
+    from flowgate.delivery.report.self_check import executor
+    return executor.spawn(list(argv), cwd, env, timeout_seconds, run_id, slot=slot, **spawn_kwargs)
 
 
 def _start_run(row: dict, slot) -> None:
@@ -603,8 +766,9 @@ def lists(waiting_slot_refs: set[str] | None = None, limit: int = db.LIST_LIMIT)
         for line in QUEUE_LINES:
             for state, key in ((db.QUEUED, "waiting"), (db.RUNNING, "running")):
                 out[line][key] = order_items(
-                    [_item(row["run_id"], row["cmd_line"], row["summary"], row["status"],
-                           row["enqueued_at"], row["started_at"]) for row in db.active(host, line, state, limit)],
+                    out[line][key]
+                    + [_item(row["run_id"], row["cmd_line"], row["summary"], row["status"],
+                             row["enqueued_at"], row["started_at"]) for row in db.active(host, line, state, limit)],
                     limit)
     except Exception:  # noqa: BLE001
         _log.warning("reading the command queue list failed", exc_info=True)
@@ -621,3 +785,32 @@ def queued_counts() -> dict[str, int]:
     except Exception:  # noqa: BLE001
         return {}
     return {row["cmd_line"]: int(row["n"] or 0) for row in rows}
+
+
+
+def usage(limit: int = db.LIST_LIMIT) -> dict:
+    """What runs and waits on this host, read from the queue rows (the 명령 실행 screen):
+    per line running / waiting counts, the RAM taken from the budget and the lists. A Self-check
+    run claimed by its queue but not yet given its RAM (``command_ram_mb`` NULL) counts as waiting."""
+    host = _host()
+    running = {line: 0 for line in command_limits.LINES}
+    waiting = {line: 0 for line in command_limits.LINES}
+    for line, count in db.running_counts(host).items():
+        if line in running:
+            running[line] += count
+    for line, count in queued_counts().items():
+        if line in waiting:
+            waiting[line] += count
+    ram_waiting: list[str] = []
+    try:
+        from flowgate.delivery.report.repository import tr_self_check_runs as db_runs
+        rows = _store()._fetch_all(
+            f"SELECT self_check_run_id FROM tr_self_check_runs WHERE {_SC_ACTIVE} AND command_ram_mb IS NULL",
+            [host]) or []
+        ram_waiting = [row["self_check_run_id"] for row in rows]
+        running[command_limits.SELFCHECK] += db_runs.host_active_runs(host, exclude=ram_waiting)
+        waiting[command_limits.SELFCHECK] += db_runs.count_queued() + len(ram_waiting)
+    except Exception:  # noqa: BLE001 -- a status read never fails on the Self-check rows
+        _log.warning("reading the Self-check counts failed", exc_info=True)
+    return {"running": running, "waiting": waiting, "reserved_mb": _reserved_mb(host),
+            "lists": lists(set(ram_waiting), limit)}

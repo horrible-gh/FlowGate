@@ -1,7 +1,7 @@
 """The command run queue rows (F127-5, migration 221 ``command_runs``).
 
-One row per command request of the AI, card and test lines (Self-check keeps its own rows in
-``tr_self_check_runs``). Status: queued -> running -> completed | failed | cancelled.
+One row per command request of the AI, card and test lines and of TR approval validation
+(``selfcheck``; Self-check runs keep their own rows in ``tr_self_check_runs``). Status: queued -> running -> completed | failed | cancelled.
 A running row belongs to the claim in ``lease_owner`` until ``lease_until``; every write of the
 worker is fenced to that claim. The worker stamps the spawn before its first process
 (``mark_spawn_started``) and records each process right after it exists (``record_process``).
@@ -18,7 +18,7 @@ from flowgate.infra.db.connection import get_store, now_iso
 
 QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED = "queued", "running", "completed", "failed", "cancelled"
 TERMINAL = (COMPLETED, FAILED, CANCELLED)
-TAIL_CHARS = 16 * 1024
+TAIL_CHARS = 64 * 1024        # the executor keeps the last 64 KiB of each stream
 SUMMARY_CHARS = 200
 LIST_LIMIT = 50
 
@@ -28,7 +28,7 @@ _COLUMNS = (
     " error_code, slot_id, lease_owner, lease_until, supervisor_pid, supervisor_start_identity,"
     " target_pid, target_start_identity, requeue_count, queue_order, requested_by, enqueued_at,"
     " started_at, finished_at, created_at, updated_at, owner_marker, process_owner_kind, spawn_started_at,"
-    " recovery_reason")
+    " recovery_reason, ram_mb")
 RECOVERING_PREFIX = "recovering:"
 
 
@@ -91,12 +91,41 @@ def next_queued(line: str, host: str) -> dict | None:
         " AND cmd_line = ? AND host_node_key = ? ORDER BY queue_order, run_id LIMIT 1", [line, host]))
 
 
-def claim(run_id: str, owner: str, lease_until: str, slot_id: str | None) -> bool:
+def claim(run_id: str, owner: str, lease_until: str, ram_mb: int) -> bool:
+    """Queued -> running with the RAM it takes from the budget (``command_queue._admit``, under its lock)."""
     now = now_iso()
     return bool(get_store()._execute_affected(
-        "UPDATE command_runs SET status = 'running', lease_owner = ?, lease_until = ?, slot_id = ?,"
+        "UPDATE command_runs SET status = 'running', lease_owner = ?, lease_until = ?, ram_mb = ?,"
         " started_at = ?, updated_at = ? WHERE run_id = ? AND status = 'queued' AND cancel_requested = 0",
-        [owner, lease_until, slot_id, now, now, run_id]))
+        [owner, lease_until, int(ram_mb), now, now, run_id]))
+
+
+def drop_ram(run_id: str) -> None:
+    """The run has no RAM ceiling after all: its RAM goes back to the budget."""
+    get_store()._execute("UPDATE command_runs SET ram_mb = 0 WHERE run_id = ?", [run_id])
+
+
+def running_count(host: str, line: str) -> int:
+    """Running requests (processes) of the line on this host."""
+    row = get_store()._fetch_one(
+        "SELECT COUNT(*) AS n FROM command_runs WHERE status = 'running'"
+        " AND host_node_key = ? AND cmd_line = ?", [host, line]) or {}
+    return int(row.get("n") or 0)
+
+
+def running_counts(host: str) -> dict[str, int]:
+    rows = get_store()._fetch_all(
+        "SELECT cmd_line, COUNT(*) AS n FROM command_runs WHERE status = 'running' AND host_node_key = ?"
+        " GROUP BY cmd_line", [host]) or []
+    return {row["cmd_line"]: int(row["n"] or 0) for row in rows}
+
+
+def reserved_mb(host: str) -> int:
+    """RAM the running rows of this host took from the budget."""
+    row = get_store()._fetch_one(
+        "SELECT COALESCE(SUM(ram_mb), 0) AS n FROM command_runs WHERE status = 'running' AND host_node_key = ?",
+        [host]) or {}
+    return int(row.get("n") or 0)
 
 
 def renew(run_id: str, owner: str, lease_until: str) -> dict | None:
@@ -205,7 +234,7 @@ def requeue(run_id: str, fenced: str) -> dict | None:
     restarted). Not when a spawn was stamped (its command may have run) or a cancel is asked."""
     now = now_iso()
     affected = get_store()._execute_affected(
-        "UPDATE command_runs SET status = 'queued', lease_owner = NULL, lease_until = NULL, slot_id = NULL,"
+        "UPDATE command_runs SET status = 'queued', lease_owner = NULL, lease_until = NULL, ram_mb = 0,"
         " supervisor_pid = NULL, supervisor_start_identity = NULL, target_pid = NULL,"
         " target_start_identity = NULL, process_owner_kind = NULL, owner_marker = NULL, recovery_reason = NULL,"
         " started_at = NULL, requeue_count = requeue_count + 1, enqueued_at = ?, updated_at = ?"
@@ -252,3 +281,4 @@ def active(host: str, line: str, status: str, limit: int = LIST_LIMIT) -> list[d
            f" ORDER BY enqueued_at, queue_order, run_id LIMIT {max(0, int(limit))}")
     rows = get_store()._fetch_all(sql, [status, line, host]) or []
     return [_row(r) for r in rows]
+
