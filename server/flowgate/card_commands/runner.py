@@ -14,11 +14,10 @@ import os
 import re
 import shlex
 import shutil
-import signal
-import subprocess
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -57,41 +56,42 @@ def _folder(worktree: Path, cwd: str) -> Path:
     return target
 
 
-def _kill(proc: subprocess.Popen) -> None:
+def _run_one(argv: list[str], cwd: Path, env: dict, timeout_seconds: int) -> tuple[Optional[int], bool, str, Optional[str]]:
+    """``(exit code, timed out, output tail, error code)`` of one process.
+
+    F127-3: the process runs through the shared execution layer (``self_check.executor``: a
+    supervised process group on POSIX, a Job Object on Windows) under the card command line's
+    limits -- it waits for the line's concurrency and the command RAM budget first, and its whole
+    tree gets the line's CPU count and RAM ceiling. The error code is ``command_<reason>`` when it
+    could not start (``command_limits.LimitRefused``) or went over its RAM ceiling
+    (``command_memory_exceeded``, output ending with "메모리 초과로 중단")."""
+    from flowgate.delivery.report.self_check import executor
+    from flowgate.infra.process import command_limits
+
     try:
-        if os.name == "nt":
-            proc.kill()
-        else:
-            os.killpg(proc.pid, signal.SIGKILL)
-    except (OSError, ProcessLookupError):
-        pass
-
-
-def _run_one(argv: list[str], cwd: Path, env: dict, timeout_seconds: int) -> tuple[Optional[int], bool, str]:
-    """``(exit code, timed out, output tail)`` of one process; its whole group is ended on a timeout."""
-    proc = subprocess.Popen(argv, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, shell=False, start_new_session=os.name != "nt")
-    tail = bytearray()
-
-    def read() -> None:
-        for chunk in iter(lambda: proc.stdout.read(_READ_CHUNK), b""):
-            tail.extend(chunk)
-            if len(tail) > OUTPUT_TAIL_CHARS * 4:
-                del tail[:len(tail) - OUTPUT_TAIL_CHARS * 4]
-
-    reader = threading.Thread(target=read, daemon=True)
-    reader.start()
-    timed_out = False
+        slot = command_limits.acquire(command_limits.CARD)
+    except command_limits.LimitRefused as refused:
+        return None, False, refused.text, refused.code("command")
+    control = None
     try:
-        proc.wait(timeout=timeout_seconds)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        _kill(proc)
-        proc.wait(timeout=10)
-    reader.join(timeout=5)
-    proc.stdout.close()
-    text = bytes(tail).decode("utf-8", errors="replace")[-OUTPUT_TAIL_CHARS:]
-    return proc.returncode, timed_out, text
+        with slot.bind():
+            control, _ownership = executor.spawn(argv, cwd, env, timeout_seconds, f"cmdcard-{uuid.uuid4().hex[:12]}")
+        result = executor.wait(control, timeout_seconds, threading.Event())
+    except executor.OwnershipError:
+        return None, False, "process owner unavailable", "command_process_owner_unavailable"
+    finally:
+        if control is not None:
+            try:
+                control.close()
+            except Exception:  # noqa: BLE001
+                pass
+        slot.release()
+    text = (result.stdout_tail or "") + (result.stderr_tail or "")
+    if result.memory_exceeded:
+        note = command_limits.memory_note(slot)
+        text = (text[-(OUTPUT_TAIL_CHARS - len(note) - 1):] + "\n" if text else "") + note
+        return result.exit_code, False, text, "command_" + command_limits.MEMORY_EXCEEDED
+    return result.exit_code, result.timed_out, text[-OUTPUT_TAIL_CHARS:], None
 
 
 WORKTREE_UNAVAILABLE = "worktree_unavailable"
@@ -118,7 +118,7 @@ def run(commands: list, results: list, worktree: Optional[Path],
             entry.update(status=RUNNING, started_at=repository.now())
             progress(results, succeeded)
             began = time.monotonic()
-            code, timed_out, output = None, False, ""
+            code, timed_out, output, error = None, False, "", None
             try:
                 if worktree is None:
                     raise ValueError(f"{WORKTREE_UNAVAILABLE}: {missing}" if missing else WORKTREE_UNAVAILABLE)
@@ -128,14 +128,16 @@ def run(commands: list, results: list, worktree: Optional[Path],
                 program = shutil.which(argv[0], path=path_value)
                 if not program:
                     raise ValueError("program_not_found: " + argv[0])
-                code, timed_out, output = _run_one([program, *argv[1:]], _folder(worktree, command["cwd"]), env,
-                                                   int(command["timeout_seconds"]))
+                code, timed_out, output, error = _run_one([program, *argv[1:]], _folder(worktree, command["cwd"]),
+                                                          env, int(command["timeout_seconds"]))
             except (ValueError, OSError) as exc:
                 output = str(exc)
-            ok = code == 0 and not timed_out
+            ok = code == 0 and not timed_out and error is None
             entry.update(status=SUCCEEDED if ok else (TIMED_OUT if timed_out else FAILED), exit_code=code,
                          finished_at=repository.now(), duration_ms=int((time.monotonic() - began) * 1000),
                          output_tail=redact(output))
+            if error is not None:
+                entry["error_code"] = error
             if ok:
                 succeeded += 1
             elif command["on_failure"] != CONTINUE:

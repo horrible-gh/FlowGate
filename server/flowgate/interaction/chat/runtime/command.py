@@ -683,7 +683,31 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
     runtime: Optional[Path] = None
     cancelled = threading.Event()
     final: Optional[dict] = None
+    slot = None
     try:
+        # F127-3: the AI command line's concurrency and the server's command RAM budget. A command
+        # that finds no room waits here (cancellable) up to the wait limit.
+        from flowgate.infra.process import command_limits
+
+        def _stopped() -> Optional[str]:
+            run = _live_run(row["ai_run_id"]) or {}
+            with _lock:
+                if (request_id in _cancel_requested or _run_closed(row["ai_run_id"])
+                        or (run.get("cancel_event") is not None and run["cancel_event"].is_set())):
+                    return "chat_command_cancelled"
+            return None
+
+        try:
+            slot = command_limits.acquire(command_limits.AI, cancelled=_stopped)
+        except command_limits.LimitRefused as refused:
+            elapsed = int((time.monotonic() - started) * 1000)
+            if refused.reason == command_limits.CANCELLED:
+                final = db.transition(request_id, ("running",), "cancelled", error_code=refused.detail,
+                                      duration_ms=elapsed)
+            else:
+                final = db.transition(request_id, ("running",), "failed", error_code=refused.code("chat_command"),
+                                      stderr_tail=refused.text, duration_ms=elapsed)
+            return
         # Re-verified right before the process exists: the approval may have waited long.
         root = worktree_root(row["project_id"], row["group_id"], expected_root, token_id=row.get("token_id"))
         command = policy.ChatCommand(row["program"], tuple(row["args"]), row["cwd_relative"],
@@ -705,10 +729,11 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
                 if refusal is None and request_id in _cancel_requested:
                     refusal = ChatCommandError(409, "chat_command_cancelled")
             if refusal is None:
-                control, _ownership = executor.spawn(
-                    [resolved.executable, *resolved.argv_prefix, *command.args], cwd, env,
-                    command.timeout_seconds, request_id,
-                )
+                with slot.bind():
+                    control, _ownership = executor.spawn(
+                        [resolved.executable, *resolved.argv_prefix, *command.args], cwd, env,
+                        command.timeout_seconds, request_id,
+                    )
                 with _lock:
                     _controls[request_id] = (control, cancelled)
         if refusal is not None:
@@ -726,19 +751,27 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         result = executor.wait(control, command.timeout_seconds, cancelled)
         with _lock:
             was_cancelled = result.cancelled or early_cancel or request_id in _cancel_requested
+        memory_exceeded = bool(getattr(result, "memory_exceeded", False))
         if was_cancelled:
             status = "cancelled"
+        elif memory_exceeded:
+            status = "failed"       # F127-3: ended for going over the AI line's RAM ceiling
         elif result.timed_out:
             status = "timed_out"
         elif result.exit_code == 0:
             status = "succeeded"
         else:
             status = "failed"
+        stderr = _redact(result.stderr_tail)
+        if memory_exceeded and status == "failed":
+            note = command_limits.memory_note(slot)
+            stderr = f"{stderr}\n{note}" if stderr else note
         final = db.transition(
             request_id, ("running",), status, exit_code=result.exit_code, timed_out=result.timed_out,
-            stdout_tail=_redact(result.stdout_tail), stderr_tail=_redact(result.stderr_tail),
+            stdout_tail=_redact(result.stdout_tail), stderr_tail=stderr,
             duration_ms=int((time.monotonic() - started) * 1000),
-            error_code="chat_command_cancelled" if status == "cancelled" else None,
+            error_code="chat_command_cancelled" if status == "cancelled" else (
+                "chat_command_memory_exceeded" if memory_exceeded else None),
         )
     except ChatCommandError as exc:
         final = db.transition(request_id, ("running",), "failed", error_code=exc.code,
@@ -760,6 +793,8 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
                 control.close()
             except Exception:
                 pass
+        if slot is not None:
+            slot.release()
         with _lock:
             _controls.pop(request_id, None)
         if runtime is not None:

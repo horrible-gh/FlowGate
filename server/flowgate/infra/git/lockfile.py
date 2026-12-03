@@ -80,14 +80,17 @@ class _Ended(Exception):
     """The process ended while it was looked at."""
 
 
+STALE_AGE_SEC = 15          # default of ``stale_age_sec`` (60 s = 2 x the git limit before 2026-12-03)
+STALE_AGE_MIN_SEC = 10
+
+
 def stale_age_sec() -> int:
-    """How old a lock must be before rule 2 may remove it (``FLOWGATE_LOCKFILE_STALE_AGE_SEC``, a fixed
-    tuning value). The floor is twice the longest local git limit: the local timeout or the M command
-    timeout (``approval_freeze.m_cmd_timeout_sec``, clamped to at most 30 s = the local timeout)."""
-    from flowgate.infra.git.command import GIT_LOCAL_TIMEOUT_SEC
-    m_cmd_timeout = _fixed_num("FLOWGATE_M_CMD_TIMEOUT_SEC", 10, 2, 30)
-    floor = 2 * max(GIT_LOCAL_TIMEOUT_SEC, int(m_cmd_timeout))
-    return int(_fixed_num("FLOWGATE_LOCKFILE_STALE_AGE_SEC", floor, floor, 86400))
+    """How old a lock must be before rule 2 may remove it: 15 s (``FLOWGATE_LOCKFILE_STALE_AGE_SEC``, a
+    fixed tuning value, 10 s .. 1 day). Age is never enough on its own: rule 2 also needs no FlowGate git
+    and no git in the OS process list working in the repository, so a git still running after 15 s keeps
+    its lock. It was twice the longest local git limit (60 s) before; that made a person wait a minute
+    for a lock nobody held, so it is no longer tied to the git limits."""
+    return int(_fixed_num("FLOWGATE_LOCKFILE_STALE_AGE_SEC", STALE_AGE_SEC, STALE_AGE_MIN_SEC, 86400))
 
 
 def _fixed_num(name: str, default: float, low: float, high: float) -> float:

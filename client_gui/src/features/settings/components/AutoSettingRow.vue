@@ -40,7 +40,7 @@
           :aria-label="label"
           :disabled="disabled"
           data-testid="setting-unit"
-          @change="commitText"
+          @change="changeUnit"
         >
           <option v-for="unit in units" :key="unit.id" :value="unit.id">{{ unit.label }}</option>
         </select>
@@ -119,8 +119,12 @@ const props = withDefaults(
     check?: (text: string) => string
     /** A rule the server refused this value for. */
     serverProblem?: string
+    /** Number kind with units: choosing another unit shows the same amount in it (512 MB → 0.5 GB)
+     *  and saves nothing; a decimal that is a whole stored value is accepted. Off: the shown number
+     *  is committed in the chosen unit at once (F113). */
+    keepAmount?: boolean
   }>(),
-  { hint: '', note: '', tag: '', defaultValue: undefined, min: null, max: null, units: () => [], options: () => [], wide: false, disabled: false, check: undefined, serverProblem: '' },
+  { hint: '', note: '', tag: '', defaultValue: undefined, min: null, max: null, units: () => [], options: () => [], wide: false, disabled: false, check: undefined, serverProblem: '', keepAmount: false },
 )
 
 const emit = defineEmits<{ commit: [value: Value] }>()
@@ -170,8 +174,8 @@ function shownValue(): string {
 function problemOf(): string {
   const raw = text.value.trim()
   if (props.kind === 'text') return props.check ? props.check(raw) : ''
-  if (!/^[0-9]+$/.test(raw)) return t('gui.settings.auto.whole_number')
-  const value = Number(raw) * factor()
+  const value = typedNumber()
+  if (value === null) return t('gui.settings.auto.whole_number')
   if (props.max !== null && value > props.max) return t('gui.settings.auto.at_most', { max: Math.floor(props.max / factor()) })
   if (props.min !== null && value < props.min) return t('gui.settings.auto.at_least', { min: Math.ceil(props.min / factor()) })
   return ''
@@ -181,11 +185,33 @@ function blurTarget(event: Event) {
   (event.target as HTMLElement).blur()
 }
 
+/** The typed number as the stored whole value, or null when it is not one. */
+function typedNumber(): number | null {
+  const raw = text.value.trim()
+  if (!props.keepAmount) return /^[0-9]+$/.test(raw) ? Number(raw) * factor() : null
+  if (!/^[0-9]+(\.[0-9]+)?$/.test(raw)) return null
+  const exact = Number(raw) * factor()
+  const whole = Math.round(exact)
+  return Math.abs(exact - whole) < 1e-6 ? whole : null
+}
+
+function changeUnit() {
+  if (!props.keepAmount) return commitText()
+  // v-model has already switched the unit: show the saved amount in it, save nothing.
+  text.value = shownValue()
+  localProblem.value = ''
+}
+
 function commitText() {
+  // keepAmount: an amount shown rounded in this unit (500 MB → 0.49 GB) stands for the saved value.
+  if (props.keepAmount && props.kind === 'number' && text.value.trim() === shownValue()) {
+    localProblem.value = ''
+    return
+  }
   const found = problemOf()
   localProblem.value = found
   if (found) return
-  const value: Value = props.kind === 'number' ? Number(text.value.trim()) * factor() : text.value.trim()
+  const value: Value = props.kind === 'number' ? typedNumber()! : text.value.trim()
   if (value === props.modelValue) return
   emit('commit', value)
 }

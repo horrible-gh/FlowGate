@@ -489,7 +489,15 @@ def test_git_dirs_of_a_linked_worktree_and_a_main_checkout(repo):
 def test_one_stale_age_for_every_rule():
     from flowgate.delivery.gate.publish import approval_freeze
     assert approval_freeze.lockfile_stale_age_sec() == lockfile.stale_age_sec()
-    assert lockfile.stale_age_sec() >= 2 * command.GIT_LOCAL_TIMEOUT_SEC
+    assert lockfile.stale_age_sec() == lockfile.STALE_AGE_SEC == 15
+
+
+def test_a_lock_older_than_15_seconds_is_stale_a_younger_one_waits(repo, os_view):
+    _main, wt, _other = repo
+    lock = _lock(_gitdir(wt) / "index.lock", age=lockfile.STALE_AGE_SEC + 5)
+    assert lockfile.judge(lock, wt) == lockfile.Verdict(lockfile.STALE, "stale")
+    _lock(lock, age=lockfile.STALE_AGE_SEC - 5)
+    assert lockfile.judge(lock, wt) == lockfile.Verdict(lockfile.WAIT, "young")
 
 
 # ── the approval freeze uses the same rule (it never cleared before) ─────────────────────────────

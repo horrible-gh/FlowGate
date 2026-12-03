@@ -28,6 +28,7 @@
         >
           <SettingsIcon :name="item.icon!" />
           <span>{{ item.label }}</span>
+          <span v-if="item.badge" class="subitem-badge" data-testid="subnav-badge">{{ item.badge }}</span>
         </component>
       </template>
     </div>
@@ -54,6 +55,8 @@ export interface SubnavItem {
   disabled?: boolean
   /** A group heading row instead of an item. */
   group?: string
+  /** Small amber count after the label (System: start-time values waiting for a restart). */
+  badge?: number
 }
 
 withDefaults(
@@ -144,6 +147,19 @@ const notReady = computed(() => t('gui.settings.not_ready'))
   background: #173a61;
   border-color: #265e9d;
   color: #eef7ff;
+}
+
+.subitem-badge {
+  margin-left: auto;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #3a2c10;
+  color: #f2be55;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
 }
 
 .subitem.disabled {

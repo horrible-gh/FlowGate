@@ -45,6 +45,10 @@
                 <span class="fgs-hint" data-testid="root-env-override"><SettingsIcon name="info" size="sm" />{{ t('gui.settings.general.root.env_override') }}</span>
               </div>
             </template>
+            <!-- F127-2: the storage folder used to be edited on 서버 시작 설정 as well; now it is only here. -->
+            <!-- Its read is reported on its own (error + retry), apart from the storage-root read above. -->
+            <StartupLoadState :keys="FOLDERS" :auto="auto" />
+            <StartupSettingRows :keys="FOLDERS" :auto="auto" />
           </div>
         </div>
 
@@ -191,6 +195,9 @@
 // It never holds the screen once the session or the administrator role is gone (sign-out, a lost
 // token, the role taken away): those moves go through at once (../components/useUnsavedLeaveGuard,
 // shared with System Agent since the earlier implementation).
+// F127-2: the 저장 위치 card also carries the start-time storage folder (one place now, it used to be on
+// 서버 시작 설정 too) and the 설계 재열기 폴더, both saved to the system environment and tagged 재시작 필요
+// (StartupSettingRows; drawn only for someone who may change System settings).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
@@ -201,7 +208,10 @@ import SettingsIcon from '../SettingsIcon.vue'
 import AttachmentRequestSettingsCard from '../components/AttachmentRequestSettingsCard.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
+import StartupLoadState from '../components/StartupLoadState.vue'
+import StartupSettingRows from '../components/StartupSettingRows.vue'
 import { useSystemNav } from '../components/systemNav'
+import { useAutoSettings } from '../components/useAutoSettings'
 import { useUnsavedLeaveGuard } from '../components/useUnsavedLeaveGuard'
 import { getSystemSettings, getSystemStorageRoot, saveAttachReadMaxMb, saveScratchRetention } from '../api'
 import type { ScratchUnit, SystemSettingRow, SystemStorageRoot } from '../types'
@@ -214,9 +224,12 @@ const MAX_SCRATCH_MINUTES = 999999999n * 1440n + 1439n
 const ATTACH_READ_MIN_MB = 1
 const ATTACH_READ_MAX_MB = 64
 const ATTACH_READ_KEY = 'attach_read_max_mb'
+/** Start-time folders shown in the 저장 위치 card (F127-2), tagged 재시작 필요. */
+const FOLDERS = ['storage_dir', 'design_reopen_dir'] as const
 
 const { t } = useI18n()
 const systemNav = useSystemNav()
+const auto = useAutoSettings()
 
 // ── 저장 Root ──
 const root = ref<SystemStorageRoot | null>(null)

@@ -3,138 +3,242 @@
     {
       "id": "whisper.cpp",
       "name": "whisper.cpp",
-      "version": "1.8.2",
       "license": "MIT",
-      "platforms": [
-        "Windows-AMD64",
-        "Windows-x86_64"
-      ],
-      "artifacts": [
+      "builds": [
         {
-          "filename": "whisper-bin-x64.zip",
-          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.2/whisper-bin-x64.zip",
-          "size_bytes": 3832432,
-          "sha256": "b1514ebc099765e39fa37eb780b92a140a94c86bb0b3b3d98226b38825979732",
-          "expanded": [
+          "platforms": [
+            "Windows-AMD64",
+            "Windows-x86_64"
+          ],
+          "version": "1.8.2",
+          "artifacts": [
             {
-              "filename": "ggml-base.dll",
-              "relative_path": "Release/ggml-base.dll",
-              "size_bytes": 528384,
-              "sha256": "3eefa9a256a7ef4774ec07d553ccecb771498a92000d0db7ab3443d79b795e86"
+              "filename": "whisper-bin-x64.zip",
+              "url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.8.2/whisper-bin-x64.zip",
+              "size_bytes": 3832432,
+              "sha256": "b1514ebc099765e39fa37eb780b92a140a94c86bb0b3b3d98226b38825979732",
+              "expanded": [
+                {
+                  "filename": "ggml-base.dll",
+                  "relative_path": "Release/ggml-base.dll",
+                  "size_bytes": 528384,
+                  "sha256": "3eefa9a256a7ef4774ec07d553ccecb771498a92000d0db7ab3443d79b795e86"
+                },
+                {
+                  "filename": "ggml-cpu.dll",
+                  "relative_path": "Release/ggml-cpu.dll",
+                  "size_bytes": 603648,
+                  "sha256": "91240f9a352783312430e3b5d816621675afd2dfb9df28161bea235c4b7f1ce3"
+                },
+                {
+                  "filename": "ggml.dll",
+                  "relative_path": "Release/ggml.dll",
+                  "size_bytes": 67584,
+                  "sha256": "4f681cca3014879e623b9b44f69b0864a9ddd530c32ce05c106105f4eec0897a"
+                },
+                {
+                  "filename": "SDL2.dll",
+                  "relative_path": "Release/SDL2.dll",
+                  "size_bytes": 2500096,
+                  "sha256": "de23db1694a3c7a4a735e7ecd3d214b2023cc2267922c6c35d30c7fc7370d677"
+                },
+                {
+                  "filename": "whisper-server.exe",
+                  "relative_path": "Release/whisper-server.exe",
+                  "size_bytes": 721408,
+                  "sha256": "a2c982310ca6823bf32674e9b23c6fed408a83fabacfc5aa888b8287544794f8"
+                },
+                {
+                  "filename": "whisper.dll",
+                  "relative_path": "Release/whisper.dll",
+                  "size_bytes": 483840,
+                  "sha256": "4155edb6868810b56423cb0089fee85f4e8739fb86053b269f4e7c6350ec61ff"
+                }
+              ],
+              "component_type": "engine",
+              "license": "MIT",
+              "distribution": "reviewed-runtime-subset",
+              "redistribution_allowed": true,
+              "notices": [
+                {
+                  "filename": "whisper.cpp-1.8.2-LICENSE.txt",
+                  "size_bytes": 1078,
+                  "sha256": "e562a2ddfaf8280537795ac5ecd34e3012b6582a147ef69ba6a6a5c08c84757d",
+                  "source_url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/LICENSE"
+                },
+                {
+                  "filename": "SDL2-2.28.5-LICENSE.txt",
+                  "size_bytes": 884,
+                  "sha256": "9928507f684c1965d07f2b6ef4b4723d5efc2f6b4ab731f743a413c51c319927",
+                  "source_url": "https://raw.githubusercontent.com/libsdl-org/SDL/release-2.28.5/LICENSE.txt"
+                },
+                {
+                  "filename": "cpp-httplib-0.20.0-LICENSE.txt",
+                  "size_bytes": 1075,
+                  "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b",
+                  "source_url": "https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.20.0/LICENSE"
+                },
+                {
+                  "filename": "nlohmann-json-3.11.2-LICENSE.txt",
+                  "size_bytes": 1076,
+                  "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14",
+                  "source_url": "https://raw.githubusercontent.com/nlohmann/json/v3.11.2/LICENSE.MIT"
+                },
+                {
+                  "filename": "whisper.cpp-1.8.2-source-attributions.txt",
+                  "size_bytes": 22020,
+                  "sha256": "14320383405e043af3d215bf2704ccff9d050473b6ef9526650f1dc1bce163e3",
+                  "source_url": "https://github.com/ggml-org/whisper.cpp/tree/4979e04f5dcaccb36057e059bbaed8a2f5288315"
+                },
+                {
+                  "filename": "sherpa-onnx-LICENSE.txt",
+                  "size_bytes": 11358,
+                  "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+                  "source_url": "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/5ce3d6d93a5f4fe11657bf11a6bf3a022eeef22f/LICENSE"
+                }
+              ],
+              "redistribution_layout": "expanded",
+              "license_url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/LICENSE"
             },
             {
-              "filename": "ggml-cpu.dll",
-              "relative_path": "Release/ggml-cpu.dll",
-              "size_bytes": 603648,
-              "sha256": "91240f9a352783312430e3b5d816621675afd2dfb9df28161bea235c4b7f1ce3"
+              "filename": "ffmpeg-8.0-essentials_build.zip",
+              "url": "https://github.com/GyanD/codexffmpeg/releases/download/8.0/ffmpeg-8.0-essentials_build.zip",
+              "size_bytes": 105748282,
+              "sha256": "647e467caf82b9fa200a562769b5ff4d736aaf725804ed2c64ea9752106fa569",
+              "license": "GPL-3.0-or-later",
+              "expanded": [
+                {
+                  "filename": "ffmpeg.exe",
+                  "relative_path": "ffmpeg-8.0-essentials_build/bin/ffmpeg.exe",
+                  "size_bytes": 98730496,
+                  "sha256": "1fcb0cb525085cc5be3ad4be16799d60786b65cc36951622a018d00f78c0fb5d"
+                },
+                {
+                  "filename": "LICENSE",
+                  "relative_path": "ffmpeg-8.0-essentials_build/LICENSE",
+                  "size_bytes": 35147,
+                  "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+                }
+              ],
+              "component_type": "ffmpeg",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "source_commit": "140fd653ae",
+              "source_url": "https://github.com/FFmpeg/FFmpeg/commit/140fd653ae",
+              "license_url": null
             },
             {
-              "filename": "ggml.dll",
-              "relative_path": "Release/ggml.dll",
-              "size_bytes": 67584,
-              "sha256": "4f681cca3014879e623b9b44f69b0864a9ddd530c32ce05c106105f4eec0897a"
-            },
-            {
-              "filename": "SDL2.dll",
-              "relative_path": "Release/SDL2.dll",
-              "size_bytes": 2500096,
-              "sha256": "de23db1694a3c7a4a735e7ecd3d214b2023cc2267922c6c35d30c7fc7370d677"
-            },
-            {
-              "filename": "whisper-server.exe",
-              "relative_path": "Release/whisper-server.exe",
-              "size_bytes": 721408,
-              "sha256": "a2c982310ca6823bf32674e9b23c6fed408a83fabacfc5aa888b8287544794f8"
-            },
-            {
-              "filename": "whisper.dll",
-              "relative_path": "Release/whisper.dll",
-              "size_bytes": 483840,
-              "sha256": "4155edb6868810b56423cb0089fee85f4e8739fb86053b269f4e7c6350ec61ff"
+              "filename": "jfk.wav",
+              "url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/samples/jfk.wav",
+              "size_bytes": 352078,
+              "sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+              "component_type": "sample",
+              "license": "pending:sample-rights",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "license_url": null
             }
           ],
-          "component_type": "engine",
-          "license": "MIT",
-          "distribution": "reviewed-runtime-subset",
-          "redistribution_allowed": true,
-          "notices": [
-            {
-              "filename": "whisper.cpp-1.8.2-LICENSE.txt",
-              "size_bytes": 1078,
-              "sha256": "e562a2ddfaf8280537795ac5ecd34e3012b6582a147ef69ba6a6a5c08c84757d",
-              "source_url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/LICENSE"
-            },
-            {
-              "filename": "SDL2-2.28.5-LICENSE.txt",
-              "size_bytes": 884,
-              "sha256": "9928507f684c1965d07f2b6ef4b4723d5efc2f6b4ab731f743a413c51c319927",
-              "source_url": "https://raw.githubusercontent.com/libsdl-org/SDL/release-2.28.5/LICENSE.txt"
-            },
-            {
-              "filename": "cpp-httplib-0.20.0-LICENSE.txt",
-              "size_bytes": 1075,
-              "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b",
-              "source_url": "https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.20.0/LICENSE"
-            },
-            {
-              "filename": "nlohmann-json-3.11.2-LICENSE.txt",
-              "size_bytes": 1076,
-              "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14",
-              "source_url": "https://raw.githubusercontent.com/nlohmann/json/v3.11.2/LICENSE.MIT"
-            },
-            {
-              "filename": "whisper.cpp-1.8.2-source-attributions.txt",
-              "size_bytes": 22020,
-              "sha256": "14320383405e043af3d215bf2704ccff9d050473b6ef9526650f1dc1bce163e3",
-              "source_url": "https://github.com/ggml-org/whisper.cpp/tree/4979e04f5dcaccb36057e059bbaed8a2f5288315"
-            },
-            {
-              "filename": "sherpa-onnx-LICENSE.txt",
-              "size_bytes": 11358,
-              "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-              "source_url": "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/5ce3d6d93a5f4fe11657bf11a6bf3a022eeef22f/LICENSE"
-            }
+          "redistribution_status": "reviewed-cpu-runtime-subset",
+          "native_notices": [
+            "Six exact-artifact runtime files only; source attribution comments and MIT/zlib/Apache texts supplied.",
+            "Microsoft VC++ x64 runtime and OpenMP (MSVCP140/VCRUNTIME140/VCRUNTIME140_1/VCOMP140) are separately provisioned system prerequisites, not bundled."
           ],
-          "redistribution_layout": "expanded",
-          "license_url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/LICENSE"
+          "notice_keys": [
+            "whisper_runtime_subset",
+            "microsoft_system_prerequisites"
+          ]
         },
         {
-          "filename": "ffmpeg-8.0-essentials_build.zip",
-          "url": "https://github.com/GyanD/codexffmpeg/releases/download/8.0/ffmpeg-8.0-essentials_build.zip",
-          "size_bytes": 105748282,
-          "sha256": "647e467caf82b9fa200a562769b5ff4d736aaf725804ed2c64ea9752106fa569",
-          "license": "GPL-3.0-or-later",
-          "expanded": [
+          "platforms": [
+            "Linux-x86_64"
+          ],
+          "version": "1.9.6-b5907",
+          "artifacts": [
             {
-              "filename": "ffmpeg.exe",
-              "relative_path": "ffmpeg-8.0-essentials_build/bin/ffmpeg.exe",
-              "size_bytes": 98730496,
-              "sha256": "1fcb0cb525085cc5be3ad4be16799d60786b65cc36951622a018d00f78c0fb5d"
+              "filename": "whisper-bin-ubuntu-x64.tar.gz",
+              "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-ubuntu-x64.tar.gz",
+              "size_bytes": 10413708,
+              "sha256": "a6199027fe5b4239c84171d2bca4c0ff44ec86a515494d5a39b237b212d429bd",
+              "component_type": "engine",
+              "license": "MIT",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "notices": [
+                {
+                  "filename": "whisper.cpp-b5907-LICENSE.txt",
+                  "size_bytes": 1078,
+                  "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
+                  "source_url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/b5907/LICENSE"
+                },
+                {
+                  "filename": "cpp-httplib-0.20.0-LICENSE.txt",
+                  "size_bytes": 1075,
+                  "sha256": "4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b",
+                  "source_url": "https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.20.0/LICENSE"
+                },
+                {
+                  "filename": "nlohmann-json-3.11.2-LICENSE.txt",
+                  "size_bytes": 1076,
+                  "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14",
+                  "source_url": "https://raw.githubusercontent.com/nlohmann/json/v3.11.2/LICENSE.MIT"
+                }
+              ],
+              "license_url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/b5907/LICENSE"
             },
             {
-              "filename": "LICENSE",
-              "relative_path": "ffmpeg-8.0-essentials_build/LICENSE",
-              "size_bytes": 35147,
-              "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+              "filename": "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz",
+              "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz",
+              "size_bytes": 62407624,
+              "sha256": "3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da",
+              "license": "GPL-3.0-or-later",
+              "expanded": [
+                {
+                  "filename": "ffmpeg",
+                  "relative_path": "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1/bin/ffmpeg",
+                  "size_bytes": 175449648,
+                  "sha256": "080f4ec79a5f2a28e59cbacb4be1319dbefb7cf31fd5656418a9429c1b553e51",
+                  "executable": true
+                },
+                {
+                  "filename": "LICENSE.txt",
+                  "relative_path": "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1/LICENSE.txt",
+                  "size_bytes": 35147,
+                  "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+                }
+              ],
+              "unused_paths": [
+                "ffplay",
+                "ffprobe",
+                "doc",
+                "man",
+                "presets"
+              ],
+              "component_type": "ffmpeg",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "source_commit": "945159fc5b",
+              "source_url": "https://github.com/FFmpeg/FFmpeg/commit/945159fc5b",
+              "license_url": null
+            },
+            {
+              "filename": "jfk.wav",
+              "url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/samples/jfk.wav",
+              "size_bytes": 352078,
+              "sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+              "component_type": "sample",
+              "license": "pending:sample-rights",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "license_url": null
             }
           ],
-          "component_type": "ffmpeg",
-          "distribution": "direct-upstream-only",
-          "redistribution_allowed": false,
-          "source_commit": "140fd653ae",
-          "source_url": "https://github.com/FFmpeg/FFmpeg/commit/140fd653ae",
-          "license_url": null
-        },
-        {
-          "filename": "jfk.wav",
-          "url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/samples/jfk.wav",
-          "size_bytes": 352078,
-          "sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
-          "component_type": "sample",
-          "license": "pending:sample-rights",
-          "distribution": "direct-upstream-only",
-          "redistribution_allowed": false,
-          "license_url": null
+          "redistribution_status": "pending-native-notices",
+          "native_notices": [
+            "Upstream whisper-bin-ubuntu-x64 build b5907 (whisper-server, libwhisper/libggml shared libraries and CPU backends); MIT, cpp-httplib 0.20.0 and nlohmann/json 3.11.2 texts supplied.",
+            "libstdc++/libgcc_s and glibc 2.34 or later are system libraries, not bundled; redistribution stays off."
+          ],
+          "notice_keys": []
         }
       ],
       "models": [
@@ -312,101 +416,199 @@
           ],
           "license_url": "https://raw.githubusercontent.com/openai/whisper/v20250625/LICENSE"
         }
-      ],
-      "redistribution_status": "reviewed-cpu-runtime-subset",
-      "native_notices": [
-        "Six exact-artifact runtime files only; source attribution comments and MIT/zlib/Apache texts supplied.",
-        "Microsoft VC++ x64 runtime and OpenMP (MSVCP140/VCRUNTIME140/VCRUNTIME140_1/VCOMP140) are separately provisioned system prerequisites, not bundled."
-      ],
-      "notice_keys": [
-        "whisper_runtime_subset",
-        "microsoft_system_prerequisites"
       ]
     },
     {
       "id": "sherpa-onnx",
       "name": "sherpa-onnx",
-      "version": "1.12.20",
       "license": "Apache-2.0",
-      "platforms": [
-        "Windows-AMD64",
-        "Windows-x86_64"
-      ],
-      "artifacts": [
+      "builds": [
         {
-          "filename": "sherpa-onnx-v1.12.20-win-x64-shared-no-tts.tar.bz2",
-          "size_bytes": 23161059,
-          "sha256": "c10a095df39d10d48d97e22d9297ebd3bc12cca80ec3be70eb71f7a5b4a2f6c3",
-          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.20/sherpa-onnx-v1.12.20-win-x64-shared-no-tts.tar.bz2",
-          "component_type": "engine",
-          "license": "Apache-2.0",
-          "distribution": "direct-upstream-only",
-          "redistribution_allowed": false,
-          "notices": [
+          "platforms": [
+            "Windows-AMD64",
+            "Windows-x86_64"
+          ],
+          "version": "1.12.20",
+          "artifacts": [
             {
-              "filename": "sherpa-onnx-LICENSE.txt",
-              "size_bytes": 11358,
-              "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-              "source_url": "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/5ce3d6d93a5f4fe11657bf11a6bf3a022eeef22f/LICENSE"
+              "filename": "sherpa-onnx-v1.12.20-win-x64-shared-no-tts.tar.bz2",
+              "size_bytes": 23161059,
+              "sha256": "c10a095df39d10d48d97e22d9297ebd3bc12cca80ec3be70eb71f7a5b4a2f6c3",
+              "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.20/sherpa-onnx-v1.12.20-win-x64-shared-no-tts.tar.bz2",
+              "component_type": "engine",
+              "license": "Apache-2.0",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "notices": [
+                {
+                  "filename": "sherpa-onnx-LICENSE.txt",
+                  "size_bytes": 11358,
+                  "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+                  "source_url": "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/5ce3d6d93a5f4fe11657bf11a6bf3a022eeef22f/LICENSE"
+                },
+                {
+                  "filename": "onnxruntime-1.17.1-LICENSE.txt",
+                  "size_bytes": 1094,
+                  "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
+                  "source_url": "https://files.pythonhosted.org/packages/81/e5/55699490257383a0a579b43eeea545680edc8f956f83fde1e16c5fd2359e/onnxruntime-1.17.1-cp312-cp312-win_amd64.whl"
+                },
+                {
+                  "filename": "onnxruntime-1.17.1-ThirdPartyNotices.txt",
+                  "size_bytes": 345046,
+                  "sha256": "986101973ef6af459c36845f626791da4c9ae52bdad4a980989af2c6a5cb5a61",
+                  "source_url": "https://files.pythonhosted.org/packages/81/e5/55699490257383a0a579b43eeea545680edc8f956f83fde1e16c5fd2359e/onnxruntime-1.17.1-cp312-cp312-win_amd64.whl"
+                },
+                {
+                  "filename": "cargs-1.0.3-LICENSE.txt",
+                  "size_bytes": 1091,
+                  "sha256": "e144db54f3cbd2110ccdd99cda1eaef528eb89a2f97bbee46989a7ba6b5292a3",
+                  "source_url": "https://raw.githubusercontent.com/likle/cargs/v1.0.3/LICENSE.md"
+                }
+              ],
+              "license_url": "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/5ce3d6d93a5f4fe11657bf11a6bf3a022eeef22f/LICENSE"
             },
             {
-              "filename": "onnxruntime-1.17.1-LICENSE.txt",
-              "size_bytes": 1094,
-              "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
-              "source_url": "https://files.pythonhosted.org/packages/81/e5/55699490257383a0a579b43eeea545680edc8f956f83fde1e16c5fd2359e/onnxruntime-1.17.1-cp312-cp312-win_amd64.whl"
+              "filename": "ffmpeg-8.0-essentials_build.zip",
+              "url": "https://github.com/GyanD/codexffmpeg/releases/download/8.0/ffmpeg-8.0-essentials_build.zip",
+              "size_bytes": 105748282,
+              "sha256": "647e467caf82b9fa200a562769b5ff4d736aaf725804ed2c64ea9752106fa569",
+              "license": "GPL-3.0-or-later",
+              "expanded": [
+                {
+                  "filename": "ffmpeg.exe",
+                  "relative_path": "ffmpeg-8.0-essentials_build/bin/ffmpeg.exe",
+                  "size_bytes": 98730496,
+                  "sha256": "1fcb0cb525085cc5be3ad4be16799d60786b65cc36951622a018d00f78c0fb5d"
+                },
+                {
+                  "filename": "LICENSE",
+                  "relative_path": "ffmpeg-8.0-essentials_build/LICENSE",
+                  "size_bytes": 35147,
+                  "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+                }
+              ],
+              "component_type": "ffmpeg",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "source_commit": "140fd653ae",
+              "source_url": "https://github.com/FFmpeg/FFmpeg/commit/140fd653ae",
+              "license_url": null
             },
             {
-              "filename": "onnxruntime-1.17.1-ThirdPartyNotices.txt",
-              "size_bytes": 345046,
-              "sha256": "986101973ef6af459c36845f626791da4c9ae52bdad4a980989af2c6a5cb5a61",
-              "source_url": "https://files.pythonhosted.org/packages/81/e5/55699490257383a0a579b43eeea545680edc8f956f83fde1e16c5fd2359e/onnxruntime-1.17.1-cp312-cp312-win_amd64.whl"
-            },
-            {
-              "filename": "cargs-1.0.3-LICENSE.txt",
-              "size_bytes": 1091,
-              "sha256": "e144db54f3cbd2110ccdd99cda1eaef528eb89a2f97bbee46989a7ba6b5292a3",
-              "source_url": "https://raw.githubusercontent.com/likle/cargs/v1.0.3/LICENSE.md"
+              "filename": "jfk.wav",
+              "url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/samples/jfk.wav",
+              "size_bytes": 352078,
+              "sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+              "component_type": "sample",
+              "license": "pending:sample-rights",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "license_url": null
             }
           ],
-          "license_url": "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/5ce3d6d93a5f4fe11657bf11a6bf3a022eeef22f/LICENSE"
+          "redistribution_status": "pending-native-notices",
+          "native_notices": [
+            "onnxruntime.dll 1.17.1: LICENSE and ThirdPartyNotices secured from the official 1.17.1 release",
+            "cargs.dll 1.0.3: MIT license secured",
+            "sherpa-onnx-c-api.dll statically linked dependencies (kaldi-native-fbank, OpenFst, etc.): notices pending; redistribution stays off"
+          ],
+          "notice_keys": [
+            "onnxruntime_notices",
+            "cargs_license",
+            "sherpa_static_notices_pending"
+          ]
         },
         {
-          "filename": "ffmpeg-8.0-essentials_build.zip",
-          "url": "https://github.com/GyanD/codexffmpeg/releases/download/8.0/ffmpeg-8.0-essentials_build.zip",
-          "size_bytes": 105748282,
-          "sha256": "647e467caf82b9fa200a562769b5ff4d736aaf725804ed2c64ea9752106fa569",
-          "license": "GPL-3.0-or-later",
-          "expanded": [
+          "platforms": [
+            "Linux-x86_64"
+          ],
+          "version": "1.12.20",
+          "worker_library": "libsherpa-onnx-c-api.so",
+          "artifacts": [
             {
-              "filename": "ffmpeg.exe",
-              "relative_path": "ffmpeg-8.0-essentials_build/bin/ffmpeg.exe",
-              "size_bytes": 98730496,
-              "sha256": "1fcb0cb525085cc5be3ad4be16799d60786b65cc36951622a018d00f78c0fb5d"
+              "filename": "sherpa-onnx-v1.12.20-linux-x64-shared-no-tts.tar.bz2",
+              "size_bytes": 22446891,
+              "sha256": "7200c1ee5b587d1bcb9a6974f88d4cc3a7d43020eb338b6801d6b9f5d2c565e4",
+              "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.20/sherpa-onnx-v1.12.20-linux-x64-shared-no-tts.tar.bz2",
+              "component_type": "engine",
+              "license": "Apache-2.0",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "notices": [
+                {
+                  "filename": "sherpa-onnx-LICENSE.txt",
+                  "size_bytes": 11358,
+                  "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+                  "source_url": "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/5ce3d6d93a5f4fe11657bf11a6bf3a022eeef22f/LICENSE"
+                },
+                {
+                  "filename": "onnxruntime-1.17.1-LICENSE.txt",
+                  "size_bytes": 1094,
+                  "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
+                  "source_url": "https://files.pythonhosted.org/packages/81/e5/55699490257383a0a579b43eeea545680edc8f956f83fde1e16c5fd2359e/onnxruntime-1.17.1-cp312-cp312-win_amd64.whl"
+                },
+                {
+                  "filename": "onnxruntime-1.17.1-ThirdPartyNotices.txt",
+                  "size_bytes": 345046,
+                  "sha256": "986101973ef6af459c36845f626791da4c9ae52bdad4a980989af2c6a5cb5a61",
+                  "source_url": "https://files.pythonhosted.org/packages/81/e5/55699490257383a0a579b43eeea545680edc8f956f83fde1e16c5fd2359e/onnxruntime-1.17.1-cp312-cp312-win_amd64.whl"
+                }
+              ],
+              "license_url": "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/5ce3d6d93a5f4fe11657bf11a6bf3a022eeef22f/LICENSE"
             },
             {
-              "filename": "LICENSE",
-              "relative_path": "ffmpeg-8.0-essentials_build/LICENSE",
-              "size_bytes": 35147,
-              "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+              "filename": "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz",
+              "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz",
+              "size_bytes": 62407624,
+              "sha256": "3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da",
+              "license": "GPL-3.0-or-later",
+              "expanded": [
+                {
+                  "filename": "ffmpeg",
+                  "relative_path": "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1/bin/ffmpeg",
+                  "size_bytes": 175449648,
+                  "sha256": "080f4ec79a5f2a28e59cbacb4be1319dbefb7cf31fd5656418a9429c1b553e51",
+                  "executable": true
+                },
+                {
+                  "filename": "LICENSE.txt",
+                  "relative_path": "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1/LICENSE.txt",
+                  "size_bytes": 35147,
+                  "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+                }
+              ],
+              "unused_paths": [
+                "ffplay",
+                "ffprobe",
+                "doc",
+                "man",
+                "presets"
+              ],
+              "component_type": "ffmpeg",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "source_commit": "945159fc5b",
+              "source_url": "https://github.com/FFmpeg/FFmpeg/commit/945159fc5b",
+              "license_url": null
+            },
+            {
+              "filename": "jfk.wav",
+              "url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/samples/jfk.wav",
+              "size_bytes": 352078,
+              "sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+              "component_type": "sample",
+              "license": "pending:sample-rights",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "license_url": null
             }
           ],
-          "component_type": "ffmpeg",
-          "distribution": "direct-upstream-only",
-          "redistribution_allowed": false,
-          "source_commit": "140fd653ae",
-          "source_url": "https://github.com/FFmpeg/FFmpeg/commit/140fd653ae",
-          "license_url": null
-        },
-        {
-          "filename": "jfk.wav",
-          "url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/samples/jfk.wav",
-          "size_bytes": 352078,
-          "sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
-          "component_type": "sample",
-          "license": "pending:sample-rights",
-          "distribution": "direct-upstream-only",
-          "redistribution_allowed": false,
-          "license_url": null
+          "redistribution_status": "pending-native-notices",
+          "native_notices": [
+            "libonnxruntime.so 1.17.1: LICENSE and ThirdPartyNotices secured from the official 1.17.1 release",
+            "libsherpa-onnx-c-api.so statically linked dependencies (kaldi-native-fbank, OpenFst, etc.): notices pending; redistribution stays off"
+          ],
+          "notice_keys": []
         }
       ],
       "models": [
@@ -510,97 +712,180 @@
           },
           "license_url": null
         }
-      ],
-      "redistribution_status": "pending-native-notices",
-      "native_notices": [
-        "onnxruntime.dll 1.17.1: LICENSE and ThirdPartyNotices secured from the official 1.17.1 release",
-        "cargs.dll 1.0.3: MIT license secured",
-        "sherpa-onnx-c-api.dll statically linked dependencies (kaldi-native-fbank, OpenFst, etc.): notices pending; redistribution stays off"
-      ],
-      "notice_keys": [
-        "onnxruntime_notices",
-        "cargs_license",
-        "sherpa_static_notices_pending"
       ]
     },
     {
       "id": "vosk",
       "name": "Vosk",
-      "version": "0.3.45",
       "license": "Apache-2.0",
-      "platforms": [
-        "Windows-AMD64",
-        "Windows-x86_64"
-      ],
-      "artifacts": [
+      "builds": [
         {
-          "filename": "vosk-win64-0.3.45.zip",
-          "url": "https://github.com/alphacep/vosk-api/releases/download/v0.3.45/vosk-win64-0.3.45.zip",
-          "size_bytes": 14882445,
-          "sha256": "f1dcc9cca460630f81ea8f71794f69c80bed6556d2a4e6237b5785e1d2dff34b",
-          "component_type": "engine",
-          "license": "Apache-2.0",
-          "distribution": "direct-upstream-only",
-          "redistribution_allowed": false,
-          "notices": [
+          "platforms": [
+            "Windows-AMD64",
+            "Windows-x86_64"
+          ],
+          "version": "0.3.45",
+          "artifacts": [
             {
-              "filename": "vosk-api-0.3.45-COPYING.txt",
-              "size_bytes": 10173,
-              "sha256": "bb618af833c817ab01c1564bd3ec75ba4b4f9cf30910a4a2168e30a674ee8cc6",
-              "source_url": "https://raw.githubusercontent.com/alphacep/vosk-api/v0.3.45/COPYING"
+              "filename": "vosk-win64-0.3.45.zip",
+              "url": "https://github.com/alphacep/vosk-api/releases/download/v0.3.45/vosk-win64-0.3.45.zip",
+              "size_bytes": 14882445,
+              "sha256": "f1dcc9cca460630f81ea8f71794f69c80bed6556d2a4e6237b5785e1d2dff34b",
+              "component_type": "engine",
+              "license": "Apache-2.0",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "notices": [
+                {
+                  "filename": "vosk-api-0.3.45-COPYING.txt",
+                  "size_bytes": 10173,
+                  "sha256": "bb618af833c817ab01c1564bd3ec75ba4b4f9cf30910a4a2168e30a674ee8cc6",
+                  "source_url": "https://raw.githubusercontent.com/alphacep/vosk-api/v0.3.45/COPYING"
+                },
+                {
+                  "filename": "gcc-10.2.0-COPYING.RUNTIME.txt",
+                  "size_bytes": 3324,
+                  "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+                  "source_url": "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-10.2.0/COPYING.RUNTIME"
+                },
+                {
+                  "filename": "GPL-3.0.txt",
+                  "size_bytes": 34674,
+                  "sha256": "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0",
+                  "source_url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/GPL-3.0-or-later.txt"
+                }
+              ],
+              "license_url": "https://raw.githubusercontent.com/alphacep/vosk-api/v0.3.45/COPYING"
             },
             {
-              "filename": "gcc-10.2.0-COPYING.RUNTIME.txt",
-              "size_bytes": 3324,
-              "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
-              "source_url": "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-10.2.0/COPYING.RUNTIME"
+              "filename": "ffmpeg-8.0-essentials_build.zip",
+              "url": "https://github.com/GyanD/codexffmpeg/releases/download/8.0/ffmpeg-8.0-essentials_build.zip",
+              "size_bytes": 105748282,
+              "sha256": "647e467caf82b9fa200a562769b5ff4d736aaf725804ed2c64ea9752106fa569",
+              "license": "GPL-3.0-or-later",
+              "expanded": [
+                {
+                  "filename": "ffmpeg.exe",
+                  "relative_path": "ffmpeg-8.0-essentials_build/bin/ffmpeg.exe",
+                  "size_bytes": 98730496,
+                  "sha256": "1fcb0cb525085cc5be3ad4be16799d60786b65cc36951622a018d00f78c0fb5d"
+                },
+                {
+                  "filename": "LICENSE",
+                  "relative_path": "ffmpeg-8.0-essentials_build/LICENSE",
+                  "size_bytes": 35147,
+                  "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+                }
+              ],
+              "component_type": "ffmpeg",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "source_commit": "140fd653ae",
+              "source_url": "https://github.com/FFmpeg/FFmpeg/commit/140fd653ae",
+              "license_url": null
             },
             {
-              "filename": "GPL-3.0.txt",
-              "size_bytes": 34674,
-              "sha256": "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0",
-              "source_url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.26.0/text/GPL-3.0-or-later.txt"
+              "filename": "jfk.wav",
+              "url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/samples/jfk.wav",
+              "size_bytes": 352078,
+              "sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+              "component_type": "sample",
+              "license": "pending:sample-rights",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "license_url": null
             }
           ],
-          "license_url": "https://raw.githubusercontent.com/alphacep/vosk-api/v0.3.45/COPYING"
+          "redistribution_status": "pending-native-notices",
+          "native_notices": [
+            "libgcc_s_seh-1.dll / libstdc++-6.dll: GCC 10 runtime exception text secured; exact GCC patch level not proven",
+            "libwinpthread-1.dll: mingw-w64 version and notice not proven; redistribution stays off",
+            "libvosk.dll statically linked Kaldi/OpenFst/BLAS notices: pending; redistribution stays off"
+          ],
+          "notice_keys": [
+            "gcc_runtime_exception",
+            "mingw_notices_pending",
+            "vosk_static_notices_pending"
+          ]
         },
         {
-          "filename": "ffmpeg-8.0-essentials_build.zip",
-          "url": "https://github.com/GyanD/codexffmpeg/releases/download/8.0/ffmpeg-8.0-essentials_build.zip",
-          "size_bytes": 105748282,
-          "sha256": "647e467caf82b9fa200a562769b5ff4d736aaf725804ed2c64ea9752106fa569",
-          "license": "GPL-3.0-or-later",
-          "expanded": [
+          "platforms": [
+            "Linux-x86_64"
+          ],
+          "version": "0.3.45",
+          "worker_library": "libvosk.so",
+          "artifacts": [
             {
-              "filename": "ffmpeg.exe",
-              "relative_path": "ffmpeg-8.0-essentials_build/bin/ffmpeg.exe",
-              "size_bytes": 98730496,
-              "sha256": "1fcb0cb525085cc5be3ad4be16799d60786b65cc36951622a018d00f78c0fb5d"
+              "filename": "vosk-linux-x86_64-0.3.45.zip",
+              "url": "https://github.com/alphacep/vosk-api/releases/download/v0.3.45/vosk-linux-x86_64-0.3.45.zip",
+              "size_bytes": 7185065,
+              "sha256": "bbdc8ed85c43979f6443142889770ea95cbfbc56cffb5c5dcd73afa875c5fbb2",
+              "component_type": "engine",
+              "license": "Apache-2.0",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "notices": [
+                {
+                  "filename": "vosk-api-0.3.45-COPYING.txt",
+                  "size_bytes": 10173,
+                  "sha256": "bb618af833c817ab01c1564bd3ec75ba4b4f9cf30910a4a2168e30a674ee8cc6",
+                  "source_url": "https://raw.githubusercontent.com/alphacep/vosk-api/v0.3.45/COPYING"
+                }
+              ],
+              "license_url": "https://raw.githubusercontent.com/alphacep/vosk-api/v0.3.45/COPYING"
             },
             {
-              "filename": "LICENSE",
-              "relative_path": "ffmpeg-8.0-essentials_build/LICENSE",
-              "size_bytes": 35147,
-              "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+              "filename": "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz",
+              "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz",
+              "size_bytes": 62407624,
+              "sha256": "3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da",
+              "license": "GPL-3.0-or-later",
+              "expanded": [
+                {
+                  "filename": "ffmpeg",
+                  "relative_path": "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1/bin/ffmpeg",
+                  "size_bytes": 175449648,
+                  "sha256": "080f4ec79a5f2a28e59cbacb4be1319dbefb7cf31fd5656418a9429c1b553e51",
+                  "executable": true
+                },
+                {
+                  "filename": "LICENSE.txt",
+                  "relative_path": "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1/LICENSE.txt",
+                  "size_bytes": 35147,
+                  "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+                }
+              ],
+              "unused_paths": [
+                "ffplay",
+                "ffprobe",
+                "doc",
+                "man",
+                "presets"
+              ],
+              "component_type": "ffmpeg",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "source_commit": "945159fc5b",
+              "source_url": "https://github.com/FFmpeg/FFmpeg/commit/945159fc5b",
+              "license_url": null
+            },
+            {
+              "filename": "jfk.wav",
+              "url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/samples/jfk.wav",
+              "size_bytes": 352078,
+              "sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+              "component_type": "sample",
+              "license": "pending:sample-rights",
+              "distribution": "direct-upstream-only",
+              "redistribution_allowed": false,
+              "license_url": null
             }
           ],
-          "component_type": "ffmpeg",
-          "distribution": "direct-upstream-only",
-          "redistribution_allowed": false,
-          "source_commit": "140fd653ae",
-          "source_url": "https://github.com/FFmpeg/FFmpeg/commit/140fd653ae",
-          "license_url": null
-        },
-        {
-          "filename": "jfk.wav",
-          "url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.8.2/samples/jfk.wav",
-          "size_bytes": 352078,
-          "sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
-          "component_type": "sample",
-          "license": "pending:sample-rights",
-          "distribution": "direct-upstream-only",
-          "redistribution_allowed": false,
-          "license_url": null
+          "redistribution_status": "pending-native-notices",
+          "native_notices": [
+            "libvosk.so statically linked Kaldi/OpenFst/BLAS notices: pending; redistribution stays off"
+          ],
+          "notice_keys": []
         }
       ],
       "models": [
@@ -647,17 +932,6 @@
           "redistribution_allowed": false,
           "license_url": null
         }
-      ],
-      "redistribution_status": "pending-native-notices",
-      "native_notices": [
-        "libgcc_s_seh-1.dll / libstdc++-6.dll: GCC 10 runtime exception text secured; exact GCC patch level not proven",
-        "libwinpthread-1.dll: mingw-w64 version and notice not proven; redistribution stays off",
-        "libvosk.dll statically linked Kaldi/OpenFst/BLAS notices: pending; redistribution stays off"
-      ],
-      "notice_keys": [
-        "gcc_runtime_exception",
-        "mingw_notices_pending",
-        "vosk_static_notices_pending"
       ]
     }
   ]

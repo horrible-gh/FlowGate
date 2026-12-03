@@ -97,6 +97,15 @@
       "sha256": "e562a2ddfaf8280537795ac5ecd34e3012b6582a147ef69ba6a6a5c08c84757d"
     },
     {
+      "path": "third_party/licenses/whisper.cpp-b5907-LICENSE.txt",
+      "source_url": "https://raw.githubusercontent.com/ggml-org/whisper.cpp/b5907/LICENSE",
+      "version": "b5907",
+      "upstream_tag": "b5907",
+      "upstream_commit": "5eaee0cc9024eb9e9a99469199920c8b7f5cb9ec",
+      "covers": "whisper-bin-ubuntu-x64.tar.gz: whisper-server, libwhisper.so, libggml*.so (whisper.cpp/ggml project code); identical to the LICENSE member of that archive",
+      "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
+    },
+    {
       "path": "third_party/licenses/SDL2-2.28.5-LICENSE.txt",
       "source_url": "https://raw.githubusercontent.com/libsdl-org/SDL/release-2.28.5/LICENSE.txt",
       "version": "2.28.5",
