@@ -14,7 +14,12 @@ import { edgeAnchors, facingSide, sideMiddle, type EdgeAnchors, type NodeRect } 
 export interface RoutePoint { x: number; y: number }
 export interface EdgeRoute { anchors: EdgeAnchors; points: RoutePoint[] }
 export type RouteKind = 'straight' | 'l' | 'twoBend' | 'detour'
-export interface RoutedEdge extends EdgeRoute { drawArrow: boolean; kind: RouteKind }
+/**
+ * `shared` (F116): per segment (points[i] -> points[i + 1]), whether another arrow out of the same card or into the same
+ * card runs on it too — the trunk under a branching card, the lane into a join card. A line arrow colors only its own
+ * segments, so a shared trunk never shows whichever line happened to be drawn last.
+ */
+export interface RoutedEdge extends EdgeRoute { drawArrow: boolean; kind: RouteKind; shared?: boolean[] }
 
 const outward: Record<Position, RoutePoint> = {
   [Position.Left]: { x: -1, y: 0 }, [Position.Right]: { x: 1, y: 0 },
@@ -362,7 +367,9 @@ export function routeEdges(edges: readonly Edge[], nodes: ReadonlyMap<string, No
     const c = routes.get(edge.id)
     if (!c) continue
     const key = `${edge.target}:${c.to}`
-    result.set(edge.id, { ...toRoute(c), kind: c.kind, drawArrow: !arrows.has(key) })
+    const shared = c.points.slice(1).map((b, i) => placed.some(z => (z.source === edge.source) !== (z.target === edge.target)
+      && overlaps(c.points[i]!, b, z.a, z.b)))
+    result.set(edge.id, { ...toRoute(c), kind: c.kind, drawArrow: !arrows.has(key), shared })
     arrows.add(key)
   }
   return result
@@ -373,6 +380,29 @@ export function routeEdge(source: NodeRect, target: NodeRect, obstacles: readonl
   const nodes = new Map<string, NodeRect>([['s', source], ['t', target]])
   obstacles.forEach((r, i) => nodes.set(`o${i}`, r))
   return routeEdges([{ id: 'e', source: 's', target: 't' }], nodes).get('e')!
+}
+
+/**
+ * F116: the route drawn in two paths — the segments only this arrow runs on (`own`) and the ones it shares with an
+ * arrow of the same source or target card (`shared`, RoutedEdge `shared`); each '' when it has none. The path stops at
+ * the arrow base, as routeDrawing.
+ */
+export function splitDrawing(route: RoutedEdge, arrowLength = 9): { own: string; shared: string } {
+  const points = route.points.map(p => ({ ...p }))
+  const end = points[points.length - 1]!
+  const direction = outward[route.anchors.targetPosition]
+  end.x += direction.x * arrowLength
+  end.y += direction.y * arrowLength
+  const parts = { own: [] as string[], shared: [] as string[] }
+  let last: { flag: boolean; index: number } | null = null
+  for (let i = 1; i < points.length; i++) {
+    const flag = route.shared?.[i - 1] === true
+    const into = flag ? parts.shared : parts.own
+    if (!last || last.flag !== flag || last.index !== i - 1) into.push(`M${points[i - 1]!.x},${points[i - 1]!.y}`)
+    into.push(`L${points[i]!.x},${points[i]!.y}`)
+    last = { flag, index: i }
+  }
+  return { own: parts.own.join(' '), shared: parts.shared.join(' ') }
 }
 
 /** The path stops at the arrow base; its label is at half the travelled length. */

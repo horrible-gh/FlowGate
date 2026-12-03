@@ -16,7 +16,7 @@ from typing import Optional
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.engine.run import command_node_service
 
-from flowgate.card_commands import repository, service
+from flowgate.card_commands import repository, runner, service
 
 _log = logging.getLogger(__name__)
 COMPLETING = (repository.SUCCEEDED, repository.PARTIAL)
@@ -65,8 +65,22 @@ def wire(flow_id: str, node_key: str) -> Optional[dict]:
         return None
 
 
+def cancel_left_requests() -> int:
+    """F127-8: cancel the queue requests of the rows a dead server left running, so none runs again. Called before
+    the command queue starts (``lifecycle.recover_git_sessions``) and again by ``recover``."""
+    from flowgate.infra.process import command_queue
+    cancelled = 0
+    for run in repository.left_running():
+        try:
+            cancelled += len(command_queue.cancel_source(runner.source_ref(run["command_run_id"])))
+        except Exception:  # noqa: BLE001 - the queue's own recovery and wait limit still end them
+            _log.warning("command card requests not cancelled run=%s", run["command_run_id"], exc_info=True)
+    return cancelled
+
+
 def recover() -> int:
     """Close the rows a dead server left running; their cards, when open in a run, are marked interrupted."""
+    cancel_left_requests()
     closed = 0
     for run in repository.left_running():
         results = run["results"]
@@ -74,7 +88,8 @@ def recover() -> int:
             if entry.get("status") == "running":
                 entry["status"] = "failed"
                 entry["finished_at"] = repository.now()
-                entry["output_tail"] = "interrupted: the server stopped while this command ran"
+                entry["output_tail"] = runner.INTERRUPTED_TEXT
+                entry["error_code"] = command_node_service.INTERRUPTED_CODE
             elif entry.get("status") == "pending":
                 entry["status"] = "skipped"
         with get_store().transaction():

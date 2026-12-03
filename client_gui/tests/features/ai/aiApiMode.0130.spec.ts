@@ -83,24 +83,26 @@ describe('API validation', () => {
 })
 
 describe('execution modes', () => {
-  it('lets a system AI pick local API only, and never a personal one', () => {
+  it('lets a system AI pick local and remote API, and my AI remote API only', () => {
     expect(isModePickable('local', 'api', 'system')).toBe(true)
-    expect(isModePickable('remote', 'api', 'system')).toBe(false)
+    expect(isModePickable('remote', 'api', 'system')).toBe(true)
     expect(isModePickable('local', 'api', 'user')).toBe(false)
+    expect(isModePickable('remote', 'api', 'user')).toBe(true)
     expect(isModePickable('remote', 'cli', 'user')).toBe(true)
     expect(isModeSupported({ exec_type: 'api', exec_location: 'local' })).toBe(true)
-    expect(isModeSupported({ exec_type: 'api', exec_location: 'remote' })).toBe(false)
+    expect(isModeSupported({ exec_type: 'api', exec_location: 'remote' })).toBe(true)
   })
 
-  it('enables 로컬 API in the window for a system AI', async () => {
+  it('enables 로컬 API and 원격 API in the window for a system AI', async () => {
     await open(null)
     expect(execOption('local_api').disabled).toBe(false)
-    expect(execOption('remote_api').disabled).toBe(true)
+    expect(execOption('remote_api').disabled).toBe(false)
   })
 
-  it('keeps API greyed out for my AI', async () => {
+  it('keeps local API greyed out for my AI but allows remote API', async () => {
     await open(null, { owner: 'user', ownerChoices: ['user'] })
     expect(execOption('local_api').disabled).toBe(true)
+    expect(execOption('remote_api').disabled).toBe(false)
   })
 })
 

@@ -102,14 +102,9 @@ export default {
       notice_changed: '確認を開いた後に実行状態が変わりました。もう一度確認してください。',
       notice_unavailable: '今は戻せません。閉じてからもう一度お試しください。',
       done_line: '選択したカードから戻しました。',
-      done_reverts: '反映結果をもとに復元し、戻しコミット {n} 件を反映結果に記録しました。',
-      step_check: '戻す前の確認 — 対象ファイルが今「反映後」と同じかを先に確認します。',
-      step_restore: '同じならそのファイルだけに「反映前」の内容を直接書きます（新しいカード・コミットから逆順）。',
-      step_keep: '他のファイルとコミットされていない変更には触れません。',
-      step_commit: 'カードごとに戻しコミットを残し、反映結果に記録します。',
-      conflict_rule: '今のファイルが「反映後」と違う場合（未コミットの変更を含む）は上書きせず、競合ウィンドウに渡します。stash は使いません。',
       title_conflict: '戻す — 競合の解決が必要',
-      conflict_line: '「反映後」と違うファイルがあるため、上書きせずに競合ウィンドウに渡しました。',
+      conflict_line: '「反映後」と違うファイル {count} 件は上書きせずに競合ウィンドウに渡しました。',
+      conflict_more: 'ほか {rest} 件 · 全リストは競合ウィンドウにあります',
       conflict_next: 'Git パネルの競合ウィンドウで解決すると残りのファイルも戻し、競合解決コミットと戻しコミットを反映結果に残します。競合を中止すると変更前のままに戻ります。',
       progress_done: '{card} — 確認 → 「反映前」に復元 → 戻しコミット {commit}',
       progress_empty: '{card} — 戻す内容なし(すでに反映前)',
@@ -126,6 +121,7 @@ export default {
       confirm: '戻す',
       cancel: 'キャンセル',
       close: 'OK',
+      dismiss: '閉じる',
     },
     node_kinds: {
       requirement: '要件',
@@ -251,6 +247,10 @@ export default {
       node_not_found: 'カードが見つかりません。',
       flow_disposed: '破棄されたフローは変更できません。',
     },
+  },
+  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  lines: {
+    join_card: '合流',
   },
   // Designer Palette part (categories, default items, add dialog).
   palette: {

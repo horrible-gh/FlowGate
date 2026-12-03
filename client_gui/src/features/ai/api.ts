@@ -157,10 +157,11 @@ export async function fetchSystemAi(): Promise<SystemAiSettings> {
   return call(() => getRequest<SystemAiSettings>('/api/v1/system/ai-settings'), 'gui.ai.request_failed.system_load')
 }
 
-// target_agent_id belongs to remote CLI only; every other connection is sent without the field.
+// target_agent_id belongs to remote CLI and remote API (F130) only; every other connection is
+// sent without the field.
 export function toWireProviders(providers: ProviderItem[]): ProviderItem[] {
   return providers.map((provider) => {
-    if (provider.exec_type === 'cli' && provider.exec_location === 'remote') return provider
+    if (provider.exec_location === 'remote') return provider
     const { target_agent_id: _dropped, ...rest } = provider
     return rest
   })

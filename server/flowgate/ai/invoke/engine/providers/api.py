@@ -458,9 +458,13 @@ def classify_http_error(exc: BaseException) -> Optional[str]:
 
 def probe_api_completion(
     *, kind: str, base_url: Optional[str], model: Optional[str], credential: Optional[str],
-    prompt: str, timeout: float, handle, max_tokens: int = 100,
+    prompt: str, timeout: float, handle, max_tokens: int = 100, post=None,
 ) -> ProbeOutcome:
-    """One prompt/response round trip over the ai_invoke wire, abortable through `handle`."""
+    """One prompt/response round trip over the ai_invoke wire, abortable through `handle`.
+
+    ``post``: the wire to use instead of this server's ``_http_post_json`` -- a remote API
+    connection passes its Agent transport (``remote_api.AgentTransport``). A failure of the
+    Agent leg itself ends as PROBE_LAUNCH_FAILED with its secret-free code in ``detail``."""
     if not base_url or not model or not credential:
         return ProbeOutcome(PROBE_LAUNCH_FAILED)
     base = base_url.rstrip("/")
@@ -477,12 +481,15 @@ def probe_api_completion(
         headers = {"Authorization": "Bearer " + credential}
         body = {"model": model, "messages": messages}
     try:
-        data = _http_post_json(url, headers, body, timeout, handle=handle)
+        data = (post or _http_post_json)(url, headers, body, timeout, handle=handle)
     except ProbeCancelled:
         return ProbeOutcome(PROBE_CANCELLED)
     except Exception as exc:  # noqa: BLE001 - classified below, never surfaced with secrets
         if handle.cancelled:
             return ProbeOutcome(PROBE_CANCELLED)
+        from flowgate.ai.invoke.engine.providers.remote_api import RemoteApiError
+        if isinstance(exc, RemoteApiError):
+            return ProbeOutcome(PROBE_LAUNCH_FAILED, detail=str(exc))
         if _is_timeout_error(exc):
             return ProbeOutcome(PROBE_TIMEOUT)
         cause = classify_http_error(exc)
@@ -506,11 +513,12 @@ def probe_api_completion(
 def _call_anthropic(
     base_url: str, model: str, key: str, conversation: list[dict], timeout: float,
     tool_name: str, tool_desc: str, tool_schema: dict, force_tool: bool = False,
-    max_tokens: Optional[int] = None,
+    max_tokens: Optional[int] = None, post=None,
 ) -> tuple[Optional[str], Optional[dict], dict]:
+    # ``post``: a remote API connection's Agent transport; None = this server's wire.
     multi = isinstance(tool_name, list)
     specs = tool_name if multi else [{"name": tool_name, "description": tool_desc, "schema": tool_schema}]
-    data = _svc()._http_post_json(
+    data = (post or _svc()._http_post_json)(
         f"{base_url}/v1/messages",
         {"x-api-key": key, "anthropic-version": ANTHROPIC_VERSION},
         {
@@ -539,11 +547,12 @@ def _call_anthropic(
 
 def _call_openai(
     base_url: str, model: str, key: str, conversation: list[dict], timeout: float,
-    tool_name: str, tool_desc: str, tool_schema: dict, force_tool: bool = False,
+    tool_name: str, tool_desc: str, tool_schema: dict, force_tool: bool = False, post=None,
 ) -> tuple[Optional[str], Optional[dict], dict]:
+    # ``post``: a remote API connection's Agent transport; None = this server's wire.
     multi = isinstance(tool_name, list)
     specs = tool_name if multi else [{"name": tool_name, "description": tool_desc, "schema": tool_schema}]
-    data = _svc()._http_post_json(
+    data = (post or _svc()._http_post_json)(
         f"{base_url.rstrip('/')}/chat/completions",
         {"Authorization": f"Bearer {key}"},
         {

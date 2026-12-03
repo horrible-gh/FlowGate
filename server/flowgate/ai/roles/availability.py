@@ -9,10 +9,11 @@ def lookup(provider_id):
 
 
 def _personal_runnable(row):
-    """a user's own CLI AI assigned to a remote Agent runs on that Agent.
+    """a user's own AI assigned to a remote Agent runs on that Agent: a remote CLI, or
+    (F130) a remote API whose model calls that Agent makes.
     The card's run start (admission.start_run, requester = the run starter) still refuses it
     unless the starter owns it, so a card never runs another user's AI nor swaps it for one."""
-    return ((row.get("exec_type") or "cli") == "cli" and row.get("exec_location") == "remote"
+    return ((row.get("exec_type") or "cli") in ("cli", "api") and row.get("exec_location") == "remote"
             and bool(row.get("target_agent_id")))
 
 

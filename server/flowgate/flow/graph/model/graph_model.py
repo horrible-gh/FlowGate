@@ -8,10 +8,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+# F116-2 / F116-4: the join card (requirement 3.3 / 3.4) — the only card that takes arrows from two or more lines. It has
+# no document and hands no work out; its run merges the incoming line branches into its own line (``run.result.join``),
+# and without git it waits for every line and hands their result documents to the next card.
+JOIN_NODE_TYPE = "join"
 # "exec" is the command card: a person registers commands on it and the server runs them when the card opens (no AI,
 # no document).
-NODE_TYPES = ("document", "gate", "custom", "exec")
 COMMAND_NODE_TYPE = "exec"
+NODE_TYPES = ("document", "gate", "custom", COMMAND_NODE_TYPE, JOIN_NODE_TYPE)
 # S3-5 / the earlier implementation: the Palette's document types and the root types.
 PALETTE_DOC_TYPES = frozenset({"D", "P", "L", "DB", "N", "WP", "T", "TS"})
 ROOT_DOC_TYPES = frozenset({"R", "B"})
@@ -111,11 +115,13 @@ def run_doc_type(node_type: Optional[str], doc_type: Optional[str]) -> Optional[
 
 
 def node_kind(node: GraphNode, kind_for_type) -> str:
-    """document -> kind of its doc_type, gate -> approval, custom -> its Palette id."""
+    """document -> kind of its doc_type, gate -> approval, join -> join, custom -> its Palette id."""
     if node.node_type == "document":
         return kind_for_type(node.doc_type)
     if node.node_type == "gate":
         return "approval"
+    if node.node_type == JOIN_NODE_TYPE:
+        return "join"
     if node.node_type == COMMAND_NODE_TYPE:
         return "exec"
     return node.palette_item_id or "unknown"

@@ -183,7 +183,7 @@
                   <AiIcon name="star" />
                 </IconButton>
                 <IconButton
-                  v-if="row.owner === 'system' && row.item.exec_location !== 'remote' && (row.item.exec_type === 'cli' || row.item.exec_type === 'api')"
+                  v-if="row.owner === 'system' && (row.item.exec_type === 'api' || (row.item.exec_type === 'cli' && row.item.exec_location !== 'remote'))"
                   :label="t('gui.ai.owned.probe')"
                   :title="t('gui.ai.owned.probe')"
                   size="sm"

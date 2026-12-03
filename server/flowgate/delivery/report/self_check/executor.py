@@ -342,8 +342,8 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
     that is no longer the checked one fails the spawn with TargetChanged before any target exists
     (POSIX: the supervisor reports ``target_changed`` and exits; Windows: ``created=False``).
 
-    ``slot`` (F127-3): the command's ``command_limits.Slot``; omitted, the slot bound by the caller
-    (``Slot.bind``) is used. It puts the command line's RAM ceiling on the whole tree -- the Job's
+    ``slot`` (F127-3): the command's ``command_limits.Slot``, given by the queue's controller
+    (``command_queue``). It puts the command line's RAM ceiling on the whole tree -- the Job's
     JobMemoryLimit (Windows), the command's cgroup v2 the target joins before it runs any code
     (POSIX) -- and, without an explicit ``cpu_limit``, the line's CPU count. A ceiling that cannot
     be set here never refuses the command: it runs with its CPU limit and the slot gives its RAM
@@ -351,9 +351,6 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
 
     On failure the OwnershipError carries the ownership learnt so far (process records are
     taken right after each Popen, before anything can reap the process)."""
-    if slot is None:
-        from flowgate.infra.process import command_limits
-        slot = command_limits.bound_slot()
     if slot is not None and cpu_limit is None:
         cpu_limit = slot.cpu
     control = _spawn(argv, cwd, env, timeout_seconds, run_id, job_name=job_name, record=record,
@@ -389,7 +386,7 @@ def _spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int
                 owner.close()
                 raise                     # created=False: no process, the owner is closed
             try:
-                proc = subprocess.Popen(argv, cwd=cwd, env=env, shell=False, stdin=subprocess.DEVNULL,
+                proc = subprocess.Popen(command_line(argv), cwd=cwd, env=env, shell=False, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                         creationflags=owner.creationflags(), **exec_args)
             except OSError as exc:
@@ -456,6 +453,15 @@ def _spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int
             # No target was started; the supervisor existed, so the tree proof still decides.
             raise TargetChanged("selfcheck_target_changed", ownership=ownership) from exc
         raise OwnershipError("selfcheck_process_owner_unavailable", ownership=ownership) from exc
+
+
+def command_line(argv: list[str]):
+    """Windows: a ``cmd.exe /c <command>`` argv (``command_requests.shell_argv``) joined the way
+    ``shell=True`` joins it, so cmd.exe reads the command unescaped; any other argv as given."""
+    if (len(argv) == 3 and argv[1].lower() == "/c"
+            and os.path.basename(argv[0]).lower() in ("cmd", "cmd.exe")):
+        return f'{argv[0]} /c "{argv[2]}"'
+    return argv
 
 
 def _record(record: Callable[[str, dict], None] | None, stage: str, ownership: dict) -> None:

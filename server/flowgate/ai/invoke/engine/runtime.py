@@ -723,6 +723,8 @@ class ProbeCancelled(Exception):
 class ProbeOutcome:
     kind: str
     text: str = ""
+    # secret-free detail of a failure (a remote API Agent leg code); never the response body
+    detail: str = ""
 
 
 class ProbeHandle:

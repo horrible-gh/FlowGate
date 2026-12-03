@@ -186,15 +186,35 @@ def probe_provider(form: dict) -> dict:
 API_PROBE_TIMEOUT_SEC = 30
 
 
+# F130: Agent-leg failures of a remote API connection the screen words on its own; any other
+# remote code is shown as the generic remote_agent_failed (the code stays in the message).
+REMOTE_API_PROBE_REASONS = frozenset({
+    "remote_agent_unassigned", "remote_agent_unavailable", "remote_agent_offline",
+    "remote_agent_no_response", "remote_agent_rejected", "remote_agent_failed_before_start",
+    "remote_agent_workdir_unset", "remote_api_curl_missing", "ai_api_capability_missing",
+    "ai_cli_capability_missing",
+})
+
+
+def _remote_probe_reason(detail: str) -> str:
+    code, _, rest = detail.partition(":")
+    sub = rest.strip().split(" ")[0] if rest else ""
+    if sub in REMOTE_API_PROBE_REASONS:
+        return sub
+    return code if code in REMOTE_API_PROBE_REASONS else "remote_agent_failed"
+
+
 def _probe_saved_api(base: dict, provider_id: str) -> dict:
     """F130: one baseline prompt to a saved system API connection, with its stored key.
 
     status: ok (answered) | api_failed (reason = connection-test cause: auth_failed,
     endpoint_not_found, model_not_found, rate_limited, transport_failed, timeout,
-    empty_response, ...) | skipped (reason = why it could not be tried). Nothing is stored and
-    neither the key nor the response body is returned."""
+    empty_response, ... or, for a remote API connection, why its Agent could not make the
+    call: remote_agent_offline, ai_api_capability_missing, remote_api_curl_missing, ...) |
+    skipped (reason = why it could not be tried). A remote API connection is tried on its
+    Agent, never from this server. Nothing is stored and neither the key nor the response
+    body is returned."""
     from flowgate.ai.invoke.engine import runtime as rt
-    from flowgate.ai.invoke.engine.providers import api as provider_api
     from flowgate.ai.providers import connection_test as ct
 
     try:
@@ -209,20 +229,24 @@ def _probe_saved_api(base: dict, provider_id: str) -> dict:
     if subject.exec_type != "api":
         return {**base, "status": "skipped", "reason": "not_api",
                 "message": "This connection is not an API connection."}
-    base = {**base, "kind": subject.kind}
+    remote = subject.exec_location == "remote"
+    base = {**base, "kind": subject.kind, "exec_location": subject.exec_location}
     started = time.monotonic()
     try:
-        outcome = provider_api.probe_api_completion(
-            kind=subject.kind, base_url=subject.api_base_url, model=subject.api_model,
-            credential=subject.credential, prompt=ct.BASELINE, timeout=API_PROBE_TIMEOUT_SEC,
-            handle=rt.ProbeHandle(), max_tokens=100)
+        outcome = ct.execute_prompt(subject, ct.BASELINE, rt.ProbeHandle(), API_PROBE_TIMEOUT_SEC,
+                                    max_tokens=100)
     except Exception:  # noqa: BLE001
         logger.warning("api provider probe crashed", exc_info=True)
         outcome = rt.ProbeOutcome(rt.PROBE_TRANSPORT_FAILED)
     result = {**base, "duration_ms": int((time.monotonic() - started) * 1000),
               "timed_out": outcome.kind == rt.PROBE_TIMEOUT}
     if outcome.kind == rt.PROBE_OK and outcome.text.strip():
-        return {**result, "launched": True, "status": "ok", "message": "The API answered."}
+        where = " through its Agent" if remote else ""
+        return {**result, "launched": True, "status": "ok", "message": f"The API answered{where}."}
+    if remote and outcome.kind == rt.PROBE_LAUNCH_FAILED and outcome.detail:
+        reason = _remote_probe_reason(outcome.detail)
+        return {**result, "status": "api_failed", "reason": reason,
+                "message": f"The Agent could not make the API call: {outcome.detail}."}
     reason = ("empty_response" if outcome.kind == rt.PROBE_OK
               else ct.FAILURE_REASON.get(outcome.kind, "transport_failed"))
     return {**result, "status": "api_failed", "reason": reason,
