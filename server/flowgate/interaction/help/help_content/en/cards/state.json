@@ -1,12 +1,15 @@
 {
   "locale": "en",
   "title": "Current Flow state",
-  "summary": "Read the current Flow canvas and run state.",
-  "purpose": "Inspect card placement and the current run.",
+  "summary": "Read the current Flow canvas and run state, and discard a card or cancel its discard.",
+  "purpose": "Inspect card placement and the current run, or discard a card (or take a discard back) when the user asks.",
   "request": {
     "canvas": "{{route:cards.canvas}}",
-    "current_run": "{{route:cards.run_current}}"
+    "current_run": "{{route:cards.run_current}}",
+    "discard": "{{route:cards.discard}}",
+    "discard_cancel": "{{route:cards.discard_cancel}}",
+    "discard_body": "Optional: `{\"reason\": \"<the user's reason>\"}`. Take node_key from the canvas response. discard_cancel has no body."
   },
-  "response": "Returns stored state. Display Flow and card names using flow_name and card_name.",
-  "errors": "For authentication failures or inaccessible Flows, inspect the response error."
+  "response": "Returns stored state. Display Flow and card names using flow_name and card_name. When the user asks to discard a card, call discard; never only say it is done. A discard changes no source and is taken back by discard_cancel, so it works in every chat mode, reading mode included. The discarded card stays on the canvas greyed out with its instruction and report kept; a running or review-waiting card's AI work is asked to end, and the cards below it and the Flow no longer wait for it. discard and discard_cancel return node_key, changed, discarded and discard_reason. Tell the user which card you discarded (its title) and that cancelling the discard takes it back. A discard is not a deletion.",
+  "errors": "For authentication failures or inaccessible Flows, inspect the response error. 409 graph_discard_done_node: the card is done in this run and cannot be discarded; point the user to the Time Machine (roll back from here). 409 graph_run_locked: the run is stopping; try again shortly. 403 flow_write_forbidden: the user may not change this Flow."
 }
