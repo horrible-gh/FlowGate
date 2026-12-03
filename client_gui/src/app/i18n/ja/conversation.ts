@@ -317,6 +317,11 @@ export default {
       context_checkpoint_recent: 'チェックポイント + 最大Xターン',
       // flowgate.v02test.0108 F108-6 — コマンド実行制限 (会話 tab) / チャット最大時間 (AI tab) and their [数値][単位▾] units.
       command_limit: 'コマンド実行制限',
+      // F139 — コマンド承認 (会話タブ, all chats of mine): user approval / always / refuse all.
+      command_policy: 'コマンド承認',
+      command_policy_user_approval: 'ユーザー承認',
+      command_policy_always_approve: '常に承認',
+      command_policy_reject: 'すべて拒否',
       // F95 — カード後続処理 (会話タブ): [3][回まで ▾ / しない].
       card_followup: 'カード後続処理',
       card_followup_times: '回まで',

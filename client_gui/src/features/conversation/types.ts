@@ -418,6 +418,8 @@ export type SendAction = 'copy_mention' | 'invoke_ai' | 'none'
 export type ContextMode = 'recent' | 'all' | 'checkpoint' | 'checkpoint_recent'
 /** AI source access mode (the earlier change/0568, the earlier change): read / execute (commands only) / edit / edit once. */
 export type SourceAccessMode = 'read_only' | 'execute' | 'edit' | 'edit_once'
+/** How the AI's chat commands are approved (one value per user, not per chat): user approval (default) / always / refuse all. */
+export type CommandPolicy = 'user_approval' | 'always_approve' | 'reject'
 
 /** GET/PATCH /me/chat-settings. */
 export interface ChatSettings {
@@ -435,6 +437,8 @@ export interface ChatSettings {
   contextTurnsMin: number
   contextTurnsMax: number
   sourceAccessModes: SourceAccessMode[]
+  /** 명령 승인 — mine, saved through /me/chat-settings like send action. */
+  commandPolicy: CommandPolicy
 }
 
 /**
@@ -467,6 +471,7 @@ export interface ChatSettingsPatch {
   checkpoint_max_turns?: number
   context_turns?: number
   source_access_mode?: SourceAccessMode
+  command_policy?: CommandPolicy
 }
 
 /** why the run's last connection failed (its fallback_history entry). */
