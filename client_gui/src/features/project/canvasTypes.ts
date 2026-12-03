@@ -83,8 +83,6 @@ export interface FlowCanvasNode {
    * on no line (an isolated card, no Graph definition drawn); absent when an older server sent none.
    */
   line?: FlowCanvasNodeLine | null
-  /** F116-5: a plain card fed by two or more lines (`join_card_needed`: "use a join card"); absent when not sent. */
-  joinCardNeeded?: boolean
 }
 
 /** F116-5: a card's `line` block of the Canvas read (F116-2 `Lines.node_block`). */

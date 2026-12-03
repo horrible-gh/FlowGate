@@ -252,24 +252,12 @@ export default {
       flow_disposed: 'A disposed flow cannot be changed.',
     },
   },
-  // F116-5: the Canvas line bands (requirement 3.8), the join card, the arrow menu's line change and the unmerged lines.
+  // F116-5: the Canvas line bands (requirement 3.8), the join card and the arrow menu's line change.
   lines: {
     name: 'Line {n}',
     branch: 'Branch {branch}',
     pinned: 'Number pinned: its branch was made',
     join_card: 'Join',
-    join_needed: 'Change to a join card',
-    join_needed_title: 'A plain card that takes arrows from two or more lines. Change it to a join card.',
-    unmerged: {
-      title: 'Unmerged lines left',
-      desc: '{count} line(s) ended without a join and remain as branches of their own. Merge them into the flow branch with a branch merge.',
-      merge: 'Branch merge',
-      merging: 'Merging…',
-      merged: 'Merged {branch} into the flow branch.',
-      conflict: 'The merge of {branch} stopped on a conflict (merge #{id}). Resolve it in the branch merge conflict resolver.',
-      failed: 'Could not merge: {message}',
-      unavailable: 'This line cannot be merged now. Read the flow again and retry.',
-    },
   },
   // Designer Palette part (categories, default items, add dialog).
   palette: {

@@ -480,9 +480,3 @@
 .flow-node-card.is-join .flow-node-head {
   padding-left: 16px;
 }
-
-/* F116-5: a plain card fed by two or more lines — "use a join card" (the note under it says so). */
-.flow-node-card.needs-join {
-  outline: 2px dashed var(--fg2-status-warning-fg, #f59e0b);
-  outline-offset: 3px;
-}
