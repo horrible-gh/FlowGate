@@ -65,9 +65,9 @@
         </div>
       </div>
 
-      <!-- 실행 방식 takes the full row; only a remote CLI splits it with the target Agent. -->
+      <!-- 실행 방식 takes the full row; a remote CLI / remote API splits it with the target Agent. -->
       <div class="form-row">
-        <div class="form-group" :class="{ 'span-all': !isRemoteCli }">
+        <div class="form-group" :class="{ 'span-all': !isRemote }">
           <label class="form-label" for="provider-exec">{{ t('gui.ai.providers.field_exec_type') }}</label>
           <Select
             id="provider-exec"
@@ -78,10 +78,10 @@
           />
         </div>
         <div
-          v-if="form.exec_type === 'cli'"
+          v-if="form.exec_type === 'cli' || isRemote"
           class="form-group"
-          :class="{ ghost: !isRemoteCli }"
-          :aria-hidden="isRemoteCli ? undefined : 'true'"
+          :class="{ ghost: !isRemote }"
+          :aria-hidden="isRemote ? undefined : 'true'"
         >
           <label class="form-label" for="provider-agent">{{ t('gui.ai.providers.field_target_agent') }} *</label>
           <Select
@@ -89,10 +89,11 @@
             v-model="form.target_agent_id"
             :options="agentOptions"
             placeholder=" "
-            :disabled="saving || !isRemoteCli || agentsState !== 'ready'"
-            :invalid="isRemoteCli && agentMissing"
+            :disabled="saving || !isRemote || agentsState !== 'ready'"
+            :invalid="isRemote && agentMissing"
           />
-          <small v-if="isRemoteCli && agentNote" class="field-hint text-warn" role="alert">{{ agentNote }}</small>
+          <small v-if="isRemote && agentNote" class="field-hint text-warn" role="alert">{{ agentNote }}</small>
+          <small v-else-if="isRemote && form.exec_type === 'api'" class="field-hint">{{ t('gui.ai.providers.remote_api_hint') }}</small>
         </div>
       </div>
 
@@ -680,7 +681,8 @@ watch(() => [props.open, props.owner] as const, () => {
 })
 
 // ── Execution mode: local CLI → remote CLI → local API → remote API ──
-// F130: local API can be picked for a system AI; remote API and a personal API cannot run.
+// F130: local API can be picked for a system AI; remote API for a system AI and my AI (the Agent
+// PC makes the call). A personal local API would run on this server, so it cannot be picked.
 const EXEC_ORDER = EXEC_TYPES.flatMap((execType) => EXEC_LOCATIONS.map((location) => ({ location, execType })))
 
 // An AI already saved in a mode keeps that entry pickable so editing it does not force a change.
@@ -721,9 +723,10 @@ async function onExecChange(value: string) {
   }
 }
 
-// Remote CLI: the target Agent comes from the list of whose AI this is (system AI = system Agents,
-// my AI = my Agents). Nothing is picked for the user; only an online Agent that runs CLI can be chosen.
-const isRemoteCli = computed(() => form.value.exec_type === 'cli' && form.value.exec_location === 'remote')
+// Remote CLI / remote API: the target Agent comes from the list of whose AI this is (system AI =
+// system Agents, my AI = my Agents). Nothing is picked for the user; only an online Agent that runs
+// CLI can be chosen, and for remote API it must also report API execution (ai_api).
+const isRemote = computed(() => form.value.exec_location === 'remote')
 const effectiveOwner = computed(() => (isEdit.value ? props.owner : selectedOwner.value))
 const agents = ref<SystemAgent[]>([])
 const agentsState = ref<'idle' | 'loading' | 'ready' | 'failed'>('idle')
@@ -753,7 +756,7 @@ async function loadAgents() {
 }
 
 watch(
-  () => [props.open, isRemoteCli.value, effectiveOwner.value] as const,
+  () => [props.open, isRemote.value, effectiveOwner.value] as const,
   ([open, remote]) => {
     if (open && remote) { void loadAgents(); return }
     agentsRequest += 1 // drop any in-flight list so a late response cannot refill a stale pick
@@ -763,6 +766,13 @@ watch(
   },
   { immediate: true },
 )
+
+// Remote CLI -> remote API keeps the list but not a pick that cannot make API calls (no ai_api).
+watch(() => form.value.exec_type, (execType) => {
+  if (execType !== 'api' || !isRemote.value || agentsState.value !== 'ready') return
+  const picked = agents.value.find((agent) => agent.agent_id === form.value.target_agent_id)
+  if (picked && !picked.effective_capabilities.ai_api) form.value.target_agent_id = ''
+})
 
 // A new API connection that moves to an owner who cannot run API goes back to local CLI.
 watch(effectiveOwner, () => {
@@ -775,7 +785,8 @@ const agentOptions = computed(() => agents.value.map((agent) => {
   return {
     value: agent.agent_id,
     label: `${online ? '●' : '○'} ${agent.name}`,
-    disabled: !online || !agent.effective_capabilities.ai_cli,
+    disabled: !online || !agent.effective_capabilities.ai_cli
+      || (form.value.exec_type === 'api' && !agent.effective_capabilities.ai_api),
     muted: !online,
   }
 }))
@@ -786,6 +797,8 @@ const agentMissing = computed(() => agentsState.value === 'ready' && !!form.valu
 const agentNote = computed(() => {
   if (agentsState.value === 'failed') return t('gui.ai.providers.agent_load_failed')
   if (agentsState.value === 'ready' && !agents.value.length) return t('gui.ai.providers.agent_none')
+  if (agentsState.value === 'ready' && form.value.exec_type === 'api'
+    && !agents.value.some((agent) => agent.effective_capabilities.ai_api)) return t('gui.ai.providers.agent_no_api')
   if (agentMissing.value) return t('gui.ai.providers.agent_missing')
   return ''
 })
@@ -821,13 +834,13 @@ const validationMessages = computed(() => fieldIssues.value.filter(({ field, rea
   field: t(`settings.ai.field.${field}`),
   reason: t(`settings.ai.reason.${reason}`, { max: FIELD_MAX[field] }),
 })))
-// A new remote CLI can only be saved once the current owner's list arrived (loading/failed/idle block it).
-const agentPending = computed(() => isRemoteCli.value && !isEdit.value && agentsState.value !== 'ready')
+// A new remote CLI / API can only be saved once the current owner's list arrived (loading/failed/idle block it).
+const agentPending = computed(() => isRemote.value && !isEdit.value && agentsState.value !== 'ready')
 // While a value is still filled automatically, it must be the composition of the current selection.
 const composeBlocked = computed(() => form.value.exec_type === 'cli' && (preparing.value
   || (!!entry.value && (nameAuto.value || commandAuto.value) && composeState.value !== 'idle')))
 const isValid = computed(() => fieldIssues.value.length === 0 && !duplicateName.value
-  && !agentPending.value && !(isRemoteCli.value && agentMissing.value) && !composeBlocked.value)
+  && !agentPending.value && !(isRemote.value && agentMissing.value) && !composeBlocked.value)
 
 function onNameChange() {
   nameTouched.value = true
@@ -854,7 +867,7 @@ function onSave() {
     api_base_url: form.value.exec_type === 'api' ? form.value.api_base_url.trim() : null,
     api_model: form.value.exec_type === 'api' ? form.value.api_model.trim() : null,
     api_key: clearApiKey.value ? '' : form.value.api_key || null,
-    ...(isRemoteCli.value ? { target_agent_id: form.value.target_agent_id } : {}),
+    ...(isRemote.value ? { target_agent_id: form.value.target_agent_id } : {}),
   }, isEdit.value ? props.owner : selectedOwner.value)
 }
 </script>
