@@ -215,17 +215,23 @@ def test_preflight_never_advertises_authoring_or_source_mutation(mention_context
         assert excluded not in text
 
 
-def test_chat_policy_is_lazy_but_required_before_action(hooks, monkeypatch):
+def test_chat_policy_text_is_in_the_instruction(hooks, monkeypatch):
+    # flowgate.v02test.0057 F57-4 (R 3.3, criterion 4): the chat AI receives the chat user's policy itself, not a
+    # help link to read before acting (this test pinned the lazy link until then).
     from flowgate.workspace.question import policy as question_policy
+    from flowgate.workspace.question.repository import user_policy_sections
     monkeypatch.setattr(invoke_mention_service.chat_settings_service, 'resolve_chat_settings_safe', lambda user: {})
     monkeypatch.setattr(invoke_mention_service.chat_doc_settings_service, 'context_window',
                         lambda *a, **kw: {'after_seq': 0, 'folded': 0})
-    monkeypatch.setattr(question_policy, 'text', lambda user: 'PRIVATE POLICY TEXT')
+    monkeypatch.setattr(question_policy, 'text', lambda user, *a, **kw: 'PRIVATE POLICY TEXT')
+    monkeypatch.setattr(user_policy_sections, 'get', lambda user, section: {
+        'body': {'report': 'REPORT POLICY TEXT', 'test': ''}[section]})
     monkeypatch.setattr(selection, 'chat_situation', lambda *a, **kw: selection.ChatSituation())
     text = invoke_mention_service.build_conversation_mention(
         doc_id='p.m.0001.0003-CH', project='p', module='m', group_name='p.m.0001',
         raw_token='test-token', token_id='test-id', api_base_url=BASE, command_execution=True)
-    assert 'PRIVATE POLICY TEXT' not in text
-    assert 'Before taking action or asking the user' in text
-    assert '/help/items/question/policy' in text
+    assert text.count('PRIVATE POLICY TEXT') == 1 and text.count('REPORT POLICY TEXT') == 1
+    assert '[사용자 질의 방침]' in text and '[사용자 레포트 방침]' in text and '[사용자 테스트 방침]' not in text
+    assert '명시적으로 지시한 것이 이 방침과 부딪히면 지시를 따르십시오' in text
+    assert 'Before taking action or asking the user' not in text
     assert text.count('Authorization: Bearer test-token') == 1

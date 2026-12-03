@@ -154,7 +154,9 @@ def test_worker_answer_escalation_and_search_refuse_damaged_text(routes):
     assert _error(routes.search_answers(_request(), DOC, "???? ??", 10, None, None))["field"] == "q"
     assert routes.calls == []
     routes.post_register_answer(DOC, 1, routes.RegisterAnswerRequest(body="스테이징은 에이전트가 진행합니다."), _request())
-    routes.post_escalate_to_user(DOC, 1, routes.EscalateRequest(reason="운영 배포 권한은 사용자가 정해야 합니다"), _request())
+    routes.post_escalate_to_user(DOC, 1, routes.EscalateRequest(reason="운영 배포 권한은 사용자가 정해야 합니다",
+                                                                policy_item="권한이 없어 설치나 권한 상승이 필요하면 묻는다"),
+                                 _request())
     assert routes.calls == [("answer", "스테이징은 에이전트가 진행합니다."), ("escalate", "운영 배포 권한은 사용자가 정해야 합니다")]
     assert routes.search_answers(_request(), DOC, "배포 확인", 10, None, None)["view"] == "list"
 

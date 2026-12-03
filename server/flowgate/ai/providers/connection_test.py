@@ -64,6 +64,10 @@ class ConnectionSubject:
     credential: str | None
     fingerprint: str
     version: int
+    # F130: a remote API connection calls its endpoint through this Agent (remote_api).
+    exec_location: str = "local"
+    target_agent_id: str | None = None
+    owner_user_id: str | None = None
 
 
 def _effective(project_id: str) -> dict:
@@ -125,6 +129,7 @@ def resolve_subject(project_id: str, provider_id: str, *, error=ConnectionTestEr
     if provider["exec_type"] == "api" and provider.get("api_base_url"):
         provider["api_base_url"] = provider["api_base_url"].rstrip("/")
     credential = None
+    remote_api = provider["exec_type"] == "api" and provider.get("exec_location") == "remote"
     if provider["exec_type"] == "api":
         try:
             credential = ai_settings_service.get_provider_secret(
@@ -137,7 +142,10 @@ def resolve_subject(project_id: str, provider_id: str, *, error=ConnectionTestEr
     return ConnectionSubject(project_id, provider_id, scope, provider["name"],
         provider["exec_type"], provider["kind"], provider.get("cli_command"),
         provider.get("api_base_url"), provider.get("api_model"), credential,
-        digest, FINGERPRINT_VERSION)
+        digest, FINGERPRINT_VERSION,
+        exec_location="remote" if remote_api else "local",
+        target_agent_id=provider.get("target_agent_id") if remote_api else None,
+        owner_user_id=provider.get("owner_user_id") if remote_api and provider.get("owner_scope") == "user" else None)
 
 
 def still_effective(subject: ConnectionSubject) -> bool:
@@ -207,10 +215,15 @@ def execute_prompt(subject: ConnectionSubject, prompt: str, handle: probe.ProbeH
     """One prompt on the shared ai_invoke transports; no socket or process is opened here.
     `scratch`/`run_id` let a caller (AI Evaluation) run a CLI inside its own managed scratch."""
     if subject.exec_type == "api":
+        post = None
+        if subject.exec_location == "remote":
+            # F130: the call runs on the connection's Agent, never from this server.
+            from flowgate.ai.invoke.engine.providers import remote_api
+            post = remote_api.probe_transport(subject.target_agent_id, subject.owner_user_id, handle)
         return provider_api.probe_api_completion(
             kind=subject.kind, base_url=subject.api_base_url, model=subject.api_model,
             credential=subject.credential, prompt=prompt, timeout=timeout, handle=handle,
-            max_tokens=max_tokens)
+            max_tokens=max_tokens, post=post)
     if subject.exec_type == "cli":
         return provider_cli.probe_cli_completion(
             project_id=subject.project_id, kind=subject.kind, command=subject.cli_command,
@@ -224,6 +237,10 @@ FAILURE_REASON = {
     probe.PROBE_TRANSPORT_FAILED: "transport_failed",
     probe.PROBE_LAUNCH_FAILED: "provider_launch_failed",
     probe.PROBE_EXECUTION_FAILED: "execution_failed",
+    probe.PROBE_AUTH_FAILED: "auth_failed",
+    probe.PROBE_ENDPOINT_NOT_FOUND: "endpoint_not_found",
+    probe.PROBE_MODEL_NOT_FOUND: "model_not_found",
+    probe.PROBE_RATE_LIMITED: "rate_limited",
 }
 
 

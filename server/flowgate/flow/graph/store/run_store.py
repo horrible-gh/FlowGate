@@ -195,12 +195,14 @@ def _expected(expected: str) -> tuple[str, list]:
 
 def set_run_status(run_id: str, expected: str, status: str, idle_reason: Optional[str] = None) -> int:
     """Q-W17: pause (running -> paused), go on (paused / idle -> running), go idle (running -> idle with
-    ``idle_reason``). An idle run keeps its Flow (``active_group_id``); ``finished_at`` is when it went idle."""
+    ``idle_reason``). An idle run keeps its Flow (``active_group_id``); ``finished_at`` is when it went idle.
+    F57-3 (Q-7): an idle run whose card's question an AI holds pauses too (idle -> paused); a paused run has no idle
+    reason and no idle time, so both are cleared (a running run's are null already)."""
     now = utc_now_ms()
     cond, stored = _expected(expected)
     if status == PAUSED:
-        return _affected(f"UPDATE graph_runs SET status = 'paused', stopped_at = ?, updated_at = ? "
-                         f"WHERE run_id = ? AND {cond}", [now, now, run_id, *stored])
+        return _affected(f"UPDATE graph_runs SET status = 'paused', stopped_at = ?, finished_at = NULL, "
+                         f"idle_reason = NULL, updated_at = ? WHERE run_id = ? AND {cond}", [now, now, run_id, *stored])
     if status == RUNNING:
         return _affected(f"UPDATE graph_runs SET status = 'running', stopped_at = NULL, finished_at = NULL, "
                          f"idle_reason = NULL, updated_at = ? WHERE run_id = ? AND {cond}", [now, run_id, *stored])

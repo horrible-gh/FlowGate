@@ -18,7 +18,7 @@
         <p v-if="(tab === 'runs' ? runsError : tab === 'questions' ? questionsError : feedError) || degraded" class="notification-note is-alert" role="alert">{{ t('gui.designer.top.notifications.load_error') }}</p>
         <p v-if="cancelError" class="notification-note is-alert" role="alert">{{ t('gui.designer.top.notifications.cancel_error') }}</p>
         <p v-if="tab === 'runs' && !project" class="notification-note" role="status">{{ t('gui.designer.top.notifications.project_unknown') }}</p>
-        <NotificationRunsTab v-if="tab === 'runs' && project && !runsError && (!initialLoading || rows.length > 0)" :rows="rows" :merge-items="mergeRows" :project-name="project?.name || projectId" :busy="busy" @stop="stop" @open-document="openDocumentWindow" @open-merge="openMerge" />
+        <NotificationRunsTab v-if="tab === 'runs' && project && !runsError && (!initialLoading || rows.length > 0)" :rows="rows" :merge-items="mergeRows" :qa-rows="qaRows" :project-name="project?.name || projectId" :busy="busy" @stop="stop" @open-document="openDocumentWindow" @open-merge="openMerge" />
         <NotificationAiTab v-if="tab === 'ai' && !initialLoading && !feedError && !degraded" :items="feed?.ai_invoke_runs?.items || []" :total="feed?.ai_invoke_runs?.total" :has-more="feed?.ai_invoke_runs?.has_more" />
         <NotificationQuestionsTab v-show="tab === 'questions'" v-if="!initialLoading && !questionsError" :items="displayQuestions" :project-id="projectId" :project="project" :refresh-key="refreshKey" />
       </template>
@@ -38,9 +38,10 @@ import NotificationQuestionsTab from './NotificationQuestionsTab.vue'
 import LineIcon, { type LineIconName } from '@/components/ui/LineIcon.vue'
 import { cardMergeItems, qaOpenItems, qaRead, type CardMergeItem, type QaOpenItem } from '@/features/document'
 import { countLabel, notificationCounts } from './notificationCounts'
+import type { QaResponderRow } from './flowAiActivity'
 const displayQuestions = ref<QaOpenItem[]>([])
 const questions = ref<QaOpenItem[] | null>(null), questionsError = ref(false), refreshKey = ref(0)
-const props = defineProps<{ projectId: string | null; project: ExplorerProject | null; anchor: HTMLElement | null }>()
+const props = withDefaults(defineProps<{ projectId: string | null; project: ExplorerProject | null; anchor: HTMLElement | null; qaResponders?: readonly QaResponderRow[] }>(), { qaResponders: () => [] })
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const tabs = ['runs', 'ai', 'questions'] as const
@@ -57,7 +58,9 @@ let generation = 0, disposed = false, timer: ReturnType<typeof setInterval> | un
 let unsubscribe: (() => void) | undefined
 const rows = computed(() => {
   const flows = new Map(props.project?.groups.flatMap((group) => group.flows.map((flow) => [flow.id, flow.name] as const)) ?? [])
-  return runs.value.filter((run) => flows.has(run.groupId)).map((run) => ({ ...run, flowName: flows.get(run.groupId)! }))
+  // F57-3 (Q-9): a Q-answer AI listed below by its card (qaRows) is not listed twice as a plain AI run.
+  const answering = new Set(props.qaResponders.map((row) => row.responderRunId).filter(Boolean))
+  return runs.value.filter((run) => flows.has(run.groupId) && !(run.runId && answering.has(run.runId))).map((run) => ({ ...run, flowName: flows.get(run.groupId)! }))
 })
 // card result merges waiting in this project's Flows (the runs tab lists them; a merge that only
 // waits keeps the Flow "running" with no AI run, so the list was empty before).
@@ -66,9 +69,17 @@ const mergeRows = computed(() => {
   const flows = new Map(props.project?.groups.flatMap((group) => group.flows.map((flow) => [flow.id, flow.name] as const)) ?? [])
   return mergeItems.value.filter((item) => flows.has(item.flowId)).map((item) => ({ ...item, flowName: flows.get(item.flowId)! }))
 })
+// F57-3 (0057 0001-R 4.3.2, Q-9): the Q-answer AIs of the project's Flows (the open Flows' run reads joined with the
+// project-wide read, DesignerHeader `mergeFlowAiActivity` — whoever may read the Flow sees them, not only who started
+// them), "<card name> · Q 답변"; those of this project's Flows only.
+const qaRows = computed(() => {
+  const flows = new Set(props.project?.groups.flatMap((group) => group.flows.map((flow) => flow.id)) ?? [])
+  return props.qaResponders.filter((row) => flows.has(row.flowId))
+})
 const counts = computed(() => {
   const base = notificationCounts(rows.value, questions.value)
-  return { ...base, runs: base.runs, bell: base.bell + mergeRows.value.length }
+  const answering = qaRows.value.filter((row) => row.state === 'answering').length
+  return { ...base, runs: base.runs + answering, bell: base.bell + mergeRows.value.length + qaRows.value.length }
 })
 /** [열기] of a merge row: the card's '병합 · 충돌' tab (the Designer's one "open this card's merge" event). */
 function openMerge(item: CardMergeItem & { flowName: string }) {

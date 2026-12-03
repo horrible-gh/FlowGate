@@ -167,6 +167,9 @@ export default {
         catching_up: '「{title}」カードのマージ進行中',
         open: '開く',
       },
+      // F57-3 (Q-9): the run tab's Q-answer AIs (`qa_responders`, labelled "<card name> - Q answer" by the server) and their state.
+      qa_states: { answering: '回答中', starting: '回答AIの開始待ち', retry_wait: '再試行待ち' },
+      qa_open: '質問文書を開く',
       empty_ai: 'AI通知はありません。',
         question_all: "全体表示",
         question_reply: "すぐに回答",
@@ -330,6 +333,10 @@ export default {
     run_completed_ack: 'すでに完了した実行のため、コマンドは何も行いませんでした。新しい構成を確定すると再度実行できます。',
     run_requested: '要求 {n}',
     run_waiting_cards: '次のカード {n} 件待ち',
+    // F57-3 (0057 0001-R 4.3.2, Q-5 / Q-9): the band while an AI holds a card's Q, its tooltip, and the bell's progress mark.
+    run_qa_responding: '実行中 · Q回答中',
+    run_qa_responders: 'Q回答: {cards}',
+    bell_ai_running: 'フローでAI実行中',
     // a told wait: the other blocking cards, and how the first one is released.
     run_wait_more: '他{n}件',
     run_wait_release: {

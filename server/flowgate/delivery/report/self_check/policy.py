@@ -401,11 +401,17 @@ def host_capacity(host: dict[str, str] | None = None) -> tuple[int, int]:
     """``(cap, serial reserve)`` of this host. A configured cap above the logical processor count
     is the processor count (D 3.5 (1)); the reserve stays inside the cap."""
     processors = len(processor_ids()) or 1
-    # A value saved on the System > AI run screen wins over the environment (which an explicit
-    # ``host`` mapping still overrides: that is a caller naming its own values).
-    saved = None if host is not None else _saved("selfcheck_host_limit")
-    configured = saved if saved is not None else _env_int(HOST_LIMIT_ENV, host)
-    cap = max(1, min(configured if configured and configured > 0 else HOST_LIMIT_DEFAULT, processors))
+    if host is None:
+        # F127-3: the cap is the Self-check command line's concurrency x CPU (System > Command
+        # execution), within the processors; an old selfcheck_host_limit / FLOWGATE_SELFCHECK_HOST_LIMIT
+        # only stands in for the line's concurrency while none is saved (command_limits.limits).
+        from flowgate.infra.process import command_limits
+        line = command_limits.limits(command_limits.SELFCHECK)
+        cap = command_limits.selfcheck_pool(line.cpu, line.concurrency, processors)
+    else:
+        # An explicit ``host`` mapping is a caller naming its own values.
+        configured = _env_int(HOST_LIMIT_ENV, host)
+        cap = max(1, min(configured if configured and configured > 0 else HOST_LIMIT_DEFAULT, processors))
     reserve = None if host is not None else _saved("selfcheck_serial_reserve")
     reserve = _env_int(SERIAL_RESERVE_ENV, host) if reserve is None else reserve
     reserve = SERIAL_RESERVE_DEFAULT if reserve is None else reserve

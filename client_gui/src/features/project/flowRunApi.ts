@@ -27,9 +27,9 @@ import { toRunGateState } from '@/features/document/api/run'
 // The run events (P0008 §8.2 `graph_run_status_changed` / `graph_node_state_changed`) are refresh
 // signals of the Canvas (flowCanvasEvents.ts), never state.
 import { getRequest, postRequest } from '@shared/api'
-import { canvasHeaders, num, str, toQuestionWait, toRoleRunFields, toUncarriedChanges, type Raw } from './flowCanvasApi'
+import { canvasHeaders, num, str, toQuestionState, toQuestionWait, toReportPolicy, toRoleRunFields, toUncarriedChanges, type Raw } from './flowCanvasApi'
 import { FlowGraphApiError, toGraphError, serverRequestIdOf } from './flowGraphApi'
-import type { FlowRun, FlowRunNode, FlowRunTimeMachine, FlowRunTimeMachineRefusal } from './types'
+import type { FlowQaResponder, FlowRun, FlowRunNode, FlowRunTimeMachine, FlowRunTimeMachineRefusal } from './types'
 
 const rawList = (value: unknown): Raw[] => (Array.isArray(value) ? value.filter((v): v is Raw => !!v && typeof v === 'object') : [])
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [])
@@ -51,12 +51,16 @@ function toRunNode(raw: Raw): FlowRunNode {
     ...(typeof raw.hold === 'boolean' ? { hold: raw.hold } : {}),
     ...(typeof raw.question === 'boolean' ? { question: raw.question } : {}),
     ...('question_wait' in raw ? { questionWait: toQuestionWait(raw.question_wait) } : {}),
+    // F57-3 (Q-10): whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
+    ...('question_state' in raw ? { questionState: toQuestionState(raw.question_state) } : {}),
     ...(typeof raw.node_running === 'boolean' ? { nodeRunning: raw.node_running } : {}),
     ...(running !== null ? { runningExecutionCount: running } : {}),
     ...(requested !== null ? { requestedExecutionCount: requested } : {}),
     ...('attempt_id' in raw ? { attemptId: str(raw.attempt_id) } : {}),
     ...('review_exhaustion_approval' in raw ? { reviewExhaustionApproval: raw.review_exhaustion_approval ?? null } : {}),
     ...('approval_wait_reason' in raw ? { approvalWaitReason: str(raw.approval_wait_reason) } : {}),
+    // F57-5: the report section's policy rejections and "방침 미충족" mark, kept only when sent.
+    ...('report_policy' in raw ? { reportPolicy: toReportPolicy(raw.report_policy) } : {}),
     // v02gui.0015 T2: the earlier attempts' uncommitted changes the card's attempt did not take.
     ...('uncarried_changes' in raw ? { uncarriedChanges: toUncarriedChanges(raw.uncarried_changes) } : {}),
     ...toRoleRunFields(raw),
@@ -72,6 +76,29 @@ function wholeCount(value: unknown): number | null {
 }
 
 const countOf = (value: unknown): number => wholeCount(value) ?? 0
+
+/**
+ * F57-3 (0057 0001-R 4.3.2, Q-9): the run read's `qa_responders` -> FlowQaResponder[]; an entry without a label or a card
+ * is left out (the label is the server's "<card name> · Q 답변", never made up here).
+ */
+export function toQaResponders(value: unknown): FlowQaResponder[] {
+  return rawList(value).flatMap((raw): FlowQaResponder[] => {
+    const label = str(raw.label)?.trim()
+    const nodeKey = str(raw.node_key)
+    if (!label || !nodeKey) return []
+    return [{
+      label,
+      nodeKey,
+      cardName: str(raw.card_name) ?? nodeKey,
+      itemId: num(raw.item_id),
+      seq: num(raw.seq),
+      docId: str(raw.doc_id),
+      responderRunId: str(raw.responder_run_id),
+      providerId: str(raw.provider_id),
+      state: str(raw.state) ?? 'starting',
+    }]
+  })
+}
 
 /** The server's `run` object -> FlowRun, or null (no run). */
 export function toFlowRun(raw: unknown): FlowRun | null {
@@ -99,6 +126,8 @@ export function toFlowRun(raw: unknown): FlowRun | null {
       : {}),
     // (W1): an automatic Q&A responder answers now — kept only when sent.
     ...(typeof run.qa_responding === 'boolean' ? { qaResponding: run.qa_responding } : {}),
+    // F57-3 (Q-9): the run's Q-answer AIs ("<card name> · Q 답변") — kept only when sent.
+    ...(Array.isArray(run.qa_responders) ? { qaResponders: toQaResponders(run.qa_responders) } : {}),
   }
 }
 

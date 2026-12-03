@@ -1,5 +1,5 @@
 """Runtime values an administrator changes on the System screens (System > AI run,
-System > Connection and logs).
+System > Connection and logs, System > Command execution).
 
 Each value is one ``system_settings`` row. A consumer asks for the stored value and, when
 there is none, keeps reading what it read before (its environment variable, then its
@@ -39,11 +39,29 @@ class Spec:
 
 SPECS: dict[str, Spec] = {spec.key: spec for spec in (
     # Self-check
+    # Kept for the screens and clients that still send it: the Self-check processor pool. It is no
+    # longer stored on its own -- saving it sets command_selfcheck_concurrency (runtime_service.save,
+    # F127-3); reading it answers the pool the Self-check line's CPU x concurrency make.
     Spec("selfcheck_host_limit", "int", 4, 1, 1024),       # the screen caps it at this server's processors
     Spec("selfcheck_serial_reserve", "int", 1, 0, 1023),
     Spec("selfcheck_queue_wait_sec", "int", 1800, 1, 86400),
     # Names of the Self-check deny list unblocked on this deployment: "a,b,c", sorted. '' = none.
     Spec("selfcheck_unblocked", "names", ""),
+    # Command execution limits (F127-3): per line -- where the command was started -- the CPU
+    # count, the RAM ceiling (MiB) and the concurrency (0 = refused, 1 = one at a time) of one
+    # command; the server's command RAM budget (MiB, 0 = automatic) and how long an AI or card
+    # command waits for room (infra.process.command_limits).
+    Spec("command_selfcheck_cpu", "int", 2, 1, 1024),
+    Spec("command_selfcheck_ram_mb", "int", 3072, 64, 1024 * 1024),
+    Spec("command_selfcheck_concurrency", "int", 2, 0, 64),
+    Spec("command_ai_cpu", "int", 2, 1, 1024),
+    Spec("command_ai_ram_mb", "int", 3072, 64, 1024 * 1024),
+    Spec("command_ai_concurrency", "int", 2, 0, 64),
+    Spec("command_card_cpu", "int", 1, 1, 1024),
+    Spec("command_card_ram_mb", "int", 2048, 64, 1024 * 1024),
+    Spec("command_card_concurrency", "int", 2, 0, 64),
+    Spec("command_ram_budget_mb", "int", 0, 0, 1024 * 1024),
+    Spec("command_wait_sec", "int", 1800, 1, 86400),
     # Job handling
     Spec("job_workers_per_instance", "int", 2, 1, 8),
     Spec("retry_max_attempts", "int", 8, 1, 50),
@@ -51,6 +69,8 @@ SPECS: dict[str, Spec] = {spec.key: spec for spec in (
     # Documents an AI submits
     Spec("inbox_content_max_bytes", "int", 10 * MIB, 1 * MIB, 1024 * MIB),
     Spec("inbox_dryrun_max", "int", 5, 1, 100),
+    # F57-5: how many times the policy layer rejects one result per section before passing it as "방침 미충족"
+    Spec("policy_reject_limit", "int", 2, 1, 10),
     # Source check limits
     Spec("source_max_files", "int", 20000, 1, 10_000_000),
     Spec("source_max_total_bytes", "int", 500 * MIB, 1 * MIB, 1024 * 1024 * MIB),

@@ -1,22 +1,22 @@
 <template>
   <SettingsShell scope="system">
     <template #nav>
-      <SettingsSubnav :items="systemNav" active="run" />
+      <SettingsSubnav :items="systemNav" active="work" />
     </template>
 
-    <section class="fgs-panel" data-panel="system-run">
+    <section class="fgs-panel" data-panel="system-work">
       <div class="fgs-phead">
         <span class="fgs-tico"><SettingsIcon name="timer" size="lg" /></span>
         <div class="fgs-ptitle">
-          <h2>{{ t('gui.settings.system_nav.run') }}</h2>
-          <p>{{ t('gui.settings.page_sub.system_run') }}</p>
+          <h2>{{ t('gui.settings.system_nav.work') }}</h2>
+          <p>{{ t('gui.settings.page_sub.system_work') }}</p>
         </div>
         <div class="fgs-push">
           <span class="fgs-autosave" :class="auto.state.value" data-testid="autosave"><span class="fgs-dot" />{{ auto.label.value }}</span>
         </div>
       </div>
 
-      <div class="fgs-panel-body run-body">
+      <div class="fgs-panel-body work-body">
         <LoadingState v-if="loading" :label="t('gui.common.loading')" />
         <ErrorState v-else-if="loadError" :title="t('gui.settings.errors.load_failed')" :message="loadError">
           <template #action>
@@ -27,20 +27,15 @@
           <div v-for="section in SECTIONS" :key="section.id" class="fgs-sec" :data-card="section.id">
             <div class="fgs-sec-head"><h3>{{ t(`gui.settings.run.sections.${section.id}`) }}</h3></div>
             <div class="fgs-rows">
-              <template v-for="row in present(section.rows)" :key="row.key">
-                <SelfcheckUnblockRow
-                  v-if="row.unblock"
-                  :item="items[row.key]"
-                  :label="t(`gui.settings.run.rows.${row.key}`)"
-                  :hint="t(`gui.settings.run.hints.${row.key}`)"
-                  :problem="auto.problems.value[row.key] ?? ''"
-                  :save="(value) => commit(row.key, value)"
-                />
-                <AutoSettingRow v-else v-bind="rowProps(row)" @commit="(value) => commit(row.key, value)" />
-              </template>
+              <AutoSettingRow
+                v-for="row in present(section.rows)"
+                :key="row.key"
+                v-bind="rowProps(row)"
+                @commit="(value) => commit(row.key, value)"
+              />
             </div>
           </div>
-          <details class="run-adv" data-card="advanced">
+          <details class="work-adv" data-card="advanced">
             <summary>{{ t('gui.settings.run.sections.advanced') }}</summary>
             <div class="fgs-rows">
               <AutoSettingRow
@@ -58,12 +53,11 @@
 </template>
 
 <script setup lang="ts">
-// 시스템 › AI 실행 (F113). The numbers an operator used to set through FLOWGATE_* environment
-// variables: self-check concurrency, job workers and retries, the size of a document an AI may
-// submit, the source check limits. GET/PATCH /system/runtime-settings; a saved value applies at
-// once (no restart) and there is no save button -- see AutoSettingRow.
-// F119: the Self-check card also has 차단 풀기 -- names of the Self-check deny list unblocked for this
-// deployment, picked in a dialog (SelfcheckUnblockRow).
+// 시스템 › AI · 명령 실행 › AI 작업 (F113; F127-2 renamed it from AI 실행). The numbers an operator used to
+// set through FLOWGATE_* environment variables: job workers and retries, the size of a document an AI may
+// submit, the source check limits. GET/PATCH /system/runtime-settings; a saved value applies at once (no
+// restart) and there is no save button -- see AutoSettingRow. The Self-check lines and the 실행 금지 목록
+// moved to 명령 실행 (SystemCommandSettingsView).
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
@@ -71,23 +65,16 @@ import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import SettingsIcon from '../SettingsIcon.vue'
 import AutoSettingRow, { type SettingUnit } from '../components/AutoSettingRow.vue'
-import SelfcheckUnblockRow from '../components/SelfcheckUnblockRow.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useSystemNav } from '../components/systemNav'
 import { useAutoSettings } from '../components/useAutoSettings'
 import { getRuntimeSettings, saveRuntimeSettings, type RuntimeItem, type RuntimeValue } from '../systemRuntimeApi'
 
-type UnitSet = 'short' | 'time' | 'long' | 'size'
-interface Row { key: string; units?: UnitSet; hint?: boolean; /** Drawn by SelfcheckUnblockRow. */ unblock?: boolean }
+type UnitSet = 'short' | 'long' | 'size'
+interface Row { key: string; units?: UnitSet; hint?: boolean }
 
 const SECTIONS: readonly { id: string; rows: readonly Row[] }[] = [
-  { id: 'selfcheck', rows: [
-    { key: 'selfcheck_host_limit' },
-    { key: 'selfcheck_serial_reserve', hint: true },
-    { key: 'selfcheck_queue_wait_sec', units: 'time' },
-    { key: 'selfcheck_unblocked', unblock: true },
-  ] },
   { id: 'jobs', rows: [
     { key: 'job_workers_per_instance' },
     { key: 'retry_max_attempts' },
@@ -96,6 +83,7 @@ const SECTIONS: readonly { id: string; rows: readonly Row[] }[] = [
   { id: 'inbox', rows: [
     { key: 'inbox_content_max_bytes', units: 'size' },
     { key: 'inbox_dryrun_max' },
+    { key: 'policy_reject_limit', hint: true },
   ] },
   { id: 'source', rows: [
     { key: 'source_max_files' },
@@ -115,7 +103,6 @@ const auto = useAutoSettings()
 const unit = (id: string, factor: number): SettingUnit => ({ id, factor, label: t(`gui.settings.auto.units.${id}`) })
 const UNITS = computed<Record<UnitSet, SettingUnit[]>>(() => ({
   short: [unit('sec', 1), unit('min', 60)],
-  time: [unit('sec', 1), unit('min', 60), unit('hour', 3600)],
   long: [unit('hour', 3600), unit('day', 86400)],
   size: [unit('mb', 1048576)],
 }))
@@ -149,26 +136,25 @@ function rowProps(row: Row) {
     name: row.key,
     kind: 'number' as const,
     label: t(`gui.settings.run.rows.${row.key}`),
-    hint: row.hint ? t(`gui.settings.run.hints.${row.key}`) : '',
     modelValue: item.value,
     defaultValue: item.default,
     min: item.min,
     max: item.max,
     units: row.units ? UNITS.value[row.units] : [],
+    hint: row.hint ? t(`gui.settings.run.hints.${row.key}`) : '',
     serverProblem: auto.problems.value[row.key] ?? '',
   }
 }
 
-/** Resolves true when the value was saved. */
-function commit(key: string, value: RuntimeValue): Promise<boolean> {
-  return auto.save(key, async () => { take(await saveRuntimeSettings({ [key]: value })) })
+async function commit(key: string, value: RuntimeValue) {
+  await auto.save(key, async () => { take(await saveRuntimeSettings({ [key]: value })) })
 }
 
 onMounted(() => { void load() })
 </script>
 
 <style scoped>
-.run-body { --asr-ctl: 188px; }
-.run-adv { margin-top: 22px; }
-.run-adv > summary { cursor: pointer; font-size: 14.5px; font-weight: 650; color: #ebf3fe; margin-bottom: 10px; }
+.work-body { --asr-ctl: 188px; }
+.work-adv { margin-top: 22px; }
+.work-adv > summary { cursor: pointer; font-size: 14.5px; font-weight: 650; color: #ebf3fe; margin-bottom: 10px; }
 </style>

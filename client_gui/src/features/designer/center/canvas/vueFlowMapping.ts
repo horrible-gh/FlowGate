@@ -103,6 +103,8 @@ export interface FlowGateNodeData {
   /** the card's document holds a question still unanswered (the [Q] mark). */
   question?: boolean
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
+  /** F57-3 (Q-10): whose turn the [Q] is — `ai_answering` ("AI 답변 중") / `awaiting_human` ("사람 답 대기"); absent: not told. */
+  questionState?: 'ai_answering' | 'awaiting_human'
   bodyUnreadable?: boolean
   /**
    * flowgate.v02test.0077: the card number in its Flow (`#3`, after the kind name) and its short id (`F74-3`, the hover
@@ -236,6 +238,8 @@ export function toVueFlowNodes(
     if (question === true) {
       data.question = true
       data.questionWait = runNode && 'questionWait' in runNode ? runNode.questionWait : node.nodeRun?.questionWait
+      const questionState = runNode && 'questionState' in runNode ? runNode.questionState : node.nodeRun?.questionState
+      if (questionState === 'ai_answering' || questionState === 'awaiting_human') data.questionState = questionState
     }
     // v02gui.0015 T2: from the run read's node run first, as the integration chip.
     const uncarried = runNode && 'uncarriedChanges' in runNode ? runNode.uncarriedChanges : node.nodeRun?.uncarriedChanges

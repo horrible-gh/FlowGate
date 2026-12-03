@@ -187,6 +187,9 @@ export default {
       incomplete: 'Incomplete',
       // an open card no AI execution works on — it waits for an answer or for its writer.
       waiting_answer: 'Waiting for an answer',
+      // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+      answering_ai: 'AI answering',
+      waiting_human_answer: 'Awaiting a person',
       waiting_writer: 'Waiting for its writer',
       writing_instruction: '◌ Writing instruction',
       writing_result: '◌ Writing result',
