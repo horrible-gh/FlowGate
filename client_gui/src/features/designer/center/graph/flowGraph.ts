@@ -120,15 +120,6 @@ export interface FlowGraphLines {
   readonly violations: ReadonlyArray<{ readonly nodeKey: string; readonly lines: readonly number[] }>
 }
 
-/** F116-5 (F116-3): a line branch the Flow branch does not hold. */
-export interface FlowGraphUnmergedLine {
-  readonly lineNo: number
-  readonly suffix: string | null
-  readonly branch: string
-  readonly head: string | null
-  readonly worktree: boolean
-}
-
 /**
  * a card title state as the server sent it, one bundle. The
  * screen takes a bundle only when its `version` is above the one it shows (graph/nodeTitle.ts).
@@ -378,10 +369,6 @@ export interface FlowGraphRun {
   readonly pendingNodeKeys?: readonly string[]
   /** (W1): the same read's automatic Q&A responder fact (FlowRunInfo's), absent when not sent. */
   readonly qaResponding?: boolean
-  /** F116-5 (F116-3): the line branches the Flow branch does not hold; absent when not sent. */
-  readonly unmergedLines?: readonly FlowGraphUnmergedLine[]
-  /** F116-5 (F116-3): the run completed and left an unmerged line; absent when not sent. */
-  readonly hasUnmergedLines?: boolean
 }
 
 /** the selected Node with the Flow and project it belongs to (Center session -> Inspector). */

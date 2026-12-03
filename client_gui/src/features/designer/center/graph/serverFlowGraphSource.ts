@@ -82,8 +82,6 @@ export interface FlowCanvasLoaders {
   saveFlowNodeTitle?(flowId: string, nodeKey: string, title: string): Promise<FlowCanvasTitleState>
   /** F116-5: a branch card's continuing arrow (F116-2 mainline); absent = no such arrow menu. */
   setFlowLineMainline?(flowId: string, source: string, target: string | null): Promise<void>
-  /** F116-5: the existing branch merge of an unmerged line branch; absent = none offered. */
-  mergeFlowLineBranch?(projectId: string, flowId: string, lineBranch: string, flowBranch: string): Promise<{ status: string; mergeId: number | null }>
 }
 
 /** a card's Hold write through the card settings (features/document settingsNodeHoldWrite). */
@@ -376,9 +374,6 @@ export function createServerFlowGraphSource(
       : undefined,
     setLineMainline: loaders.setFlowLineMainline
       ? (_projectId, flowId, source, target) => loaders.setFlowLineMainline!(flowId, source, target)
-      : undefined,
-    mergeLineBranch: loaders.mergeFlowLineBranch
-      ? (projectId, flowId, lineBranch, flowBranch) => loaders.mergeFlowLineBranch!(projectId, flowId, lineBranch, flowBranch)
       : undefined,
   }
 }

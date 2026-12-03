@@ -47,8 +47,6 @@ import {
   fetchFlowGraph,
   saveFlowGraphDraft as saveFlowGraphDraftApi,
   setFlowLineMainline as setFlowLineMainlineApi,
-  mergeFlowLineBranch as mergeFlowLineBranchApi,
-  type FlowLineMergeResult,
   validateFlowGraphDraft as validateFlowGraphDraftApi,
 } from './flowGraphApi'
 import {
@@ -171,13 +169,9 @@ export function confirmFlowGraphRevision(flowId: string, draftVersion: number, b
   return confirmFlowGraphRevisionApi(flowId, draftVersion, baseRevisionNo)
 }
 
-// F116-5: the branch card's continuing arrow (F116-2 mainline) and the existing branch merge of a line branch.
+// F116-5: the branch card's continuing arrow (F116-2 mainline).
 export function setFlowLineMainline(flowId: string, source: string, target: string | null): Promise<void> {
   return setFlowLineMainlineApi(flowId, source, target)
-}
-
-export function mergeFlowLineBranch(projectId: string, flowId: string, lineBranch: string, flowBranch: string): Promise<FlowLineMergeResult> {
-  return mergeFlowLineBranchApi(projectId, flowId, lineBranch, flowBranch)
 }
 
 // the Graph run of a Flow. Stateless like the loaders above: which

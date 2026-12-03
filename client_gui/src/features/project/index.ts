@@ -80,7 +80,6 @@ export type {
   FlowCanvasSlot,
   FlowCanvasTitleState,
   FlowCardRef,
-  FlowCanvasUnmergedLine,
   FlowCanvasView,
   FlowCanvasViewport,
   FlowChangeSet,

@@ -2,7 +2,7 @@
  * F116-5 Canvas line bands (F116-1 requirement 3.5 refusals, 3.6, 3.8; completion criteria 3, 5, 6, 7):
  *
  * - the Canvas read's line fields (card `line`, arrow `line_no` / `continues_line`, top-level `lines` with the F116-5
- *   branch names, the run's `unmerged_lines` / `has_unmerged_lines`) reach the Graph model;
+ *   branch names) reach the Graph model;
  * - (F116 rework) no line name, number or branch is written on the Canvas — no band over a card, no left color edge;
  *   the arrows of line 2 on are drawn in their line's color (5 colors in turn), line 1 keeps the run state colors; a
  *   click on a card or an arrow of a branched Flow fades the other lines; a join card has its own shape;
@@ -110,15 +110,6 @@ describe('the Canvas read carries the lines into the Graph model', () => {
     expect(graph.edges[0]).not.toHaveProperty('lineNo')
     expect(toVueFlowNodes(graph, null)[0].data).not.toHaveProperty('line')
     expect(toVueFlowEdges(graph)[0].data).not.toHaveProperty('lineColor')
-  })
-
-  it('reads the unmerged lines of the run', () => {
-    const graph = graphOf({ run: {
-      run_id: 'r1', status: 'idle', revision_no: 1, has_unmerged_lines: true,
-      unmerged_lines: [{ line_no: 3, suffix: '_03', branch: `${FLOW_BRANCH}_03`, head: 'abc123', worktree: false }, { line_no: 4 }],
-    } })
-    expect(graph.run?.hasUnmergedLines).toBe(true)
-    expect(graph.run?.unmergedLines).toEqual([{ lineNo: 3, suffix: '_03', branch: `${FLOW_BRANCH}_03`, head: 'abc123', worktree: false }])
   })
 })
 

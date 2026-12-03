@@ -121,17 +121,6 @@ export interface FlowCanvasLines {
   violations: Array<{ nodeKey: string; lines: number[] }>
 }
 
-/** F116-5 (F116-3): a line branch the Flow branch does not hold (`run.unmerged_lines`). */
-export interface FlowCanvasUnmergedLine {
-  lineNo: number
-  suffix: string | null
-  branch: string
-  /** The branch's tip commit, when sent. */
-  head: string | null
-  /** The line's worktree is still there (its cleanup is waiting). */
-  worktree: boolean
-}
-
 /** The `commands` block of a command card on the Canvas. */
 export interface FlowCardCommandsSummary {
   count: number
@@ -378,10 +367,6 @@ export interface FlowCanvasRun {
   /** (W1): the same read's `qa_responding` (FlowRun's), absent when not sent. */
   qaResponding?: boolean
   pendingNodeKeys?: string[]
-  /** F116-5 (F116-3): the line branches the Flow branch does not hold (`unmerged_lines`); absent when not sent. */
-  unmergedLines?: FlowCanvasUnmergedLine[]
-  /** F116-5 (F116-3): the run completed and left such a line ("an unmerged line is left"); absent when not sent. */
-  hasUnmergedLines?: boolean
 }
 
 /** GET /api/v1/flows/{flowId}/canvas. */

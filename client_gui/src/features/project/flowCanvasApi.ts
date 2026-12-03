@@ -34,7 +34,6 @@ import type {
   FlowCanvasRun,
   FlowCanvasSlot,
   FlowCanvasTitleState,
-  FlowCanvasUnmergedLine,
   FlowCanvasView,
   FlowCanvasViewport,
   FlowCardRef,
@@ -218,24 +217,7 @@ function toRunBand(raw: Raw): Partial<FlowCanvasRun> {
       : {}),
     // (W1): the same read's automatic Q&A responder fact, kept only when sent.
     ...(typeof raw.qa_responding === 'boolean' ? { qaResponding: raw.qa_responding } : {}),
-    // F116-5 (F116-3): the line branches the Flow branch does not hold and whether the completed run left one.
-    ...(Array.isArray(raw.unmerged_lines) ? { unmergedLines: toUnmergedLines(raw.unmerged_lines) } : {}),
-    ...(typeof raw.has_unmerged_lines === 'boolean' ? { hasUnmergedLines: raw.has_unmerged_lines } : {}),
   }
-}
-
-/** F116-5 (F116-3): `unmerged_lines` -> the lines with a branch name, in the server's order. */
-export function toUnmergedLines(raw: unknown): FlowCanvasUnmergedLine[] {
-  if (!Array.isArray(raw)) return []
-  return raw
-    .filter((line): line is Raw => !!line && typeof line === 'object' && typeof line.branch === 'string' && !!line.branch && count(line.line_no) !== null)
-    .map((line) => ({
-      lineNo: count(line.line_no)!,
-      suffix: str(line.suffix),
-      branch: line.branch,
-      head: str(line.head),
-      worktree: line.worktree === true,
-    }))
 }
 
 /** F116-5: a card's `line` block -> FlowCanvasNodeLine, or null (no line, or malformed). */

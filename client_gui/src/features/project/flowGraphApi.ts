@@ -239,30 +239,3 @@ export async function setFlowLineMainline(flowId: string, source: string, target
     throw toGraphError(error, 'Failed to change the arrow that continues the line.')
   }
 }
-
-/** F116-5: what the existing branch merge answered for a line branch (`completed`, `conflict`, ...). */
-export interface FlowLineMergeResult {
-  /** The server's status (`merged`, `up_to_date`, `conflict`, `resolved_pending_review`, ... open key). */
-  status: string
-  /** The merge attempt left open by a conflict (the existing resolver takes it over), else null. */
-  mergeId: number | null
-}
-
-/**
- * F116-5 (requirement 3.6): POST /api/v1/projects/{projectId}/git/branches/merge — the existing branch merge, used to
- * merge a line branch the run left unmerged into its Flow branch (the Flow's worktree). Never pushed to origin
- * (requirement 4). A conflict is no error: the attempt stays open for the existing resolver (202).
- */
-export async function mergeFlowLineBranch(projectId: string, flowId: string, lineBranch: string, flowBranch: string): Promise<FlowLineMergeResult> {
-  try {
-    const response = await postRequest<Raw>(`/api/v1/projects/${encodeURIComponent(projectId)}/git/branches/merge`, {
-      source: { kind: 'branch', branch: lineBranch },
-      target: { kind: 'worktree', branch: flowBranch, group_id: flowId },
-      push: false,
-    }, canvasHeaders())
-    const data = response.data ?? {}
-    return { status: str(data.status) ?? 'merged', mergeId: num(data.merge_id) }
-  } catch (error) {
-    throw toGraphError(error, 'Failed to merge the line branch.')
-  }
-}
