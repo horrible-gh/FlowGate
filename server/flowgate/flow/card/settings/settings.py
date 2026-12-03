@@ -250,6 +250,13 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
             except fields.InvalidValue as exc:
                 raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
                     {"field": "value", "reason": exc.reason}]}, message="The value does not fit this setting.")
+            # F138: a personal AI goes on a card only by its owner's own hand. A value already stored is not
+            # judged again, so another member can still save the card's other settings.
+            if (field.kind == fields.AI and repository.values(flow_id, node_key).get(name) != checked
+                    and flow_access.ai_of_another_user(checked, user_id)):
+                raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
+                    {"field": "value", "reason": "ai_not_selectable", "cause": "not_selectable"}]},
+                    message="The value does not fit this setting.")
             clamped = field.kind == "seconds" and checked != value
             if field.kind == fields.LOCAL_BRANCH:
                 _check_merge_target(group, node_key, checked)

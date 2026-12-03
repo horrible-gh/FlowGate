@@ -397,8 +397,7 @@ def _worker(run: dict, chain: list[dict], prompt: str) -> None:
                 prepared = _svc()._prepare_retry_token(run)
                 selected_id = review.resolve_loop_provider(loop, loop["current_stage"])
                 # the run's requester may have picked their own AI.
-                selected = ai_settings_service.selectable_provider(
-                    run["project_id"], selected_id, run.get("issued_to"))
+                selected = ai_settings_service.run_selectable_provider(run, selected_id)
                 if prepared is None or selected is None:
                     run["outcome"] = "none"
                     run["end_reason"] = "document_review_loop_transition_failed"
@@ -1020,8 +1019,7 @@ def _retry_provider_chain(run: dict) -> list[dict]:
         return []
     try:
         # same provider, including the requester's own AI.
-        selected = ai_settings_service.selectable_provider(
-            run["project_id"], selected_provider_id, run.get("issued_to"))
+        selected = ai_settings_service.run_selectable_provider(run, selected_provider_id)
     except Exception:
         logger.warning("ai-invoke retry chain lookup failed for %s", run["run_id"], exc_info=True)
         return []
