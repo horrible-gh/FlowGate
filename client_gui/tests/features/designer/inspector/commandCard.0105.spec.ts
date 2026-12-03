@@ -21,6 +21,7 @@ import {
   commandFactsOf,
   commandProblem,
   commandResultView,
+  commandRunBadge,
   commandRunLine,
   commandSeconds,
   commandsMoved,
@@ -83,6 +84,22 @@ describe('Palette and Canvas', () => {
     expect(placed.data.commandCardRef).toBeUndefined()
     expect(inspectorCardState({ nodeType: 'exec', nodeId: 'gn_1', nodeRun: null })).toBeNull()
   })
+
+  it('F133: a card the run holds pending (rewound) shows no mark for its earlier run; a run going on still turns', () => {
+    const node = {
+      id: 'gn_1', kind: 'exec', title: '실행', state: 'draft', x: 0, y: 0,
+      definition: { nodeType: 'exec', docType: null, paletteItemId: 'exec', label: '실행', assignee: null, rootBound: false },
+      nodeRun: { status: 'pending', openedAt: null, finishedAt: null, resultDocId: null },
+      commands: { count: 2, first: 'echo a', lastRun: { runNo: 3, startedAt: null, finishedAt: null, ...run({ total: 2, succeeded: 2 }) } },
+    }
+    const [rewound] = toVueFlowNodes({ flowId: 'f', nodes: [node], edges: [] } as never, null)
+    expect(rewound.data.commandCard?.run).toBeNull()
+    expect(rewound.data.commandCard?.count.params.count).toBe(2)
+    const going = { ...node, commands: { ...node.commands, lastRun: { ...node.commands.lastRun, status: 'running', succeeded: 1, current: 2 } } }
+    expect(toVueFlowNodes({ flowId: 'f', nodes: [going], edges: [] } as never, null)[0].data.commandCard?.run?.glyph).toBe('running')
+    const done = { ...node, nodeRun: { ...node.nodeRun, status: 'done' } }
+    expect(toVueFlowNodes({ flowId: 'f', nodes: [done], edges: [] } as never, null)[0].data.commandCard?.run?.glyph).toBe('check')
+  })
 })
 
 describe('API mapping', () => {
@@ -101,9 +118,33 @@ describe('API mapping', () => {
 
 describe('Inspector lines and windows (model)', () => {
   it('summarizes the commands line', () => {
-    expect(commandsSummary(0, null)).toBeNull()
-    expect(commandsSummary(1, 'cp a b')).toEqual({ key: 'commands.summary_one', params: { first: 'cp a b' } })
-    expect(commandsSummary(3, 'cp -r dist/ /srv/share/flowgate/')).toEqual({ key: 'commands.summary', params: { count: 3, first: 'cp -r dist/ /srv/share/flow…', rest: 2 } })
+    expect(commandsSummary(0)).toBeNull()
+    expect(commandsSummary(1)).toEqual({ key: 'commands.summary', params: { count: 1 } })
+    expect(commandsSummary(3)).toEqual({ key: 'commands.summary', params: { count: 3 } })
+  })
+
+  it('gives the run history line one badge, without run no., time or stop point (F133)', () => {
+    expect(commandRunBadge(run({ total: 2, succeeded: 2 }))).toEqual({ key: 'badge.succeeded', params: { total: 2, succeeded: 2 }, tone: 'success' })
+    expect(commandRunBadge(run({ status: 'running', succeeded: 1, current: 2 }))).toEqual({ key: 'badge.running', params: {}, tone: 'info' })
+    expect(commandRunBadge(run({ status: 'partial', total: 2, succeeded: 1 }))).toMatchObject({ key: 'badge.partial', tone: 'warning' })
+    expect(commandRunBadge(run({ status: 'failed', total: 2, succeeded: 1, stoppedAt: 2 }))).toEqual({ key: 'badge.failed', params: { total: 2, succeeded: 1 }, tone: 'danger' })
+    expect(commandRunBadge(run({ status: 'interrupted' }))).toMatchObject({ key: 'badge.interrupted', tone: 'danger' })
+    for (const locale of ['ko', 'en', 'ja'] as const) {
+      const all = messages[locale] as unknown as Record<string, Record<string, string>>
+      for (const key of ['running', 'succeeded', 'partial', 'failed', 'interrupted']) expect(all.badge[key]).toBeTruthy()
+      expect(all.commands.summary_one).toBeUndefined()
+      expect(all.runs.summary).toBeUndefined()
+      expect(all.runs.summary_took).toBeUndefined()
+    }
+    for (const locale of ['ko', 'en', 'ja'] as const) i18n.global.mergeLocaleMessage(locale, { gui: { inspector: { commandCard: messages[locale] } } })
+    i18n.global.locale.value = 'ko'
+    const t = (key: string, params: Record<string, unknown> = {}) => i18n.global.t(`gui.inspector.commandCard.${key}`, params)
+    expect(t('commands.summary', { count: 2 })).toBe('2개')
+    expect(t('commands.empty')).toBe('비어 있음')
+    expect(t('badge.succeeded', { succeeded: 2, total: 2 })).toBe('성공 2/2')
+    expect(t('badge.running')).toBe('실행 중')
+    expect(t('badge.failed', { succeeded: 1, total: 2 })).toBe('실패 1/2')
+    expect(t('runs.empty')).toBe('아직 실행 안 함')
   })
 
   it('names a run by how it ended', () => {
@@ -199,8 +240,9 @@ describe('no guidance text (0105, mockup 9kx92zxg v3)', () => {
       const window = messages[locale].window as Record<string, string>
       for (const gone of ['notice_lead', 'notice', 'none', 'pick', 'field_command_hint', 'field_cwd_hint', 'output_note']) expect(window[gone]).toBeUndefined()
       expect(window.field_cwd_placeholder).toBeTruthy()
-      expect(messages[locale].commands.empty).toBe('—')
-      expect(messages[locale].runs.empty).toBe('—')
+      // F133: the empty lines say so in words, not a dash
+      expect(messages[locale].commands.empty).not.toBe('—')
+      expect(messages[locale].runs.empty).not.toBe('—')
     }
   })
 })

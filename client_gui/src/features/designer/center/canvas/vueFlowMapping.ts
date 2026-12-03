@@ -206,7 +206,11 @@ export function toVueFlowNodes(
     // A command card has no AI and no document: its footer holds the ✎ of its commands, its head row how they last ended.
     const commandCard = node.definition?.nodeType === COMMAND_NODE_TYPE
     if (commandCard) {
-      data.commandCard = commandCardView(node.commands)
+      const view = commandCardView(node.commands)
+      // F133: a card the run holds pending (rewound by the Graph Time Machine, or not opened yet) has not run in it: its
+      // earlier runs stay the Inspector's 실행 기록, never its head-row state (no mark, as every pending card).
+      const pending = cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id))?.status === 'pending'
+      data.commandCard = pending && view.run?.glyph !== 'running' ? { ...view, run: null } : view
       if (!node.id.startsWith('tmp_')) data.commandCardRef = { flowId: graph.flowId, nodeKey: node.id, short: node.cardRef?.short ?? '', title: node.title }
     }
     const cardState = node.definition?.nodeType !== 'gate' && !commandCard ? cardStateView(cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id)), node.cardDocuments?.find(line => line.slot === 'report')?.docReviewStatus ?? node.document?.docReviewStatus) : null
