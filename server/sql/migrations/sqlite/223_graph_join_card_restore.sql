@@ -1,16 +1,24 @@
--- 219_graph_join_card.sql — F116-4 (join card, requirement 3.3)
--- graph_draft_nodes.node_type and graph_revision_nodes.node_type admit 'join': the join card, the one card that takes
--- arrows from two or more lines (F116-2 defined it in the model; F116-4 stores and runs it). A join card has no
--- document type (the document / doc_type pairing CHECK already holds for it) and no assignee.
+-- 223_graph_join_card_restore.sql — F116-6: widen the node_type CHECK and put back the join cards 215a held
+-- Pairs with 215a_graph_join_hold.sql. On a pre-merge F116 database the boot rename repair records 222_graph_join_card
+-- as already applied (it was applied as 219_graph_join_card), so 222 does not run there, while 216_graph_command_cards
+-- has just rebuilt the CHECK with 'exec' and without 'join'. This file therefore rebuilds the CHECK to the full list itself
+-- (the same statements as 222: document, gate, custom, exec, join) and then sets every row 215a recorded back to 'join'.
+-- Only rows that are still 'custom' are touched. The hold table is dropped at the end.
+-- On a fresh database and on a feature/v0.2.0 database the hold table is empty: this run only rebuilds the CHECK that
+-- 222 has just built (same list) and changes no row. The hold table is created first if it is missing, so the file
+-- also runs on its own.
 --
--- SQLite cannot widen a CHECK in place, so both tables are rebuilt: every column, every row is kept (the 166 shape).
--- The replacement is created, filled, the old table dropped and the replacement renamed into place, so the foreign
--- keys that name graph_revision_nodes (graph_revision_edges, 143's assignment table) still name it and are never
--- rewritten to another table. The group cleanup trigger names both tables in its body: it is dropped before the old
--- tables go and created again (same name, same body) after the replacements are in place. Safe to run again: the
--- replacement names are cleared first and a second run rebuilds the same tables.
+-- SQLite cannot widen a CHECK in place: both tables are rebuilt with every column and row kept (the 222 / 166 shape).
 PRAGMA foreign_keys=OFF;
 BEGIN;
+
+CREATE TABLE IF NOT EXISTS graph_join_card_holds (
+    node_table   TEXT NOT NULL CHECK (node_table IN ('draft', 'revision')),
+    group_id     TEXT NOT NULL,
+    revision_no  INTEGER NOT NULL,
+    node_key     TEXT NOT NULL,
+    PRIMARY KEY (node_table, group_id, revision_no, node_key)
+);
 DROP TABLE IF EXISTS graph_draft_nodes_new;
 DROP TABLE IF EXISTS graph_revision_nodes_new;
 
@@ -18,7 +26,7 @@ CREATE TABLE graph_draft_nodes_new (
     group_id              TEXT NOT NULL REFERENCES graph_drafts(group_id) ON DELETE CASCADE,
     node_key              TEXT NOT NULL,
     ordinal               INTEGER NOT NULL CHECK (ordinal >= 0),
-    node_type             TEXT NOT NULL CHECK (node_type IN ('document', 'gate', 'custom', 'join')),
+    node_type             TEXT NOT NULL CHECK (node_type IN ('document', 'gate', 'custom', 'exec', 'join')),
     doc_type              TEXT,
     palette_item_id       TEXT,
     label                 TEXT NOT NULL,
@@ -42,7 +50,7 @@ CREATE TABLE graph_revision_nodes_new (
     revision_no           INTEGER NOT NULL,
     node_key              TEXT NOT NULL,
     ordinal               INTEGER NOT NULL CHECK (ordinal >= 0),
-    node_type             TEXT NOT NULL CHECK (node_type IN ('document', 'gate', 'custom', 'join')),
+    node_type             TEXT NOT NULL CHECK (node_type IN ('document', 'gate', 'custom', 'exec', 'join')),
     doc_type              TEXT,
     palette_item_id       TEXT,
     label                 TEXT NOT NULL,
@@ -70,10 +78,20 @@ ALTER TABLE graph_revision_nodes_new RENAME TO graph_revision_nodes;
 -- SQLite only (142's §5.3 trigger, unchanged): FK-independent cleanup for hard deletes run with foreign_keys OFF.
 CREATE TRIGGER IF NOT EXISTS trg_graph_definitions_group_deleted AFTER DELETE ON groups BEGIN DELETE FROM graph_draft_edges WHERE group_id = OLD.group_id; DELETE FROM graph_draft_nodes WHERE group_id = OLD.group_id; DELETE FROM graph_drafts WHERE group_id = OLD.group_id; DELETE FROM graph_revision_edges WHERE group_id = OLD.group_id; DELETE FROM graph_revision_nodes WHERE group_id = OLD.group_id; DELETE FROM graph_revisions WHERE group_id = OLD.group_id; END;
 
+
+-- Put back the join cards 215a held (only rows still stored as custom), then drop the hold table.
+UPDATE graph_draft_nodes SET node_type = 'join'
+ WHERE node_type = 'custom'
+   AND EXISTS (SELECT 1 FROM graph_join_card_holds h
+                WHERE h.node_table = 'draft' AND h.group_id = graph_draft_nodes.group_id
+                  AND h.node_key = graph_draft_nodes.node_key);
+UPDATE graph_revision_nodes SET node_type = 'join'
+ WHERE node_type = 'custom'
+   AND EXISTS (SELECT 1 FROM graph_join_card_holds h
+                WHERE h.node_table = 'revision' AND h.group_id = graph_revision_nodes.group_id
+                  AND h.revision_no = graph_revision_nodes.revision_no AND h.node_key = graph_revision_nodes.node_key);
+DROP TABLE IF EXISTS graph_join_card_holds;
+
 COMMIT;
 PRAGMA foreign_keys=ON;
 
--- ── DOWN (rollback) ───────────────────────────────────────────────────────────
--- Not advised: a stored join card would break the narrower CHECK. Default rollback = revert the code only (the widened
--- CHECK stays; a join card then stays open with nothing merged until the code is back).
--- ── END DOWN ──────────────────────────────────────────────────────────────────
