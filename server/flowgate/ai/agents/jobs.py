@@ -64,6 +64,11 @@ CLAIM_WAIT_POLLED = "polled_not_taken"              # it polled after the Job wa
 CLAIM_WAIT_BUSY = "agent_busy"                      # online, no poll since queued, holds Jobs (slots full)
 CLAIM_WAIT_NO_POLL = "claim_polling_stopped"        # online, no poll since queued, holds nothing
 
+# An idle Agent polls claim several times a second. ``agents.last_claim_poll_at`` only feeds the
+# verdict above, so claim() rewrites it at most this often -- except when a newer stamp could
+# change that verdict (see ``_poll_stamp_due``), in which case it is written at once.
+CLAIM_POLL_STAMP_SECONDS = 10
+
 # Identity of THIS server process for retrieval ownership. A restart gets a new one, so
 # an owner written by a previous process is recognisably orphaned.
 PROCESS_OWNER_PREFIX = "proc_" + uuid.uuid4().hex
@@ -248,6 +253,13 @@ class AgentJobService:
         return owner is None or self._requester_allowed(owner, row.get("project_id"))
 
     def _reclaim(self, ts):
+        # Every statement below (and in _advance_ai) only reads or changes NEW / CLAIMED /
+        # STARTED Jobs, and a terminal Job never becomes active again. With no active Job
+        # the whole pass is a no-op, so an idle claim poll pays one indexed read for it.
+        if not self.s._fetch_one(
+            "SELECT 1 AS present FROM agent_jobs WHERE status IN ('NEW','CLAIMED','STARTED') LIMIT 1", [],
+        ):
+            return
         # AI-run Jobs are settled first and never re-queued (one claim only, §3-4).
         self._advance_ai(ts)
         self.s._execute_affected(
@@ -654,18 +666,53 @@ class AgentJobService:
             self._note_claim_refusal(credential, exc)
             raise
 
+    def _poll_stamp_due(self, agent_id, seen, ts):
+        """Whether this authenticated poll must rewrite ``agents.last_claim_poll_at``.
+
+        The stamp only feeds ``_claim_wait_cause``. It is rewritten when it is missing, older
+        than CLAIM_POLL_STAMP_SECONDS (or ahead of this clock), not newer than the last refused
+        claim, or older than a NEW AI-run Job waiting for this Agent -- the cases in which a
+        newer stamp changes the verdict. Any other poll leaves the verdict as it is.
+        """
+        poll = (seen or {}).get("last_claim_poll_at")
+        if not poll:
+            return True
+        poll = str(poll)
+        now = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        if not _stamp(now - timedelta(seconds=CLAIM_POLL_STAMP_SECONDS)) < poll <= ts:
+            return True
+        refusal = seen.get("last_claim_refusal_at")
+        if refusal and str(refusal) >= poll:
+            return True
+        return bool(self.s._fetch_one(
+            """SELECT 1 AS present FROM agent_jobs WHERE status='NEW' AND target_agent_id=?
+                   AND ai_run_id IS NOT NULL AND created_at>? LIMIT 1""",
+            [agent_id, poll],
+        ))
+
     def _claim(self, credential):
         with self.s.transaction():
             agent_id = self._auth(credential, claim=True)
             ts = _stamp(_now())
-            # an authenticated poll, kept so a claim timeout can tell "the Agent
-            # stopped polling" from "it polled and did not take the Job".
-            self.s._execute_affected("UPDATE agents SET last_claim_poll_at=? WHERE agent_id=?", [ts, agent_id])
-            self._reclaim(ts)
-            # The preceding UPDATE locks this Agent until commit. Current/locking reads
-            # also avoid a stale MySQL REPEATABLE READ snapshot from authentication.
             from flowgate.infra.db import dialect
             lock = " FOR UPDATE" if getattr(self.s, "dialect", dialect.SQLITE) != dialect.SQLITE else ""
+            # Lock this Agent first, whether or not the poll stamp is rewritten: claims of one
+            # Agent stay serialized and every claim still takes the Agent row before any Job
+            # row (_reclaim), as when the stamp was written on every poll.
+            seen = self.s._fetch_one(
+                "SELECT last_claim_poll_at,last_claim_refusal_at FROM agents WHERE agent_id=?" + lock, [agent_id])
+            if self._poll_stamp_due(agent_id, seen, ts):
+                # an authenticated poll, kept so a claim timeout can tell "the Agent
+                # stopped polling" from "it polled and did not take the Job".
+                self.s._execute_affected("UPDATE agents SET last_claim_poll_at=? WHERE agent_id=?", [ts, agent_id])
+            elif not lock:
+                # SQLite has no row lock: keep opening the write transaction here, before the
+                # capacity read, as the unconditional stamp did. The value does not change.
+                self.s._execute_affected(
+                    "UPDATE agents SET last_claim_poll_at=last_claim_poll_at WHERE agent_id=?", [agent_id])
+            self._reclaim(ts)
+            # This Agent is locked until commit (see above). Current/locking reads
+            # also avoid a stale MySQL REPEATABLE READ snapshot from authentication.
             capacity = self.s._fetch_one("SELECT max_concurrent_jobs FROM agents WHERE agent_id=?" + lock, [agent_id])
             held = self.s._fetch_all(
                 "SELECT job_id,attempt_id FROM agent_jobs WHERE lease_owner_agent_id=? AND "
