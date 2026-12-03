@@ -108,6 +108,100 @@ def test_a_result_really_carried_from_an_earlier_run_keeps_that_run(monkeypatch)
     assert (row["result_origin"], row["carried_from_run_id"]) == ("carried", "run_3")
 
 
+# ── the report lists the evidence of the result it shows ─────────────────────
+
+def _file(key, attempt=1, at=None):
+    return {"key": key, "display_name": key + ".txt", "uploaded_at": at,
+            "test_evidence": {"case_id": "TC-001", "kind": "output", "attempt": attempt}}
+
+
+def _case(status="PASS", **meta):
+    return {"kind": "case", "case_no": "TC-001", "case_status": status, "case_meta": json.dumps(meta)}
+
+
+def _listed(monkeypatch, files, stored=None, runs=(), cases=None):
+    from flowgate.delivery.verify.runs import evidence
+
+    monkeypatch.setattr(test_run_service, "_read_doc_content_or_empty", lambda d: SPEC)
+    monkeypatch.setattr(evidence, "tagged", lambda d: files)
+    monkeypatch.setattr(card_changes.test_runs, "list_by_doc", lambda doc_id: list(runs))
+    monkeypatch.setattr(card_changes.test_runs, "list_cases", lambda run_id: (cases or {}).get(run_id, []))
+    [row] = card_changes.current_rows({"doc_id": "d_ts", "group_id": "f"}, {"run_id": "run_9"},
+                                      stored or _stored(result_origin="payload", carried_from_run_id=None))
+    return [item["value"] for item in row["evidence"]]
+
+
+RUN_9 = {"run_id": "run_9", "created_at": "2026-12-03T22:17:00+09:00", "finished_at": "2026-12-03T22:17:00+09:00"}
+RUN_4 = {"run_id": "run_4", "created_at": "2026-12-03T22:07:00+09:00", "finished_at": "2026-12-03T22:07:00+09:00"}
+RUN_2 = {"run_id": "run_2", "created_at": "2026-12-03T21:40:00+09:00", "finished_at": "2026-12-03T21:40:00+09:00"}
+OLD, NEW = _file("OLD", at="2026-12-03T13:05:00Z"), _file("NEW", at="2026-12-03T13:15:00Z")    # 22:05 / 22:15 JST
+
+
+def test_a_file_the_record_already_holds_is_listed_once(monkeypatch):
+    """The same file was listed twice: the record's own link, and the tagged attachment again."""
+    held = [{"kind": "file", "value": "fg-attachment:K1", "label": "K1.txt"}, {"kind": "text", "value": "seen"}]
+    stored = _stored(result_origin="payload", carried_from_run_id=None, evidence=held)
+    assert _listed(monkeypatch, [_file("K1"), _file("K2")], stored) == ["fg-attachment:K1", "seen", "fg-attachment:K2"]
+
+
+def test_only_the_latest_attempt_of_a_case_is_listed(monkeypatch):
+    assert _listed(monkeypatch, [_file("A1", 1), _file("A2", 2), _file("B2", 2)]) == [
+        "fg-attachment:A2", "fg-attachment:B2"]
+
+
+def test_a_test_run_again_lists_its_own_files_not_those_of_the_run_before(monkeypatch):
+    """A card that runs its test again records a new result in the same attempt: the report listed both runs' files
+    and its reviewer could not tell which set was the run's."""
+    runs, cases = [RUN_9, RUN_4], {"run_4": [_case(result_origin="payload")]}
+    assert _listed(monkeypatch, [OLD, NEW], runs=runs, cases=cases) == ["fg-attachment:NEW"]
+
+
+def test_a_carried_result_keeps_the_files_of_the_run_it_was_recorded_in(monkeypatch):
+    runs = [RUN_9, RUN_4, RUN_2]
+    cases = {"run_4": [_case(result_origin="payload")], "run_2": [_case(result_origin="payload")]}
+    stored = _stored(result_origin="carried", carried_from_run_id="run_4")
+    before = _file("FIRST", at="2026-12-03T12:30:00Z")                                        # 21:30 JST, before run_2
+    assert _listed(monkeypatch, [before, OLD, NEW], stored, runs, cases) == ["fg-attachment:OLD", "fg-attachment:NEW"]
+
+
+@pytest.mark.parametrize("runs, cases", [
+    ([RUN_9], {}),                                                             # no earlier record
+    ([RUN_9, RUN_4], {"run_4": [_case("NOT_RUN", result_origin="missing")]}),  # never recorded before
+    ([RUN_9, RUN_4], {"run_4": [_case(result_origin="carried", carried_from_run_id="run_2")]}),
+    ([RUN_9, {**RUN_4, "result_meta": json.dumps({"run_kind": "spec_execution"})}],
+     {"run_4": [_case(result_origin="payload")]}),                             # an execution is no result record
+])
+def test_with_no_earlier_record_every_file_of_the_attempt_is_listed(monkeypatch, runs, cases):
+    assert _listed(monkeypatch, [OLD, NEW], runs=runs, cases=cases) == ["fg-attachment:OLD", "fg-attachment:NEW"]
+
+
+def test_a_boundary_that_cannot_be_judged_hides_nothing(monkeypatch):
+    runs, cases = [RUN_9, RUN_4], {"run_4": [_case(result_origin="payload")]}
+    assert _listed(monkeypatch, [OLD, _file("OLDER", at="2026-12-03T13:00:00Z")], runs=runs, cases=cases) == [
+        "fg-attachment:OLD", "fg-attachment:OLDER"]                            # none is newer: all stay
+    assert _listed(monkeypatch, [_file("X"), NEW], runs=runs, cases=cases) == [
+        "fg-attachment:X", "fg-attachment:NEW"]                                # an unknown upload time stays
+
+    def broken(doc_id):
+        raise RuntimeError("runs not read")
+
+    monkeypatch.setattr(card_changes.test_runs, "list_by_doc", broken)
+    assert card_changes.current_files({"doc_id": "d_ts"}, {"run_id": "run_9"}, {"case_id": "TC-001"},
+                                      [OLD, NEW]) == [OLD, NEW]
+
+
+@pytest.mark.parametrize("locale", ["ko", "en", "ja"])
+def test_the_report_tells_the_evidence_address_from_the_api_base(locale):
+    """The reviewer called the path as written (no API base) and got 404."""
+    rows = [{"case_id": "TC-001", "title": "t", "required": True, "execution_mode": "manual", "expected": "e",
+             "actual": "a", "status": "PASS", "evidence": [{"kind": "file", "value": "fg-attachment:K1", "label": "K1"}]}]
+    text = spec.render_report_markdown(doc={"doc_id": "f.0002-TS"}, run={"run_id": "run_9", "revision_no": 1},
+                                       rows=rows, summary={"overall": "PASS"}, unmapped=[], conflicts=[], title="T",
+                                       locale=locale)
+    assert ">/documents/f.0002-TS/test-spec/evidence`" in text and "`.../api/v1`" in text and "404" in text
+    assert "`GET <" in text and "/<key>/download" in text
+
+
 def test_a_report_with_no_source_does_not_claim_to_match_the_source():
     no_source = test_run_service._tsr_basis_section({"live_verdict": {"state": "valid", "reasons": []}}, "ko")
     assert "현재 소스와 같음" not in no_source and "비교할 소스 없음" in no_source

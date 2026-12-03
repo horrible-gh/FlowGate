@@ -32,6 +32,12 @@ const ko = {
     start_failed: 'AI를 시작하지 못했습니다', call_failed: 'AI 호출이 실패했습니다', admission_refused: 'AI 실행이 거절되었습니다',
     run_error: '실행 오류', other: '실행 오류',
   },
+  // F134: why a review ended without passing (the failure detail `review_not_passed:<stop>`), in words; any other detail as sent.
+  failure_detail: {
+    review_count_exhausted: '검수 횟수를 모두 사용했습니다', retry_exhausted: '검수가 통과하지 못한 채 끝났습니다',
+    total_timeout: '검수 제한 시간을 넘겼습니다', review_verdict_hold: '검수 AI가 보류 의견을 냈습니다',
+    review_stalled: '검수가 진행되지 않아 멈췄습니다', restart_orphaned: '서버 재시작으로 검수가 중단되었습니다',
+  },
   steps_summary: '카드 {n}개',
   more: '외 {n}개',
   detail: '상세',
@@ -86,6 +92,11 @@ const en: typeof ko = {
     start_failed: 'The AI could not start', call_failed: 'The AI call failed', admission_refused: 'The AI run was refused',
     run_error: 'Run error', other: 'Run error',
   },
+  failure_detail: {
+    review_count_exhausted: 'Review attempts are used up', retry_exhausted: 'The review ended without passing',
+    total_timeout: 'The review ran out of time', review_verdict_hold: 'The review AI put it on hold',
+    review_stalled: 'The review stalled and stopped', restart_orphaned: 'The review was interrupted by a server restart',
+  },
   steps_summary: '{n} cards',
   more: '{n} more',
   detail: 'Details',
@@ -139,6 +150,11 @@ const ja: typeof ko = {
     review_rejected: 'レビューで差し戻されました', dispatch_failed: 'カードを開始できませんでした', node_failed: 'カードの実行でエラーが発生しました',
     start_failed: 'AIを開始できませんでした', call_failed: 'AI呼び出しが失敗しました', admission_refused: 'AI実行が拒否されました',
     run_error: '実行エラー', other: '実行エラー',
+  },
+  failure_detail: {
+    review_count_exhausted: 'レビュー回数を使い切りました', retry_exhausted: 'レビューが通過しないまま終了しました',
+    total_timeout: 'レビューの制限時間を超えました', review_verdict_hold: 'レビューAIが保留意見を出しました',
+    review_stalled: 'レビューが進まず停止しました', restart_orphaned: 'サーバー再起動でレビューが中断されました',
   },
   steps_summary: 'カード {n}件',
   more: 'ほか {n}件',

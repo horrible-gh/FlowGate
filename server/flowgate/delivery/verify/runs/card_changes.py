@@ -25,6 +25,13 @@ def current_rows(doc, run, stored):
                 (spec.stored_case_to_row(c) for c in stored if (c.get("kind") or "case") == "case")}
     rows = spec.map_results(cases, [], previous=previous)["cases"]
     tagged = evidence.tagged(doc)
+    read = {}
+
+    def cases_of(run_id):
+        if run_id not in read:
+            read[run_id] = test_runs.list_cases(run_id)
+        return read[run_id]
+
     for row in rows:
         # F134: this projects the run's own record, so nothing is carried here. ``map_results`` marks every row it
         # takes from ``previous`` as carried from ``previous_run_id``; given the run's own id, each evidence line of
@@ -34,11 +41,84 @@ def current_rows(doc, run, stored):
         if kept is not None:
             row["result_origin"] = kept.get("result_origin") or "payload"
             row["carried_from_run_id"] = kept.get("carried_from_run_id") or None
+        files = [item for item in tagged
+                 if spec.case_id_key(item["test_evidence"]["case_id"]) == spec.case_id_key(row["case_id"])]
         links = [{"kind": "file", "value": "fg-attachment:" + item["key"],
                   "label": item.get("display_name") or item["key"]}
-                 for item in tagged if spec.case_id_key(item["test_evidence"]["case_id"]) == spec.case_id_key(row["case_id"])]
-        row["evidence"] = [*(row.get("evidence") or []), *links]
+                 for item in current_files(doc, run, row, files, cases_of)]
+        # F134: a link the record already holds (the file the result was submitted with) is listed once
+        merged, seen = [], set()
+        for item in [*(row.get("evidence") or []), *links]:
+            mark = (item.get("kind"), item.get("value"))
+            if item.get("value") and mark in seen:
+                continue
+            seen.add(mark)
+            merged.append(item)
+        row["evidence"] = merged
     return rows
+
+
+_RECORDED = ("PASS", "FAIL", "BLOCKED")
+
+
+def _at(value):
+    """A stored timestamp (a run's JST ISO string, an attachment's UTC ``...Z``) as an aware datetime, else None."""
+    from datetime import datetime
+    try:
+        at = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return at if at.tzinfo is not None else None
+
+
+def _previous_record_at(doc, run, row, cases_of):
+    """When the case's result was recorded before the record this row shows (the run itself, or the earlier run its
+    result is carried from): the end of the newest earlier result record holding the case's own PASS / FAIL / BLOCKED.
+    None: there is none, or it cannot be told."""
+    shown = row.get("carried_from_run_id") or run.get("run_id")
+    key = spec.case_id_key(row["case_id"])
+    older = False
+    for item in test_runs.list_by_doc(doc["doc_id"]):                        # newest first
+        if not older:
+            older = item["run_id"] == shown
+            continue
+        if spec.load_result_meta(item.get("result_meta")).get("run_kind") in ("initialization", "spec_execution"):
+            continue
+        for case in cases_of(item["run_id"]):
+            if (case.get("kind") or "case") != "case" or spec.case_id_key(case.get("case_no") or "") != key:
+                continue
+            meta = spec.load_result_meta(case.get("case_meta"))
+            if meta.get("result_origin") == "missing" or meta.get("carried_from_run_id"):
+                continue
+            if case.get("case_status") in _RECORDED:
+                return _at(item.get("finished_at") or item.get("created_at"))
+    return None
+
+
+def current_files(doc, run, row, files, cases_of=None):
+    """F134: the evidence files of a case the report lists -- those of the result it shows, not every file ever
+    uploaded for the case. The files of the case's latest attempt (as the scenario list counts them,
+    ``spec.evidence_counts``), and of those the ones uploaded after the case's previous recorded result: a card that
+    runs its test again records a new result in the same attempt, and the report listed the files of every earlier run
+    beside the new ones (its reviewer could not tell which set belonged to the run). A boundary that cannot be read,
+    or one that would leave no file, keeps the attempt's files as they are."""
+    if len(files) < 2:
+        return files
+    latest = max(item["test_evidence"].get("attempt") or 1 for item in files)
+    files = [item for item in files if (item["test_evidence"].get("attempt") or 1) == latest]
+    if len(files) < 2:
+        return files
+    try:
+        since = _previous_record_at(doc, run or {}, row, cases_of or test_runs.list_cases)
+    except Exception:  # noqa: BLE001 -- the report is still written, with the attempt's files
+        import logging
+        logging.getLogger(__name__).warning("evidence boundary not read doc=%s", doc.get("doc_id"), exc_info=True)
+        return files
+    if since is None:
+        return files
+    kept = [item for item in files if (_at(item.get("uploaded_at")) or since) > since]
+    unknown = [item for item in files if _at(item.get("uploaded_at")) is None]
+    return [item for item in files if item in kept or item in unknown] if kept else files
 
 
 def regenerate(doc):
