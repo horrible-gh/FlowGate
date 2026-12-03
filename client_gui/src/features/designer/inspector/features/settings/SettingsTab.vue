@@ -726,7 +726,7 @@ const views = computed(() => {
   return out
 })
 
-const { labelOf, isInstructionReview, advancedLabel, planHint, optionsOf, hintOf } = useSettingsFieldText(views, kind, (key, params) => t(key, params ?? {}))
+const { labelOf, isInstructionReview, advancedLabel, planHint, optionsOf, hintOf } = useSettingsFieldText(views, kind, (key, params) => t(key, params ?? {}), (field) => cardSettingsDurationDefault(card.node.value, field))
 const { verifyCustom, verifyCustomShown, verifyCustomText, verifyCustomRange, verifyCustomInvalid, selectValue, onVerifyPick, onVerifyCustomInput, commitVerifyCustom } = useVerifyCustom(views, onChange)
 
 /** the WP card's AI pre-instruction writing switch: its value, whether it may change, its tooltip. */

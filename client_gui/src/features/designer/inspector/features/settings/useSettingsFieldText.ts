@@ -1,6 +1,7 @@
 import type { ComputedRef } from 'vue'
+import { durationParts } from '../../parts/durationModel'
 import { AI_ADVANCED_FIELDS } from './cardRolesModel'
-import type { CardSettingsField } from './cardSettingsModel'
+import type { CardSettingsDurationField, CardSettingsField } from './cardSettingsModel'
 import { visibleReviewCountOptions } from './reviewCountModel'
 import type { SettingsOption } from './settingsModel'
 
@@ -23,8 +24,11 @@ export function useSettingsFieldText(
   views: ComputedRef<Record<CardSettingsField, FieldView>>,
   kind: ComputedRef<'run' | 'test' | 'plan'>,
   t: Translate,
+  durationDefault: (field: CardSettingsDurationField) => number,
 ) {
   const labelOf = (option: SettingsOption) => option.label ?? t(k(option.key ?? ''), option.params)
+  const durationHint = (key: string, field: CardSettingsDurationField) =>
+    t(k(key), { value: durationParts(durationDefault(field)).map(([n, part]) => t(runKey(`duration.part_${part}`), { n })).join(' ') })
 
   function fieldLabel(field: CardSettingsField): string {
     return field === 'after_review_exhausted' ? t(k('after_review_exhausted.label')) : t(runKey(field))
@@ -63,10 +67,10 @@ export function useSettingsFieldText(
     if (field === 'after_review_exhausted') return t(k(`after_review_exhausted.${views.value.after_review_exhausted.value === 'stop' ? 'stop' : 'continue'}_hint`))
     if (field === 'instruction_review_count') return t(k('after_review_exhausted.instruction_hint'))
     if (field === 'verify_max_runs') return t(k('verify.max_runs_hint'))
-    if (field === 'verify_run_sec') return t(k('verify.run_sec_hint'))
-    if (field === 'time_limit_sec') return t(k('time.time_limit_hint'))
+    if (field === 'verify_run_sec') return durationHint('verify.run_sec_hint', field)
+    if (field === 'time_limit_sec') return durationHint('time.time_limit_hint', field)
     if (field === 'ai_judge_mode') return t(k(`test_time.mode_${views.value.ai_judge_mode.value === 'fixed' ? 'fixed' : 'case_count'}_hint`))
-    if (field === 'ai_judge_run_sec') return t(k('test_time.run_hint'))
+    if (field === 'ai_judge_run_sec') return durationHint('test_time.run_hint', field)
     if (field === 'ai_judge_runs') return t(k('test_time.runs_hint'))
     return field === 'review_count' ? planHint('review_count') : null
   }

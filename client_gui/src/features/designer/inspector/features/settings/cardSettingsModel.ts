@@ -213,7 +213,7 @@ export function cardSettingsVerifyCustomValue(field: CardSettingsVerifyField, te
 }
 
 /**
- * The combo of a verification option: the presets (the default 10 runs / 1 minute among them; there is no blank system
+ * The combo of a verification option: the presets (the default 10 runs among them; there is no blank system
  * defaults entry), the stored value when it is none of them (so the shown value stays the stored one), then the custom
  * entry. A preset or stored value is labelled with the `count.times` message.
  */
