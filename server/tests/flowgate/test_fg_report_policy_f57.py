@@ -404,6 +404,6 @@ def test_no_review_round_and_the_card_run_limits_are_unchanged(store, events, ai
     # a policy rejection is a run event of its own cause, never a review loop or a review round record
     assert {e["cause"] for e in events} == {rpc.REJECTED}
     # the card run limits keep their current defaults (nothing here reads or changes them)
-    assert (fields.DEFAULT_VERIFY_MAX_RUNS, fields.DEFAULT_VERIFY_RUN_MINUTES) == (10, 1)
+    assert (fields.DEFAULT_VERIFY_MAX_RUNS, fields.DEFAULT_VERIFY_RUN_MINUTES) == (10, 5)
     text = open(fields.__file__, encoding="utf-8").read()
     assert "report_policy" not in text and "policy_reject" not in text

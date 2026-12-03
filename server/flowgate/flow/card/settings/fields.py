@@ -111,9 +111,9 @@ CARD_KINDS = (RUN, TEST, REQUIREMENT, CHECK, PLAN)
 # Value kinds.
 CHOICE, AI, REPEAT, MINUTES, LIMIT, TEAM, BRANCH, FLAG = (
     "choice", "ai", "repeat", "minutes", "limit", "team", "branch", "flag")
-# (1-A): the two verification (self-check) options of a run card. They are managed per card only
-# (no system setting): a card with no stored value runs with the fixed defaults below (10 runs,
-# 1 minute); the field's ``choices`` are the combo's presets, and any whole number inside the range below is also a
+# (1-A): the two verification (self-check) options of a run card. A card with no stored value runs with
+# 10 runs and the runner's own default time, else the system default below (``run_defaults``);
+# the field's ``choices`` are the combo's presets, and any whole number inside the range below is also a
 # value (the combo's custom entry).
 VERIFY_RUNS, VERIFY_MINUTES = "verify_runs", "verify_minutes"
 # an exact local branch name with no repository context (no BRANCH pattern, no choices).
@@ -124,6 +124,7 @@ LOCAL_BRANCH = "local_branch"
 TIME_LIMIT_MINUTES = (30, 45, 60, 90, 120, 180, 240)
 # card execution defaults, shared by display and dispatch.
 DEFAULT_TIME_LIMIT_MINUTES = 240
+DEFAULT_TIME_LIMIT_SEC = DEFAULT_TIME_LIMIT_MINUTES * 60
 DEFAULT_RESTART_COUNT = 3
 LIMIT_MIN, LIMIT_MAX = 1, 999
 # flowgate.v02test.0053 0003-T (1-A): 검증 최대 횟수 (a whole number of 1 or more) and 검증 1회 최대 시간 (minutes, 1..30: the
@@ -131,7 +132,7 @@ LIMIT_MIN, LIMIT_MAX = 1, 999
 VERIFY_RUN_CHOICES = (1, 2, 3, 5, 10)
 VERIFY_RUNS_MIN = 1                     # no upper bound: the earlier implementation 'a whole number of 1 or more'
 VERIFY_MINUTE_CHOICES = (1, 2, 3, 5, 10)
-DEFAULT_VERIFY_MAX_RUNS, DEFAULT_VERIFY_RUN_MINUTES = 10, 1
+DEFAULT_VERIFY_MAX_RUNS, DEFAULT_VERIFY_RUN_MINUTES = 10, 5
 VERIFY_MINUTES_MIN, VERIFY_MINUTES_MAX = 1, 30
 TEXT_MAX_LEN = 191
 # The v0.1 document review loop names of the two review bases.
@@ -179,13 +180,14 @@ _REVIEW_AI = Field("review_ai", AI)              # None: the project's default r
 _REVIEW_COUNT = Field("review_count", REPEAT, 0)
 CASE_REVIEW_COUNT = Field("case_review_count", REPEAT, _REVIEW_COUNT.default)
 _RESTART = Field("restart", REPEAT, DEFAULT_RESTART_COUNT)
-_TIME_LIMIT = Field("time_limit_sec", "seconds", 14400)
+_TIME_LIMIT = Field("time_limit_sec", "seconds", DEFAULT_TIME_LIMIT_SEC)
 _REVIEW_BASIS = Field("review_basis", CHOICE, "type", tuple(REVIEW_CRITERIA))
 _AFTER_EXHAUSTED = Field("after_review_exhausted", CHOICE, "continue", ("continue", "stop"))
-# (1-A): a run card's verification options (the run AI's advanced ⚙). No stored value = the card
-# default 10 runs / 1 minute (``verify_limits.resolve_verify_limits`` reads the same constants).
+# (1-A): a run card's verification options (the run AI's advanced ⚙). No stored value = 10 runs and
+# the runner's default time (``verify_limits.resolve_verify_limits``); the system default is 300 seconds.
 VERIFY_MAX_RUNS = Field("verify_max_runs", VERIFY_RUNS, DEFAULT_VERIFY_MAX_RUNS, VERIFY_RUN_CHOICES)
-DEFAULT_VERIFY_RUN_SEC = 60
+DEFAULT_VERIFY_RUN_SEC = 300
+DEFAULT_AI_JUDGE_RUN_SEC = 300
 VERIFY_RUN_SEC = Field("verify_run_sec", "seconds", DEFAULT_VERIFY_RUN_SEC)
 # auto_case_timeout_sec is no longer a TS setting (F81: a code case has its own timeout_sec);
 # its range stays so the value a card stored before can still be read for older cases.
@@ -228,7 +230,7 @@ _FIELDS = {
     TEST: (
         _BRIEF, _INSTRUCTION_AI, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT,
         Field("ai_judge_mode", CHOICE, "case_count", ("case_count", "fixed")),
-        Field("ai_judge_run_sec", "seconds", 120),
+        Field("ai_judge_run_sec", "seconds", DEFAULT_AI_JUDGE_RUN_SEC),
         Field("ai_judge_runs", VERIFY_RUNS, 5, VERIFY_RUN_CHOICES),
         Field("result_cause", CHOICE, "ai", ("ai", "human")),
         Field("follow_scope", CHOICE, "summary", ("summary", "full")),
@@ -375,26 +377,34 @@ def choices_of(field: Field, repeat_choices: Iterable[int]) -> Optional[list]:
     return None
 
 
-def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int]) -> dict:
+def view(kind: Optional[str], stored: dict, repeat_choices: Iterable[int], defaults: Optional[dict] = None) -> dict:
     """``field -> {value, stored, default, choices}`` in display order (shown value = stored, else default); 0061
-    the card's Hold last, for every card."""
+    the card's Hold last, for every card. A time field the card has not stored shows ``value`` null: its ``default``
+    (``defaults``: the viewer's own time defaults, by field name; else the system's) is what a run would use."""
     stored = seconds_settings(stored)
     choices = tuple(repeat_choices)
+    defaults = defaults or {}
     out = {}
     for f in fields_of(kind) + (HOLD,):
         has = f.name in stored and (f != _BRIEF or stored.get(BRIEF_SETTING) is True)
-        value = stored.get(_REVIEW_COUNT.name, f.default) if f == CASE_REVIEW_COUNT else f.default
-        out[f.name] = {"value": _shown(kind, f, stored[f.name]) if has else value, "stored": has,
-                       "default": f.default, "choices": choices_of(f, choices)}
+        default = defaults.get(f.name, f.default) if f.kind == "seconds" else f.default
+        if f.kind == "seconds":
+            value = None
+        elif f == CASE_REVIEW_COUNT:
+            value = stored.get(_REVIEW_COUNT.name, f.default)
+        else:
+            value = default
+        out[f.name] = {"value": _shown(kind, f, stored[f.name], default) if has else value, "stored": has,
+                       "default": default, "choices": choices_of(f, choices)}
     return out
 
 
-def _shown(kind: Optional[str], field: Field, value: Any) -> Any:
+def _shown(kind: Optional[str], field: Field, value: Any, default: Any = None) -> Any:
     """The value a stored one is shown as. A check card's switches are never null (a null push / keep branch /
     archive reads as false), and a stored choice that is not one of the field's choices (an old merge target branch
     name that migration 158 has not moved yet) is not shown as a setting: the default stands."""
     if field.kind == "seconds":
-        return seconds_value({field.name: value}, field.name, field.default)
+        return seconds_value({field.name: value}, field.name, field.default if default is None else default)
     if kind != CHECK:
         return value
     if field.kind == FLAG and value is None:
@@ -540,7 +550,7 @@ def review_basis_note(criteria: Optional[str], last_rejection: Optional[str]) ->
 
 
 def run_plan(kind: Optional[str], stored: dict, node_type: Optional[str] = None,
-             doc_type: Optional[str] = None) -> dict:
+             doc_type: Optional[str] = None, defaults: Optional[dict] = None) -> dict:
     """What a node's AI start takes from its card (``card_settings_ports.run_settings``).
 
     Stored values are handed on, with the run/plan execution defaults when those fields are absent.
@@ -564,7 +574,8 @@ def run_plan(kind: Optional[str], stored: dict, node_type: Optional[str] = None,
         plan["provider_id"] = stored["run_ai"]
     if kind in (RUN, PLAN):
         # Do not persist defaults or replace explicit values (including zero / unlimited restarts).
-        limit = seconds_value(stored, "time_limit_sec", _TIME_LIMIT.default)
+        # ``defaults``: the runner's own time defaults, else the system's.
+        limit = seconds_value(stored, "time_limit_sec", (defaults or {}).get("time_limit_sec", _TIME_LIMIT.default))
         restart = stored.get("restart", _RESTART.default)
         plan["step_timeout_sec"] = limit
         if isinstance(restart, int) and not isinstance(restart, bool):

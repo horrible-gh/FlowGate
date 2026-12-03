@@ -69,10 +69,10 @@ NEXT_AFTER_CHANGE = ("Read the card's roles again (GET / get_card_roles): only t
                      "confirms the change. Tell the user what changed.")
 SETTING_NOTE = ("review_count: AI reviews of the result (0 none, -1 until it passes); restart: restarts after a failed "
                 "run (-1 until done); time_limit_sec: 1800..14400 seconds (default 14400); "
-                "verify_max_runs: verification count (default 10); verify_run_sec: 60..1800 seconds (default 60). "
-                "TS: ai_judge_mode=case_count or fixed, ai_judge_run_sec=120, "
+                "verify_max_runs: verification count (default 10); verify_run_sec: 60..1800 seconds (default 300). "
+                "TS: ai_judge_mode=case_count or fixed, ai_judge_run_sec=300, "
                 "ai_judge_runs=5 (positive integer). A code case's time limit is the case's own timeout_sec, not a card setting. Times are clamped to their range. "
-                "null in a change takes the default back.")
+                "null in a change takes the default back. A default is the user's own (my settings), else the system's.")
 
 
 def _invalid(errors: list[dict]) -> GraphApiError:
