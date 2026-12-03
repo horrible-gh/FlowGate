@@ -207,40 +207,71 @@
         </div>
       </template>
 
-      <!-- An AI saved as API before API was retired keeps its own fields so editing it does not lose them. -->
+      <!-- API (F130): pick the service, and the base URL and model are filled for it; 직접 입력 takes
+           any OpenAI-compatible endpoint. Gemini and 직접 입력 are both stored as kind custom. -->
       <template v-else>
         <section class="model-group" role="group" aria-labelledby="provider-model-group">
           <h3 id="provider-model-group" class="group-title">{{ t('gui.ai.providers.group_model') }}</h3>
           <div class="form-group">
-            <label class="form-label" for="provider-kind">{{ t('gui.ai.providers.field_kind') }}</label>
-            <Select id="provider-kind" v-model="form.kind" :options="apiKindOptions" :disabled="saving" />
+            <label class="form-label" for="provider-api-service">{{ t('gui.ai.providers.field_api_service') }}</label>
+            <Select
+              id="provider-api-service"
+              :model-value="apiServiceId"
+              :options="apiServiceOptions"
+              :disabled="saving"
+              @update:model-value="onApiServiceChange"
+            />
           </div>
           <div class="form-group">
-            <label class="form-label" for="provider-model">{{ t('gui.ai.providers.field_api_model') }}</label>
-            <Input id="provider-model" v-model="form.api_model" :disabled="saving" />
+            <label class="form-label" for="provider-model">{{ t('gui.ai.providers.field_api_model') }} *</label>
+            <Input
+              id="provider-model"
+              v-model="form.api_model"
+              list="provider-api-model-suggestions"
+              @update:model-value="markApiTouched('api_model')"
+              :maxlength="FIELD_MAX.api_model"
+              :disabled="saving"
+            />
+            <datalist id="provider-api-model-suggestions">
+              <option v-for="value in currentApiService.models" :key="value" :value="value">{{ value }}</option>
+            </datalist>
           </div>
         </section>
         <div class="form-group">
-          <label class="form-label" for="provider-base-url">{{ t('gui.ai.providers.field_api_base_url') }}</label>
-          <Input id="provider-base-url" v-model="form.api_base_url" :disabled="saving" />
+          <label class="form-label" for="provider-base-url">
+            {{ t('gui.ai.providers.field_api_base_url') }}<template v-if="form.kind === CUSTOM"> *</template>
+          </label>
+          <Input
+            id="provider-base-url"
+            v-model="form.api_base_url"
+            class="mono"
+            :placeholder="currentApiService.baseUrl || 'https://'"
+            :disabled="saving"
+            @update:model-value="markApiTouched('api_base_url')"
+          />
+          <small class="field-hint">{{ apiBaseUrlHint }}</small>
         </div>
         <div class="form-group">
           <label class="form-label" for="provider-api-key">
             {{ t('gui.ai.providers.field_api_key') }}
             <span v-if="form.api_key_set" class="key-hint">({{ t('gui.ai.providers.key_configured') }})</span>
-            <span v-else class="key-hint text-warn">({{ t('gui.ai.providers.credential_required') }})</span>
+            <!-- A key typed into a new connection clears the "needed" hint (F130). -->
+            <span v-else-if="!form.api_key.trim()" class="key-hint text-warn">({{ t('gui.ai.providers.credential_required') }})</span>
           </label>
           <Input
             id="provider-api-key"
             v-model="form.api_key"
             type="password"
             :disabled="saving || clearApiKey"
+            @update:model-value="markApiTouched('api_key')"
           />
           <label v-if="form.api_key_set" class="field-hint">
             <input v-model="clearApiKey" type="checkbox" :disabled="saving" />
             {{ t('gui.ai.providers.clear_api_key') }}
           </label>
+          <small v-if="apiServiceId === 'custom'" class="field-hint">{{ t('gui.ai.providers.api_key_hint_custom') }}</small>
         </div>
+        <p class="field-hint api-shell-notice" role="note">{{ t('gui.ai.providers.api_shell_notice') }}</p>
       </template>
     </div>
 
@@ -270,7 +301,8 @@ import { listPersonalAgents, listSystemAgents } from '@/features/settings/api'
 import type { SystemAgent } from '@/features/settings/types'
 import { AiRequestError, composeCliPreset, fetchCliModelCatalog, parseCliPreset } from '../api'
 import type { AiOwnerScope, CliModelCatalog, ExecLocation, ProviderExecType, ProviderItem } from '../types'
-import { EXEC_LOCATIONS, EXEC_TYPES, isExecTypeSupported } from './providerDisplay'
+import { API_SERVICES, apiService, detectApiService, type ApiServiceId } from './apiPresets'
+import { EXEC_LOCATIONS, EXEC_TYPES, isModePickable } from './providerDisplay'
 import { FIELD_MAX, KINDS, validateProvider } from './providerValidation'
 
 const props = withDefaults(defineProps<{
@@ -362,10 +394,62 @@ const cliKindOptions = computed(() => [
   ...Object.keys(catalog.value).map((value) => ({ value, label: kindLabel(value) })),
   { value: CUSTOM, label: t('gui.ai.providers.kind_custom') },
 ])
-const apiKindOptions = computed(() => KINDS.api.map((value) => ({
-  value,
-  label: value === CUSTOM ? t('gui.ai.providers.kind_custom') : value === 'claude' ? 'Claude (Anthropic)' : 'OpenAI',
+// ── API service (F130): fills kind, base URL and model; the stored row has no "service" field ──
+const apiServiceId = ref<ApiServiceId>('claude')
+const apiNameAuto = ref(false)
+const currentApiService = computed(() => apiService(apiServiceId.value))
+const apiServiceOptions = computed(() => API_SERVICES.map((service) => ({
+  value: service.id,
+  label: service.id === 'custom' ? t('gui.ai.providers.api_service_custom') : service.label,
 })))
+const apiBaseUrlHint = computed(() => (form.value.kind === 'claude'
+  ? t('gui.ai.providers.api_base_url_hint_anthropic')
+  : t('gui.ai.providers.api_base_url_hint_openai')))
+
+const trimUrl = (value: string) => value.trim().replace(/\/+$/, '')
+// 직접 입력 gets a neutral auto name, so switching from Gemini does not leave "Gemini API" behind (F130).
+const apiAutoName = (id: ApiServiceId) => (id === 'custom' ? 'Custom API' : `${apiService(id).label.split(' ')[0]} API`)
+
+// Switching the service replaces only what still holds the previous service's values, so a
+// typed model, URL or name is never overwritten.
+function applyApiService(id: ApiServiceId) {
+  const previous = currentApiService.value
+  const next = apiService(id)
+  apiServiceId.value = id
+  form.value.kind = next.kind
+  const url = trimUrl(form.value.api_base_url)
+  if (!url || url === trimUrl(previous.baseUrl)) form.value.api_base_url = next.baseUrl
+  const model = form.value.api_model.trim()
+  if (!model || model === previous.defaultModel || previous.models.includes(model)) form.value.api_model = next.defaultModel
+  if ((!isEdit.value && !nameTouched.value) || apiNameAuto.value || !form.value.name.trim()) {
+    const name = apiAutoName(id)
+    if (name) {
+      form.value.name = name
+      apiNameAuto.value = true
+    }
+  }
+}
+
+// F130: a required API field is reported only after it was edited, so switching to API does not
+// open with red errors for fields nobody filled yet (saving stays blocked until they are valid).
+const apiTouched = ref<Record<string, boolean>>({})
+function markApiTouched(field: string) {
+  if (!apiTouched.value[field]) apiTouched.value = { ...apiTouched.value, [field]: true }
+}
+const API_REQUIRED_REASONS = new Set(['required_for_api', 'required_for_custom'])
+
+function onApiServiceChange(id: string) {
+  if (id === apiServiceId.value || !API_SERVICES.some((service) => service.id === id)) return
+  applyApiService(id as ApiServiceId)
+}
+
+// The CLI kind a connection had picks the matching API service when it is switched to API.
+function apiServiceForCliKind(kind: string): ApiServiceId {
+  if (kind === 'codex') return 'openai'
+  if (kind === 'gemini') return 'gemini'
+  if (kind === CUSTOM) return 'custom'
+  return 'claude'
+}
 
 async function loadCatalog() {
   if (catalogState.value === 'ready') return
@@ -568,7 +652,10 @@ watch(
         }
       : emptyForm()
     nameTouched.value = false
+    apiTouched.value = {}
     clearApiKey.value = false
+    apiServiceId.value = p?.exec_type === 'api' ? detectApiService(p.kind, p.api_base_url) : 'claude'
+    apiNameAuto.value = false
     uiKind.value = CUSTOM
     selection.value = { version: '', model: '', effort: '', executable: '' }
     nameAuto.value = false
@@ -592,31 +679,35 @@ watch(() => [props.open, props.owner] as const, () => {
   selectedOwner.value = props.owner
 })
 
-// ── Execution mode: local CLI → remote CLI → local API → remote API; API cannot be picked ──
+// ── Execution mode: local CLI → remote CLI → local API → remote API ──
+// F130: local API can be picked for a system AI; remote API and a personal API cannot run.
 const EXEC_ORDER = EXEC_TYPES.flatMap((execType) => EXEC_LOCATIONS.map((location) => ({ location, execType })))
 
-// An AI already saved as API keeps its entry pickable so editing it does not force a change.
-function canPick(execType: ProviderExecType): boolean {
-  return isExecTypeSupported(execType) || props.provider?.exec_type === execType
+// An AI already saved in a mode keeps that entry pickable so editing it does not force a change.
+function canPick(location: ExecLocation, execType: ProviderExecType): boolean {
+  return isModePickable(location, execType, effectiveOwner.value)
+    || (props.provider?.exec_type === execType && (props.provider?.exec_location ?? 'local') === location)
 }
 
 const execValue = computed(() => `${form.value.exec_location}_${form.value.exec_type}`)
 const execOptions = computed(() => EXEC_ORDER.map(({ location, execType }) => ({
   value: `${location}_${execType}`,
   label: t(`gui.ai.modes.${location}_${execType}`),
-  disabled: !canPick(execType),
+  disabled: !canPick(location, execType),
 })))
 
 async function onExecChange(value: string) {
   const picked = EXEC_ORDER.find(({ location, execType }) => `${location}_${execType}` === value)
-  if (!picked || !canPick(picked.execType)) return
+  if (!picked || !canPick(picked.location, picked.execType)) return
   const typeChanged = picked.execType !== form.value.exec_type
   form.value.exec_location = picked.location
   form.value.exec_type = picked.execType
   if (!typeChanged) return
   if (picked.execType === 'api') {
     dropCompose()
-    if (!KINDS.api.includes(form.value.kind)) form.value.kind = KINDS.api[0]
+    const fromKind = form.value.kind
+    apiServiceId.value = 'custom' // nothing of a previous service to keep: fill from scratch
+    applyApiService(KINDS.api.includes(fromKind) && fromKind !== CUSTOM ? (fromKind as ApiServiceId) : apiServiceForCliKind(fromKind))
     return
   }
   const seq = openSeq
@@ -673,6 +764,11 @@ watch(
   { immediate: true },
 )
 
+// A new API connection that moves to an owner who cannot run API goes back to local CLI.
+watch(effectiveOwner, () => {
+  if (form.value.exec_type === 'api' && !canPick(form.value.exec_location, 'api')) void onExecChange('local_cli')
+})
+
 // Name only; online/offline is the dot in front of it.
 const agentOptions = computed(() => agents.value.map((agent) => {
   const online = agentState(agent) === 'online'
@@ -712,8 +808,16 @@ const nameError = computed(() => {
   if (normalizedName.value && duplicateName.value) return t('gui.ai.providers.name_duplicate')
   return props.nameSaveError || ''
 })
-const fieldIssues = computed(() => validateProvider({ ...form.value, api_key: clearApiKey.value ? '' : form.value.api_key }))
-const validationMessages = computed(() => fieldIssues.value.map(({ field, reason }) => t('settings.ai.saveerr_field', {
+const fieldIssues = computed(() => validateProvider({
+  ...form.value,
+  api_key: clearApiKey.value ? '' : form.value.api_key,
+  // A key is required only for a connection that never had one; clearing a stored key on
+  // purpose stays possible (the list then shows "API 키 설정 필요").
+  api_key_set: form.value.api_key_set,
+}))
+const validationMessages = computed(() => fieldIssues.value.filter(({ field, reason }) => !(
+  form.value.exec_type === 'api' && API_REQUIRED_REASONS.has(reason) && !apiTouched.value[field]
+)).map(({ field, reason }) => t('settings.ai.saveerr_field', {
   field: t(`settings.ai.field.${field}`),
   reason: t(`settings.ai.reason.${reason}`, { max: FIELD_MAX[field] }),
 })))
@@ -727,6 +831,7 @@ const isValid = computed(() => fieldIssues.value.length === 0 && !duplicateName.
 
 function onNameChange() {
   nameTouched.value = true
+  apiNameAuto.value = false
   if (entry.value) nameAuto.value = false
   emit('nameChange')
 }
@@ -746,8 +851,8 @@ function onSave() {
     kind: form.value.kind,
     enabled: form.value.enabled,
     cli_command: form.value.exec_type === 'cli' ? form.value.cli_command : null,
-    api_base_url: form.value.exec_type === 'api' ? form.value.api_base_url : null,
-    api_model: form.value.exec_type === 'api' ? form.value.api_model : null,
+    api_base_url: form.value.exec_type === 'api' ? form.value.api_base_url.trim() : null,
+    api_model: form.value.exec_type === 'api' ? form.value.api_model.trim() : null,
     api_key: clearApiKey.value ? '' : form.value.api_key || null,
     ...(isRemoteCli.value ? { target_agent_id: form.value.target_agent_id } : {}),
   }, isEdit.value ? props.owner : selectedOwner.value)

@@ -1,4 +1,5 @@
 import type { ProviderItem } from '../types'
+import { isValidApiBaseUrl } from './apiPresets'
 
 export const FIELD_MAX: Record<string, number> = {
   name: 100, cli_command: 4000, api_base_url: 500, api_model: 200, api_key: 1000,
@@ -26,8 +27,15 @@ export function validateProvider(p: Pick<ProviderItem, 'name' | 'kind' | 'exec_t
     }
   } else {
     check('api_model', p.api_model, 'required_for_api')
-    check('api_base_url', p.api_base_url)
-    check('api_key', p.api_key)
+    const baseUrl = (p.api_base_url ?? '').trim()
+    // Blank falls back to the kind's default URL on the server; a custom kind has none (F130).
+    if (!baseUrl && p.kind === 'custom') errors.push({ field: 'api_base_url', reason: 'required_for_custom' })
+    else if (baseUrl && Array.from(p.api_base_url ?? '').length <= FIELD_MAX.api_base_url && !isValidApiBaseUrl(baseUrl)) {
+      errors.push({ field: 'api_base_url', reason: 'invalid_url' })
+    } else check('api_base_url', p.api_base_url)
+    // A new API connection (no stored key yet) needs a key to run.
+    if (!p.api_key_set && !(p.api_key ?? '').trim()) errors.push({ field: 'api_key', reason: 'required_for_api' })
+    else check('api_key', p.api_key)
   }
   return errors
 }

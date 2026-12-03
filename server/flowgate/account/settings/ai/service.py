@@ -27,6 +27,7 @@ import re
 import secrets
 from flowgate.ai.providers.lifecycle import synchronized
 from typing import Optional
+from urllib.parse import urlsplit
 
 from flowgate.ai.providers.repository import ai_provider_doctype_map as _doctype_db
 from flowgate.ai.providers.repository import ai_providers as _ai_db
@@ -653,6 +654,21 @@ def get_catalog() -> dict:
 
 # ── Validation ──────────────────────────────────────────────────
 
+def is_valid_api_base_url(value: Optional[str]) -> bool:
+    """`http(s)://host[...]` with no whitespace, user info, query or fragment: the transport
+    appends `/v1/messages` or `/chat/completions` to it, so anything else can never work."""
+    text = (value or "").strip()
+    if not text or any(ch.isspace() for ch in text):
+        return False
+    try:
+        parts = urlsplit(text)
+        parts.port  # noqa: B018 - raises ValueError on a malformed port
+    except ValueError:
+        return False
+    return (parts.scheme in ("http", "https") and bool(parts.hostname)
+            and "@" not in parts.netloc and not parts.query and not parts.fragment)
+
+
 def validate_settings(
     providers: Optional[list[dict]],
     default_provider_id: Optional[str],
@@ -718,6 +734,8 @@ def validate_settings(
             api_base_url = p.get("api_base_url")
             if api_base_url is not None and len(api_base_url) > API_BASE_URL_MAX:
                 errors.append({"index": index, "field": "api_base_url", "reason": "too_long"})
+            elif (api_base_url or "").strip() and not is_valid_api_base_url(api_base_url):
+                errors.append({"index": index, "field": "api_base_url", "reason": "invalid_url"})
             api_key = p.get("api_key")
             if api_key is not None and len(api_key) > API_KEY_MAX:
                 errors.append({"index": index, "field": "api_key", "reason": "too_long"})

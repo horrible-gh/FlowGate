@@ -200,6 +200,8 @@ export default {
         required_for_remote_cli: 'Required for remote CLI.',
         invalid_target_agent: 'The selected Agent was not found.',
         target_agent_unavailable: 'The selected Agent is not available.',
+        invalid_url: 'Enter an address starting with http:// or https://, without spaces, credentials, or anything after ? or #.',
+        required_for_custom: 'Required for a custom API.',
       },
       toast_invalid: 'Some fields are invalid. Check each entry.',
       unsaved_badge: 'Unsaved',

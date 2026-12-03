@@ -200,6 +200,8 @@ export default {
         required_for_remote_cli: 'リモート CLI では必須です。',
         invalid_target_agent: '選択した Agent が見つかりません。',
         target_agent_unavailable: '選択した Agent は利用できません。',
+        invalid_url: 'http:// または https:// で始まるアドレスを入力してください。空白、認証情報、? や # 以降は使えません。',
+        required_for_custom: '直接入力では必須です。',
       },
       toast_invalid: '入力値が正しくありません。各項目を確認してください。',
       unsaved_badge: '未保存',

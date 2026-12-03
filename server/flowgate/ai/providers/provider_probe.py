@@ -85,6 +85,10 @@ def probe_provider(form: dict) -> dict:
         "stderr_tail": "",
     }
 
+    # F130: a saved system API connection gets one real prompt over the run transport.
+    if exec_type == "api" and (form.get("provider_id") or "").strip():
+        return _probe_saved_api(base, form["provider_id"].strip())
+
     # API providers are reached over HTTP, not spawned — a launch probe does not apply.
     # Report cleanly rather than pretending to test something (R1 scope is CLI).
     if exec_type != "cli":
@@ -177,6 +181,52 @@ def probe_provider(form: dict) -> dict:
                 f"Command exited with code {exit_code} under {host_shell}. "
                 f"See the error output below."
             )}
+
+
+API_PROBE_TIMEOUT_SEC = 30
+
+
+def _probe_saved_api(base: dict, provider_id: str) -> dict:
+    """F130: one baseline prompt to a saved system API connection, with its stored key.
+
+    status: ok (answered) | api_failed (reason = connection-test cause: auth_failed,
+    endpoint_not_found, model_not_found, rate_limited, transport_failed, timeout,
+    empty_response, ...) | skipped (reason = why it could not be tried). Nothing is stored and
+    neither the key nor the response body is returned."""
+    from flowgate.ai.invoke.engine import runtime as rt
+    from flowgate.ai.invoke.engine.providers import api as provider_api
+    from flowgate.ai.providers import connection_test as ct
+
+    try:
+        subject = ct.resolve_subject(ct.EVALUATION_SCOPE, provider_id, fingerprint=False)
+    except ct.ConnectionTestError as exc:
+        return {**base, "status": "skipped", "reason": exc.code,
+                "message": "This API connection cannot be tested now (disabled, missing or no API key)."}
+    except Exception:  # noqa: BLE001 — the probe must never surface as a 500
+        logger.warning("api provider probe could not resolve %s", provider_id, exc_info=True)
+        return {**base, "status": "skipped", "reason": "internal_error",
+                "message": "Could not read this API connection."}
+    if subject.exec_type != "api":
+        return {**base, "status": "skipped", "reason": "not_api",
+                "message": "This connection is not an API connection."}
+    base = {**base, "kind": subject.kind}
+    started = time.monotonic()
+    try:
+        outcome = provider_api.probe_api_completion(
+            kind=subject.kind, base_url=subject.api_base_url, model=subject.api_model,
+            credential=subject.credential, prompt=ct.BASELINE, timeout=API_PROBE_TIMEOUT_SEC,
+            handle=rt.ProbeHandle(), max_tokens=100)
+    except Exception:  # noqa: BLE001
+        logger.warning("api provider probe crashed", exc_info=True)
+        outcome = rt.ProbeOutcome(rt.PROBE_TRANSPORT_FAILED)
+    result = {**base, "duration_ms": int((time.monotonic() - started) * 1000),
+              "timed_out": outcome.kind == rt.PROBE_TIMEOUT}
+    if outcome.kind == rt.PROBE_OK and outcome.text.strip():
+        return {**result, "launched": True, "status": "ok", "message": "The API answered."}
+    reason = ("empty_response" if outcome.kind == rt.PROBE_OK
+              else ct.FAILURE_REASON.get(outcome.kind, "transport_failed"))
+    return {**result, "status": "api_failed", "reason": reason,
+            "message": f"The API connection test failed: {reason}."}
 
 
 def _run_probe(

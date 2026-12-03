@@ -708,6 +708,11 @@ PROBE_CANCELLED = "cancelled"
 PROBE_TRANSPORT_FAILED = "transport_failed"
 PROBE_LAUNCH_FAILED = "provider_launch_failed"
 PROBE_EXECUTION_FAILED = "execution_failed"
+# API-only failure causes (F130 FR-3): the endpoint answered, and its HTTP status says why.
+PROBE_AUTH_FAILED = "auth_failed"
+PROBE_ENDPOINT_NOT_FOUND = "endpoint_not_found"
+PROBE_MODEL_NOT_FOUND = "model_not_found"
+PROBE_RATE_LIMITED = "rate_limited"
 
 
 class ProbeCancelled(Exception):
