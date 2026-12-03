@@ -101,7 +101,6 @@ import type {
   DesignerCenterState,
   FlowGraphLoad,
   FlowRunStatus,
-  LineMergeOutcome,
 } from './centerSessionTypes'
 import { continueLineChoice, withLines } from './canvas/lineBands'
 import { KNOWN_NO_RUN, resolveRunStatus } from './centerRunStatus'
@@ -319,30 +318,6 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     nextLineRead(flowId)
     if (!disposed && isOpen(projectId, flowId)) readWhenSaved(flowId)
     return true
-  }
-
-  /**
-   * F116-5 (requirement 3.6): the existing branch merge of a line branch the completed run left unmerged, into its Flow
-   * branch (never pushed). The Flow is read again so the unmerged lines are told as of the merge.
-   */
-  async function mergeUnmergedLine(flowId: string, lineNo: number): Promise<LineMergeOutcome> {
-    const projectId = state.projectId
-    const graph = readyGraph(flowId)
-    const line = graph?.run?.unmergedLines?.find((candidate) => candidate.lineNo === lineNo)
-    if (!source.mergeLineBranch || projectId === null || !line || isFlowReadOnly(flowId)) return { kind: 'unavailable' }
-    const suffix = line.suffix ?? ''
-    const flowBranch = graph?.lines?.flowBranch
-      ?? (suffix && line.branch.endsWith(suffix) ? line.branch.slice(0, -suffix.length) : null)
-    if (!flowBranch) return { kind: 'unavailable' }
-    try {
-      const answer = await source.mergeLineBranch(projectId, flowId, line.branch, flowBranch)
-      if (!disposed && isOpen(projectId, flowId)) readWhenSaved(flowId)
-      return answer.status === 'conflict' || answer.status === 'resolved_pending_review'
-        ? { kind: 'conflict', mergeId: answer.mergeId }
-        : { kind: 'merged' }
-    } catch (error) {
-      return { kind: 'failed', message: refusalOf(error).message ?? '' }
-    }
   }
 
   const drafts = createDraftController({
@@ -813,8 +788,6 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     }),
     reloadDraft: drafts.reload,
     continueLine,
-    canMergeLines: !!source.mergeLineBranch,
-    mergeUnmergedLine,
     canRun: runControl.available,
     activeRun: computed(() => {
       const id = exposed.activeFlowId

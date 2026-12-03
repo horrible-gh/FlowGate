@@ -121,7 +121,6 @@
           @cancel="(nodeId, attemptId) => emit('node-cancel', nodeId, attemptId)"
           @open-document="emit('open-document', $event)"
         />
-        <FlowLineBand :join-card-needed="nodeProps.data?.joinCardNeeded === true" />
       </template>
       <template #edge-flowgate="edgeProps">
         <FlowEdgePath
@@ -247,7 +246,6 @@ import type { CanvasViewRequest } from '../designerCenterSession'
 import type { FlowGraph } from '../graph/flowGraph'
 import type { FlowDraftIssue } from '../graph/flowGraphSource'
 import FlowEdgePath from './FlowEdgePath.vue'
-import FlowLineBand from './FlowLineBand.vue'
 import { routeEdges } from './edgeRouting'
 import { focusedLine, lineFocus } from './lineBands'
 import { nodeRect } from './edgeGeometry'

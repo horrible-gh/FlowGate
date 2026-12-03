@@ -440,6 +440,8 @@ export default {
     panel_empty: 'Not connected yet. A follow-up task will fill this with real data.',
     footer_mark: 'Build the Flow, Not Just the Document.',
   },
+  // F116-5: the Canvas line bands (requirement 3.8), the join card and the arrow menu's line change
+  // (the `lines` messages are in en/designer.ts).
   designer: { ...designerBase, ...designerPanels },
   ...conversation,
   ...git,

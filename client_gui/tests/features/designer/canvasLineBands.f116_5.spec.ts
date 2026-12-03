@@ -1,19 +1,17 @@
 /**
  * F116-5 Canvas line bands (F116-1 requirement 3.5 refusals, 3.6, 3.8; completion criteria 3, 5, 6, 7):
  *
- * - the Canvas read's line fields (card `line` / `join_card_needed`, arrow `line_no` / `continues_line`, top-level `lines`
- *   with the F116-5 branch names, the run's `unmerged_lines` / `has_unmerged_lines`) reach the Graph model;
+ * - the Canvas read's line fields (card `line`, arrow `line_no` / `continues_line`, top-level `lines` with the F116-5
+ *   branch names, the run's `unmerged_lines` / `has_unmerged_lines`) reach the Graph model;
  * - (F116 rework) no line name, number or branch is written on the Canvas — no band over a card, no left color edge;
  *   the arrows of line 2 on are drawn in their line's color (5 colors in turn), line 1 keeps the run state colors; a
- *   click on a card or an arrow of a branched Flow fades the other lines; a join card has its own shape; a plain card
- *   fed by two lines is told to become a join card;
+ *   click on a card or an arrow of a branched Flow fades the other lines; a join card has its own shape;
  * - the arrow menu offers "continue the original line" on a branch arrow only, and the session tells the server and
  *   reads the Flow again (the bands redrawn at once);
  * - (rework r1) a line refresh started by a stored draft save whose answer comes back after a later save's refresh, or
  *   after a line change made here, is dropped: older lines and mainlines never cover the latest Graph;
  * - a placement rule's refusal of a save is told in the server's words (the cards a new card may follow) and is not
- *   retried; the join card is placed from the Canvas menu as node type `join`;
- * - a completed run with unmerged lines says so on the Canvas and merges a line with the existing branch merge.
+ *   retried; the join card is placed from the Canvas menu as node type `join`.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,12 +21,11 @@ import { toFlowCanvas } from '@/features/project/flowCanvasApi'
 import { toFlowGraph } from '@/features/designer/center/graph/serverFlowGraphSource'
 import { toVueFlowEdges, toVueFlowNodes } from '@/features/designer/center/canvas/vueFlowMapping'
 import { LINE_COLORS, continueLineChoice, focusedLine, hasBranchLines, isJoinNode, lineBand, lineColor, lineFocus, withLines } from '@/features/designer/center/canvas/lineBands'
-import FlowLineBand from '@/features/designer/center/canvas/FlowLineBand.vue'
+import FlowCanvas from '@/features/designer/center/canvas/FlowCanvas.vue'
 import FlowEdgePath from '@/features/designer/center/canvas/FlowEdgePath.vue'
 import { routeEdges, splitDrawing } from '@/features/designer/center/canvas/edgeRouting'
 import FlowNodeCard from '@/features/designer/center/canvas/FlowNodeCard.vue'
 import DraftActionNotice from '@/features/designer/center/edit/DraftActionNotice.vue'
-import UnmergedLinesNotice from '@/features/designer/center/UnmergedLinesNotice.vue'
 import { PLACEMENT_REFUSALS, createDraftEditor } from '@/features/designer/center/edit/draftEditor'
 import { withDraft, type DraftModel } from '@/features/designer/center/edit/draftModel'
 import { canvasMenu } from '@/features/designer/contextMenu/canvasMenu'
@@ -92,11 +89,10 @@ function rawCanvas(options: { git?: boolean; run?: Record<string, unknown> | nul
 const graphOf = (options?: Parameters<typeof rawCanvas>[0]): FlowGraph => toFlowGraph(toFlowCanvas(rawCanvas(options)))
 
 describe('the Canvas read carries the lines into the Graph model', () => {
-  it('reads card lines, join marks, arrow lines and the branch names', () => {
+  it('reads card lines, arrow lines and the branch names', () => {
     const canvas = toFlowCanvas(rawCanvas())
     expect(canvas.nodes.find((n) => n.nodeKey === 'C')?.line).toEqual({ lineNo: 2, suffix: '_02', head: true, pinned: true })
     expect(canvas.nodes.find((n) => n.nodeKey === 'Y')?.line).toBeNull()
-    expect(canvas.nodes.find((n) => n.nodeKey === 'X')?.joinCardNeeded).toBe(true)
     expect(canvas.edges.find((e) => e.edgeId === 'e2')).toMatchObject({ lineNo: 2, continuesLine: false })
     expect(canvas.lines?.flowBranch).toBe(FLOW_BRANCH)
     expect(canvas.lines?.lines.map((l) => [l.lineNo, l.branch])).toEqual([[1, FLOW_BRANCH], [2, `${FLOW_BRANCH}_02`], [3, `${FLOW_BRANCH}_03`]])
@@ -135,7 +131,6 @@ describe('lines, arrows and the join card on the Canvas', () => {
     expect(of('D').line?.color).toBe(lineColor(3))
     expect(of('Y').line).toBeUndefined()
     expect(of('J').join).toBe(true)
-    expect(of('X').joinCardNeeded).toBe(true)
     expect(of('A').join).toBeUndefined()
     expect(new Set([lineColor(2), lineColor(3)]).size).toBe(2)
   })
@@ -167,16 +162,31 @@ describe('lines, arrows and the join card on the Canvas', () => {
     for (let n = 2; n < 32; n++) expect(lineColor(n)).not.toBe(lineColor(n + 1))
   })
 
-  it('writes no line band, name or branch over a card: only the join card note stays', () => {
-    const wrapper = mount(FlowLineBand, { props: { joinCardNeeded: true }, global: { plugins: [i18n] } })
-    expect(wrapper.find('[data-test="designer-canvas-line-band"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="designer-canvas-line-name"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="designer-canvas-line-branch"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('_02')
-    expect(wrapper.get('[data-test="designer-canvas-join-needed"]').text()).toBe(i18n.global.t('gui.designer.lines.join_needed'))
-    expect(wrapper.find('[title*="_0"]').exists()).toBe(false)
-    const plain = mount(FlowLineBand, { props: {}, global: { plugins: [i18n] } })
-    expect(plain.find('[data-test="designer-canvas-join-needed"]').exists()).toBe(false)
+  it('writes no line band, name or branch over a card on the Canvas, and no join card note', async () => {
+    // Vue Flow under jsdom (as contextMenuAttach.0060): no ResizeObserver, no element size.
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    const sizeProps = ['offsetWidth', 'offsetHeight'] as const
+    const originalSize = sizeProps.map((p) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, p))
+    sizeProps.forEach((p, i) => Object.defineProperty(HTMLElement.prototype, p, { configurable: true, get: () => (i === 0 ? 800 : 600) }))
+    const wrapper = mount(FlowCanvas, {
+      props: { flowId: 'f1', flowName: 'F1', graph: graphOf(), viewport: null, selectedNodeId: null, sample: false },
+      global: { plugins: [i18n] },
+    })
+    try {
+      for (let i = 0; i < 6; i += 1) await flushPromises()
+      expect(wrapper.find('.vue-flow__node[data-id="C"]').exists()).toBe(true)
+      expect(wrapper.find('[data-test="designer-canvas-line-band"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="designer-canvas-line-name"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="designer-canvas-line-branch"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="designer-canvas-join-needed"]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+      sizeProps.forEach((p, i) => {
+        if (originalSize[i]) Object.defineProperty(HTMLElement.prototype, p, originalSize[i]!)
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[p]
+      })
+    }
   })
 
   it('draws a line arrow in its color with no band under it, and line 1 as before', () => {
@@ -234,7 +244,6 @@ describe('lines, arrows and the join card on the Canvas', () => {
     expect(task.text()).not.toContain('_02')
     expect(task.classes()).not.toContain('is-join')
     expect(task.attributes('data-line-no')).toBe('2')
-    expect(card('X').get('[data-test="designer-canvas-node"]').classes()).toContain('needs-join')
     expect(isJoinNode({ kind: 'task', definition: { nodeType: 'join', docType: null, paletteItemId: 'join', label: '', assignee: null } })).toBe(true)
   })
 })
@@ -346,7 +355,6 @@ describe('the arrow menu: continue the original line', () => {
     } as unknown as DraftModel
     const shown = withDraft(graph, model)
     expect(shown.nodes.find((n) => n.id === 'C')?.line?.lineNo).toBe(2)
-    expect(shown.nodes.find((n) => n.id === 'X')?.joinCardNeeded).toBe(true)
     expect(shown.edges.find((e) => e.id === 'e2')?.lineNo).toBe(2)
   })
 })
@@ -402,36 +410,6 @@ describe('placement refusals and the join card placement', () => {
     const add = menu.items.find((i) => i.kind === 'submenu') as { children: Array<{ key: string }> }
     expect(add.children.map((c) => c.key)).toEqual(['canvas.addCard:join'])
     expect(menu.request('canvas.addCard:join')?.definition?.itemId).toBe('join')
-  })
-})
-
-describe('unmerged lines on the completed Flow', () => {
-  it('says so, names each line with its branch and merges it with the branch merge', async () => {
-    const graph = graphOf({ run: {
-      run_id: 'r1', status: 'idle', revision_no: 1, has_unmerged_lines: true,
-      unmerged_lines: [{ line_no: 3, suffix: '_03', branch: `${FLOW_BRANCH}_03`, head: 'abc', worktree: false }],
-    } })
-    const merge = vi.fn().mockResolvedValueOnce({ kind: 'conflict', mergeId: 42 }).mockResolvedValueOnce({ kind: 'merged' })
-    const wrapper = mount(UnmergedLinesNotice, { props: { graph, merge }, global: { plugins: [i18n] } })
-    expect(wrapper.get('[data-test="designer-unmerged-lines"]').text()).toContain(i18n.global.t('gui.designer.lines.unmerged.title'))
-    const row = wrapper.get('[data-test="designer-unmerged-line"]')
-    expect(row.attributes('data-line-no')).toBe('3')
-    expect(row.text()).toContain(`${FLOW_BRANCH}_03`)
-    await wrapper.get('[data-test="designer-unmerged-line-merge"]').trigger('click')
-    await flushPromises()
-    expect(merge).toHaveBeenCalledWith(3)
-    expect(wrapper.get('[data-test="designer-unmerged-result"]').attributes('data-kind')).toBe('conflict')
-    expect(wrapper.get('[data-test="designer-unmerged-result"]').text()).toContain('42')
-    await wrapper.get('[data-test="designer-unmerged-line-merge"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[data-test="designer-unmerged-result"]').attributes('data-kind')).toBe('merged')
-  })
-
-  it('shows nothing while the run did not leave an unmerged line', () => {
-    const running = graphOf({ run: { run_id: 'r1', status: 'running', revision_no: 1, has_unmerged_lines: false,
-      unmerged_lines: [{ line_no: 2, suffix: '_02', branch: `${FLOW_BRANCH}_02`, head: 'abc', worktree: true }] } })
-    const wrapper = mount(UnmergedLinesNotice, { props: { graph: running, merge: null }, global: { plugins: [i18n] } })
-    expect(wrapper.find('[data-test="designer-unmerged-lines"]').exists()).toBe(false)
   })
 })
 

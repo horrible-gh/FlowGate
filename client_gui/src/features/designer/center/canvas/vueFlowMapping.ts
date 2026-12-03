@@ -127,8 +127,6 @@ export interface FlowGateNodeData {
   lineDimmed?: boolean
   /** F116-5: a join card (its own shape). */
   join?: boolean
-  /** F116-5: a plain card fed by two or more lines (an existing Flow): "use a join card". */
-  joinCardNeeded?: boolean
   /** A command card's ✎ (its command count) and head-row run icon (how its last run ended); absent on other cards. */
   commandCard?: CommandCardView
   /** The stored command card its ✎ opens the commands window of; absent until the card is stored (a `tmp_` card). */
@@ -265,7 +263,6 @@ export function toVueFlowNodes(
     const band = lineBand(graph, node)
     if (band) data.line = band
     if (isJoinNode(node)) data.join = true
-    if (node.joinCardNeeded === true) data.joinCardNeeded = true
     const dimmed = !!options.focusLine && !options.focusLine.nodeIds.has(node.id)
     if (dimmed) data.lineDimmed = true
     const mapped: FlowGateVueFlowNode = {

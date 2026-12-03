@@ -326,9 +326,8 @@ function toNode(raw: Raw): FlowCanvasNode {
     ...('title_state' in raw ? { titleState: toTitleState(raw.title_state) } : {}),
     // flowgate.v02test.0077: the card's display ids, kept only when sent (null = no number yet).
     ...('card_ref' in raw ? { cardRef: toCardRef(raw.card_ref) } : {}),
-    // F116-5: the card's line and whether it needs a join card, kept only when sent.
+    // F116-5: the card's line, kept only when sent.
     ...('line' in raw ? { line: toNodeLine(raw.line) } : {}),
-    ...(typeof raw.join_card_needed === 'boolean' ? { joinCardNeeded: raw.join_card_needed } : {}),
     // A command card's summary, kept only when sent (null: the server could not read it).
     ...('commands' in raw ? { commands: toCommandsSummary(raw.commands) } : {}),
   }

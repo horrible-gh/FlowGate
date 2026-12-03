@@ -8,8 +8,7 @@
 //   faint before the run, dashed and moving while it runs, bold once run. A problem arrow stays orange on any line.
 // - A click on a card or an arrow of a branched Flow keeps that line and fades the rest (lineFocus); a second click on
 //   the same card / arrow or a click on the blank Canvas shows every line again.
-// - A join card (node type `join`, F116-4) has a shape of its own; a plain card fed by two or more lines (a Flow drawn
-//   before the join rule) is marked "use a join card".
+// - A join card (node type `join`, F116-4) has a shape of its own.
 // - The arrow menu's "continue the original line" (F116-2 mainline) is offered on a branch arrow only: an execution
 //   arrow whose source card has two or more execution arrows out.
 import type { FlowGraph, FlowGraphEdge, FlowGraphLines, FlowGraphNode } from '../graph/flowGraph'
@@ -131,7 +130,7 @@ export function continueLineMovesStarted(
 }
 
 /**
- * The shown Graph with the lines of a newer read taken over — each card's line and join mark, each arrow's line, and the
+ * The shown Graph with the lines of a newer read taken over — each card's line, each arrow's line, and the
  * top-level lines — and nothing else (the cards, positions, run state and the draft editor stay as they are). Used after
  * a stored draft save, so a branch drawn just now gets its new line's band without reading the Flow again as a whole.
  */
@@ -143,7 +142,7 @@ export function withLines(graph: FlowGraph, read: Pick<FlowGraph, 'nodes' | 'edg
     lines: read.lines ?? null,
     nodes: graph.nodes.map((node) => {
       const fresh = nodes.get(node.id)
-      return fresh ? { ...node, line: fresh.line ?? null, joinCardNeeded: fresh.joinCardNeeded === true } : node
+      return fresh ? { ...node, line: fresh.line ?? null } : node
     }),
     edges: graph.edges.map((edge) => {
       const fresh = edges.get(edge.id)
