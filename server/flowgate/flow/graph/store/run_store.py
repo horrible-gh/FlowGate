@@ -532,7 +532,11 @@ REINTERPRET_REASON = "stage_reinterpret"
 # command runs the test again). Its scenario and its report stay the card's too: the new attempt reuses the approved
 # scenario and the test run writes the next revision of the same report.
 REPORT_RERUN_REASON = "report_rerun"
-KEPT_DOCUMENT_REASONS = (REINTERPRET_REASON, REPORT_RERUN_REASON)
+# F134: the invalidation reason of an attempt replaced because its instruction review ended without passing over an
+# instruction that is approved (nothing rewrites an approved document, and no review of it is opened again): the
+# explicit command opens a new attempt that takes the approved instruction as it is.
+APPROVED_INSTRUCTION_REASON = "approved_instruction"
+KEPT_DOCUMENT_REASONS = (REINTERPRET_REASON, REPORT_RERUN_REASON, APPROVED_INSTRUCTION_REASON)
 
 
 def invalidated_token_ids(run_id: str, node_key: str) -> list[str]:
@@ -543,6 +547,18 @@ def invalidated_token_ids(run_id: str, node_key: str) -> list[str]:
     rows = _all("SELECT m.token_id FROM graph_run_token_map m JOIN graph_node_attempts a ON a.attempt_id = m.attempt_id "
                 "WHERE m.run_id = ? AND m.node_key = ? AND a.status = 'invalidated' "
                 f"AND COALESCE(a.invalidated_reason, '') NOT IN ({marks}) ORDER BY m.mapped_at, m.token_id",
+                [run_id, node_key, *KEPT_DOCUMENT_REASONS])
+    return [r["token_id"] for r in rows]
+
+
+def kept_token_ids(run_id: str, node_key: str) -> list[str]:
+    """F134: the node's tokens of its attempts replaced for a ``KEPT_DOCUMENT_REASONS`` reason, mapping order — what an
+    attempt whose documents stay the card's wrote with. A document an earlier ended attempt left behind that such an
+    attempt registered again afterwards is the card's (``run_documents.taken_over_documents``)."""
+    marks = ", ".join("?" for _ in KEPT_DOCUMENT_REASONS)
+    rows = _all("SELECT m.token_id FROM graph_run_token_map m JOIN graph_node_attempts a ON a.attempt_id = m.attempt_id "
+                "WHERE m.run_id = ? AND m.node_key = ? AND a.status = 'invalidated' "
+                f"AND COALESCE(a.invalidated_reason, '') IN ({marks}) ORDER BY m.mapped_at, m.token_id",
                 [run_id, node_key, *KEPT_DOCUMENT_REASONS])
     return [r["token_id"] for r in rows]
 

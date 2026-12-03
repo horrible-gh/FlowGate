@@ -132,7 +132,8 @@ def dispatch(ctx, node_key: str) -> Optional[dict]:
 
 REDISPATCH, REOPEN = "dispatch", "reopen"
 # B-6: a waiting stage whose role changed is opened again as a new attempt too (its reason told apart)
-REOPEN_VERDICTS = ("reopen_new_attempt", "reinterpret_wait")
+# F134: and an instruction review that ended without passing over an approved instruction (``reopen_kept_instruction``)
+REOPEN_VERDICTS = ("reopen_new_attempt", "reinterpret_wait", "reopen_kept_instruction")
 # F134: the card stage's verdict for a TEST card in review whose server report was rejected — the explicit command runs
 # its test again as a new attempt (``report_rerun``). Never an open node's verdict (``redispatch_kind``: None for it).
 REPORT_RERUN_VERDICT = "report_rerun"

@@ -1409,6 +1409,7 @@ _REPORT_STRINGS = {
         "none": "없음",
         "source": "source",
         "carried": "이전 기록에서 유지: {run_id}",
+        "evidence_open": "> 증거 파일(`fg-attachment:<key>`)은 TS {doc_id} 의 시험 증거로 보관된다. 목록은 API의 `documents/{doc_id}/test-spec/evidence`, 파일 내용은 그 뒤에 `/<key>/download` 를 붙여 읽는다. 이 리포트의 검수 토큰으로 읽을 수 있다.",
         "footer": "*이 시험성적서는 결과 기록 {run_id} 로부터 FlowGate가 조립했다. 종합 판정은 문서 본문이 아니라 서버 기록으로 결정된다.*",
         "yes": "필수", "no": "선택",
     },
@@ -1429,6 +1430,7 @@ _REPORT_STRINGS = {
         "none": "none",
         "source": "source",
         "carried": "carried over from {run_id}",
+        "evidence_open": "> Evidence files (`fg-attachment:<key>`) are kept as the test evidence of TS {doc_id}. List them at the API path `documents/{doc_id}/test-spec/evidence`; read a file by appending `/<key>/download`. The review token of this report may read them.",
         "footer": "*FlowGate assembled this test report from result record {run_id}. The overall verdict is decided by the server record, not by this text.*",
         "yes": "required", "no": "optional",
     },
@@ -1449,6 +1451,7 @@ _REPORT_STRINGS = {
         "none": "なし",
         "source": "source",
         "carried": "以前の記録から維持: {run_id}",
+        "evidence_open": "> エビデンスファイル(`fg-attachment:<key>`)は TS {doc_id} の試験エビデンスとして保管される。一覧は API の `documents/{doc_id}/test-spec/evidence`、ファイル内容はその後ろに `/<key>/download` を付けて読む。このレポートのレビュートークンで読める。",
         "footer": "*この試験成績書は結果記録 {run_id} からFlowGateが組み立てた。総合判定は本文ではなくサーバー記録で決まる。*",
         "yes": "必須", "no": "任意",
     },
@@ -1496,6 +1499,11 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
             f"**{_cell(row.get('status'))}** | {_cell(row.get('defect_ref'))} |"
         )
     lines.extend(["", s["evidence_heading"], ""])
+    if any(str(item.get("value") or "").startswith("fg-attachment:")
+           for row in rows for item in (row.get("evidence") or [])):
+        # F134: the files are listed by key only; the report says where they open (its reviewer rejected a report
+        # whose evidence it could not open from the report)
+        lines.extend([s["evidence_open"].format(doc_id=doc.get("doc_id")), ""])
     for row in rows:
         evidence = row.get("evidence") or []
         identity = row.get("source_identity") or {}

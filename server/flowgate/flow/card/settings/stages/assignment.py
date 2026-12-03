@@ -116,6 +116,9 @@ TOKEN_NODE, TOKEN_INSTRUCTION, TOKEN_RESULT = "node", "instruction_stage", "resu
 DISPATCH, RETRY_SAME_ATTEMPT, REOPEN_NEW_ATTEMPT, NONE = "dispatch", "retry_same_attempt", "reopen_new_attempt", "none"
 REINTERPRET = "reinterpret_wait"
 REPORT_RERUN = "report_rerun"          # F134: a TEST card in review on a rejected server report — its test runs again
+# F134: an open card whose instruction review ended without passing over an approved instruction — a new attempt that
+# keeps the card's documents and takes the approved instruction as it is (``approved_instruction_stopped``)
+REOPEN_KEPT = "reopen_kept_instruction"
 _ZERO, _SOME, _UNKNOWN = "zero", "some", "unknown"
 
 
@@ -699,6 +702,24 @@ def scenario_has_cases(doc: Optional[dict]) -> bool:
         return False
 
 
+_APPROVED_STATES = ("approved", "wf_done")
+
+
+def approved_scenario(kind: Optional[str], doc_id: Optional[str]) -> bool:
+    """F134: a TEST card's written scenario that is already approved. A new attempt takes it as it is and goes on to
+    its test run: its approval stands, so no review of it is opened again (a second review of an approved scenario can
+    only repeat the approval or end without passing over a document nobody rewrites — the card then stopped with
+    nothing to show and nothing a command could move). Unreadable: not approved (its review judges it)."""
+    if kind != fields.TEST or not doc_id:
+        return False
+    try:
+        doc = run_steps.document_row(doc_id)
+    except Exception:  # noqa: BLE001 — a scenario that cannot be read is reviewed as before
+        _log.warning("scenario approval not read doc=%s", doc_id, exc_info=True)
+        return False
+    return bool(doc) and doc.get("doc_review_status") in _APPROVED_STATES
+
+
 def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
     """L-2 §2.4.1, the node's opening inside the run step's Flow guard. None: the current dispatch takes the node."""
     if not role_card(node) or not enabled():
@@ -720,7 +741,7 @@ def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
     found = instruction_line_document(flow_id, node, plan) if first == INSTRUCTION else {"doc_id": None}
     reuse = found["doc_id"] if found.get("written") else None
     from flowgate.flow.card.completion import human
-    if reuse and human.instruction_approval(flow_id, node, reuse):
+    if reuse and (human.instruction_approval(flow_id, node, reuse) or approved_scenario(kind, reuse)):
         first = RESULT
     a = start_stage(flow_id, ctx.run, node, attempt_id, first, 0, opening=True, reused_doc_id=reuse, plan=plan,
                     project_id=ctx.project_id, ctx=ctx)
@@ -997,6 +1018,12 @@ def needs_dispatch(ctx, row: dict) -> str:
         # judges the scenario not written (``instruction_line_document``) and has the card's AI write its cases.
         # ``reopen_attempt`` judges the replacement again (an AI still working, an execution in flight: not now).
         return REOPEN_NEW_ATTEMPT
+    if approved_instruction_stopped(row, a):
+        # F134: the instruction review ended without passing over an instruction that is approved. Nothing rewrites an
+        # approved document and no review of it is requested again (``rerequest_due``), so the card stopped with nothing
+        # a command moved. The command opens a new attempt that keeps the card's documents and takes the approved
+        # instruction as it is (``reopen_attempt``: ``APPROVED_INSTRUCTION_REASON``).
+        return REOPEN_KEPT
     if a["stage"] in REVIEW_STAGES and (row.get("instruction_doc_id") or row.get("result_doc_id")):
         return NONE                              # the command opens its next review seq, preserving this attempt
     if a["stage_state"] == FAILED:
@@ -1033,6 +1060,29 @@ def report_rerun_due(node: dict, row: dict, attempt_id: Optional[str]) -> bool:
         _log.warning("report rerun not judged node=%s", row.get("node_key"), exc_info=True)
         return False
     return bool(doc) and doc.get("type_code") == "TSR" and doc.get("doc_review_status") == "rejected"
+
+
+def approved_instruction_stopped(row: dict, a: dict) -> bool:
+    """F134: the open card's current assignment is its instruction review, that review is over without passing (done
+    with ``not_passed:*``) or could not start (failed), and the instruction it judged is approved. A review still
+    working, a passed one, a person's rework wait (``issues``) and an instruction that is not approved are not: their
+    own paths move them. Unreadable: no (the card keeps its wait)."""
+    if row.get("status") != "open" or row.get("result_doc_id") or a.get("stage") != INSTRUCTION_REVIEW:
+        return False
+    if a.get("stage_state") == DONE:
+        if not str(a.get("verdict") or "").startswith(NOT_PASSED):
+            return False
+    elif a.get("stage_state") != FAILED:
+        return False
+    doc_id = row.get("instruction_doc_id")
+    if not doc_id:
+        return False
+    try:
+        doc = run_steps.document_row(doc_id)
+    except Exception:  # noqa: BLE001 — a state that cannot be read replaces nothing
+        _log.warning("approved instruction not judged node=%s", row.get("node_key"), exc_info=True)
+        return False
+    return bool(doc) and doc.get("doc_review_status") in _APPROVED_STATES
 
 
 def scenario_without_cases(node: dict, row: dict, a: dict) -> bool:

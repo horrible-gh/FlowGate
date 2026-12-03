@@ -112,6 +112,30 @@ def _instruction_error(flow_id: str, row: dict, node_type: Optional[str]) -> Opt
     return found if found["kind"] == SYSTEM_ERROR and found.get("reason") else None
 
 
+# F134: the recorded reasons of a card's own outcome nothing moves by itself (``card.intervention.reasons``)
+_STOPPED_PREFIXES = ("review_not_passed:", "run_not_clean:")
+
+
+def _instruction_stopped(flow_id: str, row: dict, node_type: Optional[str]) -> Optional[dict]:
+    """F134: ``{"kind": needs_intervention, "reason": review_not_passed:… | run_not_clean:…}`` of a general card open in
+    its instruction stage whose instruction review ended without passing and that nothing works on and no person is
+    asked to write for (``stage_waits`` False: no manual write wait) — a card that stopped with nothing to show. Else
+    None: a gate, another stage, no instruction, an AI still working, a person's wait (judged as before), no such
+    reason recorded."""
+    if node_type == GATE_NODE_TYPE or row.get("status") != "open" or row.get("stage") != INSTRUCTION_STAGE:
+        return None
+    doc_id = row.get("instruction_doc_id")
+    if not doc_id or card_settings_ports.ai_working(flow_id, row["node_key"], doc_id):
+        return None
+    if card_settings_ports.stage_waits(flow_id, row) is not False:
+        return None
+    found = _state(flow_id, row)
+    reason = found.get("reason")
+    if found["kind"] != NEEDS_INTERVENTION or not isinstance(reason, str) or not reason.startswith(_STOPPED_PREFIXES):
+        return None
+    return found
+
+
 def _action_required(flow_id: str, row: dict, node_type: Optional[str]) -> Optional[dict]:
     """``{"kind": needs_intervention, "reason": action_required:…}`` of a general open card whose
     AI's answers require an action nobody took yet (a new attempt), else None (a gate, none required)."""
@@ -129,7 +153,8 @@ def intervention(flow_id: str, row: dict, node_type: Optional[str] = None) -> Op
     if row.get("status") == "open":
         if node_type != GATE_NODE_TYPE and _state(flow_id, row).get("kind") == "question_pending":
             return None
-        return _instruction_error(flow_id, row, node_type) or _action_required(flow_id, row, node_type)
+        return (_instruction_error(flow_id, row, node_type) or _action_required(flow_id, row, node_type)
+                or _instruction_stopped(flow_id, row, node_type))
     if _settled_refusal(flow_id, row, node_type) is not None:
         return None
     found = _state(flow_id, row)

@@ -387,7 +387,8 @@ def reopen_attempt(ctx, row, *, automatic=False, rerun=False):
     verdict = card_settings_ports.stage_needs_dispatch(ctx, current)
     reason = (run_store.REPORT_RERUN_REASON if rerun else
               "answer_new_attempt" if automatic else
-              run_store.REINTERPRET_REASON if verdict == "reinterpret_wait" else "stage_reopen")
+              run_store.REINTERPRET_REASON if verdict == "reinterpret_wait" else
+              run_store.APPROVED_INSTRUCTION_REASON if verdict == "reopen_kept_instruction" else "stage_reopen")
     if not stop.invalidate_attempt(attempt_id, reason):
         return None
     current = next((r for r in run_store.node_runs(ctx.run_id) if r["node_key"] == row["node_key"]), current)

@@ -204,9 +204,9 @@ def test_a_rerun_keeps_the_card_s_documents(monkeypatch):
 
     monkeypatch.setattr(run_store, "_all", read)
     assert run_store.invalidated_token_ids("r", "gn_t") == []
-    assert seen["params"] == ["r", "gn_t", run_store.REINTERPRET_REASON, run_store.REPORT_RERUN_REASON]
-    assert "NOT IN (?, ?)" in seen["sql"]
-    assert run_store.KEPT_DOCUMENT_REASONS == ("stage_reinterpret", "report_rerun")
+    assert seen["params"] == ["r", "gn_t", *run_store.KEPT_DOCUMENT_REASONS]
+    assert "NOT IN (?, ?, ?)" in seen["sql"]
+    assert run_store.KEPT_DOCUMENT_REASONS == ("stage_reinterpret", "report_rerun", "approved_instruction")
 
 
 def _refusal(monkeypatch, attempt, *, rerun_due=True, completion=None):

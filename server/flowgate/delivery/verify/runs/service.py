@@ -1156,7 +1156,7 @@ def _shape_case_item(case: dict) -> dict:
 
 def load_test_run_embed(doc_id: str) -> tuple[Optional[dict], list[dict]]:
     try:
-        runs = db_test_runs.list_by_doc(doc_id)
+        runs = db_test_runs.list_by_doc(doc_id) or db_test_runs.list_by_tsr_doc(doc_id)  # F134: a report (TSR) is read with the runs that wrote it
     except Exception:
         return None, []
     history = [shape_run(row, include_cases=False) for row in runs]

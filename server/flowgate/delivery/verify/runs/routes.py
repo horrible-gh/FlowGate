@@ -466,6 +466,20 @@ def put_spec_asset(ts_id: str, path: str, body: TestAssetWriteBody, request: Req
         raise
 
 
+def _review_reads_evidence(auth, doc) -> bool:
+    """F134: a review token reads (never writes) the evidence of the TS it reviews, or of the TS whose report (the TSR
+    whose target is that TS, in the same Flow) it reviews. The report lists its evidence files by key only; its
+    reviewer was refused them (``evidence_scope_forbidden``) and rejected the report for evidence it could not open."""
+    if auth.get("action_scope") != "review" or auth.get("group_id") != doc.get("group_id"):
+        return False
+    ref = auth.get("doc_ref")
+    if ref == doc["doc_id"]:
+        return True
+    report = db_docs.get_by_id(ref) if ref else None
+    return bool(report and report.get("type_code") == "TSR" and report.get("target_id") == doc["doc_id"]
+                and report.get("group_id") == doc.get("group_id"))
+
+
 # Evidence uses the same project permissions and the worker's exact document binding.
 def _evidence_auth(ts_id, request, write=False):
     from fastapi import HTTPException
@@ -476,8 +490,9 @@ def _evidence_auth(ts_id, request, write=False):
     if not doc or doc.get("type_code") != "TS":
         raise HTTPException(404, detail={"error": "doc_not_found"})
     if not auth.get("_is_user_jwt"):
-        if (auth.get("doc_ref") != ts_id or auth.get("group_id") != doc.get("group_id")
-                or auth.get("action_scope") not in ("test_run", "edit")):
+        bound = (auth.get("doc_ref") == ts_id and auth.get("group_id") == doc.get("group_id")
+                 and auth.get("action_scope") in ("test_run", "edit"))
+        if not bound and (write or not _review_reads_evidence(auth, doc)):
             raise HTTPException(403, detail={"error": "evidence_scope_forbidden"})
         # This grants only evidence on the exact bound TS, never general source access.
     permission = "project.document.update" if write else "project.document.read"

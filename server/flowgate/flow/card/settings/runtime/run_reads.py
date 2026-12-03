@@ -16,6 +16,7 @@ from flowgate.ai.invoke.repository import group_ai_leases as db_leases
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.model.graph_model import run_doc_type
+from flowgate.flow.graph.projection import run_documents
 from flowgate.flow.graph.projection.run_documents import registered_documents
 from flowgate.flow.graph.ports import card_settings_ports
 from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
@@ -414,6 +415,7 @@ def invalidated_documents(flow_id: str, node_key: str) -> set[str]:
     old = {d["doc_id"] for d in registered_documents(flow_id, tokens)}
     live = run_store.token_ids(run_row["run_id"], node_key)
     stale = old - {d["doc_id"] for d in registered_documents(flow_id, live)} if live and old else old
+    stale = run_documents.without_taken_over(flow_id, run_row["run_id"], node_key, tokens, stale)      # F134
     from flowgate.flow.graph.time_machine.rejection_store import without_carried
     return without_carried(flow_id, node_key, stale)
 

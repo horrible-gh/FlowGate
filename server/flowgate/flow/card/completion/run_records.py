@@ -30,6 +30,7 @@ from flowgate.workspace.document.repository import document_reviews as db_review
 from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.infra.db.connection import get_store, in_transaction
 from flowgate.flow.graph.model.run_policies import policies_of
+from flowgate.flow.graph.projection import run_documents
 from flowgate.flow.graph.projection.run_documents import registered_documents
 from flowgate.flow.graph.engine.run import result_binder, apply as run_apply
 from flowgate.flow.graph.engine.engine_router import read_ownership
@@ -194,8 +195,9 @@ def stale_documents(flow_id: str, node_key: Optional[str]) -> set[str]:
     old = {d["doc_id"] for d in registered_documents(flow_id, old_tokens)}
     live_tokens = run_store.token_ids(run_row["run_id"], node_key)
     live = {d["doc_id"] for d in registered_documents(flow_id, live_tokens)} if live_tokens and old else set()
+    stale = run_documents.without_taken_over(flow_id, run_row["run_id"], node_key, old_tokens, old - live)   # F134
     from flowgate.flow.graph.time_machine.rejection_store import without_carried
-    return without_carried(flow_id, node_key, old - live)
+    return without_carried(flow_id, node_key, stale)
 
 
 class GateRefused(ValueError):
