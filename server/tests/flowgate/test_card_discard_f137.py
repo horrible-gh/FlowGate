@@ -142,3 +142,19 @@ def test_both_chat_tools_are_offered():
     from flowgate.interaction.chat.control import tools
     names = {d["name"] for d in tools.descriptors()}
     assert {"discard_flow_card", "cancel_flow_card_discard"} <= names
+
+
+def test_every_discard_route_is_classified_in_the_access_inventory():
+    """The server refuses to start while any route is missing from the access inventory (annotate_access_routes)."""
+    from flowgate.account.identity.auth.access_boundary import INVENTORY
+    from flowgate.flow.card.settings.routes import router as card_router
+    from flowgate.interaction.chat.control.routes import router as chat_router
+    keys = {f"{m} {r.path}" for router in (card_router, chat_router) for r in router.routes
+            if r.path.endswith("/discard") for m in r.methods}
+    assert keys == {
+        "POST /api/v1/flows/{flow_id}/nodes/{node_key}/discard",
+        "DELETE /api/v1/flows/{flow_id}/nodes/{node_key}/discard",
+        "POST /api/v2/chat/flows/{flow_id}/nodes/{node_key}/discard",
+        "DELETE /api/v2/chat/flows/{flow_id}/nodes/{node_key}/discard",
+    }
+    assert {key: INVENTORY.get(key) for key in keys} == dict.fromkeys(keys, "project:project.document.read")
