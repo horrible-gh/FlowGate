@@ -122,13 +122,14 @@ _SETTINGS_OBJECT = {
         "time_limit_sec": {**_SETTING_INT, "description": "Seconds per run: 1800..14400, default 14400; clamped (not TS)."},
         "ai_judge_mode": {"type": ["string", "null"], "enum": ["case_count", "fixed", None],
                           "description": "TS AI budget: non-automatic case count (minimum 1), or fixed runs."},
-        "ai_judge_run_sec": {**_SETTING_INT, "description": "TS AI seconds per run: 60..1800, default 120; clamped."},
+        "ai_judge_run_sec": {**_SETTING_INT, "description": "TS AI seconds per run: 60..1800, default 300; clamped."},
         "ai_judge_runs": {**_SETTING_INT, "description": "TS fixed positive run count, default 5; retained in case_count mode."},
         "verify_max_runs": {**_SETTING_INT, "description": "Verifications the card may use: a whole number of 1 or more "
                                                            "(presets 3, 5, 10); null = the default 10 (not TS)."},
-        "verify_run_sec": {**_SETTING_INT, "description": "Seconds per verification: 60..1800, default 60; clamped (not TS)."},
+        "verify_run_sec": {**_SETTING_INT, "description": "Seconds per verification: 60..1800, default 300; clamped (not TS)."},
     },
-    "description": "The card's run settings (null takes the default back); get_card_roles lists each one's choices.",
+    "description": "The card's run settings (null takes the default back); get_card_roles lists each one's choices. "
+                   "A time default is the user's own (my settings), else the system's.",
 }
 PLACE_SCHEMA = {
     "type": "object",
@@ -348,8 +349,9 @@ def contract_place(api_base, raw_token):
         "`roles` per card is yours to choose (omitted roles take the defaults; `defaults_used` in the answer lists",
         "them). Another user's or a disabled AI: 422 ai_not_selectable and nothing is placed.",
         "`settings` per card: review_count (0 none, -1 until it passes, 1..max), restart and time_limit_sec (1800..14400 seconds;",
-        "not TS), verify_max_runs (verifications, 1 or more) and verify_run_sec (60..1800 seconds; not TS, null = the",
-        "default 10 / 60 seconds). Decide the review count yourself; a value the card cannot take is 422 with its `choices`.",
+        "not TS), verify_max_runs (verifications, 1 or more; null = the default 10) and verify_run_sec (60..1800 seconds",
+        "per verification; not TS, null = the default: the user's own (my settings), else the system's 300 seconds).",
+        "Decide the review count yourself; a value the card cannot take is 422 with its `choices`.",
         TOPOLOGY_GUIDE,
         "doc_type: T work (default), TS test, N research, D basic design, P protocol, L logic, DB DB design: the",
         "palette card of that type (label omitted: its palette name). The retired work plan card cannot be placed.",

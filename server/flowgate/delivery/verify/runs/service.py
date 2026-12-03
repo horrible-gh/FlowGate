@@ -774,7 +774,7 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
     saved without its own limit.
     """
     from flowgate.flow.card.documents import repository as documents
-    from flowgate.flow.card.settings import fields, repository as settings
+    from flowgate.flow.card.settings import fields, repository as settings, run_defaults
     stored = {}
     if doc.get("group_id"):
         keys = {row["node_key"] for row in documents.rows(doc["group_id"])
@@ -793,14 +793,17 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
         else:
             cases = []
     runs = fixed if mode == "fixed" else max(1, sum(c.get("execution_mode") != "automated" for c in cases))
-    seconds = fields.seconds_value(stored, "ai_judge_run_sec", 120)
-    return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec", 120),
+    # The card's value, else the runner's own default, else the system's.
+    default = run_defaults.for_flow(doc.get("group_id"))["ai_judge_run_sec"]
+    seconds = fields.seconds_value(stored, "ai_judge_run_sec", default)
+    return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec",
+                                                          test_spec_service.CASE_TIMEOUT_DEFAULT),
             "ai_judge_mode": mode, "ai_judge_run_sec": seconds, "ai_judge_runs": runs,
             "ai_judge_timeout_sec": seconds * runs}
 
 
 def automatic_case_timeout(doc: dict) -> int:
-    """The limit of a case without its own ``timeout_sec``: its card's earlier value, else 2 min."""
+    """The limit of a case without its own ``timeout_sec``: its card's earlier value, else the default."""
     return execution_time_settings(doc, cases=[])["auto_case_timeout_sec"]
 
 
