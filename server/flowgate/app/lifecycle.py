@@ -189,6 +189,14 @@ def recover_git_sessions():
             tr_self_check_queue.start()
     except Exception as exc:
         logger.warning(f"[startup] self-check queue start failed: {exc}")
+    try:
+        from flowgate.delivery.report.self_check import queue as tr_self_check_queue
+        from flowgate.infra.process import command_queue
+
+        if tr_self_check_queue.autostart_enabled():
+            command_queue.start()           # F127-5: requests queued across the restart run again
+    except Exception as exc:
+        logger.warning(f"[startup] command queue start failed: {exc}")
 
 
 def start_attachment_requests():
