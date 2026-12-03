@@ -166,6 +166,15 @@
   border-color: #c9a14a;
 }
 
+/* flowgate.v02test.0123 F123-3: a time setting the card keeps its own value for — `● 이 카드만` and [↺]. */
+.inspector-duration-own { flex: none; color: #f0a23a; font-size: 11px; white-space: nowrap; }
+.inspector-duration-own::before { content: "● "; font-size: 9px; }
+.inspector-duration-reset {
+  flex: none; padding: 1px 6px; border: 1px solid var(--fg2-line, #2a3a52); border-radius: 5px;
+  background: none; color: #7fb0ff; font: inherit; font-size: 12px; line-height: 1.4; cursor: pointer;
+}
+.inspector-duration-reset:disabled { opacity: .5; cursor: default; }
+
 /* F81: a test card's AI tab — 지시서 작성 · 케이스 작성 · 테스트 실행, one zone open at a time. A non-test card's rows sit in a
    wrapper that draws no box. */
 .inspector-ai-plain { display: contents; }

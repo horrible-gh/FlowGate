@@ -40,6 +40,7 @@
 import { toCardAiRoles, type CardAiRoles } from './settingsRoleValues'
 import { normalizeApiError } from '@shared/apiErrors'
 import { getRequest, patchRequest } from '@shared/api'
+import { toMyCardRunDefaults } from '@shared/myCardRunDefaults'
 import { canvasHeaders } from '@shared/canvasClient'
 
 const API = '/api/v1'
@@ -589,4 +590,17 @@ export function settingsErrorOf(error: unknown): SettingsError {
   else if (status === 400 || status === 422) kind = 'invalid'
   else kind = 'other'
   return { kind, status, code }
+}
+
+// flowgate.v02test.0123 F123-3: a new code case of a test card starts at my own code case time limit —
+//   my        GET   /api/v1/me/card-run-defaults -> { values, system, effective, ranges } (the same API as 설정 › 내 설정 ›
+//             카드 실행 시간; the body is checked by @shared/myCardRunDefaults). `effective.code_case_timeout_sec` is mine, else
+//             the system's. A failed read or an older server without the API gives null (the case keeps the system's value).
+export async function settingsMyCodeCaseTimeout(): Promise<number | null> {
+  try {
+    const response = await getRequest<unknown>('/api/v1/me/card-run-defaults')
+    return toMyCardRunDefaults(response.data)?.effective.code_case_timeout_sec ?? null
+  } catch {
+    return null
+  }
 }

@@ -250,7 +250,7 @@
                   :data-field="field"
                   :data-modified="fieldModified(field) ? 'true' : undefined"
                   :test-id="`inspector-run-settings-${field}`"
-                  @update:model-value="(seconds: number) => onAiChange(field, String(seconds))"
+                  @update:model-value="(seconds: number) => onDurationPick(field, seconds)"
                 />
                 <InspectorSegment
                   v-else-if="field === 'ai_judge_mode'"
@@ -294,6 +294,22 @@
                   @keydown.enter.prevent="commitVerifyCustom(field)"
                   @change="commitVerifyCustom(field)"
                 />
+                <!-- flowgate.v02test.0123 F123-3 (시안 2판 · 카드 ⚙): nothing is drawn while the card takes the default (my value from
+                     내 설정 › 카드 실행 시간, else the system's); a row the card keeps its own value for shows `● 이 카드만` and [↺]
+                     (clears the card's value, the default applies again). -->
+                <template v-if="cardSettingsIsDurationField(field) && durationOwn(field)">
+                  <span class="inspector-duration-own" :data-field="field" data-test="inspector-duration-own">{{ t(k('duration_own')) }}</span>
+                  <button
+                    type="button"
+                    class="inspector-duration-reset"
+                    :disabled="locked || views[field].disabled"
+                    :title="t(k('duration_reset'))"
+                    :aria-label="`${advancedLabel(field)} · ${t(k('duration_reset'))}`"
+                    :data-field="field"
+                    data-test="inspector-duration-reset"
+                    @click="resetDuration(field)"
+                  >↺</button>
+                </template>
                 <InspectorFailureIcon v-if="failureOf(field)" :name="t(k('failed'))" :reason="failureOf(field)!" />
               </InspectorControlRow>
             </div>
@@ -391,7 +407,9 @@ import {
   cardSettingsValueOf,
   AI_JUDGE_MODE_DEFAULT,
   AI_JUDGE_RUNS_DEFAULT,
-  DURATION_DEFAULT,
+  cardSettingsDurationDefault,
+  cardSettingsDurationShown,
+  cardSettingsDurationStored,
   DURATION_RANGE,
   VERIFY_CUSTOM,
   type CardSettingsField,
@@ -542,9 +560,10 @@ function gearFields(role: string): readonly CardSettingsField[] {
 function fieldModified(field: CardSettingsField): boolean {
   const item = card.node.value?.fields[field]
   if (!item) return false
-  const fallback = cardSettingsIsDurationField(field)
-    ? DURATION_DEFAULT[field]
-    : field === 'ai_judge_mode'
+  // flowgate.v02test.0123: a time setting's shown seconds against its default (the server's `default` is the reader's
+  // effective value; a card without its own value shows that default, so it is never marked).
+  if (cardSettingsIsDurationField(field)) return cardSettingsDurationShown(card.node.value, card.pending.value, field) !== cardSettingsDurationDefault(card.node.value, field)
+  const fallback = field === 'ai_judge_mode'
       ? AI_JUDGE_MODE_DEFAULT
       : field === 'ai_judge_runs'
         ? AI_JUDGE_RUNS_DEFAULT
@@ -556,9 +575,31 @@ function fieldModified(field: CardSettingsField): boolean {
 function gearWindowTitle(role: string): string {
   return kind.value === 'test' ? t(k('test_zone.time_title')) : t('gui.inspector.ai.advanced_title', { role: roleLabel(role) })
 }
-/** A time setting's shown seconds (the one sent and not answered yet, else the read's), or null. */
+/**
+ * A time setting's shown seconds: the one sent and not answered yet, else the card's own value, else the server's
+ * `default` (the reader's effective value, flowgate.v02test.0123), else the contract's.
+ */
 function durationOf(field: CardSettingsField): number | null {
+  if (cardSettingsIsDurationField(field)) return cardSettingsDurationShown(card.node.value, card.pending.value, field)
   return cardSettingsDurationSeconds(cardSettingsValue(card.node.value, card.pending.value, field))
+}
+/** flowgate.v02test.0123 F123-3: the card keeps its own value for this time setting (`● 이 카드만` · [↺]). */
+function durationOwn(field: CardSettingsField): boolean {
+  return cardSettingsIsDurationField(field) && cardSettingsDurationStored(card.node.value, card.pending.value, field)
+}
+/** [↺]: the card's own value is cleared (null), the default applies again. */
+function resetDuration(field: CardSettingsField) {
+  if (!cardSettingsIsDurationField(field) || locked.value || views.value[field].disabled || !durationOwn(field)) return
+  void card.change(field, null)
+}
+/** A picked time: the default itself is not kept as the card's own value (시안 2판: it clears the card's value instead). */
+function onDurationPick(field: CardSettingsField, seconds: number) {
+  if (!cardSettingsIsDurationField(field)) return
+  if (seconds === cardSettingsDurationDefault(card.node.value, field)) {
+    if (durationOwn(field)) resetDuration(field)
+    return
+  }
+  onAiChange(field, String(seconds))
 }
 const gearModified = (role: string) => gearFields(role).some(fieldModified)
 function gearTitle(role: string): string {
@@ -650,7 +691,9 @@ function cardField(field: CardSettingsField): FieldView {
     const instructionOff = kind.value !== 'run' || instructionHeld.value || cardSettingsReviewOff(cardSettingsValue(node, card.pending.value, 'instruction_review_count'))
     if (resultOff && instructionOff) reason = 'reason.review_off'
   }
-  return { value: cardSettingsText(value), options, disabled: reason !== null, reason }
+  // flowgate.v02test.0123: a time setting without the card's own value shows its default (the server may send value null).
+  const shown = cardSettingsIsDurationField(field) ? cardSettingsDurationShown(node, card.pending.value, field) : value
+  return { value: cardSettingsText(shown), options, disabled: reason !== null, reason }
 }
 
 function sequenceField(field: CardSettingsField): FieldView {
