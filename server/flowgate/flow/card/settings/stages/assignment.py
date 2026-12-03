@@ -189,6 +189,19 @@ def basis_of(a: dict) -> Optional[dict]:
             "rejection_count": int(a["basis_rejection_count"])}
 
 
+def basis_rejected(basis: Optional[dict]) -> bool:
+    """The document a review assignment judges (its ``basis``) is rejected now — its review starts with a rework."""
+    doc_id = (basis or {}).get("doc_id")
+    if not doc_id:
+        return False
+    try:
+        doc = run_steps.document_row(doc_id)
+    except Exception:  # noqa: BLE001 — unreadable: the assignment keeps its own rework AI
+        _log.warning("review basis not read doc=%s", doc_id, exc_info=True)
+        return False
+    return bool(doc) and doc.get("doc_review_status") == "rejected"
+
+
 def needs_new_submission(a: Optional[dict], doc: Optional[dict]) -> bool:
     """L-2 §2.1: the document is a new submission for the stage's latest review assignment ``a``."""
     if a is None:
@@ -477,11 +490,17 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
         a = assignment_from(stage, r, starter)
         if stage == RESULT_REVIEW:
             a = with_result_review_plan(a, attempt_id, author, r, inputs.stored or {})
-    if explicit_retry and stage in REVIEW_STAGES and a["actor"] == AI and author == AI:
+    # F134 (반려됨 → 「실행」): a rejected document is reworked by the card's AI whoever wrote it (a person's upload, an
+    # unknown author included) — its review never stops on "no rework AI" (``review_loop_rework_without_reworker``).
+    rework_rejected = (stage in REVIEW_STAGES and a["actor"] == AI and not a.get("rework_provider_id")
+                       and basis_rejected(basis))
+    if stage in REVIEW_STAGES and a["actor"] == AI and ((explicit_retry and author == AI) or rework_rejected):
         # A new command resolves the reworker from today's write role, never seq 0's author.
         write_role = "instruction" if stage == INSTRUCTION_REVIEW else "execution"
         worker = resolve.resolve_role(flow_id, node, write_role, project_id=project_id, inputs=inputs)
         a["rework_provider_id"] = worker.provider_id if worker.outcome == "ai" else None
+        if rework_rejected and not a["rework_provider_id"]:
+            a["rework_provider_id"] = a.get("provider_id")        # no write AI: the card's reviewer AI reworks it
         if stage == INSTRUCTION_REVIEW:
             count = _review_count(_preparation_review_count(kind, inputs.stored or {}))
             a["review_rounds"] = _rounds(count) or 1
@@ -642,8 +661,23 @@ def instruction_line_document(flow_id: str, node: dict, plan: dict) -> dict:
     doc = line.get("document")
     if doc and doc["doc_id"] in run_reads.invalidated_documents(flow_id, node["node_key"]):
         doc = None
-    return {"doc_id": doc["doc_id"] if doc else None,
-            "written": bool(doc and doc.get('doc_review_status') != 'rejected' and card_lines.has_body(doc))}
+    written = bool(doc and doc.get('doc_review_status') != 'rejected' and card_lines.has_body(doc))
+    if written and kind_of(node) == fields.TEST and not scenario_has_cases(doc):
+        written = False          # F134: a TEST card's scenario is written only with a case; a description is the AI's to write
+    return {"doc_id": doc["doc_id"] if doc else None, "written": written}
+
+
+def scenario_has_cases(doc: Optional[dict]) -> bool:
+    """A TEST card's scenario (TS) holds one or more cases a run can take (``spec.has_cases``); unreadable is none."""
+    if not doc:
+        return False
+    from flowgate.delivery.verify.runs import service as test_run_service  # noqa: PLC0415 — the TS reader
+    from flowgate.delivery.verify.runs import spec as test_spec_service  # noqa: PLC0415
+    try:
+        return test_spec_service.has_cases(test_run_service._read_doc_content_or_empty(doc))
+    except Exception:  # noqa: BLE001 — a body that cannot be judged is no case: the card writes its scenario
+        _log.warning("scenario cases not read doc=%s", doc.get("doc_id"), exc_info=True)
+        return False
 
 
 def dispatch_role_card(ctx, node: dict) -> Optional[dict]:
@@ -933,6 +967,12 @@ def needs_dispatch(ctx, row: dict) -> str:
             if _same_attempt_retry_due(ctx, node, row, a, failure):
                 return RETRY_SAME_ATTEMPT
             return REOPEN_NEW_ATTEMPT
+    if scenario_without_cases(node, row, a):
+        # F134: a TEST card's scenario review over a scenario with no case (a description put in from outside, a
+        # review that could not start on it) is never reviewed again — the command opens a new attempt, whose opening
+        # judges the scenario not written (``instruction_line_document``) and has the card's AI write its cases.
+        # ``reopen_attempt`` judges the replacement again (an AI still working, an execution in flight: not now).
+        return REOPEN_NEW_ATTEMPT
     if a["stage"] in REVIEW_STAGES and (row.get("instruction_doc_id") or row.get("result_doc_id")):
         return NONE                              # the command opens its next review seq, preserving this attempt
     if a["stage_state"] == FAILED:
@@ -945,6 +985,17 @@ def needs_dispatch(ctx, row: dict) -> str:
 
 
 WAIT_ACTORS = (PERSON, WAIT_SETUP, WAIT_UNAVAILABLE)                 # the waiting write stages (B-6)
+
+
+def scenario_without_cases(node: dict, row: dict, a: dict) -> bool:
+    """F134: the open TEST card's current assignment is its scenario review and the scenario under review holds no
+    case a run can take (``scenario_has_cases``) — the scenario was never written as cases."""
+    if kind_of(node) != fields.TEST or a.get("stage") != INSTRUCTION_REVIEW:
+        return False
+    doc_id = row.get("instruction_doc_id")
+    if not doc_id or row.get("result_doc_id") or row.get("status") != "open":
+        return False
+    return not scenario_has_cases(run_steps.document_row(doc_id))
 
 
 def _same_attempt_retry_due(ctx, node: dict, row: dict, a: dict, failure: str) -> bool:

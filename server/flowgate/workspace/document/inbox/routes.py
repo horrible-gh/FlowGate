@@ -4620,23 +4620,28 @@ def _record_change_summary(doc_id: str, revision_no: int, summary: dict, actor_u
 
 
 def _spec_ts_submission_failure(raw: Optional[str]) -> Optional[JSONResponse]:
-    """400 for a specification TS body that does not validate (0549 T0008), else None."""
+    """400 for a TS body with no case a run can take, else None.
+
+    A specification TS (test_contract_version: 2) must validate (0549 T0008). A TS without the marker (legacy
+    executable) must hold one or more ``## Test Cases`` blocks that parse: a description with no case block used to
+    pass here as "legacy" and leave a scenario of zero cases (F134). The refusal names each problem (case and field)
+    and the TS authoring help, so the writer can fix it and send it again."""
     from flowgate.delivery.verify.runs import spec as test_spec_service
 
     text = raw or ""
-    if test_spec_service.detect_contract_version(text) == test_spec_service.CONTRACT_LEGACY:
+    errors = test_spec_service.case_errors(text)
+    if not errors:
         return None
-    parsed = test_spec_service.parse_spec(text)
-    if not parsed["errors"]:
-        return None
+    legacy = test_spec_service.detect_contract_version(text) == test_spec_service.CONTRACT_LEGACY
+    head = ("TS has no test case" if legacy
+            else "Specification TS (test_contract_version: 2) is invalid")
     return _fail(
         400,
-        "Specification TS (test_contract_version: 2) is invalid: "
-        + "; ".join(err["message"] for err in parsed["errors"][:10]),
+        head + ": " + "; ".join(err["message"] for err in errors[:10]),
         help_url="/flowgate/api/v1/help/items/authoring_guide/TS",
         error={
             "code": "invalid_spec",
-            "details": {"reason": "invalid_spec", "errors": parsed["errors"][:50]},
+            "details": {"reason": "invalid_spec", "errors": errors[:50]},
         },
     )
 

@@ -212,6 +212,37 @@ def is_spec_content(content: str) -> bool:
     return detect_contract_version(content) == CONTRACT_SPEC
 
 
+def case_errors(content: str) -> list[dict]:
+    """Why a TS body holds no case a run can take ([] = it holds one or more).
+
+    A specification (contract 2) needs ``parse_spec`` to read one or more cases with no error; a TS without the
+    contract marker (legacy executable) needs its ``## Test Cases`` blocks to parse. A description with no case block
+    is neither -- it used to pass as a "legacy" TS and leave a scenario of zero cases.
+    """
+    text = content or ""
+    version = detect_contract_version(text)
+    if version == CONTRACT_SPEC:
+        parsed = parse_spec(text)
+        if parsed["errors"]:
+            return parsed["errors"]
+        return [] if parsed["cases"] else [_err("no_cases", "The specification has no '### <Case ID>: <title>' case.")]
+    if version != CONTRACT_LEGACY:
+        return parse_spec(text)["errors"]
+    from flowgate.delivery.verify.runs import service as test_run_service  # noqa: PLC0415 — the legacy parser
+    try:
+        cases = test_run_service.parse_test_cases(text)
+    except test_run_service.TestCaseParseError as exc:
+        return [_err("no_cases", f"No test case: {exc}. Write the scenario as a specification "
+                                 f"({CONTRACT_KEY}: {CONTRACT_SPEC}) with a '## {SPEC_SECTION_NAMES[0]}' section "
+                                 "and one or more '### TC-001: <title>' cases.")]
+    return [] if cases else [_err("no_cases", "No test case.")]
+
+
+def has_cases(content: str) -> bool:
+    """The TS body holds one or more cases a run can take (``case_errors`` is empty)."""
+    return not case_errors(content)
+
+
 def ensure_spec_frontmatter(block: str) -> str:
     """Return a frontmatter block that declares contract 2, keeping every other line."""
     if not block:
