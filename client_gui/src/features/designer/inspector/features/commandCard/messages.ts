@@ -3,9 +3,8 @@ export default {
   ko: {
     commands: {
       label: '커맨드',
-      empty: '—',
-      summary_one: '1개 · {first}',
-      summary: '{count}개 · {first} 외 {rest}개',
+      empty: '비어 있음',
+      summary: '{count}개',
       edit: '커맨드 추가 · 편집',
       run: '지금 실행',
       run_empty: '등록된 커맨드가 없습니다',
@@ -13,10 +12,15 @@ export default {
     },
     runs: {
       label: '실행 기록',
-      empty: '—',
+      empty: '아직 실행 안 함',
       open: '실행 기록 열기',
-      summary: '실행 #{no} · {time}',
-      summary_took: '실행 #{no} · {time} · {seconds}초',
+    },
+    badge: {
+      running: '실행 중',
+      succeeded: '성공 {succeeded}/{total}',
+      partial: '일부 실패 {succeeded}/{total}',
+      failed: '실패 {succeeded}/{total}',
+      interrupted: '중단됨',
     },
     run: {
       running: '실행 중 {current}/{total}',
@@ -98,9 +102,8 @@ export default {
   en: {
     commands: {
       label: 'Commands',
-      empty: '—',
-      summary_one: '1 · {first}',
-      summary: '{count} · {first} and {rest} more',
+      empty: 'Empty',
+      summary: '{count}',
       edit: 'Add or edit commands',
       run: 'Run now',
       run_empty: 'No commands are registered',
@@ -108,10 +111,15 @@ export default {
     },
     runs: {
       label: 'Run history',
-      empty: '—',
+      empty: 'Not run yet',
       open: 'Open run history',
-      summary: 'Run #{no} · {time}',
-      summary_took: 'Run #{no} · {time} · {seconds}s',
+    },
+    badge: {
+      running: 'Running',
+      succeeded: 'Succeeded {succeeded}/{total}',
+      partial: 'Partly failed {succeeded}/{total}',
+      failed: 'Failed {succeeded}/{total}',
+      interrupted: 'Interrupted',
     },
     run: {
       running: 'Running {current}/{total}',
@@ -193,9 +201,8 @@ export default {
   ja: {
     commands: {
       label: 'コマンド',
-      empty: '—',
-      summary_one: '1件 · {first}',
-      summary: '{count}件 · {first} ほか{rest}件',
+      empty: '空',
+      summary: '{count}件',
       edit: 'コマンドを追加・編集',
       run: '今すぐ実行',
       run_empty: '登録されたコマンドがありません',
@@ -203,10 +210,15 @@ export default {
     },
     runs: {
       label: '実行記録',
-      empty: '—',
+      empty: 'まだ実行していません',
       open: '実行記録を開く',
-      summary: '実行 #{no} · {time}',
-      summary_took: '実行 #{no} · {time} · {seconds}秒',
+    },
+    badge: {
+      running: '実行中',
+      succeeded: '成功 {succeeded}/{total}',
+      partial: '一部失敗 {succeeded}/{total}',
+      failed: '失敗 {succeeded}/{total}',
+      interrupted: '中断',
     },
     run: {
       running: '実行中 {current}/{total}',
