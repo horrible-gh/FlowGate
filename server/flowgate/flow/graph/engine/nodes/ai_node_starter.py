@@ -130,6 +130,18 @@ def _result_registered(run: dict, job: dict) -> bool:
     return event is not None and event.kind == "result_submitted"
 
 
+def _scenario_rewrite(scope: str, job: dict, parent: Optional[dict]) -> bool:
+    """F134: the instruction stage's edit writes into a TS that already holds a body. The stage asked for a write, so
+    that body is no written scenario (``instruction_document``: no specification with cases) -- it is rewritten."""
+    if scope != "edit" or job.get("stage") != "instruction" or not parent or parent.get("type_code") != "TS":
+        return False
+    try:
+        from flowgate.flow.card.documents import lines as card_lines                # noqa: PLC0415
+        return bool(card_lines.has_body(parent))
+    except Exception:  # noqa: BLE001 — unreadable: worded as the first write, as before
+        return False
+
+
 def start_ai_invoke(job: dict) -> dict:
     """Start the node's AI once (``job``: flow, run, node, provider, issued_to, doc_ref, doc_type,
     result_doc_type; ``action_scope`` edit with ``target_doc_id`` to write into that document, and
@@ -186,6 +198,9 @@ def start_ai_invoke(job: dict) -> dict:
             # no revision, no review feedback, and it keeps the document's own header (``first_write``).
             **({"first_write": True} if scope == "edit" and (job.get("stage") == "instruction"
                                                           or job.get("result_first_write")) else {}),
+            # F134: a test card's scenario that already has a body (a description, a legacy scenario of an earlier
+            # attempt) is rewritten as a specification -- the mention says so instead of "no body yet".
+            **({"spec_rewrite": True} if _scenario_rewrite(scope, job, parent) else {}),
         )
         from flowgate.ai.prompt import invoke_mention as invoke_mention_service
         _, task = mention_service.terminal_prompt.split(mention or "")

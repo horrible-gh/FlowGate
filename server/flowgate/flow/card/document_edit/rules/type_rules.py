@@ -18,6 +18,20 @@ def _existing_text(doc):
         return None
 
 
+def card_scenario(doc) -> bool:
+    """F134: ``doc`` is a TS bound to the scenario line of a TEST card of its Flow. Such a scenario is saved as a
+    specification only (``inbox._spec_ts_submission_failure``); any other TS keeps the legacy revision rule. Lines
+    that cannot be read: judged as a document outside a card (no rule is added)."""
+    if not doc or doc.get("type_code") != "TS" or not doc.get("doc_id") or not doc.get("group_id"):
+        return False
+    try:
+        from flowgate.flow.card.documents import repository, slots
+        return any(r.get("slot") == slots.SCENARIO and r.get("doc_id") == doc["doc_id"]
+                   for r in repository.rows(doc["group_id"]))
+    except Exception:  # noqa: BLE001 — unreadable: judged as a TS outside a card
+        return False
+
+
 class MarkdownRule:
     def __init__(self, request=None, kind="MARKDOWN"):
         self.request, self.kind = request, kind
@@ -36,7 +50,7 @@ class MarkdownRule:
         # deleted and re-added; submission/approval/test-run keep the no_cases rejection.
         structured_edit = getattr(self.request, "structured", None) is not None
         if self.kind == "TS" and not structured_edit:
-            result = inbox._spec_ts_submission_failure(text, _existing_text(doc))
+            result = inbox._spec_ts_submission_failure(text, _existing_text(doc), card_scenario=card_scenario(doc))
             if result is not None:
                 _failure(doc, json.loads(result.body))
         try:

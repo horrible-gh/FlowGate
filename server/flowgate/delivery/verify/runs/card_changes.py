@@ -23,9 +23,17 @@ def current_rows(doc, run, stored):
     cases = spec.parse_spec(runs._read_doc_content_or_empty(doc))["cases"]
     previous = {spec.case_id_key(r["case_id"]): r for r in
                 (spec.stored_case_to_row(c) for c in stored if (c.get("kind") or "case") == "case")}
-    rows = spec.map_results(cases, [], previous=previous, previous_run_id=run.get("run_id"))["cases"]
+    rows = spec.map_results(cases, [], previous=previous)["cases"]
     tagged = evidence.tagged(doc)
     for row in rows:
+        # F134: this projects the run's own record, so nothing is carried here. ``map_results`` marks every row it
+        # takes from ``previous`` as carried from ``previous_run_id``; given the run's own id, each evidence line of
+        # the report read "kept from an earlier record: <this run>" and a review rejected the report for it. A row keeps
+        # what its record says: its own origin, and the earlier run it was really carried from (or none).
+        kept = previous.get(spec.case_id_key(row["case_id"]))
+        if kept is not None:
+            row["result_origin"] = kept.get("result_origin") or "payload"
+            row["carried_from_run_id"] = kept.get("carried_from_run_id") or None
         links = [{"kind": "file", "value": "fg-attachment:" + item["key"],
                   "label": item.get("display_name") or item["key"]}
                  for item in tagged if spec.case_id_key(item["test_evidence"]["case_id"]) == spec.case_id_key(row["case_id"])]

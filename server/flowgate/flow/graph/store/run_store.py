@@ -528,15 +528,22 @@ def ai_runs_of_node(run_id: str, node_key: str) -> list[str]:
 # changed. Its tokens are revoked, but what it registered (an instruction written and approved before the wait) is no
 # stale document: the new attempt and the card approval take it as the card's.
 REINTERPRET_REASON = "stage_reinterpret"
+# F134: the invalidation reason of a TEST card's attempt replaced because its server report was rejected (the explicit
+# command runs the test again). Its scenario and its report stay the card's too: the new attempt reuses the approved
+# scenario and the test run writes the next revision of the same report.
+REPORT_RERUN_REASON = "report_rerun"
+KEPT_DOCUMENT_REASONS = (REINTERPRET_REASON, REPORT_RERUN_REASON)
 
 
 def invalidated_token_ids(run_id: str, node_key: str) -> list[str]:
     """the node's tokens of its invalidated attempts, mapping order — what an ended old attempt wrote with.
-    B-6: not those of an attempt replaced by a reinterpretation (``REINTERPRET_REASON``)."""
+    B-6: not those of an attempt replaced by a reinterpretation (``REINTERPRET_REASON``), nor (F134) of one replaced
+    to run a rejected report's test again (``REPORT_RERUN_REASON``): ``KEPT_DOCUMENT_REASONS``."""
+    marks = ", ".join("?" for _ in KEPT_DOCUMENT_REASONS)
     rows = _all("SELECT m.token_id FROM graph_run_token_map m JOIN graph_node_attempts a ON a.attempt_id = m.attempt_id "
                 "WHERE m.run_id = ? AND m.node_key = ? AND a.status = 'invalidated' "
-                "AND COALESCE(a.invalidated_reason, '') <> ? ORDER BY m.mapped_at, m.token_id",
-                [run_id, node_key, REINTERPRET_REASON])
+                f"AND COALESCE(a.invalidated_reason, '') NOT IN ({marks}) ORDER BY m.mapped_at, m.token_id",
+                [run_id, node_key, *KEPT_DOCUMENT_REASONS])
     return [r["token_id"] for r in rows]
 
 

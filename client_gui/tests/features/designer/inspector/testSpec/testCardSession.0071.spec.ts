@@ -119,6 +119,25 @@ describe('v8 shared test card session (0071 T1)', () => {
     expect(w.get('[data-test="settings-instruction-switch"]').attributes('role')).toBe('switch')
     expect(w.findAll('[data-test="inspector-menu-item"]')).toHaveLength(2)
   })
+  it('F134: a card stopped for a person shows 개입 필요 in its header, never the test stage', async () => {
+    // every case has a result ("완료" by the test stage) but the report review was not passed: the card waits for a person
+    views.set(TS_DOC, tsDocument({ doc_review_status: 'approved' }))
+    const run = { status: 'review', resultDocId: TSR_DOC, openedAt: null, finishedAt: null, intervention: { kind: 'needs_intervention', reason: 'review_not_passed:review_count_exhausted' } }
+    target.value = { ...target.value, nodeRun: run as InspectorTarget['nodeRun'] }
+    const w = await render()
+    expect(w.find('[data-test="test-card-header-state"]').exists()).toBe(false)
+    const chip = w.get('[data-test="test-card-header-intervention"]')
+    expect(chip.text()).toBe('개입 필요')
+    expect(chip.attributes('data-card-state')).toBe('needs_intervention')
+    expect(chip.attributes('data-tone')).toBe('warning')
+  })
+  it('F134: a card stopped on a system error shows it in its header', async () => {
+    const run = { status: 'review', resultDocId: TSR_DOC, openedAt: null, finishedAt: null, intervention: { kind: 'system_error', reason: 'review_not_started' } }
+    target.value = { ...target.value, nodeRun: run as InspectorTarget['nodeRun'] }
+    const w = await render()
+    expect(w.get('[data-test="test-card-header-intervention"]').attributes('data-card-state')).toBe('system_error')
+    expect(w.find('[data-test="test-card-header-state"]').exists()).toBe(false)
+  })
   it('starts before any report exists using the scenario TS and cancels the test run id', async () => {
     views.set(TS_DOC, tsDocument({ latest_result: null, effective_result: null, run_history: [], last_execution: null, tsr_doc_id: null }))
     const w = await render()

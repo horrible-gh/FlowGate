@@ -375,6 +375,13 @@ def go_on_command(ctx: RunContext, command: Optional[str], policies) -> None:
     run_id = ctx.run_id
     _take_root_binding(ctx, policies)
     for row in run_store.node_runs(run_id):                                      # 5-3 re-dispatch
+        if row["status"] == "review" and node_dispatch.report_rerun(ctx, row):
+            # F134: a TEST card whose server report was rejected — nobody can rewrite that report, so the command
+            # runs the test again: the attempt is replaced (its scenario and report stay the card's) and the new
+            # attempt starts at the test run. Judged again inside ``reopen_attempt`` (fence, Hold, work in flight).
+            from flowgate.flow.graph.ports import graph_execution_hooks
+            graph_execution_hooks.call("reopen_attempt", ctx, row, rerun=True)
+            continue
         kind = node_dispatch.redispatch_kind(ctx, row) if row["status"] == "open" else None
         if kind == node_dispatch.REOPEN:
             # (L-2 REOPEN_NEW_ATTEMPT): an assigned attempt's wait or failure — the attempt is

@@ -1,5 +1,9 @@
 <template>
-  <template v-if="card">
+  <!-- F134: a card stopped for a person (개입 필요) or on a system error tells that first; the test stage ("완료" once
+       every case has a result) says nothing of a rejected report or a refused approval. -->
+  <InspectorStatusChip v-if="blocked" :label="t(blocked.labelKey)" :tone="blocked.tone" :title="blockedTitle" dot
+    data-test="test-card-header-intervention" :data-card-state="blocked.key" />
+  <template v-else-if="card">
     <InspectorStatusChip :label="label" :tone="card.presentation.value.tone" dot data-test="test-card-header-state" :data-stage="card.presentation.value.stage" />
     <InspectorStatusChip v-if="card.presentation.value.resultState.key === 'unchecked'" :label="t(k('stage.unchecked'))" tone="neutral" />
   </template>
@@ -9,13 +13,18 @@
 // windows host (TestCardWindowHost), so a selection change or a click elsewhere never closes them.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { InspectorTarget } from '../../inspectorTarget'
+import { cardStateReasonText, inspectorCardState, type InspectorTarget } from '../../inspectorTarget'
 import InspectorStatusChip from '../../parts/InspectorStatusChip.vue'
 import { useTestCard } from './useTestCard'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.${key}`
 const card = useTestCard(() => props.target)
+const blocked = computed(() => {
+  const state = inspectorCardState(props.target)
+  return state && (state.key === 'needs_intervention' || state.key === 'system_error') ? state : null
+})
+const blockedTitle = computed(() => (blocked.value ? cardStateReasonText(blocked.value, t) ?? undefined : undefined))
 const label = computed(() => {
   const state = card.value?.presentation.value
   const run = card.value?.test.runState.value

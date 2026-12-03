@@ -4619,7 +4619,8 @@ def _record_change_summary(doc_id: str, revision_no: int, summary: dict, actor_u
         logger.warning(f"[inbox] change summary event failed (ignored): {exc}")
 
 
-def _spec_ts_submission_failure(raw: Optional[str], existing: Optional[str] = None) -> Optional[JSONResponse]:
+def _spec_ts_submission_failure(raw: Optional[str], existing: Optional[str] = None, *,
+                                card_scenario: bool = False) -> Optional[JSONResponse]:
     """400 for a TS body with no case a run can take, else None.
 
     A specification TS (test_contract_version: 2) must validate (0549 T0008). A TS without the marker (legacy
@@ -4630,17 +4631,22 @@ def _spec_ts_submission_failure(raw: Optional[str], existing: Optional[str] = No
     ``existing``: the body an edit replaces (None: a new document, or not read). F134: the TS help keeps the legacy
     grammar "only when revising an existing legacy executable TS"; a description or an empty body has no marker either,
     so a writer took it for a legacy TS and wrote legacy cases a card's approval and test run never take. A legacy
-    body now replaces only a legacy body that holds cases; anything else is written as a specification."""
+    body now replaces only a legacy body that holds cases; anything else is written as a specification.
+
+    ``card_scenario``: the document is a TEST card's scenario line. F134: the card's approval and its test run take a
+    specification only, so a legacy body is refused there whatever it replaces -- a legacy scenario with cases was
+    saved again as legacy, passed its review and was then refused by the approval on every run."""
     from flowgate.delivery.verify.runs import spec as test_spec_service
 
     text = raw or ""
     legacy_text = test_spec_service.detect_contract_version(text) == test_spec_service.CONTRACT_LEGACY
-    if legacy_text and existing is not None and not (
+    if legacy_text and (card_scenario or (existing is not None and not (
             test_spec_service.detect_contract_version(existing) == test_spec_service.CONTRACT_LEGACY
-            and test_spec_service.has_cases(existing)):
+            and test_spec_service.has_cases(existing)))):
         return _fail(
             400,
-            "TS is not a legacy executable TS, so it cannot be written in the legacy grammar: write it as a "
+            ("A test card's scenario is saved as a specification only" if card_scenario else
+             "TS is not a legacy executable TS") + ", so it cannot be written in the legacy grammar: write it as a "
             f"specification ({test_spec_service.CONTRACT_KEY}: {test_spec_service.CONTRACT_SPEC} in the frontmatter, "
             f"a '## {test_spec_service.SPEC_SECTION_NAMES[0]}' section and one or more '### TC-001: <title>' cases).",
             help_url="/flowgate/api/v1/help/items/authoring_guide/TS",
@@ -4648,7 +4654,9 @@ def _spec_ts_submission_failure(raw: Optional[str], existing: Optional[str] = No
                 "code": "invalid_spec",
                 "details": {"reason": "invalid_spec", "errors": [
                     {"code": "legacy_not_revisable",
-                     "message": "Only a legacy executable TS with test cases is revised in the legacy grammar."}]},
+                     "message": ("A test card's scenario is a specification (test_contract_version: 2), never a "
+                                 "legacy executable TS." if card_scenario else
+                                 "Only a legacy executable TS with test cases is revised in the legacy grammar.")}]},
             },
         )
     errors = test_spec_service.case_errors(text)

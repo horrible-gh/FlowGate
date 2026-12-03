@@ -291,11 +291,13 @@ def reopen_due(flow_id) -> bool:
         run = run_store.current_run(flow_id)
         if run is None:
             return False
-        rows = [r for r in run_store.node_runs(run["run_id"]) if r["status"] == "open"]
+        rows = [r for r in run_store.node_runs(run["run_id"]) if r["status"] in ("open", "review")]
         if not rows:
             return False
         ctx = run_apply.load_context(run, (db_groups.get_by_id(flow_id) or {}).get("project_id"), None, [])
-        return any(node_dispatch.redispatch_kind(ctx, r) == node_dispatch.REOPEN for r in rows)
+        # F134: a node in review is replaced only to run a rejected server report's test again (``report_rerun``)
+        return any(node_dispatch.report_rerun(ctx, r) if r["status"] == "review"
+                   else node_dispatch.redispatch_kind(ctx, r) == node_dispatch.REOPEN for r in rows)
     except Exception:  # noqa: BLE001
         log.warning("reopen probe failed flow=%s", flow_id, exc_info=True)
         return False
@@ -315,22 +317,32 @@ def command_fence(flow_id):
         yield True
 
 
-def _reopen_refusal(ctx, row, attempt_id, *, automatic=False):
-    """Why the node's attempt is not replaced now (judged again inside the command's guard, T §4.5), or None."""
+def _reopen_refusal(ctx, row, attempt_id, *, automatic=False, rerun=False):
+    """Why the node's attempt is not replaced now (judged again inside the command's guard, T §4.5), or None.
+
+    F134 ``rerun``: the node is in review on a rejected server report and its test is run again
+    (``node_dispatch.report_rerun``, judged again here). The report it replaces is no refusal; a result being merged
+    (``integrating``) or a completion still to be bound is."""
     from flowgate.flow.graph.ports import card_settings_ports
     from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
     from flowgate.flow.graph.engine.run import result_binder, apply as run_apply
     key = row["node_key"]
     if not fencing.exclusive_held(ctx.flow_id):
         return "not_fenced"                                    # the command's entry did not fence: the next one does
-    if not automatic and node_dispatch.redispatch_kind(ctx, row) != node_dispatch.REOPEN:
+    if rerun:
+        if not node_dispatch.report_rerun(ctx, row):
+            return "assignment"                                # no rejected server report in review any more
+    elif not automatic and node_dispatch.redispatch_kind(ctx, row) != node_dispatch.REOPEN:
         return "assignment"                                    # the current stage assignment (held nodes: NONE)
     if key in frozenset(hold.held(ctx.flow_id) or ()):
         return "held"
     if _time_machine().busy(ctx.flow_id):
         return "time_machine_in_progress"
     attempt = run_store._one("SELECT * FROM graph_node_attempts WHERE attempt_id = ?", [attempt_id]) or {}
-    if row.get("result_doc_id") or attempt.get("result_doc_id") or attempt.get("result_commit"):
+    if rerun:
+        if attempt.get("integration_status") == "integrating":
+            return "integrating"
+    elif row.get("result_doc_id") or attempt.get("result_doc_id") or attempt.get("result_commit"):
         return "result_exists"
     if run_store._one("SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? "
                       "AND status IN ('requested', 'running') LIMIT 1", [attempt_id]):
@@ -342,7 +354,7 @@ def _reopen_refusal(ctx, row, attempt_id, *, automatic=False):
     return None
 
 
-def reopen_attempt(ctx, row, *, automatic=False):
+def reopen_attempt(ctx, row, *, automatic=False, rerun=False):
     """(L-2 ``REOPEN_NEW_ATTEMPT``), inside the explicit command's Flow guard, entered under
     the Flow's exclusive Stop gate (``command_fence``): the node's attempt (an assigned one waiting for a setting, an
     unavailable AI, or failed) is invalidated with its tokens, the node reset and opened again as a new attempt, then
@@ -351,18 +363,21 @@ def reopen_attempt(ctx, row, *, automatic=False):
     ``stage_reinterpret``: its documents stay the card's); an unchanged wait is never replaced. The
     replacement is judged again here (T §4.5): the fence
     held, the current stage assignment, Hold, Time Machine, no result (a lost registration binds first), no execution
-    or AI working. A node in review is never reopened (its result stays). Late contacts of the old attempt find it
+    or AI working. A node in review is never reopened (its result stays) — but for F134 ``rerun``: a TEST card in
+    review whose server report was rejected (nobody can rewrite that report) is replaced the same way, invalidated as
+    ``report_rerun`` (its scenario and report stay the card's): the new attempt reuses the approved scenario, runs the
+    test again and its review judges the new report. Late contacts of the old attempt find it
     invalidated (``fencing``) and touch nothing of the new one."""
     from flowgate.flow.graph.ports import card_settings_ports
     from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
     from flowgate.flow.graph.engine.run import apply as run_apply
     current = next((r for r in run_store.node_runs(ctx.run_id) if r["node_key"] == row["node_key"]), None)
-    if current is None or current["status"] != "open":
+    if current is None or current["status"] != ("review" if rerun else "open"):
         return None
     attempt_id = run_store.active_attempt_id(ctx.run_id, row["node_key"])
     if not attempt_id:
         return None
-    why = _reopen_refusal(ctx, current, attempt_id, automatic=automatic)
+    why = _reopen_refusal(ctx, current, attempt_id, automatic=automatic, rerun=rerun)
     if why is not None:
         log.info("attempt not replaced run=%s node=%s: %s", ctx.run_id, row["node_key"], why)
         return None
@@ -370,7 +385,8 @@ def reopen_attempt(ctx, row, *, automatic=False):
     # are revoked (a person's write permission of the old assignment), its documents stay the card's
     # (``run_store.REINTERPRET_REASON``)
     verdict = card_settings_ports.stage_needs_dispatch(ctx, current)
-    reason = ("answer_new_attempt" if automatic else
+    reason = (run_store.REPORT_RERUN_REASON if rerun else
+              "answer_new_attempt" if automatic else
               run_store.REINTERPRET_REASON if verdict == "reinterpret_wait" else "stage_reopen")
     if not stop.invalidate_attempt(attempt_id, reason):
         return None

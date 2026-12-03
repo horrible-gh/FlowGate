@@ -102,9 +102,13 @@ class AgentRule:
                 from flowgate.delivery.verify.runs import spec as test_spec_service
                 errors = test_spec_service.parse_spec(text)["errors"]
                 # Editing may delete the last case. Approval and execution still reject no_cases.
-                if any(e["code"] != "no_cases" for e in errors):
+                # F134: a TEST card's scenario is a specification only -- a legacy body is refused whatever it replaces
+                on_card = type_rules.card_scenario(doc)
+                legacy_body = test_spec_service.detect_contract_version(text) == test_spec_service.CONTRACT_LEGACY
+                if any(e["code"] != "no_cases" for e in errors) or (on_card and legacy_body):
                     # F134: a legacy body replaces only a legacy body with cases (``_spec_ts_submission_failure``)
-                    reject(inbox._spec_ts_submission_failure(text, type_rules._existing_text(doc)))
+                    reject(inbox._spec_ts_submission_failure(text, type_rules._existing_text(doc),
+                                                             card_scenario=on_card))
             # Duplicate and scope checks retain their defensive best-effort lookup contract.
             fingerprints, twin, scope = {}, None, None
             try:

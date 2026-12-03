@@ -115,6 +115,7 @@ TOKEN_NODE, TOKEN_INSTRUCTION, TOKEN_RESULT = "node", "instruction_stage", "resu
 # role changed — the old attempt's documents stay the card's, ``execution.reopen_attempt``)
 DISPATCH, RETRY_SAME_ATTEMPT, REOPEN_NEW_ATTEMPT, NONE = "dispatch", "retry_same_attempt", "reopen_new_attempt", "none"
 REINTERPRET = "reinterpret_wait"
+REPORT_RERUN = "report_rerun"          # F134: a TEST card in review on a rejected server report — its test runs again
 _ZERO, _SOME, _UNKNOWN = "zero", "some", "unknown"
 
 
@@ -970,6 +971,11 @@ def needs_dispatch(ctx, row: dict) -> str:
     a = current_stage_assignment(attempt_id, row)
     if a == LEGACY:
         return LEGACY
+    if row["status"] == "review":
+        # F134: a rejected server report (TSR) is rewritten by nobody, so its review is never opened again as it is
+        # (that start was refused -- "no rework AI" -- and the card's wait became an error): the command runs the
+        # test again as a new attempt that keeps the card's scenario and report (``reopen_attempt`` ``rerun``).
+        return REPORT_RERUN if report_rerun_due(node, row, attempt_id) else NONE
     if a is None and row["status"] == "open" and row.get("stage") is None and row.get("result_doc_id") is None:
         return DISPATCH
     if a is None or row["status"] != "open":
@@ -1003,6 +1009,30 @@ def needs_dispatch(ctx, row: dict) -> str:
 
 
 WAIT_ACTORS = (PERSON, WAIT_SETUP, WAIT_UNAVAILABLE)                 # the waiting write stages (B-6)
+
+
+def report_rerun_due(node: dict, row: dict, attempt_id: Optional[str]) -> bool:
+    """F134: the TEST card is in review on its server report (TSR), that report is rejected, and the attempt's result
+    review is over without passing it (done, any verdict but passed / approved) or could not start again (failed). The server writes
+    that report from the recorded case results -- no AI and no person revises it -- so the only way on is a new test
+    run. A review still working, a passed / automatically approved one, a report that is not rejected (a new report
+    waits for its review) and any other card or document are not due. Unreadable: not due (the wait stays)."""
+    if kind_of(node) != fields.TEST or row.get("status") != "review" or not row.get("result_doc_id") or not attempt_id:
+        return False
+    try:
+        rr = current_review_assignment(attempt_id, RESULT_REVIEW)
+        if rr is None:
+            return False
+        if rr["stage_state"] == DONE:
+            if rr.get("verdict") in (PASSED, AUTO_APPROVED):
+                return False
+        elif rr["stage_state"] != FAILED:
+            return False
+        doc = run_steps.document_row(row["result_doc_id"])
+    except Exception:  # noqa: BLE001 — a state that cannot be read replaces nothing
+        _log.warning("report rerun not judged node=%s", row.get("node_key"), exc_info=True)
+        return False
+    return bool(doc) and doc.get("type_code") == "TSR" and doc.get("doc_review_status") == "rejected"
 
 
 def scenario_without_cases(node: dict, row: dict, a: dict) -> bool:

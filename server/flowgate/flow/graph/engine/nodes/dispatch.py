@@ -133,6 +133,18 @@ def dispatch(ctx, node_key: str) -> Optional[dict]:
 REDISPATCH, REOPEN = "dispatch", "reopen"
 # B-6: a waiting stage whose role changed is opened again as a new attempt too (its reason told apart)
 REOPEN_VERDICTS = ("reopen_new_attempt", "reinterpret_wait")
+# F134: the card stage's verdict for a TEST card in review whose server report was rejected — the explicit command runs
+# its test again as a new attempt (``report_rerun``). Never an open node's verdict (``redispatch_kind``: None for it).
+REPORT_RERUN_VERDICT = "report_rerun"
+
+
+def report_rerun(ctx, row: dict) -> bool:
+    """F134: the node in review is a TEST card whose rejected server report an explicit command replaces by running
+    the test again (the card stage judges: ``stage_needs_dispatch`` == ``REPORT_RERUN_VERDICT``). Only a node in
+    review; an open node is judged by ``redispatch_kind``."""
+    if row.get("status") != "review":
+        return False
+    return card_settings_ports.stage_needs_dispatch(ctx, row) == REPORT_RERUN_VERDICT
 
 
 def redispatch_kind(ctx, row: dict) -> Optional[str]:
