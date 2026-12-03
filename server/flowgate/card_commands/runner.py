@@ -69,6 +69,8 @@ def _run_one(argv: list[str], cwd: Path, env_ref: str, timeout_seconds: int,
         command_limits.CARD, argv, cwd, env_ref=env_ref, timeout_seconds=timeout_seconds, source_ref=source))
     if result.refusal is not None:
         return None, False, command_requests.refusal_text(result.refusal), "command_" + result.refusal
+    if result.error_code == command_queue.INTERRUPTED:      # F127-8: its process ended with the server
+        return None, False, INTERRUPTED_TEXT, command_queue.INTERRUPTED
     if result.spawn_failed:
         return None, False, "process owner unavailable", "command_process_owner_unavailable"
     text = result.stdout_tail + result.stderr_tail
@@ -80,13 +82,21 @@ def _run_one(argv: list[str], cwd: Path, env_ref: str, timeout_seconds: int,
 
 
 WORKTREE_UNAVAILABLE = "worktree_unavailable"
+INTERRUPTED_TEXT = "interrupted: the server stopped while this command ran"
+
+
+def source_ref(command_run_id: str) -> str:
+    """F127-8: the queue requests' ``source_ref`` of one card run (``engine.recover`` cancels them by it)."""
+    return f"card:{command_run_id}"
 
 
 def run(commands: list, results: list, worktree: Optional[Path],
-        progress: Callable[[list, int], None], missing: str = "") -> tuple[str, int, Optional[int]]:
+        progress: Callable[[list, int], None], missing: str = "",
+        source: Optional[str] = None) -> tuple[str, int, Optional[int]]:
     """Run ``commands`` in order, filling ``results`` in place. ``progress(results, succeeded)`` is called when a
     command starts and when it ends. Answers ``(run status, succeeded count, the 1-based command it stopped at)``.
-    Without a ``worktree`` the first command fails with ``worktree_unavailable: <missing>`` (the screen words it)."""
+    Without a ``worktree`` the first command fails with ``worktree_unavailable: <missing>`` (the screen words it).
+    ``source``: the queue requests' ``source_ref`` (``source_ref``)."""
     from flowgate.delivery.report.self_check import policy
     from flowgate.infra.storage import filesystem as storage_fs
 
@@ -94,7 +104,7 @@ def run(commands: list, results: list, worktree: Optional[Path],
 
     succeeded, stopped_at = 0, None
     runtime = Path(tempfile.mkdtemp(prefix="flowgate-cmdcard-"))
-    source = f"card:{uuid.uuid4().hex[:12]}"
+    source = source or f"card:{uuid.uuid4().hex[:12]}"
     try:
         path_value = policy.controlled_path(worktree)[0] if worktree is not None else ""
         env_ref = command_requests.env_ref("scrubbed", worktree=str(worktree), runtime=str(runtime))

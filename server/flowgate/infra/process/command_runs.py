@@ -212,16 +212,18 @@ def claim_of(owner: str | None) -> str:
     return owner[len(RECOVERING_PREFIX):] if owner.startswith(RECOVERING_PREFIX) else owner
 
 
-def fence(run_id: str, owner: str) -> dict | None:
+def fence(run_id: str, owner: str, lapsed_only: bool = True) -> dict | None:
     """Take a lapsed run over for recovery: ``lease_owner`` -> ``recovering:<claim>``, so the old
     worker can stamp, record or end nothing any more. A row already fenced is returned as it is.
-    None = the row ended, was renewed or was taken over meanwhile."""
+    None = the row ended, was renewed or was taken over meanwhile. ``lapsed_only=False``: the
+    claim need not have lapsed (its owning server is proved dead, ``command_queue.cancel_source``)."""
     fenced = recovery_owner(owner)
     if fenced != owner:
         now = now_iso()
+        lapsed = " AND lease_until < ?" if lapsed_only else ""
         if not get_store()._execute_affected(
                 "UPDATE command_runs SET lease_owner = ?, updated_at = ? WHERE run_id = ? AND status = 'running'"
-                " AND lease_owner = ? AND lease_until < ?", [fenced, now, run_id, owner, now]):
+                " AND lease_owner = ?" + lapsed, [fenced, now, run_id, owner, *([now] if lapsed_only else [])]):
             return None
     row = get(run_id)
     if row is None or row["status"] != RUNNING or row.get("lease_owner") != fenced:
@@ -264,6 +266,14 @@ def lapsed(host: str) -> list[dict]:
     rows = get_store()._fetch_all(
         f"SELECT {_COLUMNS} FROM command_runs WHERE status = 'running' AND host_node_key = ?"
         " AND lease_until < ?", [host, now_iso()]) or []
+    return [_row(r) for r in rows]
+
+
+def by_source(source_ref: str) -> list[dict]:
+    """Queued and running rows of one ``source_ref`` (F127-8: a card run's requests)."""
+    rows = get_store()._fetch_all(
+        f"SELECT {_COLUMNS} FROM command_runs WHERE source_ref = ? AND status IN ('queued', 'running')"
+        " ORDER BY queue_order, run_id", [source_ref]) or []
     return [_row(r) for r in rows]
 
 

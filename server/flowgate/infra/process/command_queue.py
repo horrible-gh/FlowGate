@@ -607,7 +607,10 @@ def _execute(row: dict, slot) -> dict | None:
         return final
     except Exception as exc:  # noqa: BLE001
         _log.warning("command %s: run failed", rid, exc_info=True)
-        final = _unsettled_end(rid, owner, None, SPAWN_FAILED, f"{type(exc).__name__}: {exc}")
+        # F127-8: a card command whose process already ran (its owner went away, e.g. a restart) is
+        # interrupted, not a spawn failure. Other lines keep their code.
+        code = INTERRUPTED if control_box and row.get("cmd_line") == command_limits.CARD else SPAWN_FAILED
+        final = _unsettled_end(rid, owner, None, code, f"{type(exc).__name__}: {exc}")
         return final
     finally:
         stop.set()
@@ -625,7 +628,7 @@ def _owner_instance(lease_owner: str | None) -> str | None:
     return db.claim_of(lease_owner).partition("#")[0] or None
 
 
-def _recover(row: dict) -> str:
+def _recover(row: dict, early: bool = False) -> str:
     """One lapsed run, by the Self-check release rule. Returns ``kept`` (nothing written),
     ``held`` (not proved; the reason is noted), ``requeued`` or ``ended``.
 
@@ -635,12 +638,16 @@ def _recover(row: dict) -> str:
     3. No spawn stamp -> nothing ran -> back to the queue (a cancel asked -> ``cancelled``).
        Stamped -> verified kill of what is still the run's own, the tree proved empty, the
        server and the tree checked again, then ``cancelled`` or ``failed(command_interrupted)``;
-       never queued again."""
+       never queued again.
+
+    ``early``: the claim has not lapsed yet; only a run of another server proved dead is fenced."""
     from flowgate.delivery.report.self_check import proof
 
     rid, current = row["run_id"], row.get("lease_owner")
     instance = _owner_instance(current)
     self_owned = instance is not None and instance == _instance()
+    if early and (self_owned or instance is None):
+        return "kept"
     if self_owned:
         with _local_lock:
             if rid in _local_runs:
@@ -652,7 +659,7 @@ def _recover(row: dict) -> str:
         if not server.gone:
             db.note_recovery(rid, current, server.reason or proof.OWNER_SERVER_UNPROVEN)
             return "held"
-    fenced_row = db.fence(rid, current)
+    fenced_row = db.fence(rid, current, lapsed_only=not early)
     if fenced_row is None:
         return "kept"
     fenced = fenced_row["lease_owner"]
@@ -676,6 +683,26 @@ def _recover(row: dict) -> str:
     ended = db.finish_recovered(rid, fenced, INTERRUPTED, CANCELLED)
     _ended(ended)
     return "ended" if ended is not None else "kept"
+
+
+def cancel_source(source_ref: str) -> list[dict]:
+    """F127-8: cancel every queued / running request of ``source_ref`` (a card run nobody waits for
+    any more). A running one whose owning server is proved dead is recovered at once instead of
+    after its lease, so it frees its line now. Returns the rows as they ended up."""
+    out = []
+    for row in db.by_source(source_ref):
+        rid = row["run_id"]
+        cancel(rid)
+        current = db.get(rid)
+        if current is not None and current["status"] == db.RUNNING:
+            try:
+                _recover(current, early=True)
+            except Exception:  # noqa: BLE001 -- maintenance recovers it after its lease
+                _log.warning("command %s: early recovery failed", rid, exc_info=True)
+            current = db.get(rid)
+        if current is not None:
+            out.append(current)
+    return out
 
 
 def maintain() -> dict:

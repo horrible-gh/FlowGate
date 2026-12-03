@@ -190,6 +190,12 @@ def recover_git_sessions():
     except Exception as exc:
         logger.warning(f"[startup] self-check queue start failed: {exc}")
     try:
+        from flowgate.card_commands import engine as command_cards
+
+        command_cards.cancel_left_requests()    # F127-8: before the queue starts, so none starts again
+    except Exception as exc:
+        logger.warning(f"[startup] command card request cancel failed: {exc}")
+    try:
         from flowgate.delivery.report.self_check import queue as tr_self_check_queue
         from flowgate.infra.process import command_queue
 
