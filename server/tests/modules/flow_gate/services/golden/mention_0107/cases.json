@@ -107,7 +107,7 @@
         "materials": "## Materials\n---\nOriginal {{token}} material. 사용자 원문 / 原文"
       },
       "workspace": "/workspace/example",
-      "chars": 1501,
+      "chars": 1471,
       "max_chars": 1565
     },
     {
@@ -140,7 +140,7 @@
         "materials": "## Materials\n---\nOriginal {{token}} material. 사용자 원문 / 原文"
       },
       "workspace": "/workspace/example",
-      "chars": 1635,
+      "chars": 1605,
       "max_chars": 1699
     },
     {
@@ -173,7 +173,7 @@
         "materials": "## Materials\n---\nOriginal {{token}} material. 사용자 원문 / 原文"
       },
       "workspace": "/workspace/example",
-      "chars": 1778,
+      "chars": 1748,
       "max_chars": 1842
     },
     {
@@ -206,7 +206,7 @@
         "materials": "## Materials\n---\nOriginal {{token}} material. 사용자 원문 / 原文"
       },
       "workspace": "/workspace/example",
-      "chars": 1725,
+      "chars": 1744,
       "max_chars": 1789
     },
     {
@@ -315,7 +315,7 @@
         "materials": "## 資料\n---\nOriginal {{token}} material. 사용자 원문 / 原文"
       },
       "workspace": "/workspace/example",
-      "chars": 1175,
+      "chars": 1159,
       "max_chars": 1239
     },
     {
@@ -348,7 +348,7 @@
         "materials": "## 資料\n---\nOriginal {{token}} material. 사용자 원문 / 原文"
       },
       "workspace": "/workspace/example",
-      "chars": 1236,
+      "chars": 1220,
       "max_chars": 1300
     },
     {
@@ -381,7 +381,7 @@
         "materials": "## 資料\n---\nOriginal {{token}} material. 사용자 원문 / 原文"
       },
       "workspace": "/workspace/example",
-      "chars": 1257,
+      "chars": 1241,
       "max_chars": 1321
     },
     {
@@ -414,7 +414,7 @@
         "materials": "## 資料\n---\nOriginal {{token}} material. 사용자 원문 / 原文"
       },
       "workspace": "/workspace/example",
-      "chars": 1222,
+      "chars": 1231,
       "max_chars": 1286
     },
     {
@@ -523,7 +523,7 @@
         "materials": "## 자료\n---\nOriginal {{token}} material. 사용자 원문 / 原文"
       },
       "workspace": "/workspace/example",
-      "chars": 1189,
+      "chars": 1170,
       "max_chars": 1253
     },
     {
@@ -556,7 +556,7 @@
         "materials": "## 자료\n---\nOriginal {{token}} material. 사용자 원문 / 原文"
       },
       "workspace": "/workspace/example",
-      "chars": 1252,
+      "chars": 1233,
       "max_chars": 1316
     },
     {
@@ -589,7 +589,7 @@
         "materials": "## 자료\n---\nOriginal {{token}} material. 사용자 원문 / 原文"
       },
       "workspace": "/workspace/example",
-      "chars": 1284,
+      "chars": 1265,
       "max_chars": 1348
     },
     {
@@ -622,7 +622,7 @@
         "materials": "## 자료\n---\nOriginal {{token}} material. 사용자 원문 / 原文"
       },
       "workspace": "/workspace/example",
-      "chars": 1250,
+      "chars": 1258,
       "max_chars": 1314
     }
   ]

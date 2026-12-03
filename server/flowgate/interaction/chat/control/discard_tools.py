@@ -2,8 +2,10 @@
 
 ``discard_flow_card`` / ``cancel_flow_card_discard`` (API tools) and ``POST`` / ``DELETE
 /api/v2/chat/flows/{flow_id}/nodes/{node_key}/discard`` (CLI) call ``flowgate.flow.graph.run.discard.write`` for any
-card of this chat's Flow. A discard changes no source and is taken back by its cancel, so a chat in reading mode may
-call it too; the user behind the chat still needs the Flow's write permission (403 ``flow_write_forbidden``)."""
+card of this chat's Flow. A reading-mode chat may not (403 ``chat_read_mode_forbidden``, the card stays as it is):
+it is never offered the tools and points the user to the card menu (폐기…) or another chat mode instead. Execute,
+edit and edit-once chats may; the user behind the chat still needs the Flow's write permission (403
+``flow_write_forbidden``)."""
 from __future__ import annotations
 
 from flowgate.interaction.chat.control import authz
@@ -14,7 +16,9 @@ CANCEL_TOOL = "cancel_flow_card_discard"
 
 GUIDE = (
     "Card discard: when the user asks to discard (폐기) a card, call discard_flow_card with its node_key (from the "
-    "canvas read) and the user's reason if they gave one; never only say it is done. It works in any chat mode. "
+    "canvas read) and the user's reason if they gave one; never only say it is done. A reading-mode chat may not "
+    "(403 chat_read_mode_forbidden): there, discard nothing and tell the user to use the card's right-click or ⋯ "
+    "menu (폐기…) or to switch the chat out of reading mode. "
     "The card stays on the canvas greyed as discarded with its instruction and report kept; a running or "
     "review-waiting card's AI work is asked to end, and the cards below it and the Flow no longer wait for it. "
     "A card done in the run is refused (409 graph_discard_done_node: use the Time Machine instead); a stopping run "
@@ -39,9 +43,18 @@ CANCEL_SCHEMA = {
 }
 
 
+READ_MODE_FORBIDDEN = "chat_read_mode_forbidden"
+# The applied chat modes (``graph_read.authz._chat_mode``) that may discard: never reading (``read_only``).
+ALLOWED_MODES = frozenset({"execute", "edit", "edit_once"})
+
+
 def _writer(caller) -> None:
-    """The user behind the chat may change the Flow (any chat mode)."""
+    """Not a reading-mode chat, and the user behind the chat may change the Flow."""
     scope = caller.scope
+    mode = getattr(scope, "chat_mode", None)
+    if mode not in ALLOWED_MODES:
+        raise GraphApiError(403, READ_MODE_FORBIDDEN, {"flow_id": caller.group.get("group_id"),
+                                                       "chat_mode": mode or "read_only"})
     try:
         allowed = bool(authz.has_permission(scope.user_id, scope.project_id, authz.WRITE_PERMISSION))
     except Exception:  # noqa: BLE001 — an unreadable permission is no permission

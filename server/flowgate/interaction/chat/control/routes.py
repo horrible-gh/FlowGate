@@ -146,7 +146,8 @@ async def post_flow_restart(flow_id: str, request: Request):
     return await run_in_threadpool(response, request, handle)
 
 
-# F137: the card discard (``discard_tools``), any chat mode with the Flow's write permission.
+# F137: the card discard (``discard_tools``): execute / edit / edit-once chats with the Flow's write permission; a
+# reading-mode chat is refused (403 chat_read_mode_forbidden) and the card stays as it is.
 
 @router.post("/flows/{flow_id}/nodes/{node_key}/discard")
 async def post_card_discard(flow_id: str, node_key: str, request: Request):

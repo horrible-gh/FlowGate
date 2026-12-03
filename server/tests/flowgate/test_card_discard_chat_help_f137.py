@@ -1,4 +1,4 @@
-"""F137: a chat AI finds how to discard a card in every chat mode.
+"""F137: a chat AI finds how to discard a card in execute, edit and edit-once chats; a reading-mode chat is told not to.
 
 The compact chat mention lists help leaf names only, so the discard addresses live in ``cards/state`` (a leaf every
 chat mode already selects and whose rollout evidence already exists) and each chat mention template names it on one
@@ -86,14 +86,48 @@ def test_the_help_routes_are_the_chat_discard_routes():
         assert (route["method"], "/api/v2/chat" + route["path"]) in served, name
 
 
-@pytest.mark.parametrize("mode", CHAT_MODES)
-@pytest.mark.parametrize("locale", LOCALES)
-def test_every_chat_mention_template_points_discard_to_cards_state(mode, locale):
+_DISCARD_LINE = {"ko": "카드 폐기·폐기 취소 요청:", "en": "Card discard or its cancel",
+                 "ja": "カードの破棄・破棄の取り消しの依頼:"}
+_MENU = {"ko": "「폐기…」", "en": "(Discard…)", "ja": "「破棄…」"}
+_READING_TOO = ("읽기 모드에서도", "reading mode too", "読み取りモードでも", "reading mode included", "모든 채팅 모드")
+
+
+def _discard_line(locale, mode):
     body = loader.read_json(f"{locale}/mention/{mode}")["body"]
-    line = next(text for text in body.splitlines() if "discard" in text)
-    assert "cards/state" in line
+    line = next(text for text in body.splitlines() if text.startswith(_DISCARD_LINE[locale]))
     assert body.index("{{help_more}}") < body.index(line)
     json.dumps(body)  # stays a plain string asset
+    return line
+
+
+@pytest.mark.parametrize("mode", ("chat.execute", "chat.edit", "chat.edit_once"))
+@pytest.mark.parametrize("locale", LOCALES)
+def test_execute_and_edit_mention_templates_point_discard_to_cards_state(mode, locale):
+    line = _discard_line(locale, mode)
+    assert "cards/state" in line
+    assert not any(phrase in line for phrase in _READING_TOO)
+
+
+@pytest.mark.parametrize("locale", LOCALES)
+def test_the_reading_mode_template_says_not_to_discard_and_names_the_card_menu(locale):
+    line = _discard_line(locale, "chat.read")
+    assert "cards/state" not in line            # no discard address in reading mode
+    assert _MENU[locale] in line
+    assert not any(phrase in line for phrase in _READING_TOO)
+
+
+@pytest.mark.parametrize("locale", LOCALES)
+def test_cards_state_says_reading_mode_is_refused(locale):
+    item, _, _ = loader.load_item("cards/state", locale)
+    assert "chat_read_mode_forbidden" in item["response"] and "chat_read_mode_forbidden" in item["errors"]
+    assert _MENU[locale] in item["response"]
+    assert not any(phrase in item["response"] for phrase in _READING_TOO)
+
+
+def test_the_discard_tool_guide_no_longer_says_any_chat_mode():
+    from flowgate.interaction.chat.control import discard_tools
+    assert "any chat mode" not in discard_tools.GUIDE
+    assert "chat_read_mode_forbidden" in discard_tools.GUIDE and "폐기…" in discard_tools.GUIDE
 
 
 @pytest.mark.parametrize("can_write", [False, True])
@@ -108,3 +142,4 @@ def test_the_legacy_cli_section_points_discard_to_cards_state(can_write):
     text = discard["cli_mention"](BASE, "secret-token")
     assert text.endswith(BASE + "/help/items/cards/state")
     assert "{flow_id}" not in text and "secret-token" not in text
+    assert "reading included" not in text and "never reading mode" in text

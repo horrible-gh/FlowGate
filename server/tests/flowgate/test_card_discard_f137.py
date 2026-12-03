@@ -128,20 +128,88 @@ def test_the_chat_transport_takes_only_a_reason(monkeypatch):
         discard_tools.change(caller, "A", False, {"reason": "x"})
 
 
+def _chat_caller(mode):
+    return SimpleNamespace(group={"group_id": "f"}, scope=SimpleNamespace(user_id="u", project_id="p", chat_mode=mode))
+
+
 def test_the_chat_refuses_a_user_without_write_permission(monkeypatch):
     from flowgate.interaction.chat.control import discard_tools
     from flowgate.flow.graph.engine.errors import GraphApiError
     monkeypatch.setattr(discard_tools.authz, "has_permission", lambda *_a: False)
-    caller = SimpleNamespace(group={"group_id": "f"}, scope=SimpleNamespace(user_id="u", project_id="p"))
     with pytest.raises(GraphApiError) as refused:
-        discard_tools.change(caller, "A", True, None)
+        discard_tools.change(_chat_caller("edit"), "A", True, None)
     assert refused.value.status == 403 and refused.value.code == "flow_write_forbidden"
+
+
+@pytest.mark.parametrize("mode", ["read_only", None])
+@pytest.mark.parametrize("on", [True, False])
+def test_a_reading_mode_chat_is_refused_and_the_card_stays(monkeypatch, mode, on):
+    """Reading mode never discards or takes a discard back, even with the Flow's write permission."""
+    from flowgate.interaction.chat.control import discard_tools
+    from flowgate.flow.graph.engine.errors import GraphApiError
+    calls = []
+    monkeypatch.setattr(discard_tools.authz, "has_permission", lambda *_a: True)
+    monkeypatch.setattr(discard, "write", lambda *a: calls.append(a) or {"ok": 1})
+    with pytest.raises(GraphApiError) as refused:
+        discard_tools.change(_chat_caller(mode), "A", on, None)
+    assert refused.value.status == 403 and refused.value.code == "chat_read_mode_forbidden"
+    assert refused.value.params == {"flow_id": "f", "chat_mode": "read_only"}
+    assert calls == []
+
+
+@pytest.mark.parametrize("mode", ["execute", "edit", "edit_once"])
+def test_execute_and_edit_chats_may_discard(monkeypatch, mode):
+    from flowgate.interaction.chat.control import discard_tools
+    calls = []
+    monkeypatch.setattr(discard_tools.authz, "has_permission", lambda *_a: True)
+    monkeypatch.setattr(discard, "write", lambda group, key, on, reason, user: calls.append((key, on)) or {"ok": 1})
+    assert discard_tools.change(_chat_caller(mode), "A", True, None) == {"ok": 1}
+    assert discard_tools.change(_chat_caller(mode), "A", False, None) == {"ok": 1}
+    assert calls == [("A", True), ("A", False)]
+
+
+@pytest.mark.parametrize("method", ["post", "delete"])
+def test_the_cli_route_refuses_a_reading_mode_chat(monkeypatch, method):
+    """POST / DELETE /api/v2/chat/flows/{flow_id}/nodes/{node_key}/discard: 403, and nothing is written."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from flowgate.interaction.chat.control import authz, routes
+    calls = []
+    monkeypatch.setattr(authz, "caller_from_bearer", lambda raw, flow_id, write: _chat_caller("read_only"))
+    monkeypatch.setattr(authz, "has_permission", lambda *_a: True)
+    monkeypatch.setattr(discard, "write", lambda *a: calls.append(a) or {"ok": 1})
+    app = FastAPI()
+    app.include_router(routes.router)
+    res = getattr(TestClient(app), method)("/api/v2/chat/flows/f/nodes/A/discard",
+                                           headers={"Authorization": "Bearer t"})
+    assert res.status_code == 403 and res.json()["error"]["code"] == "chat_read_mode_forbidden"
+    assert calls == []
+
+
+def test_the_api_tool_refuses_a_reading_mode_chat(monkeypatch):
+    from flowgate.interaction.chat.control import authz, discard_tools
+    calls = []
+    monkeypatch.setattr(authz, "caller_from_run", lambda run, flow_id, write: _chat_caller("read_only"))
+    monkeypatch.setattr(authz, "has_permission", lambda *_a: True)
+    monkeypatch.setattr(discard, "write", lambda *a: calls.append(a) or {"ok": 1})
+    result = discard_tools.discard_call({"group_id": "f"}, {"node_key": "A"})
+    assert "chat_read_mode_forbidden" in str(result)
+    assert calls == []
 
 
 def test_both_chat_tools_are_offered():
     from flowgate.interaction.chat.control import tools
     names = {d["name"] for d in tools.descriptors()}
     assert {"discard_flow_card", "cancel_flow_card_discard"} <= names
+
+
+@pytest.mark.parametrize("access,offered", [(None, False), ("execute", True), ("edit", True)])
+def test_a_reading_mode_chat_run_is_not_offered_the_discard_tools(access, offered):
+    from flowgate.interaction.chat.session import integration
+    run = {"run_id": "r", "chat_command_access": access, "chat_command_capability": access is not None}
+    names = {d["name"] for d in integration.provide_chat_tools(run)}
+    pair = {"discard_flow_card", "cancel_flow_card_discard"}
+    assert (pair <= names) if offered else not (names & pair)
 
 
 def test_every_discard_route_is_classified_in_the_access_inventory():

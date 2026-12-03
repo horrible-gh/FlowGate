@@ -72,7 +72,8 @@ def _section(name, situation, base, token):
     base = base.rstrip('/')
     if name == 'discard_flow_card':
         # F137: the discard addresses live in cards/state help (filled with this Flow), like the other contracts.
-        return f'Card discard or its cancel (any chat mode, reading included): GET {base}/help/items/cards/state'
+        return (f'Card discard or its cancel (execute, edit and edit-once chats; never reading mode): '
+                f'GET {base}/help/items/cards/state')
     # CLI discovery is lazy; detailed contracts remain available through help.
     leaves = {
         'get_ai_options': ['cards/ai_options', 'cards/roles'],

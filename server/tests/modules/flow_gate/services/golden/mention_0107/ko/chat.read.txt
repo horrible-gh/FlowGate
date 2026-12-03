@@ -23,7 +23,7 @@ probe: fg-probe:golden-𠮷
 GET https://example.invalid/flowgate/api/v1/help (색인; help/items/{name}[/{child}])
 먼저 읽기: notices, conversation/read, conversation/turn, conversation/encoding
 필요할 때: documents/list, documents/partial, documents/unreadable, attachments/link, source_tools, cards/state, cards/ai_options, attachments/upload_request, cards/questions, cards/recovery, question/policy
-카드 폐기·폐기 취소 요청: cards/state의 discard 주소를 씁니다. 읽기 모드에서도 할 수 있습니다.
+카드 폐기·폐기 취소 요청: 읽기 모드에서는 하지 않습니다. 카드 메뉴의 「폐기…」를 쓰거나 실행·편집 모드로 바꾸라고 답합니다.
 
 ## 자료
 ---
