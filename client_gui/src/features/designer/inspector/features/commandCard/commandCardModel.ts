@@ -95,12 +95,10 @@ export interface CommandLineText {
   readonly params: Readonly<Record<string, string | number>>
 }
 
-/** The 커맨드 line's summary: "3개 · cp -r dist/ … 외 2개". */
-export function commandsSummary(count: number, first: string | null): CommandLineText | null {
-  if (count <= 0 || !first) return null
-  return count === 1
-    ? { key: 'commands.summary_one', params: { first: commandPreview(first) } }
-    : { key: 'commands.summary', params: { count, first: commandPreview(first, 28), rest: count - 1 } }
+/** The 커맨드 line's summary: the count only ("2개"); null for none. */
+export function commandsSummary(count: number): CommandLineText | null {
+  if (count <= 0) return null
+  return { key: 'commands.summary', params: { count } }
 }
 
 export interface RunFacts {
@@ -128,6 +126,16 @@ export function commandRunLine(run: RunFacts): RunLine {
   if (run.status === 'partial') return { key: 'run.partial', params, tone: 'warning' }
   if (run.status === 'interrupted') return { key: 'run.interrupted', params, tone: 'danger' }
   return { key: run.stoppedAt ? 'run.stopped' : 'run.failed', params, tone: 'danger' }
+}
+
+/** The 실행 기록 line's one badge: 실행 중 · 성공 2/2 · 일부 실패 1/2 · 실패 1/2 · 중단됨 (no run no., time or stop point). */
+export function commandRunBadge(run: RunFacts): RunLine {
+  const params = { total: run.total, succeeded: run.succeeded }
+  if (run.status === 'running') return { key: 'badge.running', params: {}, tone: 'info' }
+  if (run.status === 'succeeded') return { key: 'badge.succeeded', params, tone: 'success' }
+  if (run.status === 'partial') return { key: 'badge.partial', params, tone: 'warning' }
+  if (run.status === 'interrupted') return { key: 'badge.interrupted', params: {}, tone: 'danger' }
+  return { key: 'badge.failed', params, tone: 'danger' }
 }
 
 const RESULT_TONES: Readonly<Record<string, CommandCardTone>> = {

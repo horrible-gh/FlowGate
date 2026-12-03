@@ -46,7 +46,7 @@ from flowgate.flow.card.documents import lines as card_lines
 from flowgate.flow.card.documents import repository as card_lines_store
 from flowgate.flow.card.documents import slots as cs
 from flowgate.flow.graph.model import draft_request as dr
-from flowgate.flow.graph.model.graph_model import LABEL_MAX_LEN
+from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE, LABEL_MAX_LEN
 from flowgate.flow.graph.model.root_binding import doc_key, resolve_root
 from flowgate.flow.graph.projection.flow_snapshot import alive_documents, read_snapshot
 from flowgate.flow.graph.engine import graph_service, root_start
@@ -93,6 +93,32 @@ def _invalid(field: str, reason: str) -> GraphApiError:
     return GraphApiError(422, "invalid_request", {"errors": [{"field": field, "reason": reason}]})
 
 
+# F116-4: a join card the chat places (``cards[i].kind`` ``join``): no document, no roles, no settings; its default name.
+JOIN_KIND = "join"
+JOIN_PALETTE_ID = "join"
+JOIN_NAMES = {"ko": "합류", "en": "Join", "ja": "合流"}
+
+
+def is_join_card(card: dict) -> bool:
+    return card.get("node_type") == JOIN_NODE_TYPE
+
+
+def _join_card(item: dict, i: int, locale: Optional[str]) -> dict:
+    """A ``cards[i]`` item with ``kind``: only ``join`` (a join card, requirement 3.3), with an optional label and
+    nothing else (it has no document type, AI roles or run settings)."""
+    if item.get("kind") != JOIN_KIND:
+        raise _invalid(f"cards[{i}].kind", "not_one_of:" + JOIN_KIND)
+    for name in ("doc_type", "roles", "settings"):
+        if name in item:
+            raise _invalid(f"cards[{i}].{name}", "not_applicable_to_join_card")
+    label = item.get("label")
+    if label is None:
+        label = JOIN_NAMES[_locale(locale)]
+    if not isinstance(label, str) or not label.strip() or len(label) > LABEL_MAX_LEN:
+        raise _invalid(f"cards[{i}].label", "label_length")
+    return {"node_type": JOIN_NODE_TYPE, "doc_type": None, "label": label.strip(), "palette_item_id": JOIN_PALETTE_ID}
+
+
 def _locale(locale: Optional[str]) -> str:
     return locale if locale in ("ko", "ja", "en") else "ko"
 
@@ -110,8 +136,11 @@ def parse_place(body: Any, locale: Optional[str]) -> tuple[list[dict], Optional[
         raise _invalid("cards", f"at_most_{MAX_CARDS}")
     cards = []
     for i, item in enumerate(raw):
-        if not isinstance(item, dict) or set(item) - {"label", "doc_type", "roles", "settings"}:
+        if not isinstance(item, dict) or set(item) - {"label", "doc_type", "roles", "settings", "kind"}:
             raise _invalid(f"cards[{i}]", "only_label_doc_type_roles_and_settings")
+        if "kind" in item:
+            cards.append(_join_card(item, i, locale))           # F116-4: a join card where the lines meet
+            continue
         doc_type = item.get("doc_type", "T")
         if doc_type not in WORK_TYPES + ("R",):
             raise _invalid(f"cards[{i}].doc_type", "not_one_of:" + ",".join(WORK_TYPES + ("R",)))
@@ -303,12 +332,19 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                                 f"cards[{i}].settings")
 
     chooses = any(c.get("roles") or c.get("settings") for c in cards)
-    saved = graph_service.save_draft(group, user_id, request, None, _locale(locale),
-                                     after_save=write_roles if chooses else None)
+    # F116-2: the chat's save is the AI's placement: the card attach rule (409 ``graph_anchor_closed`` with the cards it
+    # may attach to, answered as is) and the join rule (422 ``graph_join_card_required``) judge it as the AI.
+    from flowgate.flow.graph.run import editing
+    with editing.acting_as(editing.AI):
+        saved = graph_service.save_draft(group, user_id, request, None, _locale(locale),
+                                         after_save=write_roles if chooses else None, join_rule=True)
     key_map = saved.get("key_map") or {}
     placed = []
     for i, card in enumerate(cards):
         key = key_map[f"{placement.CLIENT_NODE}{i}"]
+        if is_join_card(card):
+            placed.append({"node_key": key, "label": card["label"], "node_type": JOIN_NODE_TYPE, "doc_type": None})
+            continue
         placed.append({"node_key": key, "label": card["label"], "doc_type": card["doc_type"],
                        cs.preparation_slot("document", card["doc_type"]): _instruction_line(
                            flow_id, key, cs.preparation_slot("document", card["doc_type"])),
@@ -317,8 +353,9 @@ def place(group: dict, user_id: str, body: Any, locale: Optional[str] = None, ow
                                        and run_settings.fields.seconds_value({name: value}, name, value) != value
                                        for name, value in (card.get("settings") or {}).items()),
                        "settings": _settings_summary(flow_id, key, card["doc_type"])})
-    _record_owner(flow_id, [card["node_key"] for card in placed], owner)
-    defaults = placement_roles.defaults_used({c["node_key"]: c["roles"] for c in placed})
+    work = [card for card in placed if card.get("node_type") != JOIN_NODE_TYPE]     # a join card has no AI roles
+    _record_owner(flow_id, [card["node_key"] for card in work], owner)
+    defaults = placement_roles.defaults_used({c["node_key"]: c["roles"] for c in work})
     gate = None
     if chosen.before is not None and any(n["node_key"] == chosen.before and placement.is_gate(n)
                                          for n in record.get("nodes", [])):
@@ -417,6 +454,12 @@ def start(group: dict, user_id: str, body: Any = None) -> dict:
     """Confirm the chat's draft (when there is one) and start / go on with the Flow's run in ``full`` mode."""
     flow_id = group["group_id"]
     allow = parse_start(body)
+    from flowgate.flow.graph.run import editing
+    with editing.acting_as(editing.AI):          # F116-2: the confirmation and the adoption judge the AI's cards
+        return _start(group, user_id, body, flow_id, allow)
+
+
+def _start(group: dict, user_id: str, body: Any, flow_id: str, allow: bool) -> dict:
     draft = definition_store.draft(flow_id)
     latest = definition_store.latest_revision_no(flow_id)
     record = draft if draft is not None else (definition_store.revision(flow_id, latest) if latest else None)

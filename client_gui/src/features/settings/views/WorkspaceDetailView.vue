@@ -455,10 +455,11 @@ const canManage = computed(() => {
   if (!d) return false
   return d.capabilities ? allows(d.capabilities, 'workspace.member.manage') : d.can_manage
 })
-// Handing over the Owner: this workspace's owner or a system administrator (workspace.admin); an older server's flag stands in.
+// Handing over the Owner: the server's can_transfer_owner (the owner, or a system administrator when there is none); an older server falls back to workspace.admin.
 const canTransferOwner = computed(() => {
   const d = detail.value
   if (!d) return false
+  if (typeof d.can_transfer_owner === 'boolean') return d.can_transfer_owner
   return d.capabilities ? allows(d.capabilities, 'workspace.admin') : d.can_admin
 })
 // The member detail opens for either: an inactive workspace's owner keeps workspace.admin (hand over the Owner)

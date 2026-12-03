@@ -152,14 +152,24 @@ export function withDraft(graph: FlowGraph, model: DraftModel): FlowGraph {
       // move); a retyped node shows none until its save answers the new card lines (withCardDocuments).
       ...(sameKind(before, n) ? keptDocuments(before!) : {}),
       ...(before?.titleState !== undefined ? { titleState: before.titleState } : {}),
+      // F116-5: the line the server last placed the card on stays shown until the next read of the lines.
+      ...(before?.line !== undefined ? { line: before.line } : {}),
     }
   })
   // Draft edges are exactly the editable ones; reference edges to a removed node are skipped
   // when drawn (vueFlowMapping drops dangling edges).
   const keptEdges = graph.edges.filter((edge) => edge.editable !== true)
-  const edges: FlowGraphEdge[] = model.edges.map((e) => ({
-    id: e.key, source: e.source, target: e.target, edgeClass: 'execution', editable: true,
-  }))
+  const shownEdges = new Map(graph.edges.map((edge) => [edge.id, edge] as const))
+  const edges: FlowGraphEdge[] = model.edges.map((e) => {
+    const shown = shownEdges.get(e.key)
+    // F116-5: an arrow keeps the line it carried while its ends stay the same.
+    const same = shown && shown.source === e.source && shown.target === e.target ? shown : undefined
+    return {
+      id: e.key, source: e.source, target: e.target, edgeClass: 'execution', editable: true,
+      ...(same?.lineNo !== undefined ? { lineNo: same.lineNo } : {}),
+      ...(same?.continuesLine !== undefined ? { continuesLine: same.continuesLine } : {}),
+    }
+  })
   return { ...graph, nodes: [...kept, ...nodes], edges: [...keptEdges, ...edges] }
 }
 

@@ -68,7 +68,10 @@ def test_ai_decided_question_is_not_registered_and_the_answer_goes_back(store, a
     assert result["policy_answer"]["provider_id"] == "B"
     assert len(ai["calls"]) == 1
     # the policy text and the question are in the one prompt; the asker's policy owner is the token's person
-    assert POLICY in ai["calls"][0]["prompt"] and IMPL_Q in ai["calls"][0]["prompt"]
+    # (the prompt carries them as one JSON data block, so a multi-line policy is read back from it, not as raw text)
+    sent = ai["calls"][0]["prompt"]
+    data = json.loads(sent[sent.index("{\"user_question_policy\""):])
+    assert data["user_question_policy"] == POLICY and data["question"]["body"] == IMPL_Q
     detail = qs.get_qa_detail(DOC)
     assert detail["items"] == []                      # no user-facing question
     record = next(r for r in detail["search_prechecks"] if r["precheck_id"] == result["precheck_id"])

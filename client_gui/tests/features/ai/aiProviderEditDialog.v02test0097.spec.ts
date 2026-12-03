@@ -108,13 +108,13 @@ describe('layout (F108-4)', () => {
     expect(field('provider-exec').classList.contains('span-all')).toBe(false)
   })
 
-  it('lists the execution modes by name only, CLI first, API greyed out', async () => {
+  it('lists the execution modes by name only, CLI first, local API greyed out (F130: remote API pickable)', async () => {
     await open(null)
     expect(options('provider-exec')).toEqual([
       { value: 'local_cli', label: '로컬 CLI', disabled: false },
       { value: 'remote_cli', label: '원격 CLI', disabled: false },
       { value: 'local_api', label: '로컬 API', disabled: true },
-      { value: 'remote_api', label: '원격 API', disabled: true },
+      { value: 'remote_api', label: '원격 API', disabled: false },
     ])
   })
 

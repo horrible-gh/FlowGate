@@ -157,10 +157,11 @@ export async function fetchSystemAi(): Promise<SystemAiSettings> {
   return call(() => getRequest<SystemAiSettings>('/api/v1/system/ai-settings'), 'gui.ai.request_failed.system_load')
 }
 
-// target_agent_id belongs to remote CLI only; every other connection is sent without the field.
+// target_agent_id belongs to remote CLI and remote API (F130) only; every other connection is
+// sent without the field.
 export function toWireProviders(providers: ProviderItem[]): ProviderItem[] {
   return providers.map((provider) => {
-    if (provider.exec_type === 'cli' && provider.exec_location === 'remote') return provider
+    if (provider.exec_location === 'remote') return provider
     const { target_agent_id: _dropped, ...rest } = provider
     return rest
   })
@@ -181,6 +182,8 @@ export async function probeSystemAi(provider: ProviderItem): Promise<AiProbeResu
       kind: provider.kind,
       cli_command: provider.cli_command ?? null,
       api_base_url: provider.api_base_url ?? null,
+      // F130: an API row is tested from its saved settings and key on the server.
+      ...(provider.exec_type === 'api' && provider.id ? { provider_id: provider.id } : {}),
     }),
     String(i18n.global.t('gui.ai.providers.test_start_failed')),
   )
