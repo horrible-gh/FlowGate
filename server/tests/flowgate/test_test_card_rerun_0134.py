@@ -238,6 +238,104 @@ def test_a_run_that_uploads_nothing_lists_the_newest_set_only(monkeypatch):
         "fg-attachment:input", "fg-attachment:log", "fg-attachment:output"]
 
 
+# the card's work executions (graph_attempt_runs.created_at, UTC) of the test server check of 404983f8
+def _started(monkeypatch, *at):
+    starts = sorted((card_changes._at(f"2026-12-0{value}Z") for value in at), reverse=True)
+    monkeypatch.setattr(card_changes, "_work_starts", lambda doc: starts)
+
+
+def test_a_new_run_that_uploads_nothing_lists_no_file_of_the_run_before(monkeypatch):
+    """F3-2, 12-04 08:00:13: the report was rejected, the test ran again and recorded without uploading. Its own
+    record had no file after it, nor had the two of the evening before (22:19:59, 22:19:51), so the walk reached
+    22:16:09 and listed yesterday's "(2)" set as the run's newest -- the reviewer found yesterday's working directory
+    in it and sent the report back."""
+    first, again = _set("", "13:07:42"), _set("-2", "13:19:44")
+    today = {"run_id": "run_9", "created_at": "2026-12-04T08:00:13+09:00", "finished_at": "2026-12-04T08:00:13+09:00"}
+    runs = [today, _run("run_8", "22:19:59"), _run("run_7", "22:19:51"), _run("run_6", "22:16:09")]
+    cases = {run["run_id"]: [_case(result_origin="payload")] for run in runs}
+    _started(monkeypatch, "3T13:04:49", "3T13:17:30", "3T22:59:55")            # 22:04, 22:17 and 07:59:55 JST
+    assert _listed(monkeypatch, [*first, *again], runs=runs, cases=cases) == []
+    # one file alone is not the run's either, and a file whose upload time is not known stays
+    assert _listed(monkeypatch, [again[0]], runs=runs, cases=cases) == []
+    assert _listed(monkeypatch, [*again, _file("X")], runs=runs, cases=cases) == ["fg-attachment:X"]
+    # what the record itself links is the record's, whenever it was uploaded
+    held = [{"kind": "file", "value": "fg-attachment:" + again[2]["key"]}]
+    stored = _stored(result_origin="payload", carried_from_run_id=None, evidence=held)
+    assert _listed(monkeypatch, [*first, *again], stored, runs, cases) == ["fg-attachment:output-2"]
+
+
+def test_a_new_run_lists_the_files_it_uploaded(monkeypatch):
+    """F7-2: the run uploaded two files; the four of the run before are not listed beside them."""
+    before = [_file(f"old{n}", at="2026-12-03T13:19:44Z") for n in range(4)]
+    mine = [_file("in", at="2026-12-03T23:00:05Z"), _file("out", at="2026-12-03T23:00:06Z")]
+    today = {"run_id": "run_9", "created_at": "2026-12-04T08:00:13+09:00", "finished_at": "2026-12-04T08:00:13+09:00"}
+    runs = [today, _run("run_8", "22:19:59")]
+    cases = {run["run_id"]: [_case(result_origin="payload")] for run in runs}
+    _started(monkeypatch, "3T13:17:30", "3T22:59:55")
+    assert _listed(monkeypatch, [*before, *mine], runs=runs, cases=cases) == ["fg-attachment:in", "fg-attachment:out"]
+
+
+def test_the_run_start_is_the_one_of_the_record_shown(monkeypatch):
+    """The report is rebuilt on an upload while the next run is already working: the record it still shows is the
+    earlier run's, and that run's start tells its files -- not the start of the run now working."""
+    first, again = _set("", "13:07:42"), _set("-2", "13:19:44")
+    runs = [_run("run_9", "22:19:59"), _run("run_6", "22:16:09")]
+    cases = {run["run_id"]: [_case(result_origin="payload")] for run in runs}
+    _started(monkeypatch, "3T13:04:49", "3T13:17:30", "3T22:59:55")
+    assert _listed(monkeypatch, [*first, *again], runs=runs, cases=cases) == [
+        "fg-attachment:input-2", "fg-attachment:log-2", "fg-attachment:output-2"]
+    # a carried result is told by the start of the run it was recorded in
+    stored = _stored(result_origin="carried", carried_from_run_id="run_6")
+    assert _listed(monkeypatch, [*first, *again], stored, [_run("run_9", "22:19:59"), _run("run_6", "22:16:09")],
+                   cases) == ["fg-attachment:input", "fg-attachment:log", "fg-attachment:output",
+                              "fg-attachment:input-2", "fg-attachment:log-2", "fg-attachment:output-2"]
+
+
+def test_run_starts_that_cannot_be_read_hide_nothing(monkeypatch):
+    def broken(doc_id, flow_id=None):
+        raise RuntimeError("cards not read")
+
+    from flowgate.flow.card.identity import document_cards
+    monkeypatch.setattr(document_cards, "document_card", broken)
+    assert card_changes._work_starts({"doc_id": "d_ts", "group_id": "f"}) == []
+    monkeypatch.setattr(document_cards, "document_card", lambda doc_id, flow_id=None: None)    # a TS outside a card
+    assert card_changes._work_starts({"doc_id": "d_ts", "group_id": "f"}) == []
+    monkeypatch.setattr(card_changes, "_work_starts", lambda doc: [])
+    runs, cases = [RUN_9, RUN_4], {"run_4": [_case(result_origin="payload")]}
+    assert _listed(monkeypatch, [OLD, NEW], runs=runs, cases=cases) == ["fg-attachment:NEW"]
+
+
+def test_a_file_the_record_links_under_another_kind_is_listed_once_by_its_name(monkeypatch):
+    """F7-2: ``tc001_exit_code.txt`` was listed twice -- the record's ``[log]`` link by its key alone, and the tagged
+    file again as ``[file]`` with its name."""
+    from flowgate.delivery.verify.runs import evidence
+
+    monkeypatch.setattr(test_run_service, "_read_doc_content_or_empty", lambda d: SPEC)
+    monkeypatch.setattr(evidence, "tagged", lambda d: [_file("K1"), _file("K2")])
+    monkeypatch.setattr(card_changes, "_work_starts", lambda doc: [])
+    monkeypatch.setattr(card_changes.test_runs, "list_by_doc", lambda doc_id: [])
+    held = [{"kind": "log", "value": "fg-attachment:K1"}, {"kind": "log", "value": "K2"},
+            {"kind": "log", "value": "exit 0"}, {"kind": "text", "value": "exit 0"}]
+    [row] = card_changes.current_rows({"doc_id": "d_ts", "group_id": "f"}, {"run_id": "run_9"},
+                                      _stored(result_origin="payload", carried_from_run_id=None, evidence=held))
+    assert [(item["kind"], item["value"], item.get("label")) for item in row["evidence"]] == [
+        ("log", "fg-attachment:K1", "K1.txt"), ("log", "fg-attachment:K2", "K2.txt"),
+        ("log", "exit 0", None), ("text", "exit 0", None)]
+
+
+@pytest.mark.parametrize("locale, name, phrase", [
+    ("ko", "F3-2(잠금 확인)의 시나리오", "은 F3-2(잠금 확인)의 시나리오의 시험 증거로"),
+    ("ja", "F3-2(ロック確認)のシナリオ", "は F3-2(ロック確認)のシナリオの試験エビデンスとして")])
+def test_the_evidence_sentence_joins_the_scenario_name_without_a_gap(locale, name, phrase):
+    """The sentence read "...의 시나리오 의 시험 증거로": a space before the particle."""
+    rows = [{"case_id": "TC-001", "title": "t", "required": True, "execution_mode": "manual", "expected": "e",
+             "actual": "a", "status": "PASS", "evidence": [{"kind": "file", "value": "fg-attachment:K1", "label": "K1"}]}]
+    text = spec.render_report_markdown(doc={"doc_id": "f.0002-TS"}, run={"run_id": "run_9", "revision_no": 1},
+                                       rows=rows, summary={"overall": "PASS"}, unmapped=[], conflicts=[], title="T",
+                                       locale=locale, ts_name=name)
+    assert phrase in text
+
+
 def test_a_file_the_record_holds_by_its_key_is_listed_by_its_name(monkeypatch):
     from flowgate.delivery.verify.runs import evidence
 

@@ -26,6 +26,7 @@ def current_rows(doc, run, stored):
     rows = spec.map_results(cases, [], previous=previous)["cases"]
     tagged = evidence.tagged(doc)
     read = {}
+    starts = _work_starts(doc) if tagged else []
 
     def cases_of(run_id):
         if run_id not in read:
@@ -45,18 +46,25 @@ def current_rows(doc, run, stored):
                  if spec.case_id_key(item["test_evidence"]["case_id"]) == spec.case_id_key(row["case_id"])]
         links = [{"kind": "file", "value": "fg-attachment:" + item["key"],
                   "label": item.get("display_name") or item["key"]}
-                 for item in current_files(doc, run, row, files, cases_of)]
+                 for item in current_files(doc, run, row, files, cases_of, starts)]
         # F134: a link the record already holds (the file the result was submitted with) is listed once -- under its
-        # file name: the record keeps the bare key, and the report listed such a file by a key nobody can read
+        # file name: the record keeps the bare key, and the report listed such a file by a key nobody can read. One
+        # file is one line whatever kind the record gave its link (``log``, ``output``, ...): the report listed a file
+        # the record held as ``[log]`` a second time as ``[file]``, the first of the two without its name.
         names = {"fg-attachment:" + item["key"]: item.get("display_name") for item in files}
         merged, seen = [], set()
         for item in [*(row.get("evidence") or []), *links]:
-            mark = (item.get("kind"), item.get("value"))
-            if item.get("value") and mark in seen:
+            value = item.get("value")
+            if isinstance(value, str) and "fg-attachment:" + value in names:
+                value = "fg-attachment:" + value                               # the record kept the key alone
+                item = {**item, "value": value}
+            held = isinstance(value, str) and value.startswith("fg-attachment:")
+            mark = ("file", value) if held else (item.get("kind"), value)
+            if value and mark in seen:
                 continue
             seen.add(mark)
-            if item.get("kind") == "file" and not item.get("label") and names.get(item.get("value")):
-                item = {**item, "label": names[item["value"]]}
+            if held and not item.get("label") and names.get(value):
+                item = {**item, "label": names[value]}
             merged.append(item)
         row["evidence"] = merged
     return rows
@@ -99,7 +107,59 @@ def _previous_records_at(doc, run, row, cases_of):
                 break
 
 
-def current_files(doc, run, row, files, cases_of=None):
+def _work_starts(doc):
+    """F134: when the card holding the scenario started each of its work executions (the AI runs that write or rework
+    its documents -- a test run is one), newest first. Empty when no card holds the scenario, it never ran, or the
+    ledger cannot be read: nothing is then told by a run's start."""
+    try:
+        from flowgate.flow.card.identity import document_cards
+        from flowgate.infra.db.connection import get_store
+        card = document_cards.document_card(doc["doc_id"], doc.get("group_id"))
+        store = get_store()
+        if not card or not card.get("node_key") or not store.table_exists("graph_attempt_runs"):
+            return []
+        rows = store._fetch_all(
+            "SELECT e.created_at FROM graph_attempt_runs e JOIN graph_node_attempts a ON a.attempt_id = e.attempt_id "
+            "JOIN graph_runs r ON r.run_id = e.run_id WHERE r.group_id = ? AND a.node_key = ? "
+            "AND e.kind IN ('write', 'rework') ORDER BY e.created_at DESC", [doc.get("group_id"), card["node_key"]])
+        return [at for at in (_at(item.get("created_at")) for item in rows or []) if at is not None]
+    except Exception:  # noqa: BLE001 -- the report is still written, without a run start to tell its files by
+        import logging
+        logging.getLogger(__name__).warning("card run starts not read doc=%s", doc.get("doc_id"), exc_info=True)
+        return []
+
+
+def _shown_run_started_at(doc, run, row, starts):
+    """The start of the card run that recorded the result this row shows: the newest work start not after that
+    record. None when the record's time or a start before it is not known."""
+    if not starts:
+        return None
+    shown = row.get("carried_from_run_id") or run.get("run_id")
+    record = run if shown == run.get("run_id") and (run.get("finished_at") or run.get("created_at")) else next(
+        (item for item in test_runs.list_by_doc(doc["doc_id"]) if item["run_id"] == shown), None)
+    recorded = _at((record or {}).get("finished_at") or (record or {}).get("created_at"))
+    if recorded is None:
+        return None
+    return next((at for at in starts if at <= recorded), None)
+
+
+def _since_run_start(doc, run, row, files, starts):
+    """F134: the files uploaded since the card run that recorded the shown result began. A run that uploads nothing
+    has no file of its own: the report of such a run listed the files of the run before it as its newest set (the
+    record before it had no file after it either, so the walk below went back to yesterday's), and its reviewer
+    found another run's working directory inside them. A file whose upload time cannot be read stays."""
+    try:
+        started = _shown_run_started_at(doc, run, row, _work_starts(doc) if starts is None else starts)
+    except Exception:  # noqa: BLE001 -- the report is still written, with the attempt's files
+        import logging
+        logging.getLogger(__name__).warning("run start not read doc=%s", doc.get("doc_id"), exc_info=True)
+        return files
+    if started is None:
+        return files
+    return [item for item in files if (_at(item.get("uploaded_at")) or started) >= started]
+
+
+def current_files(doc, run, row, files, cases_of=None, starts=None):
     """F134: the evidence files of a case the report lists -- those of the result it shows, not every file ever
     uploaded for the case. The files of the case's latest attempt (as the scenario list counts them,
     ``spec.evidence_counts``), and of those the newest set: the ones uploaded after the newest earlier recorded result
@@ -108,7 +168,11 @@ def current_files(doc, run, row, files, cases_of=None):
     run). An earlier record with no file after it is no boundary: one run records its result more than once (first
     without its file links, then with them, seconds apart), and a run may record again without uploading -- taking
     that record as the boundary left no file, and every earlier run's files were listed again. A boundary that cannot
-    be read, or no boundary with a file after it, keeps the attempt's files as they are."""
+    be read, or no boundary with a file after it, keeps the attempt's files as they are. Before any of that, a file
+    uploaded before the card run of the shown result began is not that run's (``_since_run_start``); ``starts`` are
+    the card's run starts when the caller already read them."""
+    if files:
+        files = _since_run_start(doc, run or {}, row, files, starts)
     if len(files) < 2:
         return files
     latest = max(item["test_evidence"].get("attempt") or 1 for item in files)
