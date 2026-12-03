@@ -180,8 +180,9 @@
 // session gets from elsewhere (later Minimap / Toolbar) is applied only when it differs from
 // the last one this Canvas reported, so the two never feed each other.
 //
-// Pan bound: the view never goes further up or left than CANVAS_EDGE_MARGIN past the top-most /
-// left-most Node; right and down stay open. Vue Flow applies it to pan, zoom, fit and restore.
+// Pan bound: the view never goes further left than the Graph origin / the left-most Node, nor further up than
+// LINE_BAND_ROOM above the origin / the top-most Node (F116-8: the top row's line band is drawn above its card);
+// right and down stay open. Vue Flow applies it to pan, zoom, fit and restore.
 //
 // Edge selection is the Canvas's own (one Edge or none, never together
 // with a selected Node): a click on an Edge selects it, a click on a Node or the pane clears it.
@@ -216,12 +217,15 @@ import {
   type Connection,
   type CoordinateExtent,
   type EdgeMouseEvent,
+  type FitViewParams,
   type GraphNode,
   type NodeChange,
   type NodeDragEvent,
   type NodeMouseEvent,
   type ViewportTransform,
   type VueFlowStore,
+  getRectOfNodes,
+  getTransformForBounds,
 } from '@vue-flow/core'
 import Badge from '../../../../components/ui/Badge.vue'
 import ContextMenu, { type ContextMenuItem } from '../../../../components/ui/ContextMenu.vue'
@@ -319,9 +323,21 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-/** The first display and 화면 맞춤 fit the same way: never above 1x. */
-const FIT_OPTIONS = { padding: 0.12, minZoom: CANVAS_MIN_ZOOM, maxZoom: CANVAS_FIT_MAX_ZOOM }
-// The Graph origin bounds direct Canvas pan on the top/left; right and bottom stay open.
+/**
+ * F116-8: the room kept above the top-most card for its line band (FlowLineBand: 17px tall, its top 21px above the
+ * card, outside the card box Vue Flow measures) plus a little air — by the pan bound and by the fit.
+ */
+const LINE_BAND_ROOM = 28
+/**
+ * The first display and 화면 맞춤 fit the same way (fitCanvas): never above 1x, never below CANVAS_MIN_ZOOM. Vue Flow
+ * fits the card boxes only, so the top asks for LINE_BAND_ROOM screen px for the top row's line band.
+ */
+const FIT_OPTIONS: FitViewParams = {
+  padding: { x: 0.12, bottom: 0.12, top: `${LINE_BAND_ROOM}px` },
+  minZoom: CANVAS_MIN_ZOOM,
+  maxZoom: CANVAS_FIT_MAX_ZOOM,
+}
+// The Graph origin bounds direct Canvas pan on the left, LINE_BAND_ROOM above it on the top; right and bottom stay open.
 /** how near a handle a dragged connection snaps to it (Vue Flow: 20). */
 const CONNECTION_RADIUS = 36
 
@@ -403,7 +419,7 @@ const selectedEdge = computed(() => edges.value.find((edge) => edge.id === selec
 const translateExtent = computed<CoordinateExtent>(() => {
   const { nodes: graphNodes } = props.graph
   const left = graphNodes.length ? Math.min(0, ...graphNodes.map((node) => node.x)) : 0
-  const top = graphNodes.length ? Math.min(0, ...graphNodes.map((node) => node.y)) : 0
+  const top = (graphNodes.length ? Math.min(0, ...graphNodes.map((node) => node.y)) : 0) - LINE_BAND_ROOM
   return [
     [left, top],
     [Infinity, Infinity],
@@ -457,7 +473,28 @@ function onNodesInitialized() {
 function fitOnFirstDisplay() {
   if (fitted || !nodesMeasured || !flow.value || props.graph.nodes.length === 0) return
   fitted = true
-  void flow.value.fitView(FIT_OPTIONS)
+  void fitCanvas(flow.value)
+}
+
+/**
+ * 화면 맞춤 — Vue Flow's own fit (getRectOfNodes + getTransformForBounds over the measured, shown cards with
+ * FIT_OPTIONS, exactly what its fitView computes), with one change (F116-8 rework): the top-most card is never put
+ * less than LINE_BAND_ROOM screen px below the Canvas top, so the top row's line band stays on screen.
+ * This only moves a fit whose zoom is held at CANVAS_MIN_ZOOM because the cards are too tall to fit: Vue Flow then
+ * centres them and lets both ends run off the Canvas (the top row's band with them); now the top row stays and only
+ * the bottom runs off (the pan is open downward). Every other fit already keeps that room and is unchanged.
+ * It stays inside the pan bound: the translate y LINE_BAND_ROOM - top * zoom (top = the top-most card's y) passes
+ * Vue Flow's clamp of the translate against translateExtent, as top * zoom >= min(0, top) at zoom <= 1.
+ * Before the Canvas has a size or a measured card it is Vue Flow's fitView, as before.
+ */
+function fitCanvas(instance: VueFlowStore): Promise<boolean> {
+  const { width, height } = instance.dimensions.value
+  const shown = instance.nodes.value.filter((node) => node.dimensions.width && node.dimensions.height && !node.hidden)
+  if (!width || !height || shown.length === 0) return instance.fitView(FIT_OPTIONS)
+  const bounds = getRectOfNodes(shown)
+  const fit = getTransformForBounds(bounds, width, height, CANVAS_MIN_ZOOM, CANVAS_FIT_MAX_ZOOM, FIT_OPTIONS.padding)
+  const y = Math.max(fit.y, LINE_BAND_ROOM - bounds.y * fit.zoom)
+  return instance.setViewport({ x: fit.x, y, zoom: fit.zoom })
 }
 
 // fit / zoom asked from the Toolbar or the View menu. They run on the Vue
@@ -471,7 +508,7 @@ async function applyViewRequest(request: CanvasViewRequest) {
   if (request.kind === 'fit') {
     // Nothing to fit on an empty Graph: show its default view.
     if (props.graph.nodes.length === 0) await instance.setViewport({ ...DEFAULT_CANVAS_VIEWPORT })
-    else await instance.fitView(FIT_OPTIONS)
+    else await fitCanvas(instance)
   } else if (request.kind === 'zoom-in') {
     await instance.zoomIn()
   } else if (request.kind === 'zoom-out') {
