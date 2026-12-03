@@ -1,4 +1,7 @@
--- 218_graph_lines.sql — the line facts arrows cannot tell (MySQL/MariaDB)
+-- 221_graph_lines.sql — the line facts arrows cannot tell (MySQL/MariaDB)
+-- Numbered after the integration branch's 220 (was 218_graph_lines.sql). A database that already applied it
+-- under the old name does not run it again (the boot rename repair records it, same slug); every statement is IF NOT
+-- EXISTS, so a second run would change nothing either.
 -- Line numbers are computed from the execution edges on every read and never stored. Three facts are kept per Flow:
 -- graph_line_mainlines: per branch card, the target of the arrow that continues its line (no row: the arrow connected
 -- first); graph_line_pins: per pinned line number, the card the line starts at (a pinned number never moves and is not
