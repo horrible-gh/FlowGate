@@ -1,6 +1,6 @@
 /**
  * flowgate.v02test.0053 0003-T (1-A) — the two 검증 options of a work card (실행 AI's advanced ⚙): their place, the value a
- * combo entry stands for (a preset, a custom whole number inside the range; managed per card only, default 10 runs / 1 minute —
+ * combo entry stands for (a preset, a custom whole number inside the range; managed per card only, default 10 runs / 5 minutes —
  * 0002-CH turn 68), the combo's options and the strings of the three locales.
  * flowgate.v02test.0081 (0029-T): 검증 1회 시간 is seconds now (`verify_run_sec`, 60..1800, a [number][unit] box — see
  * durationModel.0081.spec); the custom-entry combo is the verification count's and the test card's fixed AI judgement count's.
