@@ -395,15 +395,15 @@ def test_remote_probe_reason_words_the_agent_leg():
 
 # ── who may run it ───────────────────────────────────────────────────────────
 
-def test_personal_remote_api_is_runnable_and_local_api_still_is_not():
+def test_personal_remote_api_is_runnable_only_with_its_agent():
     from flowgate.account.settings.ai import service
     from flowgate.ai.roles import availability
     row = {"owner_scope": "user", "enabled": 1, "exec_type": "api", "exec_location": "remote",
            "target_agent_id": "agt_mine"}
     assert service.is_personal_runnable(row) and availability._personal_runnable(row)
-    assert not service.is_personal_runnable({**row, "exec_location": "local"})
-    assert not availability._personal_runnable({**row, "exec_location": "local"})
     assert not service.is_personal_runnable({**row, "target_agent_id": None})
+    assert not availability._personal_runnable({**row, "target_agent_id": None})
+    # A personal local API is runnable too since F130's later change (test_personal_local_api_0130).
 
 
 def test_save_needs_an_agent_that_reports_ai_api(env, monkeypatch):

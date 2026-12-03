@@ -1060,8 +1060,32 @@ def save_user_settings(owner_user_id: str, providers: Optional[list[dict]]) -> d
         raise AiSettingsValidationError(errors)
     existing = {r["provider_id"]: r for r in _ai_db.list_user(owner_user_id)}
     rows, _id_map = _merge_rows(existing, providers or [], with_access=False, owner_user_id=owner_user_id)
+    _validate_personal_api_endpoints(existing, rows)
     _ai_db.replace_user_scope(owner_user_id, rows, set(existing))
     return get_user_settings(owner_user_id, include_catalog=False)
+
+
+def _validate_personal_api_endpoints(existing: dict[str, dict], rows: list[dict]) -> None:
+    """F130: this server calls a user's own local API connection at the address its owner
+    typed, so a new or changed one must point to a public internet address: a loopback,
+    private, link-local or other non-public host (``localhost`` included) is refused as
+    ``api_base_url: private_address``. An unchanged row is not looked up again; every call
+    is guarded anyway (providers.endpoint_guard). System AI is not checked."""
+    from flowgate.ai.providers import endpoint_guard
+
+    errors = []
+    for index, row in enumerate(rows):
+        if row["exec_type"] != "api" or (row.get("exec_location") or "local") != "local":
+            continue
+        old = existing.get(row["provider_id"]) or {}
+        if (old.get("exec_type") == "api" and (old.get("exec_location") or "local") == "local"
+                and old.get("api_base_url") == row.get("api_base_url")):
+            continue
+        if endpoint_guard.url_blocked(row.get("api_base_url")):
+            errors.append({"index": index, "field": "api_base_url",
+                           "reason": endpoint_guard.REASON_PRIVATE})
+    if errors:
+        raise AiSettingsValidationError(errors)
 
 
 # ── Display order over system AI and my AI ────────────
@@ -1224,18 +1248,19 @@ def build_preset_command_for_project(
 # ── Effective resolution ────────────────────────────────────────
 
 def is_personal_runnable(row: Optional[dict]) -> bool:
-    """A user's own AI that a run can execute: enabled, run on a remote Agent and assigned
-    to one -- a remote CLI, or (F130) a remote API whose calls that Agent makes. A local CLI /
-    API personal AI would run on this server, so it stays out exactly as before (it never
-    appears in a selection list or a run)."""
-    return bool(
-        row
-        and (row.get("owner_scope") or _ai_db.OWNER_SYSTEM) == _ai_db.OWNER_USER
-        and row.get("enabled")
-        and (row.get("exec_type") or "cli") in ("cli", "api")
-        and row.get("exec_location") == "remote"
-        and row.get("target_agent_id")
-    )
+    """A user's own AI that a run can execute (enabled): a remote CLI or a remote API assigned
+    to an Agent (F130: that Agent makes the API calls), or (F130) a local API, which this
+    server calls for its owner, toward public addresses only (providers.personal_api). A
+    personal local CLI would run a program and a shell on this server, so it stays out
+    exactly as before (it never appears in a selection list or a run)."""
+    if not (row and (row.get("owner_scope") or _ai_db.OWNER_SYSTEM) == _ai_db.OWNER_USER
+            and row.get("enabled")):
+        return False
+    exec_type = row.get("exec_type") or "cli"
+    if exec_type == "api" and (row.get("exec_location") or "local") == "local":
+        return True
+    return bool(exec_type in ("cli", "api") and row.get("exec_location") == "remote"
+                and row.get("target_agent_id"))
 
 
 def _chain_entry(row: dict) -> dict:
@@ -1368,8 +1393,9 @@ def get_provider_secret(project_id: Optional[str], provider_id: str) -> Optional
 
 
 def get_user_provider_secret(owner_user_id: str, provider_id: str) -> Optional[str]:
-    """Raw api_key of a user's own remote API AI, for the Job input of that owner's Agent
-    only (F130). Same rules as get_provider_secret: never into a response or a log."""
+    """Raw api_key of a user's own API AI (F130): for the Job input of that owner's Agent
+    (remote API), or for this server's call of their local API (personal_api). Same rules as
+    get_provider_secret: never into a response or a log."""
     return _ai_db.get_user_secret(owner_user_id, provider_id)
 
 
