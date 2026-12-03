@@ -1,6 +1,8 @@
 // 명령 실행 화면 (F127-4): the arithmetic of the RAM budget bar and the limit table, kept out of the
 // components so it can be checked on its own. Values are MiB as the server sends them.
 
+import type { CommandQueue, CommandQueueItem } from '../systemRuntimeApi'
+
 export interface LimitLine {
   ram_mb: number
   concurrency: number
@@ -86,4 +88,47 @@ export interface BlockedLine {
   /** the line's name as shown */
   name: string
   ramMb: number
+}
+
+/** The status API's lines, as far as the queue list needs them: `queue` is missing on an older server. */
+export interface QueueSource {
+  queue?: CommandQueue
+}
+
+const timeOf = (iso: string | null): number => {
+  if (!iso) return Number.POSITIVE_INFINITY
+  const ms = Date.parse(iso)
+  return Number.isNaN(ms) ? Number.POSITIVE_INFINITY : ms
+}
+
+/** The running and waiting requests of every line as one list, oldest enqueued first. A request
+ *  without a readable time goes last (in the order it came); a request_id seen twice shows once. */
+export function queueRows(lines: readonly QueueSource[]): CommandQueueItem[] {
+  const seen = new Set<string>()
+  const items: CommandQueueItem[] = []
+  for (const line of lines) {
+    for (const item of [...(line.queue?.running ?? []), ...(line.queue?.waiting ?? [])]) {
+      if (seen.has(item.request_id)) continue
+      seen.add(item.request_id)
+      items.push(item)
+    }
+  }
+  // Array.prototype.sort is stable, so equal or missing times keep the order they came in.
+  return items.sort((a, b) => {
+    const ta = timeOf(a.enqueued_at)
+    const tb = timeOf(b.enqueued_at)
+    if (ta === tb) return 0
+    return ta < tb ? -1 : 1
+  })
+}
+
+const two = (n: number) => String(n).padStart(2, '0')
+
+/** An ISO time as "MM-DD HH:mm:ss" in the browser's time zone; null or empty → "" (the screen shows
+ *  "—"); a value that is not a time is shown as it came. */
+export function queueTime(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return `${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`
 }

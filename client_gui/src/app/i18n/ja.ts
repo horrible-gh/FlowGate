@@ -500,5 +500,25 @@ export default {
   },
   ...ai,
   // flowgate.v02.0020 환경 설정 (mockup 11~14).
-  settings: { ...settingsBase, ...settingsSystem, ...settingsScopes },
+  settings: {
+    ...settingsBase,
+    ...settingsSystem,
+    ...settingsScopes,
+    // Flow-branch addition (test-card line + waiting/running queue table) re-applied on top of the split settings files.
+    commands: {
+      ...settingsBase.commands,
+      lines: { selfcheck: 'セルフチェック', ai: 'AI コマンド', card: 'カードコマンド', test: 'テストカード' },
+      line_hints: { selfcheck: 'TR 検証', ai: 'AI が要求', card: 'カードに書いたコマンド', test: 'テストカードの実行' },
+      queue: {
+        title: '待機・実行中のコマンド',
+        summary: 'コマンド概要',
+        status: '状態',
+        enqueued: '登録時刻',
+        started: '開始時刻',
+        queued: '待機',
+        running: '実行中',
+        empty: '待機・実行中のコマンドなし',
+      },
+    },
+  },
 }
