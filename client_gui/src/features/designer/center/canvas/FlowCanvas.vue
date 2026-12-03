@@ -120,7 +120,22 @@
           @cancel="(nodeId, attemptId) => emit('node-cancel', nodeId, attemptId)"
           @open-document="emit('open-document', $event)"
         />
-        <FlowLineBand :line="nodeProps.data?.line ?? null" :join-card-needed="nodeProps.data?.joinCardNeeded === true" />
+        <!-- F116-5 (requirement 3.8): the card's line band just above the card, in its Vue Flow node box (absolute, so
+             the measured card size and the Edges stay as they were). Shown only; a click goes to the card. -->
+        <div
+          v-if="nodeProps.data?.line"
+          class="flow-line-band"
+          :class="{ 'is-head': nodeProps.data.line.head, 'is-pinned': nodeProps.data.line.pinned }"
+          :style="{ '--flow-line-color': nodeProps.data.line.color }"
+          data-test="designer-canvas-line-band"
+          :data-line-no="nodeProps.data.line.lineNo"
+          :data-branch="nodeProps.data.line.branch ?? ''"
+          :title="lineBandTitle(nodeProps.data.line)"
+        >
+          <span class="flow-line-band-name" data-test="designer-canvas-line-name">{{ lineBandName(nodeProps.data.line) }}</span>
+          <span v-if="nodeProps.data.line.suffix" class="flow-line-band-suffix">{{ nodeProps.data.line.suffix }}</span>
+          <span v-if="nodeProps.data.line.branch" class="flow-line-band-branch" data-test="designer-canvas-line-branch">{{ nodeProps.data.line.branch }}</span>
+        </div>
       </template>
       <template #edge-flowgate="edgeProps">
         <FlowEdgePath
@@ -242,7 +257,7 @@ import type { CanvasViewRequest } from '../designerCenterSession'
 import type { FlowGraph } from '../graph/flowGraph'
 import type { FlowDraftIssue } from '../graph/flowGraphSource'
 import FlowEdgePath from './FlowEdgePath.vue'
-import FlowLineBand from './FlowLineBand.vue'
+import type { LineBandView } from './lineBands'
 import { routeEdges } from './edgeRouting'
 import { nodeRect } from './edgeGeometry'
 import FlowNodeCard from './FlowNodeCard.vue'
@@ -318,6 +333,18 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+/** F116-5: a card's line band name (line 1 ...) and its hover (name with `_02`, branch, pinned). */
+function lineBandName(line: LineBandView): string {
+  return t('gui.designer.lines.name', { n: line.lineNo })
+}
+function lineBandTitle(line: LineBandView): string {
+  const name = lineBandName(line)
+  const parts = [line.suffix ? `${name} (${line.suffix})` : name]
+  if (line.branch) parts.push(t('gui.designer.lines.branch', { branch: line.branch }))
+  if (line.pinned) parts.push(t('gui.designer.lines.pinned'))
+  return parts.join(' · ')
+}
 
 /** The first display and 화면 맞춤 fit the same way: never above 1x. */
 const FIT_OPTIONS = { padding: 0.12, minZoom: CANVAS_MIN_ZOOM, maxZoom: CANVAS_FIT_MAX_ZOOM }
@@ -891,4 +918,51 @@ watch(
 }
 
 /* the run lock's note, top left (the sample badge keeps the top right). */
+
+/* F116-5: the card's line band (above the card, outside its fixed 176x108 box). */
+.flow-line-band {
+  position: absolute;
+  left: 0;
+  top: -21px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 176px;
+  height: 17px;
+  padding: 0 7px 0 6px;
+  border-left: 4px solid var(--flow-line-color);
+  border-radius: 3px 8px 8px 3px;
+  background: color-mix(in srgb, var(--flow-line-color) 26%, #0f1e31);
+  color: var(--fg2-text);
+  font-family: var(--fg2-font);
+  font-size: 10.5px;
+  line-height: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.flow-line-band.is-head {
+  background: color-mix(in srgb, var(--flow-line-color) 42%, #0f1e31);
+}
+
+.flow-line-band-name {
+  flex: none;
+  font-weight: 700;
+}
+
+.flow-line-band-suffix {
+  flex: none;
+  color: var(--flow-line-color);
+  font-weight: 700;
+}
+
+.flow-line-band-branch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg2-muted);
+  font-family: var(--fg2-font-mono, ui-monospace, monospace);
+}
 </style>

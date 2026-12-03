@@ -180,9 +180,8 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
       ...(node.titleState !== undefined ? { titleState: node.titleState } : {}),
       // flowgate.v02test.0077: the card's display ids, as sent (absent from an older server).
       ...(node.cardRef !== undefined ? { cardRef: node.cardRef } : {}),
-      // F116-5: the card's line and whether it needs a join card, as the server computed them.
+      // F116-5: the card's line, as the server computed it.
       ...(node.line !== undefined ? { line: node.line } : {}),
-      ...(node.joinCardNeeded !== undefined ? { joinCardNeeded: node.joinCardNeeded } : {}),
     })),
     edges: canvas.edges.map((edge) => ({
       id: edge.edgeId,

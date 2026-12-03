@@ -154,7 +154,6 @@ export function withDraft(graph: FlowGraph, model: DraftModel): FlowGraph {
       ...(before?.titleState !== undefined ? { titleState: before.titleState } : {}),
       // F116-5: the line the server last placed the card on stays shown until the next read of the lines.
       ...(before?.line !== undefined ? { line: before.line } : {}),
-      ...(before?.joinCardNeeded !== undefined ? { joinCardNeeded: before.joinCardNeeded } : {}),
     }
   })
   // Draft edges are exactly the editable ones; reference edges to a removed node are skipped

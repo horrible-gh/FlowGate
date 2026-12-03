@@ -103,11 +103,6 @@
         />
         <DraftActionNotice :notice="edit?.notice ?? null" />
         <RevisionNotice v-if="load?.status === 'ready'" :graph="load.graph" />
-        <UnmergedLinesNotice
-          v-if="load?.status === 'ready'"
-          :graph="load.graph"
-          :merge="center.canMergeLines ? (lineNo: number) => center.mergeUnmergedLine(activeTab!.flowId, lineNo) : null"
-        />
       </template>
     </div>
     <GraphTimeMachineDialog
@@ -138,7 +133,6 @@ import { cardNodeRun } from './graph/cardStateView'
 import type { FlowGraphNodeRun } from './graph/flowGraph'
 import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
 import RevisionNotice from './RevisionNotice.vue'
-import UnmergedLinesNotice from './UnmergedLinesNotice.vue'
 import DraftActionNotice from './edit/DraftActionNotice.vue'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
 
@@ -324,11 +318,10 @@ const timeMachineTitles = computed(() => {
   overflow: hidden;
 }
 
-/* F116-9: the notices (refused edit, revision, unmerged lines) are strips in this column, never laid over the
+/* F116-9: the notices (refused edit, revision) are strips in this column, never laid over the
    Canvas — the Canvas takes the height they leave, so however small it is, no notice covers a card. The Canvas
    fills its own box (absolute, inset 0) — here it is a flex item instead. It keeps at least 30% of the area:
-   the refused-edit and unmerged-lines strips are capped (25% / 40%) and shrink and scroll inside, never the
-   Canvas down to nothing. */
+   the refused-edit strip is capped (25%) and shrinks and scrolls inside, never the Canvas down to nothing. */
 .designer-center-canvas-area > :deep(.flow-canvas) {
   position: relative;
   inset: auto;

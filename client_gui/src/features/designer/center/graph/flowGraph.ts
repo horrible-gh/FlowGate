@@ -87,8 +87,6 @@ export interface FlowGraphNode {
    * line; absent when not read (a sample source, an older server, a card placed since the last read).
    */
   readonly line?: FlowGraphNodeLine | null
-  /** F116-5: a plain card fed by two or more lines (an existing Flow drawn before the join rule): "use a join card". */
-  readonly joinCardNeeded?: boolean
 }
 
 /** F116-5: a card's line (the Canvas read's `line`). */

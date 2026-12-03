@@ -642,24 +642,12 @@ export default {
       },
     },
     // Designer Palette part (categories, default items, add dialog).
-    // F116-5: the Canvas line bands (requirement 3.8), the join card, the arrow menu's line change and the unmerged lines.
+    // F116-5: the Canvas line bands (requirement 3.8), the join card and the arrow menu's line change.
     lines: {
       name: '第{n}ライン',
       branch: 'ブランチ {branch}',
       pinned: 'ブランチが作成され番号が固定済み',
       join_card: '合流',
-      join_needed: '合流カードに変えてください',
-      join_needed_title: '複数のラインから矢印を受ける通常カードです。合流カードに変えてください。',
-      unmerged: {
-        title: 'マージされていないラインあり',
-        desc: '合流せずに終わったライン {count} 本が独立したブランチとして残っています。ブランチのマージでフローのブランチに統合できます。',
-        merge: 'ブランチのマージ',
-        merging: 'マージ中…',
-        merged: '{branch} をフローのブランチにマージしました。',
-        conflict: '{branch} のマージが競合で止まりました (マージ #{id})。ブランチのマージの競合解決で続けてください。',
-        failed: 'マージできませんでした: {message}',
-        unavailable: '今はこのラインをマージできません。フローを読み直してから再試行してください。',
-      },
     },
     palette: {
       label: 'パレット',

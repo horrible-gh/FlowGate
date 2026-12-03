@@ -1,13 +1,12 @@
 // F116-5 — the Canvas line bands (requirement 3.8 of F116-1): what the Canvas draws of the lines the server computed
-// from the arrows (F116-2). Pure TypeScript, no Vue: the mapping (vueFlowMapping.ts), the card band (FlowLineBand.vue),
+// from the arrows (F116-2). Pure TypeScript, no Vue: the mapping (vueFlowMapping.ts), the card band (FlowCanvas.vue),
 // the arrow menu (contextMenu) and the session share it.
 //
 // - A card on a line shows that line's color band and name (line 1 / `_02` ...) and, when the Flow has a git branch,
 //   the line's branch name. The Canvas never numbers a line itself: a card the server has not placed on a line yet
 //   (placed since the last read) shows no band until the next read.
 // - The arrows carrying a line get the same color under their run state color, so a line reads as one track.
-// - A join card (node type `join`, F116-4) has a shape of its own; a plain card fed by two or more lines (a Flow drawn
-//   before the join rule) is marked "use a join card".
+// - A join card (node type `join`, F116-4) has a shape of its own.
 // - The arrow menu's "continue the original line" (F116-2 mainline) is offered on a branch arrow only: an execution
 //   arrow whose source card has two or more execution arrows out.
 import type { FlowGraph, FlowGraphEdge, FlowGraphLines, FlowGraphNode } from '../graph/flowGraph'
@@ -112,7 +111,7 @@ export function continueLineChoice(graph: Pick<FlowGraph, 'nodes' | 'edges' | 'l
 }
 
 /**
- * The shown Graph with the lines of a newer read taken over — each card's line and join mark, each arrow's line, and the
+ * The shown Graph with the lines of a newer read taken over — each card's line, each arrow's line, and the
  * top-level lines — and nothing else (the cards, positions, run state and the draft editor stay as they are). Used after
  * a stored draft save, so a branch drawn just now gets its new line's band without reading the Flow again as a whole.
  */
@@ -124,7 +123,7 @@ export function withLines(graph: FlowGraph, read: Pick<FlowGraph, 'nodes' | 'edg
     lines: read.lines ?? null,
     nodes: graph.nodes.map((node) => {
       const fresh = nodes.get(node.id)
-      return fresh ? { ...node, line: fresh.line ?? null, joinCardNeeded: fresh.joinCardNeeded === true } : node
+      return fresh ? { ...node, line: fresh.line ?? null } : node
     }),
     edges: graph.edges.map((edge) => {
       const fresh = edges.get(edge.id)

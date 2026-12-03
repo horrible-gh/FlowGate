@@ -121,8 +121,6 @@ export interface FlowGateNodeData {
   line?: LineBandView
   /** F116-5: a join card (its own shape). */
   join?: boolean
-  /** F116-5: a plain card fed by two or more lines (an existing Flow): "use a join card". */
-  joinCardNeeded?: boolean
 }
 
 /** integration states the card chip names (an integrated / absent one says nothing). */
@@ -240,7 +238,6 @@ export function toVueFlowNodes(
     const band = lineBand(graph, node)
     if (band) data.line = band
     if (isJoinNode(node)) data.join = true
-    if (node.joinCardNeeded === true) data.joinCardNeeded = true
     const mapped: FlowGateVueFlowNode = {
       id: node.id,
       type: FLOWGATE_NODE_TYPE,

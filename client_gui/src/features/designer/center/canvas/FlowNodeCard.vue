@@ -35,7 +35,7 @@
        was (same top padding); the buttons are 20x20 with a 13px icon. -->
   <div
     class="flow-node-card"
-    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'has-line': !!data.line, 'needs-join': data.joinCardNeeded === true }"
+    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'has-line': !!data.line }"
     :style="data.line ? { '--flow-node-accent': kind.accent, '--flow-node-line': data.line.color } : { '--flow-node-accent': kind.accent }"
     data-test="designer-canvas-node"
     :data-node-id="id"
@@ -810,11 +810,5 @@ const showTitle = computed(() => !isDefaultCardTitle(props.data.title, kindLabel
 
 .flow-node-card.is-join .flow-node-head {
   padding-left: 16px;
-}
-
-/* F116-5: a plain card fed by two or more lines — "use a join card" (the note under it says so). */
-.flow-node-card.needs-join {
-  outline: 2px dashed var(--fg2-status-warning-fg, #f59e0b);
-  outline-offset: 3px;
 }
 </style>
