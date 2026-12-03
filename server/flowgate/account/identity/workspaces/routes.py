@@ -10,7 +10,7 @@ POST   /api/v1/workspaces/{wid}/members                     add a member (owner/
 PATCH  /api/v1/workspaces/{wid}/members/{uid}               change role admin/member
 DELETE /api/v1/workspaces/{wid}/members/{uid}               remove a directly added person (409
                                                             member_via_team when in through a team only)
-POST   /api/v1/workspaces/{wid}/owner                       transfer Owner to a member; a team-only member becomes a direct Owner (owner / system admin)
+POST   /api/v1/workspaces/{wid}/owner                       transfer Owner to a member; a team-only member becomes a direct Owner (current owner; system admin only when there is no owner)
 GET/PUT/DELETE /api/v1/workspaces/{wid}/teams[/{tid}]       teams added to the workspace (teams_routes)
 *      /api/v1/teams...                                     system-wide teams (teams_routes)
 PUT    /api/v1/workspaces/{wid}/access/defaults             role default project access
@@ -187,7 +187,7 @@ def transfer_owner(workspace_id: str, body: OwnerTransfer,
                    revision: int | None = None, preview: bool = False, user: dict = Depends(get_current_user)):
     return _change(user, workspace_id, "workspace_owner_transfer", body.user_id,
                    lambda: svc.transfer_owner(user, workspace_id, body.user_id),
-                   revision, preview, allowed=svc.can_admin)
+                   revision, preview, allowed=svc.can_transfer_owner)
 
 
 @router.put("/workspaces/{workspace_id}/access/defaults")
