@@ -165,6 +165,17 @@ def can_admin(user: dict, ws: dict) -> bool:
     return access.can_workspace(user, ws, "workspace.admin")
 
 
+def can_transfer_owner(user: dict, ws: dict) -> bool:
+    """Hand over / name the Owner: only the current owner while the workspace has one, a system
+    administrator only when it has none. A disabled workspace follows the same rule."""
+    owners = {row["user_id"] for row in _store()._fetch_all(
+        "SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'",
+        [ws["workspace_id"]])}
+    if owners:
+        return bool(user) and user.get("user_id") in owners
+    return _is_sys_admin(user)
+
+
 def _denied_code(default: str) -> str:
     """The reason of a refused workspace request. Until the grant migration has completed every
     judgment refuses a non-administrator (design 7.1), and the reason says so."""
@@ -244,6 +255,7 @@ def _summary(ws: dict, user: dict, member_counts: dict, project_counts: dict, ow
         "capabilities": capabilities.workspace(user, ws),
         "can_manage": can_manage(user, ws),
         "can_admin": can_admin(user, ws),
+        "can_transfer_owner": can_transfer_owner(user, ws),
     }
 
 
@@ -474,17 +486,21 @@ def transfer_owner(user: dict, workspace_id: str, target_user_id: str) -> dict:
     keeps the team membership. A workspace without an owner (run by a system administrator) only
     gets the target made Owner. Nothing is deleted, so transferring back leaves the previous owner
     as Admin and the target as a direct member."""
-    ws = _require(workspace_id)
-    _check(can_admin(user, ws))
-    current = _db.get_member(workspace_id, target_user_id)
-    if not current and not _db.effective_member(workspace_id, target_user_id):
-        raise WorkspaceError(404, "member_not_found")
-    if current and current["role"] == "owner":
-        raise WorkspaceError(409, "already_owner")
-    target = _store()._fetch_one("SELECT user_id, is_active FROM users WHERE user_id = ?", [target_user_id])
-    if not target or not target.get("is_active"):
-        raise WorkspaceError(422, "user_disabled")
+    _require(workspace_id)
     with _store().transaction():
+        # Lock the workspace row before judging, so the owner check and the change see the same
+        # owner: of two concurrent requests the second is judged on the owner the first left.
+        _store()._execute("UPDATE workspaces SET name = name WHERE workspace_id = ?", [workspace_id])
+        ws = _require(workspace_id)
+        _check(can_transfer_owner(user, ws))
+        current = _db.get_member(workspace_id, target_user_id)
+        if not current and not _db.effective_member(workspace_id, target_user_id):
+            raise WorkspaceError(404, "member_not_found")
+        if current and current["role"] == "owner":
+            raise WorkspaceError(409, "already_owner")
+        target = _store()._fetch_one("SELECT user_id, is_active FROM users WHERE user_id = ?", [target_user_id])
+        if not target or not target.get("is_active"):
+            raise WorkspaceError(422, "user_disabled")
         previous = [row["user_id"] for row in _store()._fetch_all(
             "SELECT user_id FROM workspace_members WHERE workspace_id = ? AND role = 'owner'", [workspace_id])]
         for owner_id in previous:

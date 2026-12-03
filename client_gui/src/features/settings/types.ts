@@ -34,6 +34,8 @@ export interface WorkspaceSummary {
   my_role: WorkspaceRole | null
   can_manage: boolean
   can_admin: boolean
+  /** Whether this user may hand over the Owner (absent from an older server). */
+  can_transfer_owner?: boolean
   /** The server's own per-action answer for this workspace (current servers). */
   capabilities?: CapabilityBlock
 }
