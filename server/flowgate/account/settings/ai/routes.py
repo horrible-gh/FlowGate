@@ -118,6 +118,8 @@ class PolicyAssistantPost(BaseModel):
     body: str = Field(default="", max_length=4000)
     messages: list[PolicyMessage] = Field(default_factory=list, max_length=100)
     locale: Literal["ko", "ja", "en"] = "ko"
+    # flowgate.v02test.0057 F57-4: which section's policy the conversation drafts (qa = the question policy).
+    section: Literal["qa", "report", "test"] = "qa"
 
 
 @router.get("/me/question-policy/assistant/providers")
@@ -130,7 +132,7 @@ def policy_assistant_providers(user=Depends(get_current_user)):
 def start_policy_assistant(body: PolicyAssistantPost, user=Depends(get_current_user)):
     from flowgate.workspace.question import policy_assistant as assistant
     return assistant.start(user["user_id"], body.provider_id, body.body,
-                           [m.model_dump() for m in body.messages], body.locale)
+                           [m.model_dump() for m in body.messages], body.locale, section=body.section)
 
 
 @router.get("/me/question-policy/assistant/{request_id}")
@@ -154,6 +156,39 @@ def put_question_policy(body: QuestionPolicyPut, user=Depends(get_current_user))
     from flowgate.workspace.question.repository import user_question_policies
     try:
         return {"ok": True, **user_question_policies.save(user["user_id"], body.body)}
+    except ValueError as exc:
+        raise HTTPException(422, detail={"code": str(exc)}) from exc
+
+
+class PolicySectionPut(BaseModel):
+    """flowgate.v02test.0057 F57-4: an omitted field keeps its saved value. ``enabled: null`` = the section default,
+    ``provider_id: null`` = the policy AI follows the review AI setting."""
+
+    body: str | None = Field(default=None, max_length=4000)
+    enabled: bool | None = None
+    provider_id: str | None = Field(default=None, max_length=191)
+
+
+@router.get("/me/policy-sections")
+def get_policy_sections(user=Depends(get_current_user)):
+    """The caller's policy per section of the policy layer (qa, report, test), in display order."""
+    from flowgate.workspace.question.repository import user_policy_sections as sections
+    return {"ok": True, "sections": sections.get_all(user["user_id"]), "max_chars": sections.MAX_CHARS}
+
+
+@router.put("/me/policy-sections/{section}")
+def put_policy_section(section: Literal["qa", "report", "test"], body: PolicySectionPut,
+                       user=Depends(get_current_user)):
+    from flowgate.workspace.question.repository import user_policy_sections as sections
+    fields = {name: getattr(body, name) for name in body.model_fields_set}
+    if fields.get("body") is None:
+        fields.pop("body", None)
+    if fields.get("provider_id"):
+        # Only an AI the caller may pick (system or their own) can run their policy check.
+        if _svc.selectable_provider(None, fields["provider_id"], user["user_id"]) is None:
+            raise HTTPException(409, detail={"code": "provider_unavailable"})
+    try:
+        return {"ok": True, **sections.save(user["user_id"], section, **fields)}
     except ValueError as exc:
         raise HTTPException(422, detail={"code": str(exc)}) from exc
 

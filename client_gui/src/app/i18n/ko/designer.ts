@@ -9,6 +9,8 @@ export default {
     command_card: {
       count: '커맨드 {count}개',
       empty: '커맨드 없음',
+      edit: '커맨드 편집',
+      run_title: '실행 #{no} · {result}',
       running: '실행 중 {current}/{total}',
       succeeded: '성공 {succeeded}/{total}',
       partial: '일부 실패 {succeeded}/{total}',
@@ -190,6 +192,9 @@ export default {
       incomplete: '실행 미완료',
       // flowgate.v02.0083 T#4: an open card no AI execution works on — it waits for an answer or for its writer.
       waiting_answer: '응답 대기',
+      // F57-3 (0057 0001-R 4.3.2, Q-10): the card [Q] split by whose turn it is (`question_state`).
+      answering_ai: 'AI 답변 중',
+      waiting_human_answer: '사람 답 대기',
       waiting_writer: '작성 대기',
       writing_instruction: '◌ 지시서 작성 중',
       writing_result: '◌ 결과 작성 중',

@@ -231,14 +231,26 @@ const FETCH_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?:
   network: { ko: '원격에 연결하지 못함 · 네트워크 확인', en: 'Could not reach the remote · check the network', ja: 'リモートに接続できない · ネットワークを確認' },
   auth: { ko: '원격 인증 실패 · Git 설정 확인', en: 'Remote authentication failed · check Git settings', ja: 'リモート認証失敗 · Git 設定を確認', fixes: ['settings'] },
   ref_lock: { ko: '다른 받아오기와 겹침 · 다시 시도', en: 'Overlapped another fetch · retry', ja: '別の取得と重なった · 再試行' },
+  index_lock: { ko: '잠금 파일 남음 · 잠시 뒤 다시 시도', en: 'Lock file left · retry shortly', ja: 'ロックファイル残存 · 少し後に再試行', fixes: ['status'] },
+}
+// flowgate.v02test.0128 F128-3: a run that stopped in its COMMIT step on git_error failed locally (the server
+// already cleared a stale lock file when it could prove no git used it), so it never says 「원격에서 받지 못함」.
+const COMMIT_CAUSES: Record<string, { ko: string; en: string; ja: string; fixes?: Fix[] }> = {
+  index_lock: { ko: '커밋 실패 · 잠금 파일 남음 · 잠시 뒤 다시 시도', en: 'Commit failed · lock file left · retry shortly', ja: 'コミット失敗 · ロックファイル残存 · 少し後に再試行', fixes: ['status'] },
+  ref_lock: { ko: '커밋 실패 · 브랜치 잠금 남음 · 잠시 뒤 다시 시도', en: 'Commit failed · branch lock left · retry shortly', ja: 'コミット失敗 · ブランチロック残存 · 少し後に再試行', fixes: ['status'] },
+  timeout: { ko: '커밋 실패 · Git 시간 초과', en: 'Commit failed · Git timed out', ja: 'コミット失敗 · Git タイムアウト', fixes: ['status'] },
+  unknown: { ko: '커밋 실패 · Git 오류', en: 'Commit failed · Git error', ja: 'コミット失敗 · Git エラー', fixes: ['status'] },
 }
 // Only the two fields it reads: `plan` is a readonly (deep) execution whose `steps` is a readonly array,
 // which does not fit `Readonly<GitExecution>` and broke `vue-tsc -b`.
 function causeReason(code: string | null | undefined, cause: unknown) {
   return code === 'git_error' && typeof cause === 'string' && cause ? FETCH_CAUSES[cause] : undefined
 }
-function stopReason(p: { readonly error?: string | null; readonly detail?: string | null } | null | undefined) {
+function stopReason(p: { readonly error?: string | null; readonly detail?: string | null; readonly steps?: readonly string[]; readonly cursor?: number } | null | undefined) {
   if (!p?.error) return undefined
+  if (p.error === 'git_error' && p.steps && typeof p.cursor === 'number' && p.steps[p.cursor] === 'commit') {
+    return (p.detail ? COMMIT_CAUSES[p.detail] : undefined) ?? COMMIT_CAUSES.unknown
+  }
   return (p.error === 'git_error' && p.detail ? FETCH_CAUSES[p.detail] : undefined) ?? REASONS[p.error]
 }
 // flowgate.v02test.0068: the open session's kind (git_merge_session.kind), as the Git tab names it.

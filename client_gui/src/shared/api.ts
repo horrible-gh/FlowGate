@@ -619,10 +619,12 @@ const isRecoveryFailure = (error: AxiosError): boolean => {
 api.interceptors.response.use(
   (response: AxiosResponse) => {
     if (response.config.method?.toLowerCase() === 'get') connectionRecovery.success()
+    else forgetInflightGets()
     if (treeTimings.has(response.config)) void flushPendingTreeReports()
     return response
   },
   async (error: AxiosError) => {
+    if (error.config && error.config.method?.toLowerCase() !== 'get') forgetInflightGets()
     const timing = error.config && treeTimings.get(error.config)
     if (timing) {
       void reportTreeFailure(timing.owner, { id: newTreeReportId(), project_id: timing.project, screen: timing.screen,
@@ -706,7 +708,17 @@ export const postRequest = async <T>(path: string, data: unknown, config?: Axios
 // a finalize POST) always hit the server.
 // `reported`: whether this network call has already been reported as a request leaving (prepareRequest). A call
 // started by a background read is not; see getRequest for the person's request that joins it.
-const inflightGets = new Map<string, { request: Promise<AxiosResponse<unknown>>; reported: boolean }>()
+type InflightGet = { request: Promise<AxiosResponse<unknown>>; reported: boolean }
+const inflightGets = new Map<string, InflightGet>()
+
+// F135: a write (POST/PUT/PATCH/DELETE) that has settled may have changed what any GET still on the wire will
+// answer. Such a GET can have been read by the server before the write committed — e.g. the workspace list the
+// permission round re-reads in the same tick as a DELETE — so a caller that re-reads after the write must not join
+// it. Called from the response interceptor for every settled non-GET call, success or failure. GETs already waiting
+// still answer their own callers; only later callers start a fresh call.
+function forgetInflightGets(): void {
+  inflightGets.clear()
+}
 
 const getRequestKey = (path: string, params: Record<string, unknown>): string => {
   const keys = Object.keys(params).sort()
@@ -736,8 +748,9 @@ export const getRequest = async <T>(
     }
     return inflight.request as Promise<AxiosResponse<T>>
   }
-  const request = api.get<T>(path, { ...config, params }).finally(() => {
-    inflightGets.delete(key)
+  const request: Promise<AxiosResponse<T>> = api.get<T>(path, { ...config, params }).finally(() => {
+    // Only drop our own entry: after a write cleared the map, a newer call for the same key may own it.
+    if (inflightGets.get(key)?.request === request) inflightGets.delete(key)
   })
   inflightGets.set(key, { request: request as Promise<AxiosResponse<unknown>>, reported: !background })
   return request

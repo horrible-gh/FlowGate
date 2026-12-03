@@ -101,7 +101,8 @@ def get_all() -> list[dict]:
     rows = [
         row
         for row in (_apply_effective_defaults(row) for row in _db.list_settings())
-        if row is not None
+        # command_peak_<line>: the 7-day memory record of a command line (command_limits), not a setting
+        if row is not None and not str(row.get("setting_key") or "").startswith("command_peak_")
     ]
     if not any(row.get("setting_key") == "storage_root" for row in rows):
         rows.append({

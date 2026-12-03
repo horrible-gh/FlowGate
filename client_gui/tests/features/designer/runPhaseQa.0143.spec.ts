@@ -4,9 +4,10 @@
  *
  * - the server's `qa_responding` reaches the run the header reads (the run read `toFlowRun`, the Canvas read's run block
  *   and the Center session's choice between them), absent when an older server does not send it;
- * - `runCommandHold`: only an idle run the server says a responder answers holds 다음 단계 / 전체 실행 (`runHold`); the
- *   phase stays the server's, so 일시정지 / 중지 are never offered for it; an idle reason or a card's question mark alone
- *   never holds (a person's wait stays open); the next run read without it releases at once;
+ * - `runCommandHold`: only an idle run the server says a responder answers holds 다음 단계 / 전체 실행 (`runHold`); F57-3
+ *   (Q-7): its run buttons are a running run's (`runButtonPhase`: 일시정지 / 중지, which the server now takes for it);
+ *   an idle reason or a card's question mark alone never holds (a person's wait stays open); the next run read without
+ *   it releases at once;
  * - the real Shell (HTTP mocked only, as DesignerTop.0038): the Toolbar's and the Run menu's 다음 단계 / 전체 실행.
  */
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
@@ -26,6 +27,7 @@ import {
   isMenuCommandEnabled,
   runBandTone,
   runBandView,
+  runButtonPhase,
   runCommandHold,
   runPhaseOf,
   type DesignerMenuTargets,
@@ -73,19 +75,24 @@ describe('W1 — the server\'s qa_responding reaches the run the header reads', 
 })
 
 describe('W2 — runCommandHold and the run commands (R8 / R9 / R10)', () => {
-  it('R8: idle + qaResponding holds 다음 단계 / 전체 실행 only; no 일시정지 / 중지 is offered; the phase stays idle', () => {
+  it('R8 (F57-3 Q-7): idle + qaResponding holds 다음 단계 / 전체 실행; the buttons are the running run\'s (일시정지 / 중지)', () => {
     for (const reason of IDLE_WAITS) {
       const run = { status: 'idle', idleReason: reason, qaResponding: true }
       expect(runCommandHold(run)).toBe(true)
-      expect(runPhaseOf(run.status)).toBe('idle')
+      expect(runPhaseOf(run.status)).toBe('idle')                             // the band's phase stays the server's
+      // F57-3: the server now pauses / stops such an idle run (stop_run hands the question to a person), so the run
+      // buttons follow a running run's — 일시정지 / 중지 — and 다음 단계 / 전체 실행 are not offered (Q-6, Q-7).
+      const phase = runButtonPhase(run)
+      expect(phase).toBe('running')
       const targets = held(run)
-      expect(isMenuCommandEnabled('run.next', 'idle', targets)).toBe(false)
-      expect(isMenuCommandEnabled('run.all', 'idle', targets)).toBe(false)
-      for (const command of ['run.pause', 'run.resume', 'run.stop', 'run.rerun'] as const) {
-        expect(isMenuCommandEnabled(command, 'idle', targets)).toBe(false)     // not faked into running
+      for (const command of ['run.next', 'run.all', 'run.resume', 'run.rerun', 'run.validate'] as const) {
+        expect(isMenuCommandEnabled(command, phase, targets)).toBe(false)
       }
-      expect(isMenuCommandEnabled('run.validate', 'idle', targets)).toBe(true) // Flow 검증 starts nothing
-      expect(isMenuCommandEnabled('view.fit', 'idle', targets)).toBe(true)
+      expect(isMenuCommandEnabled('run.next', 'idle', targets)).toBe(false)   // held in either phase
+      expect(isMenuCommandEnabled('run.all', 'idle', targets)).toBe(false)
+      expect(isMenuCommandEnabled('run.pause', phase, targets)).toBe(true)
+      expect(isMenuCommandEnabled('run.stop', phase, targets)).toBe(true)
+      expect(isMenuCommandEnabled('view.fit', phase, targets)).toBe(true)
       // The band's own facts and colour are unchanged (the server's status and idle reason only).
       const band = runBandView({ status: 'idle', idleReason: reason })!
       expect(band.phase).toBe('idle')
@@ -98,6 +105,7 @@ describe('W2 — runCommandHold and the run commands (R8 / R9 / R10)', () => {
       for (const qaResponding of [false, undefined]) {
         const run = { status: 'idle', idleReason: reason, qaResponding, nodeRuns: [{ nodeKey: 'gn_1', status: 'open', question: true }] }
         expect(runCommandHold(run)).toBe(false)
+        expect(runButtonPhase(run)).toBe('idle')
         expect(isMenuCommandEnabled('run.next', 'idle', held(run))).toBe(true)
         expect(isMenuCommandEnabled('run.all', 'idle', held(run))).toBe(true)
       }
@@ -106,10 +114,15 @@ describe('W2 — runCommandHold and the run commands (R8 / R9 / R10)', () => {
     expect(runCommandHold(undefined)).toBe(false)
   })
 
-  it('R8: a running / paused / stopping run is never held by it (the phase decides as before)', () => {
-    for (const status of ['running', 'paused', 'stopping']) {
+  it('R8: a running / stopping run is never held by it (the phase decides as before)', () => {
+    for (const status of ['running', 'stopping']) {
       expect(runCommandHold({ status, qaResponding: true })).toBe(false)
     }
+    // F57-3 (0057 0001-R 4.3.2, Q-6): a paused run is held — its 재개 goes on with the command, which the server refuses
+    // while an AI answers (`resume_run` 409 `qa_responding`); its 중지 stays.
+    expect(runCommandHold({ status: 'paused', qaResponding: true })).toBe(true)
+    expect(isMenuCommandEnabled('run.resume', 'paused', held({ status: 'paused', qaResponding: true }))).toBe(false)
+    expect(isMenuCommandEnabled('run.stop', 'paused', held({ status: 'paused', qaResponding: true }))).toBe(true)
   })
 
   it('R10: the run read after the responder ended, failed or handed its question to a person releases at once', () => {
@@ -267,7 +280,7 @@ describe('the real Shell — the Toolbar and the Run menu (R8 / R9)', () => {
         return { data: { ...flowCanvasResponse(id, 'graph'), run: runServer.runs.get(id) ?? null } }
       }
       if (url === '/api/v1/me/ai-roles') return { data: { setup_completed: true, selectable_count: 0, roles: {} } }
-      if (url.endsWith('/archive')) return { data: { archived: false, eligible: false, reason: 'run_not_completed' } }
+      if (url.endsWith('/archive')) return { data: { ok: true, archived: false, eligible: false, reason: 'run_not_completed' } }
       const run = runServer.get(url)
       if (run) return run
       if (/^\/api\/v1\/projects\/[^/]+\/groups\/tree$/.test(url)) return { data: { data: { nodes: TREE } } }
@@ -326,17 +339,19 @@ describe('the real Shell — the Toolbar and the Run menu (R8 / R9)', () => {
     return Object.fromEntries(pop.findAll('[data-command]').map((item) => [item.attributes('data-command'), item.attributes('disabled') === undefined]))
   }
 
-  it('R8: while the server says a responder answers, 다음 단계 / 전체 실행 wait and no 일시정지 / 중지 appears; a click sends nothing', async () => {
+  it('R8 (F57-3 Q-7): while the server says an AI answers, 다음 단계 / 전체 실행 wait and 일시정지 / 중지 are offered and sent', async () => {
     const w = await mountShell({ qa_responding: true, qa_responding_node_keys: ['gn_1'] })
-    expect(runButtons(w)).toEqual([['run.next', false], ['run.all', false]])
+    expect(runButtons(w)).toEqual([['run.pause', true], ['run.stop', true]])
+    expect(w.find('[data-test="designer-run-qa-band"]').exists()).toBe(true)
     const menu = await runMenu(w)
     expect(menu['run.next']).toBe(false)
     expect(menu['run.all']).toBe(false)
-    expect(menu['run.stop']).toBe(false)
+    expect(menu['run.pause']).toBeUndefined()           // the Run menu has no Pause entry (the Toolbar offers it, above)
+    expect(menu['run.stop']).toBe(true)
     const before = runServer.calls.length
-    await w.get('[data-test="designer-tool-run"][data-command="run.all"]').trigger('click')
+    await w.get('[data-test="designer-tool-run"][data-command="run.pause"]').trigger('click')
     await settle()
-    expect(runServer.calls.slice(before).filter((call) => call.startsWith('POST'))).toEqual([])
+    expect(runServer.calls.slice(before).filter((call) => call.startsWith('POST'))).toEqual(['POST pause run_1'])
   })
 
   it('R9: a person\'s wait with no responder (false, or not told by an older server) keeps 다음 단계 / 전체 실행', async () => {

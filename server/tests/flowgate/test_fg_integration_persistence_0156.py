@@ -56,7 +56,10 @@ def conflict_kept_as_session_0042(monkeypatch):
     scenarios' merges run as that request's merge. A clean merge is the same either way."""
     from flowgate.flow.graph.run.result import merge as result_merge
     real = result_merge._merge
-    monkeypatch.setattr(result_merge, "_merge", lambda row, keep_session=False: real(row, True))
+    # ``_merge`` has since taken ``automatic`` (keyword-only; the caller passes it on every merge). The
+    # stand-in accepts it and still merges as a person's request (``automatic`` False), as described.
+    monkeypatch.setattr(result_merge, "_merge",
+                        lambda row, keep_session=False, *, automatic=False: real(row, True))
 
 PROJECT = "flowgate"
 INTEGRATING, PENDING, CONFLICT, FAILED, INTEGRATED = "integrating", "pending", "conflict", "failed", "integrated"

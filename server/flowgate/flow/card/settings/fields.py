@@ -70,11 +70,40 @@ Value checks that need the server (the repeat count range, an AI or AI Team that
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional
 
 from flowgate.flow.card.documents.slots import BRIEF_SETTING, CUSTOM_DOC_TYPES, brief_omitted, instruction_and_report
+
+# F57 ⓪ rule 1 (0057 0001-R 4.3.1): the review loop a result writer's answered questions start (``question_wait``
+# ``work`` phase) begins with a rework hop by the card's run AI — the writer works again with the answers — and only then
+# reviews. ``review_loop`` marks the loop it builds inside ``answer_rework()`` (``ANSWER_REWORK_KEY``); the loop request
+# (``execution.request_loop`` / ``request_loop_locked``) and the admission start it in rework, and that first rework is
+# no review round (rounds are counted by review hops).
+ANSWER_REWORK_KEY = "answer_rework"
+# F57 ⓪ rule 1 on a card that approves its result at once (``after_result`` = ``APPROVE``, an assigned ``no_review``):
+# the writer still works again with the answers, then the card approves — no review it does not have. The loop
+# (``answer_rework_loop``) has one rework hop; its gate stops it as passed once that rework succeeded
+# (``review.resolve_document_review_loop_gate``, told by the loop request's ``ANSWER_REWORK_ONLY_KEY``).
+ANSWER_REWORK_ONLY_KEY = "answer_rework_only"
+_ANSWER_REWORK: contextvars.ContextVar[bool] = contextvars.ContextVar("fg_answer_rework", default=False)
+
+
+@contextlib.contextmanager
+def answer_rework():
+    """Every card review loop built inside starts with the answers' rework (rule 1)."""
+    token = _ANSWER_REWORK.set(True)
+    try:
+        yield
+    finally:
+        _ANSWER_REWORK.reset(token)
+
+
+def answer_rework_active() -> bool:
+    return _ANSWER_REWORK.get()
 
 RUN, TEST, REQUIREMENT, CHECK, PLAN = "run", "test", "requirement", "check", "plan"
 CARD_KINDS = (RUN, TEST, REQUIREMENT, CHECK, PLAN)
@@ -468,10 +497,24 @@ def review_loop(stored: dict, *, reviewer: str, reworker: Optional[str]) -> dict
     elif restart > LOOP_FAILURE_RESTARTS[-1]:
         restart = LOOP_FAILURE_RESTARTS[-1]
     basis = stored.get("review_basis") if stored.get("review_basis") in REVIEW_CRITERIA else "type"
-    return {"review_count": stored["review_count"], "reviewer_provider_id": reviewer,
+    loop = {"review_count": stored["review_count"], "reviewer_provider_id": reviewer,
             "review_criteria": REVIEW_CRITERIA[basis], "rework_provider_id": reworker,
             "rework_timeout_sec": rework, "rework_message": "", "failure_restart_max_attempts": restart,
             "total_timeout_sec": LOOP_TOTAL_TIMEOUT_SEC}
+    if reworker and answer_rework_active():
+        loop[ANSWER_REWORK_KEY] = True          # F57 ⓪ rule 1 (a loop with no rework AI has no writer to send back)
+    return loop
+
+
+def answer_rework_loop(stored: dict, *, reworker: str, reviewer: Optional[str] = None) -> dict:
+    """F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): the loop of a card with no review whose writer's questions were answered
+    — one rework hop by ``reworker`` (the writer) with the answers, then it ends passed and the card's own next step
+    (its approval) follows. No review hop runs and no review round is counted; the loop row still names a reviewer
+    (the card's review AI or the project default, else the writer) and one review because its columns require them."""
+    with answer_rework():
+        loop = review_loop({**stored, "review_count": 1}, reviewer=reviewer or reworker, reworker=reworker)
+    loop[ANSWER_REWORK_ONLY_KEY] = True
+    return loop
 
 
 # What a review hop is told to review against (``review_basis_note``), by the loop's review criteria.

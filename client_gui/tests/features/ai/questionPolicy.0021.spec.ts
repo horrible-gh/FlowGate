@@ -4,6 +4,8 @@ import i18n from '@shared/i18n'
 import Panel from '@/features/ai/policy/QuestionPolicyPanel.vue'
 import * as api from '@/features/ai/policy/api'
 vi.mock('@/features/ai/policy/api')
+// flowgate.v02test.0057 F57-4: the box also has the check's AI picker now, so the conversation's AI picker is named.
+const ASSIST_AI = '.policy-dialog select'
 beforeEach(() => {
   vi.resetAllMocks(); i18n.global.locale.value = 'ko'
   vi.mocked(api.loadPolicy).mockResolvedValue({ body: '기존 방침', updated_at: null })
@@ -18,9 +20,9 @@ const mountPanel = () => mount(Panel, { global: { plugins: [i18n], stubs: {
 it('requires an explicit AI, resumes after close, confirms into unsaved text then saves', async () => {
   const w = mountPanel(); await flushPromises()
   await w.find('[data-test="qp-assist"]').trigger('click')
-  expect(w.find('select').element.value).toBe('')
+  expect(w.find(ASSIST_AI).element.value).toBe('')
   expect(api.startAssistant).not.toHaveBeenCalled()
-  await w.find('select').setValue('chosen')
+  await w.find(ASSIST_AI).setValue('chosen')
   await w.findAll('button').find(b => b.text() === '대화 시작')!.trigger('click'); await flushPromises()
   expect(api.startAssistant).toHaveBeenCalledWith('chosen', '기존 방침', [], 'ko')
   await w.find('[data-test="close"]').trigger('click'); await w.find('[data-test="qp-assist"]').trigger('click')
@@ -31,14 +33,14 @@ it('requires an explicit AI, resumes after close, confirms into unsaved text the
   expect(w.text()).toContain('아직 저장 안 됨'); expect(api.savePolicy).not.toHaveBeenCalled()
   await w.find('[data-test="qp-save"]').trigger('click'); await flushPromises()
   expect(api.savePolicy).toHaveBeenCalledWith('UI만 질문')
-  expect(w.find('select').exists()).toBe(false); w.unmount()
+  expect(w.find(ASSIST_AI).exists()).toBe(false); w.unmount()
 })
 it('0004-CH: chat bubbles, choices only as buttons, prior choices sent back, a failure says why', async () => {
   vi.mocked(api.assistantResult)
     .mockResolvedValueOnce({ status: 'completed', reply: { message: '어디까지 맡길까요?', choices: [{ label: '구현은 알아서', recommended: true }, { label: '전부 질문', recommended: false }], policy: null } })
     .mockResolvedValueOnce({ status: 'failed', error_code: 'timeout' })
   const w = mountPanel(); await flushPromises()
-  await w.find('[data-test="qp-assist"]').trigger('click'); await w.find('select').setValue('chosen')
+  await w.find('[data-test="qp-assist"]').trigger('click'); await w.find(ASSIST_AI).setValue('chosen')
   await w.findAll('button').find(b => b.text() === '대화 시작')!.trigger('click'); await flushPromises()
   const bubbles = w.findAll('[data-test="tl-message"]')
   expect(bubbles).toHaveLength(1); expect(bubbles[0].attributes('data-speaker')).toBe('ai')
@@ -57,7 +59,7 @@ it('0004-CH: chat bubbles, choices only as buttons, prior choices sent back, a f
   w.unmount()
 })
 const startAndWait = async (w: ReturnType<typeof mountPanel>) => {
-  await w.find('[data-test="qp-assist"]').trigger('click'); await w.find('select').setValue('chosen')
+  await w.find('[data-test="qp-assist"]').trigger('click'); await w.find(ASSIST_AI).setValue('chosen')
   await w.findAll('button').find(b => b.text() === '대화 시작')!.trigger('click')
 }
 const httpError = (status: number, code?: string) => Object.assign(new Error('http'), { isAxiosError: true,
@@ -110,7 +112,7 @@ it('does not discard the draft or close when save fails', async () => {
   const w = mountPanel(); await flushPromises()
   await w.find('[data-test="qp-mode-edit"]').trigger('click'); await w.find('#question-policy-body').setValue('수정'); await w.find('[data-test="qp-assist"]').trigger('click')
   await w.find('[data-test="qp-save"]').trigger('click'); await flushPromises()
-  expect((w.find('#question-policy-body').element as HTMLTextAreaElement).value).toBe('수정'); expect(w.find('select').exists()).toBe(true)
+  expect((w.find('#question-policy-body').element as HTMLTextAreaElement).value).toBe('수정'); expect(w.find(ASSIST_AI).exists()).toBe(true)
   expect(w.find('[role="alert"]').exists()).toBe(true); w.unmount()
 })
 

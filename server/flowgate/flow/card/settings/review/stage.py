@@ -562,8 +562,17 @@ def _after_work(flow_id: str, run: dict, answered: bool = False) -> None:
     if step == fields.REVIEW:
         _start_result_review(flow_id, run_id, node, doc_id, stored, run.get("issued_to") or "", run.get("provider_id"),
                              attempt_id, hold=_answered_result_hold(flow_id, run_id, node["node_key"], attempt_id,
-                                                                    "review_start", run["run_id"]) if answered else None)
+                                                                    "review_start", run["run_id"]) if answered else None,
+                             writer_first=answered)
     elif step == fields.APPROVE:
+        if answered and fields.answer_rework_active():
+            # F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): a card with no review — the writer that asked works again with the
+            # answers first (one rework hop, no review round); that loop's end approves (``_after_review``)
+            _start_result_review(flow_id, run_id, node, doc_id, stored, run.get("issued_to") or "",
+                                 run.get("provider_id"), attempt_id,
+                                 hold=_answered_result_hold(flow_id, run_id, node["node_key"], attempt_id, "review_start",
+                                                            run["run_id"]), rework_only=True, writer_first=True)
+            return
         with (_answered_result_hold(flow_id, run_id, node["node_key"], attempt_id, "result_approval", run["run_id"])
               if answered else _step_hold(flow_id, run_id, node["node_key"], attempt_id, "result_approval",
                                           False)) as owned:
@@ -578,19 +587,31 @@ def run_not_clean(run: dict) -> str:
 
 
 def _start_result_review(flow_id: str, run_id: str, node: dict, doc_id: str, stored: dict, issuer: str,
-                         provider_id: Optional[str], attempt_id: Optional[str], hold=None) -> None:
+                         provider_id: Optional[str], attempt_id: Optional[str], hold=None, rework_only: bool = False,
+                         writer_first: bool = False) -> None:
     """The card's review loop of its AI result, for ``attempt_id``. With no reviewer or rework AI, or a refused start,
     nothing reviews it and ``review_not_started`` is recorded (B-1). ``hold``: the context the start is judged in (the
-    B-3 reconciliation's), else ``attempt_owns``."""
+    B-3 reconciliation's), else ``attempt_owns``. ``rework_only`` (F57 ⓪ rule 1): a card with no review — the writer's answer
+    rework loop (``fields.answer_rework_loop``), no review hop; the reviewer column falls back to the writer.
+    ``writer_first`` (F57 ⓪ rule 1, after answers): the rework AI is ``provider_id`` — the AI the asking run actually ran
+    on — before the card's ``run_ai`` / assignee, so the AI that asked is the one that reworks with the answers."""
     key = node["node_key"]
     project_id = run_reads.project_of(flow_id)
     reviewer = stored.get("review_ai") or auto_approval.default_reviewer(project_id)
-    reworker = stored.get("run_ai") or node.get("assignee_provider_id") or provider_id
+    if writer_first:
+        # F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): after answers the AI that asked reworks — the provider its run
+        # actually ran on (a fallback AI, or the card's AI before a change of assignment), not the card's set-up
+        reworker = provider_id or stored.get("run_ai") or node.get("assignee_provider_id")
+    else:
+        reworker = stored.get("run_ai") or node.get("assignee_provider_id") or provider_id
+    if rework_only and reworker:
+        reviewer = reviewer or reworker
     if not reviewer or not reworker:
         _log.warning("card review not started flow=%s node=%s: no reviewer or rework AI", flow_id, key)
         auto_approval.record_approval_wait(flow_id, key, doc_id, auto_approval.REVIEW_NOT_STARTED, attempt_id=attempt_id)
         return
-    loop = fields.review_loop(stored, reviewer=reviewer, reworker=reworker)
+    loop = (fields.answer_rework_loop(stored, reworker=reworker, reviewer=reviewer) if rework_only
+            else fields.review_loop(stored, reviewer=reviewer, reworker=reworker))
     criteria = loop["review_criteria"]
 
     def start():

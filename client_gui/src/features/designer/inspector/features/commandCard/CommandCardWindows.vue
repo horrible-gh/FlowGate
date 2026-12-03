@@ -2,7 +2,8 @@
   <!-- The command card's detail windows (useCommandCardWindows), drawn by the Frame's windows host whatever is selected.
        `commands`: the card's list is added to and edited here — the list at the left ([＋ 커맨드 추가], one line per
        command with what a failure does), the picked command's form at the right (커맨드 · 작업 폴더 · 시간 제한 ·
-       실패하면, ↑ ↓ 삭제), [되돌리기] · [저장] · [닫기] below. Nothing is saved until [저장].
+       실패하면, ↑ ↓ 삭제), [되돌리기] · [저장] · [닫기] below. Nothing is saved until [저장]. No guidance text: field
+       names and buttons only, an error in one line, the work folder's placeholder; why a control is locked is its hover.
        `runs`: the run records — the run is picked at the top (the newest first), [다시 실행] starts a new run that is
        added as a new record; each command shows its result, exit code and time, and a click unfolds the end of its
        output. Esc does not close a window. -->
@@ -30,9 +31,6 @@
 
     <!-- commands -->
     <div v-if="win.kind === 'commands'" class="command-window" data-test="command-window-commands" :data-node="win.card.nodeKey">
-      <p class="command-window-notice" data-test="command-window-notice">
-        <strong>{{ t(k('window.notice_lead')) }}</strong> {{ t(k('window.notice')) }}
-      </p>
       <p v-if="!ready(win)" class="command-window-note">{{ t(k('window.loading')) }}</p>
       <div v-else class="command-window-split">
         <div class="command-window-list" data-test="command-window-list">
@@ -49,7 +47,6 @@
             <span class="command-window-item-text" :title="draft.command">{{ draft.command || '—' }}</span>
             <span class="command-window-chip" :data-on-failure="draft.onFailure">{{ t(k(draft.onFailure === 'continue' ? 'window.chip_continue' : 'window.chip_stop')) }}</span>
           </button>
-          <p v-if="!win.drafts.length" class="command-window-note" data-test="command-window-none">{{ t(k('window.none')) }}</p>
           <Button
             size="sm"
             variant="secondary"
@@ -77,7 +74,6 @@
                 :disabled="locked(win) || win.busy"
                 data-test="command-window-command"
               />
-              <span class="command-window-hint">{{ t(k('window.field_command_hint')) }}</span>
             </label>
             <label class="command-window-field">
               <span class="command-window-label">{{ t(k('window.field_cwd')) }}</span>
@@ -89,7 +85,6 @@
                 :disabled="locked(win) || win.busy"
                 data-test="command-window-cwd"
               />
-              <span class="command-window-hint">{{ t(k('window.field_cwd_hint')) }}</span>
             </label>
             <div class="command-window-pair">
               <label class="command-window-field">
@@ -115,11 +110,9 @@
             </div>
             <p v-if="shownProblem(win)" class="command-window-note is-danger" data-test="command-window-problem">{{ t(k(`problem.${shownProblem(win)}`)) }}</p>
           </template>
-          <p v-else class="command-window-note">{{ t(k(win.drafts.length ? 'window.pick' : 'window.none')) }}</p>
         </div>
       </div>
       <p v-if="win.failure" class="command-window-note is-danger" data-test="command-window-failure" :data-key="win.failure.key">{{ failureText(win.failure) }}</p>
-      <p v-else-if="lockText(win)" class="command-window-note" data-test="command-window-lock">{{ lockText(win) }}</p>
       <div class="command-window-bar">
         <Button size="sm" variant="secondary" :disabled="win.busy || !ready(win) || unchanged(win)" data-test="command-window-revert" @click="revert(win)">{{ t(k('window.revert')) }}</Button>
         <Button size="sm" variant="primary" :loading="win.busy" :disabled="locked(win) || !ready(win) || unchanged(win)" :title="lockText(win)" data-test="command-window-save" @click="save(win)">{{ t(k('window.save')) }}</Button>
@@ -179,7 +172,6 @@
             <pre v-if="unfolded(win, result)" class="command-window-output" data-test="command-window-output">{{ outputText(result.outputTail) }}</pre>
           </template>
         </div>
-        <p class="command-window-hint">{{ t(k('window.output_note')) }}</p>
       </template>
       <p v-if="win.failure" class="command-window-note is-danger" data-test="command-window-failure" :data-key="win.failure.key">{{ failureText(win.failure) }}</p>
       <div class="command-window-bar">
@@ -427,18 +419,6 @@ async function rerun(win: CommandCardWindow): Promise<void> {
   min-height: 0;
 }
 
-.command-window-notice {
-  flex: none;
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--fg2-status-info-border);
-  border-radius: 8px;
-  background: var(--fg2-status-info-bg);
-  color: var(--fg2-text);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
 .command-window-split {
   display: grid;
   flex: 1;
@@ -554,13 +534,6 @@ async function rerun(win: CommandCardWindow): Promise<void> {
   color: var(--fg2-muted);
   font-size: 11.5px;
   font-weight: 650;
-}
-
-.command-window-hint {
-  margin: 0;
-  color: var(--fg2-muted);
-  font-size: 11px;
-  line-height: 1.45;
 }
 
 .command-window-note {
