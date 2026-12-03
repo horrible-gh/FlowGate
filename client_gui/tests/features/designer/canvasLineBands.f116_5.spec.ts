@@ -3,9 +3,10 @@
  *
  * - the Canvas read's line fields (card `line` / `join_card_needed`, arrow `line_no` / `continues_line`, top-level `lines`
  *   with the F116-5 branch names, the run's `unmerged_lines` / `has_unmerged_lines`) reach the Graph model;
- * - each card on a line shows its line's color band and name, and the branch only when the Flow has a git branch; the
- *   arrows carrying a line are drawn in its color; a join card has its own shape; a plain card fed by two lines is told
- *   to become a join card;
+ * - (F116 rework) no line name, number or branch is written on the Canvas — no band over a card, no left color edge;
+ *   the arrows of line 2 on are drawn in their line's color (5 colors in turn), line 1 keeps the run state colors; a
+ *   click on a card or an arrow of a branched Flow fades the other lines; a join card has its own shape; a plain card
+ *   fed by two lines is told to become a join card;
  * - the arrow menu offers "continue the original line" on a branch arrow only, and the session tells the server and
  *   reads the Flow again (the bands redrawn at once);
  * - (rework r1) a line refresh started by a stored draft save whose answer comes back after a later save's refresh, or
@@ -21,8 +22,10 @@ import { registerAppMessages } from '@/app/i18n'
 import { toFlowCanvas } from '@/features/project/flowCanvasApi'
 import { toFlowGraph } from '@/features/designer/center/graph/serverFlowGraphSource'
 import { toVueFlowEdges, toVueFlowNodes } from '@/features/designer/center/canvas/vueFlowMapping'
-import { continueLineChoice, isJoinNode, lineBand, lineColor, withLines } from '@/features/designer/center/canvas/lineBands'
+import { LINE_COLORS, continueLineChoice, focusedLine, hasBranchLines, isJoinNode, lineBand, lineColor, lineFocus, withLines } from '@/features/designer/center/canvas/lineBands'
 import FlowLineBand from '@/features/designer/center/canvas/FlowLineBand.vue'
+import FlowEdgePath from '@/features/designer/center/canvas/FlowEdgePath.vue'
+import { routeEdges, splitDrawing } from '@/features/designer/center/canvas/edgeRouting'
 import FlowNodeCard from '@/features/designer/center/canvas/FlowNodeCard.vue'
 import DraftActionNotice from '@/features/designer/center/edit/DraftActionNotice.vue'
 import UnmergedLinesNotice from '@/features/designer/center/UnmergedLinesNotice.vue'
@@ -123,21 +126,21 @@ describe('the Canvas read carries the lines into the Graph model', () => {
   })
 })
 
-describe('line bands, arrows and the join card on the Canvas', () => {
-  it('gives every card on a line its band with name, color and (git) branch', () => {
+describe('lines, arrows and the join card on the Canvas', () => {
+  it('keeps every card\'s line (number, color, git branch) for its data mark only', () => {
     const nodes = toVueFlowNodes(graphOf(), null)
     const of = (id: string) => nodes.find((n) => n.id === id)!.data
-    expect(of('A').line).toEqual({ lineNo: 1, suffix: null, branch: FLOW_BRANCH, color: lineColor(1), head: true, pinned: true })
+    expect(of('A').line).toEqual({ lineNo: 1, suffix: null, branch: FLOW_BRANCH, color: null, head: true, pinned: true })
     expect(of('C').line).toMatchObject({ lineNo: 2, suffix: '_02', branch: `${FLOW_BRANCH}_02`, color: lineColor(2) })
     expect(of('D').line?.color).toBe(lineColor(3))
     expect(of('Y').line).toBeUndefined()
     expect(of('J').join).toBe(true)
     expect(of('X').joinCardNeeded).toBe(true)
     expect(of('A').join).toBeUndefined()
-    expect(new Set([lineColor(1), lineColor(2), lineColor(3)]).size).toBe(3)
+    expect(new Set([lineColor(2), lineColor(3)]).size).toBe(2)
   })
 
-  it('shows the same bands and join card without git, only with no branch name', () => {
+  it('reads the same lines and join card without git, only with no branch name', () => {
     const graph = graphOf({ git: false })
     const nodes = toVueFlowNodes(graph, null)
     const of = (id: string) => nodes.find((n) => n.id === id)!.data
@@ -146,30 +149,76 @@ describe('line bands, arrows and the join card on the Canvas', () => {
     expect(lineBand(graph, graph.nodes.find((n) => n.id === 'A')!)?.branch).toBeNull()
   })
 
-  it('draws each arrow in the color of the line it carries', () => {
+  it('draws the arrows of line 2 on in their line\'s color, line 1 in the run state colors', () => {
     const edges = toVueFlowEdges(graphOf())
-    const color = (id: string) => (edges.find((e) => e.id === id)!.data as { lineColor?: string }).lineColor
-    expect(color('e1')).toBe(lineColor(1))
-    expect(color('e2')).toBe(lineColor(2))
-    expect(color('e5')).toBe(lineColor(2))
-    expect(color('e6')).toBe(lineColor(3))
+    const data = (id: string) => edges.find((e) => e.id === id)!.data as { lineColor?: string; lineNo?: number }
+    expect(data('e1')).not.toHaveProperty('lineColor')
+    expect(data('e4')).not.toHaveProperty('lineNo')
+    expect(data('e2')).toMatchObject({ lineNo: 2, lineColor: LINE_COLORS[0] })
+    expect(data('e5').lineColor).toBe(LINE_COLORS[0])
+    expect(data('e6')).toMatchObject({ lineNo: 3, lineColor: LINE_COLORS[1] })
   })
 
-  it('renders the band above the card with its branch, and the join card note', () => {
-    const band = lineBand(graphOf(), { line: { lineNo: 2, suffix: '_02', head: true, pinned: true } })
-    const wrapper = mount(FlowLineBand, { props: { line: band, joinCardNeeded: true }, global: { plugins: [i18n] } })
-    const el = wrapper.get('[data-test="designer-canvas-line-band"]')
-    expect(el.attributes('data-line-no')).toBe('2')
-    expect(wrapper.get('[data-test="designer-canvas-line-name"]').text()).toBe(i18n.global.t('gui.designer.lines.name', { n: 2 }))
-    expect(el.text()).toContain('_02')
-    expect(wrapper.get('[data-test="designer-canvas-line-branch"]').text()).toBe(`${FLOW_BRANCH}_02`)
+  it('takes 5 colors in turn from line 2, apart from the run state colors, lines next in number never alike', () => {
+    expect(LINE_COLORS).toEqual(['#b48cff', '#f472b6', '#a3e635', '#facc15', '#f43f5e'])
+    expect(lineColor(1)).toBeNull()
+    expect(lineColor(null)).toBeNull()
+    expect(lineColor(7)).toBe(LINE_COLORS[0])
+    for (let n = 2; n < 32; n++) expect(lineColor(n)).not.toBe(lineColor(n + 1))
+  })
+
+  it('writes no line band, name or branch over a card: only the join card note stays', () => {
+    const wrapper = mount(FlowLineBand, { props: { joinCardNeeded: true }, global: { plugins: [i18n] } })
+    expect(wrapper.find('[data-test="designer-canvas-line-band"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="designer-canvas-line-name"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="designer-canvas-line-branch"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('_02')
     expect(wrapper.get('[data-test="designer-canvas-join-needed"]').text()).toBe(i18n.global.t('gui.designer.lines.join_needed'))
-    const plain = mount(FlowLineBand, { props: { line: { ...band!, branch: null } }, global: { plugins: [i18n] } })
-    expect(plain.find('[data-test="designer-canvas-line-branch"]').exists()).toBe(false)
+    expect(wrapper.find('[title*="_0"]').exists()).toBe(false)
+    const plain = mount(FlowLineBand, { props: {}, global: { plugins: [i18n] } })
     expect(plain.find('[data-test="designer-canvas-join-needed"]').exists()).toBe(false)
   })
 
-  it('draws a join card with its own shape and name, and a band edge on a card on a line', () => {
+  it('draws a line arrow in its color with no band under it, and line 1 as before', () => {
+    const edge = (props: Record<string, unknown>) => mount(FlowEdgePath, {
+      props: { id: 'e', sourceX: 0, sourceY: 0, targetX: 100, targetY: 0, ...props },
+      global: { plugins: [i18n] },
+    }).get('[data-test="designer-canvas-edge"]')
+    const line2 = edge({ lineColor: LINE_COLORS[0], lineNo: 2, targetState: 'done' })
+    expect(line2.classes()).toEqual(expect.arrayContaining(['has-line-color', 'flow-edge-progressed']))
+    expect(line2.attributes('style')).toContain(LINE_COLORS[0])
+    expect(line2.attributes('data-line-no')).toBe('2')
+    expect(line2.find('[data-test="designer-canvas-edge-line"]').exists()).toBe(false)
+    const line1 = edge({ targetState: 'in_progress' })
+    expect(line1.classes()).not.toContain('has-line-color')
+    expect(line1.classes()).toContain('flow-edge-running')
+    expect(line1.attributes('style')).toBeUndefined()
+  })
+
+  it('draws the trunk the branch arrows share neutral, each arrow\'s own part in its line color', () => {
+    const rect = (x: number, y: number) => ({ x, y, width: 176, height: 108 })
+    const nodes = new Map([['R', rect(0, 0)], ['A', rect(260, 0)], ['B', rect(260, 140)], ['C', rect(260, 280)], ['D', rect(260, 420)]])
+    const routes = routeEdges(['A', 'B', 'C', 'D'].map((t) => ({ id: `R-${t}`, source: 'R', target: t })), nodes)
+    const lower = routes.get('R-D')!
+    expect(lower.shared?.length).toBe(lower.points.length - 1)
+    expect(lower.shared).toContain(true)
+    expect(lower.shared?.[lower.shared.length - 1]).toBe(false)
+    const parts = splitDrawing(lower)
+    expect(parts.own).not.toBe('')
+    expect(parts.shared).not.toBe('')
+    const edge = (props: Record<string, unknown>) => mount(FlowEdgePath, {
+      props: { id: 'R-D', sourceX: 0, sourceY: 0, targetX: 0, targetY: 0, routedEdge: lower, ...props },
+      global: { plugins: [i18n] },
+    })
+    const colored = edge({ lineColor: LINE_COLORS[2], lineNo: 4 })
+    expect(colored.get('[data-test="designer-canvas-edge-shared"]').attributes('d')).toBe(parts.shared)
+    expect(colored.get('[data-test="designer-canvas-edge-path"]').attributes('d')).toBe(parts.own)
+    // line 1 keeps one path in the run state colors, shared or not
+    const plain = edge({})
+    expect(plain.find('[data-test="designer-canvas-edge-shared"]').exists()).toBe(false)
+  })
+
+  it('draws a join card with its own shape and name, and no line color on a card on a line', () => {
     const nodes = toVueFlowNodes(graphOf(), null)
     const card = (id: string) => mount(FlowNodeCard, {
       props: { id, data: nodes.find((n) => n.id === id)!.data },
@@ -180,11 +229,58 @@ describe('line bands, arrows and the join card on the Canvas', () => {
     expect(join.attributes('data-kind')).toBe('join')
     expect(card('J').get('[data-test="designer-canvas-node-kind"]').text()).toBe(i18n.global.t('gui.designer.lines.join_card'))
     const task = card('C').get('[data-test="designer-canvas-node"]')
-    expect(task.classes()).toEqual(expect.arrayContaining(['has-line']))
+    expect(task.classes()).not.toContain('has-line')
+    expect(task.attributes('style') ?? '').not.toContain('--flow-node-line')
+    expect(task.text()).not.toContain('_02')
     expect(task.classes()).not.toContain('is-join')
     expect(task.attributes('data-line-no')).toBe('2')
     expect(card('X').get('[data-test="designer-canvas-node"]').classes()).toContain('needs-join')
     expect(isJoinNode({ kind: 'task', definition: { nodeType: 'join', docType: null, paletteItemId: 'join', label: '', assignee: null } })).toBe(true)
+  })
+})
+
+describe('a click focuses one line (the other lines fade)', () => {
+  it('focuses the line of the one selected card, else of the selected arrow', () => {
+    const graph = graphOf()
+    expect(hasBranchLines(graph)).toBe(true)
+    expect(focusedLine(graph, ['C'], null)).toBe(2)
+    expect(focusedLine(graph, ['A'], null)).toBe(1)
+    expect(focusedLine(graph, [], 'e6')).toBe(3)
+    expect(focusedLine(graph, ['A', 'C'], null)).toBeNull()
+    expect(focusedLine(graph, ['Y'], null)).toBeNull()
+    expect(focusedLine(graph, [], null)).toBeNull()
+  })
+
+  it('never focuses on a Flow of one line (nothing fades)', () => {
+    const raw = rawCanvas() as Record<string, any>
+    raw.nodes = raw.nodes.filter((n: any) => ['A', 'B'].includes(n.node_key))
+    raw.edges = raw.edges.filter((e: any) => e.edge_id === 'e1')
+    raw.lines.lines = raw.lines.lines.slice(0, 1)
+    raw.lines.violations = []
+    const graph = toFlowGraph(toFlowCanvas(raw))
+    expect(hasBranchLines(graph)).toBe(false)
+    expect(focusedLine(graph, ['A'], null)).toBeNull()
+  })
+
+  it('keeps the line\'s arrows and cards with the card it branches from and the join it ends in; fades the rest', () => {
+    const graph = graphOf()
+    const focus = lineFocus(graph, 2)
+    expect([...focus.edgeIds].sort()).toEqual(['e2', 'e5'])
+    expect([...focus.nodeIds].sort()).toEqual(['A', 'C', 'J'])
+    const nodes = toVueFlowNodes(graph, 'C', new Map(), { focusLine: focus })
+    const node = (id: string) => nodes.find((n) => n.id === id)!
+    expect(node('C').data.lineDimmed).toBeUndefined()
+    expect(node('A').class).toBe('')
+    expect(node('B').data.lineDimmed).toBe(true)
+    expect(node('B').class).toBe('is-line-dimmed')
+    expect(node('Y').class).toBe('is-line-dimmed')
+    const edges = toVueFlowEdges(graph, new Map(), null, undefined, focus)
+    const edge = (id: string) => edges.find((e) => e.id === id)!
+    expect(edge('e5').class).toBe('')
+    expect(edge('e1').class).toBe('is-line-dimmed')
+    expect((edge('e6').data as { lineDimmed?: boolean }).lineDimmed).toBe(true)
+    expect(toVueFlowNodes(graph, 'C').some((n) => n.class)).toBe(false)
+    expect(toVueFlowEdges(graph).some((e) => e.class)).toBe(false)
   })
 })
 

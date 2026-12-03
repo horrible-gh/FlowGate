@@ -35,8 +35,8 @@
        was (same top padding); the buttons are 20x20 with a 13px icon. -->
   <div
     class="flow-node-card"
-    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'has-line': !!data.line, 'needs-join': data.joinCardNeeded === true }"
-    :style="data.line ? { '--flow-node-accent': kind.accent, '--flow-node-line': data.line.color } : { '--flow-node-accent': kind.accent }"
+    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'needs-join': data.joinCardNeeded === true }"
+    :style="{ '--flow-node-accent': kind.accent }"
     data-test="designer-canvas-node"
     :data-node-id="id"
     :data-kind="data.join ? 'join' : kind.key"

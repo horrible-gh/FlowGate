@@ -43,6 +43,7 @@
     :data-selected-node-ids="selection.join(' ')"
     :data-select-mode="selectMode ? 'true' : 'false'"
     :data-selected-edge-id="selectedEdge?.id ?? ''"
+    :data-focused-line="focus?.lineNo ?? ''"
     :data-zoom="String(liveViewport.zoom)"
     :data-move-step="moveStep ?? ''"
     :data-editable="editable ? 'true' : 'false'"
@@ -120,7 +121,7 @@
           @cancel="(nodeId, attemptId) => emit('node-cancel', nodeId, attemptId)"
           @open-document="emit('open-document', $event)"
         />
-        <FlowLineBand :line="nodeProps.data?.line ?? null" :join-card-needed="nodeProps.data?.joinCardNeeded === true" />
+        <FlowLineBand :join-card-needed="nodeProps.data?.joinCardNeeded === true" />
       </template>
       <template #edge-flowgate="edgeProps">
         <FlowEdgePath
@@ -180,9 +181,12 @@
 // session gets from elsewhere (later Minimap / Toolbar) is applied only when it differs from
 // the last one this Canvas reported, so the two never feed each other.
 //
-// Pan bound: the view never goes further left than the Graph origin / the left-most Node, nor further up than
-// LINE_BAND_ROOM above the origin / the top-most Node (F116-8: the top row's line band is drawn above its card);
-// right and down stay open. Vue Flow applies it to pan, zoom, fit and restore.
+// Pan bound: the view never goes further up or left than CANVAS_EDGE_MARGIN past the top-most /
+// left-most Node; right and down stay open. Vue Flow applies it to pan, zoom, fit and restore.
+//
+// F116 line focus: on a Flow that branches into lines, a click on a card or an arrow keeps that line bright and fades
+// the others (lineBands lineFocus); a second click on the same card / arrow, or a click on the blank Canvas, shows
+// every line again. Not in [선택] mode, and nothing fades on a Flow of one line.
 //
 // Edge selection is the Canvas's own (one Edge or none, never together
 // with a selected Node): a click on an Edge selects it, a click on a Node or the pane clears it.
@@ -217,15 +221,12 @@ import {
   type Connection,
   type CoordinateExtent,
   type EdgeMouseEvent,
-  type FitViewParams,
   type GraphNode,
   type NodeChange,
   type NodeDragEvent,
   type NodeMouseEvent,
   type ViewportTransform,
   type VueFlowStore,
-  getRectOfNodes,
-  getTransformForBounds,
 } from '@vue-flow/core'
 import Badge from '../../../../components/ui/Badge.vue'
 import ContextMenu, { type ContextMenuItem } from '../../../../components/ui/ContextMenu.vue'
@@ -248,6 +249,7 @@ import type { FlowDraftIssue } from '../graph/flowGraphSource'
 import FlowEdgePath from './FlowEdgePath.vue'
 import FlowLineBand from './FlowLineBand.vue'
 import { routeEdges } from './edgeRouting'
+import { focusedLine, lineFocus } from './lineBands'
 import { nodeRect } from './edgeGeometry'
 import FlowNodeCard from './FlowNodeCard.vue'
 import { toVueFlowEdges, toVueFlowNodes } from './vueFlowMapping'
@@ -324,21 +326,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-/**
- * F116-8: the room kept above the top-most card for its line band (FlowLineBand: 17px tall, its top 21px above the
- * card, outside the card box Vue Flow measures) plus a little air — by the pan bound and by the fit.
- */
-const LINE_BAND_ROOM = 28
-/**
- * The first display and 화면 맞춤 fit the same way (fitCanvas): never above 1x, never below CANVAS_MIN_ZOOM. Vue Flow
- * fits the card boxes only, so the top asks for LINE_BAND_ROOM screen px for the top row's line band.
- */
-const FIT_OPTIONS: FitViewParams = {
-  padding: { x: 0.12, bottom: 0.12, top: `${LINE_BAND_ROOM}px` },
-  minZoom: CANVAS_MIN_ZOOM,
-  maxZoom: CANVAS_FIT_MAX_ZOOM,
-}
-// The Graph origin bounds direct Canvas pan on the left, LINE_BAND_ROOM above it on the top; right and bottom stay open.
+/** The first display and 화면 맞춤 fit the same way: never above 1x. */
+const FIT_OPTIONS = { padding: 0.12, minZoom: CANVAS_MIN_ZOOM, maxZoom: CANVAS_FIT_MAX_ZOOM }
+// The Graph origin bounds direct Canvas pan on the top/left; right and bottom stay open.
 /** how near a handle a dragged connection snaps to it (Vue Flow: 20). */
 const CONNECTION_RADIUS = 36
 
@@ -388,6 +378,19 @@ function graphIdOf(id: string): string {
   return id
 }
 
+// ── F116: the line focus ─────────────────────────────────────────────────────────────────────────────────────
+/** The person clicked the focused card / arrow again: every line is shown until the selection changes. */
+const lineFocusReleased = ref(false)
+/** The focused line's cards and arrows, or null (every line shown). */
+const focus = computed(() => {
+  if (props.selectMode || lineFocusReleased.value) return null
+  const lineNo = focusedLine(props.graph, selection.value, selectedEdgeId.value)
+  return lineNo === null ? null : lineFocus(props.graph, lineNo)
+})
+watch(() => `${selection.value.join(' ')}|${selectedEdgeId.value ?? ''}`, () => {
+  lineFocusReleased.value = false
+})
+
 const nodes = computed(() => {
   void heldRedraw.value
   const mapped = toVueFlowNodes(props.graph, selection.value, issueMap.value, {
@@ -396,6 +399,7 @@ const nodes = computed(() => {
     approvingNodeId: props.approvingNodeId,
     marks: props.marks,
     holds: props.holds,
+    focusLine: focus.value,
   })
   if (heldAt.size === 0) return mapped
   const names = heldRenames()
@@ -407,7 +411,7 @@ const nodes = computed(() => {
 })
 const edges = computed(() => {
   void heldRedraw.value
-  const drawn = toVueFlowEdges(props.graph, issueMap.value, selectedEdgeId.value, props.marks)
+  const drawn = toVueFlowEdges(props.graph, issueMap.value, selectedEdgeId.value, props.marks, focus.value)
   const names = heldAt.size === 0 ? heldNames : heldRenames()
   if (names.size === 0) return drawn
   return drawn.map((edge) => (names.has(edge.source) || names.has(edge.target)
@@ -420,7 +424,7 @@ const selectedEdge = computed(() => edges.value.find((edge) => edge.id === selec
 const translateExtent = computed<CoordinateExtent>(() => {
   const { nodes: graphNodes } = props.graph
   const left = graphNodes.length ? Math.min(0, ...graphNodes.map((node) => node.x)) : 0
-  const top = (graphNodes.length ? Math.min(0, ...graphNodes.map((node) => node.y)) : 0) - LINE_BAND_ROOM
+  const top = graphNodes.length ? Math.min(0, ...graphNodes.map((node) => node.y)) : 0
   return [
     [left, top],
     [Infinity, Infinity],
@@ -474,28 +478,7 @@ function onNodesInitialized() {
 function fitOnFirstDisplay() {
   if (fitted || !nodesMeasured || !flow.value || props.graph.nodes.length === 0) return
   fitted = true
-  void fitCanvas(flow.value)
-}
-
-/**
- * 화면 맞춤 — Vue Flow's own fit (getRectOfNodes + getTransformForBounds over the measured, shown cards with
- * FIT_OPTIONS, exactly what its fitView computes), with one change (F116-8 rework): the top-most card is never put
- * less than LINE_BAND_ROOM screen px below the Canvas top, so the top row's line band stays on screen.
- * This only moves a fit whose zoom is held at CANVAS_MIN_ZOOM because the cards are too tall to fit: Vue Flow then
- * centres them and lets both ends run off the Canvas (the top row's band with them); now the top row stays and only
- * the bottom runs off (the pan is open downward). Every other fit already keeps that room and is unchanged.
- * It stays inside the pan bound: the translate y LINE_BAND_ROOM - top * zoom (top = the top-most card's y) passes
- * Vue Flow's clamp of the translate against translateExtent, as top * zoom >= min(0, top) at zoom <= 1.
- * Before the Canvas has a size or a measured card it is Vue Flow's fitView, as before.
- */
-function fitCanvas(instance: VueFlowStore): Promise<boolean> {
-  const { width, height } = instance.dimensions.value
-  const shown = instance.nodes.value.filter((node) => node.dimensions.width && node.dimensions.height && !node.hidden)
-  if (!width || !height || shown.length === 0) return instance.fitView(FIT_OPTIONS)
-  const bounds = getRectOfNodes(shown)
-  const fit = getTransformForBounds(bounds, width, height, CANVAS_MIN_ZOOM, CANVAS_FIT_MAX_ZOOM, FIT_OPTIONS.padding)
-  const y = Math.max(fit.y, LINE_BAND_ROOM - bounds.y * fit.zoom)
-  return instance.setViewport({ x: fit.x, y, zoom: fit.zoom })
+  void flow.value.fitView(FIT_OPTIONS)
 }
 
 // fit / zoom asked from the Toolbar or the View menu. They run on the Vue
@@ -509,7 +492,7 @@ async function applyViewRequest(request: CanvasViewRequest) {
   if (request.kind === 'fit') {
     // Nothing to fit on an empty Graph: show its default view.
     if (props.graph.nodes.length === 0) await instance.setViewport({ ...DEFAULT_CANVAS_VIEWPORT })
-    else await fitCanvas(instance)
+    else await instance.fitView(FIT_OPTIONS)
   } else if (request.kind === 'zoom-in') {
     await instance.zoomIn()
   } else if (request.kind === 'zoom-out') {
@@ -522,6 +505,9 @@ async function applyViewRequest(request: CanvasViewRequest) {
 }
 
 function onNodeClick({ node }: NodeMouseEvent) {
+  // F116: a second click on the card alone selected shows every line again (a third focuses its line once more).
+  const again = selectedEdgeId.value === null && selection.value.length === 1 && selection.value[0] === node.id
+  lineFocusReleased.value = again ? !lineFocusReleased.value : false
   selectedEdgeId.value = null
   // [선택] mode: the click toggled the Node in Vue Flow's selection (onNodesChange sent it up).
   if (props.selectMode) return
@@ -630,6 +616,8 @@ function onCanvasContextMenu(event: MouseEvent) {
 // ── the earlier change the earlier implementation: Edge selection and removal ───────────────────────────────────────
 
 function onEdgeClick({ edge }: EdgeMouseEvent) {
+  // F116: a second click on the selected arrow shows every line again.
+  lineFocusReleased.value = selectedEdgeId.value === edge.id ? !lineFocusReleased.value : false
   selectedEdgeId.value = edge.id
   // The whole Node selection ends, one Node or a [선택] group (selectedNodeId is null for a group).
   if (selection.value.length > 0) emit('select-node', null)

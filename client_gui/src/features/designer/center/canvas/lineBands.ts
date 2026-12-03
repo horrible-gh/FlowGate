@@ -1,11 +1,13 @@
-// F116-5 — the Canvas line bands (requirement 3.8 of F116-1): what the Canvas draws of the lines the server computed
-// from the arrows (F116-2). Pure TypeScript, no Vue: the mapping (vueFlowMapping.ts), the card band (FlowLineBand.vue),
-// the arrow menu (contextMenu) and the session share it.
+// F116-5 — the Canvas lines (requirement 3.8 of F116-1): what the Canvas draws of the lines the server computed from
+// the arrows (F116-2). Pure TypeScript, no Vue: the mapping (vueFlowMapping.ts), the Canvas, the arrow menu
+// (contextMenu) and the session share it.
 //
-// - A card on a line shows that line's color band and name (line 1 / `_02` ...) and, when the Flow has a git branch,
-//   the line's branch name. The Canvas never numbers a line itself: a card the server has not placed on a line yet
-//   (placed since the last read) shows no band until the next read.
-// - The arrows carrying a line get the same color under their run state color, so a line reads as one track.
+// - A line is told by its arrows' color only. No line name, number or branch is written on the Canvas: no band over a
+//   card, no hover text. Line 1 keeps the run state colors every Flow has (a Flow that never
+//   branches looks as before); line 2 on takes one of LINE_COLORS and shows its run state by the stroke instead —
+//   faint before the run, dashed and moving while it runs, bold once run. A problem arrow stays orange on any line.
+// - A click on a card or an arrow of a branched Flow keeps that line and fades the rest (lineFocus); a second click on
+//   the same card / arrow or a click on the blank Canvas shows every line again.
 // - A join card (node type `join`, F116-4) has a shape of its own; a plain card fed by two or more lines (a Flow drawn
 //   before the join rule) is marked "use a join card".
 // - The arrow menu's "continue the original line" (F116-2 mainline) is offered on a branch arrow only: an execution
@@ -20,17 +22,16 @@ export const JOIN_PALETTE_ID = 'join'
 const CLIENT_KEY_PREFIX = 'tmp_'
 
 /**
- * The line colors by line number (line 1 first), repeated after the last. Chosen to stay apart from each other and
- * readable on the dark Canvas; line 1 takes the requirement blue of the start card.
+ * The colors of line 2 on (`_02` first), taken in turn after the last (32 lines repeat them; lines next in number never
+ * share one). Kept apart from the run state colors line 1 is drawn in — gray, info blue, success teal and
+ * the problem orange — and from each other on the dark Canvas.
  */
-export const LINE_COLORS: readonly string[] = Object.freeze([
-  '#5b8def', '#22c98c', '#f59e0b', '#ec4899', '#9b72ff', '#15c9d4', '#ef6b4a', '#a3c43a',
-])
+export const LINE_COLORS: readonly string[] = Object.freeze(['#b48cff', '#f472b6', '#a3e635', '#facc15', '#f43f5e'])
 
-/** The color of a line, or null for no line. */
+/** The color of a line, or null: line 1 (drawn in the run state colors) and no line have none. */
 export function lineColor(lineNo: number | null | undefined): string | null {
-  if (typeof lineNo !== 'number' || !Number.isInteger(lineNo) || lineNo < 1) return null
-  return LINE_COLORS[(lineNo - 1) % LINE_COLORS.length]
+  if (typeof lineNo !== 'number' || !Number.isInteger(lineNo) || lineNo < 2) return null
+  return LINE_COLORS[(lineNo - 2) % LINE_COLORS.length]
 }
 
 /** The `_02` suffix of a line (null for line 1), as the server names it (F116-2 `line_suffix`). */
@@ -47,30 +48,30 @@ export function lineBranch(lines: FlowGraphLines | null | undefined, lineNo: num
   return lines.lines.find((line) => line.lineNo === lineNo)?.branch ?? null
 }
 
-/** What a card shows of its line. */
+/** What the Canvas keeps of a card's line (never written on the card: it marks the card `data-line-no` only). */
 export interface LineBandView {
   readonly lineNo: number
   /** `_02` ...; null for line 1. */
   readonly suffix: string | null
   /** The line's branch (git Flows only), else null. */
   readonly branch: string | null
-  readonly color: string
-  /** The card is the first card of its line (the band names the line there). */
+  /** The line's arrow color; null for line 1. */
+  readonly color: string | null
+  /** The card is the first card of its line. */
   readonly head: boolean
   /** The line's number is pinned (its branch was made): arrows never renumber it. */
   readonly pinned: boolean
 }
 
-/** The band of a card, or null (no line read for it). */
+/** The line of a card, or null (no line read for it). */
 export function lineBand(graph: Pick<FlowGraph, 'lines'>, node: Pick<FlowGraphNode, 'line'>): LineBandView | null {
   const line = node.line
-  const color = lineColor(line?.lineNo)
-  if (!line || !color) return null
+  if (!line || !Number.isInteger(line.lineNo) || line.lineNo < 1) return null
   return {
     lineNo: line.lineNo,
     suffix: line.suffix ?? lineSuffix(line.lineNo),
     branch: lineBranch(graph.lines, line.lineNo),
-    color,
+    color: lineColor(line.lineNo),
     head: line.head,
     pinned: line.pinned,
   }
@@ -149,4 +150,52 @@ export function withLines(graph: FlowGraph, read: Pick<FlowGraph, 'nodes' | 'edg
       return fresh ? { ...edge, lineNo: fresh.lineNo ?? null, continuesLine: fresh.continuesLine === true } : edge
     }),
   }
+}
+
+/** The Graph draws two or more lines (a card or an arrow on line 2 or later): only then does a line focus mean anything. */
+export function hasBranchLines(graph: Pick<FlowGraph, 'nodes' | 'edges'>): boolean {
+  return graph.nodes.some((node) => (node.line?.lineNo ?? 1) > 1)
+    || graph.edges.some((edge) => typeof edge.lineNo === 'number' && edge.lineNo > 1)
+}
+
+/**
+ * The line a click focuses: the line of the one selected card, else of the selected arrow; null when the Graph has a
+ * single line (nothing to fade), several cards are selected, or the clicked thing is on no line.
+ */
+export function focusedLine(
+  graph: Pick<FlowGraph, 'nodes' | 'edges'>,
+  selectedNodeIds: readonly string[],
+  selectedEdgeId: string | null,
+): number | null {
+  if (!hasBranchLines(graph)) return null
+  if (selectedNodeIds.length === 1) {
+    const lineNo = graph.nodes.find((node) => node.id === selectedNodeIds[0])?.line?.lineNo
+    return typeof lineNo === 'number' && lineNo >= 1 ? lineNo : null
+  }
+  if (selectedNodeIds.length > 1 || selectedEdgeId === null) return null
+  const lineNo = graph.edges.find((edge) => edge.id === selectedEdgeId)?.lineNo
+  return typeof lineNo === 'number' && lineNo >= 1 ? lineNo : null
+}
+
+/** What stays bright while a line is focused. */
+export interface LineFocus {
+  readonly lineNo: number
+  readonly nodeIds: ReadonlySet<string>
+  readonly edgeIds: ReadonlySet<string>
+}
+
+/**
+ * The cards and arrows of line `lineNo`: its arrows, the cards on it, and both ends of its arrows — the card it branches
+ * from and the join card it ends in stay bright with it.
+ */
+export function lineFocus(graph: Pick<FlowGraph, 'nodes' | 'edges'>, lineNo: number): LineFocus {
+  const nodeIds = new Set(graph.nodes.filter((node) => node.line?.lineNo === lineNo).map((node) => node.id))
+  const edgeIds = new Set<string>()
+  for (const edge of graph.edges) {
+    if (edge.edgeClass === 'reference' || edge.lineNo !== lineNo) continue
+    edgeIds.add(edge.id)
+    nodeIds.add(edge.source)
+    nodeIds.add(edge.target)
+  }
+  return { lineNo, nodeIds, edgeIds }
 }

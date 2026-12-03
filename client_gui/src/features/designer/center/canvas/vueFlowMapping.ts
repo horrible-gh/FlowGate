@@ -54,7 +54,7 @@ import type { CommandCardRef } from '../../inspector/features/commandCard/useCom
 import { progressedEdgeIds } from '../graph/edgeProgress'
 import { lineWarns, type FlowGraph } from '../graph/flowGraph'
 import { NO_RUN_MARKS, isEdgeProtected, type FlowRunMarks } from '../run/flowRunLock'
-import { isJoinNode, lineBand, lineColor, type LineBandView } from './lineBands'
+import { isJoinNode, lineBand, lineColor, type LineBandView, type LineFocus } from './lineBands'
 
 /** Custom node / edge type key: FlowCanvas renders it with FlowNodeCard / FlowEdgePath. */
 export const FLOWGATE_NODE_TYPE = 'flowgate'
@@ -119,10 +119,12 @@ export interface FlowGateNodeData {
    */
   uncarried?: { files: number; attempts: number; unknown: boolean }
   /**
-   * F116-5: the card's line band — the line's color, name (`_02` ...) and, with a git branch, its branch name — as the
-   * server computed it; absent for a card on no line or not read yet.
+   * F116-5: the card's line as the server computed it — only its `data-line-no` mark: no line name is written on a card;
+   * absent for a card on no line or not read yet.
    */
   line?: LineBandView
+  /** F116: another line is focused (a click on its card or arrow): this card is faded. */
+  lineDimmed?: boolean
   /** F116-5: a join card (its own shape). */
   join?: boolean
   /** F116-5: a plain card fed by two or more lines (an existing Flow): "use a join card". */
@@ -164,9 +166,14 @@ export interface FlowGateEdgeData {
   protected?: boolean
   /** an execution line into a node the work is going through now. */
   running?: boolean
-  /** F116-5: the line the arrow carries and its color (drawn under the run state color); absent when none. */
+  /**
+   * F116-5: the line the arrow carries (line 2 on) and its color — the arrow is drawn in it, its run state told by the
+   * stroke; absent for line 1 (the run state colors) and no line.
+   */
   lineNo?: number
   lineColor?: string
+  /** F116: another line is focused: this arrow is faded. */
+  lineDimmed?: boolean
 }
 
 /** flowgate.v02.0056 F2-1: the approval fields (FlowGateApprovalOptions) ride along; absent = no [승인]. */
@@ -177,6 +184,8 @@ export interface VueFlowNodeOptions extends Partial<FlowGateApprovalOptions> {
   marks?: FlowRunMarks
   /** each card's Hold as the session judges it (by node id); absent = from the node runs. */
   holds?: ReadonlyMap<string, boolean>
+  /** F116: the focused line (lineBands lineFocus): the cards off it are faded. Absent / null = every line shown. */
+  focusLine?: LineFocus | null
 }
 
 export function toVueFlowNodes(
@@ -257,6 +266,8 @@ export function toVueFlowNodes(
     if (band) data.line = band
     if (isJoinNode(node)) data.join = true
     if (node.joinCardNeeded === true) data.joinCardNeeded = true
+    const dimmed = !!options.focusLine && !options.focusLine.nodeIds.has(node.id)
+    if (dimmed) data.lineDimmed = true
     const mapped: FlowGateVueFlowNode = {
       id: node.id,
       type: FLOWGATE_NODE_TYPE,
@@ -268,6 +279,9 @@ export function toVueFlowNodes(
       selected: false,
       focusable: false,
       deletable: false,
+      // Always set (never left out): Vue Flow keeps a node's earlier class when an update omits it, so the fade would
+      // stay after the focus ends.
+      class: dimmed ? 'is-line-dimmed' : '',
     }
     if (options.selectMode) {
       mapped.selectable = true
@@ -287,6 +301,7 @@ export function toVueFlowEdges(
   issues: ReadonlyMap<string, string> = new Map(),
   selectedEdgeId: string | null = null,
   marks: FlowRunMarks = NO_RUN_MARKS,
+  focusLine: LineFocus | null = null,
 ): Edge[] {
   const nodeIds = new Set(graph.nodes.map((node) => node.id))
   const progressed = progressedEdgeIds(graph)
@@ -317,12 +332,15 @@ export function toVueFlowEdges(
       data.lineNo = edge.lineNo
       data.lineColor = color
     }
+    const dimmed = !!focusLine && !focusLine.edgeIds.has(edge.id)
+    if (dimmed) data.lineDimmed = true
     edges.push({
       id: edge.id,
       type: FLOWGATE_EDGE_TYPE,
       source: edge.source,
       target: edge.target,
       data,
+      class: dimmed ? 'is-line-dimmed' : '',
       updatable: false,
       selectable: false,
       focusable: false,

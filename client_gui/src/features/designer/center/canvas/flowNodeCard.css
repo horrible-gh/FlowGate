@@ -470,19 +470,6 @@
   outline-offset: 2px;
 }
 
-/* F116-5: the line the card is on — a band of the line's color along the card's left edge. */
-.flow-node-card.has-line::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 4px;
-  background: var(--flow-node-line);
-  pointer-events: none;
-  z-index: 1;
-}
-
 /* F116-5: a join card — a double frame with round ends on a striped ground, told apart from a work card at a glance. */
 .flow-node-card.is-join {
   border: 4px double var(--flow-node-accent);

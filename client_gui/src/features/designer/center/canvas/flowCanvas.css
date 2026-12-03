@@ -81,3 +81,14 @@
 }
 
 /* the run lock's note, top left (the sample badge keeps the top right). */
+
+/* F116: a line focused by a click — the cards and arrows of the other lines fade (still there, still clickable). */
+.flow-canvas-flow :deep(.vue-flow__node),
+.flow-canvas-flow :deep(.vue-flow__edge) {
+  transition: opacity 0.15s ease;
+}
+
+.flow-canvas-flow :deep(.vue-flow__node.is-line-dimmed),
+.flow-canvas-flow :deep(.vue-flow__edge.is-line-dimmed) {
+  opacity: 0.15;
+}
