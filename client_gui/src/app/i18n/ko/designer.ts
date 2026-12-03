@@ -103,7 +103,8 @@ export default {
       notice_unavailable: '지금은 되돌릴 수 없습니다. 닫고 다시 시도하세요.',
       done_line: '선택한 카드부터 되돌렸습니다.',
       title_conflict: '되돌리기 — 충돌 해결 필요',
-      conflict_line: '"반영 후"와 다른 파일이 있어 덮어쓰지 않고 충돌 창으로 넘겼습니다.',
+      conflict_line: '"반영 후"와 다른 파일 {count}개는 덮어쓰지 않고 충돌 창으로 넘겼습니다.',
+      conflict_more: '외 {rest}개 · 전체 목록은 충돌 창에 있습니다',
       conflict_next: 'Git 패널의 충돌 창에서 해결하면 나머지 파일을 마저 되돌리고, 충돌 해결 커밋과 되돌리기 커밋을 반영결과에 남깁니다. 충돌을 포기하면 바뀌기 전 그대로 돌아갑니다.',
       progress_done: '{card} — 확인 → "반영 전"으로 복원 → 되돌리기 커밋 {commit}',
       progress_empty: '{card} — 되돌릴 내용 없음 (이미 반영 전)',
@@ -120,6 +121,7 @@ export default {
       confirm: '되돌리기',
       cancel: '취소',
       close: '확인',
+      dismiss: '닫기',
     },
     node_kinds: {
       requirement: '요구사항',
