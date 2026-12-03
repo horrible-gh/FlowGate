@@ -91,17 +91,23 @@ async function run(lineNo: number, branch: string) {
 </script>
 
 <style scoped>
+/* F116-9: a strip below the Canvas, not a box laid over it: the Canvas shrinks by its height, so it never
+   covers a card. It takes at most 40% of the Canvas area (and shrinks further if the area is short); past that
+   the line list scrolls first, the title, description and result stay in view. The list never shrinks below
+   one row, so a [브랜치 병합] button always shows; when the strip cannot hold the texts and that row, the strip
+   itself scrolls, so every text and button is still reached. */
 .unmerged-lines {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  z-index: 10;
+  order: 1;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
   box-sizing: border-box;
-  max-width: min(460px, calc(100% - 24px));
+  max-height: 40%;
+  min-height: 0;
+  overflow-y: auto;
   margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--fg2-status-warning-fg, #f59e0b);
-  border-radius: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--fg2-status-warning-fg, #f59e0b);
   background: var(--fg2-bg);
   color: var(--fg2-text);
   font-family: var(--fg2-font);
@@ -109,30 +115,39 @@ async function run(lineNo: number, branch: string) {
 }
 
 .unmerged-lines-title {
+  flex: none;
   margin: 0 0 2px;
   color: var(--fg2-status-warning-fg, #f59e0b);
   font-weight: 700;
 }
 
 .unmerged-lines-desc {
+  flex: none;
   margin: 0 0 6px;
   color: var(--fg2-muted);
 }
 
 .unmerged-lines-list {
   display: flex;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: 4px;
+  /* one row (swatch, name, branch, [브랜치 병합]) at the least: the list scrolls, it is never squeezed away. */
+  min-height: 2.25em;
   margin: 0;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
 }
 
 .unmerged-line {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  /* the strip is as wide as the Canvas: a row keeps the box's former width, its button next to its branch. */
+  max-width: 460px;
 }
 
 .unmerged-line-swatch {
@@ -173,6 +188,7 @@ async function run(lineNo: number, branch: string) {
 }
 
 .unmerged-lines-result {
+  flex: none;
   margin: 6px 0 0;
 }
 
