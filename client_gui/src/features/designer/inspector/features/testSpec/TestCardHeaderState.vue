@@ -3,6 +3,10 @@
        every case has a result) says nothing of a rejected report or a refused approval. -->
   <InspectorStatusChip v-if="blocked" :label="t(blocked.labelKey)" :tone="blocked.tone" :title="blockedTitle" dot
     data-test="test-card-header-intervention" :data-card-state="blocked.key" />
+  <!-- F134: the result verdict ("확인 필요" · "완료") waits while the card still works (its report written or reviewed,
+       a rerun on the last results): the card's own state is told until it stops. A live test run keeps its own stage. -->
+  <InspectorStatusChip v-else-if="working" :label="t(working.labelKey)" :tone="working.tone" dot
+    data-test="test-card-header-working" :data-card-state="working.key" />
   <template v-else-if="card">
     <InspectorStatusChip :label="label" :tone="card.presentation.value.tone" dot data-test="test-card-header-state" :data-stage="card.presentation.value.stage" />
     <InspectorStatusChip v-if="card.presentation.value.resultState.key === 'unchecked'" :label="t(k('stage.unchecked'))" tone="neutral" />
@@ -20,9 +24,15 @@ const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.${key}`
 const card = useTestCard(() => props.target)
+const cardState = computed(() => inspectorCardState(props.target))
 const blocked = computed(() => {
-  const state = inspectorCardState(props.target)
+  const state = cardState.value
   return state && (state.key === 'needs_intervention' || state.key === 'system_error') ? state : null
+})
+const working = computed(() => {
+  const state = cardState.value
+  const stage = card.value?.presentation.value.stage
+  return state?.phase === 'working' && (stage === 5 || stage === 6) ? state : null
 })
 const blockedTitle = computed(() => (blocked.value ? cardStateReasonText(blocked.value, t) ?? undefined : undefined))
 const label = computed(() => {

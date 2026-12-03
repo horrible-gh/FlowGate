@@ -23,6 +23,8 @@ const ko = {
     completed: '완료', step_done: '다음 단계 대기', waiting_approval: '사람 작성·승인 대기', no_targets: '실행할 카드 없음',
     error: '오류', blocked_rejected: '반려로 멈춤', merge_conflict: '병합 대기', hold: 'Hold 대기', stopped: '중지됨',
     gate_publish: '확정 반영 중', blocked_recovery: '복구 대기', running: '실행 중', paused: '일시정지', stopping: '중지 중',
+    // flowgate.v02test.F134: a run that stopped on a card waiting for a person.
+    needs_intervention: '개입 필요',
   },
   failure: {
     ai_unavailable: 'AI를 사용할 수 없습니다', stage_failed: '단계를 진행하지 못했습니다', auto_approval_failed: '자동 승인이 되지 않았습니다',
@@ -76,6 +78,7 @@ const en: typeof ko = {
     completed: 'Completed', step_done: 'Waiting for the next step', waiting_approval: 'Waiting for a person', no_targets: 'No card to run',
     error: 'Error', blocked_rejected: 'Stopped by a rejection', merge_conflict: 'Waiting for merge', hold: 'Waiting on hold', stopped: 'Stopped',
     gate_publish: 'Applying the confirmation', blocked_recovery: 'Waiting for recovery', running: 'Running', paused: 'Paused', stopping: 'Stopping',
+    needs_intervention: 'Needs intervention',
   },
   failure: {
     ai_unavailable: 'The AI cannot be used', stage_failed: 'The stage could not go on', auto_approval_failed: 'The automatic approval was not made',
@@ -129,6 +132,7 @@ const ja: typeof ko = {
     completed: '完了', step_done: '次のステップ待ち', waiting_approval: '人の作成・承認待ち', no_targets: '実行するカードなし',
     error: 'エラー', blocked_rejected: '差戻しで停止', merge_conflict: 'マージ待ち', hold: 'Hold待ち', stopped: '停止済み',
     gate_publish: '確定を反映中', blocked_recovery: '復旧待ち', running: '実行中', paused: '一時停止', stopping: '停止中',
+    needs_intervention: '介入が必要',
   },
   failure: {
     ai_unavailable: 'AIを使用できません', stage_failed: 'ステップを進められませんでした', auto_approval_failed: '自動承認されませんでした',

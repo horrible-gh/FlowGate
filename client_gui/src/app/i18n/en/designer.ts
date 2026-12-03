@@ -168,6 +168,8 @@ export default {
       provider_failed: 'AI provider error',
       timeout: 'Time limit exceeded',
       providers_exhausted: 'No AI provider could run',
+      auto_reject_failed: 'Could not reject automatically after the review',
+      awaiting_author_revision: 'Waiting for the author to revise',
     },
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.

@@ -170,6 +170,9 @@ export default {
       provider_failed: 'AI 제공자 오류',
       timeout: '제한 시간 초과',
       providers_exhausted: '실행할 수 있는 AI 제공자 없음',
+      // flowgate.v02test.F134 — the review loop's own stops, shown as the sentence alone.
+      auto_reject_failed: '검수 결과로 자동 반려하지 못함',
+      awaiting_author_revision: '작성자의 수정 대기',
     },
     // flowgate.v02.0056 F2-1 — a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // 작업 중 (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
