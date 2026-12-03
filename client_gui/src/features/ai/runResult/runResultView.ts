@@ -85,6 +85,39 @@ export function failureLine(t: Translate, te: HasKey, result: FlowCommandResult)
   return `${where}${reason}${failure.detail ? ` (${failure.detail})` : ''}`
 }
 
+/** F138 TC4: the refusal reasons the run result window words (`gui.runResult.refusal.*`); any other is shown by its code. */
+export const REFUSAL_REASONS = ['owner_no_project_access', 'owner_inactive', 'owner_missing', 'ai_disabled', 'personal_not_runnable', 'project_inactive', 'owner_check_unreadable', 'stored_provider_not_selectable'] as const
+
+/** The failure's refused card AI in words: what was blocked, which AI (and whose), what to do, and the reason code. */
+export interface RefusalCauseView {
+  readonly title: string
+  readonly ai: string | null
+  readonly action: string | null
+  readonly code: string
+}
+
+/**
+ * F138 TC4: the run result window's cause box — the real reason a card's AI was refused at its start
+ * (`failure.cause`, told by the server), instead of the bare "AI를 시작하지 못했습니다". Null when the server told none.
+ */
+export function refusalCause(t: Translate, te: HasKey, result: FlowCommandResult | null): RefusalCauseView | null {
+  const cause = result?.failure?.cause
+  if (!cause) return null
+  const known = (REFUSAL_REASONS as readonly string[]).includes(cause.reason)
+  const role = result?.failure?.role ?? 'execution'
+  const roleAi = te(k(`ai.${role}`)) ? t(k(`ai.${role}`)) : t(k('ai.execution'))
+  const name = cause.providerName ?? cause.providerId
+  const ai = name
+    ? (cause.ownerName ? t(k('refusal.ai_owner'), { role: roleAi, name, owner: cause.ownerName }) : t(k('refusal.ai_only'), { role: roleAi, name }))
+    : null
+  return {
+    title: known ? t(k(`refusal.title.${cause.reason}`)) : t(k('refusal.title_other')),
+    ai,
+    action: known ? t(k(`refusal.action.${cause.reason}`)) : null,
+    code: cause.reason,
+  }
+}
+
 /** The details window's head line: state · steps · scope. */
 export function summaryLine(t: Translate, te: HasKey, result: FlowCommandResult): string {
   return [stateLabel(t, te, result), t(k('steps_summary'), { n: result.nodes.length }), scopeLabel(t, result)].join(' · ')

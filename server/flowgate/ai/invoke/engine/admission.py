@@ -1154,6 +1154,19 @@ def _refuse_frozen_group(group_id: str) -> None:
                           retryable=False)
 
 
+def _card_register_refusal(run: dict, provider_id) -> Optional[str]:
+    """F138: why the final fence refused a card run's personal AI (its owner's cause), else None (a system row,
+    a non-card run). Never raises: an unreadable owner check is told as ``owner_check_unreadable``."""
+    if not ai_settings_service.run_is_card(run):
+        return None
+    try:
+        reason = ai_settings_service.card_personal_refusal(run.get("project_id"), provider_id)
+    except Exception:  # noqa: BLE001 -- the refusal stands; only its reason is unknown
+        logger.warning("ai-invoke: card AI owner lookup failed at the final fence", exc_info=True)
+        reason = "owner_check_unreadable"
+    return None if reason in (None, "not_a_personal_ai") else reason
+
+
 def _register_run(run: dict, chain: list[dict]) -> None:
     """Final admission fence, before loop INSERT and worker registration (0116 C-2)."""
     group_id, run_id = run["group_id"], run["run_id"]
@@ -1174,13 +1187,15 @@ def _register_run(run: dict, chain: list[dict]) -> None:
             if row is None and ai_settings_service.run_is_card(run):
                 row = ai_settings_service.card_personal_row(run.get("project_id"), pid)
             if row is None or not row.get("enabled"):
+                card_reason = _card_register_refusal(run, pid)
                 run["handoff_gate"].abort()
                 try:
                     db_group_ai_leases.release(
                         group_id, run_id, reason="admission_provider_unavailable")
                 finally:
                     token_service.revoke(run["token_id"], reason="admission_provider_unavailable")
-                raise _http_error(422, PROVIDER_UNAVAILABLE_CODE, PROVIDER_UNAVAILABLE_MESSAGE)
+                raise _http_error(422, PROVIDER_UNAVAILABLE_CODE, PROVIDER_UNAVAILABLE_MESSAGE,
+                                  **_card_refusal_detail({pid: card_reason} if card_reason else {}, pid))
         run["chain_provider_ids"] = [p["id"] for p in chain]
         # The durable loop row is created before the worker can finish; a successful start never
         # exposes memory-only loop state. Roll admission back if persistence fails.
@@ -1280,14 +1295,16 @@ def _card_refusal_detail(card_refusals: dict, provider_id) -> dict:
     return {"requested_provider_id": provider_id, "reason": reason} if reason else {}
 
 
-def _refuse_unavailable_stored_provider(provider_id, doc_ref, item_seq, origin, graph_exec_id):
+def _refuse_unavailable_stored_provider(provider_id, doc_ref, item_seq, origin, graph_exec_id, card_reason=None):
+    # F138: a card run's refused personal AI names its owner's cause (owner_no_project_access, ...) instead of
+    # the generic stored_provider_not_selectable, so the card [상세] tells the real reason.
     detail = {
         "requested_provider_id": provider_id,
         "stored_provider_id": provider_id,
         "selected_provider_source": "stored_sequence",
         "doc_ref": doc_ref,
         "stored_provider_item_seq": item_seq,
-        "reason": "stored_provider_not_selectable",
+        "reason": card_reason or "stored_provider_not_selectable",
     }
     exc = _http_error(422, PROVIDER_UNAVAILABLE_CODE, PROVIDER_UNAVAILABLE_MESSAGE, **detail)
     logger.warning("stored provider admission refused: %s", detail, extra=detail)
@@ -1586,6 +1603,7 @@ def start_run(
             _refuse_unavailable_stored_provider(
                 stored_provider_id, doc_ref, stored_provider_item_seq,
                 invocation_origin, graph_exec_id,
+                card_reason=card_refusals.get(stored_provider_id),
             )
         # An unpinned run still follows the persisted sequence assignment.
         selected = next(

@@ -201,7 +201,10 @@ def test_blocks_p1_keys_preserved_selected_viewer_options_and_read_only(env,monk
         assert r["roles"]["execution"]["selected"]=={"kind":"assigned","provider_id":"u_kim"}
         assert r["roles"]["execution"]["cause"]=="personal_not_runnable"
         assert set(r)=={"card_init_state","has_legacy_roles","roles","preserved","options_state","options"}
-        assert set(r["roles"]["execution"])=={"state","outcome","source","legacy_flag","provider_id","display_name","cause","selected"}
+        # F138 TC7: only a viewer who is not the owner sees the owner of the personal AI (owner_display_name)
+        foreign={"owner_display_name"} if uid!="u_kim" else set()
+        assert set(r["roles"]["execution"])=={"state","outcome","source","legacy_flag","provider_id","display_name","cause","selected"}|foreign
+        assert r["roles"]["execution"].get("owner_display_name")==("u_kim" if foreign else None)
         assert all(set(o)=={"id","name","exec_type","kind","owner_scope"} for o in r["options"])
     assert snapshot(key)==before
     # Seed the pre-0044 stored type; new WP creation is intentionally refused.

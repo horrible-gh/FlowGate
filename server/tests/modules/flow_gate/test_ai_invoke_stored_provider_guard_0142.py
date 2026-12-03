@@ -50,8 +50,12 @@ def env(monkeypatch):
     )
     monkeypatch.setattr(adm, "_svc", lambda: service)
     monkeypatch.setattr(adm, "git_service", SimpleNamespace(get_branch_merge_group_claim=Mock(return_value=None)))
+    # F138: a card run also asks whether the stored AI is a personal AI its owner may run (none here: system AIs)
+    from flowgate.account.settings.ai import service as real_ai_settings
     monkeypatch.setattr(adm, "ai_settings_service", SimpleNamespace(
-        resolve_effective=Mock(return_value=effective), personal_selectable=Mock(return_value=[])))
+        resolve_effective=Mock(return_value=effective), personal_selectable=Mock(return_value=[]),
+        is_card_run=real_ai_settings.is_card_run, run_is_card=real_ai_settings.run_is_card,
+        card_personal_refusal=Mock(return_value="not_a_personal_ai"), card_personal_provider=Mock(return_value=None)))
     monkeypatch.setattr(adm, "db_docs", SimpleNamespace(
         get_by_id=Mock(return_value={"doc_id": DOC, "type": "T", "branch": "main"}),
         get_group_max_seq=Mock(return_value=1)))

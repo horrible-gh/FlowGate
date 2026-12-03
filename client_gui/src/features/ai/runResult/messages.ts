@@ -52,6 +52,32 @@ const ko = {
     not_preserved: '이 실행(launch)의 출력은 보존되지 않았습니다',
     run: 'AI 실행의 최종 출력입니다 (이 실행만의 출력으로 보존된 기록이 아님)',
   },
+  // flowgate.v02test.F138 TC4: the refused card AI's real cause under the failure line (failure.cause).
+  refusal: {
+    title: {
+      owner_no_project_access: '카드 AI의 소유자가 이 프로젝트에서 작업할 수 없습니다',
+      owner_inactive: '카드 AI의 소유자 계정이 비활성입니다',
+      owner_missing: '카드 AI의 소유자를 찾을 수 없습니다',
+      ai_disabled: '카드 AI가 꺼져 있습니다(소유자의 AI 설정)',
+      personal_not_runnable: '카드 AI가 원격 Agent에 배정되어 있지 않습니다',
+      project_inactive: '프로젝트가 비활성입니다',
+      owner_check_unreadable: '소유자 권한을 확인하지 못했습니다',
+      stored_provider_not_selectable: '카드에 저장된 AI를 지금 쓸 수 없습니다',
+    },
+    title_other: '카드 AI를 시작할 수 없습니다',
+    action: {
+      owner_no_project_access: '소유자에게 이 프로젝트 권한을 주거나, 카드 AI를 다른 AI로 바꾸세요.',
+      owner_inactive: '소유자 계정을 다시 활성화하거나, 카드 AI를 다른 AI로 바꾸세요.',
+      owner_missing: '카드 AI를 다른 AI로 바꾸세요.',
+      ai_disabled: '소유자가 AI 설정에서 켜거나, 카드 AI를 다른 AI로 바꾸세요.',
+      personal_not_runnable: '소유자가 AI 설정에서 원격 Agent를 배정하거나, 카드 AI를 다른 AI로 바꾸세요.',
+      project_inactive: '프로젝트를 다시 활성화한 뒤 실행하세요.',
+      owner_check_unreadable: '잠시 뒤 다시 실행하세요.',
+      stored_provider_not_selectable: '카드 AI를 다른 AI로 바꾸세요.',
+    },
+    ai_owner: '{role} {name} · 소유자 {owner}',
+    ai_only: '{role} {name}',
+  },
 }
 
 const en: typeof ko = {
@@ -105,6 +131,31 @@ const en: typeof ko = {
     not_preserved: 'The output of this launch was not preserved',
     run: "The AI run's final output (not kept as this launch's own output)",
   },
+  refusal: {
+    title: {
+      owner_no_project_access: "The card AI's owner cannot work in this project",
+      owner_inactive: "The card AI's owner account is inactive",
+      owner_missing: "The card AI's owner cannot be found",
+      ai_disabled: "The card AI is turned off (the owner's AI settings)",
+      personal_not_runnable: 'The card AI is not assigned to a remote Agent',
+      project_inactive: 'The project is inactive',
+      owner_check_unreadable: "The owner's access could not be checked",
+      stored_provider_not_selectable: 'The AI stored on the card cannot be used now',
+    },
+    title_other: 'The card AI cannot start',
+    action: {
+      owner_no_project_access: 'Give the owner access to this project, or change the card AI to another AI.',
+      owner_inactive: "Reactivate the owner's account, or change the card AI to another AI.",
+      owner_missing: 'Change the card AI to another AI.',
+      ai_disabled: 'Have the owner turn it on in their AI settings, or change the card AI to another AI.',
+      personal_not_runnable: 'Have the owner assign a remote Agent in their AI settings, or change the card AI to another AI.',
+      project_inactive: 'Reactivate the project, then run again.',
+      owner_check_unreadable: 'Run again shortly.',
+      stored_provider_not_selectable: 'Change the card AI to another AI.',
+    },
+    ai_owner: '{role} {name} · owner {owner}',
+    ai_only: '{role} {name}',
+  },
 }
 
 const ja: typeof ko = {
@@ -157,6 +208,31 @@ const ja: typeof ko = {
   body_source: {
     not_preserved: 'この実行(launch)の出力は保存されていません',
     run: 'AI実行の最終出力です (この実行だけの出力として保存された記録ではありません)',
+  },
+  refusal: {
+    title: {
+      owner_no_project_access: 'カードAIの所有者はこのプロジェクトで作業できません',
+      owner_inactive: 'カードAIの所有者アカウントが無効です',
+      owner_missing: 'カードAIの所有者が見つかりません',
+      ai_disabled: 'カードAIがオフになっています(所有者のAI設定)',
+      personal_not_runnable: 'カードAIがリモートAgentに割り当てられていません',
+      project_inactive: 'プロジェクトが無効です',
+      owner_check_unreadable: '所有者の権限を確認できませんでした',
+      stored_provider_not_selectable: 'カードに保存されたAIを今は使えません',
+    },
+    title_other: 'カードAIを開始できません',
+    action: {
+      owner_no_project_access: '所有者にこのプロジェクトの権限を付与するか、カードAIを別のAIに変更してください。',
+      owner_inactive: '所有者のアカウントを再度有効にするか、カードAIを別のAIに変更してください。',
+      owner_missing: 'カードAIを別のAIに変更してください。',
+      ai_disabled: '所有者がAI設定でオンにするか、カードAIを別のAIに変更してください。',
+      personal_not_runnable: '所有者がAI設定でリモートAgentを割り当てるか、カードAIを別のAIに変更してください。',
+      project_inactive: 'プロジェクトを再度有効にしてから実行してください。',
+      owner_check_unreadable: 'しばらくしてから再実行してください。',
+      stored_provider_not_selectable: 'カードAIを別のAIに変更してください。',
+    },
+    ai_owner: '{role} {name} · 所有者 {owner}',
+    ai_only: '{role} {name}',
   },
 }
 

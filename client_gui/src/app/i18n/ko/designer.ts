@@ -169,6 +169,17 @@ export default {
       timeout: '제한 시간 초과',
       providers_exhausted: '실행할 수 있는 AI 제공자 없음',
     },
+    // flowgate.v02test.F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI 사용 불가 badge's hover.
+    card_refusal_reasons: {
+      owner_no_project_access: '카드 AI 소유자에게 프로젝트 권한 없음',
+      owner_inactive: '카드 AI 소유자 계정 비활성',
+      owner_missing: '카드 AI 소유자를 찾을 수 없음',
+      ai_disabled: '소유자가 카드 AI를 꺼 둠',
+      personal_not_runnable: '카드 AI가 원격 Agent에 배정되지 않음',
+      project_inactive: '프로젝트가 비활성',
+      owner_check_unreadable: '소유자 권한을 확인하지 못함(잠시 뒤 다시 실행)',
+      stored_provider_not_selectable: '카드에 저장된 AI를 지금 쓸 수 없음',
+    },
     // flowgate.v02.0056 F2-1 — a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // 작업 중 (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
     card_states: {

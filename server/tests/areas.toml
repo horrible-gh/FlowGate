@@ -1754,6 +1754,7 @@ tests = [
   "tests/flowgate/test_graph_read_auth_0145.py",
   "tests/flowgate/test_graph_read_flow_0145.py",
   "tests/flowgate/test_graph_start_conflict_detail_0140.py",
+  "tests/flowgate/test_card_refusal_display_0138.py",
   "tests/flowgate/test_join_opening_store_v02test_0042.py",
   "tests/flowgate/test_join_opening_v02test_0042.py",
   "tests/flowgate/test_latest_definition_0145.py",

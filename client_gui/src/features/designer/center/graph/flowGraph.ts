@@ -167,6 +167,8 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   readonly dispatchErrorCode?: string | null
   /** the failed AI call's short cause (node_run.dispatch.error_detail); absent when not sent. */
   readonly dispatchErrorDetail?: string | null
+  /** F138: why the card's AI was refused (node_run.dispatch.start_failure.reason); absent when not sent. */
+  readonly startRefusalReason?: string | null
   readonly status: string | null
   readonly openedAt: string | null
   readonly finishedAt: string | null

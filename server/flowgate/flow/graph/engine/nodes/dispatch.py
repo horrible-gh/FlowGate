@@ -309,7 +309,7 @@ _UNSAFE_MESSAGE = re.compile(r"[A-Za-z]:[\/]|\\|(?:^|[\s'\"(=])/\S|traceback|tok
 
 def _start_failure_info(exc: BaseException) -> Optional[dict]:
     """The safe detail of an admission refusal (``code``, and when given ``message`` / ``phase`` / ``retryable`` /
-    ``run_id``); None for any other failure of the start (nothing is guessed)."""
+    ``run_id`` / ``reason`` / ``requested_provider_id``); None for any other failure of the start (nothing is guessed)."""
     detail = getattr(exc, "detail", None)
     if not isinstance(detail, dict):
         return None
@@ -328,6 +328,12 @@ def _start_failure_info(exc: BaseException) -> Optional[dict]:
     run_id = detail.get("run_id")
     if isinstance(run_id, str) and _AI_RUN_ID.match(run_id):
         info["run_id"] = run_id
+    # F138: why a card's AI was refused (``owner_no_project_access``, ``owner_inactive``, ``ai_disabled``,
+    # ``personal_not_runnable`` ...) and which AI -- short codes only, so the card [상세] tells the real cause.
+    for key in ("reason", "requested_provider_id"):
+        value = detail.get(key)
+        if isinstance(value, str) and _SHORT_CODE.match(value):
+            info[key] = value
     return info
 
 

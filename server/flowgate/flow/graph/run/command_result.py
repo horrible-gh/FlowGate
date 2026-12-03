@@ -123,8 +123,43 @@ def _stage_failed_detail(data: dict, event: dict) -> Optional[str]:
     cause = data.get("fail_cause") or event.get("reason")
     extra = data.get("fail_detail") if isinstance(data.get("fail_detail"), dict) else {}
     code = extra.get("code")
+    shown = cause
     if cause and isinstance(code, str) and code and code not in str(cause):
-        return f"{cause}: {code}"
+        shown = f"{cause}: {code}"
+    # F138: a refused card AI's own reason (``owner_no_project_access``, ...) follows, so the [상세] full text tells it
+    reason = extra.get("reason")
+    if shown and isinstance(reason, str) and reason and reason not in str(shown):
+        shown = f"{shown}: {reason}"
+    return shown
+
+
+def _start_refusal_cause(data: dict) -> Optional[dict]:
+    """F138: a ``stage_failed`` start refusal's cause when its safe ``fail_detail`` kept a ``reason`` -- the reason
+    code, the refused AI (``provider_id``, ``provider_name``) and, for a personal AI, its owner's name (``owner_name``;
+    None for a system AI or a lookup that failed). None when no reason was kept (another failure, a record made
+    before F138). The run result window words the reason; the names are the server's (another user's personal AI is
+    in no viewer's AI list)."""
+    extra = data.get("fail_detail") if isinstance(data.get("fail_detail"), dict) else {}
+    reason = extra.get("reason")
+    if not isinstance(reason, str) or not reason:
+        return None
+    provider_id = extra.get("requested_provider_id") or data.get("provider_id")
+    same = provider_id == data.get("provider_id")
+    cause = {"reason": reason, "provider_id": provider_id,
+             "provider_name": data.get("provider_name") if same else None, "owner_name": None}
+    if not isinstance(provider_id, str) or not provider_id:
+        return cause
+    try:
+        from flowgate.account.identity.repository import users as db_users
+        from flowgate.ai.providers.repository import ai_providers
+        row = ai_providers.get_public_row(provider_id)
+        if row:
+            cause["provider_name"] = row.get("name") or cause["provider_name"]
+            owner = row.get("owner_user_id") if row.get("owner_scope") != "system" else None
+            if owner:
+                cause["owner_name"] = db_users.usernames_by_ids([owner]).get(owner)
+    except Exception:  # noqa: BLE001 -- the names are a courtesy; the reason is told without them
+        log.warning("command result: refused AI names unreadable provider=%s", provider_id, exc_info=True)
     return cause
 
 
@@ -527,11 +562,14 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
             same["ai_name"] = entry["ai_name"]
 
     def fail(key: Optional[str], code: str, detail: Optional[str], at: Optional[str], role: Optional[str] = None,
-             message: bool = True) -> None:
-        failures.append({"node_key": key, **titles.of(key), "code": code, "detail": detail, "at": at, "role": role})
+             message: bool = True, cause: Optional[dict] = None) -> None:
+        # F138: ``cause`` (a refused card AI's reason and names, ``_start_refusal_cause``) only when there is one
+        told = {"cause": cause} if cause else {}
+        failures.append({"node_key": key, **titles.of(key), "code": code, "detail": detail, "at": at, "role": role,
+                         **told})
         if message:
             messages.append({"kind": "event", "event": "failure", "code": code, "detail": detail, "node_key": key,
-                             **titles.of(key), "role": role, "at": at, "error": True})
+                             **titles.of(key), "role": role, "at": at, "error": True, **told})
 
     for event in window:
         data = _payload_of(event)
@@ -568,7 +606,8 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
                 fail(key, "ai_unavailable", data.get("cause_code"), at, role)
         elif cause == STAGE_FAILED:
             touch(key)
-            fail(key, "stage_failed", _stage_failed_detail(data, event), at, ROLE_OF_STAGE.get(data.get("stage")))
+            fail(key, "stage_failed", _stage_failed_detail(data, event), at, ROLE_OF_STAGE.get(data.get("stage")),
+                 cause=_start_refusal_cause(data))
         elif cause == APPROVAL_SKIPPED and event.get("reason") not in PERSON_APPROVAL_WAITS:
             touch(key)
             reason = event.get("reason")
@@ -700,6 +739,12 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
         state = STATE_WAITING
     first_failure = next((f for f in failures if f["node_key"] in {n["node_key"] for n in counted}), None) \
         or (failures[0] if failures else None)
+    if first_failure is not None and not first_failure.get("cause"):
+        # F138: the card's refused-AI cause told by another failure of the same card (its stage_failed)
+        told = next((f["cause"] for f in failures
+                     if f.get("cause") and f["node_key"] == first_failure["node_key"]), None)
+        if told:
+            first_failure = {**first_failure, "cause": told}
     if state == STATE_FAILED and first_failure is None:
         first_failure = {"node_key": None, "title": None, "doc_type": None, "code": "run_" + str(idle_reason),
                          "detail": None, "at": events[last].get("created_at"), "role": None}

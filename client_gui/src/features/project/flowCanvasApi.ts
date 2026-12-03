@@ -113,6 +113,8 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     dispatchErrorCode: str(raw.dispatch?.error_code),
     // the failed AI call's short cause (`provider_capacity`, `provider_failed`, ...), kept only when sent.
     ...(str(raw.dispatch?.error_detail) ? { dispatchErrorDetail: str(raw.dispatch?.error_detail) } : {}),
+    // F138: the refused card AI's reason (`owner_no_project_access`, ...), kept only when sent.
+    ...(str(raw.dispatch?.start_failure?.reason) ? { startRefusalReason: str(raw.dispatch?.start_failure?.reason) } : {}),
     ...(typeof raw.awaiting_approval === 'boolean' ? { awaitingApproval: raw.awaiting_approval } : {}),
     ...('stage' in raw ? { stage: str(raw.stage) } : {}),
     ...('instruction_doc_id' in raw ? { instructionDocId: str(raw.instruction_doc_id) } : {}),
