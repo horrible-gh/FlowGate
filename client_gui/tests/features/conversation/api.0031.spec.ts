@@ -266,6 +266,7 @@ describe('chat settings / mention', () => {
       contextTurnsMin: 1,
       contextTurnsMax: 100,
       sourceAccessModes: ['read_only', 'edit_once'],
+      commandPolicy: 'user_approval',
     })
     expect(getRequest).toHaveBeenCalledWith('/api/v1/me/chat-settings')
   })
@@ -285,6 +286,13 @@ describe('chat settings / mention', () => {
   it('defaults the context-turns cap to 999 when the server sends no domain', async () => {
     getRequest.mockResolvedValue({ data: { settings: {}, domain: {} } })
     expect((await fetchChatSettings()).contextTurnsMax).toBe(999)
+  })
+
+  it('reads command_policy and falls back to user_approval on an unknown value (F139)', async () => {
+    getRequest.mockResolvedValue({ data: { settings: { command_policy: 'always_approve' }, domain: {} } })
+    expect((await fetchChatSettings()).commandPolicy).toBe('always_approve')
+    getRequest.mockResolvedValue({ data: { settings: { command_policy: 'weird' }, domain: {} } })
+    expect((await fetchChatSettings()).commandPolicy).toBe('user_approval')
   })
 
   it('patches only the fields given', async () => {
