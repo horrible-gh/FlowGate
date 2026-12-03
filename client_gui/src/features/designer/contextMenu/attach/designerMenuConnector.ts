@@ -43,7 +43,7 @@ import type { FlowGraph } from '../../center/graph/flowGraph'
 import { isEdgeProgressed } from '../../center/graph/edgeProgress'
 import { cardCopyId } from '../../center/graph/cardIds'
 import { isEdgeProtected } from '../../center/run/flowRunLock'
-import { continueLineChoice } from '../../center/canvas/lineBands'
+import { continueLineChoice, continueLineMovesStarted } from '../../center/canvas/lineBands'
 import type { FlowCardMenuItem, FlowCardMenuKey } from '../../center/run/flowCardMenu'
 import {
   DEFAULT_PALETTE_ITEMS,
@@ -466,7 +466,8 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
         editable: editable && edge.editable === true,
         progressed: isEdgeProgressed(graph, edge.id) || isEdgeProtected({ edgeClass: edge.edgeClass ?? null, target: edge.target }, marks.protectedNodeIds),
         continueLine: choice ? (choice.unsaved ? 'unsaved' : choice.current ? 'current' : 'available') : null,
-        lineEditable: marks.lock === null && !center.isFlowReadOnly(entry.flowId),
+        lineEditable: marks.lock === null && !center.isFlowReadOnly(entry.flowId)
+          && !(choice && continueLineMovesStarted(graph, choice, marks.protectedNodeIds)),
       },
       connected: CANVAS_CONNECTED,
     })

@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { toFlowCanvas } from '@/features/project/flowCanvasApi'
 import { toFlowGraph } from '@/features/designer/center/graph/serverFlowGraphSource'
-import { continueLineChoice } from '@/features/designer/center/canvas/lineBands'
+import { continueLineChoice, continueLineMovesStarted } from '@/features/designer/center/canvas/lineBands'
 import { canvasMenu } from '@/features/designer/contextMenu/canvasMenu'
 import { CONNECTED_COMMANDS } from '@/features/designer/contextMenu/attach/designerMenuConnector'
 import { createDesignerMenuHost } from '@/features/designer/contextMenu/host'
@@ -111,5 +111,20 @@ describe('F116-7: the arrow menu shows "continue the original line" through the 
     const { shown, item } = openArrowMenu(graph, 'e3', true)
     expect(item).toBeUndefined()
     expect(shown.items.map((i) => (i.kind === 'action' ? i.command : i.kind))).toEqual(['edge.disconnect'])
+  })
+})
+
+describe('F116 retest: a card that has started never moves off its line', () => {
+  const graph = toFlowGraph(toFlowCanvas(rawCanvas()))
+  const choice = continueLineChoice(graph, 'e2')!
+
+  it('is blocked when the card on the line now (B) or the arrow\'s own card (C) has started', () => {
+    expect(continueLineMovesStarted(graph, choice, new Set(['A', 'B']))).toBe(true)
+    expect(continueLineMovesStarted(graph, choice, new Set(['A', 'C']))).toBe(true)
+  })
+
+  it('stays open while only the branch card ran (A) or nothing ran', () => {
+    expect(continueLineMovesStarted(graph, choice, new Set(['A']))).toBe(false)
+    expect(continueLineMovesStarted(graph, choice, new Set())).toBe(false)
   })
 })

@@ -9,6 +9,8 @@ line pin.
   new arrow into it, stays allowed: a Flow drawn before the rule opens, saves and runs as it was (requirement 3.4).
 - ``set_mainline``: ``PUT /flows/{flow_id}/graph/lines/mainline`` — which arrow of a branch card continues its line
   (``target`` null: back to the arrow connected first). Lines not pinned are renumbered at once; pinned ones keep theirs.
+  A change that would move a card that has started (it ran on its line's branch) to another line is refused (409
+  ``graph_line_mainline_started``, nothing stored).
 - ``pin_line``: pins the line a card heads (its number never changes again). F116-3 calls it when it creates the line's
   branch; nothing in F116-2 does.
 The same computation serves a Flow with or without a git repository (requirement 3.7).
@@ -122,6 +124,7 @@ def set_mainline(group: dict, user_id: str, source: str, target: Optional[str]) 
         if target is None and not any(n["node_key"] == source for n in (record or {}).get("nodes") or []):
             raise GraphApiError(422, "graph_line_mainline_invalid",
                                 {"flow_id": flow_id, "source": source, "target": None, "targets": targets})
+        _require_started_cards_stay(flow_id, record, source, target)
         line_store.set_mainline(flow_id, source, target, user_id)
         lines = lines_of(flow_id, record)
         publish_canvas_changed(project_id=group.get("project_id"), flow_id=flow_id, reason="layout",
@@ -130,6 +133,46 @@ def set_mainline(group: dict, user_id: str, source: str, target: Optional[str]) 
                 "line_of": {k: lines.node_block(k) for k in lines.line_of}}
 
     return with_flow_guard(flow_id, body)
+
+
+def _started_keys(flow_id: str) -> set:
+    """The cards of the Flow's current run that have started (``editing.STARTED``: open / review / done / rejected)."""
+    from flowgate.flow.graph.run.editing import STARTED
+    from flowgate.flow.graph.store import run_store
+    run = run_store.current_run(flow_id)
+    if not run:
+        return set()
+    return {r["node_key"] for r in run_store.node_runs(run["run_id"]) if r["status"] in STARTED}
+
+
+def _require_started_cards_stay(flow_id: str, record: Optional[dict], source: str, target: Optional[str]) -> None:
+    """Inside ``set_mainline``'s Flow guard, before the choice is stored: a card that has started ran on its line's
+    branch, so the new choice may not put it on another line (409 ``graph_line_mainline_started`` with the cards that
+    would move). Line 1 has no pin, so a started card on it is kept here; cards not started yet are renumbered."""
+    started = _started_keys(flow_id)
+    if not started:
+        return
+    nodes, edges = (record or {}).get("nodes") or [], (record or {}).get("edges") or []
+    current = line_store.mainlines(flow_id)
+    chosen = dict(current)
+    if target is None:
+        chosen.pop(source, None)
+    else:
+        chosen[source] = target
+    pins, order = line_store.pins(flow_id), line_store.edge_order(flow_id)
+    before = line_model.compute(nodes, edges, current, pins, order)
+    after = line_model.compute(nodes, edges, chosen, pins, order)
+    moved = [k for k in started if before.line_of.get(k) is not None and before.line_of.get(k) != after.line_of.get(k)]
+    if not moved:
+        return
+    from flowgate.flow.card.identity import card_numbers
+    numbers = card_numbers.numbers(flow_id)
+    moved.sort(key=lambda k: (numbers.get(k) is None, numbers.get(k) or 0, k))
+    cards = [{"node_key": k, "card_no": numbers.get(k), "ref": f"#{numbers[k]}" if k in numbers else k} for k in moved]
+    refs = ", ".join(c["ref"] for c in cards)
+    raise GraphApiError(409, "graph_line_mainline_started", {
+        "flow_id": flow_id, "source": source, "target": target, "node_keys": moved, "cards": cards},
+        message=f"A card that has already started cannot move to another line. Cards that would move: {refs}")
 
 
 def pin_line(flow_id: str, node_key: str) -> Optional[int]:

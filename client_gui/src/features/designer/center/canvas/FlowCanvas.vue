@@ -26,7 +26,7 @@
        connection is dragged; keys typed into any text field never reach the Canvas keys (remove, undo, Escape).
        inside the Designer (its context menu injected) a right click on a card, a line or the blank
        Canvas goes to the Designer context menu, which also carries the card's menu above; the right button's press and
-       its held move / release never reach Vue Flow (the menu's gesture guard on this root). -->
+       its held move / release never reach Vue Flow (the menu's gesture guard on this root).
        flowgate.v02.0064 T#4: keys typed into any text field never reach the Canvas keys (remove, undo, Escape).
        flowgate.v02.0070 T#1 (B1): a card only shows its title; it is edited in the Inspector header.
        flowgate.v02gui.0020: a card held in a drag stays under the pointer when the Graph is drawn again meanwhile

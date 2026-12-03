@@ -159,6 +159,11 @@ _MESSAGES = {
         "en": "Choose the arrow that continues the line among the arrows leaving that card.",
         "ja": "元のラインを続ける矢印は、そのカードから出る矢印の中から選んでください。",
     },
+    "graph_line_mainline_started": {
+        "ko": "이미 실행된 카드는 라인을 바꿀 수 없습니다. 라인이 바뀌는 카드: {cards}",
+        "en": "A card that has already started cannot change its line. Cards whose line would change: {cards}",
+        "ja": "すでに実行されたカードはラインを変更できません。ラインが変わるカード: {cards}",
+    },
     "graph_lines_unavailable": {
         "ko": "라인 저장소가 아직 준비되지 않았습니다. 운영자에게 알리세요.",
         "en": "The line store is not ready yet. Tell an operator.",
@@ -251,6 +256,9 @@ def run(request: Request, handler: Callable[[], dict], status: int = 200) -> JSO
         if exc.code == "graph_anchor_closed":
             # F116-2: the Canvas shows the cards a new card may follow (their card numbers, e.g. #3, #6).
             refs = ", ".join(c.get("ref") or "" for c in params.get("attachable_cards") or []) or "-"
+            text = message(exc.code, request).format(cards=refs)
+        elif exc.code == "graph_line_mainline_started":
+            refs = ", ".join(c.get("ref") or "" for c in params.get("cards") or []) or "-"
             text = message(exc.code, request).format(cards=refs)
         elif exc.code in ("graph_join_card_required", "graph_line_mainline_invalid", "graph_lines_unavailable"):
             text = message(exc.code, request)

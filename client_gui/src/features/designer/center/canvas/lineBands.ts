@@ -112,6 +112,24 @@ export function continueLineChoice(graph: Pick<FlowGraph, 'nodes' | 'edges' | 'l
 }
 
 /**
+ * Whether taking `choice` would move a card that has started (`started`: the protected cards) off the line it ran on:
+ * the arrow's own target, or the target of the arrow that continues the line now. The server refuses such a change
+ * (409 `graph_line_mainline_started`), so the arrow menu shows the item disabled.
+ */
+export function continueLineMovesStarted(
+  graph: Pick<FlowGraph, 'nodes' | 'edges' | 'lines'>,
+  choice: Pick<ContinueLineChoice, 'source' | 'target'>,
+  started: ReadonlySet<string>,
+): boolean {
+  if (started.has(choice.target)) return true
+  const source = graph.nodes.find((node) => node.id === choice.source)
+  const chosen = graph.lines?.mainlines.find((mainline) => mainline.source === choice.source)
+  const current = chosen?.target ?? graph.edges.find((edge) => edge.source === choice.source && isExecution(edge)
+    && typeof edge.lineNo === 'number' && edge.lineNo === source?.line?.lineNo)?.target
+  return current !== undefined && started.has(current)
+}
+
+/**
  * The shown Graph with the lines of a newer read taken over — each card's line and join mark, each arrow's line, and the
  * top-level lines — and nothing else (the cards, positions, run state and the draft editor stay as they are). Used after
  * a stored draft save, so a branch drawn just now gets its new line's band without reading the Flow again as a whole.

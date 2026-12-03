@@ -518,6 +518,37 @@ def test_the_mainline_api_renumbers_unpinned_lines_and_the_canvas_marks_only_rea
     _error(client.put(url, json={"source": a}, headers=_h()), 422, "invalid_request")
 
 
+def test_the_mainline_api_never_moves_a_card_that_has_started(product):
+    """A run Flow: "continue the line" may not put a started card on another line (409, nothing stored, the Canvas
+    unchanged); while only the start card ran, the two cards after it still swap lines."""
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.engine import line_service
+    from flowgate.flow.graph.store import line_store
+    nodes = [node("tmp_1", "R"), node("tmp_2", "T", assignee=LEE), node("tmp_3", "T", assignee=LEE)]
+    keys = _confirmed(product, nodes, [edge("tmp_a", "tmp_1", "tmp_2"), edge("tmp_b", "tmp_1", "tmp_3")])
+    k = {i: keys[f"tmp_{i}"] for i in range(1, 4)}
+    _start(product)
+    client, url = product["client"], f"/api/v1/flows/{FA}/graph/lines/mainline"
+    _ran(product, (k[1],))
+    res = client.put(url, json={"source": k[1], "target": k[3]}, headers=_h())
+    assert res.status_code == 200, res.text
+    assert res.json()["line_of"][k[3]]["line_no"] == 1 and res.json()["line_of"][k[2]]["line_no"] == 2
+    res = client.put(url, json={"source": k[1], "target": None}, headers=_h())
+    assert res.status_code == 200, res.text
+    # 2 ran on line 1 (the Flow branch), 3 on its branch _02 (pinned when the branch was created)
+    assert with_flow_guard(FA, lambda: line_service.pin_line(FA, k[3])) == 2
+    _ran(product, k.values())
+    err = _error(client.put(url, json={"source": k[1], "target": k[3]}, headers=_h()), 409, "graph_line_mainline_started")
+    assert err["params"]["node_keys"] == [k[2]] and [c["ref"] for c in err["params"]["cards"]] == ["#2"]
+    assert err["message"] == "이미 실행된 카드는 라인을 바꿀 수 없습니다. 라인이 바뀌는 카드: #2"
+    assert line_store.mainlines(FA) == {}
+    lines = line_service.lines_of(FA, _latest()).line_of
+    assert (lines[k[1]], lines[k[2]], lines[k[3]]) == (1, 1, 2)
+    # choosing the arrow that already continues the line moves nobody
+    res = client.put(url, json={"source": k[1], "target": k[2]}, headers=_h())
+    assert res.status_code == 200, res.text
+
+
 def test_resending_the_arrows_in_another_order_keeps_the_arrow_connected_first(product):
     from flowgate.flow.graph.engine import line_service
     keys = put_draft(product, FA, 0, [node("tmp_a", "R"), node("tmp_b", "T")], [edge("tmp_1", "tmp_a", "tmp_b")])
