@@ -57,6 +57,7 @@ from flowgate.ai.invoke.engine import oracle as oracle_module
 from flowgate.ai.invoke.engine.providers import api as provider_api
 from flowgate.delivery.report.self_check import progress as selfcheck_progress
 from flowgate.ai.invoke.engine.providers import remote as provider_remote
+from flowgate.ai.invoke.engine.providers import remote_api as provider_remote_api
 from flowgate.ai.invoke.engine import submission_ledger
 from flowgate.ai.invoke.engine.providers import terminal
 from flowgate.ai.invoke.engine import review
@@ -1508,8 +1509,18 @@ def _api_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
     run.setdefault("tool_call_misses", 0)
     run.setdefault("turn_limit_exhausted", False)
     secret_scope = run["project_id"] if run.get("chain_source") == "project" else None
+    # F130: a remote API connection's model calls run as Jobs on its Agent (remote_api).
+    # The owner rule and the target Agent are checked before anything else happens.
+    remote_transport = None
+    if provider_remote_api.is_remote_api(provider):
+        refused = provider_remote_api.precheck(provider, run)
+        if refused is not None:
+            return refused
     try:
-        key = ai_settings_service.get_provider_secret(secret_scope, provider.get("id"))
+        if provider_remote_api.is_remote_api(provider):
+            key = provider_remote_api.provider_secret(provider, secret_scope)
+        else:
+            key = ai_settings_service.get_provider_secret(secret_scope, provider.get("id"))
     except ApiKeyCryptoError:
         # a key IS stored, the master key just cannot read it. Reporting it as
         # "not set" would send the operator hunting for a key nobody removed.
@@ -1520,6 +1531,9 @@ def _api_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
         "ai-invoke %s: api provider %s key present (len=%d)",
         run["run_id"], provider.get("id"), len(key),
     )
+    if provider_remote_api.is_remote_api(provider):
+        remote_transport = provider_remote_api.run_transport(provider, run)
+    remote_wire = {"post": remote_transport} if remote_transport is not None else {}
 
     kind = provider.get("kind") or "openai"
     base_url = (provider.get("api_base_url") or "").rstrip("/")
@@ -1719,11 +1733,13 @@ def _api_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
                         base_url, model, key, conversation, call_timeout,
                         tool_name, tool_desc, tool_schema, True,
                         **({"max_tokens": API_CONFLICT_MAX_TOKENS} if conflict_pending else {}),
+                        **remote_wire,
                     )
                 else:
                     model_response = _chat_model_call(run, _svc()._call_openai,
                         base_url, model, key, conversation, call_timeout,
                         tool_name, tool_desc, tool_schema, True,
+                        **remote_wire,
                     )
                 reply_text, tool_call, assistant_msg = model_response
                 role_invocations.api_response(run, model_response)

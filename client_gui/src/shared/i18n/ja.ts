@@ -200,6 +200,8 @@ export default {
         required_for_remote_cli: 'リモート CLI では必須です。',
         invalid_target_agent: '選択した Agent が見つかりません。',
         target_agent_unavailable: '選択した Agent は利用できません。',
+        required_for_remote_api: 'リモート API では必須です。',
+        target_agent_no_api: '選択した Agent は API 実行 (ai_api) を報告していません。API を実行できる Agent を選んでください。',
         invalid_url: 'http:// または https:// で始まるアドレスを入力してください。空白、認証情報、? や # 以降は使えません。',
         required_for_custom: '直接入力では必須です。',
       },

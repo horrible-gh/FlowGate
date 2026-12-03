@@ -273,10 +273,11 @@ describe('final save request goes through panel and API (0129 rework)', () => {
     expect(agentSelect().value).toBe('b')
   })
 
-  it('strips the field for every non-remote-CLI item in the wire list', () => {
+  it('strips the field for every local item in the wire list (F130: remote API keeps it)', () => {
     const wire = aiApi.toWireProviders([
-      { ...remoteItem, exec_location: 'local' }, { ...remoteItem, exec_type: 'api' }, remoteItem,
+      { ...remoteItem, exec_location: 'local' }, { ...remoteItem, exec_type: 'api', exec_location: 'local' },
+      { ...remoteItem, exec_type: 'api' }, remoteItem,
     ])
-    expect(wire.map((p) => 'target_agent_id' in p)).toEqual([false, false, true])
+    expect(wire.map((p) => 'target_agent_id' in p)).toEqual([false, false, true, true])
   })
 })

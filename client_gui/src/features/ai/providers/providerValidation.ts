@@ -26,6 +26,9 @@ export function validateProvider(p: Pick<ProviderItem, 'name' | 'kind' | 'exec_t
       errors.push({ field: 'target_agent_id', reason: 'required_for_remote_cli' })
     }
   } else {
+    if (p.exec_location === 'remote' && !(p.target_agent_id ?? '').trim()) {
+      errors.push({ field: 'target_agent_id', reason: 'required_for_remote_api' })
+    }
     check('api_model', p.api_model, 'required_for_api')
     const baseUrl = (p.api_base_url ?? '').trim()
     // Blank falls back to the kind's default URL on the server; a custom kind has none (F130).

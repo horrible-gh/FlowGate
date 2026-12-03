@@ -223,6 +223,19 @@ def get_secret(project_id: Optional[str], provider_id: str) -> Optional[str]:
     return _crypto.decrypt_api_key(row.get("api_key")) if row else None
 
 
+def get_user_secret(owner_user_id: str, provider_id: str) -> Optional[str]:
+    """Raw api_key of one user's own AI, read as its owner (F130 remote API: the key goes
+    only into the Job input of that owner's Agent). Same fail-loud rule as get_secret."""
+    if not owner_user_id:
+        return None
+    where, params = _user_where(owner_user_id)
+    row = get_store()._fetch_one(
+        f"SELECT {_COLUMNS} FROM ai_providers WHERE {where} AND provider_id = ?",
+        params + [provider_id],
+    )
+    return _crypto.decrypt_api_key(row.get("api_key")) if row else None
+
+
 def _key_for_storage(row: dict, stored_keys: dict) -> Optional[str]:
     """The value that actually goes into the column: ciphertext, the untouched stored
     ciphertext (KEEP_STORED_SECRET), or None."""
