@@ -212,11 +212,7 @@ export function cardSettingsVerifyCustomValue(field: CardSettingsVerifyField, te
   return Number.isSafeInteger(number) && number >= low && (high === null || number <= high) ? number : undefined
 }
 
-/**
- * The combo of a verification option: the presets (the default 10 runs among them; there is no blank system
- * defaults entry), the stored value when it is none of them (so the shown value stays the stored one), then the custom
- * entry. A preset or stored value is labelled with the `count.times` message.
- */
+/** The combo of a verification option: the presets, the stored value when it is none of them, then the custom entry. */
 export function cardSettingsVerifyOptions(field: CardSettingsVerifyField, choices: readonly unknown[] | null | undefined, current: unknown): SettingsOption[] {
   const key = 'count.times'
   const given = integers(choices)

@@ -1,9 +1,7 @@
 /**
- * flowgate.v02test.0053 0003-T (1-A) — the two 검증 options of a work card (실행 AI's advanced ⚙): their place, the value a
- * combo entry stands for (a preset, a custom whole number inside the range; managed per card only, default 10 runs / 5 minutes —
- * 0002-CH turn 68), the combo's options and the strings of the three locales.
- * flowgate.v02test.0081 (0029-T): 검증 1회 시간 is seconds now (`verify_run_sec`, 60..1800, a [number][unit] box — see
- * durationModel.0081.spec); the custom-entry combo is the verification count's and the test card's fixed AI judgement count's.
+ * flowgate.v02test.0053 0003-T (1-A) — the 검증 options of a work card (실행 AI's advanced ⚙): where they live, what a combo
+ * entry stands for, the combo's options and the three locales' strings. Per card only; default 10 runs / 5 minutes.
+ * 검증 1회 시간 is `verify_run_sec` (60..1800 seconds) since 0081 — see durationModel.0081.spec.
  */
 import { describe, expect, it } from 'vitest'
 import { computed } from 'vue'
@@ -53,7 +51,7 @@ describe('검증 options — where they live', () => {
 
 describe('검증 options — the value a combo entry stands for', () => {
   it.each([
-    ['verify_max_runs', '', undefined],          // no blank entry any more: nothing is sent
+    ['verify_max_runs', '', undefined],          // blank: nothing is sent
     ['ai_judge_runs', '', undefined],
     ['ai_judge_runs', '7', 7],
     ['verify_max_runs', '5', 5],
@@ -77,7 +75,7 @@ describe('검증 options — the value a combo entry stands for', () => {
     expect(cardSettingsVerifyCustomValue('ai_judge_runs', '0')).toBeUndefined()
     expect(cardSettingsVerifyCustomValue('verify_max_runs', '1e2')).toBeUndefined()
     expect(cardSettingsVerifyCustomValue('verify_max_runs', '')).toBeUndefined()
-    expect(cardSettingsVerifyCustomValue('verify_max_runs', '1000')).toBe(1000)   // 0003-T: 'a whole number of 1 or more' — no upper bound
+    expect(cardSettingsVerifyCustomValue('verify_max_runs', '1000')).toBe(1000)   // no upper bound
     expect(cardSettingsVerifyCustomValue('verify_max_runs', '0')).toBeUndefined()
     expect(cardSettingsVerifyCustomValue('verify_max_runs', '99999999999999999999')).toBeUndefined()   // beyond a safe integer
     expect(VERIFY_RANGE).toEqual({ verify_max_runs: [1, null], ai_judge_runs: [1, null] })
