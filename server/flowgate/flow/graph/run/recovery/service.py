@@ -98,6 +98,9 @@ def retry(group, user_id, node_key, body, recheck):
         from flowgate.flow.graph.run import hold
         if node_key in (hold.held(flow_id) or ()):
             refuse("card_held", node_key=node_key)
+        from flowgate.flow.graph.run import discard
+        if node_key in discard.discarded(flow_id):
+            refuse("card_discarded", node_key=node_key)
         aid = run_store.active_attempt_id(run["run_id"], node_key)
         if not aid:
             refuse("attempt_missing", node_key=node_key)

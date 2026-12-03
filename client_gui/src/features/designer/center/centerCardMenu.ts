@@ -28,6 +28,12 @@ import type { FlowRunControl } from './run/flowRunControl'
 import { flowCardMenu, type FlowCardMenuItem, type FlowCardMenuKey } from './run/flowCardMenu'
 import type { FlowRunMarks } from './run/flowRunLock'
 import type { DesignerCenterState, FlowRunStatus } from './centerSessionTypes'
+//
+// F137: a card's discard (카드 폐기). 폐기… opens a confirmation (`cardDiscard`, shown once, reason optional); its
+// [폐기] calls the source's `discardCard` and closes on success, or shows the server's refusal. 폐기 취소 takes it back at
+// once (a refusal opens the same dialog in `failed`). The card's discard is this tab's answered write first (kept over
+// every Graph read sent before it, like a Hold), else the run read's node run, else the Canvas node run, else the Graph
+// read's `discards`. Every answer reads the Flow again (the run and the cards below it move on).
 
 export interface CenterCardDeps {
   readonly state: DesignerCenterState
@@ -107,8 +113,98 @@ export function createCenterCards(deps: CenterCardDeps) {
     return holds
   }
 
+  // F137: per open Flow, the discard writes this tab answered (by node id) with their mark (the Hold writes' counter).
+  const discardWrites = new Map<string, Map<string, { mark: number; discarded: boolean }>>()
+
+  function cardDiscarded(flowId: string, nodeId: string): boolean {
+    const written = state.discards[flowId]?.[nodeId]
+    if (typeof written === 'boolean') return written
+    const runNode = runMarks(flowId).nodeRuns.get(nodeId)
+    if (runNode && typeof runNode.discarded === 'boolean') return runNode.discarded
+    const node = graphNode(flowId, nodeId)
+    if (node?.nodeRun && typeof node.nodeRun.discarded === 'boolean') return node.nodeRun.discarded
+    return readyGraph(flowId)?.discards?.[nodeId] === true
+  }
+
+  function cardDiscards(flowId: string): ReadonlyMap<string, boolean> {
+    const discards = new Map<string, boolean>()
+    for (const node of readyGraph(flowId)?.nodes ?? []) {
+      if (cardDiscarded(flowId, node.id)) discards.set(node.id, true)
+    }
+    return discards
+  }
+
+  function takeDiscards(flowId: string, read: Readonly<Record<string, boolean>> | undefined, writesAtSend: number) {
+    const discards: Record<string, boolean> = { ...(read ?? {}) }
+    const writes = discardWrites.get(flowId)
+    for (const [nodeId, written] of writes ?? []) {
+      if (written.mark <= writesAtSend) writes!.delete(nodeId)
+      else discards[nodeId] = written.discarded
+    }
+    state.discards[flowId] = discards
+  }
+
+  function keepDiscard(flowId: string, nodeId: string, discarded: boolean) {
+    holdWriteMark += 1
+    if (!discardWrites.has(flowId)) discardWrites.set(flowId, new Map())
+    discardWrites.get(flowId)!.set(nodeId, { mark: holdWriteMark, discarded })
+    state.discards[flowId] = { ...(state.discards[flowId] ?? {}), [nodeId]: discarded }
+  }
+
+  let discardSeq = 0
+
+  function askCardDiscard(flowId: string, nodeId: string): boolean {
+    if (state.cardDiscard?.phase === 'running' || !menuItemEnabled(flowId, nodeId, 'discard')) return false
+    discardSeq += 1
+    state.cardDiscard = { seq: discardSeq, flowId, nodeId, phase: 'confirm', action: 'discard', errorCode: null, errorMessage: null }
+    return true
+  }
+
+  /** The source's discard write; null when it was refused (the dialog then shows why) or the tab moved on. */
+  async function writeDiscard(flowId: string, nodeId: string, on: boolean, reason: string | null, seq: number): Promise<boolean | null> {
+    const projectId = state.projectId
+    if (projectId === null || !source.discardCard) return null
+    try {
+      const discarded = await source.discardCard(projectId, flowId, nodeId, on, reason)
+      if (state.projectId !== projectId) return null
+      keepDiscard(flowId, nodeId, discarded)
+      refreshFlow(flowId)
+      return discarded
+    } catch (error) {
+      if (state.projectId !== projectId) return null
+      const refusal = error as { code?: string | null; message?: string } | null
+      if (!state.cardDiscard || state.cardDiscard.seq === seq) {
+        state.cardDiscard = { seq, flowId, nodeId, phase: 'failed', action: on ? 'discard' : 'cancel',
+          errorCode: refusal?.code ?? null, errorMessage: refusal?.message?.trim() || null }
+      }
+      return null
+    }
+  }
+
+  async function confirmCardDiscard(reason: string): Promise<boolean> {
+    const asked = state.cardDiscard
+    if (!asked || asked.action !== 'discard' || (asked.phase !== 'confirm' && asked.phase !== 'failed')) return false
+    state.cardDiscard = { ...asked, phase: 'running', errorCode: null, errorMessage: null }
+    const discarded = await writeDiscard(asked.flowId, asked.nodeId, true, reason.trim() || null, asked.seq)
+    if (discarded === true && state.cardDiscard?.seq === asked.seq) state.cardDiscard = null
+    return discarded === true
+  }
+
+  async function cancelCardDiscard(flowId: string, nodeId: string): Promise<boolean> {
+    if (!menuItemEnabled(flowId, nodeId, 'discard_cancel')) return false
+    discardSeq += 1
+    const discarded = await writeDiscard(flowId, nodeId, false, null, discardSeq)
+    return discarded === false
+  }
+
+  function closeCardDiscard() {
+    if (state.cardDiscard?.phase !== 'running') state.cardDiscard = null
+  }
+
   /** A shown Graph read's card Holds become the Flow's; a Hold write answered after the read was sent stays over it. */
-  function takeHolds(flowId: string, read: Readonly<Record<string, boolean>> | undefined, writesAtSend: number) {
+  function takeHolds(flowId: string, read: Readonly<Record<string, boolean>> | undefined, writesAtSend: number,
+                     discards?: Readonly<Record<string, boolean>>) {
+    takeDiscards(flowId, discards, writesAtSend)
     const holds: Record<string, boolean> = { ...(read ?? {}) }
     const writes = holdWrites.get(flowId)
     for (const [nodeId, written] of writes ?? []) {
@@ -147,6 +243,8 @@ export function createCenterCards(deps: CenterCardDeps) {
       busy: !!flowRun?.action || flowRun?.approving != null || flowRun?.holding != null || state.timeMachine?.phase === 'running',
       canHold: runControl.canHold,
       canTimeMachine: runControl.canTimeMachine,
+      discarded: cardDiscarded(flowId, nodeId),
+      canDiscard: !!source.discardCard,
     })
   }
 
@@ -247,6 +345,8 @@ export function createCenterCards(deps: CenterCardDeps) {
 
   function chooseCardMenu(flowId: string, nodeId: string, key: FlowCardMenuKey) {
     if (key === 'time_machine') askTimeMachine(flowId, nodeId)
+    else if (key === 'discard') askCardDiscard(flowId, nodeId)
+    else if (key === 'discard_cancel') void cancelCardDiscard(flowId, nodeId)
     else void setCardHold(flowId, nodeId, key === 'hold_set')
   }
 
@@ -265,7 +365,13 @@ export function createCenterCards(deps: CenterCardDeps) {
     askTimeMachine,
     confirmTimeMachine,
     closeTimeMachine,
-    forget: (flowId: string) => { holdWrites.delete(flowId) },
-    clear: () => { holdWrites.clear() },
+    cardDiscarded,
+    cardDiscards,
+    askCardDiscard,
+    confirmCardDiscard,
+    cancelCardDiscard,
+    closeCardDiscard,
+    forget: (flowId: string) => { holdWrites.delete(flowId); discardWrites.delete(flowId) },
+    clear: () => { holdWrites.clear(); discardWrites.clear() },
   }
 }

@@ -190,6 +190,8 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   readonly integrationBlockedBy?: string | null
   /** the card is held (Hold). Absent = false. */
   readonly hold?: boolean
+  /** F137: the card is discarded (폐기됨). Absent = false. */
+  readonly discarded?: boolean
   /** the card's document holds a question still unanswered. Absent = false. */
   readonly question?: boolean
   /** F57-3 (Q-10): whose turn the card's question is (`question_state`: `ai_answering` / `awaiting_human`). Absent = not sent. */
@@ -298,6 +300,8 @@ export interface FlowGraph {
    * node key — also of cards the run has no node run of. Absent: not read (a sample source, or that read failed).
    */
   readonly holds?: Readonly<Record<string, boolean>>
+  /** F137: the discarded cards the same Graph read tells (`discarded`), by node key. Absent: not read. */
+  readonly discards?: Readonly<Record<string, boolean>>
 }
 
 /**

@@ -469,3 +469,29 @@
   outline: 2px solid #ff9d51;
   outline-offset: 2px;
 }
+
+/* F137: a discarded card — greyed, dashed frame, "⊘ 폐기됨" at the end of its head row. Its documents stay reachable. */
+.flow-node-card.is-discarded {
+  border-style: dashed;
+  border-color: var(--fg2-muted, #7a8699);
+  background: linear-gradient(145deg, #1c2430, #171e28);
+  box-shadow: none;
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.flow-node-card.is-discarded .flow-node-title {
+  text-decoration: line-through;
+}
+
+.flow-node-discarded {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid var(--fg2-muted, #7a8699);
+  border-radius: 8px;
+  color: var(--fg2-muted, #aab4c3);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}

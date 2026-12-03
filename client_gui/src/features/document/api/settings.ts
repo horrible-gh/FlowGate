@@ -39,7 +39,7 @@
 // row to store them (Q 402), instruction use / after-review are not stored at all.
 import { toCardAiRoles, type CardAiRoles } from './settingsRoleValues'
 import { normalizeApiError } from '@shared/apiErrors'
-import { getRequest, patchRequest } from '@shared/api'
+import { deleteRequest, getRequest, patchRequest, postRequest } from '@shared/api'
 import { canvasHeaders } from '@shared/canvasClient'
 
 const API = '/api/v1'
@@ -589,4 +589,28 @@ export function settingsErrorOf(error: unknown): SettingsError {
   else if (status === 400 || status === 422) kind = 'invalid'
   else kind = 'other'
   return { kind, status, code }
+}
+
+// F137: a card's discard (카드 폐기) — POST /api/v1/flows/{flow_id}/nodes/{node_key}/discard {reason?} discards it,
+// DELETE takes it back (폐기 취소). Both answer { flow_id, node_key, changed, discarded, discard_reason }. The card stays on
+// the canvas with its documents; the Flow and the cards below it no longer wait for it. Refusals: 409
+// graph_discard_done_node (a done card: use 되돌리기), 409 graph_run_locked (a stopping run), 409 flow_disposed, 404.
+
+export interface SettingsNodeDiscardAnswer {
+  readonly discarded: boolean
+  readonly changed: boolean
+  readonly reason: string | null
+}
+
+/** Discards (on) or takes back the discard of (off) a card; a refusal rejects with settingsNodeRefusal's Error. */
+export async function settingsNodeDiscardWrite(flowId: string, nodeKey: string, on: boolean, reason?: string | null): Promise<SettingsNodeDiscardAnswer> {
+  const url = `${API}/flows/${encodeURIComponent(flowId)}/nodes/${encodeURIComponent(nodeKey)}/discard`
+  try {
+    const text = (reason ?? '').trim()
+    const response = on ? await postRequest<unknown>(url, text ? { reason: text } : {}, canvasHeaders()) : await deleteRequest<unknown>(url)
+    const data = record(response.data)
+    return { discarded: data.discarded === true, changed: data.changed === true, reason: typeof data.discard_reason === 'string' ? data.discard_reason : null }
+  } catch (error) {
+    throw settingsNodeRefusal(error)
+  }
 }

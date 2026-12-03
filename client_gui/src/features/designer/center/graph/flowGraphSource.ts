@@ -102,6 +102,7 @@ export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
   /** the card (node key) whose merge this card's merge waits for, or null. */
   readonly integrationBlockedBy?: string | null
   readonly hold?: boolean
+  readonly discarded?: boolean
   /** the card's document holds a question still unanswered. */
   readonly question?: boolean
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
@@ -275,6 +276,11 @@ export interface FlowGraphSource {
    * setting changes: nothing runs before the next command. Rejects with a FlowRunError (the server's code).
    */
   writeCardHold?(projectId: string, flowId: string, nodeKey: string, on: boolean): Promise<boolean>
+  /**
+   * F137: discards (`on`) a card / takes its discard back (폐기 취소); answers whether it is discarded now. A refusal
+   * rejects with the server's Error (`code`, `status`). Absent = the Canvas discards nothing.
+   */
+  discardCard?(projectId: string, flowId: string, nodeKey: string, on: boolean, reason?: string | null): Promise<boolean>
   /**
    * the Graph Time Machine of a done node of the run — the node and every node below it.
    * Answers what it did and the run after it; a refusal rejects with a FlowRunError (`timeMachine` when blocked).

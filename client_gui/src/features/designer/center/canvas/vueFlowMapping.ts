@@ -100,6 +100,8 @@ export interface FlowGateNodeData {
   integrationBlockedConflict?: boolean
   /** the card is held (Hold). */
   hold?: boolean
+  /** F137: the card is discarded (greyed, "⊘ 폐기됨"). */
+  discarded?: boolean
   /** the card's document holds a question still unanswered (the [Q] mark). */
   question?: boolean
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
@@ -164,6 +166,8 @@ export interface VueFlowNodeOptions extends Partial<FlowGateApprovalOptions> {
   marks?: FlowRunMarks
   /** each card's Hold as the session judges it (by node id); absent = from the node runs. */
   holds?: ReadonlyMap<string, boolean>
+  /** F137: the discarded cards as the session judges them (by node id); absent = from the node runs. */
+  discards?: ReadonlyMap<string, boolean>
 }
 
 export function toVueFlowNodes(
@@ -230,6 +234,14 @@ export function toVueFlowNodes(
       ? options.holds.get(node.id)
       : runNode && typeof runNode.hold === 'boolean' ? runNode.hold : node.nodeRun?.hold
     if (hold === true) data.hold = true
+    // F137: a discarded card is drawn greyed with its "⊘ 폐기됨" mark (never held as well).
+    const discarded = options.discards
+      ? options.discards.get(node.id)
+      : runNode && typeof runNode.discarded === 'boolean' ? runNode.discarded : node.nodeRun?.discarded
+    if (discarded === true) {
+      data.discarded = true
+      delete data.hold
+    }
     const question = runNode && typeof runNode.question === 'boolean' ? runNode.question : node.nodeRun?.question
     if (question === true) {
       data.question = true

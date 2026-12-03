@@ -105,9 +105,12 @@ def _with_hold(flow_id: str, *wires: Optional[dict]) -> None:
     """``hold`` on each node of the wires (the card's Hold, kept by node key whatever the revision)."""
     from flowgate.flow.graph.ports import graph_execution_hooks
     held = frozenset(graph_execution_hooks.call("held_nodes", flow_id) or ())
+    # F137: ``discarded`` on each node too (a discarded card is in ``held_nodes`` but is not shown held).
+    discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
     for wire in wires:
         for node in (wire or {}).get("nodes", []):
-            node["hold"] = node["node_key"] in held
+            node["hold"] = node["node_key"] in held and node["node_key"] not in discarded
+            node["discarded"] = node["node_key"] in discarded
 
 
 def _with_title_states(flow_id: str, carried: bool, *wires: Optional[dict]) -> None:

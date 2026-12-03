@@ -32,7 +32,8 @@ export const PLANNED_COMMANDS: readonly MenuCommand[] = Object.freeze([
 ])
 /** flowgate.v02.0060 T#2 — the card's existing run menu (0061 T#15: Hold 설정 / 해제, 되돌리기) shown inside the card
  * menu, so one menu stays open on a card. Not part of the mockup's 40; they keep their own rules and path. */
-export const CARD_RUN_COMMANDS = ['node.run.holdSet', 'node.run.holdRelease', 'node.run.timeMachine'] as const
+// F137: 폐기… / 폐기 취소 (node.run.discard / node.run.discardCancel) go the same way.
+export const CARD_RUN_COMMANDS = ['node.run.holdSet', 'node.run.holdRelease', 'node.run.timeMachine', 'node.run.discard', 'node.run.discardCancel'] as const
 export type CardRunCommand = typeof CARD_RUN_COMMANDS[number]
 export type MenuItemCommand = MenuCommand | CardRunCommand
 export type ConnectedCommands = ReadonlySet<MenuItemCommand> | readonly MenuItemCommand[]

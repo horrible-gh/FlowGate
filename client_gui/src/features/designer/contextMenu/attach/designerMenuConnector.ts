@@ -99,6 +99,8 @@ const RUN_COMMANDS: Readonly<Record<FlowCardMenuKey, CardRunCommand>> = {
   hold_set: 'node.run.holdSet',
   hold_release: 'node.run.holdRelease',
   time_machine: 'node.run.timeMachine',
+  discard: 'node.run.discard',
+  discard_cancel: 'node.run.discardCancel',
 }
 const RUN_KEYS = Object.fromEntries(Object.entries(RUN_COMMANDS).map(([key, command]) => [command, key])) as Record<CardRunCommand, FlowCardMenuKey>
 

@@ -79,10 +79,37 @@ export default {
     hold: 'Hold',
     // the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — このカードは実行で開かれません',
+    // F137 — a discarded card's mark and the discard confirmation.
+    discarded: '⊘ 破棄済み',
+    discarded_icon: '破棄されたカード — 実行で開かれず、下のカードと Flow はこのカードを待ちません',
+    discard: {
+      title: 'カードの破棄',
+      confirm_line: '「{card}」カードを破棄します。',
+      keep_line: 'カードは削除されず、灰色の「破棄済み」として残ります。指示書・レポートもそのまま保存されます。',
+      flow_line: '実行中またはレビュー待ちなら AI の作業を止め、下のカードと Flow はこのカードを待たずに進みます。',
+      undo_line: '同じメニューの「破棄を取り消す」で元に戻せます。',
+      reason_label: '理由 (任意)',
+      reason_placeholder: '例: 要件が変わって不要になった',
+      confirm: '破棄',
+      cancel: 'キャンセル',
+      close: '閉じる',
+      running: '破棄しています…',
+      failed: '破棄できませんでした。',
+      cancel_failed: '破棄を取り消せませんでした。',
+      refusals: {
+        graph_discard_done_node: '完了したカードは破棄できません。「ここから戻す」を使ってください。',
+        graph_run_locked: '実行を停止中のため今は変更できません。少し後で再試行してください。',
+        graph_time_machine_in_progress: '戻す作業中のため今は変更できません。',
+        flow_disposed: '破棄された Flow のカードは変更できません。',
+        node_not_found: 'カードが見つかりません。画面を更新してください。',
+      },
+    },
     card_menu: {
       hold_set: 'Hold を設定',
       hold_release: 'Hold を解除',
       time_machine: 'ここから戻す (Graph Time Machine)',
+      discard: '破棄…',
+      discard_cancel: '破棄を取り消す',
       with_reason: '{label} — {reason}',
       reasons: {
         run_locked: '実行中は変更できません',

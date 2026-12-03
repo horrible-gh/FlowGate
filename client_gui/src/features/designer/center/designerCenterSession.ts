@@ -138,6 +138,7 @@ export type {
   FlowGraphLoad,
   FlowRunStatus,
   FlowTimeMachineDialog,
+  FlowCardDiscardDialog,
   LayoutNotice,
 } from './centerSessionTypes'
 
@@ -154,6 +155,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     runs: {},
     holds: {},
     timeMachine: null,
+    discards: {},
+    cardDiscard: null,
   })
 
   const archive = createCenterArchive({
@@ -433,6 +436,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     state.views = {}
     state.holds = {}
     state.timeMachine = null
+    state.discards = {}
+    state.cardDiscard = null
   }
 
   function openFlow(request: CenterFlowOpenRequest, options: { seedNode?: CanvasNodeSpec } = {}) {
@@ -473,6 +478,8 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     delete state.views[flowId]
     delete state.holds[flowId]
     if (state.timeMachine?.flowId === flowId) state.timeMachine = null
+    delete state.discards[flowId]
+    if (state.cardDiscard?.flowId === flowId) state.cardDiscard = null
   }
 
   function retryGraph(flowId: string) {
@@ -757,6 +764,12 @@ export function createDesignerCenterSession(options: DesignerCenterSessionOption
     askTimeMachine: cards.askTimeMachine,
     confirmTimeMachine: cards.confirmTimeMachine,
     closeTimeMachine: cards.closeTimeMachine,
+    cardDiscarded: cards.cardDiscarded,
+    cardDiscards: cards.cardDiscards,
+    cardDiscard: computed(() => exposed.cardDiscard),
+    confirmCardDiscard: cards.confirmCardDiscard,
+    cancelCardDiscard: cards.cancelCardDiscard,
+    closeCardDiscard: cards.closeCardDiscard,
     isFlowReadOnly,
     isFlowArchived,
     setFlowArchived,

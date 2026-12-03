@@ -87,6 +87,11 @@ export interface FlowCardHoldLoaders {
   write(flowId: string, nodeKey: string, on: boolean): Promise<boolean>
 }
 
+/** F137: a card's discard write (features/document settingsNodeDiscardWrite); answers whether it is discarded now. */
+export interface FlowCardDiscardLoaders {
+  write(flowId: string, nodeKey: string, on: boolean, reason?: string | null): Promise<boolean>
+}
+
 /** the card Holds a Graph read tells (draft and latest revision nodes, by node key). */
 export function toCardHolds(definition: FlowGraphDefinition): Record<string, boolean> {
   const holds: Record<string, boolean> = {}
@@ -94,6 +99,15 @@ export function toCardHolds(definition: FlowGraphDefinition): Record<string, boo
     if (typeof node.hold === 'boolean') holds[node.nodeKey] = node.hold
   }
   return holds
+}
+
+/** F137: the discarded cards a Graph read tells (draft and latest revision nodes, by node key). */
+export function toCardDiscards(definition: FlowGraphDefinition): Record<string, boolean> {
+  const discards: Record<string, boolean> = {}
+  for (const node of [...(definition.latestRevision?.nodes ?? []), ...(definition.draft?.nodes ?? [])]) {
+    if (typeof node.discarded === 'boolean') discards[node.nodeKey] = node.discarded
+  }
+  return discards
 }
 
 const toRunInfo = (run: FlowRunAnswer): FlowRunInfo => ({
@@ -257,12 +271,17 @@ export function createServerFlowGraphSource(
   loaders: FlowCanvasLoaders,
   readDocument?: (docId: string) => Promise<FlowDocumentLink>,
   cardHold?: FlowCardHoldLoaders,
+  cardDiscard?: FlowCardDiscardLoaders,
 ): FlowGraphSource {
   const graphLoaders = loaders.saveFlowGraphDraft && loaders.validateFlowGraphDraft && loaders.confirmFlowGraphRevision
   const runLoaders = loaders.loadFlowRun && loaders.startFlowRun && loaders.stopFlowRun && loaders.resumeFlowRun
   // the card Holds of a Canvas read, read beside it; a failed Graph read leaves them unknown.
-  const readHolds = (flowId: string): Promise<Record<string, boolean> | null> =>
-    cardHold && loaders.loadFlowGraph ? loaders.loadFlowGraph(flowId).then(toCardHolds, () => null) : Promise.resolve(null)
+  // F137: the discarded cards come with the same Graph read.
+  type CardMarks = { holds: Record<string, boolean>; discards: Record<string, boolean> }
+  const readHolds = (flowId: string): Promise<CardMarks | null> =>
+    cardHold && loaders.loadFlowGraph
+      ? loaders.loadFlowGraph(flowId).then((definition) => ({ holds: toCardHolds(definition), discards: toCardDiscards(definition) }), () => null)
+      : Promise.resolve(null)
   // A Canvas read asked while a read of the same Flow and view is still out gets its own answer. `getRequest` hands a GET
   // of the same address still on its way to the next caller, so that answer may predate the change this read is for: a
   // command card run that ends within milliseconds of its start sends its end signal while the read its start signal
@@ -284,9 +303,9 @@ export function createServerFlowGraphSource(
     isSample: false,
     // The Flow id is the global v0.1 group id; the project id is not part of the address.
     loadGraph: async (_projectId: string, flowId: string, view?: string) => {
-      const [canvas, holds] = await readCanvas(flowId, view ?? 'latest')
+      const [canvas, marks] = await readCanvas(flowId, view ?? 'latest')
       const graph = toFlowGraph(canvas)
-      return holds ? { ...graph, holds } : graph
+      return marks ? { ...graph, holds: marks.holds, discards: marks.discards } : graph
     },
     saveLayout: async (_projectId: string, flowId: string, change: FlowLayoutChange): Promise<FlowLayoutSaveResult> => {
       const result = await loaders.saveFlowCanvasLayout(flowId, toLayoutInput(change))
@@ -355,6 +374,7 @@ export function createServerFlowGraphSource(
       toFlowGraph(await loaders.loadFlowCanvas(flowId, view ?? 'latest')),
     readDocumentLink: readDocument ? (_projectId, docId) => readDocument(docId) : undefined,
     writeCardHold: cardHold ? (_projectId, flowId, nodeKey, on) => cardHold.write(flowId, nodeKey, on) : undefined,
+    discardCard: cardDiscard ? (_projectId, flowId, nodeKey, on, reason) => cardDiscard.write(flowId, nodeKey, on, reason) : undefined,
     timeMachine:
       runLoaders && loaders.timeMachineFlowRunNode
         ? async (_projectId, runId, nodeKey) => {

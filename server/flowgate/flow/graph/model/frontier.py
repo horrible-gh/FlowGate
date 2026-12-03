@@ -90,6 +90,9 @@ class RunState:
     step_targets: Optional[frozenset] = None   # a step's targets; None: a full command or a step not begun yet
     held: frozenset = frozenset()      # never opened — the held node keys (and a bound node waiting for its root)
     approval_wakes: bool = False       # WP-3: an idle run a person's decision takes back to running
+    # F137: discarded cards — never opened (they are in ``held`` too) and never waited for: a discarded predecessor or
+    # run target counts as finished (``finished``).
+    discarded: frozenset = frozenset()
 
     def node(self, key: str) -> Optional[NodeRun]:
         return self.node_runs.get(key)
@@ -97,6 +100,13 @@ class RunState:
     def in_command(self, key: str) -> bool:
         """may the current command open ``key``? A step opens only its targets."""
         return self.mode != MODE_STEP or self.step_targets is None or key in self.step_targets
+
+    def finished(self, key: str) -> bool:
+        """F137: ``key`` is done, or discarded (nothing waits for a discarded card)."""
+        if key in self.discarded:
+            return True
+        node = self.node_runs.get(key)
+        return node is not None and node.status == "done"
 
     def open_nodes(self) -> list[str]:
         return sorted(k for k, n in self.node_runs.items() if n.status == "open")
@@ -168,7 +178,7 @@ def virtual(s: RunState, d: Decision) -> RunState:
     status = "idle" if d.run_transition == "completed" else s.status
     return RunState(status, nodes, [p for p in s.pending if p not in done],
                     s.open_decided | frozenset(d.open), s.has_active_attempts, s.mode, s.step_targets, s.held,
-                    s.approval_wakes)
+                    s.approval_wakes, s.discarded)
 
 
 def transition_doc(s: RunState, nr: NodeRun, event: RunEvent) -> Any:
@@ -277,7 +287,7 @@ def run_candidates(revision: Graph, s: RunState) -> list[str]:
     for e in revision.live_edges():
         preds.setdefault(e.target, []).append(e.source)
     ready = [key for key in revision.node_keys() if key in targets
-             and all((s.node(p) or NodeRun(p, "pending")).status == "done" for p in preds.get(key, ()))]
+             and all(s.finished(p) for p in preds.get(key, ()))]
     return openable_only(s, ready)
 
 
@@ -297,7 +307,7 @@ def in_edge_states(revision: Graph, s: RunState, target: str) -> list[dict]:
         if e.target != target:
             continue
         status = (s.node(e.source) or NodeRun(e.source, "pending")).status
-        state = "completed" if status == "done" else ("not_run" if status in ("pending", "open", "review") else "inactive")
+        state = "completed" if status == "done" or e.source in s.discarded else ("not_run" if status in ("pending", "open", "review") else "inactive")
         out.append({"edge_id": e.edge_id, "source": e.source, "state": state})
     return out
 

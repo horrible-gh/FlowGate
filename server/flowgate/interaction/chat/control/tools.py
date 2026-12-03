@@ -432,4 +432,9 @@ def descriptors():
         {"name": SET_ROLES_TOOL, "description": SET_ROLES_DESCRIPTION, "schema": SET_ROLES_SCHEMA,
          "handler": set_roles_call},
         {"name": OPTIONS_TOOL, "description": OPTIONS_DESCRIPTION, "schema": OPTIONS_SCHEMA, "handler": options_call},
-    ] + recovery_tools.descriptors()
+    ] + recovery_tools.descriptors() + _discard_tools().descriptors()
+
+
+def _discard_tools():
+    from flowgate.interaction.chat.control import discard_tools       # F137
+    return discard_tools
