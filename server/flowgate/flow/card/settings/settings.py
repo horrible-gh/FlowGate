@@ -449,8 +449,14 @@ def instruction_document(flow_id: str, node: dict) -> dict:
         # what an invalidated attempt of the node wrote is not this attempt's instruction: the line counts
         # as having none, so the instruction AI writes a new one (never into the old attempt's document).
         doc = None
-    return {"doc_type": doc_type, "doc_id": doc["doc_id"] if doc else None,
-            "written": bool(doc and doc.get("doc_review_status") != "rejected" and card_lines.has_body(doc))}
+    written = bool(doc and doc.get("doc_review_status") != "rejected" and card_lines.has_body(doc))
+    if written and fields.card_kind(node.get("node_type"), node.get("doc_type")) == fields.TEST:
+        # F134: a TEST card's scenario is written only with a case (``assignment.scenario_has_cases``), here as in the
+        # opening (``assignment.instruction_line_document``): a description put in from outside has the card's AI write
+        # the cases -- it never goes straight to the scenario review as a person's document.
+        from flowgate.flow.card.settings.stages import assignment as stage_assignment  # noqa: PLC0415 — it imports this module
+        written = stage_assignment.scenario_has_cases(doc)
+    return {"doc_type": doc_type, "doc_id": doc["doc_id"] if doc else None, "written": written}
 
 
 def required_instruction(flow_id: str, node: dict) -> Optional[str]:

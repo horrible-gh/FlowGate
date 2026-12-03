@@ -4619,16 +4619,38 @@ def _record_change_summary(doc_id: str, revision_no: int, summary: dict, actor_u
         logger.warning(f"[inbox] change summary event failed (ignored): {exc}")
 
 
-def _spec_ts_submission_failure(raw: Optional[str]) -> Optional[JSONResponse]:
+def _spec_ts_submission_failure(raw: Optional[str], existing: Optional[str] = None) -> Optional[JSONResponse]:
     """400 for a TS body with no case a run can take, else None.
 
     A specification TS (test_contract_version: 2) must validate (0549 T0008). A TS without the marker (legacy
     executable) must hold one or more ``## Test Cases`` blocks that parse: a description with no case block used to
     pass here as "legacy" and leave a scenario of zero cases (F134). The refusal names each problem (case and field)
-    and the TS authoring help, so the writer can fix it and send it again."""
+    and the TS authoring help, so the writer can fix it and send it again.
+
+    ``existing``: the body an edit replaces (None: a new document, or not read). F134: the TS help keeps the legacy
+    grammar "only when revising an existing legacy executable TS"; a description or an empty body has no marker either,
+    so a writer took it for a legacy TS and wrote legacy cases a card's approval and test run never take. A legacy
+    body now replaces only a legacy body that holds cases; anything else is written as a specification."""
     from flowgate.delivery.verify.runs import spec as test_spec_service
 
     text = raw or ""
+    legacy_text = test_spec_service.detect_contract_version(text) == test_spec_service.CONTRACT_LEGACY
+    if legacy_text and existing is not None and not (
+            test_spec_service.detect_contract_version(existing) == test_spec_service.CONTRACT_LEGACY
+            and test_spec_service.has_cases(existing)):
+        return _fail(
+            400,
+            "TS is not a legacy executable TS, so it cannot be written in the legacy grammar: write it as a "
+            f"specification ({test_spec_service.CONTRACT_KEY}: {test_spec_service.CONTRACT_SPEC} in the frontmatter, "
+            f"a '## {test_spec_service.SPEC_SECTION_NAMES[0]}' section and one or more '### TC-001: <title>' cases).",
+            help_url="/flowgate/api/v1/help/items/authoring_guide/TS",
+            error={
+                "code": "invalid_spec",
+                "details": {"reason": "invalid_spec", "errors": [
+                    {"code": "legacy_not_revisable",
+                     "message": "Only a legacy executable TS with test cases is revised in the legacy grammar."}]},
+            },
+        )
     errors = test_spec_service.case_errors(text)
     if not errors:
         return None

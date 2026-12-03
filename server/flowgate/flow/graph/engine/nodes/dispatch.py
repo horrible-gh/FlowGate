@@ -282,11 +282,36 @@ def start_ai(job: dict) -> None:
     except Exception as exc:  # noqa: BLE001
         _log.warning("graph AI start failed run=%s node=%s: %s", job["run_id"], job["node_key"], exc)
         if not graph_execution_hooks.call("start_failed", job.get("graph_exec_id"), exc):
+            if _attempt_already_running(job, exc):
+                _log.info("graph AI start of run=%s node=%s overlapped its attempt's running execution: not a failure",
+                          job["run_id"], job["node_key"])
+                return
             failure = {"start_failure": _start_failure(exc)}
             info = _start_failure_info(exc)
             if info:
                 failure["start_failure_info"] = info            # kept by the failure record
             record_ai_failure({**job, **failure})
+
+
+def _attempt_already_running(job: dict, exc: BaseException) -> bool:
+    """F134: a start refused ``run_in_progress`` while the job's own attempt already has an execution an AI run owns
+    (running, or requested and claimed) is a second start of the same work, not the stage's failure: that execution's
+    end judges the stage. Recording it failed the stage (``ai_unavailable``) while its AI was still writing, and the
+    card stopped red although the run then succeeded. Any other refusal -- another attempt's or another card's run, or
+    no live execution of the attempt -- is recorded as before. A read that fails records it too."""
+    detail = getattr(exc, "detail", None)
+    if not isinstance(detail, dict) or detail.get("code") != "run_in_progress":
+        return False
+    try:
+        attempt = job.get("graph_attempt_id") or run_store.active_attempt_id(job["run_id"], job["node_key"])
+        if not attempt:
+            return False
+        return run_store._one(
+            "SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? AND (status = 'running' "
+            "OR (status = 'requested' AND ai_run_id IS NOT NULL)) LIMIT 1", [attempt]) is not None
+    except Exception:  # noqa: BLE001 — not judged: the refusal is recorded as before
+        _log.warning("attempt execution not read run=%s node=%s", job.get("run_id"), job.get("node_key"), exc_info=True)
+        return False
 
 
 def _start_failure(exc: BaseException) -> str:

@@ -74,11 +74,53 @@ def _line(monkeypatch, body, *, status=None):
     return doc
 
 
-@pytest.mark.parametrize("body, written", [(SPEC, True), (LEGACY_TS, True), (DESCRIPTION, False)])
+# F134 (2): a card's approval and test run take a specification only, so a legacy TS is no written scenario either.
+@pytest.mark.parametrize("body, written", [(SPEC, True), (LEGACY_TS, False), (DESCRIPTION, False), (EMPTY_SPEC, False)])
 def test_a_test_card_scenario_is_written_only_with_a_case(monkeypatch, body, written):
     _line(monkeypatch, body)
     found = sa.instruction_line_document("f", TEST_NODE, {"instruction_type": "TS"})
     assert found == {"doc_id": "d_ts", "written": written}
+
+
+@pytest.mark.parametrize("body, written", [(SPEC, True), (LEGACY_TS, False), (DESCRIPTION, False)])
+def test_the_writing_stage_judges_a_test_card_scenario_the_same_way(monkeypatch, body, written):
+    """F134 (1): the instruction stage's own start (``settings.instruction_document`` -> ``_instruction_job``) used to
+    count any body as written, so a description went straight to the scenario review as a person's document."""
+    from flowgate.flow.card.settings import settings
+
+    _line(monkeypatch, body)
+    monkeypatch.setattr(settings, "_assigned", lambda *a: ("att_1", {"instruction_type": "TS"}))
+    monkeypatch.setattr(settings.card_slots, "preparation_slot", lambda *a: "scenario")
+    found = settings.instruction_document("f", TEST_NODE)
+    assert found == {"doc_type": "TS", "doc_id": "d_ts", "written": written}
+
+
+def test_the_writing_stage_keeps_the_body_rule_for_a_run_card(monkeypatch):
+    from flowgate.flow.card.settings import settings
+
+    _line(monkeypatch, DESCRIPTION)
+    monkeypatch.setattr(settings, "_assigned", lambda *a: ("att_1", {"instruction_type": "T"}))
+    monkeypatch.setattr(settings.card_slots, "preparation_slot", lambda *a: "instruction")
+    node = {"node_key": "gn_r", "node_type": "document", "doc_type": "D"}
+    assert settings.instruction_document("f", node)["written"] is True
+
+
+# ── a legacy body replaces only a legacy TS ──────────────────────────────────
+
+@pytest.mark.parametrize("existing, refused", [(DESCRIPTION, True), ("", True), (SPEC, True), (LEGACY_TS, False),
+                                               (None, False)])
+def test_a_legacy_body_replaces_only_a_legacy_ts_with_cases(existing, refused):
+    """F134 (2): a description has no contract marker either, and the TS help keeps the legacy grammar for "an existing
+    legacy TS" -- so the card's AI wrote legacy cases over it, which the approval refused (``scenario_no_cases``)."""
+    from flowgate.workspace.document.inbox import routes as inbox
+
+    resp = inbox._spec_ts_submission_failure(LEGACY_TS, existing)
+    assert (resp is not None) is refused
+    if refused:
+        body = json.loads(resp.body)
+        assert body["error"]["details"]["errors"][0]["code"] == "legacy_not_revisable"
+        assert "test_contract_version: 2" in body["error_message"]
+    assert inbox._spec_ts_submission_failure(SPEC, existing) is None       # a specification is taken over anything
 
 
 def test_a_run_card_instruction_keeps_its_body_rule(monkeypatch):
@@ -175,6 +217,39 @@ def test_a_rejected_document_is_reworked_on_an_automatic_retry_too(monkeypatch):
     assert row["rework_provider_id"] == "ai_writer"
 
 
-def test_a_person_s_document_that_is_not_rejected_keeps_no_ai_rework(monkeypatch):
+def test_a_person_s_scenario_is_reworked_by_the_card_ai_from_its_first_review(monkeypatch):
+    """F134 (3): a rejection of a person's scenario goes on to the card AI's rework, never ``manual_write_wait``."""
+    row = _start_review(monkeypatch, author="person", rejected=False, write_ai=True)
+    assert row["rework_provider_id"] == "ai_writer"
+
+
+def test_a_person_s_run_card_instruction_that_is_not_rejected_keeps_no_ai_rework(monkeypatch):
+    monkeypatch.setattr(sa, "kind_of", lambda n: sa.fields.RUN)
     row = _start_review(monkeypatch, author="person", rejected=False, write_ai=True)
     assert row["rework_provider_id"] is None
+
+
+# ── a second start of a running attempt is no failure ────────────────────────
+
+class _Refused(Exception):
+    def __init__(self, code):
+        super().__init__(f"409 {code}")
+        self.detail = {"code": code, "run_id": "aiv2_20261203_000014"}
+
+
+@pytest.mark.parametrize("code, running, recorded", [("run_in_progress", True, False),
+                                                     ("run_in_progress", False, True),
+                                                     ("no_enabled_provider", True, True)])
+def test_a_second_start_of_a_running_attempt_is_not_recorded_as_a_failure(monkeypatch, code, running, recorded):
+    from flowgate.flow.graph.engine.nodes import dispatch
+
+    def starter(job):
+        raise _Refused(code)
+
+    seen = []
+    monkeypatch.setattr(dispatch, "_ai_starter", starter)
+    monkeypatch.setattr(dispatch.graph_execution_hooks, "call", lambda action, *a, **k: False)
+    monkeypatch.setattr(dispatch.run_store, "_one", lambda sql, params: {"present": 1} if running else None)
+    monkeypatch.setattr(dispatch, "record_ai_failure", lambda job: seen.append(job))
+    dispatch.start_ai({"run_id": "r", "node_key": "gn_t", "stage": "result", "graph_attempt_id": "att_1"})
+    assert bool(seen) is recorded

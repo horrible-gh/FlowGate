@@ -9,6 +9,15 @@ def _failure(doc, details):
     raise invalid("invalid_content", "content", "invalid_format", doc, validation=details)
 
 
+def _existing_text(doc):
+    """The body an edit of ``doc`` replaces, or None when it cannot be read (no rule is added then)."""
+    try:
+        from flowgate.delivery.verify.runs import service as test_run_service
+        return test_run_service._read_doc_content_or_empty(doc) if doc and doc.get("doc_id") else None
+    except Exception:  # noqa: BLE001 — unreadable: judged as a new body
+        return None
+
+
 class MarkdownRule:
     def __init__(self, request=None, kind="MARKDOWN"):
         self.request, self.kind = request, kind
@@ -27,7 +36,7 @@ class MarkdownRule:
         # deleted and re-added; submission/approval/test-run keep the no_cases rejection.
         structured_edit = getattr(self.request, "structured", None) is not None
         if self.kind == "TS" and not structured_edit:
-            result = inbox._spec_ts_submission_failure(text)
+            result = inbox._spec_ts_submission_failure(text, _existing_text(doc))
             if result is not None:
                 _failure(doc, json.loads(result.body))
         try:

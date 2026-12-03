@@ -103,7 +103,8 @@ class AgentRule:
                 errors = test_spec_service.parse_spec(text)["errors"]
                 # Editing may delete the last case. Approval and execution still reject no_cases.
                 if any(e["code"] != "no_cases" for e in errors):
-                    reject(inbox._spec_ts_submission_failure(text))
+                    # F134: a legacy body replaces only a legacy body with cases (``_spec_ts_submission_failure``)
+                    reject(inbox._spec_ts_submission_failure(text, type_rules._existing_text(doc)))
             # Duplicate and scope checks retain their defensive best-effort lookup contract.
             fingerprints, twin, scope = {}, None, None
             try:

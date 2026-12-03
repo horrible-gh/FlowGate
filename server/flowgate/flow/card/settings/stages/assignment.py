@@ -492,8 +492,12 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
             a = with_result_review_plan(a, attempt_id, author, r, inputs.stored or {})
     # F134 (반려됨 → 「실행」): a rejected document is reworked by the card's AI whoever wrote it (a person's upload, an
     # unknown author included) — its review never stops on "no rework AI" (``review_loop_rework_without_reworker``).
+    # F134 (2): a TEST card's scenario someone other than the card's AI wrote (a person, an unknown author) is reworked by
+    # the card's AI from its first review too -- a rejection then goes on to the rework, never waits for a person to
+    # write it again (``manual_write_wait``).
+    others_scenario = stage == INSTRUCTION_REVIEW and kind == fields.TEST and author != AI
     rework_rejected = (stage in REVIEW_STAGES and a["actor"] == AI and not a.get("rework_provider_id")
-                       and basis_rejected(basis))
+                       and (others_scenario or basis_rejected(basis)))
     if stage in REVIEW_STAGES and a["actor"] == AI and ((explicit_retry and author == AI) or rework_rejected):
         # A new command resolves the reworker from today's write role, never seq 0's author.
         write_role = "instruction" if stage == INSTRUCTION_REVIEW else "execution"
@@ -668,13 +672,17 @@ def instruction_line_document(flow_id: str, node: dict, plan: dict) -> dict:
 
 
 def scenario_has_cases(doc: Optional[dict]) -> bool:
-    """A TEST card's scenario (TS) holds one or more cases a run can take (``spec.has_cases``); unreadable is none."""
+    """A TEST card's scenario (TS) is a specification (contract 2) holding one or more cases with no error; unreadable
+    is none. F134: the same standard as the TS approval (``_require_test_gate_for_approval``) and the card's test run
+    (``load_spec_ts``), which take a specification only -- a legacy executable TS on a card is the AI's to write again
+    as a specification, never a written scenario that the approval or the test run refuses later."""
     if not doc:
         return False
     from flowgate.delivery.verify.runs import service as test_run_service  # noqa: PLC0415 — the TS reader
     from flowgate.delivery.verify.runs import spec as test_spec_service  # noqa: PLC0415
     try:
-        return test_spec_service.has_cases(test_run_service._read_doc_content_or_empty(doc))
+        text = test_run_service._read_doc_content_or_empty(doc)
+        return test_spec_service.is_spec_content(text) and test_spec_service.has_cases(text)
     except Exception:  # noqa: BLE001 — a body that cannot be judged is no case: the card writes its scenario
         _log.warning("scenario cases not read doc=%s", doc.get("doc_id"), exc_info=True)
         return False
