@@ -142,7 +142,8 @@ def update_command_limits(body: RuntimeSettingsPatch, user=Depends(require_permi
 @router.get("/command-limits/status")
 def command_limits_status(user=Depends(require_permission("system.settings.manage"))):
     """Live state: whether RAM ceilings apply here, the budget in use, and per line the running and
-    waiting commands and the 7-day memory peak."""
+    waiting commands, the 7-day memory peak and ``queue`` (F127-5): ``{"waiting": [...],
+    "running": [...]}`` of ``{request_id, line, summary, status, enqueued_at, started_at}``."""
     from flowgate.infra.process import command_limits
     return command_limits.status()
 

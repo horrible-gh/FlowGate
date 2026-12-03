@@ -6,6 +6,7 @@ program or its language:
 - ``selfcheck``: TR Self-check runs (``delivery.report.self_check``)
 - ``ai``: commands an AI asks for while it works (run_command / chat-commands)
 - ``card``: card command lists (``card_commands``)
+- ``test``: test cards (F127-5)
 
 Each line has a CPU count, a RAM ceiling and a concurrency per command (0 = refused, 1 = one at a
 time). The ceilings cover the command and every process under it (``executor.spawn``: the
@@ -39,8 +40,8 @@ from flowgate.infra.process import memory_limit
 
 _log = logging.getLogger(__name__)
 
-SELFCHECK, AI, CARD = "selfcheck", "ai", "card"
-LINES = (SELFCHECK, AI, CARD)
+SELFCHECK, AI, CARD, TEST = "selfcheck", "ai", "card", "test"
+LINES = (SELFCHECK, AI, CARD, TEST)
 MIB = 1024 * 1024
 GIB = 1024 * MIB
 FIELDS = ("cpu", "ram_mb", "concurrency")
@@ -260,7 +261,7 @@ class _StoreLedger:
 
     def rows(self, host: str) -> list[dict]:
         rows = self._store()._fetch_all(
-            "SELECT slot_id, cmd_line, state, counted, ram_mb, ref FROM command_slots"
+            "SELECT slot_id, cmd_line, state, counted, ram_mb, ref, created_at FROM command_slots"
             " WHERE host_node_key = ? AND alive_until >= ?", [host, self._stamp()]) or []
         return [{**row, "line": row["cmd_line"]} for row in rows]
 
@@ -323,7 +324,8 @@ class _MemoryLedger:
     def add(self, slot_id, host, line, counted, ref) -> None:
         with self._lock:
             self._rows[slot_id] = {"slot_id": slot_id, "host": host, "line": line, "state": WAITING,
-                                   "counted": int(counted), "ram_mb": 0, "ref": ref}
+                                   "counted": int(counted), "ram_mb": 0, "ref": ref,
+                                   "created_at": datetime.now().astimezone().isoformat(timespec="seconds")}
 
     def admit(self, slot_id, host, line, counted, concurrency, need, budget, ref) -> bool:
         with self._lock:
@@ -331,7 +333,8 @@ class _MemoryLedger:
             if not _fits(rows, slot_id, line, counted, concurrency, need, budget):
                 return False
             row = self._rows.setdefault(slot_id, {"slot_id": slot_id, "host": host, "line": line,
-                                                  "counted": int(counted), "ref": ref})
+                                                  "counted": int(counted), "ref": ref,
+                                                  "created_at": datetime.now().astimezone().isoformat(timespec="seconds")})
             row.update(state=RUNNING, ram_mb=need)
             return True
 
@@ -575,6 +578,18 @@ def bound_slot() -> Slot | None:
     return getattr(_bound, "slot", None)
 
 
+def line_full(line: str) -> bool:
+    """Whether the line's running commands on this server already fill its concurrency (the RAM
+    budget not looked at). The queue passes such a line over; a line with room whose oldest
+    request still does not fit waits for RAM."""
+    try:
+        rows = _ledger().rows(_host())
+    except Exception:  # noqa: BLE001 -- unknown: let admission decide
+        return False
+    running = sum(1 for r in rows if r["line"] == line and r["state"] == RUNNING and int(r.get("counted") or 0))
+    return running >= limits(line).concurrency
+
+
 def acquire(line: str, *, wait_sec: float | None = None,
             cancelled: Optional[Callable[[], object]] = None, count_concurrency: bool = True,
             ref: str | None = None) -> Slot:
@@ -690,6 +705,42 @@ def _selfcheck_counts(waiting_refs: list[str]) -> tuple[int, int] | None:
         return None
 
 
+QUEUE_REF_PREFIX = "cr_"     # command_queue request ids (F127-5)
+LIST_LIMIT = 50              # status lists: per line and state, oldest first
+
+
+def _queued_counts() -> dict[str, int]:
+    if _ledger() is not _store_ledger:     # unit tests without the store
+        return {}
+    from flowgate.infra.process import command_queue
+    return command_queue.queued_counts()
+
+
+def _ordered(items: list[dict]) -> list[dict]:
+    """Oldest first by ``enqueued_at`` (stable: equal stamps keep their order), at most ``LIST_LIMIT``."""
+    return sorted(items, key=lambda i: (i.get("enqueued_at") is None, i.get("enqueued_at") or ""))[:LIST_LIMIT]
+
+
+def _queue_lists(selfcheck_waiting: set[str], direct: dict[str, dict[str, list]]) -> dict[str, dict]:
+    """Per line the waiting and running requests (F127-5): the queues' rows, plus commands of
+    callers that still take a slot directly (``acquire``; no command summary, ``enqueued_at`` = when
+    the slot was asked for). Ordered and capped again after the merge."""
+    lists: dict[str, dict] = {line: {"waiting": [], "running": []} for line in LINES}
+    if _ledger() is _store_ledger:
+        try:
+            from flowgate.infra.process import command_queue
+            lists = command_queue.lists(selfcheck_waiting, LIST_LIMIT)
+        except Exception:  # noqa: BLE001 -- a status read never fails on a list
+            _log.warning("reading the command queue lists failed", exc_info=True)
+    for line, states in direct.items():
+        for state, rows in states.items():
+            lists.setdefault(line, {"waiting": [], "running": []})[state].extend(
+                {"request_id": row["slot_id"], "line": line, "summary": None,
+                 "status": "running" if state == "running" else "queued",
+                 "enqueued_at": row.get("created_at"), "started_at": None} for row in rows)
+    return {line: {state: _ordered(items) for state, items in states.items()} for line, states in lists.items()}
+
+
 def status() -> dict:
     """What the 명령 실행 screen draws live: whether RAM ceilings apply, the server's budget and
     every line's running / waiting counts and 7-day memory peak -- every instance of the server
@@ -707,20 +758,28 @@ def status() -> dict:
     waiting = {line: 0 for line in LINES}
     reserved = 0
     selfcheck_waiting: list[str] = []
+    direct: dict[str, dict[str, list]] = {line: {"waiting": [], "running": []} for line in LINES}
     for row in rows:
         if row["line"] not in running:
             continue
+        queued = str(row.get("ref") or "").startswith(QUEUE_REF_PREFIX)
         if row["state"] == RUNNING:
             running[row["line"]] += 1
             reserved += int(row["ram_mb"] or 0)
-        else:
+            if not queued and row["line"] != SELFCHECK:
+                direct[row["line"]]["running"].append(row)
+        elif not queued:                    # a queue request's admission try is counted as queued
             waiting[row["line"]] += 1
             if row["line"] == SELFCHECK and row.get("ref"):
                 selfcheck_waiting.append(row["ref"])
+            elif row["line"] != SELFCHECK:
+                direct[row["line"]]["waiting"].append(row)
+    queue = _queue_lists(set(selfcheck_waiting), direct)
+    queued_counts = _queued_counts()
     lines, total = [], 0
     for line in LINES:
         current = limits(line)
-        line_running, line_waiting = running[line], waiting[line]
+        line_running, line_waiting = running[line], waiting[line] + queued_counts.get(line, 0)
         if line == SELFCHECK:
             counts = _selfcheck_counts(selfcheck_waiting)
             if counts is not None:
@@ -732,6 +791,7 @@ def status() -> dict:
             "line": line, "cpu": current.cpu, "ram_mb": current.ram_mb, "concurrency": current.concurrency,
             "running": line_running, "waiting": line_waiting,
             "peak_7d_mb": None if peak is None else round(peak / MIB, 1),
+            "queue": queue.get(line, {"waiting": [], "running": []}),
         })
     return {
         "ram_limit": ram,

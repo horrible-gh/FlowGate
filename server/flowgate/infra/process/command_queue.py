@@ -1,0 +1,623 @@
+"""The command run queue and its controller (F127-1 R5, F127-5).
+
+A place that runs a command registers it (``enqueue``) and, when it needs the result, waits for
+it (``wait``). The controller -- one per server instance, all reading one table
+(``command_runs``) -- compares the lines' oldest requests and starts the oldest one only when its
+line's concurrency and the server's command RAM budget have room (``command_limits.acquire``: the same
+values, the same ledger and lock as before, so not-yet-moved callers and the queue share them).
+A request that does not fit stays queued. After every start the heads are compared again; a full
+line is passed over, but when the oldest head waits for RAM no younger request takes it.
+
+- Lines: ``ai``, ``card``, ``test``. Self-check stays on its own queue rows
+  (``tr_self_check_runs``: order, CPU reservation ``decide_reservation``, serial reserve, recovery)
+  and takes RAM through the same ledger; ``status`` lists both.
+- A request runs on the host it was registered on (its cwd is local there).
+- Restart: queued rows stay. A running row whose claim lapsed is recovered by the Self-check
+  release rule (``self_check.proof``): only when its owning server is proved dead (or is this
+  server and the run's worker thread is gone) the row is fenced (``command_runs.fence``); a run
+  whose spawn was never stamped goes back to the queue; a stamped one is ended only after its
+  whole tree is proved empty (verified kill first) -- ``cancelled`` when a cancel was asked, else
+  ``failed(command_interrupted)``; it is never run again. Not proved -> held, proved again next pass.
+- Wait limit: a request queued longer than ``command_limits.wait_limit_sec()`` fails.
+- env: ``env_ref`` names a builder registered with ``register_env`` (``name`` or ``name:arg``);
+  no env values are stored. ``None`` / ``inherit`` = the server's environment.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Callable, Optional
+
+from flowgate.infra.process import command_limits
+from flowgate.infra.process import command_runs as db
+
+_log = logging.getLogger(__name__)
+
+QUEUE_LINES = (command_limits.AI, command_limits.CARD, command_limits.TEST)
+LEASE_SEC = 60
+POLL_SEC = 1.0
+MAINTAIN_SEC = 15.0
+WAIT_POLL_SEC = 0.5
+
+# error codes
+DISABLED = "command_disabled"
+OVER_BUDGET = "command_ram_over_budget"
+WAIT_EXPIRED = "command_wait_expired"
+CANCELLED = "command_cancelled"
+TIMED_OUT = "command_timed_out"
+MEMORY_EXCEEDED = "command_memory_exceeded"
+SPAWN_FAILED = "command_spawn_failed"
+ENV_UNKNOWN = "command_env_unknown"
+INTERRUPTED = "command_interrupted"
+
+
+class QueueError(ValueError):
+    pass
+
+
+# ── env references ──────────────────────────────────────────────────────────
+
+_env_builders: dict[str, Callable[[str | None], dict[str, str]]] = {
+    "inherit": lambda _arg: dict(os.environ),
+}
+
+
+def register_env(name: str, builder: Callable[[str | None], dict[str, str]]) -> None:
+    """``builder(arg)`` returns the env of a request whose ``env_ref`` is ``name`` or ``name:arg``."""
+    _env_builders[name] = builder
+
+
+def _resolve_env(env_ref: str | None) -> dict[str, str]:
+    name, _, arg = (env_ref or "inherit").partition(":")
+    builder = _env_builders.get(name)
+    if builder is None:
+        raise QueueError(ENV_UNKNOWN)
+    return {str(k): str(v) for k, v in builder(arg or None).items()}
+
+
+# ── public functions ────────────────────────────────────────────────────────
+
+def _host() -> str:
+    return command_limits._host()
+
+
+def enqueue(line: str, argv: list[str], cwd: str | Path, *, env_ref: str | None = None,
+            timeout_seconds: int = 0, source_ref: str | None = None,
+            requested_by: str | None = None) -> dict:
+    """Register one command; returns the stored row (``run_id``). A refused line (concurrency 0)
+    is recorded failed at once (``command_disabled``)."""
+    if line not in QUEUE_LINES:
+        raise QueueError(f"not a queue line: {line!r}")
+    if not argv or not all(isinstance(part, str) for part in argv):
+        raise QueueError("argv must be a non-empty list of strings")
+    run_id = "cr_" + uuid.uuid4().hex[:24]
+    refused = command_limits.limits(line).concurrency == 0
+    row = db.create(run_id, line, _host(), list(argv), str(cwd), env_ref=env_ref,
+                    timeout_seconds=max(0, int(timeout_seconds or 0)), source_ref=source_ref,
+                    requested_by=requested_by, status=db.FAILED if refused else db.QUEUED,
+                    error_code=DISABLED if refused else None)
+    if not refused:
+        wake()
+    return row
+
+
+def cancel(run_id: str) -> dict | None:
+    """Cancel a waiting request at once, or ask whoever drives a running one (its worker, or
+    recovery) to end it cancelled. Tried again when the row moved between the two states
+    meanwhile, so a cancel is never lost on a run that recovery puts back in the queue."""
+    for _ in range(5):
+        ended = db.end_queued(run_id, db.CANCELLED, CANCELLED, cancel=True)
+        if ended is not None:
+            _ended(ended)
+            return ended
+        if db.request_cancel(run_id):
+            with _local_lock:
+                event = _local_cancel.get(run_id)
+            if event is not None:
+                event.set()
+            return db.get(run_id)
+        row = db.get(run_id)
+        if row is None or row["status"] in db.TERMINAL:
+            return row
+    return db.get(run_id)
+
+
+def wait(run_id: str, *, timeout_sec: float | None = None,
+         cancelled: Optional[Callable[[], object]] = None) -> dict | None:
+    """Wait until the request ended; returns its row. ``cancelled()`` truthy cancels it (and
+    keeps waiting for the end). ``timeout_sec``: return the current row after that long."""
+    deadline = None if timeout_sec is None else time.monotonic() + max(0.0, timeout_sec)
+    asked = False
+    while True:
+        row = db.get(run_id)
+        if row is None or row["status"] in db.TERMINAL:
+            return row
+        if not asked and cancelled is not None and cancelled():
+            asked = True
+            cancel(run_id)
+            continue
+        if deadline is not None and time.monotonic() >= deadline:
+            return row
+        with _done:
+            _done.wait(WAIT_POLL_SEC)
+
+
+def run(line: str, argv: list[str], cwd: str | Path, **kwargs) -> dict | None:
+    """``enqueue`` then ``wait`` (callers that need the result at once)."""
+    cancelled = kwargs.pop("cancelled", None)
+    timeout_sec = kwargs.pop("wait_timeout_sec", None)
+    row = enqueue(line, argv, cwd, **kwargs)
+    if row["status"] in db.TERMINAL:
+        return row
+    return wait(row["run_id"], timeout_sec=timeout_sec, cancelled=cancelled)
+
+
+# ── controller ──────────────────────────────────────────────────────────────
+
+_wake = threading.Event()
+_stop = threading.Event()
+_done = threading.Condition()
+_thread: list[threading.Thread] = []
+_thread_lock = threading.Lock()
+_local_lock = threading.Lock()
+_local_cancel: dict[str, threading.Event] = {}
+_local_runs: set[str] = set()        # runs whose worker thread lives in this process
+_last_maintain = [0.0]
+
+# admission outcomes (``_admit``)
+ADMITTED, LINE_FULL, NO_RAM, SKIPPED = "admitted", "line_full", "no_ram", "skipped"
+_DISPATCH_MAX = 256                  # starts and skips per pass at most
+
+
+def wake() -> None:
+    _wake.set()
+
+
+def _instance() -> str:
+    try:
+        from flowgate.infra.git.locks import instance_registry
+        instance_id = instance_registry.current_instance_id()
+    except Exception:  # noqa: BLE001
+        instance_id = None
+    return instance_id or f"proc:{os.getpid()}"
+
+
+def start() -> bool:
+    """Start this instance's controller thread (idempotent)."""
+    with _thread_lock:
+        if _thread and _thread[0].is_alive():
+            return False
+        _stop.clear()
+        thread = threading.Thread(target=_loop, name="command-queue-controller", daemon=True)
+        _thread[:] = [thread]
+        thread.start()
+        return True
+
+
+def shutdown(timeout: float = 5.0) -> None:
+    _stop.set()
+    _wake.set()
+    with _thread_lock:
+        threads = list(_thread)
+        _thread.clear()
+    for thread in threads:
+        thread.join(timeout=timeout)
+
+
+def _loop() -> None:
+    while not _stop.is_set():
+        started = 0
+        try:
+            if time.monotonic() - _last_maintain[0] >= MAINTAIN_SEC:
+                _last_maintain[0] = time.monotonic()
+                maintain()
+            started = dispatch_once()
+        except Exception:  # noqa: BLE001
+            _log.warning("command queue controller step failed", exc_info=True)
+        if not started:
+            _wake.wait(POLL_SEC)
+            _wake.clear()
+
+
+def dispatch_once() -> int:
+    """One pass: start the oldest request of all lines while it fits, comparing the lines' heads
+    again after every start (or skip). A line whose concurrency is full is passed over -- that room
+    is its own. When the oldest head waits for the RAM budget the pass stops, so no younger
+    request of another line takes the budget first. Returns the number started."""
+    host = _host()
+    started, full = 0, set()
+    for _ in range(_DISPATCH_MAX):
+        heads = [row for row in (db.next_queued(line, host) for line in QUEUE_LINES if line not in full) if row]
+        if not heads:
+            break
+        head = min(heads, key=lambda r: (r["queue_order"], r["run_id"]))
+        outcome = _admit(head)
+        if outcome == ADMITTED:
+            started += 1
+        elif outcome == LINE_FULL:
+            full.add(head["cmd_line"])
+        elif outcome == NO_RAM:
+            break
+        # SKIPPED: the head ended here (refused) or was cancelled / taken meanwhile
+    return started
+
+
+def _admit(row: dict) -> str:
+    """Take the line's room and the RAM for ``row`` and claim it (``ADMITTED``). ``LINE_FULL`` /
+    ``NO_RAM``: no room, it stays queued. ``SKIPPED``: it ended here (refused) or is no longer
+    queued."""
+    line = row["cmd_line"]
+    if command_limits.line_full(line):
+        return LINE_FULL
+    try:
+        slot = command_limits.acquire(line, wait_sec=0, ref=row["run_id"])
+    except command_limits.LimitRefused as exc:
+        if exc.reason == command_limits.DISABLED:
+            _ended(db.end_queued(row["run_id"], db.FAILED, DISABLED))
+            return SKIPPED
+        if exc.reason == command_limits.OVER_BUDGET:
+            _ended(db.end_queued(row["run_id"], db.FAILED, OVER_BUDGET))
+            return SKIPPED
+        return LINE_FULL if command_limits.line_full(line) else NO_RAM
+    owner = f"{_instance()}#{uuid.uuid4().hex[:12]}"
+    try:
+        claimed = db.claim(row["run_id"], owner, db.stamp(LEASE_SEC), slot.slot_id)
+    except Exception:  # noqa: BLE001
+        slot.release()
+        raise
+    if not claimed:
+        slot.release()                       # cancelled or taken by another instance meanwhile
+        return SKIPPED
+    _start_run(dict(row, lease_owner=owner), slot)
+    return ADMITTED
+
+
+def _start_run(row: dict, slot) -> None:
+    rid = row["run_id"]
+    with _local_lock:
+        _local_runs.add(rid)
+    try:
+        threading.Thread(target=_execute, args=(row, slot), daemon=True,
+                         name=f"command-run-{rid}").start()
+    except BaseException:
+        with _local_lock:
+            _local_runs.discard(rid)
+        slot.release()                       # the claim lapses; recovery requeues it (no spawn stamp)
+        raise
+
+
+def _ended(row: dict | None) -> None:
+    if row is not None:
+        with _done:
+            _done.notify_all()
+
+
+class _ClaimLost(RuntimeError):
+    """The worker's claim is gone (fenced by recovery or ended): it may spawn or record nothing."""
+
+
+def _record_spawn(run_id: str, owner: str):
+    """``executor.spawn``'s ``record`` (the Self-check stages): the spawn stamp with the run's
+    owner marker right before the first process, then each process as soon as it exists -- all
+    fenced to the claim. A failing record fails the spawn (``OwnershipError``)."""
+    from flowgate.delivery.report.self_check import proof
+
+    def record(stage: str, ownership: dict) -> None:
+        if stage == "spawning":
+            if not db.mark_spawn_started(run_id, owner, str(ownership.get("process_owner_kind") or ""),
+                                         proof.owner_marker(run_id)):
+                raise _ClaimLost(run_id)
+            return
+        if not db.record_process(run_id, owner, ownership):
+            raise _ClaimLost(run_id)
+
+    return record
+
+
+def _proof_row(row: dict, ownership: dict | None = None) -> dict:
+    """The run as ``self_check.proof`` reads it (its marker scan keys on the run id)."""
+    record = {
+        "self_check_run_id": row["run_id"],
+        "owner_marker": row.get("owner_marker"),
+        "process_owner_kind": row.get("process_owner_kind"),
+        "started_at": row.get("spawn_started_at") or row.get("started_at"),
+        "target_pid": row.get("target_pid"), "target_start_identity": row.get("target_start_identity"),
+        "supervisor_pid": row.get("supervisor_pid"),
+        "supervisor_start_identity": row.get("supervisor_start_identity"),
+    }
+    record.update({key: value for key, value in (ownership or {}).items() if value is not None})
+    return record
+
+
+def _settle_tree(record: dict) -> bool:
+    """A verified kill of what is still the run's own, then the whole tree proved empty."""
+    from flowgate.delivery.report.self_check import proof
+    try:
+        return proof.terminate_tree(record).state == proof.ABSENT
+    except Exception:  # noqa: BLE001 -- not proved
+        _log.warning("command %s: process tree check failed", record.get("self_check_run_id"), exc_info=True)
+        return False
+
+
+def _unsettled_end(rid: str, owner: str, ownership: dict | None, error_code: str,
+                   detail: str | None) -> dict | None:
+    """The worker failed after its spawn began: end the run only when its tree is proved empty.
+    Otherwise the run stays running under its claim, which lapses when this worker stops renewing;
+    recovery then proves the tree again (this server, worker gone)."""
+    from flowgate.delivery.report.self_check import proof
+    current = db.get(rid)
+    if current is None:
+        return None
+    record = _proof_row(current, ownership)
+    if not record.get("owner_marker"):
+        record["owner_marker"] = proof.owner_marker(rid)
+    if _settle_tree(record):
+        return db.finish(rid, owner, db.FAILED, error_code=error_code, stderr_tail=detail)
+    try:
+        if ownership:
+            db.record_process(rid, owner, ownership)
+        db.note_recovery(rid, owner, proof.TREE_UNPROVEN)
+    except Exception:  # noqa: BLE001
+        _log.warning("command %s: storing its process records failed", rid, exc_info=True)
+    _log.warning("command %s: processes not proved gone; left to recovery", rid)
+    return None
+
+
+def _execute(row: dict, slot) -> dict | None:
+    """Spawn the claimed request under its slot, keep the claim, record the end."""
+    from flowgate.delivery.report.self_check import executor, proof
+
+    rid, owner = row["run_id"], row["lease_owner"]
+    cancel_event = threading.Event()
+    with _local_lock:
+        _local_cancel[rid] = cancel_event
+        _local_runs.add(rid)
+    stop = threading.Event()
+    control_box: list = []
+
+    def keep() -> None:
+        while not stop.wait(max(1.0, LEASE_SEC / 3.0)):
+            try:
+                state = db.renew(rid, owner, db.stamp(LEASE_SEC))
+            except Exception:  # noqa: BLE001 -- retried on the next beat
+                _log.warning("command %s: lease renewal failed", rid, exc_info=True)
+                continue
+            if state is None or state["cancel_requested"]:
+                cancel_event.set()
+            if cancel_event.is_set() and control_box:
+                control_box[0].cancel()
+
+    keeper = threading.Thread(target=keep, daemon=True, name=f"command-lease-{rid}")
+    keeper.start()
+    final = None
+    try:
+        try:
+            env = _resolve_env(row.get("env_ref"))
+        except QueueError as exc:
+            final = db.finish(rid, owner, db.FAILED, error_code=str(exc))
+            return final
+        env[proof.MARKER_ENV] = rid          # every process of the run carries it (tree proof)
+        try:
+            control, _ownership = executor.spawn(list(row["argv"]), Path(row["cwd"]), env,
+                                                 int(row["timeout_seconds"] or 0), rid,
+                                                 job_name=proof.job_name(rid),
+                                                 record=_record_spawn(rid, owner), slot=slot)
+        except executor.OwnershipError as exc:
+            detail = f"{type(exc).__name__}: {exc}"
+            _log.warning("command %s: spawn failed: %s", rid, detail)
+            if not exc.created:              # no process was made (fenced: a lost claim writes nothing)
+                final = db.finish(rid, owner, db.FAILED, error_code=SPAWN_FAILED, stderr_tail=detail)
+            else:
+                final = _unsettled_end(rid, owner, exc.ownership, SPAWN_FAILED, detail)
+            return final
+        except Exception as exc:  # noqa: BLE001
+            detail = f"{type(exc).__name__}: {exc}"
+            _log.warning("command %s: spawn failed: %s", rid, detail)
+            final = _unsettled_end(rid, owner, None, SPAWN_FAILED, detail)
+            return final
+        control_box.append(control)
+        if cancel_event.is_set():
+            control.cancel()
+        try:
+            result = executor.wait(control, int(row["timeout_seconds"] or 0), cancel_event)
+        finally:
+            control.close()
+        if result.cancelled or cancel_event.is_set():
+            status, code = db.CANCELLED, CANCELLED
+        elif result.memory_exceeded:
+            status, code = db.FAILED, MEMORY_EXCEEDED
+        elif result.timed_out:
+            status, code = db.FAILED, TIMED_OUT
+        else:
+            status, code = db.COMPLETED, None
+        stderr = result.stderr_tail
+        if result.memory_exceeded:
+            stderr = (stderr or "") + "\n" + command_limits.memory_note(slot)
+        final = db.finish(rid, owner, status, exit_code=result.exit_code, timed_out=result.timed_out,
+                          memory_exceeded=result.memory_exceeded, stdout_tail=result.stdout_tail,
+                          stderr_tail=stderr, error_code=code)
+        return final
+    except Exception as exc:  # noqa: BLE001
+        _log.warning("command %s: run failed", rid, exc_info=True)
+        final = _unsettled_end(rid, owner, None, SPAWN_FAILED, f"{type(exc).__name__}: {exc}")
+        return final
+    finally:
+        stop.set()
+        slot.release()
+        with _local_lock:
+            _local_cancel.pop(rid, None)
+            _local_runs.discard(rid)
+        _ended(final or {})
+        wake()
+
+
+# ── maintenance ─────────────────────────────────────────────────────────────
+
+def _owner_instance(lease_owner: str | None) -> str | None:
+    return db.claim_of(lease_owner).partition("#")[0] or None
+
+
+def _recover(row: dict) -> str:
+    """One lapsed run, by the Self-check release rule. Returns ``kept`` (nothing written),
+    ``held`` (not proved; the reason is noted), ``requeued`` or ``ended``.
+
+    1. The owning server first, read only: another server alive or unproven is never fenced;
+       this server counts only when the run's worker thread is gone.
+    2. The fence (``command_runs.fence``): the old worker can stamp, record or end nothing more.
+    3. No spawn stamp -> nothing ran -> back to the queue (a cancel asked -> ``cancelled``).
+       Stamped -> verified kill of what is still the run's own, the tree proved empty, the
+       server and the tree checked again, then ``cancelled`` or ``failed(command_interrupted)``;
+       never queued again."""
+    from flowgate.delivery.report.self_check import proof
+
+    rid, current = row["run_id"], row.get("lease_owner")
+    instance = _owner_instance(current)
+    self_owned = instance is not None and instance == _instance()
+    if self_owned:
+        with _local_lock:
+            if rid in _local_runs:
+                return "kept"                # this server's worker still drives it (renewal late)
+    else:
+        server = proof.owner_server_state(instance)
+        if server.state == proof.MATCH:
+            return "kept"                    # its server is alive: never fenced from here
+        if not server.gone:
+            db.note_recovery(rid, current, server.reason or proof.OWNER_SERVER_UNPROVEN)
+            return "held"
+    fenced_row = db.fence(rid, current)
+    if fenced_row is None:
+        return "kept"
+    fenced = fenced_row["lease_owner"]
+    if not fenced_row.get("spawn_started_at"):
+        if db.requeue(rid, fenced) is not None:
+            return "requeued"
+        ended = db.finish_recovered(rid, fenced, INTERRUPTED, CANCELLED)   # a cancel was asked
+        _ended(ended)
+        return "ended" if ended is not None else "kept"
+    record = _proof_row(fenced_row)
+    reason = None
+    if not _settle_tree(record):
+        reason = proof.TREE_UNPROVEN
+    elif not self_owned and not proof.owner_server_state(instance).gone:
+        reason = proof.OWNER_SERVER_UNPROVEN
+    elif proof.tree_state(record).state != proof.ABSENT:
+        reason = proof.TREE_UNPROVEN
+    if reason is not None:
+        db.note_recovery(rid, fenced, reason)
+        return "held"
+    ended = db.finish_recovered(rid, fenced, INTERRUPTED, CANCELLED)
+    _ended(ended)
+    return "ended" if ended is not None else "kept"
+
+
+def maintain() -> dict:
+    """Lapsed claims (restart recovery, ``_recover``) and the wait limit, for this host."""
+    host = _host()
+    out = {"requeued": 0, "ended": 0, "held": 0, "kept": 0, "expired": 0}
+    for row in db.lapsed(host):
+        try:
+            out[_recover(row)] += 1
+        except Exception:  # noqa: BLE001 -- one row never stops the others
+            _log.warning("command %s: recovery failed", row.get("run_id"), exc_info=True)
+    for row in db.waiting_since(host, db.stamp(-command_limits.wait_limit_sec())):
+        if db.end_queued(row["run_id"], db.FAILED, WAIT_EXPIRED) is not None:
+            out["expired"] += 1
+            _ended({})
+    if out["requeued"]:
+        wake()
+    return out
+
+
+# ── status lists ────────────────────────────────────────────────────────────
+
+def _item(request_id: str, line: str, summary: str | None, status: str,
+          enqueued_at: str | None, started_at: str | None) -> dict:
+    return {"request_id": request_id, "line": line, "summary": summary, "status": status,
+            "enqueued_at": enqueued_at, "started_at": started_at}
+
+
+def order_items(items: list[dict], limit: int = db.LIST_LIMIT) -> list[dict]:
+    """Oldest first by ``enqueued_at`` (a stable sort: equal stamps keep the order they were read in,
+    the queue order), at most ``limit``."""
+    return sorted(items, key=lambda i: (i.get("enqueued_at") is None, i.get("enqueued_at") or ""))[:max(0, int(limit))]
+
+
+_SC_COLUMNS = "self_check_run_id, program, args_json, status, enqueued_at, created_at, started_at"
+_SC_ORDER = " ORDER BY COALESCE(enqueued_at, created_at), self_check_run_id"
+
+
+def _selfcheck_item(row: dict, status: str) -> dict:
+    try:
+        args = json.loads(row.get("args_json") or "[]")
+    except ValueError:
+        args = []
+    return _item(row["self_check_run_id"], command_limits.SELFCHECK,
+                 db.summary([row.get("program") or "", *args]), status,
+                 row.get("enqueued_at") or row.get("created_at"), row.get("started_at"))
+
+
+def _selfcheck_items(host: str, limit: int, refs: set[str]) -> tuple[list[dict], list[dict]]:
+    """Self-check's waiting and running lists, each read on its own. A run claimed but still
+    waiting for RAM (``refs``) is read by id and listed as waiting; both lists are ordered and
+    capped after that."""
+    from flowgate.infra.db.connection import get_store
+    store = get_store()
+    limit = max(0, int(limit))
+    queued = store._fetch_all(
+        f"SELECT {_SC_COLUMNS} FROM tr_self_check_runs WHERE status = 'queued' AND cancel_requested = 0"
+        + _SC_ORDER + f" LIMIT {limit}") or []
+    active = store._fetch_all(
+        f"SELECT {_SC_COLUMNS} FROM tr_self_check_runs WHERE status IN ('pending', 'running')"
+        " AND (host_node_key = ? OR host_node_key IS NULL)" + _SC_ORDER + f" LIMIT {limit + len(refs)}",
+        [host]) or []
+    claimed: list[dict] = []
+    ids = sorted(refs)
+    for at in range(0, len(ids), 200):
+        chunk = ids[at:at + 200]
+        claimed += store._fetch_all(
+            f"SELECT {_SC_COLUMNS} FROM tr_self_check_runs WHERE status IN ('pending', 'running')"
+            " AND self_check_run_id IN (" + ", ".join("?" for _ in chunk) + ")", chunk) or []
+    waiting = [_selfcheck_item(r, "queued") for r in queued] + [_selfcheck_item(r, "queued") for r in claimed]
+    running = [_selfcheck_item(r, "running") for r in active if r["self_check_run_id"] not in refs]
+    return order_items(waiting, limit), order_items(running, limit)
+
+
+def lists(waiting_slot_refs: set[str] | None = None, limit: int = db.LIST_LIMIT) -> dict[str, dict]:
+    """Per line ``{"waiting": [...], "running": [...]}`` (oldest first, at most ``limit`` each).
+    Self-check from its queue rows; the other lines from ``command_runs`` of this host, read per
+    line and state. A Self-check run claimed but still waiting for RAM (``waiting_slot_refs``)
+    is listed as waiting."""
+    host = _host()
+    out = {line: {"waiting": [], "running": []} for line in command_limits.LINES}
+    try:
+        waiting, running = _selfcheck_items(host, limit, set(waiting_slot_refs or ()))
+        out[command_limits.SELFCHECK] = {"waiting": waiting, "running": running}
+    except Exception:  # noqa: BLE001 -- a status read never fails on a list
+        _log.warning("reading the Self-check queue list failed", exc_info=True)
+    try:
+        for line in QUEUE_LINES:
+            for state, key in ((db.QUEUED, "waiting"), (db.RUNNING, "running")):
+                out[line][key] = order_items(
+                    [_item(row["run_id"], row["cmd_line"], row["summary"], row["status"],
+                           row["enqueued_at"], row["started_at"]) for row in db.active(host, line, state, limit)],
+                    limit)
+    except Exception:  # noqa: BLE001
+        _log.warning("reading the command queue list failed", exc_info=True)
+    return out
+
+
+def queued_counts() -> dict[str, int]:
+    """This host's queued requests per line (``command_runs``)."""
+    from flowgate.infra.db.connection import get_store
+    try:
+        rows = get_store()._fetch_all(
+            "SELECT cmd_line, COUNT(*) AS n FROM command_runs WHERE status = 'queued' AND host_node_key = ?"
+            " GROUP BY cmd_line", [_host()]) or []
+    except Exception:  # noqa: BLE001
+        return {}
+    return {row["cmd_line"]: int(row["n"] or 0) for row in rows}

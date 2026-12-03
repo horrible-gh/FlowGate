@@ -192,10 +192,10 @@ def test_status_and_settings_answer_every_line(rows, monkeypatch):
     _ram(False, monkeypatch)
     monkeypatch.setattr(command_limits, "_selfcheck_counts", lambda waiting_refs: (1, 4))
     state = command_limits.status()
-    assert [line["line"] for line in state["lines"]] == ["selfcheck", "ai", "card"]
+    assert [line["line"] for line in state["lines"]] == ["selfcheck", "ai", "card", "test"]
     assert state["lines"][0]["running"] == 1 and state["lines"][0]["waiting"] == 4
     assert state["ram_limit"]["enforced"] is False and state["budget"]["applied"] is False
-    assert state["budget"]["limit_total_mb"] == 3072 * 2 + 3072 * 2 + 2048 * 2
+    assert state["budget"]["limit_total_mb"] == 3072 * 2 + 3072 * 2 + 2048 * 2 + 3072 * 1
     screen = runtime_service.describe_command_limits()
     assert screen["lines"][2]["cpu"]["value"] == 1 and screen["lines"][2]["cpu"]["max"] == 8
     assert screen["selfcheck"]["serial_reserve"]["value"] == 1
