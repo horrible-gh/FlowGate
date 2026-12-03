@@ -248,6 +248,10 @@ export default {
       flow_disposed: 'A disposed flow cannot be changed.',
     },
   },
+  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  lines: {
+    join_card: 'Join',
+  },
   // Designer Palette part (categories, default items, add dialog).
   palette: {
     label: 'Palette',

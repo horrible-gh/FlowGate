@@ -782,6 +782,42 @@ def _abort_disposed_merge_session(project_id: str, group_id: str, base_root: Pat
         _log.warning("disposed merge-session abort failed for %s", group_id, exc_info=True)
 
 
+_LINE_SUFFIX = re.compile(r"_(\d{2,})")
+
+
+def _cleanup_line_slots(base_root: Path, project_name: str, branch: str, *, force: bool) -> None:
+    """F116-3, inside the slot cleanup (its lock held), before the Flow branch goes: every line worktree of the Flow
+    (``src_root(project, <branch>_0N)``) is removed with ``--force`` as the group worktree is, and its branch deleted
+    as the group branch would be -- always when ``force`` (a disposed or no-work group), otherwise only when the Flow
+    branch or the base checkout's HEAD holds it. An unmerged line branch of a merged group is kept: it is the
+    independent branch the Flow left (requirement 3.6) and the branch merge can still take it. Never raises."""
+    from flowgate.delivery.gate.merge import review as _gs
+    try:
+        listed = _gs._run_git(["for-each-ref", "--format=%(refname:short) %(objectname)",
+                               f"refs/heads/{branch}_*"], cwd=base_root)
+        if listed.returncode != 0:
+            return
+        for text in (listed.stdout or "").splitlines():
+            name, _sep, tip = text.strip().partition(" ")
+            found = _LINE_SUFFIX.fullmatch(name[len(branch):]) if name.startswith(branch) else None
+            if not found or not tip or int(found.group(1)) < 2 or name != f"{branch}_{int(found.group(1)):02d}":
+                continue
+            line_root = _gs.src_root(project_name, name)
+            if line_root.exists():
+                proc = _gs._run_git(["worktree", "remove", "--force", str(line_root)],
+                                    cwd=base_root, timeout=GIT_WORKTREE_RM_TIMEOUT_SEC)
+                if proc.returncode != 0 or line_root.exists():
+                    _log.warning("line worktree remove failed for %s: %s", name, _gs._last_line(proc.stderr))
+                    continue
+            else:
+                _gs._run_git(["worktree", "prune"], cwd=base_root)
+            contained = any(_gs._is_ancestor(base_root, tip, ref) is True for ref in (f"refs/heads/{branch}", "HEAD"))
+            if force or contained:
+                _gs._run_git(["update-ref", "-d", f"refs/heads/{name}", tip], cwd=base_root)
+    except Exception:
+        _log.warning("line slot cleanup failed for %s", branch, exc_info=True)
+
+
 def _cleanup_group_slot(
     project_id: str, group_id: str, *, force_discard: bool = False
 ) -> bool:
@@ -918,6 +954,9 @@ def _cleanup_group_slot(
             # Directory already gone (manual removal) — just drop the stale
             # worktree bookkeeping so the branch delete below can proceed.
             _gs._run_git(["worktree", "prune"], cwd=base_root)
+
+        # F116-3: the Flow's line worktrees (``<branch>_02``...) go with the slot, before its branch does.
+        _cleanup_line_slots(base_root, project_name, branch, force=disposed or force_discard)
 
         if _gs._ref_exists(base_root, f"refs/heads/{branch}"):
             if disposed or force_discard:

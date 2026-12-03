@@ -46,6 +46,7 @@ import {
   confirmFlowGraphRevision as confirmFlowGraphRevisionApi,
   fetchFlowGraph,
   saveFlowGraphDraft as saveFlowGraphDraftApi,
+  setFlowLineMainline as setFlowLineMainlineApi,
   validateFlowGraphDraft as validateFlowGraphDraftApi,
 } from './flowGraphApi'
 import {
@@ -166,6 +167,11 @@ export function validateFlowGraphDraft(flowId: string, draftVersion: number): Pr
 
 export function confirmFlowGraphRevision(flowId: string, draftVersion: number, baseRevisionNo: number | null): Promise<FlowGraphConfirmResult> {
   return confirmFlowGraphRevisionApi(flowId, draftVersion, baseRevisionNo)
+}
+
+// F116-5: the branch card's continuing arrow (F116-2 mainline).
+export function setFlowLineMainline(flowId: string, source: string, target: string | null): Promise<void> {
+  return setFlowLineMainlineApi(flowId, source, target)
 }
 
 // the Graph run of a Flow. Stateless like the loaders above: which

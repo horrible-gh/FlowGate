@@ -695,6 +695,7 @@
   "PUT /api/v1/env-vars/{var_id}": "authenticated",
   "PUT /api/v1/flows/{flow_id}/canvas/layout": "project:project.document.read",
   "PUT /api/v1/flows/{flow_id}/graph/draft": "project:project.document.read",
+  "PUT /api/v1/flows/{flow_id}/graph/lines/mainline": "project:project.document.read",
   "PUT /api/v1/flows/{flow_id}/graph/nodes/{node_key}/title": "project:project.document.read",
   "PUT /api/v1/flows/{flow_id}/nodes/{node_key}/commands": "project:project.document.read",
   "PUT /api/v1/groups/{group_id}": "project:project.document.read",

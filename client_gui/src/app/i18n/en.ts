@@ -440,6 +440,7 @@ export default {
     panel_empty: 'Not connected yet. A follow-up task will fill this with real data.',
     footer_mark: 'Build the Flow, Not Just the Document.',
   },
+  // F116-5: the join card's name (the `lines` messages are in en/designer.ts).
   designer: { ...designerBase, ...designerPanels },
   ...conversation,
   ...git,

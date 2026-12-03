@@ -339,4 +339,15 @@ const timeMachineNumbers = computed(() => {
   min-height: 0;
   overflow: hidden;
 }
+
+/* F116-9: the notices (refused edit, revision) are strips in this column, never laid over the
+   Canvas — the Canvas takes the height they leave, so however small it is, no notice covers a card. The Canvas
+   fills its own box (absolute, inset 0) — here it is a flex item instead. It keeps at least 30% of the area:
+   the refused-edit strip is capped (25%) and shrinks and scrolls inside, never the Canvas down to nothing. */
+.designer-center-canvas-area > :deep(.flow-canvas) {
+  position: relative;
+  inset: auto;
+  flex: 1 1 0;
+  min-height: 30%;
+}
 </style>

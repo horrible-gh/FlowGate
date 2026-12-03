@@ -143,6 +143,32 @@ _MESSAGES = {
         "ko": "실행 중인 카드의 제목은 바꿀 수 없습니다.", "en": "The title of a running card cannot be changed.",
         "ja": "実行中のカードのタイトルは変更できません。",
     },
+    # F116-2 — lines and placement rules.
+    "graph_anchor_closed": {
+        "ko": "이 카드는 다음 카드가 이미 실행돼서 붙일 수 없습니다. 붙일 수 있는 카드: {cards}",
+        "en": "A card cannot be attached here because the next card has already started. Cards you can attach to: {cards}",
+        "ja": "次のカードがすでに実行されたため、このカードには追加できません。追加できるカード: {cards}",
+    },
+    "graph_join_card_required": {
+        "ko": "여러 라인의 화살표는 합류 카드만 받을 수 있습니다. 합류 카드를 넣으세요.",
+        "en": "Only a join card can take arrows from two or more lines. Put a join card in.",
+        "ja": "複数のラインからの矢印は合流カードだけが受けられます。合流カードを入れてください。",
+    },
+    "graph_line_mainline_invalid": {
+        "ko": "본래 라인을 이을 화살표는 그 카드에서 나가는 화살표 중에서 골라야 합니다.",
+        "en": "Choose the arrow that continues the line among the arrows leaving that card.",
+        "ja": "元のラインを続ける矢印は、そのカードから出る矢印の中から選んでください。",
+    },
+    "graph_line_mainline_started": {
+        "ko": "이미 실행된 카드는 라인을 바꿀 수 없습니다. 라인이 바뀌는 카드: {cards}",
+        "en": "A card that has already started cannot change its line. Cards whose line would change: {cards}",
+        "ja": "すでに実行されたカードはラインを変更できません。ラインが変わるカード: {cards}",
+    },
+    "graph_lines_unavailable": {
+        "ko": "라인 저장소가 아직 준비되지 않았습니다. 운영자에게 알리세요.",
+        "en": "The line store is not ready yet. Tell an operator.",
+        "ja": "ライン保存先がまだ準備されていません。運用者にお知らせください。",
+    },
 }
 
 
@@ -227,6 +253,15 @@ def run(request: Request, handler: Callable[[], dict], status: int = 200) -> JSO
         return ok(body, status)
     except GraphApiError as exc:
         params, text = exc.params, exc.message or (message(exc.message_key, request) if exc.message_key else None)
+        if exc.code == "graph_anchor_closed":
+            # F116-2: the Canvas shows the cards a new card may follow (their card numbers, e.g. #3, #6).
+            refs = ", ".join(c.get("ref") or "" for c in params.get("attachable_cards") or []) or "-"
+            text = message(exc.code, request).format(cards=refs)
+        elif exc.code == "graph_line_mainline_started":
+            refs = ", ".join(c.get("ref") or "" for c in params.get("cards") or []) or "-"
+            text = message(exc.code, request).format(cards=refs)
+        elif exc.code in ("graph_join_card_required", "graph_line_mainline_invalid", "graph_lines_unavailable"):
+            text = message(exc.code, request)
         if exc.code == "graph_validation_failed":
             params = {**params, "issues": fill_issue_messages(params.get("issues") or [], locale_of(request))}
             text = text or message(exc.code, request).format(count=len(params["issues"]))

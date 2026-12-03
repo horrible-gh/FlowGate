@@ -270,8 +270,9 @@ def test_result_save_review_completion_latest_card_then_ai_status(active, monkey
     old_run=copy.deepcopy(run_store.run_by_id(graph["run_id"]))
     body=draft_body(definition_store.revision(FA,1))
     body["nodes"].append(node("tmp_after_completion","T"))
-    root=next(n["node_key"] for n in body["nodes"] if n.get("doc_type")=="R")
-    body["edges"].append(edge("tmp_new_edge",root,"tmp_after_completion"))
+    # F116-2 card attach rule: the new card follows the completed card (the line end); the root, whose next card has
+    # run, takes no new card.
+    body["edges"].append(edge("tmp_new_edge",key,"tmp_after_completion"))
     added=ok(put(env,body))["key_map"]["tmp_after_completion"]
     response=env["client"].post(f"/api/v1/flows/{FA}/graph/revisions",
         json={"draft_version":1,"base_revision_no":1},headers=_h())

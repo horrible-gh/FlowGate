@@ -248,6 +248,10 @@ export default {
       flow_disposed: '破棄されたフローは変更できません。',
     },
   },
+  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  lines: {
+    join_card: '合流',
+  },
   // Designer Palette part (categories, default items, add dialog).
   palette: {
     label: 'パレット',

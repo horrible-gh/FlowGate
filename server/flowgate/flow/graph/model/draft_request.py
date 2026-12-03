@@ -14,6 +14,7 @@ from flowgate.flow.graph.model.graph_model import (
     DRAFT_EDGES_MAX,
     DRAFT_NODES_MAX,
     LABEL_MAX_LEN,
+    JOIN_NODE_TYPE,
     NODE_KEY_MAX_LEN,
     NODE_TYPES,
     PALETTE_ITEM_ID_MAX_LEN,
@@ -133,7 +134,7 @@ def _node(errors: list[dict], i: int, raw: Any) -> Optional[NodeInput]:
     doc_type = raw.get("doc_type")
     if node_type == "document" and (not isinstance(doc_type, str) or not doc_type.strip()):
         _err(errors, f"{f}.doc_type", "required_for_document_node")
-    elif node_type in ("gate", "custom", "exec") and doc_type is not None:
+    elif node_type in ("gate", "custom", "exec", JOIN_NODE_TYPE) and doc_type is not None:
         _err(errors, f"{f}.doc_type", "must_be_null_for_non_document")
     palette = raw.get("palette_item_id")
     if palette is not None and (not isinstance(palette, str) or len(palette) > PALETTE_ITEM_ID_MAX_LEN):

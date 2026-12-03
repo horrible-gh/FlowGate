@@ -24,6 +24,16 @@ from flowgate.flow.graph.model.root_binding import check_root_binding  # noqa: E
 UNDECIDED = policies.current()
 
 
+@pytest.fixture(autouse=True)
+def _registered_run_scope(monkeypatch):
+    """The root binding asks the run scope port (``run_scope_ports``), which the server startup registers. Register the
+    real one for each test (restored afterwards) instead of depending on an earlier test module having done it: run
+    first in a session the binding cases otherwise fail with ``Graph run scope is not registered``."""
+    from flowgate.flow.graph.model import run_scope_ports
+    from flowgate.flow.graph.validation.run_scope import run_scope
+    monkeypatch.setattr(run_scope_ports, "_handler", run_scope)
+
+
 def doc_node(key, doc_type, label=None):
     return GraphNode(key=key, node_type="document", doc_type=doc_type, label=label or doc_type)
 
@@ -62,7 +72,7 @@ def test_s3_4_example_reports_shape_errors_in_request_order():
     ({"client_key": "tmp_1", "node_type": "gate", "doc_type": "D", "label": "x"}, "nodes[0].doc_type",
      "must_be_null_for_non_document"),
     ({"client_key": "tmp_1", "node_type": "memo", "doc_type": None, "label": "x"}, "nodes[0].node_type",
-     "not_one_of:document,gate,custom,exec"),
+     "not_one_of:document,gate,custom,exec,join"),
     ({"client_key": "k1", "node_type": "document", "doc_type": "D", "label": "x"}, "nodes[0].client_key",
      "invalid_client_key"),
     ({"client_key": "tmp_1", "node_type": "document", "doc_type": "D", "label": "  "}, "nodes[0].label", "label_length"),
