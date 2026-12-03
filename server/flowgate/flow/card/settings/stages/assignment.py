@@ -508,6 +508,14 @@ def start_stage(flow_id: str, run: dict, node: dict, attempt_id: str, stage: str
         if stage == INSTRUCTION_REVIEW:
             count = _review_count(_preparation_review_count(kind, inputs.stored or {}))
             a["review_rounds"] = _rounds(count) or 1
+    if stage == RESULT_REVIEW and kind == fields.TEST and a["actor"] == AI:
+        # F134: a TEST card's report (TSR) is the server's, built from the recorded case results -- no AI can revise it
+        # (``report_server_generated``). A rework hop on it was refused every round and the card stopped with its budget
+        # spent (``retry_exhausted``) after AI calls that could never succeed. Its review is one round with no rework
+        # (the engine's author-revision loop): a pass approves it; issues end the review not passed and the card waits
+        # for a person's decision on the report (its cases are recorded again through the test run, never the report).
+        a["rework_provider_id"] = None
+        a["review_rounds"] = 1
     review = stage in REVIEW_STAGES
     value_kind, value_pid = _slot_value(flow_id, key, ROLE_OF[stage])
     now = _now()
@@ -664,7 +672,9 @@ def instruction_line_document(flow_id: str, node: dict, plan: dict) -> dict:
                                     node.get("doc_type")) or {}
     doc = line.get("document")
     if doc and doc["doc_id"] in run_reads.invalidated_documents(flow_id, node["node_key"]):
-        doc = None
+        # F134 (7): a TEST card's scenario line keeps its document as the new attempt's write target (never written),
+        # as ``settings.instruction_document`` does; any other card's line counts as having none.
+        return {"doc_id": doc["doc_id"] if kind_of(node) == fields.TEST else None, "written": False}
     written = bool(doc and doc.get('doc_review_status') != 'rejected' and card_lines.has_body(doc))
     if written and kind_of(node) == fields.TEST and not scenario_has_cases(doc):
         written = False          # F134: a TEST card's scenario is written only with a case; a description is the AI's to write

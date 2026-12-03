@@ -253,3 +253,132 @@ def test_a_second_start_of_a_running_attempt_is_not_recorded_as_a_failure(monkey
     monkeypatch.setattr(dispatch, "record_ai_failure", lambda job: seen.append(job))
     dispatch.start_ai({"run_id": "r", "node_key": "gn_t", "stage": "result", "graph_attempt_id": "att_1"})
     assert bool(seen) is recorded
+
+
+# ── F134 (7): a new attempt rewrites the card's own scenario ─────────────────
+
+def _invalidated_line(monkeypatch, body=SPEC, status="approved"):
+    doc = _line(monkeypatch, body, status=status)
+    monkeypatch.setattr(sa.run_reads, "invalidated_documents", lambda *a: {"d_ts"})
+    return doc
+
+
+@pytest.mark.parametrize("body", [SPEC, LEGACY_TS, DESCRIPTION])
+def test_a_new_attempt_writes_into_the_test_card_s_scenario_line(monkeypatch, body):
+    """F134 (7): the scenario an invalidated attempt wrote counted as none, so the writing job had no target and was
+    handed the Flow's root (the requirement) -- the AI found it written and the card stopped red. The TEST card's
+    scenario line keeps its document as the write target, never as a written scenario."""
+    from flowgate.flow.card.settings import settings
+
+    _invalidated_line(monkeypatch, body)
+    monkeypatch.setattr(settings, "_assigned", lambda *a: ("att_2", {"instruction_type": "TS"}))
+    monkeypatch.setattr(settings.card_slots, "preparation_slot", lambda *a: "scenario")
+    assert settings.instruction_document("f", TEST_NODE) == {"doc_type": "TS", "doc_id": "d_ts", "written": False}
+    assert sa.instruction_line_document("f", TEST_NODE, {"instruction_type": "TS"}) == {"doc_id": "d_ts",
+                                                                                        "written": False}
+
+
+def test_a_new_attempt_of_a_run_card_still_writes_a_new_instruction(monkeypatch):
+    from flowgate.flow.card.settings import settings
+
+    _invalidated_line(monkeypatch, DESCRIPTION)
+    monkeypatch.setattr(settings, "_assigned", lambda *a: ("att_2", {"instruction_type": "T"}))
+    monkeypatch.setattr(settings.card_slots, "preparation_slot", lambda *a: "instruction")
+    monkeypatch.setattr(sa, "kind_of", lambda n: sa.fields.RUN)
+    node = {"node_key": "gn_r", "node_type": "document", "doc_type": "D"}
+    assert settings.instruction_document("f", node) == {"doc_type": "T", "doc_id": None, "written": False}
+    assert sa.instruction_line_document("f", node, {"instruction_type": "T"}) == {"doc_id": None, "written": False}
+
+
+def test_the_new_attempt_s_writing_job_edits_the_scenario_with_the_root_as_reference(monkeypatch):
+    from flowgate.flow.graph.engine.nodes import dispatch
+
+    monkeypatch.setattr(dispatch.card_settings_ports, "instruction_document",
+                        lambda *a: {"doc_type": "TS", "doc_id": "d_ts", "written": False})
+    recorded = []
+    monkeypatch.setattr(dispatch, "_record_instruction", lambda job, doc_id: recorded.append(doc_id))
+    job = {"flow_id": "f", "run_id": "r", "node_key": "gn_t", "node": TEST_NODE, "issued_to": "u",
+           "provider_id": "ai_writer", "doc_ref": "f.0001-R", "graph_attempt_id": "att_2",
+           "instruction": {"doc_type": "TS", "provider_id": "ai_writer"}}
+    out = dispatch._instruction_job(job)
+    assert (out["action_scope"], out["target_doc_id"], out["result_doc_type"]) == ("edit", "d_ts", "TS")
+    assert out["ref_doc_ids"] == ["f.0001-R"] and recorded == ["d_ts"]
+
+
+# ── a TEST card's server report is reviewed with no rework ───────────────────
+
+def _start_result_review(monkeypatch, kind):
+    store = _Store()
+    monkeypatch.setattr(sa, "store", store)
+    monkeypatch.setattr(sa.run_steps, "require_guard", lambda f: None)
+    monkeypatch.setattr(sa, "enabled", lambda: True)
+    monkeypatch.setattr(sa, "_initialize_pending", lambda *a: None)
+    monkeypatch.setattr(sa.run_reads, "project_of", lambda f: "p")
+    monkeypatch.setattr(sa.resolve, "read_card_role_inputs", lambda *a: SimpleNamespace(stored={"review_count": 2}))
+    monkeypatch.setattr(sa.resolve, "resolve_role", lambda *a, **k: SimpleNamespace(outcome="ai", provider_id="ai_w"))
+    monkeypatch.setattr(sa, "assignment_from", lambda *a: {"actor": sa.AI, "source": "slot",
+                                                           "provider_id": "ai_reviewer", "provider_name": "R"})
+    monkeypatch.setattr(sa, "with_result_review_plan",
+                        lambda a, *rest: {**a, "review_rounds": 2, "rework_provider_id": "ai_writer"})
+    monkeypatch.setattr(sa, "_slot_value", lambda *a: (None, None))
+    monkeypatch.setattr(sa.repository, "settings_version", lambda *a: 1)
+    monkeypatch.setattr(sa, "_event", lambda *a, **k: None)
+    monkeypatch.setattr(sa, "_assigned_keys", lambda s: {})
+    monkeypatch.setattr(sa, "kind_of", lambda n: kind)
+    basis = {"doc_id": "d_tsr", "revision_no": 1, "rejection_count": 0}
+    return sa.start_stage("f", {"run_id": "r", "started_by": "u"}, TEST_NODE, "att_1", sa.RESULT_REVIEW, 1,
+                          author=sa.AI, basis=basis)
+
+
+def test_a_test_card_s_report_review_has_no_rework(monkeypatch):
+    """F134: a TSR is the server's (``report_server_generated``); its rework hop was refused every round."""
+    row = _start_result_review(monkeypatch, sa.fields.TEST)
+    assert (row["actor"], row["review_rounds"], row["rework_provider_id"]) == (sa.AI, 1, None)
+
+
+def test_a_run_card_s_report_review_keeps_its_rework(monkeypatch):
+    row = _start_result_review(monkeypatch, sa.fields.RUN)
+    assert (row["review_rounds"], row["rework_provider_id"]) == (2, "ai_writer")
+
+
+# ── a whole-document upload keeps the TS contract declaration ────────────────
+
+LEGACY_HEADER_DOC = "---\nproject: flowgate\ntype: TS\ndoc_id: f.0002-TS\n---\n# TS\n\n설명\n"
+UPLOAD_SPEC = SPEC.replace("project: flowgate\ntype: TS\n", "project: other\n")
+
+
+def _kept(monkeypatch, current, content, type_code="TS"):
+    from flowgate.flow.card.document_edit import user_documents as ud
+
+    monkeypatch.setattr(ud.read, "_snapshot_parts",
+                        lambda doc_id: (None, SimpleNamespace(state="readable", text=current)))
+    return ud._kept_frontmatter({"doc_id": "f.0002-TS", "type_code": type_code}, content)
+
+
+def test_an_uploaded_specification_keeps_its_contract_under_the_document_s_header(monkeypatch):
+    """F134: the kept header (the document's) had no marker, so a specification upload was judged legacy and refused
+    (``legacy_not_revisable``) although it held cases."""
+    out = _kept(monkeypatch, LEGACY_HEADER_DOC, UPLOAD_SPEC)
+    assert spec.is_spec_content(out) and spec.has_cases(out)
+    header = out.split("---\n")[1]
+    assert "doc_id: f.0002-TS" in header and "project: flowgate" in header and "project: other" not in header
+    assert out.count("test_contract_version") == 1
+
+
+def test_an_uploaded_specification_over_a_document_with_no_header_declares_the_contract(monkeypatch):
+    out = _kept(monkeypatch, "# TS\n\n설명\n", UPLOAD_SPEC)
+    assert out.startswith("---\ntest_contract_version: 2\n---\n") and spec.has_cases(out)
+
+
+@pytest.mark.parametrize("current, content, contract", [
+    (LEGACY_HEADER_DOC, "---\nproject: x\n---\n" + LEGACY_TS, False),   # a legacy upload is not made a specification
+    (SPEC, "---\nproject: x\n---\n# body\n", True),                     # an upload never drops the document's own
+])
+def test_only_the_contract_declaration_is_carried_and_only_upward(monkeypatch, current, content, contract):
+    assert spec.is_spec_content(_kept(monkeypatch, current, content)) is contract
+
+
+def test_another_type_s_upload_keeps_the_document_s_header_as_before(monkeypatch):
+    current = "---\nproject: flowgate\ntype: T\n---\n# T\n"
+    out = _kept(monkeypatch, current, UPLOAD_SPEC, type_code="T")
+    assert out.startswith(current.split("# T")[0]) and "test_contract_version" not in out
