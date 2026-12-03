@@ -252,11 +252,8 @@ export default {
       flow_disposed: 'A disposed flow cannot be changed.',
     },
   },
-  // F116-5: the Canvas line bands (requirement 3.8), the join card and the arrow menu's line change.
+  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
   lines: {
-    name: 'Line {n}',
-    branch: 'Branch {branch}',
-    pinned: 'Number pinned: its branch was made',
     join_card: 'Join',
   },
   // Designer Palette part (categories, default items, add dialog).

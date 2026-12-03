@@ -443,8 +443,7 @@ export default {
     panel_empty: '아직 연결되지 않았습니다. 후속 작업에서 실제 데이터로 채워집니다.',
     footer_mark: 'Build the Flow, Not Just the Document.',
   },
-  // F116-5: the Canvas line bands (requirement 3.8), the join card and the arrow menu's line change
-  // (the `lines` messages are in ko/designer.ts).
+  // F116-5: the join card's name (the `lines` messages are in ko/designer.ts).
   designer: { ...designerBase, ...designerPanels },
   ...conversation,
   ...git,

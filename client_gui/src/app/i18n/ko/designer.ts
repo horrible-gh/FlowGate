@@ -254,11 +254,8 @@ export default {
       flow_disposed: '폐기된 플로우는 변경할 수 없습니다.',
     },
   },
-  // F116-5: the Canvas line bands (requirement 3.8), the join card and the arrow menu's line change.
+  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
   lines: {
-    name: '제{n}라인',
-    branch: '브랜치 {branch}',
-    pinned: '브랜치가 만들어져 번호가 고정됨',
     join_card: '합류',
   },
   // flowgate.v02.0030 — Designer Palette part (categories, default items, add dialog).
