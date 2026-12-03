@@ -420,3 +420,40 @@ def test_the_cli_process_lifecycle_exists_once_and_is_shared_with_runs():
     assert {"_execute_local", "_prepare_cli_command", "_cli_scratch_env"} <= used
     local = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_execute_local")
     assert {"_CliProcess", "_cli_popen_kwargs"} <= set(_called_names(local))
+
+
+# ── F130 FR-3: API failure causes ─────────────────────────────────────────────
+
+@pytest.mark.parametrize("status,body,expected", [
+    (401, {"error": {"message": "Incorrect API key provided"}}, probe.PROBE_AUTH_FAILED),
+    (403, {"error": {"message": "forbidden"}}, probe.PROBE_AUTH_FAILED),
+    (429, {"error": {"message": "slow down"}}, probe.PROBE_RATE_LIMITED),
+    (404, {"error": {"code": "model_not_found", "message": "The model `x` does not exist"}}, probe.PROBE_MODEL_NOT_FOUND),
+    (404, {"type": "error", "error": {"type": "not_found_error", "message": "model: claude-x"}}, probe.PROBE_MODEL_NOT_FOUND),
+    (400, [{"error": {"code": 400, "message": "models/gemini-x is not found for API version v1beta"}}], probe.PROBE_MODEL_NOT_FOUND),
+    (404, {"error": {"message": "Invalid URL (POST /v2/chat/completions)"}}, probe.PROBE_ENDPOINT_NOT_FOUND),
+    (400, {"error": {"message": "bad request"}}, probe.PROBE_TRANSPORT_FAILED),
+    (502, {"error": "upstream"}, probe.PROBE_TRANSPORT_FAILED),
+])
+def test_api_http_status_is_classified_by_cause(api, status, body, expected):
+    server = api(status=status, body=body)
+    outcome = _call(server.base)
+    assert outcome.kind == expected
+    assert "secret-key" not in repr(outcome)
+
+
+def test_api_answer_that_is_not_a_json_object_is_a_wrong_address(api):
+    server = api(body="<html>login</html>")
+    assert _call(server.base).kind == probe.PROBE_ENDPOINT_NOT_FOUND
+
+
+def test_api_unreachable_host_stays_a_network_failure():
+    assert _call("http://127.0.0.1:1").kind == probe.PROBE_TRANSPORT_FAILED
+
+
+def test_connection_test_maps_every_api_cause_to_a_reason_code():
+    from flowgate.ai.providers import connection_test as connection
+    assert {connection.FAILURE_REASON[k] for k in (
+        probe.PROBE_AUTH_FAILED, probe.PROBE_ENDPOINT_NOT_FOUND,
+        probe.PROBE_MODEL_NOT_FOUND, probe.PROBE_RATE_LIMITED)} == {
+        "auth_failed", "endpoint_not_found", "model_not_found", "rate_limited"}

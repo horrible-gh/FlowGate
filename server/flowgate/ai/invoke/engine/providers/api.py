@@ -20,9 +20,13 @@ from urllib.parse import urlsplit
 from flowgate.ai.invoke.engine.runtime import (
     ANTHROPIC_VERSION,
     API_MAX_TOKENS,
+    PROBE_AUTH_FAILED,
     PROBE_CANCELLED,
+    PROBE_ENDPOINT_NOT_FOUND,
     PROBE_LAUNCH_FAILED,
+    PROBE_MODEL_NOT_FOUND,
     PROBE_OK,
+    PROBE_RATE_LIMITED,
     PROBE_TIMEOUT,
     PROBE_TRANSPORT_FAILED,
     ProbeCancelled,
@@ -418,6 +422,40 @@ def _is_timeout_error(exc: BaseException) -> bool:
     return False
 
 
+_ERROR_BODY_SCAN_BYTES = 4096
+
+
+def _http_error_body(exc: urllib.error.HTTPError) -> str:
+    """Lower-cased head of an error body, for classification only (never logged or returned)."""
+    try:
+        return (exc.read(_ERROR_BODY_SCAN_BYTES) or b"").decode("utf-8", "replace").lower()
+    except Exception:  # noqa: BLE001 - an unreadable body just means "no hint"
+        return ""
+
+
+def classify_http_error(exc: BaseException) -> Optional[str]:
+    """Map an HTTP error status to a user-facing probe cause (F130 FR-3), or None.
+
+    401/403 → the key; 429 → rate limit; 404 → the model when the provider's error names it
+    (OpenAI `model_not_found`, Anthropic `model: ...`, Gemini `models/... is not found`),
+    otherwise the address; a 400/422 that names the model is a model error too. Any other
+    status stays a transport failure."""
+    if not isinstance(exc, urllib.error.HTTPError):
+        return None
+    status = exc.code
+    if status in (401, 403):
+        return PROBE_AUTH_FAILED
+    if status == 429:
+        return PROBE_RATE_LIMITED
+    if status in (400, 404, 422):
+        body = _http_error_body(exc)
+        if "model" in body:
+            return PROBE_MODEL_NOT_FOUND
+        if status == 404:
+            return PROBE_ENDPOINT_NOT_FOUND
+    return None
+
+
 def probe_api_completion(
     *, kind: str, base_url: Optional[str], model: Optional[str], credential: Optional[str],
     prompt: str, timeout: float, handle, max_tokens: int = 100,
@@ -445,7 +483,17 @@ def probe_api_completion(
     except Exception as exc:  # noqa: BLE001 - classified below, never surfaced with secrets
         if handle.cancelled:
             return ProbeOutcome(PROBE_CANCELLED)
-        return ProbeOutcome(PROBE_TIMEOUT if _is_timeout_error(exc) else PROBE_TRANSPORT_FAILED)
+        if _is_timeout_error(exc):
+            return ProbeOutcome(PROBE_TIMEOUT)
+        cause = classify_http_error(exc)
+        if cause:
+            return ProbeOutcome(cause)
+        if isinstance(exc, ValueError):
+            # 2xx but not JSON: a web page or proxy answered, not the API (wrong base URL).
+            return ProbeOutcome(PROBE_ENDPOINT_NOT_FOUND)
+        return ProbeOutcome(PROBE_TRANSPORT_FAILED)
+    if not isinstance(data, dict):
+        return ProbeOutcome(PROBE_ENDPOINT_NOT_FOUND)
     if kind == "claude":
         text = "\n".join(part.get("text", "") for part in data.get("content", [])
                          if part.get("type") == "text")

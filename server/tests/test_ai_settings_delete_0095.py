@@ -238,8 +238,10 @@ def test_residual_validation_preserves_original_list(store):
 ])
 def test_field_length_contract(store, field, limit, api_mode):
     item = dict(name='API', exec_type='api', kind='custom', api_model='fake-model') if api_mode else cli()
-    assert svc.validate_settings([{**item, field: 'x' * limit}], None, None, None) == []
-    assert svc.validate_settings([{**item, field: 'x' * (limit + 1)}], None, None, None) == [
+    # api_base_url must also be an http(s) URL (F130), so pad a valid one to the limit.
+    value = (lambda n: 'https://h.test/' + 'x' * (n - 15)) if field == 'api_base_url' else (lambda n: 'x' * n)
+    assert svc.validate_settings([{**item, field: value(limit)}], None, None, None) == []
+    assert svc.validate_settings([{**item, field: value(limit + 1)}], None, None, None) == [
         {'index': 0, 'field': field, 'reason': 'too_long'}]
 
 

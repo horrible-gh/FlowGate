@@ -224,6 +224,10 @@ FAILURE_REASON = {
     probe.PROBE_TRANSPORT_FAILED: "transport_failed",
     probe.PROBE_LAUNCH_FAILED: "provider_launch_failed",
     probe.PROBE_EXECUTION_FAILED: "execution_failed",
+    probe.PROBE_AUTH_FAILED: "auth_failed",
+    probe.PROBE_ENDPOINT_NOT_FOUND: "endpoint_not_found",
+    probe.PROBE_MODEL_NOT_FOUND: "model_not_found",
+    probe.PROBE_RATE_LIMITED: "rate_limited",
 }
 
 

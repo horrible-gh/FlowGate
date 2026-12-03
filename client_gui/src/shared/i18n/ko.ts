@@ -200,6 +200,8 @@ export default {
         required_for_remote_cli: '원격 CLI에서는 반드시 고르세요.',
         invalid_target_agent: '선택한 Agent를 찾을 수 없습니다.',
         target_agent_unavailable: '선택한 Agent를 쓸 수 없습니다.',
+        invalid_url: 'http:// 또는 https://로 시작하는 주소를 넣으세요. 공백, 계정 정보, ? 또는 # 뒤 내용은 넣을 수 없습니다.',
+        required_for_custom: '직접 입력에서는 반드시 입력해야 합니다.',
       },
       toast_invalid: '입력값이 올바르지 않습니다. 각 항목을 확인하세요.',
       unsaved_badge: '저장 안 됨',
