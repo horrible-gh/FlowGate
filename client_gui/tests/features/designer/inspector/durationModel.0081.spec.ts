@@ -59,7 +59,7 @@ describe('durationModel', () => {
 describe('the common contract (0029-T)', () => {
   it('ranges and defaults of the four time settings', () => {
     expect(DURATION_RANGE).toEqual({ time_limit_sec: [1800, 14400], verify_run_sec: [60, 1800], ai_judge_run_sec: [60, 1800] })
-    expect(DURATION_DEFAULT).toEqual({ time_limit_sec: 14400, verify_run_sec: 60, ai_judge_run_sec: 120 })
+    expect(DURATION_DEFAULT).toEqual({ time_limit_sec: 14400, verify_run_sec: 300, ai_judge_run_sec: 300 })
   })
 
   it('a value sent is a whole number of seconds inside the range', () => {
