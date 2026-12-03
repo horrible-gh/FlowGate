@@ -103,7 +103,8 @@ export default {
       notice_unavailable: '今は戻せません。閉じてからもう一度お試しください。',
       done_line: '選択したカードから戻しました。',
       title_conflict: '戻す — 競合の解決が必要',
-      conflict_line: '「反映後」と違うファイルがあるため、上書きせずに競合ウィンドウに渡しました。',
+      conflict_line: '「反映後」と違うファイル {count} 件は上書きせずに競合ウィンドウに渡しました。',
+      conflict_more: 'ほか {rest} 件 · 全リストは競合ウィンドウにあります',
       conflict_next: 'Git パネルの競合ウィンドウで解決すると残りのファイルも戻し、競合解決コミットと戻しコミットを反映結果に残します。競合を中止すると変更前のままに戻ります。',
       progress_done: '{card} — 確認 → 「反映前」に復元 → 戻しコミット {commit}',
       progress_empty: '{card} — 戻す内容なし(すでに反映前)',
@@ -120,6 +121,7 @@ export default {
       confirm: '戻す',
       cancel: 'キャンセル',
       close: 'OK',
+      dismiss: '閉じる',
     },
     node_kinds: {
       requirement: '要件',

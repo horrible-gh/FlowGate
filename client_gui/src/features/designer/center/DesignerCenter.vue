@@ -108,6 +108,7 @@
     <GraphTimeMachineDialog
       :dialog="timeMachine"
       :titles="timeMachineTitles"
+      :numbers="timeMachineNumbers"
       @confirm="center.confirmTimeMachine()"
       @close="center.closeTimeMachine()"
       @open-conflict="openTimeMachineConflict"
@@ -292,6 +293,14 @@ const timeMachineTitles = computed(() => {
   const flowId = timeMachine.value?.flowId
   const load = flowId ? props.center.state.graphs[flowId] : undefined
   return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
+})
+/** F133-2: the dialog's Flow's card numbers by node key, as the canvas card head shows them (cardRef.local, "#2"). */
+const timeMachineNumbers = computed(() => {
+  const flowId = timeMachine.value?.flowId
+  const load = flowId ? props.center.state.graphs[flowId] : undefined
+  const numbers = new Map<string, string>()
+  if (load?.status === 'ready') for (const node of load.graph.nodes) if (node.cardRef?.local) numbers.set(node.id, node.cardRef.local)
+  return numbers
 })
 </script>
 
