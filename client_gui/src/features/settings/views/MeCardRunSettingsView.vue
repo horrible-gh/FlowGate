@@ -41,6 +41,9 @@
                     data-testid="card-run-reset"
                     @click="reset(field)"
                   >↺</button>
+                  <!-- F123-3 (fix): a row without my value keeps [↺]'s room empty, so the boxes of every row stand in one column
+                       (the row is right-aligned: without it the changed row's boxes moved 34px left). -->
+                  <span v-else class="card-run-reset-slot" aria-hidden="true" data-testid="card-run-reset-slot" />
                 </div>
               </div>
             </div>
@@ -105,9 +108,12 @@ onBeforeUnmount(dispose)
 .card-run-row .fgs-row-ctrl { flex-wrap: nowrap; }
 .card-run-dot { width: 7px; height: 7px; border-radius: 50%; background: #f0a23a; display: inline-block; flex: 0 0 7px; }
 .card-run-system { color: #94a8c0; font-size: 12px; white-space: nowrap; min-width: 72px; }
+/* [↺] and the empty room kept for it on a row without my value take the same width. */
+.card-run-reset, .card-run-reset-slot { box-sizing: border-box; flex: 0 0 26px; width: 26px; }
 .card-run-reset {
   font: inherit; font-size: 12px; line-height: 1; color: #7fb0ff; background: transparent; cursor: pointer;
-  border: 1px solid #2a3a52; border-radius: 5px; padding: 3px 7px;
+  border: 1px solid #2a3a52; border-radius: 5px; padding: 3px 0; text-align: center;
 }
+.card-run-reset-slot { display: inline-block; }
 .card-run-reset:disabled { opacity: 0.5; cursor: default; }
 </style>

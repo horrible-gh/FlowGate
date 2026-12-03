@@ -238,6 +238,20 @@
             >
               <div class="inspector-ai-pop-title">{{ gearWindowTitle(item.role) }}</div>
               <InspectorControlRow v-for="field in gearFields(item.role)" :key="field" :label="advancedLabel(field)" :hint="hintOf(field)">
+                <!-- flowgate.v02test.0123 F123-3 (fix): the card's own value is marked by a yellow dot right after the item name, as
+                     on 내 설정 › 카드 실행 시간 (`이 카드만` on hover); beside the boxes there is only [↺]. The 360px window leaves the
+                     controls about 212px: [number 64][unit 96] + [↺ 24] fits, a `● 이 카드만` text there did not and was drawn over
+                     the unit box. -->
+                <template v-if="cardSettingsIsDurationField(field) && durationOwn(field)" #mark>
+                  <span
+                    class="inspector-duration-own"
+                    role="img"
+                    :title="t(k('duration_own'))"
+                    :aria-label="t(k('duration_own'))"
+                    :data-field="field"
+                    data-test="inspector-duration-own"
+                  />
+                </template>
                 <!-- flowgate.v02test.0081: a time setting is [number][unit ▾] (seconds); the AI judgement is [케이스 수 | 고정]. -->
                 <InspectorDurationInput
                   v-if="cardSettingsIsDurationField(field)"
@@ -295,21 +309,19 @@
                   @change="commitVerifyCustom(field)"
                 />
                 <!-- flowgate.v02test.0123 F123-3 (시안 2판 · 카드 ⚙): nothing is drawn while the card takes the default (my value from
-                     내 설정 › 카드 실행 시간, else the system's); a row the card keeps its own value for shows `● 이 카드만` and [↺]
-                     (clears the card's value, the default applies again). -->
-                <template v-if="cardSettingsIsDurationField(field) && durationOwn(field)">
-                  <span class="inspector-duration-own" :data-field="field" data-test="inspector-duration-own">{{ t(k('duration_own')) }}</span>
-                  <button
-                    type="button"
-                    class="inspector-duration-reset"
-                    :disabled="locked || views[field].disabled"
-                    :title="t(k('duration_reset'))"
-                    :aria-label="`${advancedLabel(field)} · ${t(k('duration_reset'))}`"
-                    :data-field="field"
-                    data-test="inspector-duration-reset"
-                    @click="resetDuration(field)"
-                  >↺</button>
-                </template>
+                     내 설정 › 카드 실행 시간, else the system's); a row the card keeps its own value for shows the dot by its name (#mark
+                     above) and [↺] here (clears the card's value, the default applies again). -->
+                <button
+                  v-if="cardSettingsIsDurationField(field) && durationOwn(field)"
+                  type="button"
+                  class="inspector-duration-reset"
+                  :disabled="locked || views[field].disabled"
+                  :title="t(k('duration_reset'))"
+                  :aria-label="`${advancedLabel(field)} · ${t(k('duration_reset'))}`"
+                  :data-field="field"
+                  data-test="inspector-duration-reset"
+                  @click="resetDuration(field)"
+                >↺</button>
                 <InspectorFailureIcon v-if="failureOf(field)" :name="t(k('failed'))" :reason="failureOf(field)!" />
               </InspectorControlRow>
             </div>
