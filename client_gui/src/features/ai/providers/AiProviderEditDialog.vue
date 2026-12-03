@@ -228,6 +228,7 @@
               id="provider-model"
               v-model="form.api_model"
               list="provider-api-model-suggestions"
+              @update:model-value="markApiTouched('api_model')"
               :maxlength="FIELD_MAX.api_model"
               :disabled="saving"
             />
@@ -246,6 +247,7 @@
             class="mono"
             :placeholder="currentApiService.baseUrl || 'https://'"
             :disabled="saving"
+            @update:model-value="markApiTouched('api_base_url')"
           />
           <small class="field-hint">{{ apiBaseUrlHint }}</small>
         </div>
@@ -253,13 +255,15 @@
           <label class="form-label" for="provider-api-key">
             {{ t('gui.ai.providers.field_api_key') }}
             <span v-if="form.api_key_set" class="key-hint">({{ t('gui.ai.providers.key_configured') }})</span>
-            <span v-else class="key-hint text-warn">({{ t('gui.ai.providers.credential_required') }})</span>
+            <!-- A key typed into a new connection clears the "needed" hint (F130). -->
+            <span v-else-if="!form.api_key.trim()" class="key-hint text-warn">({{ t('gui.ai.providers.credential_required') }})</span>
           </label>
           <Input
             id="provider-api-key"
             v-model="form.api_key"
             type="password"
             :disabled="saving || clearApiKey"
+            @update:model-value="markApiTouched('api_key')"
           />
           <label v-if="form.api_key_set" class="field-hint">
             <input v-model="clearApiKey" type="checkbox" :disabled="saving" />
@@ -403,7 +407,8 @@ const apiBaseUrlHint = computed(() => (form.value.kind === 'claude'
   : t('gui.ai.providers.api_base_url_hint_openai')))
 
 const trimUrl = (value: string) => value.trim().replace(/\/+$/, '')
-const apiAutoName = (id: ApiServiceId) => (id === 'custom' ? '' : `${apiService(id).label.split(' ')[0]} API`)
+// 직접 입력 gets a neutral auto name, so switching from Gemini does not leave "Gemini API" behind (F130).
+const apiAutoName = (id: ApiServiceId) => (id === 'custom' ? 'Custom API' : `${apiService(id).label.split(' ')[0]} API`)
 
 // Switching the service replaces only what still holds the previous service's values, so a
 // typed model, URL or name is never overwritten.
@@ -424,6 +429,14 @@ function applyApiService(id: ApiServiceId) {
     }
   }
 }
+
+// F130: a required API field is reported only after it was edited, so switching to API does not
+// open with red errors for fields nobody filled yet (saving stays blocked until they are valid).
+const apiTouched = ref<Record<string, boolean>>({})
+function markApiTouched(field: string) {
+  if (!apiTouched.value[field]) apiTouched.value = { ...apiTouched.value, [field]: true }
+}
+const API_REQUIRED_REASONS = new Set(['required_for_api', 'required_for_custom'])
 
 function onApiServiceChange(id: string) {
   if (id === apiServiceId.value || !API_SERVICES.some((service) => service.id === id)) return
@@ -639,6 +652,7 @@ watch(
         }
       : emptyForm()
     nameTouched.value = false
+    apiTouched.value = {}
     clearApiKey.value = false
     apiServiceId.value = p?.exec_type === 'api' ? detectApiService(p.kind, p.api_base_url) : 'claude'
     apiNameAuto.value = false
@@ -801,7 +815,9 @@ const fieldIssues = computed(() => validateProvider({
   // purpose stays possible (the list then shows "API 키 설정 필요").
   api_key_set: form.value.api_key_set,
 }))
-const validationMessages = computed(() => fieldIssues.value.map(({ field, reason }) => t('settings.ai.saveerr_field', {
+const validationMessages = computed(() => fieldIssues.value.filter(({ field, reason }) => !(
+  form.value.exec_type === 'api' && API_REQUIRED_REASONS.has(reason) && !apiTouched.value[field]
+)).map(({ field, reason }) => t('settings.ai.saveerr_field', {
   field: t(`settings.ai.field.${field}`),
   reason: t(`settings.ai.reason.${reason}`, { max: FIELD_MAX[field] }),
 })))

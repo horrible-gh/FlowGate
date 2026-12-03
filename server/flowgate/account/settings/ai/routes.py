@@ -70,6 +70,8 @@ class ProviderProbeIn(BaseModel):
     # a remote CLI form is refused, never launched on this host.
     exec_location: str | None = None
     prompt: str | None = None
+    # F130: an API row is tested from its saved settings (the key never travels in the form).
+    provider_id: str | None = None
 
 
 class CliPresetCommandIn(BaseModel):

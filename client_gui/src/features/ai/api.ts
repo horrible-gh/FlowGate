@@ -181,6 +181,8 @@ export async function probeSystemAi(provider: ProviderItem): Promise<AiProbeResu
       kind: provider.kind,
       cli_command: provider.cli_command ?? null,
       api_base_url: provider.api_base_url ?? null,
+      // F130: an API row is tested from its saved settings and key on the server.
+      ...(provider.exec_type === 'api' && provider.id ? { provider_id: provider.id } : {}),
     }),
     String(i18n.global.t('gui.ai.providers.test_start_failed')),
   )

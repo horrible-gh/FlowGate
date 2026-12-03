@@ -506,6 +506,11 @@ def test_cancel_of_an_unknown_evaluation_is_404(monkeypatch):
     ("transport_failed", "transport_failed"),
     ("provider_launch_failed", "provider_launch_failed"),
     ("execution_failed", "execution_failed"),
+    # F130: the API causes must survive repo.finish (they were rejected and became internal_error).
+    ("auth_failed", "auth_failed"),
+    ("endpoint_not_found", "endpoint_not_found"),
+    ("model_not_found", "model_not_found"),
+    ("rate_limited", "rate_limited"),
     ("something_new", "internal_error"),
 ])
 def test_failed_outcomes_map_to_the_public_reason_codes(monkeypatch, kind, reason):

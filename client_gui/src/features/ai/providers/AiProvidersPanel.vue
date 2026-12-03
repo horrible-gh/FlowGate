@@ -183,7 +183,7 @@
                   <AiIcon name="star" />
                 </IconButton>
                 <IconButton
-                  v-if="row.owner === 'system' && row.item.exec_type === 'cli' && row.item.exec_location !== 'remote'"
+                  v-if="row.owner === 'system' && row.item.exec_location !== 'remote' && (row.item.exec_type === 'cli' || row.item.exec_type === 'api')"
                   :label="t('gui.ai.owned.probe')"
                   :title="t('gui.ai.owned.probe')"
                   size="sm"
@@ -314,7 +314,7 @@ const emit = defineEmits<{ changed: [] }>()
 // the AI 관리 screen keeps the full list.
 const props = defineProps<{ mineOnly?: boolean }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 // System AI is system-scope: the server's `system.settings.manage` (no `is_admin` here).
 const canManageSystem = computed(() => systemCan('system.settings.manage'))
 const { user } = useCurrentUser()
@@ -700,7 +700,14 @@ function probeBadge(providerId: string): { tone: 'success' | 'warning' | 'danger
   if (!result) return null
   if (result.status === 'ok' || result.status === 'launched') return { tone: 'success', label: t('gui.ai.owned.probe_ok') }
   if (result.status === 'command_failed') return { tone: 'danger', label: t('gui.ai.owned.probe_failed') }
+  // F130: an API failure names its cause on the badge (API 키 오류, 모델명 오류, ...).
+  if (result.status === 'api_failed') return { tone: 'danger', label: probeReasonLabel(result.reason) }
   return { tone: 'warning', label: t('gui.ai.owned.probe_skipped') }
+}
+
+function probeReasonLabel(reason: string | null | undefined): string {
+  const key = `gui.ai.evaluation.reason.${reason}`
+  return reason && te(key) ? t(key) : t('gui.ai.owned.probe_failed')
 }
 
 async function runProbe(provider: ProviderItem) {
@@ -714,6 +721,8 @@ async function runProbe(provider: ProviderItem) {
     if (result.status === 'command_failed') {
       const detail = result.stderr_tail ? ` — ${result.stderr_tail.slice(-160)}` : ''
       pushToast(`${provider.name}: ${t('gui.ai.owned.probe_failed')}${detail}`, 'danger')
+    } else if (result.status === 'api_failed') {
+      pushToast(`${provider.name}: ${probeReasonLabel(result.reason)}`, 'danger')
     }
   } catch (err: unknown) {
     pushToast(err instanceof Error ? err.message : t('gui.ai.owned.probe_failed'), 'danger')

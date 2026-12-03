@@ -103,7 +103,8 @@ export interface UserAiSettings {
 
 // Launch probe of a system AI's command on the server (not stored).
 export interface AiProbeResult {
-  status: 'ok' | 'launched' | 'command_failed' | 'skipped' | string
+  // api_failed (F130): a saved API connection answered with an error; reason = connection-test cause.
+  status: 'ok' | 'launched' | 'command_failed' | 'api_failed' | 'skipped' | string
   reason?: string | null
   message?: string | null
   exit_code?: number | null

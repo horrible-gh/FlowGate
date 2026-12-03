@@ -161,6 +161,39 @@ describe('API window', () => {
     expect([value('provider-base-url'), value('provider-model')]).toEqual(['https://proxy.test', 'my-model'])
   })
 
+  it('switching from Gemini to 직접 입력 replaces the auto name, but never a typed one', async () => {
+    await open(null)
+    await choose('provider-exec', 'local_api')
+    await choose('provider-api-service', 'gemini')
+    expect(value('provider-name')).toBe('Gemini API')
+    await choose('provider-api-service', 'custom')
+    expect(value('provider-name')).toBe('Custom API')
+    await type('provider-name', 'DeepInfra')
+    await choose('provider-api-service', 'gemini')
+    expect(value('provider-name')).toBe('DeepInfra')
+  })
+
+  it('does not show required errors for API fields nobody has edited yet', async () => {
+    await open(null)
+    await choose('provider-exec', 'local_api')
+    await choose('provider-api-service', 'custom')
+    expect($('.form-error')).toBeNull()
+    expect(save().disabled).toBe(true) // still blocked until filled
+    await type('provider-model', 'x')
+    await type('provider-model', '')
+    expect($('.form-error')?.textContent).toContain(i18n.global.t('settings.ai.field.api_model'))
+    expect($('.form-error')?.textContent).not.toContain(i18n.global.t('settings.ai.field.api_key'))
+  })
+
+  it('drops the "key needed" hint once a key is typed into a new connection', async () => {
+    await open(null)
+    await choose('provider-exec', 'local_api')
+    const label = () => $('label[for="provider-api-key"]')!.textContent ?? ''
+    expect(label()).toContain('API 키 설정 필요')
+    await type('provider-api-key', 'secret')
+    expect(label()).not.toContain('API 키 설정 필요')
+  })
+
   it('opens a saved Gemini row as Gemini and keeps its key', async () => {
     const w = await open({ id: 'g', name: 'Mine', exec_type: 'api', exec_location: 'local', kind: 'custom', enabled: true,
       api_model: 'gemini-2.5-pro', api_base_url: GEMINI_BASE_URL, api_key_set: true })
