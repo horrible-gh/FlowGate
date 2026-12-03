@@ -8,6 +8,10 @@
   any spawn stamp goes back to the queue; a stamped run is ended (never run again) only once its
   tree is proved empty; a cancel asked meanwhile ends it cancelled.
 - Cancel, refused line, wait limit; the status lists per line and state; a real command run.
+- F127-6: room is counted from the queue rows (no ledger), one place per process (a test run's
+  service holds one); a Self-check run is admitted by the controller (``selfcheck_slot``: the
+  ``selfcheck`` line's concurrency shared with TR approval requests, and the RAM budget) and
+  started by it (``spawn_selfcheck``).
 """
 from __future__ import annotations
 
@@ -43,16 +47,15 @@ def store(migrated_sqlite_db, monkeypatch):
 
     monkeypatch.setattr(connection, "get_store", thread_store)
     monkeypatch.setattr(command_runs, "get_store", thread_store)
-    command_limits.use_store_in_tests(True)
+    from flowgate.delivery.report.repository import tr_self_check_runs
+    monkeypatch.setattr(tr_self_check_runs, "get_store", thread_store)
     monkeypatch.setattr(memory_limit, "status", lambda: {"enforced": True, "mechanism": "cgroup_v2", "reason": None})
     monkeypatch.setattr(command_limits, "budget_mb", lambda: (BUDGET_MB, "saved"))
     monkeypatch.setattr(command_limits, "limits", lambda line: command_limits.LineLimits(line, 1, LINE_RAM_MB, 1))
-    monkeypatch.setattr(command_limits, "_selfcheck_counts", lambda waiting_refs: None)
     monkeypatch.setattr(command_limits, "peak_7d", lambda line: None)
     try:
         yield thread_store()
     finally:
-        command_limits.use_store_in_tests(False)
         for current in opened:
             try:
                 current._db.close()
@@ -187,15 +190,16 @@ def test_a_full_line_is_passed_over_but_ram_is_kept_for_the_oldest(store, starte
 
     # The oldest head waits for RAM: a younger request of another line does not take it.
     monkeypatch.setattr(command_limits, "limits", _limits(2, 2048))
-    blocker = command_limits.acquire("selfcheck", wait_sec=0, count_concurrency=False)   # 2048 of 4096
-    held = command_queue.enqueue("ai", ["a3"], tmp_path)
-    command_queue.dispatch_once()                       # ai2 takes the remaining 2048
+    blocker = command_queue.enqueue("selfcheck", ["sc"], tmp_path)   # TR approval line: 2048 of 4096
+    assert command_queue.dispatch_once() == 2           # ai2 (older), then the blocker
     assert command_runs.get(ai2["run_id"])["status"] == "running"
+    assert command_runs.get(blocker["run_id"])["status"] == "running"
+    held = command_queue.enqueue("ai", ["a3"], tmp_path)
     young = command_queue.enqueue("test", ["t"], tmp_path)
     assert command_queue.dispatch_once() == 0
     assert command_runs.get(held["run_id"])["status"] == "queued"
     assert command_runs.get(young["run_id"])["status"] == "queued"
-    blocker.release()
+    assert command_limits.status()["budget"]["reserved_mb"] == 4096
     for row, slot in started:
         _end(row, slot)
 
@@ -308,3 +312,93 @@ def test_status_lists_are_read_per_line_and_state(store, started, tmp_path):
             items = line["queue"][key]
             assert len(items) <= command_runs.LIST_LIMIT
             assert items == sorted(items, key=lambda i: (i["enqueued_at"] is None, i["enqueued_at"] or ""))
+
+
+def test_a_test_run_service_holds_one_place_on_the_line(store, started, tmp_path, monkeypatch):
+    # Concurrency 1: a running service holds the test line; the same run's case waits for it.
+    monkeypatch.setattr(command_limits, "limits", lambda line: command_limits.LineLimits(line, 1, 1024, 1))
+    service = command_queue.enqueue("test", ["serve"], tmp_path)
+    assert command_queue.dispatch_once() == 1
+    case = command_queue.enqueue("test", ["case"], tmp_path)
+    assert command_queue.dispatch_once() == 0
+    assert command_runs.get(case["run_id"])["status"] == "queued"
+    assert command_runs.running_count(command_queue._host(), "test") == 1
+    for row, slot in started:
+        _end(row, slot)
+    started.clear()
+    assert command_runs.get(service["run_id"])["status"] == "completed"
+    assert command_queue.dispatch_once() == 1
+    assert command_runs.get(case["run_id"])["status"] == "running"
+    for row, slot in started:
+        _end(row, slot)
+
+
+def _selfcheck_rows(monkeypatch) -> dict[str, int | None]:
+    """Self-check runs' ``command_ram_mb`` by run id (an active run admitted = a value set)."""
+    taken: dict[str, int | None] = {}
+    monkeypatch.setattr(command_queue, "_set_selfcheck_ram", lambda run_id, ram: taken.__setitem__(run_id, ram))
+    monkeypatch.setattr(command_queue, "_selfcheck_reserved_mb", lambda host: sum(v or 0 for v in taken.values()))
+    monkeypatch.setattr(command_queue, "_selfcheck_admitted",
+                        lambda host, exclude=None: sum(1 for k, v in taken.items() if v is not None and k != exclude))
+    return taken
+
+
+def test_a_selfcheck_run_takes_its_ram_through_the_controller(store, started, tmp_path, monkeypatch):
+    monkeypatch.setattr(command_limits, "limits", lambda line: command_limits.LineLimits(line, 1, LINE_RAM_MB, 2))
+    taken = _selfcheck_rows(monkeypatch)
+    first = command_queue.selfcheck_slot("scr_1", wait_sec=0)
+    assert taken == {"scr_1": LINE_RAM_MB} and first.ram_mb == LINE_RAM_MB
+    with pytest.raises(command_queue.Refused) as refused:          # 3072 + 3072 > 4096
+        command_queue.selfcheck_slot("scr_2", wait_sec=0.3)
+    assert refused.value.reason == command_limits.WAIT_EXPIRED
+    with pytest.raises(command_queue.Refused) as refused:
+        command_queue.selfcheck_slot("scr_2", wait_sec=5, cancelled=lambda: "lease_lost")
+    assert (refused.value.reason, refused.value.detail) == (command_limits.CANCELLED, "lease_lost")
+    queued = command_queue.enqueue("ai", ["a"], tmp_path)
+    assert command_queue.dispatch_once() == 0                       # the budget is the Self-check run's
+    first.release()
+    assert taken["scr_1"] == 0
+    assert command_queue.dispatch_once() == 1
+    assert command_runs.get(queued["run_id"])["ram_mb"] == LINE_RAM_MB
+    for row, slot in started:
+        _end(row, slot)
+
+
+def test_selfcheck_runs_and_tr_approval_share_one_concurrency(store, started, tmp_path, monkeypatch):
+    # Self-check line: concurrency 1, RAM never short. A running TR approval request keeps a
+    # Self-check run waiting, and an admitted Self-check run keeps the next request queued.
+    monkeypatch.setattr(command_limits, "limits", lambda line: command_limits.LineLimits(line, 1, 1024, 1))
+    taken = _selfcheck_rows(monkeypatch)
+    approval = command_queue.enqueue("selfcheck", ["validate"], tmp_path)
+    assert command_queue.dispatch_once() == 1
+    with pytest.raises(command_queue.Refused) as refused:
+        command_queue.selfcheck_slot("scr_1", wait_sec=0.3)
+    assert refused.value.reason == command_limits.WAIT_EXPIRED and taken == {"scr_1": None}
+    for row, slot in started:
+        _end(row, slot)
+    started.clear()
+    assert command_runs.get(approval["run_id"])["status"] == "completed"
+    slot = command_queue.selfcheck_slot("scr_1", wait_sec=0)
+    assert taken == {"scr_1": 1024}
+    later = command_queue.enqueue("selfcheck", ["validate"], tmp_path)
+    assert command_queue.dispatch_once() == 0
+    assert command_runs.get(later["run_id"])["status"] == "queued"
+    slot.release()
+    taken.pop("scr_1")                                              # the run ended
+    assert command_queue.dispatch_once() == 1
+    for row, slot in started:
+        _end(row, slot)
+
+
+def test_only_the_admitted_selfcheck_run_is_started_by_the_controller(store, tmp_path, monkeypatch):
+    from flowgate.delivery.report.self_check import executor
+    _selfcheck_rows(monkeypatch)
+    spawned = []
+    monkeypatch.setattr(executor, "spawn", lambda argv, cwd, env, timeout, run_id, **kw: spawned.append(
+        (argv, run_id, kw["slot"], kw.get("cpu_limit"))) or ("control", {}))
+    slot = command_queue.selfcheck_slot("scr_1", wait_sec=0)
+    with pytest.raises(command_queue.QueueError):
+        command_queue.spawn_selfcheck(slot, ["pytest"], tmp_path, {}, 5, "scr_2")
+    assert command_queue.spawn_selfcheck(slot, ["pytest"], tmp_path, {}, 5, "scr_1", cpu_limit=2) == ("control", {})
+    assert spawned == [(["pytest"], "scr_1", slot, 2)]
+    slot.release()
