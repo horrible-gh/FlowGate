@@ -2,21 +2,27 @@
 
 import type { ExecLocation, ProviderExecType, ProviderItem } from '../types'
 
-// The 2x2 execution mode: where (local/remote) x how (CLI/API). Only CLI runs today
-// : the API cells are shown but cannot be picked.
+// The 2x2 execution mode: where (local/remote) x how (CLI/API). F130: local API = this server
+// calls the endpoint (system AI only); remote API = the chosen Agent PC calls it (system AI and
+// my AI, like remote CLI). A personal local API would run on this server, so it cannot be picked.
 export const EXEC_LOCATIONS: ExecLocation[] = ['local', 'remote']
 export const EXEC_TYPES: ProviderExecType[] = ['cli', 'api']
 
 export function isExecTypeSupported(execType: ProviderExecType): boolean {
-  return execType === 'cli'
+  return execType === 'cli' || execType === 'api'
+}
+
+export function isModePickable(location: ExecLocation, execType: ProviderExecType, owner: 'system' | 'user'): boolean {
+  if (execType === 'cli') return true
+  return location === 'remote' || owner === 'system'
 }
 
 export function modeKey(item: Pick<ProviderItem, 'exec_type' | 'exec_location'>): string {
   return `${item.exec_location ?? 'local'}_${item.exec_type}`
 }
 
-export function isModeSupported(item: Pick<ProviderItem, 'exec_type'>): boolean {
-  return isExecTypeSupported(item.exec_type)
+export function isModeSupported(item: Pick<ProviderItem, 'exec_type' | 'exec_location'>): boolean {
+  return item.exec_type === 'cli' || item.exec_type === 'api'
 }
 
 export function getInitials(name: string): string {
