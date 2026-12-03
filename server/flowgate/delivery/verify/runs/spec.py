@@ -1393,7 +1393,7 @@ def load_result_meta(raw: Any) -> dict:
 
 _REPORT_STRINGS = {
     "ko": {
-        "kind": "> 문서 성격: 시험성적서 (TS {doc_id} revision {revision} 의 Case ID별 결과)",
+        "kind": "> 문서 성격: 시험성적서 ({ts} revision {revision} 의 Case ID별 결과)",
         "run": "> 결과 기록: {run_id} · 기록 시각 {at}",
         "overall": "> 종합 판정(서버 계산, 필수 Case 기준): **{overall}** — {gate}",
         "gate_pass": "시험 gate 통과",
@@ -1409,12 +1409,12 @@ _REPORT_STRINGS = {
         "none": "없음",
         "source": "source",
         "carried": "이전 기록에서 유지: {run_id}",
-        "evidence_open": "> 증거 파일(`fg-attachment:<key>`)은 TS {doc_id} 의 시험 증거로 보관된다. 목록은 `GET <API 기본 주소>/documents/{doc_id}/test-spec/evidence`, 파일 내용은 그 뒤에 `/<key>/download` 를 붙여 읽는다. `<API 기본 주소>` 는 호출 안내에 적힌 `.../api/v1` 로 끝나는 주소이며(help 주소에서 `/help` 를 뺀 것), 이를 빼고 부르면 404 가 난다. 이 리포트의 검수 토큰으로 읽을 수 있다. 파일은 플로우 첨부에 TS 태그로 보관되므로 문서 첨부 목록에는 나오지 않는다. 아래에는 케이스마다 이 결과 기록에 해당하는 파일(최신 시도, 직전 결과 기록 이후에 올린 것)만 적는다.",
+        "evidence_open": "> 증거 파일(`fg-attachment:<key>`)은 {ts} 의 시험 증거로 보관된다. 목록은 `GET <API 기본 주소>/documents/{doc_id}/test-spec/evidence`, 파일 내용은 그 뒤에 `/<key>/download` 를 붙여 읽는다. `<API 기본 주소>` 는 호출 안내에 적힌 `.../api/v1` 로 끝나는 주소이며(help 주소에서 `/help` 를 뺀 것), 이를 빼고 부르면 404 가 난다. 이 리포트의 검수 토큰으로 읽을 수 있다. 파일은 플로우 첨부에 TS 태그로 보관되므로 문서 첨부 목록에는 나오지 않는다. 아래에는 케이스마다 이 결과 기록에 해당하는 파일(최신 시도에서 가장 나중에 올린 묶음)만 적는다.",
         "footer": "*이 시험성적서는 결과 기록 {run_id} 로부터 FlowGate가 조립했다. 종합 판정은 문서 본문이 아니라 서버 기록으로 결정된다.*",
         "yes": "필수", "no": "선택",
     },
     "en": {
-        "kind": "> Document: test report (per-Case-ID results of TS {doc_id} revision {revision})",
+        "kind": "> Document: test report (per-Case-ID results of {ts} revision {revision})",
         "run": "> Result record: {run_id} · recorded at {at}",
         "overall": "> Overall (server-computed from required cases): **{overall}** — {gate}",
         "gate_pass": "test gate passed",
@@ -1430,12 +1430,12 @@ _REPORT_STRINGS = {
         "none": "none",
         "source": "source",
         "carried": "carried over from {run_id}",
-        "evidence_open": "> Evidence files (`fg-attachment:<key>`) are kept as the test evidence of TS {doc_id}. List them with `GET <API base URL>/documents/{doc_id}/test-spec/evidence`; read a file by appending `/<key>/download`. `<API base URL>` is the address ending in `.../api/v1` given in your call instructions (the help address without `/help`); without it the call answers 404. The review token of this report may read them. The files are kept as Flow attachments tagged with the TS, so the document's own attachment list does not show them. Each case below lists only the files of this result record (its latest attempt, uploaded after the case's previous recorded result).",
+        "evidence_open": "> Evidence files (`fg-attachment:<key>`) are kept as the test evidence of {ts}. List them with `GET <API base URL>/documents/{doc_id}/test-spec/evidence`; read a file by appending `/<key>/download`. `<API base URL>` is the address ending in `.../api/v1` given in your call instructions (the help address without `/help`); without it the call answers 404. The review token of this report may read them. The files are kept as Flow attachments tagged with the TS, so the document's own attachment list does not show them. Each case below lists only the files of this result record (the set uploaded last in its latest attempt).",
         "footer": "*FlowGate assembled this test report from result record {run_id}. The overall verdict is decided by the server record, not by this text.*",
         "yes": "required", "no": "optional",
     },
     "ja": {
-        "kind": "> 文書種別: 試験成績書 (TS {doc_id} revision {revision} のCase ID別結果)",
+        "kind": "> 文書種別: 試験成績書 ({ts} revision {revision} のCase ID別結果)",
         "run": "> 結果記録: {run_id} · 記録時刻 {at}",
         "overall": "> 総合判定(サーバー計算・必須Case基準): **{overall}** — {gate}",
         "gate_pass": "試験ゲート通過",
@@ -1451,11 +1451,19 @@ _REPORT_STRINGS = {
         "none": "なし",
         "source": "source",
         "carried": "以前の記録から維持: {run_id}",
-        "evidence_open": "> エビデンスファイル(`fg-attachment:<key>`)は TS {doc_id} の試験エビデンスとして保管される。一覧は `GET <API ベースアドレス>/documents/{doc_id}/test-spec/evidence`、ファイル内容はその後ろに `/<key>/download` を付けて読む。`<API ベースアドレス>` は呼び出し案内にある `.../api/v1` で終わるアドレス(help のアドレスから `/help` を除いたもの)で、これを付けずに呼ぶと 404 になる。このレポートのレビュートークンで読める。ファイルはフロー添付に TS タグ付きで保管されるため、文書の添付一覧には出ない。以下にはケースごとに、この結果記録に該当するファイル(最新の試行で、直前の結果記録より後にアップロードされたもの)だけを記す。",
+        "evidence_open": "> エビデンスファイル(`fg-attachment:<key>`)は {ts} の試験エビデンスとして保管される。一覧は `GET <API ベースアドレス>/documents/{doc_id}/test-spec/evidence`、ファイル内容はその後ろに `/<key>/download` を付けて読む。`<API ベースアドレス>` は呼び出し案内にある `.../api/v1` で終わるアドレス(help のアドレスから `/help` を除いたもの)で、これを付けずに呼ぶと 404 になる。このレポートのレビュートークンで読める。ファイルはフロー添付に TS タグ付きで保管されるため、文書の添付一覧には出ない。以下にはケースごとに、この結果記録に該当するファイル(最新の試行で最後にアップロードされた一式)だけを記す。",
         "footer": "*この試験成績書は結果記録 {run_id} からFlowGateが組み立てた。総合判定は本文ではなくサーバー記録で決まる。*",
         "yes": "必須", "no": "任意",
     },
 }
+
+
+def scenario_words(doc: dict, ts_name: Optional[str]) -> str:
+    """How a report names its scenario in a sentence. F134: by the card holding it (``ts_name``, e.g.
+    ``F3-2(Checkout)'s scenario``) -- its reader knows cards, not document numbers, and a reviewer sent a report back
+    for naming its scenario ``TS <doc_id>``. Without a numbered card: ``TS <doc_id>``, as before. The doc_id inside an
+    API address is not a name and stays."""
+    return ts_name or f"TS {doc.get('doc_id')}"
 
 
 def _cell(value: Any) -> str:
@@ -1466,13 +1474,15 @@ def _cell(value: Any) -> str:
 
 def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: dict,
                            unmapped: list[dict], conflicts: list[dict], title: str,
-                           locale: str = "ko", overall_comment: Optional[str] = None) -> str:
+                           locale: str = "ko", overall_comment: Optional[str] = None,
+                           ts_name: Optional[str] = None) -> str:
     s = _REPORT_STRINGS.get(locale) or _REPORT_STRINGS["ko"]
     overall = summary.get("overall") or "NOT_RUN"
+    ts = scenario_words(doc, ts_name)
     lines = [
         f"# {title}",
         "",
-        s["kind"].format(doc_id=doc.get("doc_id"), revision=run.get("revision_no")),
+        s["kind"].format(ts=ts, revision=run.get("revision_no")),
         s["run"].format(run_id=run.get("run_id"), at=run.get("finished_at") or run.get("created_at")),
         s["overall"].format(
             overall=overall, gate=s["gate_pass"] if overall == "PASS" else s["gate_block"]
@@ -1503,7 +1513,7 @@ def render_report_markdown(*, doc: dict, run: dict, rows: list[dict], summary: d
            for row in rows for item in (row.get("evidence") or [])):
         # F134: the files are listed by key only; the report says where they open (its reviewer rejected a report
         # whose evidence it could not open from the report)
-        lines.extend([s["evidence_open"].format(doc_id=doc.get("doc_id")), ""])
+        lines.extend([s["evidence_open"].format(ts=ts, doc_id=doc.get("doc_id")), ""])
     for row in rows:
         evidence = row.get("evidence") or []
         identity = row.get("source_identity") or {}
@@ -1551,7 +1561,7 @@ PENDING = "PENDING"
 
 _PENDING_STRINGS = {
     "ko": {
-        "kind": "> 문서 성격: 시험성적서 (TS {doc_id} revision {revision} 의 Case ID별 결과)",
+        "kind": "> 문서 성격: 시험성적서 ({ts} revision {revision} 의 Case ID별 결과)",
         "run": "> 시험 run: {run_id} · 접수 시각 {at}",
         "state_queued": "> 상태: **시험 대기/실행 중** — 결과가 기록되면 이 레포트가 갱신된다. 아직 판정이 없다.",
         "state_running": "> 상태: **시험 실행 중** — Case 결과 {done}/{total}건 반영. 남은 Case가 끝나면 결과가 기록되고 종합 판정이 정해진다.",
@@ -1567,7 +1577,7 @@ _PENDING_STRINGS = {
         "yes": "필수", "no": "선택",
     },
     "en": {
-        "kind": "> Document: test report (per-Case-ID results of TS {doc_id} revision {revision})",
+        "kind": "> Document: test report (per-Case-ID results of {ts} revision {revision})",
         "run": "> Test run: {run_id} · admitted at {at}",
         "state_queued": "> State: **test queued/running** — this report is updated when results are recorded. No verdict yet.",
         "state_running": "> State: **test running** — {done}/{total} Case results in. The result is recorded and the overall verdict decided when the remaining Cases finish.",
@@ -1583,7 +1593,7 @@ _PENDING_STRINGS = {
         "yes": "required", "no": "optional",
     },
     "ja": {
-        "kind": "> 文書種別: 試験成績書 (TS {doc_id} revision {revision} のCase ID別結果)",
+        "kind": "> 文書種別: 試験成績書 ({ts} revision {revision} のCase ID別結果)",
         "run": "> 試験run: {run_id} · 受付時刻 {at}",
         "state_queued": "> 状態: **試験待機/実行中** — 結果が記録されるとこのレポートが更新される。まだ判定はない。",
         "state_running": "> 状態: **試験実行中** — Case結果 {done}/{total}件反映。残りのCaseが終わると結果が記録され総合判定が決まる。",
@@ -1605,7 +1615,7 @@ def render_pending_report_markdown(*, doc: dict, run: dict, cases: list[dict],
                                    selected_case_ids: Iterable[str], title: str,
                                    state: str = "queued", reason: Optional[str] = None,
                                    kept: Optional[dict] = None, reported: Optional[dict] = None,
-                                   locale: str = "ko") -> str:
+                                   locale: str = "ko", ts_name: Optional[str] = None) -> str:
     """The TSR body of a run that has no result record yet.
 
     ``state`` is ``queued`` (admitted, nothing reported), ``running`` (some Cases reported),
@@ -1623,7 +1633,7 @@ def render_pending_report_markdown(*, doc: dict, run: dict, cases: list[dict],
     lines = [
         f"# {title}",
         "",
-        s["kind"].format(doc_id=doc.get("doc_id"), revision=run.get("revision_no")),
+        s["kind"].format(ts=scenario_words(doc, ts_name), revision=run.get("revision_no")),
         s["run"].format(run_id=run.get("run_id"), at=run.get("created_at") or run.get("started_at")),
         state_line.format(reason=reason or "-", done=len(reported), total=len(selected)),
         "",

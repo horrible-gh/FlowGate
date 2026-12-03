@@ -211,7 +211,7 @@ def render_result(doc, run, cases, locale):
         # a test report — every TS Case ID with its verdict, expected/actual,
         # evidence and source identity, whatever the overall verdict is.
         meta = test_spec_service.load_result_meta(run.get("result_meta"))
-        from flowgate.delivery.verify.runs.card_changes import current_rows
+        from flowgate.delivery.verify.runs.card_changes import current_rows, scenario_name
         rows = current_rows(doc, run, cases)
         content = test_spec_service.render_report_markdown(
             doc=doc,
@@ -223,6 +223,7 @@ def render_result(doc, run, cases, locale):
             title=title,
             locale=locale,
             overall_comment=meta.get("overall_comment"),
+            ts_name=scenario_name(doc, locale),
         )
         if meta.get("test_basis") or meta.get("live_verdict"):
             content += _tsr_basis_section(meta, locale)

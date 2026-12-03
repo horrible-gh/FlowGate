@@ -49,9 +49,28 @@ def recoverable(flow_id, key, doc):
     if owner:
         attempt = get_store()._fetch_one('SELECT status,invalidated_reason FROM graph_node_attempts WHERE attempt_id=?',
                                         [owner['attempt_id']])
-        if attempt and attempt['status']=='invalidated' and attempt['invalidated_reason'] != 'document_rejected:'+row['operation_id']:
+        if attempt and attempt['status']=='invalidated' and not _kept_author(
+                flow_id, key, doc['doc_id'], attempt['invalidated_reason'] or '', row['operation_id']):
             return False
     return True
+
+
+def _kept_author(flow_id, key, doc_id, reason, operation_id):
+    """F134: the attempt that wrote the document ended in a way that leaves the document the card's -- this rejection
+    itself, an earlier report rejection that preserved the same document, or a replacement that keeps its documents
+    (``run_store.KEPT_DOCUMENT_REASONS``: a report's test run again, an approved instruction taken as it is). The
+    attempt a report rejection ends often never wrote the scenario: it took the approved one an earlier attempt wrote,
+    and the preserved scenario was then written and reviewed again before the test ran."""
+    from flowgate.flow.graph.store import run_store
+    if reason == 'document_rejected:' + operation_id or reason in run_store.KEPT_DOCUMENT_REASONS:
+        return True
+    if not reason.startswith('document_rejected:'):
+        return False
+    earlier = get_store()._fetch_one(
+        f'SELECT disposition FROM {TABLE} WHERE group_id = ? AND node_key = ? AND item_kind = ? AND item_id = ? '
+        'AND operation_id = ? ORDER BY generation DESC LIMIT 1',
+        [flow_id, key, 'document', doc_id, reason[len('document_rejected:'):]])
+    return bool(earlier and earlier['disposition'] == 'preserved')
 
 
 def carried(flow_id, key, doc):

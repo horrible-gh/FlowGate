@@ -46,13 +46,17 @@ def current_rows(doc, run, stored):
         links = [{"kind": "file", "value": "fg-attachment:" + item["key"],
                   "label": item.get("display_name") or item["key"]}
                  for item in current_files(doc, run, row, files, cases_of)]
-        # F134: a link the record already holds (the file the result was submitted with) is listed once
+        # F134: a link the record already holds (the file the result was submitted with) is listed once -- under its
+        # file name: the record keeps the bare key, and the report listed such a file by a key nobody can read
+        names = {"fg-attachment:" + item["key"]: item.get("display_name") for item in files}
         merged, seen = [], set()
         for item in [*(row.get("evidence") or []), *links]:
             mark = (item.get("kind"), item.get("value"))
             if item.get("value") and mark in seen:
                 continue
             seen.add(mark)
+            if item.get("kind") == "file" and not item.get("label") and names.get(item.get("value")):
+                item = {**item, "label": names[item["value"]]}
             merged.append(item)
         row["evidence"] = merged
     return rows
@@ -71,10 +75,10 @@ def _at(value):
     return at if at.tzinfo is not None else None
 
 
-def _previous_record_at(doc, run, row, cases_of):
+def _previous_records_at(doc, run, row, cases_of):
     """When the case's result was recorded before the record this row shows (the run itself, or the earlier run its
-    result is carried from): the end of the newest earlier result record holding the case's own PASS / FAIL / BLOCKED.
-    None: there is none, or it cannot be told."""
+    result is carried from): the end of each earlier result record holding the case's own PASS / FAIL / BLOCKED,
+    newest first. A record whose time cannot be read ends the walk with None."""
     shown = row.get("carried_from_run_id") or run.get("run_id")
     key = spec.case_id_key(row["case_id"])
     older = False
@@ -91,34 +95,51 @@ def _previous_record_at(doc, run, row, cases_of):
             if meta.get("result_origin") == "missing" or meta.get("carried_from_run_id"):
                 continue
             if case.get("case_status") in _RECORDED:
-                return _at(item.get("finished_at") or item.get("created_at"))
-    return None
+                yield _at(item.get("finished_at") or item.get("created_at"))
+                break
 
 
 def current_files(doc, run, row, files, cases_of=None):
     """F134: the evidence files of a case the report lists -- those of the result it shows, not every file ever
     uploaded for the case. The files of the case's latest attempt (as the scenario list counts them,
-    ``spec.evidence_counts``), and of those the ones uploaded after the case's previous recorded result: a card that
-    runs its test again records a new result in the same attempt, and the report listed the files of every earlier run
-    beside the new ones (its reviewer could not tell which set belonged to the run). A boundary that cannot be read,
-    or one that would leave no file, keeps the attempt's files as they are."""
+    ``spec.evidence_counts``), and of those the newest set: the ones uploaded after the newest earlier recorded result
+    that has a file after it. A card that runs its test again records a new result in the same attempt, and the report
+    listed the files of every earlier run beside the new ones (its reviewer could not tell which set belonged to the
+    run). An earlier record with no file after it is no boundary: one run records its result more than once (first
+    without its file links, then with them, seconds apart), and a run may record again without uploading -- taking
+    that record as the boundary left no file, and every earlier run's files were listed again. A boundary that cannot
+    be read, or no boundary with a file after it, keeps the attempt's files as they are."""
     if len(files) < 2:
         return files
     latest = max(item["test_evidence"].get("attempt") or 1 for item in files)
     files = [item for item in files if (item["test_evidence"].get("attempt") or 1) == latest]
     if len(files) < 2:
         return files
+    unknown = [item for item in files if _at(item.get("uploaded_at")) is None]
     try:
-        since = _previous_record_at(doc, run or {}, row, cases_of or test_runs.list_cases)
+        for since in _previous_records_at(doc, run or {}, row, cases_of or test_runs.list_cases):
+            if since is None:
+                return files
+            kept = [item for item in files if (_at(item.get("uploaded_at")) or since) > since]
+            if kept:
+                return [item for item in files if item in kept or item in unknown]
     except Exception:  # noqa: BLE001 -- the report is still written, with the attempt's files
         import logging
         logging.getLogger(__name__).warning("evidence boundary not read doc=%s", doc.get("doc_id"), exc_info=True)
-        return files
-    if since is None:
-        return files
-    kept = [item for item in files if (_at(item.get("uploaded_at")) or since) > since]
-    unknown = [item for item in files if _at(item.get("uploaded_at")) is None]
-    return [item for item in files if item in kept or item in unknown] if kept else files
+    return files
+
+
+def scenario_name(doc, locale):
+    """F134: the scenario as its report names it -- by the card holding it (``F3-2(Checkout)'s scenario``), None when
+    no numbered card holds it or the cards cannot be read (the report then names it ``TS <doc_id>`` as before)."""
+    try:
+        from flowgate.flow.card.identity import document_cards, document_mentions
+        card = document_cards.document_card(doc["doc_id"], doc.get("group_id"))
+        return document_mentions.document_phrase(card, doc["doc_id"], locale)
+    except Exception:  # noqa: BLE001 -- the report is still written, naming the scenario by its id
+        import logging
+        logging.getLogger(__name__).warning("scenario card not read doc=%s", doc.get("doc_id"), exc_info=True)
+        return None
 
 
 def regenerate(doc):

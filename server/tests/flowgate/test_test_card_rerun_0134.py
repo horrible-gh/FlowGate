@@ -202,6 +202,125 @@ def test_the_report_tells_the_evidence_address_from_the_api_base(locale):
     assert "`GET <" in text and "/<key>/download" in text
 
 
+# the records and uploads of the test server check of 8bb99c7 (qa0134order F3-2, TC-001), JST / UTC
+def _run(run_id, at):
+    return {"run_id": run_id, "created_at": f"2026-12-03T{at}+09:00", "finished_at": f"2026-12-03T{at}+09:00"}
+
+
+def _set(mark, at):
+    return [_file(f"{kind}{mark}", at=f"2026-12-03T{at}Z") for kind in ("input", "log", "output")]
+
+
+def test_a_run_that_records_twice_lists_its_own_files(monkeypatch):
+    """A card AI recorded its result twice (22:19:51 without file links, 22:19:59 with them) after uploading at
+    22:19:44: the first of the two was taken as the boundary, no file was after it, and every earlier run's files
+    were listed again -- the reviewer sent the report back for it."""
+    first, again = _set("", "13:07:42"), _set("-2", "13:19:44")
+    runs = [_run("run_9", "22:19:59"), _run("run_8", "22:19:51"), _run("run_7", "22:16:09"), _run("run_6", "22:07:48"),
+            _run("run_5", "17:43:14")]
+    cases = {run["run_id"]: [_case(result_origin="payload")] for run in runs}
+    held = [{"kind": "file", "value": "fg-attachment:" + item["key"]} for item in reversed(again)]
+    stored = _stored(result_origin="payload", carried_from_run_id=None, evidence=held)
+    assert _listed(monkeypatch, [*first, *again], stored, runs, cases) == [
+        "fg-attachment:output-2", "fg-attachment:log-2", "fg-attachment:input-2"]
+    # the same run between its two records (no link yet): its own files, not those of the run before
+    assert _listed(monkeypatch, [*first, *again], runs=[{**runs[1], "run_id": "run_9"}, *runs[2:]], cases=cases) == [
+        "fg-attachment:input-2", "fg-attachment:log-2", "fg-attachment:output-2"]
+
+
+def test_a_run_that_uploads_nothing_lists_the_newest_set_only(monkeypatch):
+    """22:16:09: the test ran again and recorded without uploading. The record before it (22:07:48) has no file after
+    it and is no boundary; the one before that (17:43:14) is."""
+    oldest, first = _set("-0", "08:00:00"), _set("", "13:07:42")
+    runs = [_run("run_9", "22:16:09"), _run("run_6", "22:07:48"), _run("run_5", "17:43:14")]
+    cases = {run["run_id"]: [_case(result_origin="payload")] for run in runs}
+    assert _listed(monkeypatch, [*oldest, *first], runs=runs, cases=cases) == [
+        "fg-attachment:input", "fg-attachment:log", "fg-attachment:output"]
+
+
+def test_a_file_the_record_holds_by_its_key_is_listed_by_its_name(monkeypatch):
+    from flowgate.delivery.verify.runs import evidence
+
+    monkeypatch.setattr(test_run_service, "_read_doc_content_or_empty", lambda d: SPEC)
+    monkeypatch.setattr(evidence, "tagged", lambda d: [_file("K1")])
+    held = [{"kind": "file", "value": "fg-attachment:K1"}, {"kind": "file", "value": "fg-attachment:GONE"}]
+    [row] = card_changes.current_rows({"doc_id": "d_ts", "group_id": "f"}, {"run_id": "run_9"},
+                                      _stored(result_origin="payload", carried_from_run_id=None, evidence=held))
+    assert [(item["value"], item.get("label")) for item in row["evidence"]] == [
+        ("fg-attachment:K1", "K1.txt"), ("fg-attachment:GONE", None)]
+
+
+# ── the report names its scenario by its card ────────────────────────────────
+
+@pytest.mark.parametrize("locale, name", [("ko", "F3-2(잠금 확인)의 시나리오"), ("en", "F3-2(Lock check)'s scenario"),
+                                          ("ja", "F3-2(ロック確認)のシナリオ")])
+def test_the_report_names_its_scenario_by_its_card(locale, name):
+    """A reviewer sent the report back for naming its scenario ``TS <document number>``."""
+    from flowgate.flow.card.identity import document_mentions
+
+    rows = [{"case_id": "TC-001", "title": "t", "required": True, "execution_mode": "manual", "expected": "e",
+             "actual": "a", "status": "PASS", "evidence": [{"kind": "file", "value": "fg-attachment:K1", "label": "K1"}]}]
+    said = dict(doc={"doc_id": "f.0002-TS"}, run={"run_id": "run_9", "revision_no": 1}, title="T", locale=locale)
+    text = spec.render_report_markdown(rows=rows, summary={"overall": "PASS"}, unmapped=[], conflicts=[],
+                                       ts_name=name, **said)
+    pending = spec.render_pending_report_markdown(cases=[], selected_case_ids=[], ts_name=name, **said)
+    for body in (text, pending):
+        assert name + " revision 1" in body and "f.0002-TS" not in document_mentions.prose(body)
+    assert ">/documents/f.0002-TS/test-spec/evidence`" in text               # the address keeps the id
+    # no numbered card holds it: named as before
+    assert "TS f.0002-TS revision 1" in spec.render_pending_report_markdown(cases=[], selected_case_ids=[], **said)
+
+
+def test_a_scenario_no_card_names_keeps_its_id(monkeypatch):
+    from flowgate.flow.card.identity import document_cards
+
+    doc = {"doc_id": "f.0002-TS", "group_id": "f"}
+    monkeypatch.setattr(document_cards, "document_card", lambda doc_id, flow_id=None: None)
+    assert card_changes.scenario_name(doc, "ko") is None
+    monkeypatch.setattr(document_cards, "document_card",
+                        lambda doc_id, flow_id=None: {"card_name": "F3-2(잠금 확인)", "slot": "scenario"})
+    assert card_changes.scenario_name(doc, "ko").startswith("F3-2(잠금 확인)")
+
+    def broken(doc_id, flow_id=None):
+        raise RuntimeError("cards not read")
+
+    monkeypatch.setattr(document_cards, "document_card", broken)
+    assert card_changes.scenario_name(doc, "ko") is None
+
+
+# ── a report rejection keeps the approved scenario, whoever wrote it ─────────
+
+@pytest.mark.parametrize("reason, earlier, kept", [
+    ("document_rejected:gtm_2", None, True),                               # the attempt this rejection ended wrote it
+    ("approved_instruction", None, True),                                  # written by an attempt replaced since,
+    ("report_rerun", None, True),                                          # whose documents stay the card's
+    ("stage_reinterpret", None, True),
+    ("document_rejected:gtm_1", {"disposition": "preserved"}, True),       # an earlier report rejection kept it
+    ("document_rejected:gtm_1", {"disposition": "invalidated"}, False),
+    ("document_rejected:gtm_1", None, False),
+    ("stage_reopen", None, False),                                         # an ended attempt's leftover stays fenced
+    ("user_stop", None, False),
+    (None, None, False),
+])
+def test_a_preserved_scenario_is_kept_when_an_earlier_attempt_wrote_it(monkeypatch, reason, earlier, kept):
+    """The first run after a report rejection wrote and reviewed the approved scenario again (two minutes, the badge
+    said "writing the instruction"): the attempt the rejection ended had taken the scenario an earlier attempt wrote
+    (replaced as ``approved_instruction``), and a scenario was kept only when the ended attempt itself wrote it."""
+    from flowgate.flow.graph.store import run_store
+    from flowgate.flow.graph.time_machine import rejection_store
+
+    def fetch_one(sql, params):
+        if "graph_node_attempts" in sql:
+            return {"status": "invalidated", "invalidated_reason": reason}
+        assert params == ["f", "gn_t", "document", "d_ts", "gtm_1"]
+        return earlier
+
+    monkeypatch.setattr(rejection_store, "document", lambda flow_id, key, doc_id: {"operation_id": "gtm_2"})
+    monkeypatch.setattr(run_store, "registered_document_attempt", lambda group_id, doc_id: {"attempt_id": "att_w"})
+    monkeypatch.setattr(rejection_store, "get_store", lambda: SimpleNamespace(_fetch_one=fetch_one))
+    assert rejection_store.recoverable("f", "gn_t", {"doc_id": "d_ts"}) is kept
+
+
 def test_a_report_with_no_source_does_not_claim_to_match_the_source():
     no_source = test_run_service._tsr_basis_section({"live_verdict": {"state": "valid", "reasons": []}}, "ko")
     assert "현재 소스와 같음" not in no_source and "비교할 소스 없음" in no_source

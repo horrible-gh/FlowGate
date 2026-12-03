@@ -3480,10 +3480,11 @@ def _pending_report(doc: dict, run: dict, cases: list[dict], *, state: str,
     }
     if state == "queued" and reported:
         state = "running"
+    from flowgate.delivery.verify.runs.card_changes import scenario_name as card_changes_scenario_name  # noqa: PLC0415
     content = test_spec_service.render_pending_report_markdown(
         doc=doc, run=run, cases=cases, selected_case_ids=selected, title=title, state=state,
         reason=reason, kept=_kept_verdicts(doc, run.get("revision_no") or 0, selected),
-        reported=reported, locale=locale,
+        reported=reported, locale=locale, ts_name=card_changes_scenario_name(doc, locale),
     )
     return content, title
 
