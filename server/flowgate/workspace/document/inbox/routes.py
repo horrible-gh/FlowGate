@@ -32,6 +32,7 @@ from flowgate.workspace.project.repository import groups as db_groups
 from flowgate.workspace.project.repository import projects as db_projects
 from flowgate.workspace.document.repository import document_revisions as db_revisions
 from flowgate.account.settings.repository import system_settings as db_settings
+from flowgate.account.settings.system import runtime_values as _runtime_values
 from flowgate.infra.db.connection import get_store, now_iso
 from flowgate.workspace.project.numbering import service as numbering_service
 from flowgate.workspace.project.numbering.id_formatter import parse_doc_code
@@ -79,17 +80,23 @@ _DRYRUN_MAX_DEFAULT = 5  # max dry-run attempts per token (dry-run, the earlier 
 
 
 def _content_max() -> int:
+    """Largest document an AI may submit, in bytes (System > AI run; the environment until saved)."""
+    saved = _runtime_values.stored_int("inbox_content_max_bytes")
+    if saved is not None:
+        return saved
     try:
-        return int(os.environ.get("FLOWGATE_INBOX_CONTENT_MAX", _CONTENT_MAX_DEFAULT))
+        return int(os.environ.get("FLOWGATE_INBOX_CONTENT_MAX") or _CONTENT_MAX_DEFAULT)
     except (ValueError, TypeError):
         return _CONTENT_MAX_DEFAULT
 
 
 def _dryrun_max() -> int:
-    """Per-token dry-run attempt limit (L0007 §6.1). Env-tunable, default 5.
-
-    Mirrors _content_max(): a policy value lives in config, not the DB schema (DB0008 §7).
+    """Per-token dry-run attempt limit (L0007 §6.1), default 5. The one place it is read:
+    conversation turns ask this function too (System > AI run; the environment until saved).
     """
+    saved = _runtime_values.stored_int("inbox_dryrun_max")
+    if saved is not None:
+        return saved
     try:
         return int(os.environ.get("FLOWGATE_INBOX_DRYRUN_MAX", _DRYRUN_MAX_DEFAULT))
     except (ValueError, TypeError):
@@ -2621,8 +2628,34 @@ async def inbox(request: Request):
     """
     seen: dict = {}
     response = await _inbox_dispatch(request, seen)
+    if seen.get("report_policy_unmet"):
+        await anyio.to_thread.run_sync(_record_report_policy_unmet, seen, response)
     _note_run_submission(seen, response)
     return response
+
+
+def _record_report_policy_unmet(seen: dict, response: Any) -> None:
+    """F57-5 (done criterion 5): the "방침 미충족" mark of a report let through at the policy cap is written only when
+    its handler stored it (2xx, ``ok`` not false). A refused store (revision conflict, validation, Step 3) leaves no
+    mark, so the run read never shows an attempt as passed on a submission that was not stored. Never raises."""
+    try:
+        status = int(getattr(response, "status_code", 0) or 0)
+        if not 200 <= status < 300:
+            return
+        payload: Any = {}
+        content = getattr(response, "body", None)
+        if isinstance(content, (bytes, bytearray)) and content:
+            try:
+                payload = json.loads(content.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                payload = {}
+        if not isinstance(payload, dict) or payload.get("ok") is False:
+            return
+        from flowgate.workspace.question import report_policy_check
+        doc_id = payload.get("doc_id")
+        report_policy_check.record_unmet(seen["report_policy_unmet"], doc_id if isinstance(doc_id, str) else None)
+    except Exception:
+        logging.getLogger(__name__).warning("inbox: report policy unmet mark failed", exc_info=True)
 
 
 def _note_run_submission(seen: dict, response: Any) -> None:
@@ -2682,6 +2715,9 @@ async def _inbox_dispatch(request: Request, seen: dict):
             return JSONResponse(status_code=status, content=payload)
         dispatch_token = {}
     seen["token"] = dispatch_token
+    refused = await anyio.to_thread.run_sync(_report_policy_gate, dispatch_token, body, seen)
+    if refused is not None:
+        return refused
     if dispatch_token.get("action_scope") == "edit" or (isinstance(body, dict) and body.get("action") == "edit"):
         return await anyio.to_thread.run_sync(_in_write_session, _handle_edit, request, raw, body)
     if not isinstance(body, dict):
@@ -2705,6 +2741,41 @@ async def _inbox_dispatch(request: Request, seen: dict):
         return await anyio.to_thread.run_sync(_in_write_session, _handle_test_run, request, raw, body)
     else:
         return await anyio.to_thread.run_sync(_in_write_session, _handle_edit, request, raw, body)
+
+
+def _report_policy_gate(token_rec: Optional[dict], body: Any, seen: Optional[dict] = None) -> Optional[JSONResponse]:
+    """F57-5 (0057 0001-R 3.3, done criteria 5 and 6): the report section's check of a card work AI's report, before
+    the write session (its AI call never holds the Stop gate, the Flow guard or a transaction). None: the submission
+    goes on to its handler, which judges everything as before; a 422 ``report_policy_rejected``: the work AI rewrites.
+    A submission let through at the cap leaves its pending "방침 미충족" mark in ``seen``; ``inbox`` writes it only
+    if the handler stored the report (``_record_report_policy_unmet``).
+    A dry run, a non-report submission and every doubt go on unchecked (``report_policy_check``)."""
+    if not isinstance(body, dict) or not token_rec or _truthy(body.get("dry_run")):
+        return None
+    action = body.get("action") or ("edit" if token_rec.get("action_scope") == "edit" else None)
+    if action not in ("new", "edit"):
+        return None
+
+    def read_text() -> Optional[str]:
+        content = body.get("content")
+        if isinstance(content, str):
+            return content
+        doc_path = body.get("doc_path")
+        if not isinstance(doc_path, str) or not doc_path or not token_rec.get("token_id"):
+            return None
+        scratch_dir = token_rec.get("scratch_dir") or _token_scratch_dir(token_rec.get("project") or "",
+                                                                          token_rec["token_id"])
+        if not validate_doc_path(doc_path, scratch_dir) or not os.path.isfile(doc_path):
+            return None                         # the handler refuses it with its own message
+        return _submission_text(doc_path, None)
+
+    from flowgate.workspace.question import report_policy_check
+    refused, unmet = report_policy_check.check(token_rec, action, body, read_text)
+    if refused is not None:
+        return JSONResponse(status_code=422, content=refused)
+    if unmet is not None and seen is not None:
+        seen["report_policy_unmet"] = unmet
+    return None
 
 
 def _in_write_session(handler, request: Request, raw: str, body: dict) -> JSONResponse:

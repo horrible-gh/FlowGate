@@ -21,8 +21,8 @@ probe: fg-probe:golden-𠮷
 
 ## ヘルプ
 GET https://example.invalid/flowgate/api/v1/help (索引; help/items/{name}[/{child}])
-最初に読む項目: notices, conversation/read, conversation/turn, conversation/encoding
-必要に応じて読む項目: documents/list, documents/partial, documents/unreadable, attachments/link, source_tools, cards/state, cards/ai_options, conversation/commands, attachments/upload_request, cards/questions, cards/recovery, question/policy
+最初に読む項目: notices, conversation/read, conversation/turn, conversation/encoding, conversation/commands
+必要に応じて読む項目: documents/list, documents/partial, documents/unreadable, attachments/link, source_tools, cards/state, cards/ai_options, attachments/upload_request, cards/questions, cards/recovery, question/policy
 
 ## 資料
 ---

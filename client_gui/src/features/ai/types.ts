@@ -286,6 +286,10 @@ export type AiGroupType = 'general' | 'role'
 export interface AiGroup {
   ai_group_id: string
   group_type?: AiGroupType
+  // F90-49: system = an administrator's (shared) group everyone sees, user = the viewer's own group. Missing = system.
+  owner_scope?: AiOwnerScope
+  // Whether the viewer may change this group (system: system.settings.manage, user: the owner).
+  can_edit?: boolean
   name: string
   description: string | null
   enabled: boolean
@@ -304,6 +308,11 @@ export interface AiGroupInput {
   group_type?: AiGroupType
   name: string
   description?: string | null
+}
+
+// Creation only: the owner cannot change afterwards (PUT refuses owner_scope).
+export interface AiGroupCreateInput extends AiGroupInput {
+  owner_scope?: AiOwnerScope
 }
 
 export interface AiGroupUpdateInput extends AiGroupInput {
@@ -365,6 +374,8 @@ export interface RoleProfileReviewCount {
 }
 export interface AiRoleProfiles {
   ai_group_id: string
+  owner_scope?: AiOwnerScope
+  can_edit?: boolean
   items: AiRoleProfile[]
   // Keyed like `items[].type_key`, a row each.
   review_counts: Record<string, RoleProfileReviewCount>

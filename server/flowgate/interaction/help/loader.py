@@ -121,4 +121,18 @@ def validate_catalog(root=None):
             continue
         for locale in ("ko", "en", "ja"):
             load_item(name, locale, root)
+    # Dynamic areas ("source_tools/*", ...) have no fixed child list, so check
+    # every child file that exists on disk instead of skipping the area.
+    base = Path(root or ROOT)
+    for pattern, spec in data["items"].items():
+        if not (spec.get("dynamic") and pattern.endswith("/*")):
+            continue
+        area = pattern[:-2]
+        children = {path.stem for lang in ("ko", "en", "ja") for path in (base / lang / area).glob("*.json")}
+        for child in sorted(children):
+            for locale in ("ko", "en", "ja"):
+                try:
+                    load_item(area + "/" + child, locale, root)
+                except HelpContentError as exc:
+                    raise HelpContentError(f"{exc} [{locale}/{area}/{child}]") from exc
     return True

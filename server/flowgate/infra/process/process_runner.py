@@ -25,7 +25,14 @@ logger = logging.getLogger(__name__)
 _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 # the processor limit of a Self-check run's Job (the earlier implementation 3.5 ).
 _JOB_OBJECT_LIMIT_AFFINITY = 0x00000010
+# the RAM ceiling of a command's Job (F127-3): JobMemoryLimit over the committed memory of all members.
+_JOB_OBJECT_LIMIT_JOB_MEMORY = 0x00000200
 _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+# the Job's completion port (F127-3): a member asking for memory over JobMemoryLimit gets a failed
+# allocation and the Job posts JOB_OBJECT_MSG_JOB_MEMORY_LIMIT there -- the breach itself, not a
+# reading of the peak.
+_JOB_OBJECT_ASSOCIATE_COMPLETION_PORT_INFORMATION = 7
+_JOB_OBJECT_MSG_JOB_MEMORY_LIMIT = 10
 _CREATE_SUSPENDED = 0x00000004
 _ERROR_ALREADY_EXISTS = 183
 _PROCESS_DRAIN_GRACE_SEC = 3.0
@@ -122,7 +129,7 @@ class WindowsProcessOwner:
     """
 
     def __init__(self, run_id: Optional[str] = None, *, job_name: Optional[str] = None,
-                 cpu_limit: Optional[int] = None):
+                 cpu_limit: Optional[int] = None, memory_limit: Optional[int] = None):
         self.run_id = run_id
         # A named Job (Self-check, the earlier change the earlier implementation) outlives this handle's owner in the
         # object namespace for as long as it has members, so a restarted server can open it.
@@ -131,6 +138,17 @@ class WindowsProcessOwner:
         # then also carries an affinity of R processors, set before any member exists, so the
         # whole tree runs on those R processors only. None (AI runs) sets no limit, as before.
         self.cpu_limit = cpu_limit
+        # a command's RAM ceiling in bytes (F127-3): JobMemoryLimit, set with the other limits
+        # before any member exists. None sets no ceiling, as before.
+        self.memory_limit = memory_limit
+        # whether the ceiling was set, with its completion port (the breach message). False with
+        # ``memory_limit_error`` = it could not be: the Job still owns the tree with its other
+        # limits, without RAM ceiling (``command_limits.Slot.drop_ram``).
+        self.memory_limit_applied = False
+        self.memory_limit_error: Optional[str] = None
+        self._port = None
+        self._port_lock = threading.Lock()
+        self._memory_hit = False
         self.affinity_mask: Optional[int] = None
         self._handle_lock = threading.RLock()
         self.handle = None
@@ -168,16 +186,30 @@ class WindowsProcessOwner:
                 # CreateJobObjectW opened somebody else's Job: never adopt it.
                 kernel32.CloseHandle(handle)
                 raise OSError(f"job name already in use: {self.job_name}")
-            info = info_type()
-            info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-            if mask is not None:
-                info.BasicLimitInformation.LimitFlags |= _JOB_OBJECT_LIMIT_AFFINITY
-                info.BasicLimitInformation.Affinity = mask
-            if not kernel32.SetInformationJobObject(
-                handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
-                ctypes.byref(info), ctypes.sizeof(info)
-            ):
+            def set_limits(with_memory: bool) -> bool:
+                info = info_type()
+                info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                if mask is not None:
+                    info.BasicLimitInformation.LimitFlags |= _JOB_OBJECT_LIMIT_AFFINITY
+                    info.BasicLimitInformation.Affinity = mask
+                if with_memory:
+                    info.BasicLimitInformation.LimitFlags |= _JOB_OBJECT_LIMIT_JOB_MEMORY
+                    info.JobMemoryLimit = int(self.memory_limit)
+                return bool(kernel32.SetInformationJobObject(
+                    handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(info), ctypes.sizeof(info)))
+
+            if self.memory_limit:
+                # The RAM ceiling with its breach message, or none at all: a ceiling nobody hears
+                # about would fail allocations silently. Its failure never takes the Job down.
+                if set_limits(True) and self._open_port(ctypes, wintypes, kernel32, handle):
+                    self.memory_limit_applied = True
+                else:
+                    self.memory_limit_error = "job_memory_limit_failed"
+                    logger.warning("ai-invoke %s: job_memory_limit_failed (error %s); the Job runs without RAM ceiling",
+                                   self.run_id, ctypes.get_last_error())
+            if not self.memory_limit_applied and not set_limits(False):
                 error = ctypes.WinError(ctypes.get_last_error())
+                self._close_port()
                 if not kernel32.CloseHandle(handle):
                     self._log_failure("job_close_failed")
                 raise error
@@ -193,10 +225,68 @@ class WindowsProcessOwner:
             self.handle = handle
             self.affinity_mask = mask
         except Exception:
+            self._close_port()
+            self.memory_limit_applied = False
             self.handle = None
             self._kernel32 = None
             self._log_failure("job_create_failed")
             logger.warning("ai-invoke %s: fallback_tree_kill", self.run_id)
+
+    def _open_port(self, ctypes, wintypes, kernel32, handle) -> bool:
+        """Associate the Job with a new completion port (its JOB_OBJECT_MSG_* messages)."""
+        class JOBOBJECT_ASSOCIATE_COMPLETION_PORT(ctypes.Structure):
+            _fields_ = [("CompletionKey", ctypes.c_void_p), ("CompletionPort", wintypes.HANDLE)]
+
+        kernel32.CreateIoCompletionPort.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.c_size_t,
+                                                    wintypes.DWORD]
+        kernel32.CreateIoCompletionPort.restype = wintypes.HANDLE
+        port = kernel32.CreateIoCompletionPort(wintypes.HANDLE(-1), None, 0, 1)
+        if not port:
+            return False
+        assoc = JOBOBJECT_ASSOCIATE_COMPLETION_PORT(None, port)
+        if not kernel32.SetInformationJobObject(handle, _JOB_OBJECT_ASSOCIATE_COMPLETION_PORT_INFORMATION,
+                                                ctypes.byref(assoc), ctypes.sizeof(assoc)):
+            kernel32.CloseHandle(port)
+            return False
+        kernel32.GetQueuedCompletionStatus.argtypes = [
+            wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(ctypes.c_size_t),
+            ctypes.POINTER(ctypes.c_void_p), wintypes.DWORD]
+        kernel32.GetQueuedCompletionStatus.restype = wintypes.BOOL
+        self._port = port
+        return True
+
+    def _close_port(self) -> None:
+        with self._port_lock:
+            port, self._port = self._port, None
+        if port:
+            try:
+                import ctypes
+                ctypes.WinDLL("kernel32", use_last_error=True).CloseHandle(port)
+            except Exception:
+                self._log_failure("job_port_close_failed")
+
+    def memory_limit_hit(self, timeout_ms: int = 0) -> bool:
+        """True once the Job posted JOB_OBJECT_MSG_JOB_MEMORY_LIMIT: a member asked for memory
+        over the Job's ceiling. Waits up to ``timeout_ms`` for the first message, then reads what
+        else is queued without waiting. Messages stay queued until read, so a command that ended
+        before anyone looked is still judged."""
+        if self._memory_hit:
+            return True
+        with self._port_lock:
+            if self._memory_hit or not self._port:
+                return self._memory_hit
+            import ctypes
+            from ctypes import wintypes
+            wait = max(0, int(timeout_ms))
+            while True:
+                message, key, overlapped = wintypes.DWORD(), ctypes.c_size_t(), ctypes.c_void_p()
+                if not self._kernel32.GetQueuedCompletionStatus(
+                        self._port, ctypes.byref(message), ctypes.byref(key), ctypes.byref(overlapped), wait):
+                    return self._memory_hit          # nothing (more) queued
+                if message.value == _JOB_OBJECT_MSG_JOB_MEMORY_LIMIT:
+                    self._memory_hit = True
+                    return True
+                wait = 0
 
     def creationflags(self, existing: int = 0) -> int:
         self._suspended = self.active
@@ -298,6 +388,28 @@ class WindowsProcessOwner:
                 self._log_failure("job_close_failed")
             else:
                 self.handle = None
+        self._close_port()
+
+    def memory_peak(self) -> Optional[int]:
+        """The Job's peak committed memory in bytes (PeakJobMemoryUsed), or None if unavailable."""
+        with self._handle_lock:
+            if not self.active:
+                return None
+            try:
+                ctypes, wintypes, info_type = _JobBasicLimitInformation.types()
+                info = info_type()
+                self._kernel32.QueryInformationJobObject.argtypes = [
+                    wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+                    wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+                ]
+                self._kernel32.QueryInformationJobObject.restype = wintypes.BOOL
+                if not self._kernel32.QueryInformationJobObject(
+                        self.handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+                        ctypes.byref(info), ctypes.sizeof(info), None):
+                    return None
+                return int(info.PeakJobMemoryUsed)
+            except Exception:
+                return None
 
     def process_ids(self) -> Optional[frozenset]:
         """Read-only PID membership of this Job Object, or None if unavailable.
@@ -347,6 +459,22 @@ class WindowsProcessOwner:
             except Exception:
                 self._log_failure("job_query_pid_list_failed")
                 return None
+
+
+def probe_job_memory_limit() -> Optional[str]:
+    """Windows: None when a Job's memory ceiling with its breach message can be set here (tried on
+    an empty, unnamed Job, closed at once), else the reason (``memory_limit.status``)."""
+    if os.name != "nt":
+        return "unsupported_platform"
+    owner = WindowsProcessOwner("command-memory-probe", memory_limit=64 * 1024 * 1024)
+    try:
+        if not owner.active:
+            return "job_object_unavailable"
+        if not owner.memory_limit_applied:
+            return owner.memory_limit_error or "job_memory_limit_failed"
+        return None
+    finally:
+        owner.close()
 
 
 def communicate_with_cleanup(
@@ -477,11 +605,17 @@ def child_env(
     policy: str = CHILD_ENV_POLICY_DEFAULT,
     base=None,
 ) -> dict[str, str]:
-    """The complete env for a child: filtered inheritance plus the caller's explicit keys.
+    """The complete env for a child: filtered inheritance, registered variables, explicit keys.
 
     `base` (default os.environ) is filtered by `policy`; key names compare upper-cased, as
-    Windows does. `extra` is applied unfiltered afterwards, replacing an inherited key that
-    differs only in case so the child never sees two spellings of one variable.
+    Windows does. The administrator-registered variables (server-secret names excluded) are
+    applied next under both policies (one spelling per upper-cased name), then `extra`
+    unfiltered exactly as before registration existed: every `extra` key is kept as given
+    and an earlier key that differs only in case is dropped. Finally the registered PATH
+    directories are prepended to the resulting PATH in their saved order, with the PATH
+    spellings merged into one key. With nothing registered (or the lookup failing) the
+    result is the filtered inheritance plus `extra` alone, identical to the pre-registration
+    behaviour.
     """
     if policy not in (CHILD_ENV_POLICY_CLI, CHILD_ENV_POLICY_DEFAULT):
         raise ValueError(f"unknown child env policy: {policy!r}")
@@ -489,11 +623,86 @@ def child_env(
     passthrough = _cli_passthrough(base) if policy == CHILD_ENV_POLICY_CLI else frozenset()
     env = {key: value for key, value in base.items()
            if _inherits(key.upper(), policy, passthrough)}
+    registered_vars, registered_dirs = _registered_env()
+    if registered_vars:
+        _overlay(env, {key: value for key, value in registered_vars.items()
+                       if not _is_server_secret(key.upper())})
     if extra:
         explicit = {key.upper() for key in extra}
         env = {key: value for key, value in env.items() if key.upper() not in explicit}
         env.update(extra)
+    if registered_dirs:
+        _prepend_path(env, registered_dirs)
     return env
+
+
+def _overlay(env: dict[str, str], values: dict[str, str]) -> None:
+    """Apply `values` on `env`, keeping one spelling per upper-cased name.
+
+    Case variants inside `values` collapse to the last one; any `env` key that differs
+    from an applied key only in case is dropped.
+    """
+    resolved: dict[str, tuple[str, str]] = {}
+    for key, value in values.items():
+        resolved.pop(key.upper(), None)
+        resolved[key.upper()] = (key, value)
+    for key in [key for key in env if key.upper() in resolved]:
+        del env[key]
+    env.update(resolved.values())
+
+
+def _path_entry_key(entry: str) -> str:
+    return os.path.normcase(os.path.normpath(entry)) if entry else entry
+
+
+def _prepend_path(env: dict[str, str], dirs: list[str]) -> None:
+    """Put `dirs` at the very front of the final PATH, in their saved order, once each.
+
+    A registered directory already on PATH moves to the front; the remaining entries keep
+    their order. Every case spelling of PATH collapses into one key so the directories reach
+    the variable command lookup actually reads: a lone spelling (Windows `Path`) is kept,
+    otherwise the key is `PATH`. The base value is `PATH` when present, else the last
+    spelling seen; `PATH` is created if absent.
+    """
+    front: list[str] = []
+    front_keys: set[str] = set()
+    for dir_ in dirs:
+        if not dir_:
+            continue
+        key = _path_entry_key(dir_)
+        if key in front_keys:
+            continue
+        front_keys.add(key)
+        front.append(dir_)
+    if not front:
+        return
+    spellings = [key for key in env if key.upper() == "PATH"]
+    if "PATH" in spellings:
+        current = env["PATH"]
+    else:
+        current = env[spellings[-1]] if spellings else ""
+    path_key = spellings[0] if len(spellings) == 1 else "PATH"
+    for key in spellings:
+        del env[key]
+    rest = ([entry for entry in current.split(os.pathsep)
+             if not entry or _path_entry_key(entry) not in front_keys] if current else [])
+    env[path_key] = os.pathsep.join(front + rest)
+
+
+def _registered_env() -> tuple[dict[str, str], list[str]]:
+    """Administrator-registered variables and PATH directories for every child.
+
+    Read on each call so an edit applies to the next spawn. When the store is not ready or
+    a query fails the child runs on the inherited environment alone (one warning line).
+    """
+    try:
+        from flowgate.workspace.project.repository import env_vars, system_paths
+
+        return dict(env_vars.get_all_as_map() or {}), list(system_paths.list_dirs() or [])
+    except Exception as exc:
+        logger.warning("child env: registered variables/PATH unavailable, using inherited env only (%s)",
+                       type(exc).__name__)
+        return {}, []
 
 
 def popen_kwargs(

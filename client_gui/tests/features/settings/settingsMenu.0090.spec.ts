@@ -77,9 +77,9 @@ describe('the settings menu follows the server\'s capabilities', () => {
     expect(keys()).toEqual(ME)
   })
 
-  it('menu move: 관리 › 사용자 comes before 프로젝트, 시스템 is 일반 · 에이전트 · 음성 only, and no page uses an old address', () => {
+  it('menu move: 관리 › 사용자 comes before 프로젝트, 시스템 is 서버 (일반 · 접속 · 보안 키 · 로그 · 진단 · 음성) then AI · 명령 실행 (AI 작업 · 명령 실행 · 환경변수 · PATH · 에이전트) (F127-2), and no page uses an old address', () => {
     system(['system.user.read', 'system.settings.read', 'system.settings.manage'])
-    expect(keys()).toEqual([...ME, 'manage:users', 'project:project', 'system:general', 'system:agents', 'system:voice'])
+    expect(keys()).toEqual([...ME, 'manage:users', 'project:project', 'system:general', 'system:connection', 'system:keys', 'system:logs', 'system:voice', 'system:work', 'system:commands', 'system:env', 'system:agents'])
     const users = SETTINGS_PAGES.find((p) => p.key === 'users')!
     expect(users).toMatchObject({ scope: 'manage', routeName: 'settings-manage-users', path: '/settings/manage/users', requires: { system: ['system.user.read'] } })
     expect(users.modern).toBeFalsy()
@@ -88,7 +88,18 @@ describe('the settings menu follows the server\'s capabilities', () => {
     expect(SETTINGS_PAGES.filter((p) => p.scope === 'manage').map((p) => p.key)).toEqual(['users', 'teams', 'workspace'])
   })
 
+  // F127-2: every System screen but 일반 changes settings and needs system.settings.manage. 환경변수 · PATH opens
+  // for that action too (it carries the AI CLI passthrough, a start-time value) as well as for a system administrator.
+  it('system.settings.read alone opens 일반 only under 시스템; system.settings.manage adds the other screens and 환경변수 · PATH (F127-2)', () => {
+    system(['system.settings.read'])
+    expect(keys().filter((k) => k.startsWith('system:'))).toEqual(['system:general'])
+    system(['system.settings.read', 'system.settings.manage'])
+    expect(keys().filter((k) => k.startsWith('system:'))).toEqual(['system:general', 'system:connection', 'system:keys', 'system:logs', 'system:voice', 'system:work', 'system:commands', 'system:env', 'system:agents'])
+    expect(SETTINGS_PAGES.find((p) => p.key === 'env')!.requires).toEqual({ system: ['system.settings.manage'], systemAdmin: true })
+  })
+
   it('before /auth/me has answered nothing that needs a permission is offered', () => {
+
     setCurrentUser(null)
     resetCapabilities()
     expect(keys()).toEqual(ME)

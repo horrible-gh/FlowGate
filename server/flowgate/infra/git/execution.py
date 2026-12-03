@@ -7,6 +7,7 @@ run for recovery rather than replaying a commit or update against new user edits
 from __future__ import annotations
 
 import json
+import logging
 
 from flowgate.infra.db import operation_job as jobs
 from flowgate.infra.db.connection import now_iso
@@ -31,6 +32,12 @@ UPDATE_SKIP = frozenset(("git_error", "base_dirty", "base_diverged", "merge_conf
     "group_work_base_source_rewritten", "group_work_base_record_failed"))
 WAIT_CODES = frozenset(("git_busy", "group_lease_active", "run_already_active",
                        "branch_merge_claim_active", "graph_execution_active"))
+# flowgate.v02test.0128: a passing remote / network failure is retried where every git command runs
+# (``infra.git.command._run_git``, REMOTE_RETRY_DELAYS), for every step of a run alike - the fetch of
+# the update step as much as the fetch around a push. F120's own retry loop around the push fetch is gone (the
+# two would have multiplied to 9 tries). The retry waits inside the same claim, never in retry_wait.
+
+_log = logging.getLogger(__name__)
 
 
 def _json(value):
@@ -77,7 +84,8 @@ def view(job):
         "status": (result.get("status", "complete") if status == "succeeded" else
                    "stopped" if status in ("failed", "cancelled", "recovery_required") else "running"),
         "error": job.get("last_error_code"), "detail": ev.get("detail"),
-        "skipped": ev.get("skipped", {}), "mergeId": ev.get("merge_id"),
+        "skipped": ev.get("skipped", {}), "skippedDetail": ev.get("skipped_detail", {}),
+        "mergeId": ev.get("merge_id"),
         "jobStatus": status, "childJobId": ev.get("child_id")}
 
 
@@ -113,6 +121,7 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
             return view(active[-1])
         completed = []
         skipped = {}
+        skipped_detail = {}
         retry_sync = False
         if resume_from:
             old = store.get_job(resume_from)
@@ -122,6 +131,7 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
             scope, target = previous["scope"], previous.get("target")
             completed = list(_json(old.get("evidence")).get("completed", []))
             skipped = _json(old.get("evidence")).get("skipped", {})
+            skipped_detail = _json(old.get("evidence")).get("skipped_detail", {})
             retry_sync = old.get("last_error_code") == "push_rejected"
             if commit_remaining:
                 completed = []
@@ -132,7 +142,8 @@ def start(group_id, *, scope, target=None, message="", provider_id=None,
             target = manual_merge.merge_view(group_id)["default_target"]
         payload = dict(scope=scope, target=target, steps=STEPS[scope], message=message,
             provider_id=provider_id, selection={"paths": paths} if paths is not None else {"all": True},
-            worktree_token=state["worktree_token"], completed=completed, skipped=skipped, retry_sync=retry_sync,
+            worktree_token=state["worktree_token"], completed=completed, skipped=skipped,
+            skipped_detail=skipped_detail, retry_sync=retry_sync,
             sequence=max((_json(j.get("payload")).get("sequence", 0) for j in rows), default=0)+1)
         cr = store.create_or_get_job(KIND, project_id, request, group_id=group_id,
                                     payload=payload, wake=False)
@@ -149,15 +160,30 @@ def _save(ctx, phase, ev):
     store.job_write(ctx, phase=phase, evidence=ev, last_error_code=None)
 
 
-def _wait(ctx, ev, code=None):
+def _wait(ctx, ev, code=None, seconds=3):
     # Polling children and human conflict review is not a failed attempt, nor a worker wait.
     store.job_write(ctx, evidence=ev, status="retry_wait", last_error_code=code,
-        available_at=instance_registry.add_seconds(now_iso(), 3),
+        available_at=instance_registry.add_seconds(now_iso(), seconds),
         lease_owner=None, lease_token=None, lease_until=None)
 
 
 def _fail(code):
     raise GitServiceError(409, code, code)
+
+
+def _fetch(ctx, ev):
+    """Refresh the remote-tracking refs. A passing failure was already retried by ``_run_git``
+    (flowgate.v02test.0128); one that still comes back keeps its cause in ``ev["detail"]`` for the
+    stop reason and is logged with git's last line."""
+    try:
+        remote_refresh.fetch_refs(ctx.job["project_id"], ctx.job["group_id"])
+    except GitServiceError as exc:
+        details = exc.details or {}
+        if exc.code == "git_error" and details.get("stage") == "fetch":
+            ev["detail"] = details.get("cause") or "unknown"
+            _log.warning("git_execution fetch failed after retries: job=%s cause=%s git=%s",
+                         ctx.job_id, ev["detail"], exc.diagnostic)
+        raise
 
 
 def _advance(ctx, ev, step):
@@ -253,7 +279,7 @@ def _child(ctx, p, ev, step):
                 _fail((state["blocked"] or [{"code": "merge_blocked"}])[0]["code"])
             child = dict(action=manual_merge.MANUAL_MERGE, git_action="merge_only", target_branch=p["target"])
         else:
-            remote_refresh.fetch_refs(ctx.job["project_id"], gid)
+            _fetch(ctx, ev)
             row = _merge_result(gid, p["target"])
             if row is None:
                 # Never merged into the target: nothing ahead means nothing to push, not an unreadable status.
@@ -295,7 +321,7 @@ def _remaining(ctx, p, ev):
         state = manual_merge.merge_view(gid, p["target"])
         remains |= state["ahead_of_target"] != 0 or (not ev.get("skipped", {}).get("update") and state["work_base_behind"] != 0)
     if p["scope"] == "push":
-        remote_refresh.fetch_refs(ctx.job["project_id"], gid)
+        _fetch(ctx, ev)
         row = _merge_result(gid, p["target"])
         # No merge result: commits not merged yet are already counted by ahead_of_target above.
         if row is not None:
@@ -309,6 +335,7 @@ def run(ctx, entry):
     p, ev = _json(ctx.job["payload"]), _json(ctx.job.get("evidence"))
     ev.setdefault("completed", p.get("completed", []))
     ev.setdefault("skipped", p.get("skipped", {}))
+    ev.setdefault("skipped_detail", p.get("skipped_detail", {}))
     step = None
     try:
         if ctx.job["phase"] == "conflict":
@@ -343,6 +370,13 @@ def run(ctx, entry):
                     if exc.code not in UPDATE_SKIP:
                         raise
                     ev.setdefault("skipped", {})["update"] = exc.code
+                    # flowgate.v02test.0128: why the update step's fetch still failed after the retries
+                    # (timeout / network / auth / ...), so the result line can say it, not only the code.
+                    cause = (exc.details or {}).get("cause") if exc.code == "git_error" else None
+                    if cause:
+                        ev.setdefault("skipped_detail", {})["update"] = cause
+                    _log.warning("git_execution update skipped: job=%s code=%s cause=%s git=%s",
+                                 ctx.job_id, exc.code, cause, exc.diagnostic)
             else:
                 if step == "push" and p.get("retry_sync") and not ev.get("sync_done"):
                     if not _sync(ctx, p, ev):
@@ -363,6 +397,15 @@ def run(ctx, entry):
         if exc.code in WAIT_CODES:
             _wait(ctx, ev, exc.code)
             return
+        if exc.code == "git_error" and step == "commit":
+            # flowgate.v02test.0128 F128-3: why the commit step's git failed (index_lock, ref_lock,
+            # timeout, ...) -- the run's ``detail`` the Git tab words, and the path-free git step / last
+            # line in the run record. A stale lock was already cleared by ``_run_git`` when it could be.
+            details = exc.details or {}
+            ev["detail"] = details.get("cause") or "unknown"
+            ev["git_failure"] = {k: details[k] for k in ("stage", "cause", "summary") if details.get(k)}
+            _log.warning("git_execution commit failed: job=%s stage=%s cause=%s git=%s", ctx.job_id,
+                         details.get("stage"), ev["detail"], details.get("summary"))
         store.job_write(ctx, evidence=ev)
         return store.RunResult(store.PERMANENT, code=exc.code)
 

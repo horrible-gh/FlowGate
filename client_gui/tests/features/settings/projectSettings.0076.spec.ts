@@ -399,7 +399,7 @@ describe('V05 관리자 프로젝트 조회 — list, selection and the three re
     expect(hub.findAll('[data-scope-card]').map((c) => c.attributes('data-scope-card'))).toEqual(['me', 'manage', 'project', 'system'])
     expect(hub.get('[data-scope-card="project"] a').attributes('href')).toBe('/app/settings/project')
     expect(hub.get('[data-scope-card="project"]').findAll('.tag').map((t) => t.text())).toEqual(['프로젝트 선택'])
-    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', '시스템 에이전트', '음성 입력'])
+    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', '접속', '보안 키', '로그 · 진단', '음성 입력', 'AI 작업', '명령 실행', '환경변수 · PATH', '시스템 에이전트'])
     expect(hub.text()).not.toContain('전체 프로젝트')
     expect(net.requests).toEqual(['GET /api/v1/system/agents'])
   })

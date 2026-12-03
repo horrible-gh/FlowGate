@@ -86,9 +86,14 @@ MAX_JUNIT_BYTES = 5 * 1024 * 1024
 # before them and are not written again (their text is carried in ``content`` / ``check``).
 SPEC_FIELDS = (
     "content", "procedure", "expected", "check", "checker", "run_command", "run_cwd",
-    "required", "category", "input", "check_points", "automation_ref",
+    "timeout_sec", "required", "category", "input", "check_points", "automation_ref",
     "test_assets",
 )
+# F81: a code case's own time limit in seconds (the card setting it replaces is gone).
+# A value outside the range is moved to the nearest edge; a case without one runs with
+# the default.
+CASE_TIMEOUT_RANGE = (60, 1800)
+CASE_TIMEOUT_DEFAULT = 120
 # Read from an earlier document, never rendered.
 READ_ONLY_SPEC_FIELDS = ("requirement", "precondition", "execution_mode")
 # Optional fields rendered only when set, so a document without them round-trips unchanged.
@@ -97,7 +102,7 @@ READ_ONLY_SPEC_FIELDS = ("requirement", "precondition", "execution_mode")
 # saved with them; the editor no longer writes them for a new command.
 OPTIONAL_SPEC_FIELDS = (
     "content", "checker", "run_command", "category", "input", "check_points",
-    "automation_ref", "run_cwd", "test_assets",
+    "automation_ref", "run_cwd", "timeout_sec", "test_assets",
 )
 # ``required`` is not listed: an absent flag means required (stop the next step on failure),
 # the same default the structured editor gives a new case and the client reads.
@@ -133,6 +138,8 @@ _FIELD_ALIASES = {
     "실행 대상": "automation_ref", "実行対象": "automation_ref",
     "run_command": "run_command", "실행 명령": "run_command", "実行コマンド": "run_command",
     "run_cwd": "run_cwd", "실행 위치": "run_cwd", "実行場所": "run_cwd",
+    "timeout_sec": "timeout_sec", "timeout": "timeout_sec", "시간 제한": "timeout_sec",
+    "時間制限": "timeout_sec",
     "test_assets": "test_assets", "시험 자산": "test_assets",
 }
 # Legacy executable-TS field names. Inside a contract-2 TS they are a boundary violation,
@@ -472,6 +479,14 @@ def _build_case(case_id: str, title: str, values: dict, errors: list[dict]) -> d
             f"{case_id}: required must be true or false (got '{required_raw}').",
             case_id=case_id, field="required",
         ))
+    timeout_raw = (values.get("timeout_sec") or "").strip()
+    timeout = case_timeout_value(timeout_raw)
+    if timeout_raw and timeout is None:
+        errors.append(_err(
+            "invalid_timeout",
+            f"{case_id}: timeout_sec must be a whole number of seconds (got '{timeout_raw}').",
+            case_id=case_id, field="timeout_sec",
+        ))
     for field, value in values.items():
         if len(value) > MAX_FIELD_CHARS:
             errors.append(_err("field_too_long",
@@ -495,8 +510,35 @@ def _build_case(case_id: str, title: str, values: dict, errors: list[dict]) -> d
         "automation_ref": values.get("automation_ref") or "",
         "run_command": values.get("run_command") or "",
         "run_cwd": values.get("run_cwd") or "",
+        # Only a code case runs a command; a manual case keeps no time limit.
+        "timeout_sec": timeout if check == "code" or mode == "automated" else None,
         "test_assets": values.get("test_assets") or "",
     }
+
+
+def case_timeout_value(raw: Any) -> Optional[int]:
+    """Seconds of a written time limit, moved inside CASE_TIMEOUT_RANGE; None if not a number."""
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        number = raw
+    else:
+        text = str(raw if raw is not None else "").strip()
+        if not re.fullmatch(r"[+-]?\d+", text):
+            return None
+        number = int(text)
+    low, high = CASE_TIMEOUT_RANGE
+    return min(high, max(low, number))
+
+
+def case_timeout(case: dict, fallback: Optional[int] = None) -> int:
+    """The seconds one code case may run: its own limit, else ``fallback``, else the default."""
+    own = case_timeout_value(case.get("timeout_sec")) if case.get("timeout_sec") not in (None, "") else None
+    if own is not None:
+        return own
+    if fallback is not None:
+        return case_timeout_value(fallback) or CASE_TIMEOUT_DEFAULT
+    return CASE_TIMEOUT_DEFAULT
 
 
 def validate_cases_payload(cases: Any) -> tuple[list[dict], list[dict]]:
@@ -581,8 +623,8 @@ def render_spec_body(cases: Iterable[dict], *, title: str, locale: str = "ko",
                 value = check
             elif field == "checker":
                 value = checker
-            elif field == "run_command" and check == "manual":
-                # A manual case has no command; one left from before it was manual is dropped.
+            elif field in ("run_command", "timeout_sec") and check == "manual":
+                # A manual case has no command (nor its time limit); one left from before is dropped.
                 value = ""
             elif field == "required":
                 # Every case counts; only a case kept as optional says so.

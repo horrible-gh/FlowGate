@@ -30,10 +30,12 @@ EXCLUDED = {
     "client_gui/src/shared/i18n/ko.ts",
     "tools/gen_seed_045.py",
 }
+# The Korean app dictionary is split into part files merged by client_gui/src/app/i18n/ko.ts.
+EXCLUDED_PREFIXES = ("client_gui/src/app/i18n/ko/",)
 
 
 def excluded(path: str) -> bool:
-    return (path in EXCLUDED or Path(path).name == "messages.ts"
+    return (path in EXCLUDED or path.startswith(EXCLUDED_PREFIXES) or Path(path).name == "messages.ts"
             or Path(path).name == "045_seed_global_design_templates.sql")
 
 

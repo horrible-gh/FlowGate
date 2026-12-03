@@ -20,8 +20,8 @@ probe: fg-probe:golden-𠮷
 
 ## 헬프
 GET https://example.invalid/flowgate/api/v1/help (색인; help/items/{name}[/{child}])
-먼저 읽기: notices, conversation/read, conversation/turn, conversation/encoding
-필요할 때: documents/list, documents/partial, documents/unreadable, attachments/link, source_tools, cards/state, cards/ai_options, conversation/commands, documents/edit, documents/edit_by_id, cards/place, cards/roles, cards/run, attachments/upload_request, cards/questions, cards/recovery, question/policy
+먼저 읽기: notices, conversation/read, conversation/turn, conversation/encoding, conversation/commands
+필요할 때: documents/list, documents/partial, documents/unreadable, attachments/link, source_tools, cards/state, cards/ai_options, documents/edit, documents/edit_by_id, cards/place, cards/roles, cards/run, attachments/upload_request, cards/questions, cards/recovery, question/policy
 
 ## 자료
 ---

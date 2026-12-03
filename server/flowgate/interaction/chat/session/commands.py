@@ -960,11 +960,27 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
     # What this command changes in the worktree is its run's own change (run_changes).
     ledger = backends.source_ledger()
     window = None
+    slot = None
 
     def elapsed_ms() -> int:
         return int((time.monotonic() - started) * 1000)
 
     try:
+        # F127-3: the AI command line's concurrency and the server's command RAM budget. A command
+        # that finds no room waits here (cancellable) up to the wait limit.
+        from flowgate.infra.process import command_limits
+        try:
+            slot = command_limits.acquire(command_limits.AI,
+                                          cancelled=lambda: _cancel_reason(request_id, row["ai_run_id"]))
+        except command_limits.LimitRefused as refused:
+            if refused.reason == command_limits.CANCELLED:
+                final = repo.transition_command(request_id, (c.RUNNING,), c.CANCELLED,
+                                                error_code=refused.detail, duration_ms=elapsed_ms())
+            else:
+                final = repo.transition_command(request_id, (c.RUNNING,), c.FAILED,
+                                                error_code=refused.code("chat_command"),
+                                                stderr_tail=refused.text, duration_ms=elapsed_ms())
+            return
         # Re-verified right before the process exists: the approval may have waited long.
         root = worktree_root(row["project_id"], row["group_id"], expected_root, token_id=row.get("token_id"))
         command = policy.ChatCommand(row["program"], tuple(row["args"]), row["cwd_relative"],
@@ -989,10 +1005,11 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
             if refusal_code is None:
                 if policy.may_change_files(command):
                     window = ledger.begin_command(row["ai_run_id"])
-                control, _ownership = executor.spawn(
-                    [resolved.executable, *resolved.argv_prefix, *command.args], cwd, env,
-                    command.timeout_seconds, request_id,
-                )
+                with slot.bind():
+                    control, _ownership = executor.spawn(
+                        [resolved.executable, *resolved.argv_prefix, *command.args], cwd, env,
+                        command.timeout_seconds, request_id,
+                    )
                 with _lock:
                     _controls[request_id] = (control, cancelled)
         if refusal_code is not None:
@@ -1009,8 +1026,11 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         # then finds the command's file changes already recorded.
         ledger.end_command(window)
         reason = _cancel_reason(request_id, row["ai_run_id"]) or early_reason
+        memory_exceeded = bool(getattr(result, "memory_exceeded", False))
         if result.cancelled or reason:
             status = c.CANCELLED
+        elif memory_exceeded:
+            status = c.FAILED       # F127-3: ended for going over the AI line's RAM ceiling
         elif result.timed_out:
             status = c.TIMED_OUT
         elif result.exit_code == 0:
@@ -1019,13 +1039,17 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
             status = c.FAILED
         stdout = backends.redact(result.stdout_tail)
         stderr = backends.redact(result.stderr_tail)
+        if memory_exceeded and status == c.FAILED:
+            note = command_limits.memory_note(slot)
+            stderr = f"{stderr}\n{note}" if stderr else note
         final = repo.transition_command(
             request_id, (c.RUNNING,), status, exit_code=result.exit_code, timed_out=result.timed_out,
             stdout_tail=stdout, stderr_tail=stderr,
             stdout_truncated=_stream_was_cut(result.stdout_tail),
             stderr_truncated=_stream_was_cut(result.stderr_tail),
             duration_ms=elapsed_ms(),
-            error_code=(reason or c.REASON_RUN_CANCELLED) if status == c.CANCELLED else None,
+            error_code=(reason or c.REASON_RUN_CANCELLED) if status == c.CANCELLED else (
+                "chat_command_memory_exceeded" if memory_exceeded else None),
         )
     except c.ConversationError as exc:
         final = repo.transition_command(request_id, (c.RUNNING,), c.FAILED, error_code=exc.code,
@@ -1048,6 +1072,8 @@ def _execute_owned(request_id: str, expected_root: Optional[str]) -> None:
         if control is not None:
             with contextlib.suppress(Exception):
                 control.close()
+        if slot is not None:
+            slot.release()
         with _lock:
             _controls.pop(request_id, None)
         if runtime is not None:

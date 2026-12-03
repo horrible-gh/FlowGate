@@ -208,8 +208,15 @@ def _dispose(flow_id: str, rows: list[dict], user_id: Optional[str]) -> None:
         repository.delete(flow_id, row["node_key"], row["slot"], row["doc_type"])
     still_linked = repository.doc_ids(flow_id)
     for doc_id in dict.fromkeys(r["doc_id"] for r in rows if r["owned"]):
-        if doc_id not in still_linked and cs.is_disposable_draft(legacy.document(doc_id)):
+        doc = legacy.document(doc_id)
+        if doc_id not in still_linked and cs.is_disposable_draft(doc) and not _retired_tr2(doc):
             legacy.delete_document(doc_id, user_id)
+
+
+def _retired_tr2(doc) -> bool:
+    """F99-5: an existing TR2 is kept (read-only); unlinking its line does not delete it."""
+    from flowgate.delivery.report.tr2 import retirement  # noqa: PLC0415
+    return retirement.is_retired_report(doc)
 
 
 # ── AI delegation setting ──────────────────────────────────────────────
@@ -385,19 +392,30 @@ def brief_text(flow_id: str, node: Optional[dict]) -> Optional[str]:
         return None
     if cs.brief_omitted(card_settings.values(flow_id, node["node_key"])):
         return None
+    return brief_line_state(flow_id, node)["body"] or None
+
+
+def brief_line_state(flow_id: str, node: dict) -> dict:
+    """``{document, readable, body}`` of a test card's brief line whether or not the brief is omitted: its live
+    document (None: no document), whether its body could be read, and that body after its front matter ("" blank)."""
+    out = {"document": None, "readable": False, "body": ""}
+    if not node or not cs.is_test_card(node.get("node_type"), node.get("doc_type")) or not repository.available():
+        return out
     line = line_document(flow_id, node["node_key"], cs.BRIEF, node.get("node_type"), node.get("doc_type"))
     doc = (line or {}).get("document")
     if doc is None:
-        return None
+        return out
+    out["document"] = doc
     from flowgate.infra.storage.body import body_read_state   # noqa: PLC0415 - storage on use
     try:
         state, text = body_read_state(doc)
     except (OSError, UnicodeError):
-        return None
-    if state != "readable" or not text:
-        return None
-    body = _FRONT_MATTER.sub("", text, count=1).strip()
-    return body or None
+        return out
+    if state != "readable":
+        return out
+    out["readable"] = True
+    out["body"] = _FRONT_MATTER.sub("", text or "", count=1).strip()
+    return out
 
 
 def node_keys_showing(flow_id: str, doc_id: Optional[str]) -> list[str]:

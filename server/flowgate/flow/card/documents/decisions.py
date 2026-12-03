@@ -257,6 +257,17 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
         assert held_guard() == ("flow", flow_id)
         return decide()
     if body['action'] == 'reject':
+        # F99-5: a TR2 waiting for its approval is not rejected into a new proposal round
+        # (no TR2 can be saved any more). An approved TR2's rejection is a Time Machine
+        # rewind of its applied change and stays with document_rejection below.
+        from flowgate.delivery.report.tr2 import retirement
+        if retirement.is_retired():
+            pending = with_flow_guard(flow_id, lambda: decide(validate_only=True))
+            if isinstance(pending, list) and any(
+                    d.get("type_code") == retirement.RETIRED_REPORT_TYPE
+                    and d.get("doc_review_status") not in ("approved", "wf_done")
+                    for _s, d, _c in pending):
+                context.refuse("document_decision_effect_refused", detail=f"{retirement.RETIRED_CODE}: review")
         from flowgate.flow.graph.time_machine import document_rejection
         recovered = document_rejection.execute(group, node_key, slot, body, user_id,
                                                lambda: decide(validate_only=True), digest)
@@ -298,4 +309,16 @@ def write(group, node_key, slot, body, user_id, *, _recovery=None):
     if body["action"] == "approve":
         from flowgate.flow.card.completion import human
         human.refresh(flow_id)
+        if not (isinstance(result, dict) and result.get("replayed")):
+            # F132: a report written by an attempt the user stopped has no result merge left;
+            # commit its kept changes now, outside the Flow guard (git takes the group lock).
+            from flowgate.delivery.report.commit import commit as tr_commit
+            tr_commit_result = tr_commit.on_graph_report_approved(flow_id, body["doc_id"])
+            if tr_commit_result is not None:
+                # The decision's own canvas event went out before this commit existed; the card's
+                # reflection line (반영결과) reads again on this one.
+                canvas_events.publish_canvas_changed(project_id=group.get("project_id"), flow_id=flow_id,
+                    reason="documents", actor_user_id=user_id, origin_client_id=None, node_keys=[node_key])
+                if isinstance(result, dict):
+                    result = {**result, "tr_commit": tr_commit_result}
     return result

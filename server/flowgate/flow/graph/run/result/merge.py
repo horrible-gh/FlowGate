@@ -111,6 +111,7 @@ from flowgate.infra.git.locks import manager as lock_manager
 from flowgate.infra.git.credentials import GitServiceError
 from flowgate.flow.graph.run.execution import fencing, lines, workspace
 from flowgate.flow.graph.run.result import commit as result_commit, verify as result_verify
+from flowgate.delivery.report.reflection import record as reflection
 
 log = logging.getLogger(__name__)
 
@@ -625,6 +626,14 @@ def _finish(attempt_id: str, integrated: Optional[str], expect) -> str:
     if _join_card(row):
         from flowgate.flow.graph.run.result import join as join_card
         return join_card.finish(attempt_id, integrated, expect)
+    if integrated:
+        # F99-2: the card's merge commit (none when the result was already on the branch) is recorded before the
+        # integration, the done and its propagation are stored below, so the card is never seen done without its
+        # merge's reflection — or its unrecorded row / journal entry when the reflection failed. The merge commit
+        # is already in the group branch, so it is recorded even when the finish below is skipped. Never raises.
+        reflection.record_merge_commit(group_id=row["group_id"], node_key=row["node_key"], merge_sha=integrated,
+                                       result_sha=row.get("result_commit"), attempt_id=attempt_id,
+                                       doc_id=(_node(row) or {}).get("result_doc_id"))
     jobs: list = []
 
     def body() -> str:

@@ -22,6 +22,26 @@ def test_manifest_and_all_assets():
     items = loader.manifest()["items"]
     assert len([name for name, spec in items.items() if "/" in name and not spec.get("dynamic") and not spec.get("retained")]) == 35
 
+def test_catalog_checks_dynamic_tool_help_files(tmp_path):
+    # Tool help has no fixed manifest list; a bad file must still fail the catalog check.
+    shutil.copytree(loader.ROOT, tmp_path / "help")
+    root = tmp_path / "help"
+    assert loader.validate_catalog(root)
+    path = root / "en/source_tools/glob.json"
+    item = json.loads(path.read_text(encoding="utf-8"))
+    item["response"]["example"]["paths"] = ["server/flowgate/flow/workflow/repository/events.py"]
+    path.write_text(json.dumps(item), encoding="utf-8")
+    with pytest.raises(loader.HelpContentError, match="literal_api_address .*en/source_tools/glob"):
+        loader.validate_catalog(root)
+
+@pytest.mark.parametrize("locale", ["ko", "en", "ja"])
+def test_source_tool_help_builds_for_every_tool(locale):
+    names = sorted(path.stem for path in (loader.ROOT / "ko/source_tools").glob("*.json"))
+    assert "glob" in names
+    for name in names:
+        item, resolved, reasons = loader.load_item("source_tools/" + name, locale)
+        assert item is not None and resolved == locale and not reasons
+
 @pytest.mark.parametrize("locale", ["ko", "en", "ja"])
 def test_example_route_resolution(locale):
     result = render.build_child("cards", "state", ctx(locale))

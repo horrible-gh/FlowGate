@@ -19,6 +19,8 @@ export interface CardDocumentDecisions {
     readonly reason: { readonly code: string } | null
   }>>>>
   readonly current?: CardDocumentDecisions
+  /** F132 (POST only): the commit made at the approval of a report whose attempt the user stopped; absent otherwise. */
+  readonly tr_commit?: { readonly committed: boolean; readonly skipped_reason: string | null; readonly quiet: boolean } | null
 }
 export interface CardDocumentDecisionRequest {
   readonly action: CardDocumentAction

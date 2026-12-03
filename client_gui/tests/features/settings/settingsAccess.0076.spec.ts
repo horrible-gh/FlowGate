@@ -7,7 +7,7 @@ import { registerAppMessages } from '@/app/i18n'
 import router from '@/app/router/index'
 import { loadCurrentUser } from '@/core/auth/currentUser'
 import { SYSTEM_ACTIONS, setCurrentUserWithCaps as setCurrentUser, wireBlock } from '../../helpers/capabilities'
-import { decideSettingsAccess } from '@/features/settings/access'
+import { decideSettingsAccess, settingsRequirementOf } from '@/features/settings/access'
 import type { SystemUsersResponse } from '@/features/settings/types'
 
 // (D, V01–V04): the real /app router — its settings routes,
@@ -211,7 +211,7 @@ describe('V01 메뉴 — hub, scope tabs and 시스템 sub-navigation', () => {
     expect(hub.get('[data-scope-card="me"] a').attributes('href')).toBe('/app/settings/me/account')
     expect(hub.get('[data-scope-card="me"]').findAll('.tag').map((t) => t.text())).toEqual(['계정 · 화면', '테마', '에이전트', '보안 · 세션'])
     expect(hub.get('[data-scope-card="system"] a').attributes('href')).toBe('/app/settings/system/general')
-    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', '시스템 에이전트', '음성 입력'])
+    expect(hub.get('[data-scope-card="system"]').findAll('.tag').map((t) => t.text())).toEqual(['일반', '접속', '보안 키', '로그 · 진단', '음성 입력', 'AI 작업', '명령 실행', '환경변수 · PATH', '시스템 에이전트'])
     expectNoRetiredOrInertEntries(hub)
     expect(settingsRequests()).toEqual(HUB_ADMIN_READ) // the overview's only read: 확인 필요 (0077)
     hub.unmount()
@@ -226,9 +226,9 @@ describe('V01 메뉴 — hub, scope tabs and 시스템 sub-navigation', () => {
     page.unmount()
 
     const system = await enterDirectly('/settings/system/general')
-    expect(system.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'agents', 'voice'])
+    expect(system.findAll('.subnav [data-subnav]').map((i) => i.attributes('data-subnav'))).toEqual(['general', 'connection', 'keys', 'logs', 'voice', 'work', 'commands', 'env', 'agents'])
     // (mockup ⑩): the pages under their group headings; the accounts heading went with Users / All projects.
-    expect(system.findAll('.subnav-group').map((g) => g.text())).toEqual(['운영', '실행 자원'])
+    expect(system.findAll('.subnav-group').map((g) => g.text())).toEqual(['서버', 'AI · 명령 실행'])
     for (const href of hrefs(system)) expect(href).not.toMatch(/\/settings\/(workspaces|system\/security)/)
     for (const key of ['storage', 'environment', 'logs', 'security', 'info', 'workspace']) {
       expect(system.find(`[data-subnav="${key}"]`).exists()).toBe(false)
@@ -541,7 +541,20 @@ describe('decideSettingsAccess', () => {
     expect(decideSettingsAccess(target('/settings/system/general'), usersOnly)).toEqual({ kind: 'home', notice: 'no_permission' })
   })
 
+  it('F127-2: a read-only account opens 일반 only; the managing System screens (and their former addresses) need system.settings.manage at the URL as in the menu', () => {
+    const readOnly = person(['system.settings.read'], false)
+    const manager = person(['system.settings.read', 'system.settings.manage'], false)
+    expect(decideSettingsAccess(target('/settings/system/general', true, true), readOnly)).toEqual({ kind: 'allow' })
+    for (const screen of ['connection', 'keys', 'logs', 'work', 'commands', 'voice', 'agents', 'env', 'run', 'startup']) {
+      expect(decideSettingsAccess(target(`/settings/system/${screen}`, true, true), readOnly), screen).toEqual({ kind: 'home', notice: 'no_permission' })
+      expect(decideSettingsAccess(target(`/settings/system/${screen}`, true, true), manager), screen).toEqual({ kind: 'allow' })
+    }
+    expect(settingsRequirementOf('/settings/system/keys')).toEqual({ system: ['system.settings.manage'] })
+    expect(settingsRequirementOf('/settings/system/env')).toEqual({ system: ['system.settings.manage'], systemAdmin: true })
+  })
+
   it('a project administrator (no system action) opens the project screens, and waits while that answer is out', () => {
+
     const projectAdmin = person([], true)
     expect(decideSettingsAccess(target('/settings/project'), projectAdmin)).toEqual({ kind: 'allow' })
     expect(decideSettingsAccess(target('/settings/project/p1/git'), projectAdmin)).toEqual({ kind: 'allow' })

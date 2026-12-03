@@ -204,7 +204,7 @@ describe('E1 worktree/status', () => {
     expect(status.floor.error?.code).toBe('group_work_base_diverged')
     expect(status.floor.error?.details.reason).toBe('diverged')
     expect(Object.keys(status.floor.error?.details ?? {}).sort()).toEqual(
-      ['count', 'counts', 'jobId', 'latestMergeId', 'mergeId', 'protectedUncommitted', 'pushVia', 'reason', 'sessionKind', 'targetFastForwarded'].sort(),
+      ['cause', 'count', 'counts', 'jobId', 'latestMergeId', 'mergeId', 'protectedUncommitted', 'pushVia', 'reason', 'sessionKind', 'targetFastForwarded'].sort(),
     )
     expect(JSON.stringify(status)).not.toContain(SERVER_TEXT)
     expect(JSON.stringify(status)).not.toContain('secret/x')

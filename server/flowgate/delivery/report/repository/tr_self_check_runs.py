@@ -1417,8 +1417,33 @@ def _next_queued(store) -> dict | None:
         " AND project_id = ? ORDER BY queue_order ASC, self_check_run_id ASC LIMIT 1", [chosen])
 
 
+def host_active_runs(host_node_key: str | None, exclude: list[str] | None = None) -> int:
+    """How many active (pending/running) runs count against the host, by the same rule as
+    ``host_reservations``. ``exclude``: run ids left out (F127-3: claimed runs still waiting for
+    the command RAM budget -- the status counts them as waiting, not running)."""
+    sql = "SELECT COUNT(*) AS n FROM tr_self_check_runs WHERE status IN ('pending', 'running')"
+    params: list[Any] = []
+    if host_node_key is not None:
+        sql += " AND (host_node_key = ? OR host_node_key IS NULL)"
+        params.append(host_node_key)
+    ids = sorted(set(exclude or []))[:500]
+    if ids:
+        sql += " AND self_check_run_id NOT IN (" + ", ".join("?" for _ in ids) + ")"
+        params.extend(ids)
+    row = get_store()._fetch_one(sql, params) or {}
+    return int(row.get("n") or 0)
+
+
+def count_queued() -> int:
+    """Requests waiting in the queue (not cancelled)."""
+    row = get_store()._fetch_one(
+        "SELECT COUNT(*) AS n FROM tr_self_check_runs WHERE status = 'queued' AND cancel_requested = 0") or {}
+    return int(row.get("n") or 0)
+
+
 def claim_next_queued(instance_id: str, lease_until: str, host_node_key: str | None,
-                      host_capacity: tuple[int, int]) -> dict | None:
+                      host_capacity: tuple[int, int], *, max_runs: int | None = None,
+                      max_share: int | None = None) -> dict | None:
     """Claim the queue's next run for a worker of ``instance_id``: ``queued -> pending`` with the
     lease, the owning instance, the host and the processor reservation (decided exactly as an
     admission does, under the capacity lock, from the host's active and protected runs). None =
@@ -1427,11 +1452,16 @@ def claim_next_queued(instance_id: str, lease_until: str, host_node_key: str | N
     rev2: ``queue_lease_owner`` is a token new for every claim (``<instance>/<random>``), not the
     instance id, so two claims of one run -- even by workers of the same instance after a lease
     hand-over -- never match each other. The worker passes it as ``claim`` to every write it
-    makes on the run (``_claim_fence``)."""
+    makes on the run (``_claim_fence``).
+
+    F127-3 (the Self-check command line): ``max_runs`` -- at most that many active runs on the
+    host (0 = none start); ``max_share`` -- no run is granted more processors than that."""
     store = get_store()
     limit, serial_reserve = host_capacity
     with store.transaction():
         _lock_host_capacity(store)
+        if max_runs is not None and host_active_runs(host_node_key) >= max_runs:
+            return None
         total, _protected = host_reservations(host_node_key, limit)
         if limit - total < 1:
             return None
@@ -1439,6 +1469,8 @@ def claim_next_queued(instance_id: str, lease_until: str, host_node_key: str | N
         if row is None:
             return None
         desired = min(max(1, int(row.get("cpu_share_requested") or 1)), limit)
+        if max_share is not None:
+            desired = max(1, min(desired, max_share))
         reservation = decide_reservation(limit, serial_reserve, total, desired)
         if reservation is None:
             return None

@@ -13,9 +13,9 @@
         </tr></thead>
         <tbody>
           <tr v-if="!rows.length"><td :colspan="interactive ? 6 : 5" class="tsl-empty" data-test="test-scenario-empty">{{ t(k('empty')) }}</td></tr>
-          <tr v-for="row in rows" :key="row.caseId" data-test="test-scenario-row" :data-case="row.caseId" :data-result="row.result" :class="{ 'tsl-row--open': interactive }" @dblclick="interactive && emit('open', row.caseId)">
+          <tr v-for="row in sortedRows" :key="row.caseId" data-test="test-scenario-row" :data-case="row.caseId" :data-result="row.result" :class="{ 'tsl-row--open': interactive }" @dblclick="interactive && emit('open', row.caseId)">
             <td class="tsl-id">{{ row.caseId }}</td>
-            <td class="tsl-title">{{ row.title }}</td>
+            <td class="tsl-title">{{ row.title }}<span v-if="timeoutLabels?.[row.caseId]" class="tsl-timeout" :title="timeoutLabels[row.caseId]" data-test="test-scenario-timeout">⏱ {{ timeoutLabels[row.caseId] }}</span></td>
             <td><span class="tsl-result" :class="`tsl-result--${pending.has(row.caseId) ? 'running' : row.result}`" :title="resultTip(row)" data-test="test-scenario-result">{{ pending.has(row.caseId) ? t(k('result_running')) : t(k(`result_${row.result}`)) }}</span></td>
             <td class="tsl-remarks">
               <component :is="interactive ? 'button' : 'span'" v-if="row.openRemarks" :type="interactive ? 'button' : undefined" class="tsl-remark" :title="t(k('remarks_tip'), { n: row.openRemarks })" data-test="test-scenario-remarks" @click="interactive && emit('remarks', row.caseId)">💬 {{ row.openRemarks }}</component>
@@ -48,13 +48,21 @@ const props = withDefaults(defineProps<{
   pendingCaseIds?: readonly string[]
   /** A case can be opened and its remarks shown (the inspector); the document window only reads. */
   interactive?: boolean
-}>(), { counts: null, overallComment: null, pendingCaseIds: () => [], interactive: false })
+  /** F81: code case id -> its time limit as words ("2분"), drawn beside the title so it shows without opening the case. */
+  timeoutLabels?: Readonly<Record<string, string>> | null
+}>(), { counts: null, overallComment: null, pendingCaseIds: () => [], interactive: false, timeoutLabels: null })
 const emit = defineEmits<{ open: [caseId: string]; remarks: [caseId: string] }>()
 
 const { t } = useI18n()
 const k = (key: string) => `gui.document_window.test.scenario.${key}`
 const RESULTS: readonly TestCaseResult[] = ['pass', 'fail', 'skip', 'not_run']
 const pending = computed(() => new Set(props.pendingCaseIds))
+// F81: the list is drawn in case-id order, not in the order the scenario document lists its cases (an AI that
+// rewrites a scenario may slot a new TC-038 next to TC-018). Numbers compare as numbers (TC-2 before TC-10) and ids
+// with the same prefix stay together; equal ids keep the document order. The document itself and the run order are
+// left as they are.
+const caseIdOrder = new Intl.Collator(undefined, { numeric: true })
+const sortedRows = computed(() => [...props.rows].sort((a, b) => caseIdOrder.compare(a.caseId, b.caseId)))
 const counts = computed<TestScenarioCounts>(() => props.counts ?? {
   total: props.rows.length,
   pass: props.rows.filter((row) => row.result === 'pass').length,
@@ -81,6 +89,7 @@ th { text-align: left; color: var(--fg2-muted); font-weight: normal; white-space
 th, td { padding: 8px; border-bottom: 1px solid var(--fg2-line); vertical-align: middle; }
 .tsl-id { color: var(--fg2-muted); white-space: nowrap; }
 .tsl-title { min-width: 180px; width: 100%; }
+.tsl-timeout { margin-left: 8px; color: var(--fg2-muted); font-size: 11px; white-space: nowrap; }
 .tsl-row--open { cursor: default; }
 .tsl-result { display: inline-block; padding: 1px 8px; border: 1px solid var(--fg2-line-strong); border-radius: 999px; white-space: nowrap; color: var(--fg2-muted); }
 .tsl-result--pass { border-color: var(--fg2-status-success-fg, #3fb27f); color: var(--fg2-status-success-fg, #3fb27f); }

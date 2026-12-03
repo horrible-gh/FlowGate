@@ -143,6 +143,9 @@ def _payload(flow_id: str, node: dict, stored: dict, viewer=None, project_id=Non
         payload["legacy"] = fields.legacy_view(kind, stored)      # history only: usage, the old merge target branch
     if applicable_roles(kind):
         payload["ai_roles"] = card_roles.card_role_view(flow_id, node, kind, viewer, project_id, stored)
+    if kind == fields.TEST:
+        from flowgate.flow.card.settings import brief_stage  # noqa: PLC0415
+        payload["brief"] = brief_stage.view(flow_id, node, stored)
     return payload
 
 
@@ -216,7 +219,9 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
             editing.require_settings_editable(flow_id)                # the running check below locks
         node = _card(flow_id, node_key)       # a card only in the draft keeps its settings during a run too
         kind = fields.card_kind(node.get("node_type"), node.get("doc_type"))
-        role_write = name in card_roles.ROLE_FIELDS and role_store.available()
+        # a test card's instruction AI writes its brief: its own value, never the case writing (instruction) role
+        role_write = (name in card_roles.ROLE_FIELDS and role_store.available()
+                      and not (kind == fields.TEST and name == "instruction_ai"))
         if name in card_roles.NEW_FIELDS and not role_write:
             raise flow_access.GraphApiError(409, "card_roles_unavailable", {"flow_id": flow_id, "node_key": node_key},
                                        message="Card AI roles are not available on this server yet.")
@@ -240,7 +245,8 @@ def write(group: dict, node_key: str, name: str, value: Any, user_id: Optional[s
         else:
             try:
                 checked = fields.check_value(field, value, repeat_choices=flow_access.repeat_choices(user_id),
-                                             team_exists=flow_access.team_exists, ai_exists=flow_access.ai_exists)
+                                             team_exists=lambda team: flow_access.team_exists(team, user_id),
+                                             ai_exists=flow_access.ai_exists)
             except fields.InvalidValue as exc:
                 raise flow_access.GraphApiError(422, "invalid_request", {"errors": [
                     {"field": "value", "reason": exc.reason}]}, message="The value does not fit this setting.")

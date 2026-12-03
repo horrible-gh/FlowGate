@@ -256,6 +256,14 @@ def commit_on_finalize(run: dict) -> Optional[dict]:
         if not outcome.get("committed") and outcome.get("skipped_reason") in _NOTHING_TO_COMMIT:
             return _finish(run, group_id, _excluded_only(excluded))
         committed = list(outcome.get("committed_paths") or [])
+        if outcome.get("committed") and outcome.get("commit_sha"):
+            # F99-2: the chat's commit gets its reflection, under the card its document belongs to ('' if
+            # none); never raises.
+            from flowgate.delivery.report.reflection import record as reflection
+            reflection.record_commit(
+                group_id=group_id, node_key=reflection.node_of_document(group_id, run.get("doc_ref")),
+                commit_sha=str(outcome["commit_sha"]), commit_kind="work", root=root,
+                doc_id=run.get("doc_ref"))
         result = {
             "committed": bool(outcome.get("committed")),
             "commit": outcome.get("commit"), "commit_sha": outcome.get("commit_sha"),

@@ -22,7 +22,7 @@ export default {
       os_username: 'OS アカウント名',
       os_username_placeholder: '例: DOMAIN\\user または user',
       os_submit: 'OS アカウントでログイン',
-      os_back: 'FlowGate アカウントでログイン',
+      os_back: `${PRODUCT_NAME} アカウントでログイン`,
       os_unavailable: 'このサーバーでは OS ログインを使えません。',
       contact_admin: '管理者にお問い合わせください。',
       required: 'ユーザー名とパスワードを入力してください。',
@@ -332,6 +332,7 @@ export default {
         code: {
           TR_HISTORY_RECOVERY_REQUIRED: 'Time Machine のソース/Git/台帳の復旧が完了するまで、削除や通常の変更は実行できません。',
           TR2_ACTIVE_SOURCE_EFFECT: '有効な TR2 のソース反映が残っているため、この文書は削除できません。先に Time Machine で反映を取り消してください。',
+          TR2_RETIRED: 'TR2 の反映指示・承認は廃止されました。既存の TR2 文書は閲覧のみ可能です。',
         },
       },
       gate: {

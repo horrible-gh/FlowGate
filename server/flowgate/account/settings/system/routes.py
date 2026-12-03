@@ -5,6 +5,9 @@ GET   /api/v1/system/settings/storage-root — configured/effective storage root
 PATCH /api/v1/system/settings  — update multiple K/V settings
 GET   /api/v1/system/info      — retrieve version and DB status
 GET   /api/v1/system/storage-root — stored vs effective storage root
+GET   /api/v1/system/command-limits — command execution limits (F127-3)
+PATCH /api/v1/system/command-limits — save command execution limits
+GET   /api/v1/system/command-limits/status — running / waiting / 7-day peak per line
 """
 from __future__ import annotations
 
@@ -16,6 +19,7 @@ from pydantic import BaseModel, Field
 from flowgate.account.identity.rbac.decorators import require_permission
 from flowgate.workspace.document.attachments import read_limit as attach_read_limit
 from flowgate.account.settings.system.service import get_all, get_system_info, set_values
+from flowgate.account.settings.system import runtime_service, startup_service
 from flowgate.infra.storage.paths import describe_storage_root, get_storage_root_info
 
 router = APIRouter(prefix="/system", tags=["SystemSettings"])
@@ -90,6 +94,106 @@ def update_settings(body: SettingsPatch, user=Depends(require_permission("system
             )
         raise HTTPException(status_code=422, detail=str(exc))
     return {"updated": results}
+
+
+class RuntimeSettingsPatch(BaseModel):
+    updates: dict[str, int | bool | str | list[str] | None] = Field(
+        ..., description="key -> new value; null removes the saved value (environment or default applies again). "
+                         "selfcheck_unblocked takes names of the Self-check deny list: a list or 'a,b,c'")
+
+
+@router.get("/runtime-settings")
+def list_runtime_settings(user=Depends(require_permission("system.settings.manage"))):
+    """The values of System > AI run and System > Connection and logs, as applied right now."""
+    return runtime_service.describe()
+
+
+@router.patch("/runtime-settings")
+def update_runtime_settings(body: RuntimeSettingsPatch, user=Depends(require_permission("system.settings.manage"))):
+    try:
+        runtime_service.save(body.updates, updated_by=user.get("user_id"))
+    except runtime_service.InvalidValue as exc:
+        raise HTTPException(status_code=422, detail={
+            "code": "runtime_setting_invalid", "key": exc.key, "reason": exc.code, "params": exc.params,
+        })
+    return runtime_service.describe()
+
+
+@router.get("/command-limits")
+def list_command_limits(user=Depends(require_permission("system.settings.manage"))):
+    """System > Command execution (F127-3): per line CPU / RAM / concurrency, the command RAM
+    budget, the wait limits and the Self-check queue values, as applied right now."""
+    return runtime_service.describe_command_limits()
+
+
+@router.patch("/command-limits")
+def update_command_limits(body: RuntimeSettingsPatch, user=Depends(require_permission("system.settings.manage"))):
+    """Save command execution values (keys of ``runtime_service.COMMAND_SCREEN_KEYS``); they apply
+    to the next command without a restart. null removes the saved value."""
+    try:
+        runtime_service.save_command_limits(body.updates, updated_by=user.get("user_id"))
+    except runtime_service.InvalidValue as exc:
+        raise HTTPException(status_code=422, detail={
+            "code": "runtime_setting_invalid", "key": exc.key, "reason": exc.code, "params": exc.params,
+        })
+    return runtime_service.describe_command_limits()
+
+
+@router.get("/command-limits/status")
+def command_limits_status(user=Depends(require_permission("system.settings.manage"))):
+    """Live state: whether RAM ceilings apply here, the budget in use, and per line the running and
+    waiting commands and the 7-day memory peak."""
+    from flowgate.infra.process import command_limits
+    return command_limits.status()
+
+
+class StartupSettingsPatch(BaseModel):
+    updates: dict[str, int | bool | str | None] = Field(..., description="key -> value saved for the next start")
+
+
+class StartupKeyReplace(BaseModel):
+    value: str | None = Field(None, description="The new key; omit to have one generated")
+
+
+def _startup_error(exc: startup_service.StartupError) -> HTTPException:
+    return HTTPException(status_code=exc.status, detail={
+        "code": "startup_setting_invalid", "key": exc.key, "reason": exc.code,
+    })
+
+
+@router.get("/startup-settings")
+def list_startup_settings(user=Depends(require_permission("system.settings.manage"))):
+    """System > Server start settings: what applies now and what is saved for the next start."""
+    return startup_service.describe()
+
+
+@router.patch("/startup-settings")
+def update_startup_settings(body: StartupSettingsPatch, user=Depends(require_permission("system.settings.manage"))):
+    try:
+        startup_service.save(body.updates)
+    except startup_service.StartupError as exc:
+        raise _startup_error(exc)
+    return startup_service.describe()
+
+
+@router.post("/startup-settings/keys/{key}")
+def replace_startup_key(key: str, body: StartupKeyReplace,
+                        user=Depends(require_permission("system.settings.manage"))):
+    """Save a new key for the next start. The key itself is never returned."""
+    try:
+        startup_service.replace_secret(key, body.value)
+    except startup_service.StartupError as exc:
+        raise _startup_error(exc)
+    return startup_service.describe()
+
+
+@router.post("/restart")
+def restart_server(user=Depends(require_permission("system.settings.manage"))):
+    try:
+        startup_service.restart()
+    except startup_service.StartupError as exc:
+        raise _startup_error(exc)
+    return {"restarting": True}
 
 
 @router.get("/info")

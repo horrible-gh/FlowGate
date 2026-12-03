@@ -80,6 +80,7 @@ AGENT_MISMATCH = "remote_agent_mismatch"
 CANCELLED = "remote_cancelled_before_start"
 NOT_STARTED = "remote_agent_failed_before_start"
 FAST_FAIL = "remote_fast_fail"
+UNKNOWN_VARIABLE = "unknown_variable"
 
 # the Agent setting's placeholder for the Job id.
 JOB_ID_VARIABLE = "${AGENT_JOB_ID}"
@@ -218,8 +219,36 @@ def _agent_workdir(target_agent_id: Optional[str]) -> Optional[str]:
 
 
 def job_workdir(template: str, job_id: str) -> str:
-    """The Job cwd: the Agent's setting with ``${AGENT_JOB_ID}`` replaced by the Job id."""
-    return template.replace(JOB_ID_VARIABLE, job_id)
+    """The Job cwd: the Agent's setting resolved by the command substitution engine, with
+    ``AGENT_JOB_ID`` as a builtin. An unknown ``${NAME}`` raises UnresolvedVariableError."""
+    return job_workdir_masked(template, job_id)[0]
+
+
+def job_workdir_masked(template: str, job_id: str):
+    """(job_workdir, mask): ``mask`` is no_mask unless a registered variable went into the
+    directory; then it hides the secret values captured with it."""
+    from flowgate.workspace.project.settings.command_template import resolve_for_run
+    return resolve_for_run(template, {"AGENT_JOB_ID": job_id})
+
+
+def _add_variable_mask(run: dict, mask) -> None:
+    """Every recorded output of the run goes through ``mask`` too (no_mask adds nothing)."""
+    from flowgate.workspace.project.settings.command_template import combine_masks, no_mask
+    if mask is no_mask:
+        return
+    held = run.get("_variable_mask")
+    run["_variable_mask"] = mask if held is None else combine_masks(held, mask)
+
+
+def _variable_mask(run: dict):
+    """The run's mask for substituted variables; the identity when none was substituted."""
+    from flowgate.workspace.project.settings.command_template import no_mask
+    return run.get("_variable_mask") or no_mask
+
+
+def _unknown_variable(run: dict, provider: dict, exc) -> tuple[str, str]:
+    """Stop before any Job exists: the command or directory names an unknown variable."""
+    return _final(run, provider, UNKNOWN_VARIABLE, ", ".join(exc.names))
 
 
 def _redact(text: str, run: dict) -> str:
@@ -227,6 +256,8 @@ def _redact(text: str, run: dict) -> str:
     from flowgate.ai.invoke.engine.runtime import _known_run_prompts, _known_run_raw_tokens, _redact_secrets
     tokens = _known_run_raw_tokens(run) | {t for t in (run.get("raw_token"),) if t}
     text = _redact_secrets(text, tokens, _known_run_prompts(run)) or ""
+    # a substituted variable may have put a secret into the command or directory
+    text = _variable_mask(run)(text)
     text = _SECRET_VALUE_RE.sub("[redacted]", text)
     return _SECRET_ASSIGN_RE.sub(lambda m: m.group(1) + m.group(2) + "[redacted]", text)
 
@@ -308,6 +339,12 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
     command = ai_settings_service.normalize_cli_command(kind, (provider.get("cli_command") or "").strip())
     if not command or "\n" in command or "\r" in command:
         return _final(run, provider, REMOTE_COMMAND_FALLBACK, "cli_command not set")
+    from flowgate.workspace.project.settings.command_template import UnresolvedVariableError, resolve_for_run
+    try:
+        command, command_mask = resolve_for_run(command)
+    except UnresolvedVariableError as exc:
+        return _unknown_variable(run, provider, exc)
+    _add_variable_mask(run, command_mask)
     # Defensive (§3-4 rule 4): the run this one replaces -- an earlier attempt of the same
     # run, the same Graph execution / node, or the group's previous run -- must have no
     # remote Job still alive. Normally the held lease already refuses such a run.
@@ -317,8 +354,13 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
     if not AGENT_WORKDIR_CONTRACT_VERIFIED:
         return _final(run, provider, WORKDIR_UNVERIFIED, "agent_workdir_contract_unverified")
     # the Job runs in the Agent's own configured directory.
-    if _agent_workdir(target) is None:
+    precheck_template = _agent_workdir(target)
+    if precheck_template is None:
         return _final(run, provider, WORKDIR_UNSET, "remote_workdir_not_set", cause=CAUSE_WORKDIR_UNSET)
+    try:
+        job_workdir(precheck_template, "job_precheck")
+    except UnresolvedVariableError as exc:
+        return _unknown_variable(run, provider, exc)
 
     # ② the same launch approval the local boundary asks for, before any Job exists.
     if graph_execution_hooks.call("launch", run) is False:
@@ -338,8 +380,14 @@ def execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[str]]
     job_id = "job_" + secrets.token_urlsafe(20)
     attempt_id = "att_" + secrets.token_urlsafe(20)
     owner = agent_jobs.retrieval_owner_for(run.get("run_id"))
-    workdir = job_workdir(template, job_id)
-    info.update(job_id=job_id, attempt_id=attempt_id, workdir=workdir)
+    try:
+        workdir, workdir_mask = job_workdir_masked(template, job_id)
+    except UnresolvedVariableError as exc:
+        return _unknown_variable(run, provider, exc)
+    # a registered variable that went into the directory is never shown
+    _add_variable_mask(run, workdir_mask)
+    shown_workdir = _variable_mask(run)(workdir)
+    info.update(job_id=job_id, attempt_id=attempt_id, workdir=shown_workdir)
     if run.get("chat_timeout_policy") and run.get("chat_timeout_sec") is None:
         # Zero disables only the Agent's execution timer; lease and cancel still apply.
         timeout_seconds = 0
@@ -583,12 +631,19 @@ def _settle(run, provider, kind, result, launched, role_invocations):
 
     out_text = result.get("stdout") or ""
     err_text = result.get("stderr") or ""
+    # a substituted variable may come back in the Agent's output: the tails, the outcome
+    # record, the fast-fail detail and the last message all read these (JSON-escaped
+    # forms of a value included)
+    mask = _variable_mask(run)
+    out_text, err_text = mask(out_text), mask(err_text)
     timed_out = status == "TIMED_OUT" or bool(run.get("timed_out"))
     exit_code = result.get("child_exit_code")
     if kind == "gemini" and not timed_out and not cancelled and status != "CANCELLED":
         from flowgate.ai.invoke.engine.providers.cli import _agy_exit
 
         exit_code, err_text = _agy_exit(out_text, err_text, exit_code)
+        # _agy_exit appends the error decoded from the JSON: mask the decoded text again
+        err_text = mask(err_text)
     run["stdout_tail"] = out_text[-OUTPUT_TAIL_BYTES:]
     run["stderr_tail"] = err_text[-OUTPUT_TAIL_BYTES:]
     run["exit_code"] = exit_code if not timed_out else None
@@ -615,5 +670,8 @@ def _recover_last_message(run: dict, kind: str, out_text: str) -> None:
     from flowgate.ai.invoke.engine.providers.cli import _cli_last_message
     message = _cli_last_message("claude" if kind == "codex" else kind, out_text,
                                 Path("__remote_no_last_message_file__"))
+    if message:
+        # decoded from structured output: masked again before it is kept
+        message = _variable_mask(run)(message)
     run["last_message"] = oracle._truncate_front(message)
     run["last_message_received"] = bool(message)

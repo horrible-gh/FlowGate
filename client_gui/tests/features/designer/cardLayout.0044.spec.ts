@@ -21,7 +21,10 @@ const render = (data: Record<string, unknown>) => {
 }
 const doc = (docId: string, report = false) => ({ docId, docType: report ? 'TR' : 'T', title: docId, ownerSlot: report ? 'report' : 'instruction', report })
 const t = (key: string) => i18n.global.t(key)
-const source = readFileSync(resolve(__dirname, '../../../src/features/designer/center/canvas/FlowNodeCard.vue'), 'utf8')
+// The card's styles live in flowNodeCard.css next to FlowNodeCard.vue, so read both.
+const source = ['FlowNodeCard.vue', 'flowNodeCard.css']
+  .map((name) => readFileSync(resolve(__dirname, '../../../src/features/designer/center/canvas', name), 'utf8'))
+  .join('\n')
 const rule = (selector: string) => source.match(new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? ''
 
 describe('0044 card layout: fixed size', () => {

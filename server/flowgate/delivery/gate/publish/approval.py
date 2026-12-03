@@ -91,7 +91,8 @@ FAILED = "failed"
 
 _TRANSIENT_CODES = frozenset(("git_busy", "push_rejected"))
 _PERSISTENT_CODES = frozenset(("target_diverged", "base_diverged"))
-_TRANSIENT_CAUSES = frozenset(("timeout", "network", "ref_lock"))
+# index_lock: flowgate.v02test.0128 F128-3 split it from ref_lock (it was one before); still transient.
+_TRANSIENT_CAUSES = frozenset(("timeout", "network", "ref_lock", "index_lock"))
 # 2 total observations = one recheck; unknown gets two rechecks. Both < default 8.
 _PERSISTENT_MAX_ATTEMPTS = 2
 _UNKNOWN_MAX_CONSECUTIVE = 3
@@ -591,7 +592,7 @@ def retry_deadline_sec() -> int:
     Retains the short retries without another ~22 minute lock wait. Operators can
     tune 1s..1h; already-started waits keep their persisted deadline on restart.
     """
-    return int(store._env_num("FLOWGATE_APPROVAL_RETRY_DEADLINE_SEC", 600, 1, 3600))
+    return int(store._fixed_num("FLOWGATE_APPROVAL_RETRY_DEADLINE_SEC", 600, 1, 3600))
 
 
 def _retry_state(job: dict) -> dict:

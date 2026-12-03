@@ -32,7 +32,7 @@
            For an administrator the system AI's relative order is also the fallback order (linked). -->
       <section class="detail-panel">
         <div class="detail-toolbar">
-          <div v-if="!mineOnly" class="segmented" role="group" :aria-label="t('gui.ai.owned.filter_aria')">
+          <div v-if="!mineOnly && !hideLocked" class="segmented" role="group" :aria-label="t('gui.ai.owned.filter_aria')">
             <button
               v-for="key in OWNER_FILTERS"
               :key="key"
@@ -50,7 +50,7 @@
           <span class="detail-hint count-hint">
             {{ mineOnly
               ? t('gui.ai.owned.count', { count: myList.length, max: PROVIDERS_MAX })
-              : t('gui.ai.owned.count_split', { system: systemList.length, mine: myList.length }) }}
+              : t('gui.ai.owned.count_split', { system: shownSystemList.length, mine: myList.length }) }}
           </span>
         </div>
 
@@ -158,8 +158,11 @@
               </div>
             </div>
 
+            <!-- F90-48: someone who cannot change a system AI is not shown its switch or the lock (the cell stays so
+                 the columns line up). -->
             <div class="status-cell">
               <Toggle
+                v-if="!(hideLocked && row.owner === 'system')"
                 :model-value="row.item.enabled"
                 :disabled="saving || !canEdit(row.owner)"
                 :aria-label="t('gui.ai.providers.toggle_aria', { name: row.item.name })"
@@ -211,7 +214,7 @@
                   <AiIcon name="trash" />
                 </IconButton>
               </template>
-              <span v-else class="read-only-hint" :title="t('gui.ai.owned.admin_only')">
+              <span v-else-if="!hideLocked" class="read-only-hint" :title="t('gui.ai.owned.admin_only')">
                 <AiIcon name="lock" />
               </span>
             </div>
@@ -371,6 +374,15 @@ function canEdit(owner: AiOwnerScope): boolean {
   return owner === 'user' || canManageSystem.value
 }
 
+// F90-48: on the AI 관리 list, someone who cannot change system AI is not shown what they cannot change: no owner
+// filter, no switch or lock on a system AI, and no system AI that is switched off. The administrator's screen and
+// the Designer's mine-only window stay as they were.
+const hideLocked = computed(() => !canManageSystem.value && !props.mineOnly)
+// The system AI this list shows: all of them for an administrator, only the switched-on ones otherwise.
+const shownSystemList = computed<ProviderItem[]>(() =>
+  hideLocked.value ? systemList.value.filter((p) => p.enabled) : systemList.value,
+)
+
 async function load(): Promise<void> {
   const request = ++loadRequest
   loading.value = true
@@ -443,6 +455,14 @@ const rows = computed<Row[]>(() => {
       .map((row, index) => ({ ...row, rank: index + 1 }))
       .filter((row) => matches(row.item))
   }
+  if (hideLocked.value) {
+    // System AI and my AI in one list (the former "전체"), without switched-off system AI, numbered among the shown
+    // cards; a drag still moves within my whole order, so a hidden card keeps its place.
+    return orderedRows.value
+      .filter((row) => row.owner === 'user' || row.item.enabled)
+      .map((row, index) => ({ ...row, rank: index + 1 }))
+      .filter((row) => matches(row.item))
+  }
   return orderedRows.value.filter((row) => (ownerFilter.value === 'all' || row.owner === ownerFilter.value) && matches(row.item))
 })
 
@@ -508,10 +528,18 @@ async function persist(
 }
 
 // The AI my runs start with: my pick when it still exists, otherwise the system default.
+// F90-48: where switched-off system AI are hidden, a pick or system default that is switched off falls through
+// the way the server does (my pick, else the system default, else the first switched-on system AI), so the shown
+// list always marks the AI my runs start with. With no system AI switched on at all, the first switched-on AI of my
+// own (in my order) is marked, so a shown list with a usable AI never has no mark.
 const effectiveDefaultId = computed<string | null>(() => {
   const mine = myDefaultId.value
-  if (mine && [...systemList.value, ...myList.value].some((p) => p.id === mine)) return mine
-  return systemDefaultId.value
+  const systemShown = shownSystemList.value
+  if (mine && [...systemShown, ...myList.value].some((p) => p.id === mine)) return mine
+  if (!hideLocked.value || systemShown.some((p) => p.id === systemDefaultId.value)) return systemDefaultId.value
+  const firstSystem = systemShown[0]
+  if (firstSystem) return firstSystem.id
+  return orderedRows.value.find((row) => row.owner === 'user' && row.item.enabled)?.item.id ?? null
 })
 
 async function setMyDefault(providerId: string | null): Promise<void> {
@@ -547,9 +575,25 @@ function toggleEnabled(row: Row, enabled: boolean) {
 }
 
 // Moves `fromId` to the place `toId` holds in my whole order (dropped on a card below = after it, above = before it).
+// F90-48: where switched-off system AI are hidden, only the shown cards are rearranged among the places they hold in
+// my whole order; a hidden card keeps its own place (same index) in the saved order.
 function reorder(fromId: string, toId: string) {
   if (!canReorder() || fromId === toId) return
   const ids = orderedRows.value.map((row) => row.item.id)
+  if (hideLocked.value) {
+    const shown = new Set(
+      orderedRows.value.filter((row) => row.owner === 'user' || row.item.enabled).map((row) => row.item.id),
+    )
+    const visible = ids.filter((id) => shown.has(id))
+    const from = visible.indexOf(fromId)
+    const to = visible.indexOf(toId)
+    if (from < 0 || to < 0) return
+    visible.splice(from, 1)
+    visible.splice(to, 0, fromId)
+    let next = 0
+    void persistOrder(ids.map((id) => (shown.has(id) ? visible[next++] : id)))
+    return
+  }
   const from = ids.indexOf(fromId)
   const to = ids.indexOf(toId)
   if (from < 0 || to < 0) return
@@ -724,123 +768,5 @@ async function onSaveProvider(item: ProviderItem, owner: AiOwnerScope) {
 
 <style scoped src="./aiCards.css"></style>
 
-<style scoped>
-.panel-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 240px;
-}
-
-.count-hint {
-  margin-left: auto;
-  white-space: nowrap;
-}
-
-/* While I follow the system default its radio is shown, but dimmer than my own pick. */
-/* 📌 pin toggle (v02test.0096): faint while off, full colour with a ring while on. */
-.pin {
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: none;
-  font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
-  filter: grayscale(1);
-  opacity: 0.35;
-}
-
-.pin:hover {
-  opacity: 0.7;
-}
-
-.pin.on {
-  filter: none;
-  opacity: 1;
-  border-color: rgba(85, 169, 255, 0.55);
-  background: rgba(85, 169, 255, 0.12);
-}
-
-.pin:focus-visible {
-  outline: 2px solid var(--fg2-focus);
-  outline-offset: 1px;
-}
-
-.radio.on.follow {
-  border-color: #3f6d9c;
-}
-
-.radio.on.follow::after {
-  background: #3f6d9c;
-}
-
-/* Owner, execution mode and system default as small round icons; the name shows on hover (as in v0.1). */
-.mode-icon {
-  position: relative;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  color: #fff;
-  cursor: default;
-}
-
-.mode-icon :deep(.ai-icon) {
-  width: 13px;
-  height: 13px;
-}
-
-.mode-icon.local { background: #7c3aed; }
-
-.mode-icon.remote { background: #0f8f86; }
-
-.mode-icon.system-default { background: #d97706; }
-
-.mode-icon.owner.system { background: #2f5fb3; }
-
-.mode-icon.owner.user { background: #13837a; }
-
-.mode-icon.unsupported {
-  background: #3a4a5c;
-  color: #94a8bd;
-}
-
-.mode-icon::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 9px;
-  border-radius: 6px;
-  background: #050d16;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s;
-  z-index: 60;
-}
-
-.mode-icon:hover::after {
-  opacity: 1;
-}
-
-.read-only-hint {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  color: #6f86a0;
-}
-</style>
+<style scoped src="./aiProvidersPanel.css"></style>
 

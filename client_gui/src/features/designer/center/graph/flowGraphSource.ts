@@ -110,6 +110,8 @@ export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
   readonly runningExecutionCount?: number
   readonly requestedExecutionCount?: number
   readonly attemptId?: string | null
+  /** F57-5: the run API sends the full report policy record (reasons included); narrows CardRunFacts' display subset so the run merges into FlowGraphNodeRun. */
+  readonly reportPolicy?: import('@/features/project/types').ReportPolicyRecord | null
   /** v02gui.0015 T2: the earlier attempts' uncommitted changes the attempt did not take, null when none. */
   readonly uncarriedChanges?: import('@/features/project/types').UncarriedChanges | null
 }
@@ -158,6 +160,11 @@ export interface FlowRunInfo {
    * run's card now (designerTop `runCommandHold`). Absent = not told (an older server, a sample source): never held.
    */
   readonly qaResponding?: boolean
+  /**
+   * F57-3 (0057 0001-R 4.3.2, Q-9): the run read's Q-answer AIs (`qa_responders`, "<card name> · Q 답변") — the bell's run
+   * tab and the band's tooltip. Absent = not told (an older server, a Canvas read).
+   */
+  readonly qaResponders?: readonly import('@/features/project/types').FlowQaResponder[]
 }
 
 /**
@@ -198,6 +205,13 @@ export interface FlowTimeMachineResult {
   readonly invalidatedAttemptCount: number
   readonly revokedTokenCount: number
   readonly idleReason: string | null
+  /** F99-4: the files parked in the conflict window when `operationStatus` is `conflict` (else []). */
+  readonly conflictFiles?: readonly string[]
+  readonly conflictMergeId?: number | null
+  /** F99-4: the steps of the screen: the cards done, the one in conflict, the ones waiting. */
+  readonly conflictNodeKey?: string | null
+  readonly revertSteps?: ReadonlyArray<{ readonly nodeKey: string; readonly revertCommit: string | null; readonly outcome: string | null }>
+  readonly waitingNodeKeys?: readonly string[]
 }
 
 /** why a Graph Time Machine was refused — the server's reasons (its sentences) and impact. */

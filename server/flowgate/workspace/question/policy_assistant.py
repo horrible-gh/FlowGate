@@ -16,6 +16,14 @@ from flowgate.ai.providers import connection_test as connection
 from flowgate.ai.invoke.engine import runtime
 from flowgate.ai.invoke.engine.providers import remote as provider_remote
 from flowgate.ai.invoke.engine.providers import cli as provider_cli
+from flowgate.workspace.project.settings.command_template import (
+    UnresolvedVariableError,
+    combine_masks,
+    resolve_for_run,
+)
+
+# error_code of a request stopped before any Job because a ${NAME} is not registered
+UNKNOWN_VARIABLE = "unknown_variable"
 
 # (CH): the final turn returns the whole draft and is the slowest one. A remote Agent's queue and
 # start-up time no longer count against this: TIMEOUT starts when the Job is STARTED (see _remote).
@@ -57,7 +65,25 @@ def providers(user_id):
     return [{"id": row["id"], "name": row["name"]} for row in rows]
 
 
-def prompt(body, messages, locale):
+# flowgate.v02test.0057 F57-4: the same conversation drafts the policy of any section of the policy layer. The qa
+# section keeps the question-policy prompt below unchanged; report and test say what their policy is about and how
+# it is laid out. The reply contract (one question at a time, choices as buttons, JSON) is shared.
+_SECTION_TOPICS = {
+    "report": ("Help the user define how an AI should write the work report it submits after a task: layout (tables "
+               "or prose), length, summary only or full detail, whether code is included, which parts must always be "
+               "there (changed files, results per completion criterion, test commands and results) and what to leave "
+               "out. A policy AI later checks each report against this policy before it is submitted. ",
+               "what every report must contain, how it is laid out, what it leaves out"),
+    "test": ("Help the user define how an AI should handle tests in its work: which tests to write or update, which to "
+             "run before reporting (related only or the full suite), how to report the commands and results, and what "
+             "to do when a test fails or cannot run. ",
+             "what the AI tests, how it runs and reports tests, exceptions"),
+}
+
+
+def prompt(body, messages, locale, section="qa"):
+    if section in _SECTION_TOPICS:
+        return _section_prompt(body, messages, locale, section)
     language = {"ko": "Korean", "ja": "Japanese", "en": "English"}.get(locale, "Korean")
     return ("Help the user define when an AI should ask them questions versus decide autonomously. "
             "This is a conversation only: do not use tools, read files, run commands or change anything. "
@@ -84,6 +110,25 @@ def prompt(body, messages, locale):
             "The user alone confirms and saves. Write the policy as Markdown bullet lists under three headings, "
             "in this order: what the AI decides on its own, what the AI asks the user, exceptions. "
             "Keep each bullet to one line. "
+            "Do not repeatedly ask questions already answered. Reply in " + language + ". "
+            "Return ONLY JSON: {message: string, choices: [{label: string, recommended: boolean}], "
+            "policy: null or complete policy text up to 3000 characters}. Keys must be quoted. "
+            "Use policy=null while asking; nonempty policy when ready to confirm.\n" +
+            json.dumps({"existing_policy": body, "conversation": messages}, ensure_ascii=False))
+
+
+def _section_prompt(body, messages, locale, section):
+    language = {"ko": "Korean", "ja": "Japanese", "en": "English"}.get(locale, "Korean")
+    topic, headings = _SECTION_TOPICS[section]
+    return (topic +
+            "This is a conversation only: do not use tools, read files, run commands or change anything. "
+            "Ask ONE question at a time in at most two short sentences, with 2-4 short choices and one "
+            "recommendation where helpful. The screen shows the choices as buttons: never repeat them in message. "
+            "Accept free-form answers. Existing policy is provided: when editing, ask only what should change. "
+            "Do not invent user preferences. Once understood, put a one-sentence summary in message and the "
+            "complete policy draft in policy for the user to confirm; do not repeat the draft in message. "
+            "The user alone confirms and saves. Write the policy as Markdown bullet lists under short headings ("
+            + headings + "). Keep each bullet to one line and each rule checkable from the result alone. "
             "Do not repeatedly ask questions already answered. Reply in " + language + ". "
             "Return ONLY JSON: {message: string, choices: [{label: string, recommended: boolean}], "
             "policy: null or complete policy text up to 3000 characters}. Keys must be quoted. "
@@ -177,11 +222,17 @@ def _remote(provider, text, user_id, request_id):
     if not template:
         raise ValueError("remote_agent_workdir_unset")
     command = settings.normalize_cli_command(provider["kind"], provider.get("cli_command") or "")
+    # ${NAME} in the command and the directory is resolved before any Job exists; an unknown
+    # variable raises UnresolvedVariableError (unknown_variable with the names, see _worker)
+    command, command_mask = resolve_for_run(command)
     svc = agent_jobs.AgentJobService()
     job, attempt = "job_" + secrets.token_urlsafe(20), "att_" + secrets.token_urlsafe(20)
+    workdir, workdir_mask = provider_remote.job_workdir_masked(template, job)
+    # a substituted registered variable may come back in the reply: it is masked
+    mask = combine_masks(command_mask, workdir_mask)
     owner = agent_jobs.retrieval_owner_for(request_id)
     svc.enqueue_remote_cli(command_line=command, stdin_text=provider_cli._cli_stdin(provider["kind"], text),
-        cwd=provider_remote.job_workdir(template, job), timeout_seconds=TIMEOUT,
+        cwd=workdir, timeout_seconds=TIMEOUT,
         job_id=job, attempt_id=attempt, target_agent_id=target,
         requested_by_user_id=requester, ai_run_id=request_id, retrieval_owner=owner)
     # (CH): TIMEOUT counts from STARTED. Before that the server itself ends a Job nobody claimed
@@ -205,8 +256,8 @@ def _remote(provider, text, user_id, request_id):
                 stdout = result.get("stdout") or ""
                 if kind == "gemini" and provider_cli._agy_result(stdout)[1]:
                     raise ValueError("remote_execution_failed")
-                return provider_cli._cli_last_message(kind, stdout,
-                    Path("__remote_no_last_message_file__")) or ""
+                return mask(provider_cli._cli_last_message(kind, stdout,
+                    Path("__remote_no_last_message_file__")) or "")
             now = time.monotonic()
             if deadline is None and row["status"] == "STARTED":
                 deadline = now + TIMEOUT
@@ -242,6 +293,10 @@ def _execute(provider, text, user_id, request_id):
 def _worker(request_id, user_id, provider, text):
     try:
         result = {"status": "completed", "reply": _ask(provider, text, user_id, request_id)}
+    except UnresolvedVariableError as exc:
+        # The CLI command or the Agent working directory names an unknown ${NAME}: no Job
+        # was created. Only the variable names leave -- never a value, prompt or reply.
+        result = {"status": "failed", "error_code": UNKNOWN_VARIABLE, "names": exc.names, "message": str(exc)}
     except Exception as exc:
         # Transport diagnostics can contain prompts or credentials. Return a code only.
         code = str(exc) if isinstance(exc, ValueError) and str(exc) in {
@@ -256,7 +311,7 @@ def _worker(request_id, user_id, provider, text):
         _requests[request_id].update(result, ended=time.monotonic())
 
 
-def start(user_id, provider_id, body, messages, locale):
+def start(user_id, provider_id, body, messages, locale, section="qa"):
     if not provider_id:
         raise HTTPException(422, detail={"code": "provider_required"})
     provider = settings.selectable_provider(None, provider_id, user_id)
@@ -274,7 +329,8 @@ def start(user_id, provider_id, body, messages, locale):
         request_id = "policy_" + secrets.token_urlsafe(20)
         _requests[request_id] = {"user_id": user_id, "status": "running"}
         try:
-            threading.Thread(target=_worker, args=(request_id, user_id, provider, prompt(body, messages, locale)),
+            threading.Thread(target=_worker, args=(request_id, user_id, provider,
+                                                   prompt(body, messages, locale, section)),
                              daemon=True, name="question-policy-assistant").start()
         except Exception:
             del _requests[request_id]

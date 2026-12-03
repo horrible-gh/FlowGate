@@ -16,7 +16,7 @@ from flowgate.flow.card.settings import repository
 from flowgate.flow.graph.engine.errors import GraphApiError
 
 FIELDS = ("review_count", "restart", "time_limit_sec", "verify_max_runs", "verify_run_sec",
-          "auto_case_timeout_sec", "ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs")
+          "ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs")
 UNAVAILABLE = "chat_card_settings_unavailable"
 VIEW_KEYS = ("value", "stored", "default", "choices")
 
@@ -84,7 +84,8 @@ def check(kind: Optional[str], requested: dict, field: str, choices: Optional[It
             continue
         spec = fields.field_of(kind, name)
         try:
-            checked[name] = fields.check_value(spec, value, repeat_choices=repeat, team_exists=flow_access.team_exists,
+            checked[name] = fields.check_value(spec, value, repeat_choices=repeat,
+                                               team_exists=lambda team: flow_access.team_exists(team, user_id),
                                                ai_exists=flow_access.ai_exists)
         except fields.InvalidValue as exc:
             errors.append({"field": f"{field}.{name}", "reason": exc.reason,
@@ -104,7 +105,7 @@ def write(flow_id: str, node_key: str, kind: Optional[str], requested: dict, use
     """Inside the caller's Flow guard: the checked values written (null removes the stored one). Returns ``(changed
     fields, before, after)`` with each requested field's ``{value, stored}``; the caller moves the version."""
     choices = tuple(flow_access.repeat_choices(user_id))
-    checked = check(kind, requested, field, choices)
+    checked = check(kind, requested, field, choices, user_id=user_id)
     stored = repository.values(flow_id, node_key)
     before = {name: _state(kind, stored, name, choices) for name in checked}
     changed = []

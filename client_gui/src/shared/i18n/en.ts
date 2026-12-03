@@ -22,7 +22,7 @@ export default {
       os_username: 'OS account name',
       os_username_placeholder: 'e.g. DOMAIN\\user or user',
       os_submit: 'Sign in with OS account',
-      os_back: 'Sign in with a FlowGate account',
+      os_back: `Sign in with a ${PRODUCT_NAME} account`,
       os_unavailable: 'OS sign-in is not available on this server.',
       contact_admin: 'Contact your administrator.',
       required: 'Enter a username and password.',
@@ -332,6 +332,7 @@ export default {
         code: {
           TR_HISTORY_RECOVERY_REQUIRED: 'Deletion or ordinary source changes are blocked until Time Machine source/Git/ledger recovery finishes.',
           TR2_ACTIVE_SOURCE_EFFECT: 'This document cannot be deleted while an active TR2 source effect remains. Cancel that effect with Time Machine first.',
+          TR2_RETIRED: 'TR2 apply proposals are retired. Existing TR2 documents are read-only.',
         },
       },
       gate: {

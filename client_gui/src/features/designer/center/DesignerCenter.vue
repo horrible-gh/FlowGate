@@ -115,6 +115,7 @@
       :titles="timeMachineTitles"
       @confirm="center.confirmTimeMachine()"
       @close="center.closeTimeMachine()"
+      @open-conflict="openTimeMachineConflict"
     />
   </div>
 </template>
@@ -175,6 +176,18 @@ function cardMenuOf(nodeId: string) {
  */
 function openCardMerge(flowId: string, nodeKey: string) {
   window.dispatchEvent(new CustomEvent('fg:open_card_merge', { detail: { flowId, nodeKey } }))
+}
+
+/**
+ * F99-4 (mockup 4): the Time Machine dialog's [충돌 창 보기] — the Git tool panel opens the parked conflict session's
+ * window (DesignerGitPanel listens for `fg:open_git_conflict`); the dialog closes, the operation goes on once it is resolved.
+ */
+function openTimeMachineConflict(mergeId: number) {
+  const flowId = timeMachine.value?.flowId ?? activeTab.value?.flowId
+  if (!flowId) return
+  props.center.closeTimeMachine()
+  emit('show-tool', 'git')
+  window.dispatchEvent(new CustomEvent('fg:open_git_conflict', { detail: { groupId: flowId, mergeId } }))
 }
 
 function chooseCardMenu(nodeId: string, key: FlowCardMenuKey) {

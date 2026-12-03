@@ -47,8 +47,9 @@ How a run applies them (``run_plan``, ``instruction_stage``, ``result_doc_type``
   stage then writes the card's report (NR, TR, TR2, the design document D / P / L / DB, a Custom card's TR)
   with the run AI, the instruction attached as a reference; that report is the node's result and the review
   below applies to it alone. So a work card that wrote only its T now goes on to its TR, and a design card
-  that wrote only its design document now writes its DS first. A test card (TS) has no instruction AI and
-  writes as before (the TS series is reorganized later);
+  that wrote only its design document now writes its DS first. A test card (TS) has no instruction stage of its
+  own: its instruction AI writes an empty brief before the cases (``brief_stage``), reviewed by its instruction
+  review AI / count;
 - instruction omit: the AI writes the card's report instead of the instruction-led node's own type
   (N -> NR, T -> TR, v0.1 AUTO_REPORT_MAP) and that report is the node's result. A Custom card runs as a
   work instruction, so it folds like a work card: T -> TR. A design card
@@ -69,11 +70,40 @@ Value checks that need the server (the repeat count range, an AI or AI Team that
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Optional
 
-from flowgate.flow.card.documents.slots import BRIEF_SETTING, CUSTOM_DOC_TYPES, instruction_and_report
+from flowgate.flow.card.documents.slots import BRIEF_SETTING, CUSTOM_DOC_TYPES, brief_omitted, instruction_and_report
+
+# F57 ⓪ rule 1 (0057 0001-R 4.3.1): the review loop a result writer's answered questions start (``question_wait``
+# ``work`` phase) begins with a rework hop by the card's run AI — the writer works again with the answers — and only then
+# reviews. ``review_loop`` marks the loop it builds inside ``answer_rework()`` (``ANSWER_REWORK_KEY``); the loop request
+# (``execution.request_loop`` / ``request_loop_locked``) and the admission start it in rework, and that first rework is
+# no review round (rounds are counted by review hops).
+ANSWER_REWORK_KEY = "answer_rework"
+# F57 ⓪ rule 1 on a card that approves its result at once (``after_result`` = ``APPROVE``, an assigned ``no_review``):
+# the writer still works again with the answers, then the card approves — no review it does not have. The loop
+# (``answer_rework_loop``) has one rework hop; its gate stops it as passed once that rework succeeded
+# (``review.resolve_document_review_loop_gate``, told by the loop request's ``ANSWER_REWORK_ONLY_KEY``).
+ANSWER_REWORK_ONLY_KEY = "answer_rework_only"
+_ANSWER_REWORK: contextvars.ContextVar[bool] = contextvars.ContextVar("fg_answer_rework", default=False)
+
+
+@contextlib.contextmanager
+def answer_rework():
+    """Every card review loop built inside starts with the answers' rework (rule 1)."""
+    token = _ANSWER_REWORK.set(True)
+    try:
+        yield
+    finally:
+        _ANSWER_REWORK.reset(token)
+
+
+def answer_rework_active() -> bool:
+    return _ANSWER_REWORK.get()
 
 RUN, TEST, REQUIREMENT, CHECK, PLAN = "run", "test", "requirement", "check", "plan"
 CARD_KINDS = (RUN, TEST, REQUIREMENT, CHECK, PLAN)
@@ -157,6 +187,8 @@ _AFTER_EXHAUSTED = Field("after_review_exhausted", CHOICE, "continue", ("continu
 VERIFY_MAX_RUNS = Field("verify_max_runs", VERIFY_RUNS, DEFAULT_VERIFY_MAX_RUNS, VERIFY_RUN_CHOICES)
 DEFAULT_VERIFY_RUN_SEC = 60
 VERIFY_RUN_SEC = Field("verify_run_sec", "seconds", DEFAULT_VERIFY_RUN_SEC)
+# auto_case_timeout_sec is no longer a TS setting (F81: a code case has its own timeout_sec);
+# its range stays so the value a card stored before can still be read for older cases.
 SECOND_RANGES = {"time_limit_sec": (1800, 14400), "verify_run_sec": (60, 1800),
                  "auto_case_timeout_sec": (60, 1800), "ai_judge_run_sec": (60, 1800)}
 LEGACY_SECONDS = {"time_limit": "time_limit_sec", "verify_run_minutes": "verify_run_sec"}
@@ -194,13 +226,13 @@ _FIELDS = {
         Field("run_pre_instruction", "stage_text", ""),
     ),
     TEST: (
-        _BRIEF, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT,
-        Field("auto_case_timeout_sec", "seconds", 120),
+        _BRIEF, _INSTRUCTION_AI, _RUN_AI, _REVIEW_AI, _REVIEW_COUNT, CASE_REVIEW_COUNT,
         Field("ai_judge_mode", CHOICE, "case_count", ("case_count", "fixed")),
         Field("ai_judge_run_sec", "seconds", 120),
         Field("ai_judge_runs", VERIFY_RUNS, 5, VERIFY_RUN_CHOICES),
         Field("result_cause", CHOICE, "ai", ("ai", "human")),
         Field("follow_scope", CHOICE, "summary", ("summary", "full")),
+        Field("instruction_review_ai", AI), Field("instruction_review_count", REPEAT, 0),
     ),
     # Historical delegation values stay stored, but are no longer writable settings.
     REQUIREMENT: (),
@@ -398,6 +430,16 @@ def instruction_provider(stored: dict) -> Optional[str]:
     return stored.get("instruction_ai") or stored.get("run_ai") or None
 
 
+def brief_writer(stored: dict) -> Optional[str]:
+    """A test card's instruction AI, the writer of its empty brief before the cases are written; None when the brief
+    is omitted (the value is kept, unused) or no instruction AI is set."""
+    stored = stored if isinstance(stored, dict) else {}
+    value = stored.get(_INSTRUCTION_AI.name)
+    if brief_omitted(stored) or not isinstance(value, str) or not value.strip():
+        return None
+    return value.strip()
+
+
 def result_doc_type(node_type: Optional[str], doc_type: Optional[str], stored: dict,
                     one_stage: bool = False) -> Optional[str]:
     """The type the node's AI writes as the node's result and the Graph binds, when the card changes it,
@@ -455,10 +497,24 @@ def review_loop(stored: dict, *, reviewer: str, reworker: Optional[str]) -> dict
     elif restart > LOOP_FAILURE_RESTARTS[-1]:
         restart = LOOP_FAILURE_RESTARTS[-1]
     basis = stored.get("review_basis") if stored.get("review_basis") in REVIEW_CRITERIA else "type"
-    return {"review_count": stored["review_count"], "reviewer_provider_id": reviewer,
+    loop = {"review_count": stored["review_count"], "reviewer_provider_id": reviewer,
             "review_criteria": REVIEW_CRITERIA[basis], "rework_provider_id": reworker,
             "rework_timeout_sec": rework, "rework_message": "", "failure_restart_max_attempts": restart,
             "total_timeout_sec": LOOP_TOTAL_TIMEOUT_SEC}
+    if reworker and answer_rework_active():
+        loop[ANSWER_REWORK_KEY] = True          # F57 ⓪ rule 1 (a loop with no rework AI has no writer to send back)
+    return loop
+
+
+def answer_rework_loop(stored: dict, *, reworker: str, reviewer: Optional[str] = None) -> dict:
+    """F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): the loop of a card with no review whose writer's questions were answered
+    — one rework hop by ``reworker`` (the writer) with the answers, then it ends passed and the card's own next step
+    (its approval) follows. No review hop runs and no review round is counted; the loop row still names a reviewer
+    (the card's review AI or the project default, else the writer) and one review because its columns require them."""
+    with answer_rework():
+        loop = review_loop({**stored, "review_count": 1}, reviewer=reviewer or reworker, reworker=reworker)
+    loop[ANSWER_REWORK_ONLY_KEY] = True
+    return loop
 
 
 # What a review hop is told to review against (``review_basis_note``), by the loop's review criteria.

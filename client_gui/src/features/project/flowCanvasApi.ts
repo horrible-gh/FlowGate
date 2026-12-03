@@ -13,7 +13,7 @@ import { toRunGateState } from '@/features/document/api/run'
 import { extractApiErrorMessage, getRequest, putRequest } from '@shared/api'
 import { canvasHeaders } from '@shared/canvasClient'
 import { toAiRoleValue } from '@/features/ai/roles/roleValues'
-import type { RoleRunFields, RoleSubmission, UncarriedChanges } from './types'
+import type { ReportPolicyRecord, RoleRunFields, RoleSubmission, UncarriedChanges } from './types'
 import { normalizeApiError } from '@shared/apiErrors'
 import type {
   FlowCanvas,
@@ -38,7 +38,9 @@ import type {
   FlowCanvasView,
   FlowCanvasViewport,
   FlowCardRef,
+  FlowCardCommandsSummary,
   FlowGraphAssignee,
+  FlowQuestionState,
 } from './types'
 
 export type Raw = Record<string, any>
@@ -125,12 +127,16 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     ...(typeof raw.hold === 'boolean' ? { hold: raw.hold } : {}),
     ...(typeof raw.question === 'boolean' ? { question: raw.question } : {}),
     ...('question_wait' in raw ? { questionWait: toQuestionWait(raw.question_wait) } : {}),
+    // F57-3 (Q-10): whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.
+    ...('question_state' in raw ? { questionState: toQuestionState(raw.question_state) } : {}),
     ...(typeof raw.node_running === 'boolean' ? { nodeRunning: raw.node_running } : {}),
     ...(running !== null ? { runningExecutionCount: running } : {}),
     ...(requested !== null ? { requestedExecutionCount: requested } : {}),
     ...('attempt_id' in raw ? { attemptId: str(raw.attempt_id) } : {}),
     ...('review_exhaustion_approval' in raw ? { reviewExhaustionApproval: raw.review_exhaustion_approval ?? null } : {}),
     ...('approval_wait_reason' in raw ? { approvalWaitReason: str(raw.approval_wait_reason) } : {}),
+    // F57-5: the report section's policy rejections and "방침 미충족" mark, kept only when sent.
+    ...('report_policy' in raw ? { reportPolicy: toReportPolicy(raw.report_policy) } : {}),
     ...('uncarried_changes' in raw ? { uncarriedChanges: toUncarriedChanges(raw.uncarried_changes) } : {}),
     ...toRoleRunFields(raw),
     ...('intervention' in raw ? { intervention: raw.intervention ?? null } : {}),
@@ -323,6 +329,31 @@ function toNode(raw: Raw): FlowCanvasNode {
     // F116-5: the card's line and whether it needs a join card, kept only when sent.
     ...('line' in raw ? { line: toNodeLine(raw.line) } : {}),
     ...(typeof raw.join_card_needed === 'boolean' ? { joinCardNeeded: raw.join_card_needed } : {}),
+    // A command card's summary, kept only when sent (null: the server could not read it).
+    ...('commands' in raw ? { commands: toCommandsSummary(raw.commands) } : {}),
+  }
+}
+
+/** `commands` of a command card -> FlowCardCommandsSummary, or null (not readable, or malformed). */
+export function toCommandsSummary(raw: unknown): FlowCardCommandsSummary | null {
+  const value = raw as Raw | null
+  if (!value || typeof value !== 'object') return null
+  const last = value.last_run as Raw | null | undefined
+  return {
+    count: count(value.count) ?? 0,
+    first: str(value.first),
+    lastRun: last && typeof last === 'object'
+      ? {
+          runNo: count(last.run_no) ?? 0,
+          status: String(last.status ?? ''),
+          total: count(last.total) ?? 0,
+          succeeded: count(last.succeeded) ?? 0,
+          stoppedAt: count(last.stopped_at),
+          current: count(last.current),
+          startedAt: str(last.started_at),
+          finishedAt: str(last.finished_at),
+        }
+      : null,
   }
 }
 
@@ -586,4 +617,30 @@ export function toQuestionWait(value: unknown) {
   if (!Array.isArray(value)) return []
   return value.filter((item): item is Raw => !!item && typeof item === 'object' && typeof item.seq === 'number')
     .map(item => ({ seq: item.seq as number, state: str(item.state) ?? 'pending', code: str(item.code), message: str(item.message) }))
+}
+
+/** F57-3 (0057 0001-R 4.3.2, Q-10): a node run's `question_state` — `ai_answering` / `awaiting_human`, else null. */
+/**
+ * F57-5 (0057 0001-R 3.3): a node run's `report_policy` — the report section's policy rejections of its attempt and
+ * the "방침 미충족" mark. Null when not an object or it records nothing; a malformed reason row is skipped.
+ */
+export function toReportPolicy(value: unknown): ReportPolicyRecord | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = value as Raw
+  const rejections = typeof raw.rejections === 'number' && Number.isInteger(raw.rejections) && raw.rejections >= 0 ? raw.rejections : 0
+  const reasons = (Array.isArray(raw.reasons) ? raw.reasons : [])
+    .filter((row): row is Raw => !!row && typeof row === 'object' && typeof (row as Raw).reason === 'string')
+    .map((row) => ({
+      reason: String(row.reason),
+      doc_id: typeof row.doc_id === 'string' ? row.doc_id : null,
+      seq: typeof row.seq === 'number' && Number.isInteger(row.seq) ? row.seq : null,
+    }))
+  const unmet = raw.unmet === true
+  const limit = typeof raw.limit === 'number' && Number.isInteger(raw.limit) ? raw.limit : null
+  if (!rejections && !unmet) return null
+  return { rejections, reasons, unmet, limit }
+}
+
+export function toQuestionState(value: unknown): FlowQuestionState | null {
+  return value === 'ai_answering' || value === 'awaiting_human' ? value : null
 }

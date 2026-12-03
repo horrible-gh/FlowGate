@@ -504,9 +504,9 @@ FOREIGN_LIST_MAX = 100
 
 def sync_round_limit() -> int:
     """``N`` of 0132 NR §4.2: the remote sync rounds one push phase may run before it parks ``push_remote_race``."""
-    import os
+    from flowgate.shared import fixed_tuning
     try:
-        return max(1, int(os.environ.get(SYNC_ROUNDS_ENV, SYNC_ROUNDS_DEFAULT)))
+        return max(1, int(fixed_tuning.override(SYNC_ROUNDS_ENV) or SYNC_ROUNDS_DEFAULT))
     except (TypeError, ValueError):
         return SYNC_ROUNDS_DEFAULT
 

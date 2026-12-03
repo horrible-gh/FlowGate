@@ -301,6 +301,8 @@ const tabs = computed(() => {
   if (!target.value || props.unselected) return []
   // A 확인 card (check settings) shows the settings tab only; its documents and Q&A tabs are not drawn.
   if (inspectorSettingsKind(target.value) === 'check') return ['settings'] as InspectorTabKey[]
+  // A command card (실행) has no run settings and no AI: the documents tab (its 커맨드 · 실행 기록 lines) and Q&A only.
+  if (target.value.nodeType === 'exec') return ['documents', 'qna'] as InspectorTabKey[]
   const requirement = ['R', 'B'].includes(target.value.cardDocType ?? '')
   return INSPECTOR_TABS.filter(key => {
     if (key === 'ai' || (key === 'settings' && requirement)) {

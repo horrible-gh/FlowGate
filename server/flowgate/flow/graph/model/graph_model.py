@@ -12,7 +12,10 @@ from typing import Any, Optional
 # no document and hands no work out; its run merges the incoming line branches into its own line (``run.result.join``),
 # and without git it waits for every line and hands their result documents to the next card.
 JOIN_NODE_TYPE = "join"
-NODE_TYPES = ("document", "gate", "custom", JOIN_NODE_TYPE)
+# "exec" is the command card: a person registers commands on it and the server runs them when the card opens (no AI,
+# no document).
+COMMAND_NODE_TYPE = "exec"
+NODE_TYPES = ("document", "gate", "custom", COMMAND_NODE_TYPE, JOIN_NODE_TYPE)
 # S3-5 / the earlier implementation: the Palette's document types and the root types.
 PALETTE_DOC_TYPES = frozenset({"D", "P", "L", "DB", "N", "WP", "T", "TS"})
 ROOT_DOC_TYPES = frozenset({"R", "B"})
@@ -119,4 +122,6 @@ def node_kind(node: GraphNode, kind_for_type) -> str:
         return "approval"
     if node.node_type == JOIN_NODE_TYPE:
         return "join"
+    if node.node_type == COMMAND_NODE_TYPE:
+        return "exec"
     return node.palette_item_id or "unknown"

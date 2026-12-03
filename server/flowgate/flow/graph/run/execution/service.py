@@ -213,9 +213,18 @@ def request_result_recovery(project_id, flow_id, doc_id, issued_to, loop):
                         attempt["node_key"], attempt_id=attempt["attempt_id"])
 
 
+def _loop_baseline(baseline: dict, loop: dict) -> dict:
+    """F57 ⓪ rule 1 (0057 0001-R 4.3.1): a loop built for a result writer's answered questions (``fields.answer_rework``)
+    starts with the writer's rework (``starts_with_rework``) even on a document no review rejected; that first rework is
+    no review round (the loop counts review hops)."""
+    if loop.get("answer_rework") and loop.get("rework_provider_id"):
+        return {**baseline, "starts_with_rework": True}
+    return baseline
+
+
 def request_loop(project_id, flow_id, doc_id, issued_to, loop, basis, node_key, existing=None, attempt_id=None):
     from flowgate.ai.invoke.engine import review
-    baseline = review.compute_review_baseline(doc_id)
+    baseline = _loop_baseline(review.compute_review_baseline(doc_id), loop)
     kind = "rework" if baseline.get("starts_with_rework") else "review"
     return _request_document(flow_id, doc_id, kind, {
         "type": "loop", "project_id": project_id, "flow_id": flow_id, "doc_id": doc_id,
@@ -235,7 +244,7 @@ def request_loop_locked(project_id, flow_id, doc_id, issued_to, loop, basis, nod
     if held_guard() != ("flow", flow_id):
         raise RuntimeError("request_loop_locked runs inside its Flow guard")
     from flowgate.ai.invoke.engine import review
-    baseline = review.compute_review_baseline(doc_id)
+    baseline = _loop_baseline(review.compute_review_baseline(doc_id), loop)
     kind = "rework" if baseline.get("starts_with_rework") else "review"
     payload = {"type": "loop", "project_id": project_id, "flow_id": flow_id, "doc_id": doc_id,
                "issued_to": issued_to, "loop": {**loop, **baseline, "current_stage": kind},
@@ -377,6 +386,22 @@ def reopen_attempt(ctx, row, *, automatic=False):
     if attempt_id:
         ctx.jobs.append(lambda: workspace.cleanup(attempt_id))
     return dispatch
+
+
+def answer_rework_only(exec_id):
+    """F57 ⓪ rule 1 (0057 0001-R 4.3.1): the loop execution ``exec_id`` was requested as a writer's answer rework on a
+    card with no review (``fields.answer_rework_loop``): its gate ends it passed after the rework, never a review.
+    Read from the execution's own request, whatever its status; False when it cannot tell."""
+    if not exec_id:
+        return False
+    row = ledger.get(exec_id)
+    if not row:
+        return False
+    try:
+        payload = json.loads(row["request_json"])
+    except (TypeError, ValueError):
+        return False
+    return payload.get("type") == "loop" and bool((payload.get("loop") or {}).get("answer_rework_only"))
 
 
 def loop_state(exec_id):
@@ -711,6 +736,59 @@ def _retry_busy(exec_id, provision_error=None):
     timer.start()
 
 
+# F95: a start refused ``run_in_progress`` because a chat call holds the group's AI lease (an edit chat that started
+# the run and is still writing its answer, or a chat call woken by the run's stop that ran a card again) keeps its
+# request as before, but that chat's end settles nothing either: the card waited until something else settled the
+# Flow (a run read, another card's end). So the refusal asks for the settle itself every LEASE_RETRY_DELAY seconds,
+# at most LEASE_RETRY_MAX times in a row. It never fails the attempt: after the last try the request just waits as it
+# did before. One timer per request (``_lease_pending``). The timer owns nothing: a request refused against a live
+# lease is owned by that lease (``_request_has_owner``); one refused against no owner at all (a restart replay) is still
+# closed as unowned, and its timer then finds it cancelled and does nothing.
+LEASE_RETRY_DELAY = 15.0
+LEASE_RETRY_MAX = 120             # 30 minutes
+_lease_retries: dict = {}         # exec_id -> (refusals so far, monotonic time of the last one)
+_lease_pending: set = set()       # the requests whose run_in_progress timer is scheduled and has not fired yet
+
+
+def _retry_lease(exec_id):
+    """Count this ``run_in_progress`` refusal of ``exec_id`` and schedule, outside every guard, its settle."""
+    import time
+    if not exec_id:
+        return
+    now = time.monotonic()
+    with _busy_retries_lock:
+        for key in [k for k, (_n, at) in _lease_retries.items() if now - at > _BUSY_RETRY_TTL]:
+            del _lease_retries[key]
+        if exec_id in _lease_pending or exec_id in _busy_pending:
+            return                                   # its timer (this one or a git_busy one) is already scheduled
+        tries = _lease_retries.get(exec_id, (0, now))[0] + 1
+        if tries > LEASE_RETRY_MAX:
+            return                                   # spent: the request waits for the next settle, as before
+        _lease_retries[exec_id] = (tries, now)
+        _lease_pending.add(exec_id)
+
+    def fire():
+        with _busy_retries_lock:
+            _lease_pending.discard(exec_id)          # a refusal of the settle below schedules the next one
+        try:
+            row = ledger.get(exec_id)
+            if not row or row["status"] != "requested" or row.get("ai_run_id"):
+                with _busy_retries_lock:
+                    _lease_retries.pop(exec_id, None)
+                return                               # admitted, ended or cancelled meanwhile
+            graph = run_store.run_by_id(row["run_id"]) or {}
+            if graph.get("group_id"):
+                settle(graph["group_id"])
+        except Exception:
+            log.warning("Graph run_in_progress retry failed for %s", exec_id, exc_info=True)
+
+    log.info("Graph execution %s refused run_in_progress: settle again in %.0fs (%d/%d)",
+             exec_id, LEASE_RETRY_DELAY, tries, LEASE_RETRY_MAX)
+    timer = threading.Timer(LEASE_RETRY_DELAY, fire)
+    timer.daemon = True
+    timer.start()
+
+
 def start_failed(exec_id, error=None):
     if error is not None:
         fencing.recorded(error)          # a refusal judged inside the start's guard, recorded after its rollback
@@ -727,6 +805,7 @@ def start_failed(exec_id, error=None):
     if isinstance(detail, dict) and detail.get("reason") == "worktree_failed":
         return True  # Workspace preparation already invalidated/reset the node.
     if isinstance(detail, dict) and detail.get("code") == "run_in_progress":
+        _retry_lease(exec_id)  # F95: nothing settles when the holder (e.g. a chat call) lets the lease go
         return True  # Admission is busy; keep the durable request, including duplicate launches.
     row = ledger.get(exec_id)
     if not row or row["status"] != "requested":
@@ -1180,9 +1259,20 @@ def execution_wire(run_id, flow_id, attempt_id=None):
     return out
 
 
+def _start_node_commands(job):
+    from flowgate.card_commands import engine as command_cards
+    return command_cards.start_from_run(job)
+
+
+def _command_card_wire(flow_id, node_key):
+    from flowgate.card_commands import engine as command_cards
+    return command_cards.wire(flow_id, node_key)
+
+
 _ACTIONS = {
     # F116-4: the join card's opening (its merge requested) and the line documents it hands the next card
     "join_open": join_card.open_join, "join_documents": join_card.handed_documents,
+    "start_node_commands": _start_node_commands, "command_card_wire": _command_card_wire,
     "manual_git_blocker": manual_git_blocker,
     "admission": scheduling.admission, "admit": scheduling.admit, "legacy_acquire": scheduling.legacy_acquire,
     # a refused start that only repeated a start of the same execution (no refusal record)
@@ -1190,6 +1280,8 @@ _ACTIONS = {
     "execution_wire": execution_wire, "opening": scheduling.opening, "can_open": scheduling.can_open,
     "prepare_workspace": workspace.prepare,
     "map_token": map_token, "validate_write": validate_write, "loop_state": loop_state,
+    # F57 ⓪ rule 1: a no-review card's answer rework loop (its gate stops it passed after the rework)
+    "answer_rework_only": answer_rework_only,
     "settle": settle, "request_write": request_write, "request_hop": request_hop, "request_loop": request_loop,
     # the review assignment's locked loop request and the explicit command's new attempt.
     "request_loop_locked": request_loop_locked, "request_result_recovery": request_result_recovery,

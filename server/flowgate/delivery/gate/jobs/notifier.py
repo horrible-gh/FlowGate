@@ -22,13 +22,13 @@ from typing import Optional, Union
 
 from flowgate.infra.db.connection import after_commit
 
-from flowgate.infra.git.locks.manager import _env_num
+from flowgate.infra.git.locks.manager import _fixed_num
 
 _log = logging.getLogger(__name__)
 
 
 def wakeup_queue_max() -> int:
-    return int(_env_num("FLOWGATE_WAKEUP_QUEUE_MAX", 1024, 64, 65536))
+    return int(_fixed_num("FLOWGATE_WAKEUP_QUEUE_MAX", 1024, 64, 65536))
 
 
 JOB_CREATED = "job_created"

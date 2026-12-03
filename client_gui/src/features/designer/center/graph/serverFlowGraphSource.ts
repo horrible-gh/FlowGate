@@ -122,6 +122,8 @@ const toRunInfo = (run: FlowRunAnswer): FlowRunInfo => ({
   ...(typeof run.viewerCanApprove === 'boolean' ? { viewerCanApprove: run.viewerCanApprove } : {}),
   // (W1): only what the server said; absent = not told (never held).
   ...(typeof run.qaResponding === 'boolean' ? { qaResponding: run.qaResponding } : {}),
+  // F57-3 (Q-9): the run read's Q-answer AIs, only when sent.
+  ...(run.qaResponders ? { qaResponders: run.qaResponders } : {}),
 })
 
 /**
@@ -183,6 +185,7 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
       // F116-5: the card's line and whether it needs a join card, as the server computed them.
       ...(node.line !== undefined ? { line: node.line } : {}),
       ...(node.joinCardNeeded !== undefined ? { joinCardNeeded: node.joinCardNeeded } : {}),
+      ...(node.commands !== undefined ? { commands: node.commands } : {}),
     })),
     edges: canvas.edges.map((edge) => ({
       id: edge.edgeId,
@@ -270,11 +273,28 @@ export function createServerFlowGraphSource(
   // the card Holds of a Canvas read, read beside it; a failed Graph read leaves them unknown.
   const readHolds = (flowId: string): Promise<Record<string, boolean> | null> =>
     cardHold && loaders.loadFlowGraph ? loaders.loadFlowGraph(flowId).then(toCardHolds, () => null) : Promise.resolve(null)
+  // A Canvas read asked while a read of the same Flow and view is still out gets its own answer. `getRequest` hands a GET
+  // of the same address still on its way to the next caller, so that answer may predate the change this read is for: a
+  // command card run that ends within milliseconds of its start sends its end signal while the read its start signal
+  // began is still out (0105). Such a read waits for the earlier one and then reads again.
+  const canvasReads = new Map<string, Promise<unknown>>()
+  const readCanvas = (flowId: string, view: string) => {
+    const key = `${flowId}\n${view}`
+    const earlier = canvasReads.get(key)
+    const start = () => Promise.all([loaders.loadFlowCanvas(flowId, view, CANVAS_COLLAPSE), readHolds(flowId)])
+    const read = earlier ? earlier.then(start, start) : start()
+    canvasReads.set(key, read)
+    const done = () => {
+      if (canvasReads.get(key) === read) canvasReads.delete(key)
+    }
+    read.then(done, done)
+    return read
+  }
   return {
     isSample: false,
     // The Flow id is the global v0.1 group id; the project id is not part of the address.
     loadGraph: async (_projectId: string, flowId: string, view?: string) => {
-      const [canvas, holds] = await Promise.all([loaders.loadFlowCanvas(flowId, view ?? 'latest', CANVAS_COLLAPSE), readHolds(flowId)])
+      const [canvas, holds] = await readCanvas(flowId, view ?? 'latest')
       const graph = toFlowGraph(canvas)
       return holds ? { ...graph, holds } : graph
     },

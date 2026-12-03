@@ -110,9 +110,45 @@ const settingsRoute: RouteRecordRaw = {
       meta: { settingsAccess: 'admin' },
     },
     {
+      path: 'system/connection',
+      name: 'settings-system-connection',
+      component: () => import('@/features/settings/views/SystemConnectionSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/keys',
+      name: 'settings-system-keys',
+      component: () => import('@/features/settings/views/SystemKeysSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/logs',
+      name: 'settings-system-logs',
+      component: () => import('@/features/settings/views/SystemLogsSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/work',
+      name: 'settings-system-work',
+      component: () => import('@/features/settings/views/SystemWorkSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/commands',
+      name: 'settings-system-commands',
+      component: () => import('@/features/settings/views/SystemCommandSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
       path: 'system/agents',
       name: 'settings-system-agents',
       component: () => import('@/features/settings/views/SystemAgentSettingsView.vue'),
+      meta: { settingsAccess: 'admin' },
+    },
+    {
+      path: 'system/env',
+      name: 'settings-system-env',
+      component: () => import('@/features/settings/views/SystemEnvSettingsView.vue'),
       meta: { settingsAccess: 'admin' },
     },
     {
@@ -127,6 +163,10 @@ const settingsRoute: RouteRecordRaw = {
     // system/projects lands on the project selection, where the all-projects table of a system administrator now is.
     { path: 'system/users', redirect: (to) => ({ path: '/settings/manage/users', query: to.query, hash: to.hash }) },
     { path: 'system/projects', redirect: (to) => ({ path: '/settings/project', query: to.query, hash: to.hash }) },
+    // F127-2: AI 실행 became AI 작업 (its Self-check lines moved to 명령 실행); 서버 시작 설정 was split up by
+    // subject, starting with 접속 (port, bind address, server ID). 연결 · 로그 keeps its address as 접속.
+    { path: 'system/run', redirect: (to) => ({ path: '/settings/system/work', query: to.query, hash: to.hash }) },
+    { path: 'system/startup', redirect: (to) => ({ path: '/settings/system/connection', query: to.query, hash: to.hash }) },
     {
       path: 'project',
       component: () => import('@/features/settings/views/ProjectSettingsLayout.vue'),

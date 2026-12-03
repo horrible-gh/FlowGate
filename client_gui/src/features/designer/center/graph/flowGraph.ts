@@ -77,6 +77,8 @@ export interface FlowGraphNode {
    * sent them; null / absent while it has no number (a card not saved yet, an older server). Display and copy only.
    */
   readonly cardRef?: FlowCardRef | null
+  /** A command card's summary (its command count and last run) as the server sent it; absent on other nodes. */
+  readonly commands?: import('@/features/project/types').FlowCardCommandsSummary | null
   /**
    * the `tmp_` key the node had until its draft save answered its server key (draft remapGraph).
    * The Canvas keeps dragging a card held through that rename under the name it grabbed it with. Absent otherwise.
@@ -235,6 +237,8 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   readonly hold?: boolean
   /** the card's document holds a question still unanswered. Absent = false. */
   readonly question?: boolean
+  /** F57-3 (Q-10): whose turn the card's question is (`question_state`: `ai_answering` / `awaiting_human`). Absent = not sent. */
+  readonly questionState?: string | null
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
   /** the card is running now (the server's card running lock, `node_running`). Absent = not sent. */
   readonly nodeRunning?: boolean
@@ -246,6 +250,8 @@ export interface FlowGraphNodeRun extends RoleRunFields {
   /** (B-2): why the result was not approved automatically while the card awaits its approval (the latest B-1 reason, e.g. `approval_refused`, `review_not_passed:review_count_exhausted`), or null; absent when not sent. */
   readonly reviewExhaustionApproval?: { review_count?: number | null; stage?: string | null; doc_id?: string | null; revision_no?: number | null } | null
   readonly approvalWaitReason?: string | null
+  /** F57-5: the report section's policy rejections of the attempt and its "방침 미충족" mark, null when none; absent when not sent. */
+  readonly reportPolicy?: import('@/features/project/types').ReportPolicyRecord | null
   /** v02gui.0015 T2: the earlier attempts' uncommitted changes the attempt did not take, null when none; absent when not sent. */
   readonly uncarriedChanges?: import('@/features/project/types').UncarriedChanges | null
 }

@@ -357,6 +357,22 @@ def pick_next_running() -> Optional[dict]:
     return get_run(row["run_id"])
 
 
+def hold_run(run_id: str) -> None:
+    """Keep a running row off the worker (F81: its Group worktree is being made)."""
+    get_store()._execute(
+        "UPDATE test_runs SET picked_at = ? WHERE run_id = ? AND picked_at IS NULL",
+        [now_iso(), run_id],
+    )
+
+
+def release_run(run_id: str) -> None:
+    """Hand a held running row back to the worker."""
+    get_store()._execute(
+        "UPDATE test_runs SET picked_at = NULL WHERE run_id = ? AND status = 'running'",
+        [run_id],
+    )
+
+
 def mark_case_finished(
     *,
     case_id: int,

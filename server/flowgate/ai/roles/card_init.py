@@ -9,6 +9,10 @@ common row, else 0 — stored explicitly, 0 included, set by the card's creator 
 from; no extra stored field, so a card's stored settings keep their shape). A value already stored before the copy
 (a WP plan step's explicit count, also 0, or a row that does not parse) is kept. Pending initialization never reads
 the group, and a group change never touches existing cards.
+
+F90-49: the group read is the creator's own role group when they have one, else the administrator's role group
+(``role_reads.creation_role_group``); the AI cells and the review count come from that same group. Account roles keep
+their place behind the group values.
 """
 import logging
 from flowgate.ai.roles import availability, role_store
@@ -49,10 +53,10 @@ def _read_account(user_id, flow_id, node_key, wp=False):
         return account
 
 
-def _read_group(flow_id, node_key):
+def _read_group(flow_id, node_key, creator_id=None):
     """Copy-time defaults only; pending initialization never reads today's group."""
     def read():
-        rows = {row["type_key"]: row for row in creation_group_profiles()}
+        rows = {row["type_key"]: row for row in creation_group_profiles(creator_id)}
         if not rows:
             return {}
         node = repository.card_node(flow_id, node_key) or {}
@@ -77,10 +81,10 @@ def _read_group(flow_id, node_key):
         return {}
 
 
-def _read_group_review_count(flow_id, node_key):
+def _read_group_review_count(flow_id, node_key, creator_id=None):
     """``(typed row, common row)`` of the card's document type; None when the group cannot be read."""
     def read():
-        rows = {row["type_key"]: row for row in creation_group_profiles()}
+        rows = {row["type_key"]: row for row in creation_group_profiles(creator_id)}
         node = repository.card_node(flow_id, node_key) or {}
         return rows.get(node.get("doc_type")), rows.get("common")
 
@@ -97,7 +101,7 @@ def copy_review_count(flow_id, node_key, kind, actor):
         return False
     if repository.stored(flow_id, node_key, REVIEW_COUNT) is not repository.ABSENT:
         return False                     # the WP plan's value (0 included) or an unreadable row stays as it is
-    found = _read_group_review_count(flow_id, node_key)
+    found = _read_group_review_count(flow_id, node_key, actor)
     if found is None:
         return False                     # no row = the card default 0, the same as before this copy existed
     typed, common = found
@@ -139,7 +143,7 @@ def _initialize(flow_id, node_key, kind, creator_id, plan_roles, wp):
     _require_guard(flow_id)
     roles = applicable_roles(kind)
     copy_review_count(flow_id, node_key, kind, creator_id)
-    group = _read_group(flow_id, node_key) if any(r not in plan_roles for r in roles) else {}
+    group = _read_group(flow_id, node_key, creator_id) if any(r not in plan_roles for r in roles) else {}
     acc = _read_account(creator_id, flow_id, node_key, wp) if any(
         r not in plan_roles and r not in group for r in roles) else None
     for role in roles:

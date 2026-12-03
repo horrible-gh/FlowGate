@@ -165,3 +165,18 @@
 .inspector-ai-pop :deep(.ui-select.is-modified) {
   border-color: #c9a14a;
 }
+
+/* F81: a test card's AI tab — 지시서 작성 · 케이스 작성 · 테스트 실행, one zone open at a time. A non-test card's rows sit in a
+   wrapper that draws no box. */
+.inspector-ai-plain { display: contents; }
+.inspector-ai-acc { margin: 6px 0 0; border: 1px solid var(--fg2-line, #22374c); border-radius: 8px; background: #0f1d2b; }
+.inspector-ai-acc.is-open { border-color: #3e5f95; }
+.inspector-ai-acc.is-off { border-style: dashed; background: transparent; opacity: .5; }
+.inspector-ai-acc-head { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 9px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.inspector-ai-acc-head:disabled { cursor: default; }
+.inspector-ai-acc.is-open .inspector-ai-acc-head { border-bottom: 1px solid var(--fg2-line, #22374c); }
+.inspector-ai-acc-twist { flex: none; width: 12px; color: var(--fg2-muted); }
+.inspector-ai-acc-name { flex: none; width: 96px; font-weight: 700; }
+.inspector-ai-acc-sum { flex: 1; min-width: 0; overflow: hidden; color: #aab6c6; text-overflow: ellipsis; white-space: nowrap; }
+.inspector-ai-acc-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #c9a14a; }
+.inspector-ai-acc-body { padding: 4px 0 8px; }

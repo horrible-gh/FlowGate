@@ -25,8 +25,8 @@ import {
   DENSITY_MOVE_STEP,
   isMenuCommandEnabled,
   runBandView,
+  runButtonPhase,
   runCommandHold,
-  runPhaseOf,
   zoomPercent,
   type DesignerDensity,
   type DesignerMenuTargets,
@@ -36,6 +36,7 @@ import {
   type DesignerWindowTab,
 } from '../top/designerTop'
 import type { DesignerLayoutState } from './designerLayout'
+import { flowAiActivity, NO_FLOW_AI_ACTIVITY } from '../top/notifications/flowAiActivity'
 
 export interface DesignerTopBandDeps {
   readonly center: DesignerCenterSession
@@ -58,10 +59,16 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     if (!center.canRun) return top.runPhase
     // Show the pending Stop immediately; the existing action guard prevents duplicate requests.
     if (center.activeRun.value?.action === 'stop') return 'stopping'
-    return runPhaseOf(center.activeRunStatus.value.run?.status)
+    // F57-3 (Q-7): an idle run an AI answers for offers 일시정지 / 중지 as a running run does (`runButtonPhase`).
+    return runButtonPhase(center.activeRunStatus.value.run)
   })
   // The band: status, command, idle reason, executions and the cards waiting for the next command (O1 §4-2's place).
   const runBand = computed(() => (hasWorkTarget.value ? runBandView(center.activeRunStatus.value.run) : null))
+  // F57-3 (0057 0001-R 4.3.2, Q-9): the AIs working in the open Flows (each tab's run as read) — the bell's progress mark
+  // and the run tab's "<card name> · Q 답변" rows. A sample source (no server run) tells none.
+  const flowActivity = computed(() => (center.canRun
+    ? flowAiActivity(center.state.tabs.map((tab) => ({ flowId: tab.flowId, flowName: tab.name, run: center.runStatus(tab.flowId).run })))
+    : NO_FLOW_AI_ACTIVITY))
   // WP answer 2: the Conversation's source access mode waits while the open Flow's run is locked — the earlier implementation: and while
   // its run status is not confirmed (the session's `unknown` lock). Messages, viewing, panning and zooming go on.
   const sourceLocked = computed(() => hasWorkTarget.value && center.activeRunMarks.value.lock !== null)
@@ -112,7 +119,7 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
     runUnknown: center.canRun && !center.activeRunStatus.value.known,
     // 0090: the server refused this person `project.run` in this project (Run menu and Toolbar buttons off, Stop stays).
     runRefused: runRefusal.value !== null,
-    // flowgate.v02.0143 T#1: an automatic Q&A responder answers the open Flow's idle run — 다음 단계 / 전체 실행 wait.
+    // flowgate.v02.0143 T#1 / F57-3: an AI holds a question of the open Flow's idle / paused run — 다음 단계 / 전체 실행 / 재개 wait.
     runHold: center.canRun && runCommandHold(center.activeRunStatus.value.run),
     // alignment (2+) / equal distribution (3+) need that many selected cards.
     selectedCount: center.activeView.value?.selectedNodeIds.length ?? 0,
@@ -134,5 +141,5 @@ export function useDesignerTopBand(deps: DesignerTopBandDeps) {
   /** the step a card drag moves in at the chosen density (null = freeform, none). */
   const moveStep = computed(() => DENSITY_MOVE_STEP[top.density])
 
-  return { runPhase, runBand, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity, moveStep }
+  return { runPhase, runBand, flowActivity, sourceLocked, flowRunning, zoom, windowState, onTogglePanel, onShowTab, menuTargets, onZoomSelect, onDensity, moveStep }
 }

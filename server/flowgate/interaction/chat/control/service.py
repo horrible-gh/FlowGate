@@ -75,9 +75,12 @@ NEXT_AFTER_PLACE = ("Tell the user each card's AI and review count with a short 
                     "criteria and what not to do. TS cards have a scenario line instead; no instruction is required for their start. Then start the run (start_flow_run).")
 NEXT_DEFAULTS_USED = ("Roles in `defaults_used` came from the AI role group / account defaults, not from you: choose "
                       "them yourself (set_card_roles) unless the user asked for those defaults or no AI fits.")
-NEXT_AFTER_START = ("The cards now run (work AI, then review). This chat is not woken when the run stops: tell the "
-                    "user what you started and ask them to send a message such as \"결과 봐\" when it is done; then "
-                    "read runs/current and the canvas and answer from them.")
+NEXT_AFTER_START = ("The cards now run (work AI, then review). End this answer right after the start: while this chat "
+                    "call runs, the cards cannot start their AI. `followup.wakes` true: this chat is called again "
+                    "when the run stops (card follow-up), so tell the user what you started and do not wait or poll "
+                    "for the result. false: this chat is not called again; tell the user what you started and ask them "
+                    "to send a message such as \"결과 봐\" when it is done; then read runs/current and the canvas and "
+                    "answer from them.")
 NEXT_WHEN_WAITING = ("Some cards already wait instead of running (`waiting`). manual_write_wait: the card has no AI for "
                      "that role, so it waits for a person; ask the user to set the card's AI (card settings) or write "
                      "it, then start the run again. ai_setup_required / ai_unavailable: the card's AI is not set up / "

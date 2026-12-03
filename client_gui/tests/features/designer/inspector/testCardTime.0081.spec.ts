@@ -1,9 +1,10 @@
 /**
  * flowgate.v02test.0081 (0029-T, 시안 v4) — the time settings as [number][unit ▾] boxes over seconds:
  * - every run card's 실행 AI ⚙: 실행 제한 시간 [4][시간] · 검증 1회 시간 [1][분] (`time_limit_sec` / `verify_run_sec`);
- * - the test card's one ⚙, beside the test run zone's 작업 AI (none in the case writing zone): 자동 케이스 · AI 판정
+ * - the test card's one ⚙, beside the test run zone's 작업 AI (none in the case writing zone): AI 판정
  *   [케이스 수 | 고정] (케이스 수 by default) · 1회 시간, and 횟수 only while 고정; a yellow dot once a value is not its default;
  *   the AI tab keeps its rows.
+ * F81: 자동 케이스 is no longer a card setting (a code case has its own time limit in the case window).
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { config, mount, flushPromises, type VueWrapper } from '@vue/test-utils'
@@ -22,7 +23,7 @@ import messages from '@/features/designer/inspector/features/settings/messages'
 const i18n = prepareInspectorI18n()
 let wrapper: VueWrapper<any> | null = null
 
-const TEST_TIME = { auto_case_timeout_sec: 120, ai_judge_mode: 'case_count', ai_judge_run_sec: 120, ai_judge_runs: 5 }
+const TEST_TIME = { ai_judge_mode: 'case_count', ai_judge_run_sec: 120, ai_judge_runs: 5 }
 const RUN_TIME = { time_limit_sec: 14400, verify_max_runs: 10, verify_run_sec: 60 }
 
 function settingsRaw(kind: 'run' | 'test', values: Record<string, unknown> = {}): any {
@@ -140,13 +141,12 @@ describe('the test card — one ⚙ beside the test run 작업 AI', () => {
     expect(labels(w).filter(label => !labels(pop).includes(label as string))).toEqual(['작업 AI', '검수 AI', '검수 횟수', '작업 AI', '검수 AI', '검수 횟수'])
   })
 
-  it('케이스 수 is the default and shows no 횟수 row; 자동 케이스 [2][분] · 1회 시간 [2][분]', async () => {
+  it('케이스 수 is the default and shows no 횟수 row; 1회 시간 [2][분]; no 자동 케이스 row (F81)', async () => {
     const w = await tab('test')
     const pop = await gear(w)
-    expect(labels(pop)).toEqual(['자동 케이스', 'AI 판정', '1회 시간'])
+    expect(labels(pop)).toEqual(['AI 판정', '1회 시간'])
     const mode = pop.get('[data-test="inspector-run-settings-ai_judge_mode"]')
     expect(mode.findAll('[data-test="inspector-segment-option"]').map(option => [option.text(), option.attributes('aria-checked')])).toEqual([['케이스 수', 'true'], ['고정', 'false']])
-    expect(boxes(pop, 'auto_case_timeout_sec')).toEqual(['2', 'minute'])
     expect(boxes(pop, 'ai_judge_run_sec')).toEqual(['2', 'minute'])
     expect(pop.find('[data-test="inspector-run-settings-ai_judge_runs"]').exists()).toBe(false)
     expect(w.get('[data-gear="execution"]').attributes('data-modified')).toBeUndefined()
@@ -159,7 +159,7 @@ describe('the test card — one ⚙ beside the test run 작업 AI', () => {
     await w.get('[data-test="inspector-run-settings-ai_judge_mode"] [data-value="fixed"]').trigger('click'); await flushPromises()
     expect(sent()).toEqual([['ai_judge_mode', 'fixed']])
     const pop = w.get('[data-test="inspector-ai-advanced"]')
-    expect(labels(pop)).toEqual(['자동 케이스', 'AI 판정', '1회 시간', '횟수'])
+    expect(labels(pop)).toEqual(['AI 판정', '1회 시간', '횟수'])
     const runs = pop.get('[data-test="inspector-run-settings-ai_judge_runs"]')
     expect(runs.findAll('option').map(option => option.text())).toEqual(['1회', '2회', '3회', '5회', '10회', '사용자 정의'])
     expect((runs.element as HTMLSelectElement).value).toBe('5')
@@ -176,19 +176,19 @@ describe('the test card — one ⚙ beside the test run 작업 AI', () => {
   it('a time setting sends seconds (5 분 → 300) and marks the ⚙', async () => {
     const w = await tab('test')
     await gear(w)
-    await typeDuration(w, 'auto_case_timeout_sec', '5')
-    expect(sent()).toEqual([['auto_case_timeout_sec', 300]])
+    await typeDuration(w, 'ai_judge_run_sec', '5')
+    expect(sent()).toEqual([['ai_judge_run_sec', 300]])
     expect(w.get('[data-gear="execution"]').attributes('data-modified')).toBe('true')
     await w.get('[data-test="inspector-run-settings-ai_judge_run_sec-unit"]').setValue('second'); await flushPromises()
     expect(sent().at(-1)).toEqual(['ai_judge_run_sec', 60])
   })
 
   it('a stored 고정 opens with the 횟수 row; a stored 150 seconds shows [150][초]', async () => {
-    const w = await tab('test', { ai_judge_mode: 'fixed', ai_judge_runs: 7, auto_case_timeout_sec: 150 })
+    const w = await tab('test', { ai_judge_mode: 'fixed', ai_judge_runs: 7, ai_judge_run_sec: 150 })
     const pop = await gear(w)
-    expect(labels(pop)).toEqual(['자동 케이스', 'AI 판정', '1회 시간', '횟수'])
+    expect(labels(pop)).toEqual(['AI 판정', '1회 시간', '횟수'])
     expect((pop.get('[data-test="inspector-run-settings-ai_judge_runs"]').element as HTMLSelectElement).value).toBe('7')
-    expect(boxes(pop, 'auto_case_timeout_sec')).toEqual(['150', 'second'])
+    expect(boxes(pop, 'ai_judge_run_sec')).toEqual(['150', 'second'])
     expect(http.patch).not.toHaveBeenCalled()
   })
 
@@ -198,7 +198,7 @@ describe('the test card — one ⚙ beside the test run 작업 AI', () => {
     delete raw.fields.ai_judge_runs.default
     wrapper = mount(SettingsTab, { props: { target: target('TS'), panel: 'ai' }, global: { plugins: [i18n] } }); await flushPromises()
     const pop = await gear(wrapper)
-    expect(labels(pop)).toEqual(['자동 케이스', 'AI 판정', '1회 시간', '횟수'])
+    expect(labels(pop)).toEqual(['AI 판정', '1회 시간', '횟수'])
     expect(pop.get('[data-test="inspector-run-settings-ai_judge_runs"]').attributes('data-modified')).toBeUndefined()
     expect(wrapper.get('[data-gear="execution"]').attributes('data-modified')).toBeUndefined()
     // a count other than 5 is still marked
@@ -211,7 +211,7 @@ describe('the test card — one ⚙ beside the test run 작업 AI', () => {
     raw = settingsRaw('test')
     wrapper = mount(SettingsTab, { props: { target: target('TS'), panel: 'ai' }, global: { plugins: [i18n] }, attachTo: document.body }); await flushPromises()
     await gear(wrapper)
-    const box = wrapper.get('[data-test="inspector-run-settings-auto_case_timeout_sec-amount"]')
+    const box = wrapper.get('[data-test="inspector-run-settings-ai_judge_run_sec-amount"]')
     ;(box.element as HTMLInputElement).focus()
     ;(box.element as HTMLInputElement).value = '9'; await box.trigger('input')
     // a real key press: it bubbles from the box up to the document, where the window's Esc handler listens
@@ -229,8 +229,8 @@ describe('the test card — one ⚙ beside the test run 작업 AI', () => {
     raw = settingsRaw('test')
     wrapper = mount(SettingsTab, { props: { target: target('TS'), panel: 'ai' }, global: { plugins: [i18n] }, attachTo: document.body }); await flushPromises()
     await gear(wrapper)
-    const box = wrapper.get('[data-test="inspector-run-settings-auto_case_timeout_sec-amount"]').element as HTMLInputElement
-    const unit = wrapper.get('[data-test="inspector-run-settings-auto_case_timeout_sec-unit"]').element as HTMLSelectElement
+    const box = wrapper.get('[data-test="inspector-run-settings-ai_judge_run_sec-amount"]').element as HTMLInputElement
+    const unit = wrapper.get('[data-test="inspector-run-settings-ai_judge_run_sec-unit"]').element as HTMLSelectElement
     box.focus(); box.value = '9'; box.dispatchEvent(new Event('input', { bubbles: true }))
     // Tab: the browser moves the focus to the unit box (blur / focusout with relatedTarget = the unit box) — nothing taken
     unit.focus(); await flushPromises()
@@ -257,7 +257,7 @@ describe('the test card — one ⚙ beside the test run 작업 AI', () => {
     expect(pop).not.toBeNull()
     expect(wrapper.element.contains(pop)).toBe(false)
     expect(pop!.parentElement).toBe(document.body)
-    const unit = pop!.querySelector<HTMLElement>('[data-test="inspector-run-settings-auto_case_timeout_sec-unit"]')!
+    const unit = pop!.querySelector<HTMLElement>('[data-test="inspector-run-settings-ai_judge_run_sec-unit"]')!
     unit.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true })); await flushPromises()
     pop!.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true })); await flushPromises()
     expect(document.body.querySelector('[data-test="inspector-ai-advanced"]')).not.toBeNull()
@@ -271,16 +271,16 @@ describe('the test card — one ⚙ beside the test run 작업 AI', () => {
     try {
       wrapper = mount(SettingsTab, { props: { target: target('TS'), panel: 'ai' }, global: { plugins: [i18n] }, attachTo: document.body }); await flushPromises()
       await gear(wrapper)
-      const box = wrapper.get('[data-test="inspector-run-settings-auto_case_timeout_sec-amount"]').element as HTMLInputElement
+      const box = wrapper.get('[data-test="inspector-run-settings-ai_judge_run_sec-amount"]').element as HTMLInputElement
       box.focus(); box.value = '5'; box.dispatchEvent(new Event('input', { bubbles: true }))
       // the click's pointerdown reaches the document's capture handler first, which closes the window (no focus moved yet)
       outside.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true })); await flushPromises()
       expect(wrapper.find('[data-test="inspector-ai-advanced"]').exists()).toBe(false)
-      expect(sent()).toEqual([['auto_case_timeout_sec', 300]])
+      expect(sent()).toEqual([['ai_judge_run_sec', 300]])
       // then the browser moves the focus and clicks: nothing more is sent
       outside.focus(); outside.dispatchEvent(new MouseEvent('click', { bubbles: true })); await flushPromises()
-      expect(sent()).toEqual([['auto_case_timeout_sec', 300]])
-      expect(raw.fields.auto_case_timeout_sec.value).toBe(300)
+      expect(sent()).toEqual([['ai_judge_run_sec', 300]])
+      expect(raw.fields.ai_judge_run_sec.value).toBe(300)
       expect(wrapper.get('[data-gear="execution"]').attributes('data-modified')).toBe('true')
     } finally { outside.remove() }
   })
@@ -297,13 +297,13 @@ describe('the test card — one ⚙ beside the test run 작업 AI', () => {
     expect(sent()).toEqual([['ai_judge_run_sec', 180]])
     // reopen, type, close with the ⚙ itself (the window's own toggle)
     await gear(wrapper)
-    box = wrapper.get('[data-test="inspector-run-settings-auto_case_timeout_sec-amount"]').element as HTMLInputElement
+    box = wrapper.get('[data-test="inspector-run-settings-ai_judge_run_sec-amount"]').element as HTMLInputElement
     box.focus(); box.value = '4'; box.dispatchEvent(new Event('input', { bubbles: true }))
     const gearButton = wrapper.get('[data-gear="execution"]').element as HTMLElement
     gearButton.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }))
     gearButton.dispatchEvent(new MouseEvent('click', { bubbles: true })); await flushPromises()
     expect(wrapper.find('[data-test="inspector-ai-advanced"]').exists()).toBe(false)
-    expect(sent()).toEqual([['ai_judge_run_sec', 180], ['auto_case_timeout_sec', 240]])
+    expect(sent()).toEqual([['ai_judge_run_sec', 180], ['ai_judge_run_sec', 240]])
   })
 
   it('a server that has no time settings for the card yet draws no ⚙', async () => {
@@ -411,12 +411,12 @@ describe('InspectorDurationInput', () => {
 describe('strings', () => {
   it.each([['ko', ko], ['en', en], ['ja', ja]] as const)('%s has the time setting names and the [number][unit] words', (locale, app) => {
     const run = (app as any).designer.inspector.run_settings
-    for (const key of ['time_limit_sec', 'verify_run_sec', 'auto_case_timeout_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs']) expect(run[key], key).toBeTruthy()
-    expect(run.time_limit).toBeUndefined(); expect(run.verify_run_minutes).toBeUndefined()
+    for (const key of ['time_limit_sec', 'verify_run_sec', 'ai_judge_mode', 'ai_judge_run_sec', 'ai_judge_runs']) expect(run[key], key).toBeTruthy()
+    expect(run.time_limit).toBeUndefined(); expect(run.verify_run_minutes).toBeUndefined(); expect(run.auto_case_timeout_sec).toBeUndefined()
     expect(Object.keys(run.duration).sort()).toEqual(['amount', 'clamped_max', 'clamped_min', 'hour', 'minute', 'part_hour', 'part_minute', 'part_second', 'second', 'unit'])
     const m = messages[locale] as Record<string, any>
     expect(Object.keys(m.ai_judge_mode)).toEqual(['case_count', 'fixed'])
     expect(m.test_zone.time_title).toBeTruthy()
-    expect(Object.keys(m.test_time).sort()).toEqual(['auto_case_hint', 'mode_case_count_hint', 'mode_fixed_hint', 'run_hint', 'runs_hint'])
+    expect(Object.keys(m.test_time).sort()).toEqual(['mode_case_count_hint', 'mode_fixed_hint', 'run_hint', 'runs_hint'])
   })
 })

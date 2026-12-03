@@ -47,3 +47,24 @@ describe('scenario / report list column titles', () => {
     wrapper.unmount()
   })
 })
+
+// F81: the list followed the scenario document order, so a scenario whose rewrite slotted new cases next to related
+// ones (TC-018, TC-038, TC-019 …) showed its case ids out of order. The list is drawn in case-id order.
+describe('scenario / report list order', () => {
+  const ids = (wrapper: ReturnType<typeof mount>) => wrapper.findAll('[data-test="test-scenario-row"]').map((tr) => tr.attributes('data-case'))
+
+  it('draws the rows in case-id order, not the document order', () => {
+    const rows = ['TC-001', 'TC-018', 'TC-038', 'TC-019', 'TC-032', 'TC-020', 'TC-039', 'TC-035'].map((id) => row(id))
+    const wrapper = mount(TestScenarioList, { props: { rows, interactive: true }, global: { plugins: [i18n] } })
+    expect(ids(wrapper)).toEqual(['TC-001', 'TC-018', 'TC-019', 'TC-020', 'TC-032', 'TC-035', 'TC-038', 'TC-039'])
+    expect(rows.map((r) => r.caseId)[2]).toBe('TC-038')
+    wrapper.unmount()
+  })
+
+  it('compares the numbers as numbers and keeps one prefix together', () => {
+    const rows = ['TC-10', 'UI-2', 'TC-2', 'UI-1', 'TC-1'].map((id) => row(id))
+    const wrapper = mount(TestScenarioList, { props: { rows }, global: { plugins: [i18n] } })
+    expect(ids(wrapper)).toEqual(['TC-1', 'TC-2', 'TC-10', 'UI-1', 'UI-2'])
+    wrapper.unmount()
+  })
+})

@@ -386,6 +386,7 @@ import { useManageNav } from '../components/manageNav'
 import { usePagedList } from '../components/usePagedList'
 import type { SettingsIconName } from '../icons'
 import {
+  SettingsRequestError,
   createSystemUser,
   disableSystemUser,
   enableSystemUser,
@@ -571,6 +572,11 @@ async function runPending() {
     pending.value = null
   } catch (err) {
     pushToast(err instanceof Error ? err.message : String(err), 'danger')
+    // The server refused (4xx, e.g. a workspace Owner cannot be disabled): pressing again gets the same
+    // answer, so the confirmation closes and the refusal notice stays. A failure without an answer
+    // (network, 5xx) keeps it open for another try.
+    const status = err instanceof SettingsRequestError ? err.status : null
+    if (status !== null && status >= 400 && status < 500) pending.value = null
   } finally {
     busy.value = false
   }
@@ -764,205 +770,4 @@ onMounted(async () => {
 })
 </script>
 
-<style scoped>
-.fgs-refresh-error {
-  margin-bottom: 12px;
-}
-
-.os-badge {
-  margin-left: 6px;
-  padding: 0 6px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  vertical-align: middle;
-}
-
-.avstack {
-  display: flex;
-}
-
-.avstack .fgs-av {
-  border: 2px solid #0e1e31;
-  margin-left: -8px;
-}
-
-.avstack .fgs-av:first-child {
-  margin-left: 0;
-}
-
-.ring {
-  --p: 0;
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  background: conic-gradient(#33d69f calc(var(--p) * 1%), #2a3a4f 0);
-  display: grid;
-  place-items: center;
-  flex: 0 0 58px;
-}
-
-.ring::before {
-  content: '';
-  grid-area: 1 / 1;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: #0e1e31;
-}
-
-.ring span {
-  grid-area: 1 / 1;
-  font-size: 12px;
-  font-weight: 800;
-  position: relative;
-}
-
-.adm {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #8fc1ff;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.tfa {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.tfa.ok { color: #71ddb2; }
-.tfa.no { color: #e2c76f; }
-.tfa.off { color: #5d6b7e; }
-
-.drawerback {
-  position: fixed;
-  inset: 0;
-  background: #0006;
-  opacity: 0;
-  pointer-events: none;
-  transition: 0.18s;
-  z-index: 70;
-}
-
-.drawerback.on {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(440px, 100vw);
-  background: #0b1929;
-  border-left: 1px solid var(--fg2-line-strong);
-  box-shadow: -24px 0 60px #0009;
-  transform: translateX(100%);
-  transition: 0.2s ease;
-  z-index: 75;
-  display: flex;
-  flex-direction: column;
-}
-
-.drawer.on {
-  transform: none;
-}
-
-.dr-hd {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 22px;
-  border-bottom: 1px solid var(--fg2-line);
-}
-
-.fgs-av.lg {
-  width: 52px;
-  height: 52px;
-  font-size: 16px;
-}
-
-.dr-title {
-  flex: 1;
-  min-width: 0;
-}
-
-.dr-title h3 {
-  margin: 0 0 4px;
-  font-size: 18px;
-}
-
-.dr-title p {
-  margin: 0 0 8px;
-  color: #7d92a8;
-  font-size: 12px;
-}
-
-.dr-bd {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px 22px;
-}
-
-.dr-ft {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 22px;
-  border-top: 1px solid var(--fg2-line);
-}
-
-.confirm {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 10px 0 4px;
-  text-align: center;
-}
-
-.conf-ico {
-  width: 64px;
-  height: 64px;
-  border-radius: 18px;
-  display: grid;
-  place-items: center;
-  background: #11284a;
-  color: #7fb4ff;
-}
-
-.conf-ico.warn { background: #2a210e; color: #e2c76f; }
-.conf-ico.danger { background: #2a1419; color: #ff8c94; }
-
-.conf-who {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.effects {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.effect {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--fg2-line-strong);
-  border-radius: 999px;
-  padding: 5px 10px;
-  font-size: 12px;
-  color: #b9c9da;
-}
-
-.effect.bad { border-color: #74313a; color: #ff8c94; background: #2a1419; }
-.effect.good { border-color: #246c53; color: #71ddb2; background: #0c2a21; }
-.effect.warn { border-color: #6a571f; color: #e2c76f; background: #2a210e; }
-</style>
+<style scoped src="./systemUsersView.css"></style>

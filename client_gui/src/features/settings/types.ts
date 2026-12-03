@@ -24,6 +24,11 @@ export interface WorkspaceSummary {
   is_default: boolean
   member_count: number
   project_count: number
+  /**
+   * What keeps the workspace from being deleted, counted as the server's delete does: projects, direct
+   * members other than the owner, teams added to it. Missing on a server that predates it.
+   */
+  delete_blockers?: { projects: number; members: number; teams: number }
   ai_policy_mode: 'off' | 'allowlist'
   owner: WorkspaceOwner | null
   my_role: WorkspaceRole | null
@@ -495,4 +500,63 @@ export interface TeamCatalogDetail {
   name: string
   is_active: boolean | number
   members: WorkspaceTeamMember[]
+}
+
+// ── System › 환경변수 · PATH (flowgate.v02test.0114, common contract of cards 1~5) ──
+
+/** A row of GET /env-vars. `value` is always null for a secret row (read it with GET /env-vars/{id}/value). */
+export interface EnvVar {
+  var_id: string
+  name: string
+  value: string | null
+  is_secret: boolean
+  created_at: string
+  updated_at: string
+}
+
+/** GET /env-vars: the registered rows and the names FlowGate fills in by itself. */
+export interface EnvVarsResponse {
+  env_vars: EnvVar[]
+  builtin: string[]
+}
+
+export interface EnvVarCreate {
+  name: string
+  value: string
+  is_secret: boolean
+}
+
+/** PUT /env-vars/{id}: a missing `value` keeps the stored value. */
+export interface EnvVarChanges {
+  name?: string
+  value?: string
+  is_secret?: boolean
+}
+
+/** A row of GET /system-paths (position ascending). `exists`: the folder is present on the server. */
+export interface SystemPath {
+  path_id: string
+  dir: string
+  position: number
+  exists: boolean
+}
+
+/** GET /system-paths: the registered folders and the server process PATH that follows them. */
+export interface SystemPathsResponse {
+  paths: SystemPath[]
+  server_path: string[]
+}
+
+/** A row of GET /commands. */
+export interface RegisteredCommand {
+  command_id: string
+  name: string
+  template: string
+  created_at: string
+  updated_at: string
+}
+
+export interface RegisteredCommandChanges {
+  name?: string
+  template?: string
 }

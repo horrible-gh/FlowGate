@@ -836,7 +836,9 @@ def _update_from_base_locked(group_id, cfg, state, project_id, base_root, wt_pat
             username=username, secret=secret,
         )
         if proc.returncode != 0:
-            raise GitServiceError(500, "git_error", "Git command failed", diagnostic=_gs._last_line(proc.stderr))
+            # flowgate.v02test.0128: _run_git already retried a passing failure; say why the last
+            # try failed (timeout / network / auth / ...) so the screen can name it.
+            raise _command_error(proc, "fetch")
         if work_base_ref == base_branch and _gs._ref_exists(base_root, f"refs/remotes/origin/{base_branch}"):
             proc = _gs._run_git(["merge", "--ff-only", f"origin/{base_branch}"], cwd=base_root)
             if proc.returncode != 0:

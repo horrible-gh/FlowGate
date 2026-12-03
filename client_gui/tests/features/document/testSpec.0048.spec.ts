@@ -145,9 +145,9 @@ describe('testSpecRead — GET /documents/{doc_id}/test-document', () => {
     })
     // A Case without an id cannot be counted against a capability; it is dropped.
     expect(view.cases).toEqual([
-      { caseId: 'TC-1', title: '오름차순', executionMode: 'automated', required: true },
-      { caseId: 'TC-2', title: '빈 목록', executionMode: 'automated', required: true },
-      { caseId: 'TC-3', title: '화면 확인', executionMode: 'manual', required: false },
+      { caseId: 'TC-1', title: '오름차순', executionMode: 'automated', required: true, check: 'code', checker: null },
+      { caseId: 'TC-2', title: '빈 목록', executionMode: 'automated', required: true, check: 'code', checker: null },
+      { caseId: 'TC-3', title: '화면 확인', executionMode: 'manual', required: false, check: 'manual', checker: 'human' },
     ])
     expect(view.caseCapabilities).toEqual({ 'TC-1': 'case_selectable', 'TC-2': 'suite_only', 'TC-3': 'none' })
     expect(view.activeRun).toMatchObject({ runId: 'tr_live', status: 'running', phase: 'executing', selectedCases: 2, reportedCases: 1, overall: null })

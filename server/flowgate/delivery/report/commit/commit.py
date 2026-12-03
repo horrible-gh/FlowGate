@@ -338,12 +338,18 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
         # approval defers Graph history to the attempt's result commit.
         # Do this before every Git/group/ledger gate, including historical attempts.
         from flowgate.flow.graph.store import run_store
-        if run_store.registered_document_attempt(group_id, doc_id):
-            return _payload(
-                committed=False, commit=None, subject=None,
-                skipped_reason="graph_attempt_deferred", artifacts=[],
-                reported_diff={"unreported": [], "missing": []}, quiet=True,
-            )
+        before_commit = None
+        authored = run_store.registered_document_attempt(group_id, doc_id)
+        if authored:
+            # F132: a user_stop attempt never reaches the result merge, so deferring would
+            # leave its approved work uncommitted forever. Commit its kept changes now.
+            before_commit = _stopped_attempt_apply(authored)
+            if before_commit is None:
+                return _payload(
+                    committed=False, commit=None, subject=None,
+                    skipped_reason="graph_attempt_deferred", artifacts=[],
+                    reported_diff={"unreported": [], "missing": []}, quiet=True,
+                )
 
         # A Time Machine reopen preserves the original logical TR message as durable
         # ledger metadata, whether it uncommitted the prior round (a plain live rewind)
@@ -356,10 +362,17 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
             preserved = db_ledger.latest_reopened_subject(group_id, doc["doc_id"])
             if preserved:
                 subject = preserved
-        outcome = git_service.create_tr_commit(group_id, subject)
+        outcome = (git_service.create_tr_commit(group_id, subject, before_commit=before_commit)
+                   if before_commit else git_service.create_tr_commit(group_id, subject))
         artifacts = list(outcome.get("excluded_artifacts") or [])
 
         if outcome.get("committed"):
+            if outcome.get("commit_sha"):
+                # F99-2: the reflection of this commit, under the card the TR belongs to; never raises.
+                from flowgate.delivery.report.reflection import record as reflection
+                reflection.record_commit(
+                    group_id=group_id, node_key=reflection.node_of_document(group_id, doc["doc_id"]),
+                    commit_sha=str(outcome["commit_sha"]), commit_kind="work", doc_id=doc["doc_id"])
             diff = _reported_diff(doc, list(outcome.get("committed_paths") or []))
             _record(
                 group_id=group_id, doc_id=doc["doc_id"], outcome=outcome, subject=subject,
@@ -386,6 +399,100 @@ def on_document_approved(doc_id: str, document: Optional[dict] = None) -> Option
         return None
 
 
+def _stopped_attempt_apply(authored: dict):
+    """F132: the ``before_commit`` step for a TR whose authoring attempt was stopped by the user
+    (``invalidated`` / ``user_stop``), else None (keep the graph deferral)."""
+    attempt_id = (authored or {}).get("attempt_id")
+    if not attempt_id:
+        return None
+    from flowgate.flow.graph.run.execution import workspace
+    row = workspace.attempt(attempt_id)
+    if not row or row.get("status") != "invalidated" or row.get("invalidated_reason") != "user_stop":
+        return None
+    return lambda wt_path: _apply_stopped_attempt(row, wt_path)
+
+
+def on_graph_report_approved(group_id: str, doc_id: str) -> Optional[dict]:
+    """F132: the Graph card panel approval (``flow/card/documents/decisions.write``) never ran
+    ``on_document_approved``. A TR whose authoring attempt was stopped by the user has no result
+    merge left to commit it, so commit its kept changes right at the approval. Every other TR
+    stays deferred to its attempt's result merge (returns None). Never raises."""
+    try:
+        doc = db_docs.get_by_id(doc_id)
+        if not doc or (doc.get("type_code") or "").upper() != TR_TYPE_CODE:
+            return None
+        from flowgate.flow.graph.store import run_store
+        authored = run_store.registered_document_attempt(group_id, doc_id)
+        if not authored or _stopped_attempt_apply(authored) is None:
+            return None
+        return on_document_approved(doc_id, doc)
+    except Exception:
+        _log.warning("stopped attempt commit failed for %s", doc_id, exc_info=True)
+        return None
+
+
+def _apply_stopped_attempt(row: dict, wt_path) -> Optional[str]:
+    """Bring a stopped attempt's source into the group worktree: its latest user_stop snapshot
+    (``refs/flowgate/preserved/<key>/*``), else its still-kept tree snapshotted with a private
+    index. The diff from the group HEAD's merge-base is applied; nothing is applied on a
+    conflict. Returns a skip reason or None (go on and commit). Runs under the group lock."""
+    import tempfile
+    from pathlib import Path
+    from flowgate.infra.git.command import _run_git
+    from flowgate.flow.graph.run.execution import workspace
+    from flowgate.delivery.gate.merge.finalize import target as merge_target
+
+    def out(args, cwd, env=None):
+        proc = _run_git(args, cwd=cwd, extra_env=env)
+        return (proc.stdout or "").strip() if proc.returncode == 0 else None
+
+    key = merge_target.workspace_key(row["attempt_id"])
+    with tempfile.TemporaryDirectory(prefix="flowgate-stopped-") as scratch:
+        source = out(["for-each-ref", "--sort=-creatordate", "--count=1", "--format=%(objectname)",
+                      workspace.PRESERVED_REF_PREFIX + key], wt_path)
+        if not source:
+            try:
+                _directory, root, _name = workspace.location(row, workspace._project(row))
+            except Exception:
+                return "stopped_attempt_source_missing"
+            if not (root.is_dir() and git_service._worktree_link_ok(root)):
+                return "stopped_attempt_source_missing"
+            env = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
+            head = out(["rev-parse", "HEAD^{commit}"], root)
+            if not head or out(["read-tree", head], root, env) is None \
+                    or out(["add", "--all", "--", "."], root, env) is None:
+                return "stopped_attempt_source_missing"
+            tree = out(["write-tree"], root, env)
+            source = tree and out(["-c", "user.name=FlowGate", "-c", "user.email=flowgate@localhost",
+                                   "commit-tree", tree, "-p", head, "-m",
+                                   "Stopped attempt files " + row["attempt_id"]], root)
+            if not source:
+                return "stopped_attempt_source_missing"
+        base = out(["merge-base", "HEAD", source], wt_path)
+        if not base:
+            return "stopped_attempt_source_missing"
+        patch = str(Path(scratch) / "stopped.patch")
+        if out(["diff", "--binary", "--full-index", "--output=" + patch, base, source], wt_path) is None:
+            return "commit_failed"
+        if Path(patch).stat().st_size == 0:
+            return None  # nothing changed; the commit step reports no_changes
+        if out(["apply", "--check", "--reverse", "--binary", patch], wt_path) is not None:
+            return None  # already in the worktree (a re-approval)
+        if out(["apply", "--check", "--binary", patch], wt_path) is None:
+            _log.warning("stopped attempt %s does not apply to %s", row["attempt_id"], wt_path)
+            return "stopped_attempt_conflict"
+        if out(["apply", "--binary", patch], wt_path) is None:
+            return "stopped_attempt_conflict"
+    return None
+
+
+# ``tr_commit_ledger.skip_reason`` CHECK (migration 086d). Any other reason (a branch merge claim, F132's
+# stopped_attempt_*) is stored as ``commit_failed``; without this the INSERT failed and the round left no row.
+_LEDGER_SKIP_REASONS = frozenset({
+    "no_changes", "artifacts_only", "git_inactive", "no_worktree", "git_busy", "commit_failed",
+})
+
+
 def _record(*, group_id: str, doc_id: str, outcome: dict, subject: str) -> None:
     """One ledger row per approval round, whichever way the commit went."""
     try:
@@ -396,10 +503,12 @@ def _record(*, group_id: str, doc_id: str, outcome: dict, subject: str) -> None:
                 commit_subject=outcome.get("subject") or subject,
             )
         else:
-            db_ledger.record_no_commit(
-                group_id=group_id, doc_id=doc_id,
-                skip_reason=outcome.get("skipped_reason") or "commit_failed",
-            )
+            reason = outcome.get("skipped_reason") or "commit_failed"
+            if reason not in _LEDGER_SKIP_REASONS:
+                # The ledger column admits only its closed set (086d CHECK); the payload keeps the exact reason.
+                _log.warning("tr commit skipped for %s: %s (ledger row: commit_failed)", doc_id, reason)
+                reason = "commit_failed"
+            db_ledger.record_no_commit(group_id=group_id, doc_id=doc_id, skip_reason=reason)
     except Exception:
         _log.warning("tr commit ledger write failed for %s", doc_id, exc_info=True)
 
@@ -1484,6 +1593,10 @@ def commit_conflict_resolution(
     )
     result = dict(outcome.get("result") or {})
     kind, commit = result.get("kind"), result.get("commit")
+    if result.get("graph_time_machine"):
+        # F99-4: a Graph Time Machine conflict has no ledger row and no cancel run; its operation went on from the
+        # session's close notice (the rest restored, the revert commit made).
+        return {"ok": True, "result": result}
     if kind == db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE:
         # the merge commit carries the attempt's result into the group branch; its ledger row is the
         # attempt's result and stays as it is. The Graph integration goes on from the session's close notice
@@ -1556,6 +1669,9 @@ def abort_conflict_resolution(group_id: str, merge_id: int) -> dict[str, Any]:
     """
     outcome = git_service.abort_tr_conflict(group_id, merge_id)
     result = dict(outcome.get("result") or {})
+    if result.get("graph_time_machine"):
+        # F99-4: no ledger row; the operation compensated from the session's close notice.
+        return {"ok": True, "result": result}
     if result.get("kind") == db_git.SESSION_KIND_GRAPH_ATTEMPT_MERGE:
         # no cancel was attempted on the attempt's ledger row; its integration failed (conflict_aborted)
         # from the session's close notice.

@@ -260,8 +260,20 @@ def dispatch_join(ctx, row: dict) -> None:
     return None
 
 
+COMMAND_ISSUED_TO = "server"
+
+
+def dispatch_exec(ctx, row: dict) -> dict:
+    """Command card executor: no token and no AI. The server runs the card's registered commands after the commit
+    (``start_node_commands``); their end completes the card or leaves it open with an error code."""
+    job = {"flow_id": ctx.flow_id, "project_id": ctx.project_id, "run_id": ctx.run_id, "node_key": row["node_key"]}
+    ctx.jobs.append(lambda: graph_execution_hooks.call("start_node_commands", job))
+    return {"token_issued": False, "mention_id": None, "issued_to": COMMAND_ISSUED_TO}
+
+
 _EXECUTORS: dict[str, Callable[[Any, dict], Optional[dict]]] = {
-    "document": dispatch_document, "custom": dispatch_custom, "gate": dispatch_gate, "join": dispatch_join,
+    "document": dispatch_document, "custom": dispatch_custom, "gate": dispatch_gate, "exec": dispatch_exec,
+    "join": dispatch_join,
 }
 
 

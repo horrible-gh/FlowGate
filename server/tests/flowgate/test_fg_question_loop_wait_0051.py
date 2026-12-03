@@ -549,10 +549,10 @@ def test_answers_resume_the_loop_from_its_stored_stage_exactly_once(parked, how)
     wait.follow({"run_id": RUN, "group_id": FLOW})
     _answer(parked, how)
     [(attempt, graph_run, kind, payload, assignment)] = parked["ledger"].requests
-    assert (attempt, graph_run, kind, assignment) == (ATTEMPT, GRAPH_RUN, "review", ("result_review", 1))
-    assert payload["loop"]["current_stage"] == "review"
+    assert (attempt, graph_run, kind, assignment) == (ATTEMPT, GRAPH_RUN, "rework", ("result_review", 1))
+    assert payload["loop"]["current_stage"] == "rework"   # F57 rule 1: the rework AI that asked works again first
     assert payload["review_run_ids"] == ["aiv2_earlier", RUN]        # its rounds go on counting
-    assert payload["invocation_origin"]["purpose"] == "result_review_round"
+    assert payload["invocation_origin"]["purpose"] == "result_rework"
     row = parked["wait"]()
     assert (row["status"], row["resume_exec_id"]) == ("resuming", "exe_resume_1")
     assert row["answered_at"] and row["resume_requested_at"]
@@ -579,7 +579,7 @@ def test_a_resumed_request_lost_before_any_run_took_it_is_requested_again_once(p
     assert qlw.owns(RUN) is True                                      # still this wait's loop
     wait.reconcile(FLOW)
     wait.reconcile(FLOW)
-    assert [r[2] for r in parked["ledger"].requests] == ["review", "review"]
+    assert [r[2] for r in parked["ledger"].requests] == ["rework", "rework"]      # F57 rule 1
     assert parked["wait"]()["resume_exec_id"] == "exe_resume_2"
 
 
@@ -1066,10 +1066,22 @@ def graph_world(monkeypatch):
     store.conn.close()
 
 
+def _hops(g):
+    """(the parked execution, the resumed rework, the review) of the ledger — told by the first execution's id and each
+    resumed one's ``kind``, not by row order: the rework and review executions can share a ``created_at`` and the
+    ledger's tie-break is the random ``exec_id``."""
+    rows = g["executions"]()
+    assert len(rows) == 3, rows
+    first = next(r for r in rows if r["exec_id"] == g["first"])
+    rest = [r for r in rows if r["exec_id"] != g["first"]]
+    return first, next(r for r in rest if r["kind"] == "rework"), next(r for r in rest if r["kind"] == "review")
+
+
 def test_e2e_park_releases_the_lease_and_the_review_ai_answer_runs_the_stored_stage_once(graph_world):
     from flowgate.flow.graph.run.execution import service as execution, store as ledger
     g, state = graph_world, graph_world["state"]
-    state["act"] = {1: {"ask": 911}, 2: {"verdict": "pass"}}         # the rework AI revises and asks
+    # the rework AI revises and asks; F57 ⓪ rule 1: answered, it reworks again (hop 2), then the review (hop 3)
+    state["act"] = {1: {"ask": 911}, 3: {"verdict": "pass"}}
     g["start"]()
     [parked_run] = state["order"]
     # parked: no review hop, the run ended (its execution ended, the group lease released), the card still locked
@@ -1087,16 +1099,18 @@ def test_e2e_park_releases_the_lease_and_the_review_ai_answer_runs_the_stored_st
     assert state["dispatched"] == [(911, "reviewer", "card_review_role")]        # put to the card's review AI
 
     g["answer"](911)                                                  # the review AI's answer (its run's end)
-    first, resumed = g["executions"]()
+    first, resumed, reviewed = _hops(g)                   # F57 ⓪ rule 1: rework, then the review hop
+    assert (reviewed["kind"], reviewed["status"], reviewed["ai_run_id"]) == ("review", "ended", state["order"][1])
     successor = state["order"][1]
-    assert (resumed["kind"], resumed["status"], resumed["ai_run_id"]) == ("review", "ended", successor)
+    assert (resumed["kind"], resumed["status"], resumed["ai_run_id"]) == ("rework", "ended", successor)
     assert (resumed["attempt_id"], resumed["assignment_stage"], resumed["assignment_seq"]) == \
         (g["attempt"], "result_review", 1)
     request = json.loads(resumed["request_json"])
     assert request["review_run_ids"] == [parked_run] and request["question_wait_id"] == row["wait_id"]
-    assert request["invocation_origin"]["purpose"] == "result_review_round"
-    # the successor worker ran the stored stage, from the stored round, and the loop ended on its verdict
-    assert state["hops"] == [(parked_run, "rework"), (successor, "review")]
+    assert request["invocation_origin"]["purpose"] == "result_rework"
+    # F57 ⓪ rule 1: the successor worker reworks with the answers first, from the stored round (no new round),
+    # then reviews, and the loop ended on its verdict
+    assert state["hops"] == [(parked_run, "rework"), (successor, "rework"), (successor, "review")]
     assert state["runs"][successor]["graph_review_run_ids"] == [parked_run]
     done = g["loop"](successor)
     assert (done["stop_reason"], done["round_no"]) == ("review_passed", 1)
@@ -1113,13 +1127,13 @@ def test_e2e_park_releases_the_lease_and_the_review_ai_answer_runs_the_stored_st
     wait.reconcile(FLOW)
     qlw.resume_answered(FLOW)
     execution.replay(ledger.get(resumed["exec_id"]))
-    assert len(g["executions"]()) == 2 and state["order"] == [parked_run, successor]
-    assert len(state["hops"]) == 2 and state["after_review"] == [successor]
+    assert len(g["executions"]()) == 3 and state["order"] == [parked_run, successor]
+    assert len(state["hops"]) == 3 and state["after_review"] == [successor]
 
 
 def test_e2e_an_answer_before_the_parked_run_ended_is_resumed_once_after_its_real_end(graph_world):
     g, state = graph_world, graph_world["state"]
-    state["act"] = {1: {"ask": 912}, 2: {"verdict": "pass"}}
+    state["act"] = {1: {"ask": 912}, 3: {"verdict": "pass"}}         # F57 ⓪ rule 1: rework again, then review
     seen = {}
 
     def answer_while_finishing(run):
@@ -1135,8 +1149,9 @@ def test_e2e_an_answer_before_the_parked_run_ended_is_resumed_once_after_its_rea
     g["start"]()
     assert seen == {"execution": "running", "wait": "waiting", "end_reason": None, "owns": True}   # never cancelled
     parked_run, successor = state["order"]
-    assert state["hops"] == [(parked_run, "rework"), (successor, "review")]
-    first, resumed = g["executions"]()
+    assert state["hops"] == [(parked_run, "rework"), (successor, "rework"), (successor, "review")]
+    first, resumed, reviewed = _hops(g)
+    assert reviewed["kind"] == "review"
     assert (first["status"], resumed["status"], resumed["ai_run_id"]) == ("ended", "ended", successor)
     [row] = g["waits"]()
     assert (row["status"], row["resumed_run_id"]) == ("resumed", successor)
@@ -1146,7 +1161,7 @@ def test_e2e_an_answer_before_the_parked_run_ended_is_resumed_once_after_its_rea
 def test_e2e_a_restart_resumes_the_answered_wait_once_and_a_lost_cas_rolls_its_request_back(graph_world,
                                                                                            monkeypatch):
     g, state = graph_world, graph_world["state"]
-    state["act"] = {1: {"ask": 913}, 2: {"verdict": "pass"}}
+    state["act"] = {1: {"ask": 913}, 3: {"verdict": "pass"}}         # F57 ⓪ rule 1: rework again, then review
     g["start"]()
     [parked_run] = state["order"]
     [row] = g["waits"]()
@@ -1159,9 +1174,9 @@ def test_e2e_a_restart_resumes_the_answered_wait_once_and_a_lost_cas_rolls_its_r
     # answered while the server was down (no event): the run reads after the restart resume it once
     wait.reconcile(FLOW)
     wait.reconcile(FLOW)
-    assert state["order"] == [parked_run, "aiv2_loop_2"] and len(g["executions"]()) == 2
+    assert state["order"] == [parked_run, "aiv2_loop_2"] and len(g["executions"]()) == 3
     assert qlw.resume(FLOW, g["waits"]()[0]) is None                  # the stored row is not resumable again
-    assert g["waits"]()[0]["status"] == "resumed" and len(state["hops"]) == 2
+    assert g["waits"]()[0]["status"] == "resumed" and len(state["hops"]) == 3
 
 
 # ── Part 5: question-caused verdicts and the question wait are left out of the loop's budget ─────────────
