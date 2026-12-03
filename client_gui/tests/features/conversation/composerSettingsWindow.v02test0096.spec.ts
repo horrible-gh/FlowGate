@@ -145,6 +145,24 @@ describe('⚙ settings window (v02test.0096 ④)', () => {
     w.unmount()
   })
 
+  it('F139: 명령 승인 sits right above 명령 실행 제한, stays usable in an unsaved chat and saves command_policy at once', async () => {
+    const w = mountSettings({ timeoutEnabled: false })
+    await w.get('[data-test="conv-settings-btn"]').trigger('click')
+    const rows = w.findAll('[data-test="conv-chat-settings"] > .csx-row').map((r) => r.attributes('data-test'))
+    expect(rows.indexOf('conv-setting-command-policy-row')).toBe(rows.indexOf('conv-setting-command-limit-row') - 1)
+    const select = w.get('[data-test="conv-setting-command-policy"]')
+    expect((select.element as HTMLSelectElement).disabled).toBe(false)
+    expect((select.element as HTMLSelectElement).value).toBe('user_approval')
+    expect(select.findAll('option').map((o) => o.attributes('value'))).toEqual(['user_approval', 'always_approve', 'reject'])
+    await select.setValue('always_approve')
+    const [patch, done] = w.emitted('save')![0] as [Record<string, unknown>, (ok: boolean) => void]
+    expect(patch).toMatchObject({ command_policy: 'always_approve' })
+    done(false)
+    await w.vm.$nextTick()
+    expect((w.get('[data-test="conv-setting-command-policy"]').element as HTMLSelectElement).value).toBe('user_approval')
+    w.unmount()
+  })
+
   it('AI tab: 고정한 AI / 채팅 최대 시간 / 제목 짓기 AI and 📌 pins; no 이 대화의 AI or 최대 반복 (F108-6)', async () => {
     const w = mountSettings()
     await w.get('[data-test="conv-settings-btn"]').trigger('click')
