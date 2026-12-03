@@ -87,7 +87,9 @@ def test_self_check_cap_follows_the_saved_value_inside_the_processor_count(rows,
     assert policy.host_capacity() == (2, 1)
     runtime_service.save({"selfcheck_host_limit": 6, "selfcheck_serial_reserve": 2})
     assert policy.host_capacity() == (6, 2)
-    assert queue.worker_count() == 6 and queue.worker_pool_size() == 8
+    # F127-3: the pool is the Self-check line's concurrency x CPU (2): 6 = three runs of two processors.
+    assert queue.worker_count() == 3 and queue.worker_pool_size() == 8
+    assert rows.rows["command_selfcheck_concurrency"] == "3" and "selfcheck_host_limit" not in rows.rows
     with pytest.raises(runtime_values.InvalidValue) as refused:
         runtime_service.save({"selfcheck_host_limit": 12})  # more than this server's processors
     assert (refused.value.code, refused.value.params) == ("above_max", {"max": 8})

@@ -107,6 +107,8 @@ class ExecutionResult:
     # (the earlier implementation 3.5 ): the POSIX supervisor found a process of the run
     # running on more processors than the run's limit and ended the tree. Never a success.
     cpu_limit_violated: bool = False
+    # F127-3: the tree went over its command line's RAM ceiling and was ended for it. Never a success.
+    memory_exceeded: bool = False
 
 
 # Four-way process judgement (①). start_identity's None
@@ -267,6 +269,7 @@ class ProcessControl:
         self.owner = owner
         self._lock = threading.Lock()
         self.progress = None
+        self.slot = None        # command_limits.Slot of the command (F127-3), when it has one
 
     def cancel(self) -> bool:
         """Deliver the stop. False = it could not be delivered (the earlier implementation: reported to the
@@ -320,7 +323,8 @@ class ProcessControl:
 def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
           run_id: str, *, job_name: str | None = None,
           record: Callable[[str, dict], None] | None = None,
-          cpu_limit: int | None = None, target: ExecTarget | None = None) -> tuple[ProcessControl, dict]:
+          cpu_limit: int | None = None, target: ExecTarget | None = None,
+          slot=None) -> tuple[ProcessControl, dict]:
     """``job_name`` (Windows): create the run's Job under that name so a later server can open
     it and prove it empty (Self-check, the earlier implementation). A name already in use fails the spawn.
 
@@ -338,12 +342,39 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
     that is no longer the checked one fails the spawn with TargetChanged before any target exists
     (POSIX: the supervisor reports ``target_changed`` and exits; Windows: ``created=False``).
 
+    ``slot`` (F127-3): the command's ``command_limits.Slot``; omitted, the slot bound by the caller
+    (``Slot.bind``) is used. It puts the command line's RAM ceiling on the whole tree -- the Job's
+    JobMemoryLimit (Windows), the command's cgroup v2 the target joins before it runs any code
+    (POSIX) -- and, without an explicit ``cpu_limit``, the line's CPU count. A ceiling that cannot
+    be set here never refuses the command: it runs with its CPU limit and the slot gives its RAM
+    back (``Slot.drop_ram``).
+
     On failure the OwnershipError carries the ownership learnt so far (process records are
     taken right after each Popen, before anything can reap the process)."""
+    if slot is None:
+        from flowgate.infra.process import command_limits
+        slot = command_limits.bound_slot()
+    if slot is not None and cpu_limit is None:
+        cpu_limit = slot.cpu
+    control = _spawn(argv, cwd, env, timeout_seconds, run_id, job_name=job_name, record=record,
+                     cpu_limit=cpu_limit, target=target, slot=slot)
+    control[0].slot = slot
+    return control
+
+
+def _spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
+           run_id: str, *, job_name: str | None, record: Callable[[str, dict], None] | None,
+           cpu_limit: int | None, target: ExecTarget | None, slot) -> tuple[ProcessControl, dict]:
     if os.name == "nt":
-        owner = WindowsProcessOwner(run_id, job_name=job_name, cpu_limit=cpu_limit)
+        owner = WindowsProcessOwner(run_id, job_name=job_name, cpu_limit=cpu_limit,
+                                    memory_limit=slot.memory_limit_bytes() if slot is not None else None)
         if not owner.active:
             raise OwnershipError("selfcheck_process_owner_unavailable", created=False)
+        if slot is not None and slot.memory_limit_bytes() and not getattr(owner, "memory_limit_applied", False):
+            # F127-3: the Job took its other limits but not the RAM ceiling. The command runs
+            # with its CPU and concurrency limits; its RAM goes back to the budget and the status
+            # says why there is no RAM ceiling.
+            slot.drop_ram(getattr(owner, "memory_limit_error", None) or "job_memory_limit_failed")
         proc = None
         ownership = {"process_owner_kind": "windows_job"}
         try:
@@ -383,6 +414,9 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
             raise OwnershipError("selfcheck_process_owner_unavailable", ownership=ownership) from exc
     module = "flowgate.delivery.report.self_check.supervisor"
     ownership = {"process_owner_kind": "posix_supervisor"}
+    # The command's cgroup (F127-3); None = no RAM ceiling can be set here (CPU and concurrency
+    # still apply). Made before any process exists, removed by the slot's release.
+    cgroup = slot.cgroup_path() if slot is not None else None
     try:
         _record(record, "spawning", ownership)
     except Exception as exc:
@@ -399,6 +433,7 @@ def spawn(argv: list[str], cwd: Path, env: dict[str, str], timeout_seconds: int,
         proc.stdin.write((json.dumps({"argv": argv, "cwd": str(cwd), "env": env,
                                       "timeout_seconds": timeout_seconds,
                                       "cpu_limit": cpu_limit,
+                                      "cgroup": cgroup,
                                       "target": target.payload() if target else None}) + "\n").encode("utf-8"))
         proc.stdin.flush()
         started = json.loads(proc.stdout.readline())
@@ -442,9 +477,24 @@ def _windows_unwind(proc, owner: WindowsProcessOwner) -> None:
     owner.close()
 
 
+def _measured(control: ProcessControl, result: ExecutionResult) -> ExecutionResult:
+    """The command's memory (F127-3): its last peak sample, and whether it went over its RAM
+    ceiling and was ended for it."""
+    slot = getattr(control, "slot", None)
+    if slot is not None:
+        try:
+            result.memory_exceeded = bool(slot.collect(control))
+        except Exception:
+            _log.debug("command memory collect failed", exc_info=True)
+    return result
+
+
 def wait(control: ProcessControl, timeout_seconds: int, cancelled: threading.Event) -> ExecutionResult:
     proc = control.proc
     progress = OutputProgress(getattr(control, "progress", None))
+    slot = getattr(control, "slot", None)
+    if slot is not None:
+        slot.start_monitor(control)
     if control.owner:
         out, err = bytearray(), bytearray()
         threads = [threading.Thread(target=_read_tail, args=(pipe, dest, progress), daemon=True)
@@ -461,8 +511,8 @@ def wait(control: ProcessControl, timeout_seconds: int, cancelled: threading.Eve
         for thread in threads:
             thread.join(timeout=5)
         progress.flush()
-        return ExecutionResult(proc.returncode, timed_out, cancelled.is_set(),
-                               out.decode("utf-8", "ignore"), err.decode("utf-8", "ignore"))
+        return _measured(control, ExecutionResult(proc.returncode, timed_out, cancelled.is_set(),
+                                                  out.decode("utf-8", "ignore"), err.decode("utf-8", "ignore")))
     try:
         while True:
             line = proc.stdout.readline()
@@ -478,10 +528,10 @@ def wait(control: ProcessControl, timeout_seconds: int, cancelled: threading.Eve
         proc.wait(timeout=None if timeout_seconds == 0 else timeout_seconds + 10)
         if result.get("event") != "result":
             raise OwnershipError("selfcheck_process_owner_unavailable")
-        return ExecutionResult(result.get("exit_code"), bool(result.get("timed_out")),
-                               bool(result.get("cancelled")) or cancelled.is_set(),
-                               result.get("stdout_tail", ""), result.get("stderr_tail", ""),
-                               bool(result.get("cpu_limit_violated")))
+        return _measured(control, ExecutionResult(result.get("exit_code"), bool(result.get("timed_out")),
+                                                  bool(result.get("cancelled")) or cancelled.is_set(),
+                                                  result.get("stdout_tail", ""), result.get("stderr_tail", ""),
+                                                  bool(result.get("cpu_limit_violated"))))
     finally:
         if proc.poll() is None:
             control.cancel()
