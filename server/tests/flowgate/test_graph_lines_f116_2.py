@@ -336,13 +336,15 @@ def test_the_actor_constant_set_to_ai_only_lets_a_person_save_and_still_stops_th
     assert res.status_code == 200, res.text
 
 
-def test_a_done_card_takes_a_card_while_its_next_card_waits_but_confirming_after_it_started_is_refused(product):
+def test_a_done_card_takes_a_card_while_its_next_card_waits_but_confirming_after_it_finished_is_refused(product):
+    """F146: a next card that only started (open / review, nothing working on it) is put back to pending by the run
+    instead (``test_card_release_f146``); a next card that is done still refuses."""
     from flowgate.flow.graph.run import revision
     from flowgate.flow.graph.store import run_store
     k = _three(product)
     res = _save(product, [node("tmp_new", "T")], [edge("tmp_en", k[2], "tmp_new")])
     assert res.status_code == 200, res.text                     # 2 is done, 3 has not started: 2 takes the card
-    _sql(product["db"], "UPDATE graph_node_runs SET status = 'open' WHERE node_key = ?", (k[3],))
+    _sql(product["db"], "UPDATE graph_node_runs SET status = 'done' WHERE node_key = ?", (k[3],))
     draft = _draft()
     res = product["client"].post(f"/api/v1/flows/{FA}/graph/revisions",
                                  json={"draft_version": draft["draft_version"], "base_revision_no": 1}, headers=_h())

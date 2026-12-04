@@ -11,6 +11,14 @@ puts the rework range back first. ``editing.protect_definition`` keeps such a ga
 open/review cards no longer refuse the adoption as a whole. They stay as they are and
 ``protect_definition`` refuses a change to their definition or input edges, so one branch can be extended while the
 other branches wait for review. Only an active attempt outside an open/review row refuses (``active_attempts``).
+
+F146: when the only thing ``protect_definition`` / ``protect_placement`` refuse the candidate for is a card that is
+open or in review with nothing working on it (``release.releasable``: never a done, rejected, confirm or join card),
+the run does not refuse the command: the card goes back to pending (``release.release``, as a Stop puts it back) and
+the adoption goes on. The check (``protect_run_definition``) stays read only — the precheck never writes — and the
+cards are put back by ``adopt_revision`` (the command) or ``release_cards`` (the draft confirmation before it), both
+under the exclusive Stop gate their entry took (``release_due`` -> ``command_fence``); without that gate the refusal
+is told as before.
 """
 from flowgate.infra.db.connection import get_store
 from flowgate.flow.graph.model.run_policies import policies_of, required_policies, undecided_for
@@ -23,13 +31,114 @@ from flowgate.flow.graph.run.editing import protect_definition, protect_placemen
 
 # Row states whose live work stays across an adoption (guarded by ``protect_definition``).
 LIVE = frozenset({"open", "review"})
+# The refusals a card put back to pending resolves (F146).
+RELEASE_CODES = ("graph_node_protected", "graph_anchor_closed")
 
 
-def check_revision_adoption(group: dict, run: dict, record: dict, latest: int) -> tuple:
+def _blockers(exc: GraphApiError) -> set:
+    """The started cards a refusal names: the changed cards, or the started next cards that close an anchor."""
+    params = exc.params or {}
+    if exc.code == "graph_node_protected":
+        return set(params.get("node_keys") or ())
+    return {k for entry in params.get("blocked") or () for k in entry.get("started_next_node_keys") or ()}
+
+
+def protect_run_definition(flow_id: str, nodes: list, edges: list, run) -> frozenset:
+    """``protect_definition`` + ``protect_placement`` for a definition the run is about to use. Read only. A refusal
+    whose every blocking card may go back to pending now (``release.releasable``) is not raised: those cards are
+    returned for the caller to put back before it writes. Any other refusal is raised as it is."""
+    from flowgate.flow.graph.run import release
+    free = None
+    ignore: set = set()
+    for check in (protect_definition, protect_placement):
+        while True:
+            try:
+                check(flow_id, nodes, edges, run, ignore=frozenset(ignore))
+                break
+            except GraphApiError as exc:
+                if exc.code not in RELEASE_CODES:
+                    raise
+                if free is None:
+                    free = release.releasable(flow_id, run if run is not None else run_store.current_run(flow_id))
+                keys = _blockers(exc)
+                if not keys or not keys <= free or keys <= ignore:
+                    raise
+                ignore |= keys
+    return frozenset(ignore)
+
+
+def _candidates(flow_id: str, run: dict) -> list:
+    """The definitions the next confirmation / command would use: the draft, and a confirmed revision not adopted yet."""
+    out = []
+    draft = definition_store.draft(flow_id)
+    if draft is not None:
+        out.append(draft)
+    latest = definition_store.latest_revision_no(flow_id)
+    if latest is not None and latest > int(run["revision_no"]):
+        record = definition_store.revision(flow_id, latest)
+        if record is not None:
+            out.append(record)
+    return out
+
+
+def release_due(flow_id: str) -> bool:
+    """Outside every guard, a hint for the entry fence (``execution.command_fence``): the idle run of the Flow would
+    put a card back to pending for its next definition. Judged again inside the guard; a failed read answers False (no
+    fence: the refusal is told as before)."""
+    try:
+        run = run_store.current_run(flow_id)
+        if run is None or run["status"] != run_store.IDLE:
+            return False
+        return any(protect_run_definition(flow_id, record["nodes"], record["edges"], run)
+                   for record in _candidates(flow_id, run))
+    except GraphApiError:
+        return False
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).warning("release probe failed flow=%s", flow_id, exc_info=True)
+        return False
+
+
+def _refuse_as_before(flow_id: str, nodes: list, edges: list, run) -> None:
+    protect_definition(flow_id, nodes, edges, run)
+    protect_placement(flow_id, nodes, edges, run)
+    raise AssertionError("a card release without its refusal")
+
+
+def definition_releases(flow_id: str, nodes: list, edges: list) -> frozenset:
+    """``graph_execution_hooks`` ``definition_releases``, inside the Flow guard of the draft confirmation, in place of
+    its two protect calls: the cards the confirmation puts back (``release_cards``) — none without a run. Told as
+    before when the entry took no fence."""
+    run = run_store.current_run(flow_id)
+    if not run:
+        return frozenset()
+    keys = protect_run_definition(flow_id, nodes, edges, run)
+    if keys:
+        from flowgate.flow.graph.run.execution import fencing
+        if not fencing.exclusive_held(flow_id):
+            _refuse_as_before(flow_id, nodes, edges, run)
+    return keys
+
+
+def release_cards(flow_id: str, project_id, keys, actor, jobs: list) -> list:
+    """``graph_execution_hooks`` ``release_cards``, inside the Flow guard under the exclusive Stop gate, after every
+    check of the caller: ``keys`` (``definition_releases``) go back to pending; their worktrees go after the guard."""
+    from flowgate.flow.graph.run import release
+    run = run_store.current_run(flow_id)
+    if not keys or not run:
+        return []
+    ctx = load_context(run, project_id, actor)
+    attempts = release.release(ctx, keys, release.REASON_DEFINITION)
+    jobs.append(lambda: release.cleanup(attempts))
+    return sorted(keys)
+
+
+def check_revision_adoption(group: dict, run: dict, record: dict, latest: int, releases=None) -> tuple:
     """Check a candidate definition without writes; draft and confirmed adoption use this same path.
 
     The number only labels refusal params. Policy requirements use the candidate's nodes/edges
     and root binding, so an unconfirmed draft needs no stored revision.
+    F146 ``releases`` (a set): filled with the cards the adoption puts back to pending instead of refusing.
     """
     flow_id, run_id = run["group_id"], run["run_id"]
     old_no = int(run["revision_no"])
@@ -65,10 +174,12 @@ def check_revision_adoption(group: dict, run: dict, record: dict, latest: int) -
             "flow_id": flow_id, "run_id": run_id, "reason": "gate_jobs_in_progress",
             "jobs": gate_jobs, "decision_ids": [r["decision_id"] for r in reservations],
             "node_keys": keys[:50], "node_keys_total": len(keys)})
-    protect_definition(flow_id, record["nodes"], record["edges"], run)
     # F116-2 card attach rule: a card drawn after a next card that was still waiting at save time is refused here once
-    # that next card has started (requirement 3.5, the third check point).
-    protect_placement(flow_id, record["nodes"], record["edges"], run)
+    # that next card has started (requirement 3.5, the third check point). F146: but for a started card that may go
+    # back to pending (``protect_run_definition``).
+    found = protect_run_definition(flow_id, record["nodes"], record["edges"], run)
+    if releases is not None:
+        releases.update(found)
     candidate = {**run, "revision_no": latest}
     ctx = load_context(candidate, group.get("project_id"), None, definition=record)
     targets = run_scope(ctx.revision).targets
@@ -115,7 +226,19 @@ def adopt_revision(group: dict, run: dict, actor: str, jobs: list) -> bool:
     record = definition_store.revision(flow_id, latest)
     if record is None:
         raise GraphApiError(404, "revision_not_found", {"flow_id": flow_id, "revision_no": latest})
-    rows, targets, snapshot = check_revision_adoption(group, run, record, latest)
+    releases: set = set()
+    rows, targets, snapshot = check_revision_adoption(group, run, record, latest, releases)
+    if releases:
+        # F146: every check passed; the started cards in the way of the definition go back to pending first.
+        from flowgate.flow.graph.run import release
+        from flowgate.flow.graph.run.execution import fencing
+        if not fencing.exclusive_held(flow_id):
+            _refuse_as_before(flow_id, record["nodes"], record["edges"], run)
+        ctx = load_context(run, group.get("project_id"), actor)
+        attempts = release.release(ctx, releases, release.REASON_DEFINITION)
+        run["last_event_seq"] = ctx.run["last_event_seq"]
+        jobs.append(lambda: release.cleanup(attempts))
+        rows = run_store.node_runs(run_id)
     candidate = {**run, "revision_no": latest}
     store, now = get_store(), layout_store.utc_now_ms()
     existing = {r["node_key"] for r in rows}
