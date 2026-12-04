@@ -136,4 +136,17 @@ function openDiff() {
 .dx-row--selected .dfx-diff-btn {
   display: inline-flex;
 }
+
+/* Phones and tablets: 44px rows, and the diff button is always shown (there is no hover) at 44px x 44px, which is
+   the row's own height. */
+html[data-device]:not([data-device='desktop']) .dx-row {
+  min-height: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .dfx-diff-btn {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
 </style>

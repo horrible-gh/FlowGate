@@ -125,4 +125,14 @@ async function toggleSearch() {
   height: var(--fg2-control-h-sm);
   font-size: 12px;
 }
+
+/* Phones and tablets: the search / refresh buttons and the search box are 44px (the icon button's 28px is for a mouse). */
+html[data-device]:not([data-device='desktop']) .dfx-toolbar-acts :deep(.ui-icon-btn) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .dfx-search :deep(.ui-input) {
+  min-height: 44px;
+}
 </style>
