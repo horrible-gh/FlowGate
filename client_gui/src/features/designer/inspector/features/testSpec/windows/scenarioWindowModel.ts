@@ -63,8 +63,16 @@ export function pinMatches(draft: Pick<CaseDraft, 'snapshot' | 'pin'>): boolean 
   return draft.snapshot === scenarioSnapshot(pin.cases, shown[0])
 }
 
-/** F81: a code case's time limit — seconds, 1 to 30 minutes, a new case starts at 2 minutes (server CASE_TIMEOUT_*). */
+/**
+ * F81: a code case's time limit — seconds, 1 to 30 minutes (server CASE_TIMEOUT_*). `default` is the value an existing case
+ * opens with when it has neither its own limit nor the one the server runs it with (unchanged, 2 minutes).
+ */
 export const CASE_TIMEOUT = { min: 60, max: 1800, default: 120 } as const
+/**
+ * flowgate.v02test.0123 F123-3: the system's first time limit of a NEW code case (5 minutes). A new case starts at my own value
+ * (`effective.code_case_timeout_sec` of /me/card-run-defaults) once read; this value only when that read fails.
+ */
+export const NEW_CASE_TIMEOUT = 300
 /** The draft changed the case's time limit: the run uses the saved one, so it is saved first. */
 export function timeoutChanged(draft: CaseDraft): boolean {
   return draft.check === 'code' && draft.timeout_sec !== draft.timeoutShown
@@ -103,7 +111,9 @@ export function caseDraft(item: TestSpecCaseDetail, cases: readonly TestSpecCase
     procedure: original.procedure ?? '', expected: original.expected ?? '', run_command: shownCommand(original),
     check: original.check ?? 'manual', checker: original.checker, timeout_sec: timeout, timeoutShown: timeout, pin: null, pinState: 'idle' }
 }
-export function newCaseDraft(cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null): CaseDraft {
+/** `timeout`: the first time limit (my effective code case time, F123-3); the system's first value when unknown. */
+export function newCaseDraft(cases: readonly TestSpecCaseDetail[], title: string | null, docId: string | null, timeout: number | null = null): CaseDraft {
+  const first = typeof timeout === 'number' && Number.isSafeInteger(timeout) ? Math.min(CASE_TIMEOUT.max, Math.max(CASE_TIMEOUT.min, timeout)) : NEW_CASE_TIMEOUT
   const ids = new Set(cases.map(c => c.caseId.replace(/-0+(\d)/, '-$1')))
   let n = 1
   while (ids.has(`TC-${n}`)) n++
@@ -112,14 +122,14 @@ export function newCaseDraft(cases: readonly TestSpecCaseDetail[], title: string
     automation_ref: null, test_assets: null }
   return { original, docId, snapshot: scenarioSnapshot(cases, title), title: '', content: '',
     procedure: '', expected: '', run_command: '', check: 'code', checker: null,
-    timeout_sec: CASE_TIMEOUT.default, timeoutShown: CASE_TIMEOUT.default, pin: null, pinState: 'idle' }
+    timeout_sec: first, timeoutShown: first, pin: null, pinState: 'idle' }
 }
 export function addedCase(cases: readonly TestSpecCaseDetail[], draft: CaseDraft): TestSpecCasePayload[] {
   return [...cases.map(testSpecCasePayload), { ...draft.original, title: draft.title, content: draft.content,
     procedure: draft.procedure, expected: draft.expected, check: draft.check,
     checker: draft.check === 'manual' ? draft.checker : null, automation_ref: null,
     ...(draft.check === 'code' && draft.run_command ? { run_command: draft.run_command } : {}),
-    // A new code case is saved with its time limit (2 minutes unless changed).
+    // A new code case is saved with its time limit (my effective value, else 5 minutes, unless changed).
     ...(draft.check === 'code' ? { timeout_sec: draft.timeout_sec } : {}) }]
 }
 

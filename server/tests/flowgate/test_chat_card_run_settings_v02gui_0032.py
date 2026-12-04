@@ -1,16 +1,10 @@
-"""(CH seq 15-17) — a chat reads and changes the review count, restarts and time limit of the
-cards it placed (``flowgate.interaction.chat.control.run_settings``), with the roles or alone, and chooses them when it places.
+"""A chat reads and changes the run settings of the cards it placed (``chat.control.run_settings``), with the roles
+or alone, and may choose them when it places. Times are seconds (``time_limit_sec``, ``verify_run_sec``).
 
-On the card settings harness (real SQLite DB with every migration, real Graph draft saves, real role stores):
-
-- the read answers each setting's value, default and choices for the card's kind (a TS card: review count only);
-- a change writes the values with one audit row each, moves the version once together with roles, and leaves the
-  roles, the other settings and the other cards as they were; null takes the default back;
-- a value the person's screen cannot pick, a setting the card does not have, an unknown setting, a running card, a
-  stale version and a reading-mode chat are refused and write nothing (roles sent with them roll back too);
-- a placement may carry each card's settings: checked before anything is saved, written in the save's guard, audited,
-  answered per card;
-- the CLI route, the API tool schemas and the CLI mention offer it.
+- the read answers value, default and choices per setting for the card's kind;
+- a change writes the values with one audit row each and moves the version once, together with roles;
+- a bad value, a setting the card does not have, a running card or a stale version is refused and writes nothing;
+- a placement checks each card's settings before saving and writes them in the save's guard.
 """
 from __future__ import annotations
 
@@ -22,6 +16,10 @@ from test_fg_card_settings import (  # noqa: F401 — fixtures used by name
 from test_chat_card_roles_v02gui_0028 import (  # noqa: F401 — fixtures used by name
     CH1, EXEC_CARD, _audit, _caller, _group, _refused, _scope, _snapshot, chat_auth, client, guard,
 )
+
+
+RUN_SETTINGS = ["review_count", "restart", "time_limit_sec", "verify_max_runs", "verify_run_sec"]
+TS_SETTINGS = ["review_count", "ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs"]
 
 
 def _place(cards, doc=CH1):
@@ -42,56 +40,61 @@ def test_the_read_answers_the_run_settings_with_their_choices(env, decided, guar
 
     work, test = (c["node_key"] for c in _place([{"label": "w"}, {"label": "t", "doc_type": "TS"}])["cards"])
     answer = card_roles.view(_caller(), work)
-    assert answer["applicable_settings"] == ["review_count", "restart", "time_limit", "verify_max_runs", "verify_run_minutes"]
-    assert set(answer["settings"]) == {"review_count", "restart", "time_limit", "verify_max_runs", "verify_run_minutes"}
-    # flowgate.v02test.0053 0003-T: the two 검증 options show no value of their own (the system default stands) and the presets
+    assert answer["applicable_settings"] == RUN_SETTINGS
+    assert list(answer["settings"]) == RUN_SETTINGS
     assert answer["settings"]["verify_max_runs"] == {"value": 10, "stored": False, "default": 10, "choices": [1, 2, 3, 5, 10]}
-    assert answer["settings"]["verify_run_minutes"] == {"value": 1, "stored": False, "default": 1,
-                                                        "choices": [1, 2, 3, 5, 10]}
+    # a time not stored shows null; the default is what a run uses; seconds have a range, not choices
+    assert answer["settings"]["verify_run_sec"] == {"value": None, "stored": False,
+                                                    "default": fields.DEFAULT_VERIFY_RUN_SEC, "choices": None}
+    assert answer["settings"]["time_limit_sec"] == {"value": None, "stored": False,
+                                                    "default": fields.DEFAULT_TIME_LIMIT_SEC, "choices": None}
     assert set(answer["settings"]["review_count"]) == {"value", "stored", "default", "choices"}
-    assert answer["settings"]["time_limit"]["choices"] == list(fields.TIME_LIMIT_MINUTES)
     assert answer["settings"]["restart"]["default"] == fields.DEFAULT_RESTART_COUNT
     assert {-1, 0, 1, 2} <= set(answer["settings"]["review_count"]["choices"])
     assert "settings" in answer["next"] and answer["settings_note"]
-    # a test card has the review count only; nothing else of the card's settings is shown
     ts = card_roles.view(_caller(), test)
-    assert ts["applicable_settings"] == ["review_count"] and list(ts["settings"]) == ["review_count"]
+    assert ts["applicable_settings"] == TS_SETTINGS and list(ts["settings"]) == TS_SETTINGS
     assert "fields" not in answer and "hold" not in answer["settings"]
 
 
 # ── change ───────────────────────────────────────────────────────────────────
 
 def test_the_two_verify_options_are_changed_audited_and_cleared_like_the_other_settings(env, decided, guard):
-    """(1-A): ``verify_max_runs`` / ``verify_run_minutes`` — any whole number in range (not
-    only the presets), one audit row each, null = the system default (no stored row); a TS card has neither."""
+    """``verify_max_runs`` takes any whole number of 1 or more; ``verify_run_sec`` is clamped to 60..1800. One audit row
+    each, null = the default (no stored row); a TS card has neither."""
     from flowgate.flow.card.settings import repository
     from flowgate.flow.card.settings import verify_limits
     from flowgate.interaction.chat.control import card_roles
 
     mine, test = (c["node_key"] for c in _place([{"label": "w"}, {"label": "t", "doc_type": "TS"}])["cards"])
     version = _snapshot(mine)[2]
-    answer = card_roles.change(_caller(), mine, {"settings": {"verify_max_runs": 7, "verify_run_minutes": 12},
+    answer = card_roles.change(_caller(), mine, {"settings": {"verify_max_runs": 7, "verify_run_sec": 720},
                                                  "expected_settings_version": version})
-    assert answer["changed_settings"] == ["verify_max_runs", "verify_run_minutes"]
-    assert answer["settings"]["verify_max_runs"]["value"] == 7 and answer["settings"]["verify_run_minutes"]["stored"] is True
+    assert answer["changed_settings"] == ["verify_max_runs", "verify_run_sec"]
+    assert answer["settings"]["verify_max_runs"]["value"] == 7 and answer["settings"]["verify_run_sec"]["stored"] is True
     assert verify_limits.resolve_verify_limits(FA, mine) == verify_limits.VerifyLimits(max_runs=7, run_timeout_sec=720)
     rows = {r["field"]: r for r in _setting_audit(mine)}
-    assert set(rows) == {"verify_max_runs", "verify_run_minutes"}                 # migration 201 lets them in
-    assert rows["verify_max_runs"]["after"] == {"value": 7, "stored": True} and rows["verify_max_runs"]["changed"] is True
+    assert set(rows) == {"verify_max_runs", "verify_run_sec"}
+    assert rows["verify_max_runs"]["after"] == {"value": 7, "stored": True, "clamped": False}
+    assert rows["verify_max_runs"]["changed"] is True
     back = card_roles.change(_caller(), mine, {"settings": {"verify_max_runs": None}, "expected_settings_version": version + 1})
     assert back["changed_settings"] == ["verify_max_runs"] and "verify_max_runs" not in repository.values(FA, mine)
     assert verify_limits.resolve_verify_limits(FA, mine).max_runs == 10
-    for bad in (0, -1, 31):
-        field = "verify_run_minutes" if bad == 31 else "verify_max_runs"
+    for field, bad, reason in (("verify_max_runs", 0, "out_of_range"), ("verify_max_runs", -1, "out_of_range"),
+                               ("verify_run_sec", 2.5, "not_an_integer")):
         err = _refused(lambda: card_roles.change(_caller(), mine, {"settings": {field: bad},
                                                                    "expected_settings_version": version + 2}), 422, "invalid_request")
-        assert {"field": f"settings.{field}", "reason": "out_of_range"}.items() <= err.params["errors"][0].items(), err.params
+        assert {"field": f"settings.{field}", "reason": reason}.items() <= err.params["errors"][0].items(), err.params
     big = card_roles.change(_caller(), mine, {"settings": {"verify_max_runs": 1000}, "expected_settings_version": version + 2})
-    assert big["settings"]["verify_max_runs"]["value"] == 1000                    # no upper bound: 'a whole number of 1 or more'
+    assert big["settings"]["verify_max_runs"]["value"] == 1000                    # no upper bound
     assert verify_limits.resolve_verify_limits(FA, mine).max_runs == 1000
+    # a time outside its range is not refused: it is stored at the nearest bound and answered as clamped
+    clamped = card_roles.change(_caller(), mine, {"settings": {"verify_run_sec": 5000}, "expected_settings_version": version + 3})
+    assert clamped["clamped"] is True and clamped["settings"]["verify_run_sec"]["value"] == 1800
+    assert verify_limits.resolve_verify_limits(FA, mine).run_timeout_sec == 1800
     ts = _refused(lambda: card_roles.change(_caller(), test, {"settings": {"verify_max_runs": 5},
                                                               "expected_settings_version": _snapshot(test)[2]}), 422, "invalid_request")
-    assert ts.params["errors"][0]["reason"] == "setting_not_applicable" and ts.params["errors"][0]["applicable_settings"] == ["review_count"]
+    assert ts.params["errors"][0]["reason"] == "setting_not_applicable" and ts.params["errors"][0]["applicable_settings"] == TS_SETTINGS
 
 
 def test_a_settings_change_writes_the_values_audits_each_and_touches_nothing_else(env, decided, guard):
@@ -102,33 +105,33 @@ def test_a_settings_change_writes_the_values_audits_each_and_touches_nothing_els
     sibling_before = _snapshot(sibling)
     values_before, slots_before, version = _snapshot(mine)
     env["events"].clear()
-    answer = card_roles.change(_caller(), mine, {"settings": {"review_count": 2, "time_limit": 60},
+    answer = card_roles.change(_caller(), mine, {"settings": {"review_count": 2, "time_limit_sec": 3600},
                                                  "expected_settings_version": version})
-    assert answer["changed_settings"] == ["review_count", "time_limit"] and answer["changed_roles"] == []
+    assert answer["changed_settings"] == ["review_count", "time_limit_sec"] and answer["changed_roles"] == []
     assert answer["settings_version"] == version + 1 and answer["audit_ids"] == []
     assert answer["settings"]["review_count"]["value"] == 2 and answer["settings"]["review_count"]["stored"] is True
-    assert answer["settings"]["time_limit"]["value"] == 60
+    assert answer["settings"]["time_limit_sec"]["value"] == 3600 and answer["clamped"] is False
     values, slots, new_version = _snapshot(mine)
-    assert values == {**values_before, "review_count": 2, "time_limit": 60} and new_version == version + 1
+    assert values == {**values_before, "review_count": 2, "time_limit_sec": 3600} and new_version == version + 1
     assert slots == slots_before and _audit(mine) == []                       # the roles did not move
     assert _snapshot(sibling) == sibling_before
     assert env["events"], "the change announces a canvas change"
     rows = {r["field"]: r for r in _setting_audit(mine)}
-    assert set(rows) == {"review_count", "time_limit"}
+    assert set(rows) == {"review_count", "time_limit_sec"}
     assert set(answer["setting_audit_ids"]) == {r["audit_id"] for r in rows.values()}
     rc = rows["review_count"]
     assert (rc["token_id"], rc["ai_run_id"], rc["chat_doc_id"], rc["actor_user_id"], rc["node_key"]) == \
         ("tok_1", "aiv_1", CH1, "u_kim", mine)
     assert rc["before"] == {"value": values_before.get("review_count", 0), "stored": "review_count" in values_before}
-    assert rc["after"] == {"value": 2, "stored": True} and rc["changed"] is True
+    assert rc["after"] == {"value": 2, "stored": True, "clamped": False} and rc["changed"] is True
     assert rc["settings_version"] == version + 1
 
     # the same value again: nothing changes, still audited; null takes the default back (no stored row)
     again = card_roles.change(_caller(), mine, {"settings": {"review_count": 2}, "expected_settings_version": version + 1})
     assert again["changed_settings"] == [] and again["settings_version"] == version + 1
-    back = card_roles.change(_caller(), mine, {"settings": {"time_limit": None}, "expected_settings_version": version + 1})
-    assert back["changed_settings"] == ["time_limit"] and "time_limit" not in repository.values(FA, mine)
-    assert back["settings"]["time_limit"] == {**back["settings"]["time_limit"], "value": 240, "stored": False}
+    back = card_roles.change(_caller(), mine, {"settings": {"time_limit_sec": None}, "expected_settings_version": version + 1})
+    assert back["changed_settings"] == ["time_limit_sec"] and "time_limit_sec" not in repository.values(FA, mine)
+    assert back["settings"]["time_limit_sec"] == {"value": None, "stored": False, "default": 14400, "choices": None}
     assert [r["changed"] for r in _setting_audit(mine) if r["field"] == "review_count"] == [True, False]
 
 
@@ -148,7 +151,7 @@ def test_roles_and_settings_in_one_request_save_once(env, decided, guard):
 
 @pytest.mark.parametrize("settings, field, reason", [
     ({"review_count": -2}, "settings.review_count", "not_a_choice"),
-    ({"time_limit": 61}, "settings.time_limit", "not_a_choice"),
+    ({"verify_max_runs": 0}, "settings.verify_max_runs", "out_of_range"),
     ({"restart": 999999}, "settings.restart", "not_a_choice"),
 ])
 def test_a_value_the_screen_cannot_pick_is_refused_and_rolls_the_roles_back(env, decided, guard, settings, field, reason):
@@ -173,7 +176,7 @@ def test_a_setting_the_card_does_not_have_is_refused(env, decided, guard):
                                                               "expected_settings_version": before[2]}),
                    422, "invalid_request")
     assert err.params["errors"] == [{"field": "settings.restart", "reason": "setting_not_applicable",
-                                     "card_kind": "test", "applicable_settings": ["review_count"]}]
+                                     "card_kind": "test", "applicable_settings": TS_SETTINGS}]
     assert _snapshot(key) == before and _setting_audit() == []
     ok = card_roles.change(_caller(), key, {"settings": {"review_count": 1}, "expected_settings_version": before[2]})
     assert ok["changed_settings"] == ["review_count"]
@@ -237,14 +240,12 @@ def test_a_placement_writes_each_cards_settings_and_answers_them(env, decided):
                      {"label": "d"}])
     a, b, t, d = placed["cards"]
     assert repository.values(FA, a["node_key"])["review_count"] == 2
-    assert a["settings"]["review_count"] == 2 and a["settings"]["time_limit"] == 240
+    assert a["settings"]["review_count"] == 2 and a["settings"]["time_limit_sec"] is None    # not stored: null
     assert (b["settings"]["review_count"], b["settings"]["restart"]) == (1, 0)
     assert b["roles"]["execution"]["source"] == "chat"
-    assert t["settings"] == {"review_count": -1}
-    # A new card's own 검수 횟수 is copied from its group by the card init (v02test.0027 ``ai_roles.card_init``); nothing
-    # else, and none of the 검증 options, is stored for a card placed without settings.
-    assert set(repository.values(FA, d["node_key"])) <= {"review_count"} and set(d["settings"]) == {
-        "review_count", "restart", "time_limit", "verify_max_runs", "verify_run_minutes"}
+    assert t["settings"] == {"review_count": -1, "ai_judge_mode": "case_count", "ai_judge_run_sec": None, "ai_judge_runs": 5}
+    # a card placed without settings stores only the review count its group gives it (``ai_roles.card_init``)
+    assert set(repository.values(FA, d["node_key"])) <= {"review_count"} and list(d["settings"]) == RUN_SETTINGS
     rows = _setting_audit()
     assert sorted((r["node_key"], r["field"]) for r in rows) == sorted([
         (a["node_key"], "review_count"), (b["node_key"], "review_count"), (b["node_key"], "restart"),
@@ -254,8 +255,8 @@ def test_a_placement_writes_each_cards_settings_and_answers_them(env, decided):
 
 
 @pytest.mark.parametrize("card, field, reason", [
-    ({"label": "a", "settings": {"time_limit": 61}}, "cards[0].settings.time_limit", "not_a_choice"),
-    ({"label": "t", "doc_type": "TS", "settings": {"time_limit": 60}}, "cards[0].settings.time_limit",
+    ({"label": "a", "settings": {"verify_max_runs": 0}}, "cards[0].settings.verify_max_runs", "out_of_range"),
+    ({"label": "t", "doc_type": "TS", "settings": {"time_limit_sec": 3600}}, "cards[0].settings.time_limit_sec",
      "setting_not_applicable"),
     ({"label": "a", "settings": {"hold": True}}, "cards[0].settings.hold", "not_a_chat_setting"),
 ])
@@ -279,7 +280,8 @@ def test_a_settings_refusal_inside_the_guard_rolls_the_whole_placement_back(env,
     kept = card_role_store.placed_keys(FA, CH1)
     monkeypatch.setattr(service, "_precheck_settings", lambda cards, user_id=None: None)          # the choices changed meanwhile
     real = run_settings.check
-    monkeypatch.setattr(run_settings, "check", lambda kind, req, field, choices=None: real(kind, req, field, (0,)))
+    monkeypatch.setattr(run_settings, "check",
+                        lambda kind, req, field, choices=None, user_id=None: real(kind, req, field, (0,), user_id=user_id))
     err = _refused(lambda: _place([{"label": "a", "roles": {"execution": EXEC_CARD}, "settings": {"review_count": 2}}]),
                    422, "invalid_request")
     assert err.params["errors"][0]["reason"] == "not_a_choice"
@@ -312,10 +314,9 @@ def test_tools_and_cli_mention_offer_the_run_settings(monkeypatch):
 
     by_name = {t["name"]: t for t in tools.descriptors()}
     item = by_name["place_flow_cards"]["schema"]["properties"]["cards"]["items"]["properties"]
-    assert set(item["settings"]["properties"]) == {"review_count", "restart", "time_limit", "verify_max_runs", "verify_run_minutes"}
+    assert set(item["settings"]["properties"]) == set(RUN_SETTINGS + TS_SETTINGS)
     assert item["settings"]["additionalProperties"] is False
-    assert set(by_name["set_card_roles"]["schema"]["properties"]["settings"]["properties"]) == {
-        "review_count", "restart", "time_limit", "verify_max_runs", "verify_run_minutes"}
+    assert set(by_name["set_card_roles"]["schema"]["properties"]["settings"]["properties"]) == set(RUN_SETTINGS + TS_SETTINGS)
     assert "review_count" in by_name["set_card_roles"]["description"]
     assert "review count" in by_name["get_card_roles"]["description"]
     monkeypatch.setattr(authz, "caller_from_run", lambda run, flow_id, write: "CALLER")

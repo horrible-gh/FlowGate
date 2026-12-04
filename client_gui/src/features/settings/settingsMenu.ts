@@ -50,6 +50,8 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { key: 'account', scope: 'me', routeName: 'settings-me-account', path: '/settings/me/account', labelKey: 'gui.settings.me_nav.account', icon: 'user' },
   { key: 'theme', scope: 'me', routeName: 'settings-me-theme', path: '/settings/me/theme', labelKey: 'gui.taskbar.theme', icon: 'gear' },
   { key: 'agents', scope: 'me', routeName: 'settings-me-agents', path: '/settings/me/agents', labelKey: 'gui.agent_screen.title', icon: 'bot' },
+  // flowgate.v02test.0123 F123-3: my defaults of the card run times (GET/PATCH /me/card-run-defaults).
+  { key: 'card_run', scope: 'me', routeName: 'settings-me-card-run', path: '/settings/me/card-run', labelKey: 'gui.settings.me_nav.card_run', icon: 'timer' },
   { key: 'security', scope: 'me', routeName: 'settings-me-security', path: '/settings/me/security', labelKey: 'gui.settings.me_nav.security', icon: 'shield' },
   // Manage scope order: users, then teams (people grouped), then workspaces (where teams are added).
   // Users keeps its system action (system.user.read) and is not `modern`: it uses the existing /system/users API, so an

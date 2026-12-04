@@ -7,6 +7,6 @@
     "canvas": "{{route:cards.canvas}}",
     "current_run": "{{route:cards.run_current}}"
   },
-  "response": "Returns stored state. Display Flow and card names using flow_name and card_name.",
+  "response": "Read-only: returns stored state and never starts work. A chat call also returns the applied chat_mode; a failed edit_once yields read_only. Display Flow and card names using flow_name and card_name.",
   "errors": "For authentication failures or inaccessible Flows, inspect the response error."
 }

@@ -69,7 +69,7 @@ from flowgate.flow.card.documents import lines as card_lines
 from flowgate.flow.card.documents import slots as card_slots
 from flowgate.ai.roles import card_roles, role_store
 from flowgate.ai.roles.resolve import applicable_roles
-from flowgate.flow.card.settings import fields, context as settings_context
+from flowgate.flow.card.settings import fields, context as settings_context, run_defaults
 from flowgate.flow.card.settings.runtime import flow_access, run_reads
 from flowgate.flow.card.settings import repository
 from flowgate.delivery.gate.decisions.intake import settings_lock as gate_lock
@@ -137,7 +137,8 @@ def _payload(flow_id: str, node: dict, stored: dict, viewer=None, project_id=Non
                "flow_id": flow_id, "node_key": node["node_key"], "card_kind": kind,
                "locked": locked,
                "settings_version": repository.settings_version(flow_id, node["node_key"]),
-               "fields": fields.view(kind, stored, flow_access.repeat_choices(viewer))}
+               "fields": fields.view(kind, stored, flow_access.repeat_choices(viewer),
+                                     run_defaults.effective(viewer))}
     if kind == fields.CHECK:
         payload["lock_reason"] = reason
         payload["legacy"] = fields.legacy_view(kind, stored)      # history only: usage, the old merge target branch
@@ -401,7 +402,7 @@ def run_settings(flow_id: str, node: dict) -> dict:
         return {}
     kind = fields.card_kind(node.get("node_type"), node.get("doc_type"))
     return fields.run_plan(kind, repository.values(flow_id, node["node_key"]), node.get("node_type"),
-                           node.get("doc_type"))
+                           node.get("doc_type"), run_defaults.for_flow(flow_id))
 
 
 def result_type(flow_id: str, node: dict) -> Optional[str]:

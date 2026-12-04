@@ -580,7 +580,7 @@ def _command_args(loc: dict, junit_path: Path) -> list[str]:
 
 
 def _automatic_timeout(active) -> int:
-    """A Case saved before its own time limit existed: the value its card had (else 2 min)."""
+    """A Case saved before its own time limit existed: the value its card had (else the default)."""
     from flowgate.delivery.verify.runs import service as runner
     run_id = getattr(active, "run_id", None)
     run = db_test_runs.get_run(run_id) if run_id else None

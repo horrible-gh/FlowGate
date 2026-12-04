@@ -77,6 +77,12 @@ const settingsRoute: RouteRecordRaw = {
       component: () => import('@/features/settings/views/PersonalAgentSettingsView.vue'),
     },
     {
+      // flowgate.v02test.0123 F123-3: 내 설정 › 카드 실행 시간 (my defaults of the card run times), open to every signed-in person.
+      path: 'me/card-run',
+      name: 'settings-me-card-run',
+      component: () => import('@/features/settings/views/MeCardRunSettingsView.vue'),
+    },
+    {
       path: 'me/security',
       name: 'settings-me-security',
       component: () => import('@/features/settings/views/MeSecuritySettingsView.vue'),
