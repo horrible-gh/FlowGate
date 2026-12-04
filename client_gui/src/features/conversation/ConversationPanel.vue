@@ -98,7 +98,7 @@
       :selected-provider-id="state.selectedProviderId"
       :default-provider-id="state.defaultProviderId"
       :providers-status="state.providersStatus"
-      :ai-pick-status="state.activeChatId !== null ? state.chatProviderStatus : 'ready'"
+      :ai-pick-status="state.chatProviderStatus"
       :ai-pick-error="state.chatProviderError"
       :has-providers="session.hasProviders.value"
       :sending="state.sending || start.starting.value"

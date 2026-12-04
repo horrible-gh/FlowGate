@@ -10,7 +10,7 @@ import { type PendingTurn, upsertActivity } from './timeline'
 import type { ConversationScope } from './types'
 
 export function createSessionChatList(ctx: SessionContext): SessionChatListMembers {
-  const { applyChatProvider, applyPage, chatProviders, clearChat, draftOwnerKey, loadChatDocSettings, loadProviders,
+  const { applyPage, clearChat, draftOwnerKey, loadChatDocSettings, loadProviders,
     loadSettings, manualTitlesPending, oldestSeq, outbox, ownerKey, progress, publishOutbox, restoreLocalChatErrors,
     scopedOwnerKey, sendOwners, settleFollowUpOnOpen, source, state, storeSendPhase, titleGuard, titleRevision,
     titleRevisions, titleTerminal, touchTitle, unlistedChats, visibleOwner, visiblePending } = ctx
@@ -121,6 +121,8 @@ export function createSessionChatList(ctx: SessionContext): SessionChatListMembe
     // reloadChats set the status; TypeScript still holds the 'idle' assigned above.
     if ((state.chatsStatus as LoadStatus) === 'error') {
       openAfterList = { gen, resumeChatId, restoredDraft: restoredDraft && state.pending.some((p) => p.failed) }
+      // Meanwhile the Flow shows its draft, on the Flow's AI.
+      if (state.activeChatId === null) void ctx.loadDraftProvider()
       return
     }
     // The newest conversation of the Flow opens first — the earlier change: unless an earlier page (F5, a closed
@@ -129,6 +131,8 @@ export function createSessionChatList(ctx: SessionContext): SessionChatListMembe
     // the same Flow back after a blink (scope null) reopens the chat that was open, on its AI.
     const first = (resumeChatId !== null ? state.chats.find((c) => c.id === resumeChatId) : undefined) ?? state.chats[0]
     if (first && !(restoredDraft && state.activeChatId === null && state.pending.some((p) => p.failed))) await selectChat(first.id)
+    // No chat opened (none yet, or a held first message keeps its draft): the draft starts on the Flow's AI.
+    else if (state.activeChatId === null) void ctx.loadDraftProvider()
   }
 
   /**
@@ -195,16 +199,14 @@ export function createSessionChatList(ctx: SessionContext): SessionChatListMembe
     state.pending = outbox.get(ownerKey(chatId)) ?? []
     state.sending = progress.get(ownerKey(chatId))?.phase === 'sending'
     state.turnsStatus = 'loading'
-    // this chat's own AI, never the previous chat's; the stored pick follows from the server.
-    // a pick this screen already has for the chat is shown and usable at once; without one the
-    // chat waits for its stored pick ('loading': sending waits) instead of sending on my default AI meanwhile.
+    // this chat's AI is its Flow's AI, read from the server: the chat waits for it ('loading': sending waits) instead
+    // of sending meanwhile on the previous chat's AI, my default AI or a pick cached for this chat earlier (the Flow's
+    // AI may have been changed since in another chat of the Flow).
     let turnsRead: () => void = () => undefined
     ctx.openTurnsRead = new Promise<void>((resolve) => { turnsRead = resolve })
     state.chatProviderError = null
     if (source.fetchChatDocSettings) {
-      const cached = chatProviders.get(ownerKey(chatId)) ?? null
-      state.chatProviderStatus = cached ? 'ready' : 'loading'
-      if (cached) applyChatProvider(cached)
+      state.chatProviderStatus = 'loading'
       void loadChatDocSettings(chatId, gen)
     } else state.chatProviderStatus = 'ready'
     try {

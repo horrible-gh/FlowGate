@@ -38,6 +38,11 @@ export interface LivePoll { chatId: string; gen: number; runId: string; due: boo
 export interface Recovery { chatId: string; gen: number; wanted: ChatRefresh | null; done: Promise<void> }
 /** How a stop of the open chat's run went: nothing to stop, asked and not refused, refused, or no answer (it may have arrived). */
 export type StopOutcome = 'idle' | 'sent' | 'refused' | 'unconfirmed'
+/**
+ * Where a /me/chat-settings answer comes from: `mark` is settingsMark() when its request was sent; `write` when it
+ * answers a save, which saved the execution limits (`savedLimits`) or the Flow's AI (`savedPick`) itself or not.
+ */
+export interface SettingsAnswer { mark: number; write?: boolean; savedLimits?: boolean; savedPick?: boolean }
 
 export interface SessionCoreMembers {
   shownDraftIntent: string | null
@@ -153,11 +158,14 @@ export interface SessionProvidersMembers {
   stopProviderChanges: () => void
   providersLoaded: () => Promise<void>
   applyChatProvider: (pick: ChatPick | null, answered?: { providerId: string; name: string | null; } | null) => ChatPick | null
-  persistChatProvider: (chatId: string, providerId: string) => void
+  persistChatProvider: (chatId: string, providerId: string, scope?: ConversationScope | null) => void
   loadChatDocSettings: (chatId: string, gen: number) => Promise<void>
+  loadDraftProvider: () => Promise<void>
   retryChatProvider: () => void
   settingsCurrent: (gen: number, scope: ConversationScope | null) => boolean
-  applySettings: (settings: ChatSettings, scope: ConversationScope | null) => boolean
+  /** The moment a /me/chat-settings request is sent, to tell an answer older than a confirmed save. */
+  settingsMark: () => number
+  applySettings: (settings: ChatSettings, scope: ConversationScope | null, answer?: SettingsAnswer) => boolean
   loadSettings: (requestScope: ConversationScope | null, current?: () => boolean) => Promise<void>
 }
 

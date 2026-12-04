@@ -51,6 +51,8 @@ INTEGRATION_ONLY = (
     "219_commit_reflections.sql",
     "220_user_policy_sections.sql",
 )
+# Later files that read columns of INTEGRATION_ONLY files: a pre-merge database has not seen them either.
+AFTER_MERGE = ("224_chat_settings_scope.sql",)
 FULL_LIST = "('document', 'gate', 'custom', 'exec', 'join')"
 OLD_F116_LIST = "('document', 'gate', 'custom', 'join')"
 
@@ -76,7 +78,7 @@ def _pre_merge_f116_files(*, new_names: bool = False) -> dict[str, str]:
     new_names=True: a database that booted this Flow after the move to 221/222 but before the merge.
     """
     disk = _on_disk()
-    files = {n: b for n, b in disk.items() if n not in INTEGRATION_ONLY and n not in F116_FILES}
+    files = {n: b for n, b in disk.items() if n not in INTEGRATION_ONLY + AFTER_MERGE and n not in F116_FILES}
     if new_names:
         files[LINES] = disk[LINES]
         files[JOIN] = disk[JOIN]

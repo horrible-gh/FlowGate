@@ -7,19 +7,18 @@ import { ConversationPanel } from '@/features/conversation'
 import ConversationTimeline from '@/features/conversation/ConversationTimeline.vue'
 import { createConversationSession } from '@/features/conversation/conversationSession'
 import { buildTimeline } from '@/features/conversation/timeline'
-import type { ChatDocSettings, ChatDocSettingsPatch } from '@/features/conversation/types'
+import type { ChatDocSettings, ChatDocSettingsPatch, ChatSettings } from '@/features/conversation/types'
 import { createFakeSource, turn } from './fakeConversationSource'
 
 registerAppMessages(i18n)
 
-// flowgate.v02test.0025 — each chat keeps its own AI (and the run uses it), and under the context setting 체크포인트 사용
-// a chat's AI context starts at a message of the user's choice (⋯ menu: from this message / from the next message).
-// Both are stored per chat on the server.
+// The chat AI is one pick per Flow (and the run uses it), saved through /me/chat-settings with the Flow scope; a chat's
+// AI context can start at a message of the user's choice (the checkpoint), the only value stored per chat.
 const SCOPE = { projectId: 'p', groupId: 'p.m.0001' }
 const A = 'p.m.0001.0002-CH'
 const B = 'p.m.0001.0004-CH'
 
-async function setup(stored: Record<string, ChatDocSettings> = {}, init: Parameters<typeof createFakeSource>[0] = {}) {
+async function setup(stored: Record<string, ChatDocSettings> = {}, init: Parameters<typeof createFakeSource>[0] = {}, flowAi: string | null = null) {
   const fake = createFakeSource({
     chats: [
       { id: A, title: 'Auth bug', updatedAt: '2026-10-06T08:00:00Z' },
@@ -29,16 +28,15 @@ async function setup(stored: Record<string, ChatDocSettings> = {}, init: Paramet
       [A]: [turn(1, 'user', 'look', '2026-10-06T08:02:00Z'), turn(2, 'ai', 'done', '2026-10-06T08:03:00Z'), turn(3, 'user', 'next', '2026-10-06T08:04:00Z')],
       [B]: [turn(1, 'user', 'other chat', '2026-10-05T08:00:00Z')],
     },
-    settings: { ...createFakeSource().data.settings, sendAction: 'invoke_ai' as const },
+    settings: { ...createFakeSource().data.settings, sendAction: 'invoke_ai' as const, providerId: flowAi },
     ...init,
   })
   const server: Record<string, ChatDocSettings> = { ...stored }
   const source = fake.source
-  const empty: ChatDocSettings = { providerId: null, checkpointSeq: null, checkpointKind: null }
+  const empty: ChatDocSettings = { checkpointSeq: null, checkpointKind: null }
   source.fetchChatDocSettings = vi.fn(async (chatId: string) => ({ ...empty, ...server[chatId] }))
   source.saveChatDocSettings = vi.fn(async (chatId: string, patch: ChatDocSettingsPatch) => {
     const current: ChatDocSettings = { ...empty, ...server[chatId] }
-    if ('provider_id' in patch) current.providerId = patch.provider_id ?? null
     if ('context_checkpoint_seq' in patch) {
       current.checkpointSeq = patch.context_checkpoint_seq ?? null
       current.checkpointKind = current.checkpointSeq == null ? null : patch.context_checkpoint_kind ?? 'include'
@@ -52,32 +50,32 @@ async function setup(stored: Record<string, ChatDocSettings> = {}, init: Paramet
   return { ...fake, source, server, session }
 }
 
-describe('v02test.0025 each chat keeps its own AI', () => {
-  it('opens each chat on its stored AI, and a chat without one on my default AI', async () => {
-    const { session } = await setup({ [A]: { providerId: 'sonnet', checkpointSeq: null, checkpointKind: null } })
+describe('the Flow keeps one AI for all its chats', () => {
+  it('opens every chat of the Flow on the Flow\'s AI, and a Flow without one on my default AI', async () => {
+    const { session } = await setup({}, {}, 'sonnet')
     expect(session.state.activeChatId).toBe(A)
     expect(session.state.selectedProviderId).toBe('sonnet')
     await session.selectChat(B)
     await flushPromises()
-    expect(session.state.selectedProviderId).toBe('opus') // B has no pick: my default, not A's AI
+    expect(session.state.selectedProviderId).toBe('sonnet')
+    const other = await setup()
+    expect(other.session.state.selectedProviderId).toBe('opus')
   })
 
-  it('a pick is saved to that chat only and comes back when the chat is opened again', async () => {
-    const { session, source, server } = await setup()
+  it('a pick is saved for the Flow (not the chat) and the Flow\'s other chats open on it', async () => {
+    const { session, source, data } = await setup()
     session.selectProvider('sonnet')
     await flushPromises()
-    expect(source.saveChatDocSettings).toHaveBeenCalledWith(A, { provider_id: 'sonnet' })
+    expect(source.saveChatSettings).toHaveBeenCalledWith({ provider_id: 'sonnet' }, SCOPE)
+    expect(source.saveChatDocSettings).not.toHaveBeenCalled()
+    expect(data.settings.providerId).toBe('sonnet')
     await session.selectChat(B)
-    await flushPromises()
-    expect(session.state.selectedProviderId).toBe('opus')
-    expect(server[B]).toBeUndefined()
-    await session.selectChat(A)
     await flushPromises()
     expect(session.state.selectedProviderId).toBe('sonnet')
   })
 
-  it('the run of a send uses the chat\'s own AI', async () => {
-    const { session, source } = await setup({ [B]: { providerId: 'sonnet', checkpointSeq: null, checkpointKind: null } })
+  it('the run of a send uses the Flow\'s AI', async () => {
+    const { session, source } = await setup({}, {}, 'sonnet')
     await session.selectChat(B)
     await flushPromises()
     expect(await session.send('go')).toBe(true)
@@ -86,23 +84,27 @@ describe('v02test.0025 each chat keeps its own AI', () => {
   })
 
   it('a stored AI that is no longer offered falls back to my default AI', async () => {
-    const { session } = await setup({ [A]: { providerId: 'ghost', checkpointSeq: null, checkpointKind: null } })
+    const { session } = await setup({}, {}, 'ghost')
     expect(session.state.selectedProviderId).toBe('opus')
   })
 
-  it('a new chat starts on my default AI and keeps the AI picked in its draft', async () => {
-    const { session, source, server } = await setup({ [A]: { providerId: 'sonnet', checkpointSeq: null, checkpointKind: null } })
+  it('a new chat starts on the Flow\'s AI and stores the AI picked in its draft for the Flow', async () => {
+    const { session, source, data } = await setup()
     const start = createChatStart({ session, source, defaultTitle: () => '새 대화' })
     start.startNew()
     expect(session.state.selectedProviderId).toBe('opus')
     session.selectProvider('sonnet')
-    expect(source.saveChatDocSettings).not.toHaveBeenCalled() // nothing to store until the chat exists
+    const pickSaves = () => source.saveChatSettings.mock.calls.filter((call: unknown[]) => 'provider_id' in (call[0] as object)).length
+    expect(pickSaves()).toBe(0) // nothing to store until the chat exists
     expect(await start.send('hello')).toBe(true)
     await flushPromises()
     const chatId = session.state.activeChatId!
-    expect(server[chatId]?.providerId).toBe('sonnet')
+    expect(data.settings.providerId).toBe('sonnet')
+    expect(source.saveChatSettings).toHaveBeenCalledWith({ provider_id: 'sonnet' }, SCOPE)
     expect(session.state.selectedProviderId).toBe('sonnet')
     expect(source.startChatRun).toHaveBeenCalledWith(chatId, 'sonnet', expect.any(String), 'user_pick')
+    start.startNew()
+    expect(session.state.selectedProviderId).toBe('sonnet') // the next draft opens on the Flow's AI
   })
 
   it('a source without per-chat settings keeps one selection (behaviour before)', async () => {
@@ -120,7 +122,7 @@ describe('v02test.0025 each chat keeps its own AI', () => {
 
 describe('v02test.0025 context checkpoint', () => {
   it('loads, sets (from this message / from the next) and clears the open chat\'s checkpoint', async () => {
-    const { session, source } = await setup({ [A]: { providerId: null, checkpointSeq: 2, checkpointKind: 'include' } })
+    const { session, source } = await setup({ [A]: { checkpointSeq: 2, checkpointKind: 'include' } })
     expect([session.state.checkpointSeq, session.state.checkpointKind]).toEqual([2, 'include'])
     await session.setCheckpoint(3, 'exclude')
     expect(source.saveChatDocSettings).toHaveBeenLastCalledWith(A, { context_checkpoint_seq: 3, context_checkpoint_kind: 'exclude' })
@@ -140,7 +142,7 @@ describe('v02test.0025 context checkpoint', () => {
   })
 
   it('a refused save keeps the old checkpoint and says so', async () => {
-    const { session, source } = await setup({ [A]: { providerId: null, checkpointSeq: 2, checkpointKind: 'include' } })
+    const { session, source } = await setup({ [A]: { checkpointSeq: 2, checkpointKind: 'include' } })
     source.saveChatDocSettings.mockRejectedValueOnce(new Error('nope'))
     await session.setCheckpoint(3, 'exclude')
     expect([session.state.checkpointSeq, session.state.checkpointKind]).toEqual([2, 'include'])
@@ -237,25 +239,55 @@ describe('v02test.0025 context checkpoint', () => {
   })
 })
 
-describe('v02test.0108 F108-6 the chat\'s own times in saveSettings', () => {
-  it('keeps a time the chat PATCH stored even when /me/chat-settings fails afterwards', async () => {
+describe('the execution limits are mine (/me/chat-settings), not the chat\'s', () => {
+  it('saves them with the rest of the window in one /me/chat-settings PATCH', async () => {
     const { session, source } = await setup()
-    source.saveChatDocSettings.mockImplementationOnce(async () => ({ providerId: null, checkpointSeq: null, checkpointKind: null, timeoutSeconds: 3600, commandTimeoutSeconds: null }))
+    expect(await session.saveSettings({ send_action: 'none', timeout_seconds: 3600, card_followup_limit: 0 })).toBe(true)
+    expect(source.saveChatSettings).toHaveBeenLastCalledWith({ send_action: 'none', timeout_seconds: 3600, card_followup_limit: 0 }, SCOPE)
+    expect(source.saveChatDocSettings).not.toHaveBeenCalled()
+    expect([session.state.settings.timeoutSeconds, session.state.settings.cardFollowupLimit]).toEqual([3600, 0])
+  })
+
+  it('a refused save keeps every value as it was', async () => {
+    const { session, source } = await setup()
     source.saveChatSettings.mockRejectedValueOnce(new Error('nope'))
     expect(await session.saveSettings({ send_action: 'none', timeout_seconds: 3600 })).toBe(false)
-    expect(source.saveChatDocSettings).toHaveBeenLastCalledWith(A, { timeout_seconds: 3600 })
-    expect(session.state.settings.timeoutSeconds).toBe(3600) // what the server holds now
-    expect(session.state.settings.sendAction).toBe('invoke_ai') // the failed part stays as it was
+    expect(session.state.settings.timeoutSeconds).toBeNull()
+    expect(session.state.settings.sendAction).toBe('invoke_ai')
     expect(session.state.savingSettings).toBe(false)
   })
 
-  it('a patch of only the chat\'s times is not sent to /me/chat-settings', async () => {
+  it('every chat shows the same values', async () => {
     const { session, source } = await setup()
-    source.saveChatDocSettings.mockImplementationOnce(async () => ({ providerId: null, checkpointSeq: null, checkpointKind: null, timeoutSeconds: null, commandTimeoutSeconds: 60 }))
-    const calls = source.saveChatSettings.mock.calls.length
     expect(await session.saveSettings({ command_timeout_seconds: 60 })).toBe(true)
-    expect(source.saveChatSettings.mock.calls.length).toBe(calls)
+    await session.selectChat(B)
+    await flushPromises()
     expect(session.state.settings.commandTimeoutSeconds).toBe(60)
+    expect(source.fetchChatSettings).toHaveBeenLastCalledWith(SCOPE)
+  })
+
+  it('a chat read sent before a ⚙ save landed never undoes the saved limits', async () => {
+    const { session, source, data } = await setup()
+    expect(await session.saveSettings({ timeout_seconds: 60 })).toBe(true)
+    // B opens; its read was answered by the server before the next save landed (60), the answer comes late.
+    let answer!: (settings: ChatSettings) => void
+    source.fetchChatSettings.mockImplementationOnce(() => new Promise<ChatSettings>((resolve) => { answer = resolve }))
+    await session.selectChat(B)
+    await flushPromises()
+    const stale: ChatSettings = { ...data.settings, timeoutSeconds: 60, sourceAccessScope: SCOPE }
+    expect(await session.saveSettings({ timeout_seconds: 120 })).toBe(true)
+    expect(session.state.settings.timeoutSeconds).toBe(120)
+    answer(stale)
+    await flushPromises()
+    // The run uses 120 (the server's value) and the ⚙ window shows 120 too.
+    expect(data.settings.timeoutSeconds).toBe(120)
+    expect(session.state.settings.timeoutSeconds).toBe(120)
+    expect(session.state.chatProviderStatus).toBe('ready')
+    // A read sent after the save shows the server's values as they are.
+    data.settings.cardFollowupLimit = 2
+    await session.selectChat(A)
+    await flushPromises()
+    expect([session.state.settings.timeoutSeconds, session.state.settings.cardFollowupLimit]).toEqual([120, 2])
   })
 })
 
@@ -275,7 +307,7 @@ describe('v02test.0025 context setting 체크포인트 사용', () => {
 
   it('is the last choice of the ⚙ context list; saving it keeps the turn count and shows the ⋯ menu', async () => {
     i18n.global.locale.value = 'ko'
-    const { wrapper, source } = await mountPanel({ [A]: { providerId: null, checkpointSeq: 2, checkpointKind: 'exclude' } }, 'recent')
+    const { wrapper, source } = await mountPanel({ [A]: { checkpointSeq: 2, checkpointKind: 'exclude' } }, 'recent')
     // [recent]: the stored checkpoint is kept but not drawn, and no ⋯ menu.
     expect(wrapper.find('[data-test="tl-more"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="conv-checkpoint"]').exists()).toBe(false)
@@ -325,7 +357,7 @@ describe('v02test.0025 the checkpoint message is always loaded under 체크포�
       const oldest = list[0]?.seq ?? 1
       return { turns: list.map((t) => ({ ...t })), participants: [], myReadSeq: null, headSeq: HEAD, nextAfterSeq: null, prevBeforeSeq: oldest > 1 ? oldest : null }
     })
-    source.fetchChatDocSettings = vi.fn(async () => checkpoint ?? { providerId: null, checkpointSeq: null, checkpointKind: null })
+    source.fetchChatDocSettings = vi.fn(async () => checkpoint ?? { checkpointSeq: null, checkpointKind: null })
     source.saveChatDocSettings = vi.fn(async () => checkpoint!)
     const session = createConversationSession({ source, sleep: async () => undefined })
     await session.setScope(SCOPE)
@@ -335,7 +367,7 @@ describe('v02test.0025 the checkpoint message is always loaded under 체크포�
   }
 
   it('opening a chat whose checkpoint is older than the first page reads older pages until it is on screen', async () => {
-    const { session, olderReads } = await setupLong('checkpoint', { providerId: null, checkpointSeq: 12, checkpointKind: 'include' })
+    const { session, olderReads } = await setupLong('checkpoint', { checkpointSeq: 12, checkpointKind: 'include' })
     expect(session.state.turns[0].seq).toBe(11) // 41~70, then 11~40: #12 is loaded, no further page
     expect(olderReads()).toEqual([71, 61, 51, 41, 31, 21])
     expect(session.state.hasMoreBefore).toBe(true) // #1~#10 stay behind [이전 대화]
@@ -343,9 +375,9 @@ describe('v02test.0025 the checkpoint message is always loaded under 체크포�
 
   it('a checkpoint already on screen, none at all, or another context setting reads nothing more', async () => {
     for (const [mode, checkpoint] of [
-      ['checkpoint', { providerId: null, checkpointSeq: 90, checkpointKind: 'exclude' }],
+      ['checkpoint', { checkpointSeq: 90, checkpointKind: 'exclude' }],
       ['checkpoint', null],
-      ['recent', { providerId: null, checkpointSeq: 12, checkpointKind: 'include' }],
+      ['recent', { checkpointSeq: 12, checkpointKind: 'include' }],
     ] as const) {
       const { session, olderReads } = await setupLong(mode, checkpoint)
       expect(session.state.turns[0].seq).toBe(71)
@@ -354,7 +386,7 @@ describe('v02test.0025 the checkpoint message is always loaded under 체크포�
   })
 
   it('switching the context setting to 체크포인트 사용 brings the stored checkpoint message on screen', async () => {
-    const { session, olderReads } = await setupLong('recent', { providerId: null, checkpointSeq: 12, checkpointKind: 'exclude' })
+    const { session, olderReads } = await setupLong('recent', { checkpointSeq: 12, checkpointKind: 'exclude' })
     expect(session.state.turns[0].seq).toBe(71)
     expect(await session.saveSettings({ context_mode: 'checkpoint' })).toBe(true)
     await flushPromises()
@@ -363,7 +395,7 @@ describe('v02test.0025 the checkpoint message is always loaded under 체크포�
   })
 
   it('a failed older read stops there (the [이전 대화] button stays)', async () => {
-    const { session, source, olderReads } = await setupLong('recent', { providerId: null, checkpointSeq: 12, checkpointKind: 'include' })
+    const { session, source, olderReads } = await setupLong('recent', { checkpointSeq: 12, checkpointKind: 'include' })
     source.fetchTurns.mockRejectedValue(new Error('offline'))
     await session.saveSettings({ context_mode: 'checkpoint' })
     await flushPromises()
