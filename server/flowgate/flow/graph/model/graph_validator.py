@@ -20,7 +20,12 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Optional
 
-from flowgate.flow.graph.model.graph_model import PALETTE_DOC_TYPES, REPORT_DOC_TYPES, ROOT_DOC_TYPES, Graph
+from flowgate.flow.graph.model.graph_model import (
+    PALETTE_DOC_TYPES,
+    REPORT_DOC_TYPES,
+    ROOT_DOC_TYPES,
+    Graph,
+)
 from flowgate.flow.graph.model.policies import UNDECIDED
 
 _CODE_RANK = [

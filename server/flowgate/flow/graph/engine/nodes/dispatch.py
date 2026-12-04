@@ -2,7 +2,8 @@
 
 The registry maps a node type to its executor: ``document``, ``custom`` and ``gate``. A gate node hands
 no work out — no token, no mention, ``dispatch = null``; a person decides
-it through the gate decision API (``gate_service``, the plan S6-1). the earlier change the earlier implementation: a ``custom`` node
+it through the gate decision API (``gate_service``, the plan S6-1). F116-4: a ``join`` node (a join card) hands no work out
+either; opening it requests the merge of its incoming lines (``dispatch_join``). the earlier change the earlier implementation: a ``custom`` node
 (a Custom card) is a plain document card — handed out by the document executor as the document type its
 run writes (``graph_model.run_doc_type``: the work instruction T), whatever Palette category made it.
 The document executor hands the work out through the existing token service — called,
@@ -263,6 +264,15 @@ def dispatch_gate(_ctx, _row: dict) -> None:
     return None
 
 
+def dispatch_join(ctx, row: dict) -> None:
+    """F116-4 join card executor: nothing is issued (no token, no AI, ``dispatch`` null, as a gate). Opening it
+    requests its merge -- the incoming line branches into its own line, or, without git, its end at once -- through
+    the run's execution port (``graph_execution_hooks`` ``join_open``: ``run.result.join.open_join``, in this guard;
+    the Flow's drain after the commit). No handler registered: the card stays open, nothing is merged."""
+    graph_execution_hooks.call("join_open", ctx, row)
+    return None
+
+
 COMMAND_ISSUED_TO = "server"
 
 
@@ -276,6 +286,7 @@ def dispatch_exec(ctx, row: dict) -> dict:
 
 _EXECUTORS: dict[str, Callable[[Any, dict], Optional[dict]]] = {
     "document": dispatch_document, "custom": dispatch_custom, "gate": dispatch_gate, "exec": dispatch_exec,
+    "join": dispatch_join,
 }
 
 

@@ -1609,6 +1609,7 @@ source = [
   "flowgate/flow/graph/ports/card_settings_ports.py",
   "flowgate/flow/graph/projection/run_documents.py",
   "flowgate/flow/graph/run/execution/fencing.py",
+  "flowgate/flow/graph/run/execution/lines.py",
   "flowgate/flow/graph/run/execution/settle.py",
   "flowgate/flow/graph/run/execution/workspace.py",
   "flowgate/flow/graph/run/result/commit.py",
@@ -1643,6 +1644,8 @@ tests = [
   "tests/regression/graph_workflow/test_graph_attempt_workspaces_0061_part02.py",
   "tests/regression/graph_workflow/test_graph_attempt_workspaces_0061_part03.py",
   "tests/regression/graph_workflow/test_graph_execution_capacity_0061.py",
+  "tests/regression/graph_workflow/test_graph_join_card_f116_4.py",
+  "tests/regression/graph_workflow/test_graph_line_branches_f116_3.py",
   "tests/regression/graph_workflow/test_graph_run_base_cross_prepare_v02gui_0025.py",
   "tests/regression/graph_workflow/test_graph_run_base_window_v02gui_0015.py",
   "tests/regression/graph_workflow/test_graph_stop_fencing_0061.py",
@@ -1831,6 +1834,9 @@ source = [
   "sql/migrations/**",
 ]
 tests = [
+  "tests/flowgate/test_graph_join_card_api_f116_4.py",
+  "tests/flowgate/test_graph_line_bands_f116_5.py",
+  "tests/flowgate/test_graph_lines_f116_2.py",
   "tests/modules/flow_gate/graph_workflow/domain/test_graph_canvas_domain_0045.py",
   "tests/modules/flow_gate/graph_workflow/domain/test_graph_definition_domain_0045.py",
   "tests/modules/flow_gate/graph_workflow/projection/test_graph_canvas_projection_0045.py",
@@ -2386,6 +2392,12 @@ source = [
   "flowgate/flow/workflow/repository/commands.py",
   "flowgate/infra/db/connection.py",
   "flowgate/infra/db/dialect.py",
+  "flowgate/infra/process/command_limits.py",
+  "flowgate/infra/process/command_queue.py",
+  "flowgate/infra/process/command_requests.py",
+  "flowgate/infra/process/command_runs.py",
+  "flowgate/infra/process/memory_limit.py",
+  "flowgate/infra/process/stdout_copy.py",
   "flowgate/shared/fixed_tuning.py",
   "flowgate/workspace/document/attachments/read_limit.py",
   "flowgate/workspace/project/repository/env_vars.py",
@@ -2418,6 +2430,9 @@ tests = [
   "tests/test_db_log_default_0559.py",
   "tests/test_settings_blank_int_0101.py",
   "tests/test_system_runtime_settings_0113.py",
+  "tests/test_command_limits_f127.py",
+  "tests/test_command_queue_f127.py",
+  "tests/test_command_spawn_guard_f127.py",
 ]
 also = []
 

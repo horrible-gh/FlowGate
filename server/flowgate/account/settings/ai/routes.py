@@ -70,6 +70,8 @@ class ProviderProbeIn(BaseModel):
     # a remote CLI form is refused, never launched on this host.
     exec_location: str | None = None
     prompt: str | None = None
+    # F130: an API row is tested from its saved settings (the key never travels in the form).
+    provider_id: str | None = None
 
 
 class CliPresetCommandIn(BaseModel):
@@ -319,6 +321,14 @@ def put_my_ai_providers(body: UserAiSettingsPut, user=Depends(get_current_user))
         raise HTTPException(status_code=409, detail={"code": "provider_in_use", "reason": exc.reason}) from exc
     except _svc.AiSettingsValidationError as exc:
         raise _validation_error(exc)
+
+
+@router.post("/me/ai-providers/{provider_id}/test-provider")
+def test_my_ai_provider(provider_id: str, user=Depends(get_current_user)):
+    """F130: 실행 확인 of one of the caller's own saved API connections (one baseline prompt with
+    its stored key: a local API from this server toward a public address only, a remote API on
+    its Agent). Another user's AI is never tried. Diagnostic only — never persists anything."""
+    return _probe.probe_user_api(user["user_id"], provider_id)
 
 
 @router.put("/me/ai-default")

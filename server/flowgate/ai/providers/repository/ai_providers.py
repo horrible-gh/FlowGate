@@ -217,9 +217,24 @@ def get_secret(project_id: Optional[str], provider_id: str) -> Optional[str]:
     if no key had ever been configured.
     """
     # provider_id is the table's PK: the scope argument only mattered while projects owned
-    # rows. A user's own AI is never readable here (it does not run on the server).
+    # rows. A user's own AI is never readable here: its key is read as its owner's
+    # (get_user_secret, F130 remote API / personal local API).
     del project_id
     row = _get_row_stored(None, provider_id)
+    return _crypto.decrypt_api_key(row.get("api_key")) if row else None
+
+
+def get_user_secret(owner_user_id: str, provider_id: str) -> Optional[str]:
+    """Raw api_key of one user's own AI, read as its owner (F130: the Job input of that owner's
+    Agent for a remote API; this server's guarded call for a local API). Same fail-loud rule
+    as get_secret."""
+    if not owner_user_id:
+        return None
+    where, params = _user_where(owner_user_id)
+    row = get_store()._fetch_one(
+        f"SELECT {_COLUMNS} FROM ai_providers WHERE {where} AND provider_id = ?",
+        params + [provider_id],
+    )
     return _crypto.decrypt_api_key(row.get("api_key")) if row else None
 
 

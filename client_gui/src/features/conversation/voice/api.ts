@@ -62,8 +62,6 @@ export interface VoiceModel {
   installed: boolean
   realtime: boolean
   isDefault: boolean
-  available: boolean
-  unavailableReason: string | null
   languages: readonly string[]
   gpuRequired: boolean
   license?: string
@@ -90,8 +88,6 @@ export interface VoiceService {
   version: string
   license: string
   installed: boolean
-  available: boolean
-  unavailableReason: string | null
   components?: readonly VoiceComponent[]
   nativeNotices?: readonly string[]
   /** F86 contract 1: fixed notice keys, shown as `t('gui.licenses.notice.<key>')`; empty when the server sends none. */
@@ -111,6 +107,8 @@ export interface VoiceInstallJob {
   totalBytes: number
   done: boolean
   error: { code: string; message: string } | null
+  /** Present (true) when the job reinstalls an installed model. */
+  reinstall?: true
 }
 
 export interface VoiceTranscription {
@@ -236,8 +234,6 @@ function toModel(raw: Record<string, unknown>): VoiceModel {
     installed: raw.installed === true,
     realtime: raw.realtime === true,
     isDefault: raw.is_default === true,
-    available: raw.available !== false,
-    unavailableReason: textOrNull(raw.unavailable_reason),
     languages: Array.isArray(raw.languages) ? raw.languages.filter((l): l is string => typeof l === 'string') : [],
     gpuRequired: raw.gpu_required === true,
     license: text(raw.license),
@@ -272,8 +268,6 @@ export function toVoiceCatalog(raw: unknown): VoiceService[] {
       nativeNotices: Array.isArray(s.native_notices) ? s.native_notices.filter((n): n is string => typeof n === 'string') : [],
       noticeKeys: Array.isArray(s.notice_keys) ? s.notice_keys.filter((k): k is string => typeof k === 'string' && k !== '') : [],
       installed: s.installed === true || models.some((m) => m.installed),
-      available: s.available !== false,
-      unavailableReason: textOrNull(s.unavailable_reason),
       models,
     }]
   })
@@ -290,6 +284,7 @@ export function toInstallJob(raw: unknown): VoiceInstallJob {
     totalBytes: Number(value.total_bytes) || 0,
     done: value.done === true,
     error: toErrorInfo(value.error),
+    ...(value.reinstall === true ? { reinstall: true as const } : {}),
   }
 }
 
@@ -312,8 +307,10 @@ export const fetchVoiceStatus = async (): Promise<VoiceStatus> => toVoiceStatus(
 
 export const fetchVoiceCatalog = async (): Promise<VoiceService[]> => toVoiceCatalog(await call(() => getRequest<unknown>(`${VOICE}/catalog`)))
 
-export async function startVoiceInstall(selection: VoiceSelection): Promise<string> {
-  const data = await call(() => postRequest<{ install_id?: unknown }>(`${VOICE}/installs`, selection))
+/** `reinstall` = fetch, verify and test an installed model with its engine and tools again, then overwrite them. */
+export async function startVoiceInstall(selection: VoiceSelection, reinstall = false): Promise<string> {
+  const body = reinstall ? { service: selection.service, model: selection.model, reinstall: true } : selection
+  const data = await call(() => postRequest<{ install_id?: unknown }>(`${VOICE}/installs`, body))
   if (typeof data?.install_id !== 'string') throw new VoiceRequestError('install id missing', null, null)
   return data.install_id
 }

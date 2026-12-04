@@ -68,7 +68,7 @@ The web artifact deliberately includes the full project ledger and license direc
 
 | ID | Status | Operator decision / follow-up |
 | --- | --- | --- |
-| U1 | 제거됨 | SenseVoice removed from the product (not "show a notice and install"). Catalog entry, install path and license-acknowledgement flow deleted; requests are rejected with `voice_model_retired`. Leftover user files are shown as retired and never deleted automatically. The sherpa-onnx C ABI struct `SherpaOnnxOfflineSenseVoiceModelConfig` stays in voice_sherpa_abi.py only to keep the native struct layout; it is not a model file or catalog entry. |
+| U1 | 제거됨 | SenseVoice removed from the product (not "show a notice and install"). Catalog entry, install path and license-acknowledgement flow deleted; requests are rejected with `voice_model_retired`. Leftover user files are shown as retired and never deleted automatically. The sherpa-onnx C ABI struct `SherpaOnnxOfflineSenseVoiceModelConfig` stays in sherpa_abi.py only to keep the native struct layout; it is not a model file or catalog entry. |
 | U2 | 미포함 확정 | No Korean sample is shipped. Users upload or record their own audio; Korean models keep the load_only self-test. |
 | U3 | 유지 · 판매 결정 시 출원 | The FlowGate name is kept. File a trademark application when commercial sale is decided (Korea: classes 9 and 42). The displayed product name is read from one place (`client_gui/src/shared/productName.ts`); the screen wording is unchanged. |
 | U4 | 변경 없음 · 일본 판매 시 선택 | No design change: centered taskbar and translucent dock stay; the 2×2 icon was already replaced. A J-PlatPat search is optional if the product is sold in Japan. |

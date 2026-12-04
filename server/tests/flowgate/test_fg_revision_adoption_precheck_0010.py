@@ -56,8 +56,10 @@ def candidate(env, monkeypatch):
         definition_store.create_draft(FA, 1, "u_kim")
         added = {**record["nodes"][0], "node_key": "gn_added", "doc_type": "T", "label": "Added"}
         nodes = record["nodes"] + [added]
-        edges = record["edges"] + [{"edge_id": "ge_added", "source": record["nodes"][0]["node_key"],
-                                    "target": "gn_added", "condition": None}]
+        # F116-2 card attach rule: the added card follows the confirm card (a line end), not the root whose next card
+        # (the confirm card) has run.
+        end = next(n["node_key"] for n in record["nodes"] if n["node_type"] == "gate")
+        edges = record["edges"] + [{"edge_id": "ge_added", "source": end, "target": "gn_added", "condition": None}]
         definition_store.replace_draft_content(FA, nodes, edges)
     return env, saved["key_map"], nodes, edges
 

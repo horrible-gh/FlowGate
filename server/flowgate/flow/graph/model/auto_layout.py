@@ -99,14 +99,21 @@ def layered_depths(keys: Sequence[str], edges: Iterable[tuple[str, str]]) -> dic
     return depth
 
 
-def _layered(placer: "_Placer", keys: Sequence[str], edges, origin_x: float, origin_y: float) -> None:
+def _layered(placer: "_Placer", keys: Sequence[str], edges, origin_x: float, origin_y: float,
+             lines: Optional[Mapping[str, Optional[int]]] = None) -> None:
+    """``lines`` (F116-2, requirement 3.4): ``node_key -> line number`` computed by the server from the arrows. A card
+    on a line is drawn on its line's row (``(line - 1) * AUTO_STACK_DY``) at its depth, so a card a chat places with
+    only ``after`` and arrows lands on the line the server computed; a card on no line keeps the stacked order."""
     depth = layered_depths(keys, edges)
     by_depth: dict[int, list[str]] = {}
     for k in keys:
         by_depth.setdefault(depth[k], []).append(k)
+    lines = lines or {}
     for d in sorted(by_depth):
         for j, key in enumerate(sorted(by_depth[d])):
-            placer.auto(key, origin_x + AUTO_X_STEP * d, origin_y + AUTO_STACK_DY * j)
+            line = lines.get(key)
+            row = (line - 1) if isinstance(line, int) and line >= 1 else j
+            placer.auto(key, origin_x + AUTO_X_STEP * d, origin_y + AUTO_STACK_DY * row)
 
 
 def layout(
@@ -118,6 +125,7 @@ def layout(
     graph_nodes: Sequence[str] = (),
     graph_edges: Iterable[tuple[str, str]] = (),
     saved: Optional[Mapping[str, tuple[float, float]]] = None,
+    lines: Optional[Mapping[str, Optional[int]]] = None,
 ) -> dict[str, dict]:
     """Return ``{node_key: {"x", "y", "source"}}`` for every given key.
 
@@ -128,6 +136,7 @@ def layout(
     - ``graph``: ``graph_nodes`` in layers from (0, 0); ``free_docs`` on a row 200 below the
       lowest Graph node.
     - anything else: ``others`` ordered by node key on one row.
+    - ``lines`` (F116-2): a Graph / draft node on a line is drawn on its line's row; a saved coordinate still wins.
     """
     saved = saved or {}
     graph_edges = list(graph_edges)
@@ -136,7 +145,7 @@ def layout(
     if projection == "documents":
         for i, key in enumerate(free_docs):
             placer.auto(key, AUTO_X_STEP * i, 0)
-        _layered(placer, graph_nodes, graph_edges, 0, DRAFT_ROW_Y_DOCUMENTS)
+        _layered(placer, graph_nodes, graph_edges, 0, DRAFT_ROW_Y_DOCUMENTS, lines)
     elif projection == "sequence":
         prev: Optional[str] = None
         for key in chain:
@@ -149,7 +158,7 @@ def layout(
         for k, key in enumerate(free_docs, start=1):
             placer.auto(key, AUTO_X_STEP * k, FREE_DOC_ROW_Y_SEQUENCE)
     elif projection == "graph":
-        _layered(placer, graph_nodes, graph_edges, 0, 0)
+        _layered(placer, graph_nodes, graph_edges, 0, 0, lines)
         bottom = max((placer.placed[k]["y"] for k in graph_nodes), default=0)
         for i, key in enumerate(free_docs):
             placer.auto(key, AUTO_X_STEP * i, bottom + FREE_DOC_ROW_GAP_GRAPH)

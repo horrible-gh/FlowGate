@@ -21,7 +21,7 @@
   "server/flowgate/workspace/document/core/roots/conversion.py": {},
   "server/flowgate/workspace/document/attachments/conversion.py": {},
   "server/flowgate/delivery/verify/runs/service.py": {
-    "_start_service_step": "PORT"
+    "_finalize_services": "PORT"
   },
   "server/flowgate/workspace/document/workflow/process.py": {
     "create_workflow_root": "PORT",

@@ -11,7 +11,8 @@ import re
 import secrets
 import wave
 
-from voice_sherpa_abi import SherpaOnnxOnlineRecognizerConfig, SherpaOnnxOfflineRecognizerConfig
+# Started as a script, so this directory is on sys.path and holds sherpa_abi.py.
+from sherpa_abi import SherpaOnnxOnlineRecognizerConfig, SherpaOnnxOfflineRecognizerConfig
 
 
 def native_path(path):
@@ -22,7 +23,9 @@ def native_path(path):
 
 class Recognizer:
     def __init__(self, library, model_dir):
-        self.dll_dirs = [os.add_dll_directory(native_path(p)) for p in {library.parent, library.parent.parent / "bin"} if p.is_dir()]
+        # Windows resolves dependent DLLs from added directories; Linux uses the library RPATH ($ORIGIN).
+        self.dll_dirs = ([os.add_dll_directory(native_path(p)) for p in {library.parent, library.parent.parent / "bin"} if p.is_dir()]
+                         if hasattr(os, "add_dll_directory") else [])
         self.lib = C.CDLL(native_path(library))
         self.stream = None
         self.online = any(model_dir.rglob("encoder*.onnx"))
@@ -46,7 +49,7 @@ class Recognizer:
             config.enable_endpoint = 0
         else:
             # Only streaming transducer models are in the catalog. The SenseVoice offline
-            # model was removed (F86-7); its ABI struct stays in voice_sherpa_abi.py for layout.
+            # model was removed (F86-7); its ABI struct stays in sherpa_abi.py for layout.
             raise RuntimeError("Unsupported sherpa-onnx model: streaming encoder/decoder/joiner files are required")
         prefix = "Online" if self.online else "Offline"
         self.create = self.function("SherpaOnnxCreate" + prefix + "Recognizer", [C.POINTER(type(config))], C.c_void_p)

@@ -200,6 +200,12 @@ export default {
         required_for_remote_cli: 'リモート CLI では必須です。',
         invalid_target_agent: '選択した Agent が見つかりません。',
         target_agent_unavailable: '選択した Agent は利用できません。',
+        required_for_remote_api: 'リモート API では必須です。',
+        target_agent_no_api: '選択した Agent は API 実行 (ai_api) を報告していません。API を実行できる Agent を選んでください。',
+        invalid_url: 'http:// または https:// で始まるアドレスを入力してください。空白、認証情報、? や # 以降は使えません。',
+        required_for_custom: '直接入力では必須です。',
+        // F130: a personal local API is called by this server, so only a public address can be saved.
+        private_address: 'マイ AI のローカル API には公開インターネットのアドレスだけを使えます。localhost、127.x、10.x、172.16〜31.x、192.168.x、169.254.x などの内部アドレスは保存できません。社内ネットワークのモデルはリモート API で登録してください。',
       },
       toast_invalid: '入力値が正しくありません。各項目を確認してください。',
       unsaved_badge: '未保存',

@@ -14,7 +14,7 @@ import { mockCliCatalog } from './cliCatalogMock'
 
 registerAppMessages(i18n)
 const cli = (id: string): ProviderItem => ({ id, name: id, exec_type: 'cli', kind: 'custom', enabled: true, cli_command: 'fake-cli' })
-const apiItem: ProviderItem = { id: 'api', name: 'API', exec_type: 'api', kind: 'custom', enabled: true, api_model: 'fake-model', api_key_set: true }
+const apiItem: ProviderItem = { id: 'api', name: 'API', exec_type: 'api', kind: 'custom', enabled: true, api_model: 'fake-model', api_base_url: 'https://fake.test/v1', api_key_set: true }
 const wrappers: VueWrapper[] = []
 function keep<T extends VueWrapper>(w: T): T { wrappers.push(w); return w }
 function input(selector: string, value: string) {
@@ -66,7 +66,7 @@ describe('0095 provider field contract', () => {
   })
   it('accepts exact field lengths and counts Unicode like the server', () => {
     expect(validateProvider({ ...cli('cli'), name: '😀'.repeat(100), cli_command: 'x'.repeat(4000) })).toEqual([])
-    expect(validateProvider({ ...apiItem, api_model: 'x'.repeat(200), api_base_url: 'x'.repeat(500), api_key: 'x'.repeat(1000) })).toEqual([])
+    expect(validateProvider({ ...apiItem, api_model: 'x'.repeat(200), api_base_url: 'https://h.test/' + 'x'.repeat(485), api_key: 'x'.repeat(1000) })).toEqual([])
   })
   it('prevents an empty command/model from emitting a save and enables valid input', async () => {
     const w = dialog(null)

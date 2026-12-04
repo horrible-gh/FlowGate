@@ -87,7 +87,7 @@ describe('menu definition', () => {
 
   it('System no longer lists Users or All projects, and its pages need no "accounts" group', () => {
     const system = SETTINGS_PAGES.filter((page) => page.scope === 'system')
-    expect(system.map((page) => page.key)).toEqual(['general', 'run', 'connection', 'startup', 'agents', 'env', 'voice'])
+    expect(system.map((page) => page.key)).toEqual(['general', 'connection', 'keys', 'logs', 'voice', 'work', 'commands', 'env', 'agents'])
     expect(SETTINGS_PAGES.some((page) => /^\/settings\/system\/(users|projects)/.test(page.path))).toBe(false)
     expect(system.map((page) => page.groupKey)).not.toContain('gui.settings.system_groups.accounts')
   })
@@ -109,7 +109,7 @@ describe('links and clean-up', () => {
         expect(i18n.global.te(key, locale), `${locale} ${key}`).toBe(false)
       }
       expect(i18n.global.te('gui.settings.projects.filters.inactive', locale)).toBe(true)
-      expect(i18n.global.te('gui.settings.system_groups.ops', locale)).toBe(true)
+      expect(i18n.global.te('gui.settings.system_groups.server', locale)).toBe(true)
     }
   })
 })
@@ -138,6 +138,43 @@ describe('former addresses on the app router', () => {
     const route = await go('/settings/system/projects')
     expect(route.fullPath).toBe('/settings/project')
     expect(route.name).toBe('settings-project')
+  })
+
+  // F127-2: AI 실행 became AI 작업; 서버 시작 설정 was split by subject and starts with 접속.
+  it('/settings/system/run opens AI 작업 and /settings/system/startup opens 접속', async () => {
+    expect((await go('/settings/system/run')).name).toBe('settings-system-work')
+    await go('/')
+    expect((await go('/settings/system/startup')).name).toBe('settings-system-connection')
+    await go('/')
+    expect((await go('/settings/system/connection')).fullPath).toBe('/settings/system/connection')
+  })
+
+  // F127-2: the URL follows the same rule as the menu. A read-only account (system.settings.read) opens 일반 only;
+  // typing a managing screen, or a former address that redirects to one, lands on the overview.
+  it('a read-only account is sent to the overview from every managing System screen and from run / startup', async () => {
+    setCurrentUser({ username: 'viewer', email: null, isAdmin: false })
+    grantSystem(['system.settings.read'])
+    expect((await go('/settings/system/general')).name).toBe('settings-system-general')
+    for (const url of ['connection', 'keys', 'logs', 'work', 'commands', 'voice', 'agents', 'env', 'run', 'startup?x=1#y'].map((s) => `/settings/system/${s}`)) {
+      await go('/')
+      expect((await go(url)).fullPath, url).toBe('/settings')
+    }
+  })
+
+  it('a delegated manager (system.settings.manage, not an administrator) opens the managing screens and 환경변수 · PATH', async () => {
+    setCurrentUser({ username: 'delegated', email: null, isAdmin: false })
+    grantSystem(['system.settings.read', 'system.settings.manage'])
+    for (const [url, name] of [
+      ['/settings/system/keys', 'settings-system-keys'],
+      ['/settings/system/logs', 'settings-system-logs'],
+      ['/settings/system/commands', 'settings-system-commands'],
+      ['/settings/system/env', 'settings-system-env'],
+      ['/settings/system/run', 'settings-system-work'],
+      ['/settings/system/startup', 'settings-system-connection'],
+    ]) {
+      await go('/')
+      expect((await go(url)).name, url).toBe(name)
+    }
   })
 
   it('a person with system.user.read only opens Manage › Users (new and former address)', async () => {

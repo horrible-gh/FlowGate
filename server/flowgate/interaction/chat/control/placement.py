@@ -104,8 +104,8 @@ def _wire_node(node: dict) -> dict:
 def draft_body(record: dict, draft_version: int, chosen: Plan, cards: list[dict], gate_label: str,
                root: Optional[dict] = None) -> dict:
     """The whole draft save request: the definition as it is, the new cards chained in (``cards``: each with
-    ``doc_type``, ``label``, ``palette_item_id``). ``root`` (``label``, ``palette_item_id``): the new start card of a
-    plan with ``new_root``."""
+    ``doc_type``, ``label``, ``palette_item_id``; a join card also ``node_type`` join). ``root`` (``label``,
+    ``palette_item_id``): the new start card of a plan with ``new_root``."""
     nodes = [_wire_node(n) for n in record.get("nodes", [])]
     if chosen.new_root is not None:
         nodes.append({"node_key": None, "client_key": CLIENT_ROOT, "node_type": "document",
@@ -116,7 +116,9 @@ def draft_body(record: dict, draft_version: int, chosen: Plan, cards: list[dict]
               "condition": e.get("condition")} for e in record.get("edges", []) if e is not removed]
     keys = [f"{CLIENT_NODE}{i}" for i in range(len(cards))]
     for key, card in zip(keys, cards):
-        nodes.append({"node_key": None, "client_key": key, "node_type": "document", "doc_type": card["doc_type"],
+        # F116-4: a chat's join card (``node_type`` join, no document type) goes in as it is
+        nodes.append({"node_key": None, "client_key": key, "node_type": card.get("node_type") or "document",
+                      "doc_type": card["doc_type"],
                       "palette_item_id": card.get("palette_item_id"), "label": card["label"], "assignee": None})
     chain = [chosen.anchor] + keys
     if chosen.before is not None:
