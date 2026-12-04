@@ -223,7 +223,7 @@ import os as _os
 from typing import Optional as _Optional
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from .client_fallback import api_aware_fallback
+from .client_fallback import api_aware_fallback, is_install_path
 
 _CLIENT_GUI_DIST = _os.path.normpath(
     _os.path.join(_os.path.dirname(__file__), "..", "..", "client_gui", "dist")
@@ -315,6 +315,8 @@ async def _serve_client(full_path: str, request: Request):
     if _CTX and (full_path == _CTX or full_path.startswith(f"{_CTX}/")):
         return _not_found()
     if full_path == "api" or full_path.startswith("api/"):
+        return _not_found()
+    if is_install_path(full_path):
         return _not_found()
 
     # v0.1's old addresses (bookmarks, links in old documents) — whether or not a build is
