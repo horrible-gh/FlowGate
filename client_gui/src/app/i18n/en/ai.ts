@@ -82,6 +82,9 @@ export default {
       agent_missing: 'The saved Agent was not found. Pick another.',
       agent_no_api: 'No Agent that can run API calls (ai_api).',
       remote_api_hint: 'This Agent PC sends the API calls with curl. The key and request body never appear on a command line.',
+      // F130: my AI's local API is called by this server (public addresses only); its local CLI never runs.
+      personal_local_api_hint: 'The FlowGate server sends the API calls. Only public internet addresses can be used; internal addresses (localhost, company network) cannot be saved. Register an internal model as a remote API.',
+      personal_local_cli_note: 'A local CLI of my AI is not run on the server, so it does not appear in the AI lists of cards and chats. Register it as a remote CLI or an API.',
       field_api_base_url: 'API Base URL',
       field_api_model: 'Model',
       field_api_key: 'API key',
@@ -264,6 +267,7 @@ export default {
         remote_agent_unassigned: 'No target Agent assigned',
         remote_agent_unavailable: 'The target Agent is not available',
         remote_agent_offline: 'The target Agent is offline',
+        api_base_url_blocked: 'Not a public address (nothing is sent to internal addresses)',
         remote_agent_no_response: 'The Agent did not pick up the job',
         remote_agent_rejected: 'The Agent rejected the job',
         remote_agent_failed_before_start: 'The Agent could not start the job',

@@ -161,8 +161,10 @@ def test_one_branch_failed_while_another_waits_is_failed_with_its_reason(env, fo
     assert (r["state"], r["continues"]) == ("failed", False)              # ... and the command failed (c1)
     assert outcomes(r) == {keys["c1"]: "failed", keys["c2"]: "waiting"}
     assert r["counts"] == {"done": 0, "failed": 1, "waiting": 1}
+    # F138 v3 (C9/C10): the assignment cause ``inactive`` of a system AI is told as its reason code
     assert (r["failure"]["node_key"], r["failure"]["code"], r["failure"]["detail"]) == (keys["c1"], "ai_unavailable",
-                                                                                        "inactive")
+                                                                                        "system_ai_disabled")
+    assert r["failure"]["cause"]["reason"] == "system_ai_disabled"
     failed = [m for m in r["messages"] if m["error"]]
     assert [(m["code"], m["node_key"]) for m in failed] == [("ai_unavailable", keys["c1"])]
     assert r["roles"]["execution"] == [{"kind": "wait_unavailable", "ai_id": "aip_a", "ai_name": "AI aip_a"}]

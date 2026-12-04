@@ -138,7 +138,8 @@ describe('the no-op flow through the watch', () => {
     await flushPromises()
     expect(watch.state.resultOpen).toBe(true)
     expect(tell).not.toHaveBeenCalled()
-    expect(failureLine(t, te, failed)).toBe('작업 A: 단계를 진행하지 못했습니다 (start_refused:ai_disabled)')
+    // F138 v3 (C1): a refused start says its sentence only; the code is in the cause box and [상세]
+    expect(failureLine(t, te, failed)).toBe('작업 A: AI를 시작하지 못했습니다')
   })
 })
 

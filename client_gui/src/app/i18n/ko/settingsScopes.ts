@@ -5,6 +5,19 @@ export default {
   me_nav: {
     account: '계정 · 화면',
     security: '보안 · 세션',
+    card_run: '카드 실행 시간',
+  },
+  // flowgate.v02test.0123 F123-3: 내 설정 › 카드 실행 시간 (rows, the system value, the reset button).
+  card_run: {
+    run: '작업 카드',
+    test: '테스트카드',
+    time_limit_sec: '실행 제한 시간',
+    verify_run_sec: '검증 1회 시간',
+    ai_judge_run_sec: 'AI 판정 1회 시간',
+    code_case_timeout_sec: '코드 케이스 시간 제한',
+    system: '기본 {value}',
+    changed: '내 값',
+    reset: '기본값으로',
   },
   self: {
     access: {

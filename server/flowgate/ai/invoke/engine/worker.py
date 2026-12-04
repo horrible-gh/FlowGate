@@ -58,6 +58,7 @@ from flowgate.ai.invoke.engine.providers import api as provider_api
 from flowgate.delivery.report.self_check import progress as selfcheck_progress
 from flowgate.ai.invoke.engine.providers import remote as provider_remote
 from flowgate.ai.invoke.engine.providers import remote_api as provider_remote_api
+from flowgate.ai.invoke.engine.providers import personal_api as provider_personal_api
 from flowgate.ai.invoke.engine import submission_ledger
 from flowgate.ai.invoke.engine.providers import terminal
 from flowgate.ai.invoke.engine import review
@@ -398,8 +399,7 @@ def _worker(run: dict, chain: list[dict], prompt: str) -> None:
                 prepared = _svc()._prepare_retry_token(run)
                 selected_id = review.resolve_loop_provider(loop, loop["current_stage"])
                 # the run's requester may have picked their own AI.
-                selected = ai_settings_service.selectable_provider(
-                    run["project_id"], selected_id, run.get("issued_to"))
+                selected = ai_settings_service.run_selectable_provider(run, selected_id)
                 if prepared is None or selected is None:
                     run["outcome"] = "none"
                     run["end_reason"] = "document_review_loop_transition_failed"
@@ -1021,8 +1021,7 @@ def _retry_provider_chain(run: dict) -> list[dict]:
         return []
     try:
         # same provider, including the requester's own AI.
-        selected = ai_settings_service.selectable_provider(
-            run["project_id"], selected_provider_id, run.get("issued_to"))
+        selected = ai_settings_service.run_selectable_provider(run, selected_provider_id)
     except Exception:
         logger.warning("ai-invoke retry chain lookup failed for %s", run["run_id"], exc_info=True)
         return []
@@ -1511,14 +1510,23 @@ def _api_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
     secret_scope = run["project_id"] if run.get("chain_source") == "project" else None
     # F130: a remote API connection's model calls run as Jobs on its Agent (remote_api).
     # The owner rule and the target Agent are checked before anything else happens.
+    # F130: a personal local API connection (a user's own API AI this server calls) runs only
+    # for its owner, with its owner's key, and only toward a public address (personal_api).
     remote_transport = None
+    personal_local = provider_personal_api.is_personal_local_api(provider)
     if provider_remote_api.is_remote_api(provider):
         refused = provider_remote_api.precheck(provider, run)
+        if refused is not None:
+            return refused
+    elif personal_local:
+        refused = provider_personal_api.precheck(provider, run)
         if refused is not None:
             return refused
     try:
         if provider_remote_api.is_remote_api(provider):
             key = provider_remote_api.provider_secret(provider, secret_scope)
+        elif personal_local:
+            key = provider_personal_api.provider_secret(provider)
         else:
             key = ai_settings_service.get_provider_secret(secret_scope, provider.get("id"))
     except ApiKeyCryptoError:
@@ -1533,6 +1541,8 @@ def _api_execute(provider: dict, prompt: str, run: dict) -> tuple[str, Optional[
     )
     if provider_remote_api.is_remote_api(provider):
         remote_transport = provider_remote_api.run_transport(provider, run)
+    elif personal_local:
+        remote_transport = provider_api.public_http_post
     remote_wire = {"post": remote_transport} if remote_transport is not None else {}
 
     kind = provider.get("kind") or "openai"

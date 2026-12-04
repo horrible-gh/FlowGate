@@ -23,6 +23,7 @@ probe: fg-probe:golden-𠮷
 GET https://example.invalid/flowgate/api/v1/help (Index; help/items/{name}[/{child}])
 Read first: notices, conversation/read, conversation/turn, conversation/encoding
 When needed: documents/list, documents/partial, documents/unreadable, attachments/link, source_tools, cards/state, cards/ai_options, attachments/upload_request, cards/questions, cards/recovery, question/policy
+Card discard or its cancel: not in reading mode; tell the user to use the card menu (Discard…) or switch to execute or edit mode.
 
 ## Materials
 ---

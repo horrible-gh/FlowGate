@@ -333,5 +333,15 @@
     "method": "GET",
     "path": "/help/tools",
     "api": "v1"
+  },
+  "cards.discard": {
+    "method": "POST",
+    "path": "/flows/{flow_id}/nodes/{node_key}/discard",
+    "api": "v2/chat"
+  },
+  "cards.discard_cancel": {
+    "method": "DELETE",
+    "path": "/flows/{flow_id}/nodes/{node_key}/discard",
+    "api": "v2/chat"
   }
 }

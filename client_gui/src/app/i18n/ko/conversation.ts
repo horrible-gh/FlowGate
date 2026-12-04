@@ -317,6 +317,11 @@ export default {
       context_checkpoint_recent: '체크포인트 + 최대 X턴',
       // flowgate.v02test.0108 F108-6 — 명령 실행 제한 (대화 tab) / 채팅 최대 시간 (AI tab) and their [숫자][단위▾] units.
       command_limit: '명령 실행 제한',
+      // F139 — 명령 승인 (대화 tab, mine for every chat): user approval / always / refuse all.
+      command_policy: '명령 승인',
+      command_policy_user_approval: '사용자 승인',
+      command_policy_always_approve: '항상 승인',
+      command_policy_reject: '모두 거절',
       // F95 — 카드 후속 처리 (대화 tab): [3][회까지 ▾ / 안 함].
       card_followup: '카드 후속 처리',
       card_followup_times: '회까지',

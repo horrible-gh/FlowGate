@@ -159,6 +159,24 @@ export interface CommandLineStatus {
   waiting: number
   /** MiB, null = nothing recorded in the last 7 days */
   peak_7d_mb: number | null
+  /** the waiting and running requests of this line, oldest first (F127-5) */
+  queue?: CommandQueue
+}
+
+/** One request in the execution queue. `summary` is null for a command that took its slot directly. */
+export interface CommandQueueItem {
+  request_id: string
+  line: CommandLine
+  summary: string | null
+  status: 'queued' | 'running'
+  /** ISO time */
+  enqueued_at: string | null
+  started_at: string | null
+}
+
+export interface CommandQueue {
+  waiting: CommandQueueItem[]
+  running: CommandQueueItem[]
 }
 
 export interface CommandLimitsStatus {
@@ -186,3 +204,8 @@ export const saveCommandLimits = (updates: Record<string, RuntimeValue | null>) 
   send(() => patchRequest<CommandLimitsView>(`${API}/command-limits`, { updates }))
 
 export const getCommandLimitsStatus = () => send(() => getRequest<CommandLimitsStatus>(`${API}/command-limits/status`))
+
+/** [강제종료] on one row of the queue table: the server ends that request now, whatever holds it. */
+export const forceEndCommand = (line: CommandLine, requestId: string) =>
+  send(() => postRequest<{ ended: boolean }>(
+    `${API}/command-limits/queue/${encodeURIComponent(line)}/${encodeURIComponent(requestId)}/force-end`, {}))

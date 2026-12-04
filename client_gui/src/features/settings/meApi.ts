@@ -11,6 +11,7 @@ import { deleteRequest, getRequest, patchRequest, postRequest } from '@shared/ap
 import { UI_SETTINGS_PATH, type UiSettingsResponse } from '@shared/aiFinishedCardRetention'
 import i18n from '@shared/i18n'
 import { TASKBAR_STYLE_FIELD, type TaskbarStyle } from '@/core/overlay/modelessRegistry'
+import type { MyCardRunDefaultsPatch } from '@shared/myCardRunDefaults'
 
 export interface AuthSession {
   session_id: string
@@ -74,6 +75,15 @@ export const getUiSettings = () => call(() => getRequest<UiSettingsResponse>(UI_
 /** Theme writes carry only their own field; the other stored fields remain untouched. */
 export const saveTaskbarStyle = (style: TaskbarStyle) =>
   call(() => patchRequest<UiSettingsResponse>(UI_SETTINGS_PATH, { [TASKBAR_STYLE_FIELD]: style }), 'save_failed')
+
+// ── 카드 실행 시간 (GET/PATCH /me/card-run-defaults, flowgate.v02test.0123 F123-3) ───────────────────────────
+// The body is checked by @shared/myCardRunDefaults (toMyCardRunDefaults); PATCH carries only the changed field, null
+// clears my value, and answers the same shape as GET.
+
+export const getCardRunDefaults = () => call(() => getRequest<unknown>('/api/v1/me/card-run-defaults'), 'load_failed')
+
+export const saveCardRunDefaults = (update: MyCardRunDefaultsPatch) =>
+  call(() => patchRequest<unknown>('/api/v1/me/card-run-defaults', update), 'save_failed')
 
 // ── "보안" · "세션" ───────────────────────────────────────────────────────────────
 

@@ -153,6 +153,9 @@ def complete(project_id: str, provider_id: str, text: str, user_id: Optional[str
     if provider is not None and provider.get("exec_type") == "api" and provider.get("exec_location") == "remote":
         # F130: a remote API connection is called by its Agent.
         return backends.complete_remote_api(provider, text, timeout=timeout, max_tokens=MAX_TOKENS)
+    if provider is not None and backends.is_personal_local_api(provider):
+        # F130: the caller's own local API connection, called by this server (public addresses only).
+        return backends.complete_personal_api(provider, text, timeout=timeout, max_tokens=MAX_TOKENS)
     return backends.complete_prompt(project_id, provider_id, text, timeout=timeout, max_tokens=MAX_TOKENS)
 
 

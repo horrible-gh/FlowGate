@@ -79,10 +79,37 @@ export default {
     hold: 'Hold',
     // the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — このカードは実行で開かれません',
+    // F137 — a discarded card's mark and the discard confirmation.
+    discarded: '⊘ 破棄済み',
+    discarded_icon: '破棄されたカード — 実行で開かれず、下のカードと Flow はこのカードを待ちません',
+    discard: {
+      title: 'カードの破棄',
+      confirm_line: '「{card}」カードを破棄します。',
+      keep_line: 'カードは削除されず、灰色の「破棄済み」として残ります。指示書・レポートもそのまま保存されます。',
+      flow_line: '実行中またはレビュー待ちなら AI の作業を止め、下のカードと Flow はこのカードを待たずに進みます。',
+      undo_line: '同じメニューの「破棄を取り消す」で元に戻せます。',
+      reason_label: '理由 (任意)',
+      reason_placeholder: '例: 要件が変わって不要になった',
+      confirm: '破棄',
+      cancel: 'キャンセル',
+      close: '閉じる',
+      running: '破棄しています…',
+      failed: '破棄できませんでした。',
+      cancel_failed: '破棄を取り消せませんでした。',
+      refusals: {
+        graph_discard_done_node: '完了したカードは破棄できません。「ここから戻す」を使ってください。',
+        graph_run_locked: '実行を停止中のため今は変更できません。少し後で再試行してください。',
+        graph_time_machine_in_progress: '戻す作業中のため今は変更できません。',
+        flow_disposed: '破棄された Flow のカードは変更できません。',
+        node_not_found: 'カードが見つかりません。画面を更新してください。',
+      },
+    },
     card_menu: {
       hold_set: 'Hold を設定',
       hold_release: 'Hold を解除',
       time_machine: 'ここから戻す (Graph Time Machine)',
+      discard: '破棄…',
+      discard_cancel: '破棄を取り消す',
       with_reason: '{label} — {reason}',
       reasons: {
         run_locked: '実行中は変更できません',
@@ -155,6 +182,7 @@ export default {
       review_count_exhausted: 'レビュー回数を使い切り、最後の修正版は未レビューです。`次のステップ`または`全体実行`で再レビューしてください。承認だけでは完了しません。',
       
       action_required_new_attempt: 'Q&Aの回答で新しい attempt が必要とされましたが、まだ開かれていないためカードを再呼び出ししていません。`次のステップ`または`全体実行`で新しい attempt として開き直します。レビュー中のカードは停止してから実行してください。',
+      review_retry_exhausted: 'レビューが通過しないまま終了し、カードが停止しました。`次のステップ`または`全体実行`で再開します。',
     },
     // an intervention's failure cause (the closed review loop's stop_detail), shown as `<sentence>(<code>)`; others as sent.
     card_intervention_causes: {
@@ -163,7 +191,25 @@ export default {
       provider_failed: 'AIプロバイダーのエラー',
       timeout: '制限時間超過',
       providers_exhausted: '実行できるAIプロバイダーなし',
+      auto_reject_failed: 'レビュー結果で自動差し戻しできず',
+      awaiting_author_revision: '作成者の修正待ち',
     },
+    // F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI使用不可 badge's hover.
+    card_refusal_reasons: {
+      owner_no_project_access: 'カードAIの所有者にプロジェクト権限なし',
+      owner_inactive: 'カードAIの所有者アカウントが無効',
+      owner_missing: 'カードAIの所有者が見つからない',
+      ai_disabled: '所有者がカードAIをオフにしている',
+      personal_not_runnable: 'カードAIがリモートAgentに割り当てられていない',
+      project_inactive: 'プロジェクトが無効',
+      owner_check_unreadable: '所有者の権限を確認できない(しばらくして再実行)',
+      stored_provider_not_selectable: 'カードに保存されたAIを今は使えない',
+      system_ai_disabled: '管理者がカードAIをオフにしている',
+      ai_deleted: 'カードAIが削除された',
+      ai_not_allowed: 'プロジェクトで許可されていないAI',
+      ai_check_unreadable: 'AI情報を確認できない',
+    },
+    ai_unavailable_tip_more: '実行結果の[詳細]で原因を確認できます',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
     card_states: {

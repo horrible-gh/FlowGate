@@ -59,7 +59,8 @@ def record_step_targets(ctx, mode: str, decision, rerequested=()) -> None:
     if mode != engine.MODE_STEP:
         return
     from flowgate.flow.graph.run import hold
-    keys = sorted((set(decision.open) | set(rerequested or ())) - hold.held(ctx.flow_id))
+    from flowgate.flow.graph.run import discard
+    keys = sorted((set(decision.open) | set(rerequested or ())) - hold.held(ctx.flow_id) - discard.discarded(ctx.flow_id))
     if engine.set_run_command(ctx.run_id, engine.MODE_STEP, keys) != 1:
         raise AssertionError("step command missed its run")
     ctx.run["step_node_keys"] = keys

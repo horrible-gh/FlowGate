@@ -35,7 +35,8 @@
        was (same top padding); the buttons are 20x20 with a 13px icon. -->
   <div
     class="flow-node-card"
-    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true }"
+    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'is-discarded': data.discarded === true }"
+    :data-discarded="data.discarded ? 'true' : undefined"
     :style="{ '--flow-node-accent': kind.accent }"
     data-test="designer-canvas-node"
     :data-node-id="id"
@@ -61,17 +62,22 @@
       <span class="flow-node-kind" data-test="designer-canvas-node-kind">{{ t(kindLabelKey) }}</span>
       <!-- flowgate.v02test.0077: the card number right after the kind name (`작업 #3`); its hover names the short id. -->
       <span v-if="data.cardLocal" class="flow-node-no" :title="data.cardShort" data-test="designer-canvas-node-no">{{ data.cardLocal }}</span>
-      <span v-if="!data.hold && !data.commandCard && headerState && headerGlyph" class="flow-node-state is-card is-icon"
-        :class="`flow-node-state--${headerGlyph!.tone}`" role="img" :aria-label="headerTitle"
-        :title="headerTitle" :data-test="data.gateState ? 'designer-canvas-node-gate-state' : data.cardState ? 'designer-canvas-node-card-state' : 'designer-canvas-node-state'"
-        :data-state="headerState.key" :data-phase="data.cardState?.phase">
+      <!-- F138 v3 (C4): an AI 사용 불가 card's icon shows its bubble (AiUnavailableTip) on hover and keyboard focus, never a
+           title tooltip; its screen reader label is the bubble's first line. -->
+      <span v-if="!data.hold && !data.discarded && !data.commandCard && headerState && headerGlyph" ref="stateBadge" class="flow-node-state is-card is-icon"
+        :class="`flow-node-state--${headerGlyph!.tone}`" role="img" :aria-label="aiTip && aiTipReason ? aiTipLine : headerTitle"
+        :title="aiTip ? undefined : headerTitle" :data-test="data.gateState ? 'designer-canvas-node-gate-state' : data.cardState ? 'designer-canvas-node-card-state' : 'designer-canvas-node-state'"
+        :data-state="headerState.key" :data-phase="data.cardState?.phase"
+        :tabindex="aiTip ? 0 : undefined" :aria-describedby="aiTip && aiTipOpen ? aiTipId : undefined"
+        @mouseenter="aiTipOpen = aiTip" @mouseleave="aiTipOpen = false" @focus="aiTipOpen = aiTip" @blur="aiTipOpen = false">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path :d="headerIcon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </span>
+      <AiUnavailableTip v-if="aiTip" :open="aiTipOpen" :anchor="stateBadge" :label="aiTipLabel" :reason="aiTipReason" :id="aiTipId" />
       <!-- A command card's state is how its last run ended: the same head-row icon as any card state (shown only, never
            pressed); the words are its hover. -->
-      <span v-if="!data.hold && data.commandCard?.run" class="flow-node-state is-card is-icon"
+      <span v-if="!data.hold && !data.discarded && data.commandCard?.run" class="flow-node-state is-card is-icon"
         :class="`flow-node-state--${data.commandCard.run.tone}`" role="img" :aria-label="commandRunTitle"
         :title="commandRunTitle" data-test="designer-canvas-node-command-run"
         :data-glyph="data.commandCard.run.glyph">
@@ -124,6 +130,13 @@
         </svg>
         <span class="flow-node-sr">{{ uncarriedLabel }}</span>
       </span>
+      <!-- F137: a discarded card: the "⊘ 폐기됨" mark at the end of its head row (no state, no Hold). -->
+      <span
+        v-if="data.discarded"
+        class="flow-node-discarded"
+        :title="t('gui.designer.center.discarded_icon')"
+        data-test="designer-canvas-node-discarded"
+      >{{ t('gui.designer.center.discarded') }}</span>
       <span
         v-if="data.hold"
         class="flow-node-hold"
@@ -218,7 +231,8 @@ import { FLOW_NODE_HOLD_ICON, HEADER_GLYPHS, flowNodeKindView, flowNodeStateDisp
 import { openCommandCardWindow } from '../../inspector/features/commandCard/useCommandCardWindows'
 import type { FlowGateNodeData } from './vueFlowMapping'
 import { cardDocumentButtonKey, type CardDocumentButton, type CardDocumentOpen } from './cardDocumentButtons'
-import { cardStateReasonText } from '../graph/cardStateView'
+import { aiUnavailableTipReason, cardStateReasonText } from '../graph/cardStateView'
+import AiUnavailableTip from './AiUnavailableTip.vue'
 import { documentTitleShown } from '@/features/documentWindow/documentWindowModel'
 
 /** F116-5: the join card's glyph (two lines meeting into one) and color. */
@@ -345,6 +359,14 @@ const headerTitle = computed(() => {
   const reason = cardStateReasonText(shown, t)
   return reason ? `${label} (${reason})` : label
 })
+// F138 v3 (C4): the AI 사용 불가 card state's bubble — "AI 사용 불가 · <cause>" and where the cause is seen
+const aiTip = computed(() => !props.data.gateState && props.data.cardState?.key === 'ai_unavailable')
+const aiTipLabel = computed(() => (headerState.value ? t(headerState.value.labelKey) : ''))
+const aiTipReason = computed(() => aiUnavailableTipReason(headerState.value, t))
+const aiTipLine = computed(() => (aiTipReason.value ? `${aiTipLabel.value} · ${aiTipReason.value}` : aiTipLabel.value))
+const aiTipId = computed(() => `ai-unavailable-tip-${props.id}`)
+const stateBadge = ref<HTMLElement | null>(null)
+const aiTipOpen = ref(false)
 
 /** v02gui.0015 T2: the Not handed over mark's name and its hover sentence (a count that could not be read is said so). */
 const uncarriedLabel = computed(() => {

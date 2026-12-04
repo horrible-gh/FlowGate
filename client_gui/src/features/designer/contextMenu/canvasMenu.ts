@@ -53,7 +53,7 @@ export interface CanvasMenuInput extends PartInput<CanvasTarget, CanvasAvailabil
   /** The alignment / layout submenu, one group per separator (blank Canvas and multi-selected card). */
   readonly arrange?: readonly (readonly ArrangeChoice[])[]
 }
-const RUN_ICONS: Readonly<Record<CardRunCommand, string>> = { 'node.run.holdSet': '⏸', 'node.run.holdRelease': '▶', 'node.run.timeMachine': '↺' }
+const RUN_ICONS: Readonly<Record<CardRunCommand, string>> = { 'node.run.holdSet': '⏸', 'node.run.holdRelease': '▶', 'node.run.timeMachine': '↺', 'node.run.discard': '⊘', 'node.run.discardCancel': '↩' }
 function arrangeItem(command: 'canvas.arrange' | 'multi.arrange', labelKey: string, groups: readonly (readonly ArrangeChoice[])[]): MenuItem {
   const choices = groups.filter((group) => group.length)
   if (!choices.length) return a(command, labelKey, '≡')

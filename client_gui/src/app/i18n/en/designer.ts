@@ -79,10 +79,37 @@ export default {
     hold: 'Hold',
     // the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — a run does not open this card',
+    // F137 — a discarded card's mark and the discard confirmation.
+    discarded: '⊘ Discarded',
+    discarded_icon: 'Discarded card — a run does not open it, and the cards below it and the Flow do not wait for it',
+    discard: {
+      title: 'Discard card',
+      confirm_line: 'Discard the card "{card}".',
+      keep_line: 'The card is not deleted: it stays greyed as "Discarded", with its instruction and report kept.',
+      flow_line: 'If it is running or waiting for review, its AI work stops; the cards below it and the Flow go on without it.',
+      undo_line: 'Use "Undo discard" in the same menu to take it back.',
+      reason_label: 'Reason (optional)',
+      reason_placeholder: 'e.g. no longer needed after the requirement changed',
+      confirm: 'Discard',
+      cancel: 'Cancel',
+      close: 'Close',
+      running: 'Discarding…',
+      failed: 'Could not discard the card.',
+      cancel_failed: 'Could not undo the discard.',
+      refusals: {
+        graph_discard_done_node: 'A done card cannot be discarded. Use "Rewind from here".',
+        graph_run_locked: 'The run is stopping; try again in a moment.',
+        graph_time_machine_in_progress: 'A rewind is in progress; try again later.',
+        flow_disposed: 'Cards of a disposed Flow cannot change.',
+        node_not_found: 'The card was not found. Refresh the screen.',
+      },
+    },
     card_menu: {
       hold_set: 'Set Hold',
       hold_release: 'Release Hold',
       time_machine: 'Rewind from here (Graph Time Machine)',
+      discard: 'Discard…',
+      discard_cancel: 'Undo discard',
       with_reason: '{label} — {reason}',
       reasons: {
         run_locked: 'cannot change while the run runs',
@@ -155,6 +182,7 @@ export default {
       review_count_exhausted: 'Review attempts are used up and the last revision has not been reviewed. Re-review it with `Next step` or `Run all`; approval alone does not complete it.',
       
       action_required_new_attempt: 'A Q&A answer requires a new attempt, but none was opened, so the card was not called again. `Next step` or `Run all` reopens it as a new attempt. For a card in review, stop the run first.',
+      review_retry_exhausted: 'The review ended without passing and the card stopped. `Next step` or `Run all` moves it on again.',
     },
     // an intervention's failure cause (the closed review loop's stop_detail), shown as `<sentence>(<code>)`; others as sent.
     card_intervention_causes: {
@@ -163,7 +191,25 @@ export default {
       provider_failed: 'AI provider error',
       timeout: 'Time limit exceeded',
       providers_exhausted: 'No AI provider could run',
+      auto_reject_failed: 'Could not reject automatically after the review',
+      awaiting_author_revision: 'Waiting for the author to revise',
     },
+    // F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI unavailable badge's hover.
+    card_refusal_reasons: {
+      owner_no_project_access: "The card AI's owner has no access to this project",
+      owner_inactive: "The card AI's owner account is inactive",
+      owner_missing: "The card AI's owner cannot be found",
+      ai_disabled: 'The owner turned the card AI off',
+      personal_not_runnable: 'The card AI is not assigned to a remote Agent',
+      project_inactive: 'The project is inactive',
+      owner_check_unreadable: "The owner's access could not be checked (run again shortly)",
+      stored_provider_not_selectable: 'The AI stored on the card cannot be used now',
+      system_ai_disabled: 'An admin turned the card AI off',
+      ai_deleted: 'The card AI was deleted',
+      ai_not_allowed: 'An AI not allowed in this project',
+      ai_check_unreadable: "The AI's details could not be checked",
+    },
+    ai_unavailable_tip_more: 'You can see the cause in the run result [Details]',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
     card_states: {

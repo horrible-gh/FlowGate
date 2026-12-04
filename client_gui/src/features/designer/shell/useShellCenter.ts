@@ -3,7 +3,7 @@
 import type { ComputedRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { createFirstRunAiSetup } from '@/features/ai'
-import { documentRead, reviewActivityRead, reviewDocumentRead, reviewRunRead, reviewRunStart, settingsNodeHoldWrite } from '@/features/document'
+import { documentRead, reviewActivityRead, reviewDocumentRead, reviewRunRead, reviewRunStart, settingsNodeHoldWrite, settingsNodeDiscardWrite } from '@/features/document'
 import { useProjectStore } from '@/features/project'
 import { createDesignerCenterSession } from '../center/designerCenterSession'
 import { createServerFlowGraphSource } from '../center/graph/serverFlowGraphSource'
@@ -45,7 +45,8 @@ export function useShellCenter(projectId: ComputedRef<string | null>) {
     },
     // the document read lets auto-layout follow a v0.1 sequence root's supersede chain.
     // the card Hold of the card context menu goes through the card settings.
-    source: createServerFlowGraphSource(projectStore, documentRead, { write: settingsNodeHoldWrite }),
+    source: createServerFlowGraphSource(projectStore, documentRead, { write: settingsNodeHoldWrite },
+      { write: async (flowId, nodeKey, on, reason) => (await settingsNodeDiscardWrite(flowId, nodeKey, on, reason)).discarded }),  // F137
     // every placement (click, drag, context menu) passes here, so a default
     // card's label is made in the language of the placing moment, not of the selection.
     readDrop: (transfer) => {

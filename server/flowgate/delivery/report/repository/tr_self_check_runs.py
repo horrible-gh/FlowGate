@@ -1601,3 +1601,29 @@ def mark_ended_by_user(row: dict, actor_user_id: str) -> dict | None:
             "metadata": json.dumps({"self_check_run_id": rid, "stop_reason": row.get("recovery_reason"),
                                     "process_exit_confirmed": False})})
     return get_run(rid)
+
+
+def force_end_by_user(run_id: str, actor_user_id: str | None) -> dict | None:
+    """명령 실행 screen [강제종료]: an operator ends a started run now, with no owner-server or
+    tree proof and no prior stop request. Audit and terminal CAS commit together. None = the run
+    is not started (or already ended)."""
+    from flowgate.flow.workflow.repository import workflow_events
+    store = get_store()
+    row = get_run(run_id)
+    if row is None or row["status"] not in ("pending", "running"):
+        return None
+    now = now_iso()
+    with store.transaction():
+        changed = store._execute_affected(
+            "UPDATE tr_self_check_runs SET status = 'cancelled', recovery_state = 'recovered',"
+            " recovery_reason = 'force_ended_by_user', error_code = 'selfcheck_force_ended',"
+            " cancel_requested = 1, active_key = NULL, finished_at = ?, updated_at = ?"
+            " WHERE self_check_run_id = ? AND status IN ('pending', 'running')",
+            [now, now, run_id])
+        if not changed:
+            return None
+        workflow_events.create({"event_type": "selfcheck_force_end", "project_id": row["project_id"],
+            "group_id": row["group_id"], "actor_user_id": actor_user_id,
+            "from_state": row["status"], "to_state": "cancelled",
+            "metadata": json.dumps({"self_check_run_id": run_id, "process_exit_confirmed": False})})
+    return get_run(run_id)

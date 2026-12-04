@@ -7,6 +7,8 @@ export interface CardRunFacts {
   readonly dispatchErrorCode?: string | null
   /** the failed AI call's short cause (`provider_capacity`, ...); absent: none told. */
   readonly dispatchErrorDetail?: string | null
+  /** F138: why the card's AI was refused at its start (`owner_no_project_access`, ...); absent: none told. */
+  readonly startRefusalReason?: string | null
   readonly resultDocId?: string | null
   readonly status: string | null
   readonly awaitingApproval?: boolean
@@ -80,22 +82,59 @@ export const CARD_FAILURE_REASONS = ['provider_capacity', 'provider_failed', 'ti
  * (`gui.designer.center.card_intervention_reasons.*`). Q #544: an exhausted review is re-reviewed by `다음 단계` / `전체 실행`. */
 export const CARD_INTERVENTION_REASONS: Readonly<Record<string, string>> = {
   'review_not_passed:review_count_exhausted': 'review_count_exhausted',
+  // F134: a review that ended without passing after its retries — the card stopped; the command moves it again.
+  'review_not_passed:retry_exhausted': 'review_retry_exhausted',
   // the answers require a new attempt nobody opened — the card is not called again until then.
   'action_required:new_attempt': 'action_required_new_attempt',
+}
+
+/**
+ * F138 TC4: why a card's AI was refused at its start (the node wire's `dispatch.start_failure.reason`) worded as one
+ * line by message key (`gui.designer.center.card_refusal_reasons.*`) — the hover of the card's AI 사용 불가 badge
+ * (and the Inspector state pill). An `ai_unavailable` card's reason is then `start_refusal:<reason>`; a reason this
+ * screen does not know is shown as its code.
+ */
+export const CARD_REFUSAL_REASONS = ['owner_no_project_access', 'owner_inactive', 'owner_missing', 'ai_disabled', 'personal_not_runnable', 'project_inactive', 'owner_check_unreadable', 'stored_provider_not_selectable',
+  // F138 v3 §2: the role assignment stage's causes, told by the server as these codes in the wait's detail
+  'system_ai_disabled', 'ai_deleted', 'ai_not_allowed', 'ai_check_unreadable'] as const
+const REFUSAL_PREFIX = 'start_refusal:'
+
+/**
+ * F138 v3 (C4/C5/C9): the cause the AI 사용 불가 badge's bubble names after "AI 사용 불가 · " — a refused card AI's
+ * reason worded (`cardStateReasonText`); null for another state, or a card whose cause is not told (an older record:
+ * the bubble then says "AI 사용 불가" alone).
+ */
+export function aiUnavailableTipReason(
+  state: { readonly key: string; readonly reason?: string | null } | null | undefined,
+  t: (key: string) => string,
+): string | null {
+  if (state?.key !== 'ai_unavailable' || !state.reason?.startsWith(REFUSAL_PREFIX)) return null
+  return reasonText(state, t)
 }
 
 /** F98-4: the failure causes of a closed review loop (an intervention's `stop_detail`) worded by message key
  * (`gui.designer.center.card_intervention_causes.*`), shown as `<sentence>(<code>)`; any other cause as sent. */
 export const CARD_INTERVENTION_CAUSES = ['model_not_found', 'provider_capacity', 'provider_failed', 'timeout', 'providers_exhausted'] as const
 
+/** F134: the review loop's own stops (server review.py `AUTO_REJECT_FAILED_STOP_DETAIL`, `AUTHOR_REVISION_STOP_DETAIL`),
+ * by their code (alone, or before `:`) → message key (`gui.designer.center.card_intervention_causes.*`). They are not a
+ * failed AI call, so the sentence is shown alone; the server's wording stays in the run's records. */
+export const CARD_INTERVENTION_STOP_CAUSES: Readonly<Record<string, string>> = {
+  'automatic rejection failed': 'auto_reject_failed',
+  awaiting_author_revision: 'awaiting_author_revision',
+}
+
 /** F98-4: the shown text of an intervention's cause — a known code (alone, or before `:`) as `<sentence>(<cause>)`,
- * anything else as sent; null when there is none. */
+ * a review loop stop (F134) as its sentence alone, anything else as sent; null when there is none. */
 export function cardInterventionCauseText(cause: string | null | undefined, t: (key: string) => string): string | null {
   const raw = cause?.trim()
   if (!raw) return null
   // The review checkpoint prefixes terminal remote failures; retain the full raw detail for display.
   const detail = raw.startsWith('remote final failure:') ? raw.slice('remote final failure:'.length).trim() : raw
   const code = detail.split(':')[0].trim()
+  if (Object.prototype.hasOwnProperty.call(CARD_INTERVENTION_STOP_CAUSES, code)) {
+    return t(`gui.designer.center.card_intervention_causes.${CARD_INTERVENTION_STOP_CAUSES[code]}`)
+  }
   return (CARD_INTERVENTION_CAUSES as readonly string[]).includes(code)
     ? `${t(`gui.designer.center.card_intervention_causes.${code}`)}(${raw})`
     : raw
@@ -130,6 +169,10 @@ function reasonText(
   if (state.reason.startsWith('report_policy_unmet:')) {
     const count = state.reason.split(':')[1]
     return t('gui.inspector.documents.policy.unmet') + (count ? ` · ${t('gui.inspector.documents.policy.title')} ${count}` : '')
+  }
+  if (state.reason.startsWith(REFUSAL_PREFIX)) {
+    const code = state.reason.slice(REFUSAL_PREFIX.length)
+    return (CARD_REFUSAL_REASONS as readonly string[]).includes(code) ? t(`gui.designer.center.card_refusal_reasons.${code}`) : code
   }
   if (state.key === 'incomplete' && (CARD_FAILURE_REASONS as readonly string[]).includes(state.reason)) {
     return t(`gui.designer.center.card_failure_reasons.${state.reason}`)
@@ -171,7 +214,11 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
     if (turn) return turn
     const key = run?.question === true ? 'waiting_answer' : wait.code as CardStateKey
     const tone = key === 'ai_unavailable' ? 'danger' : key === 'ai_setup_required' ? 'warning' : 'neutral'
-    const reason = wait.detail || wait.role || null
+    // F138 TC4: a refused card AI tells its real cause (the badge's hover), not the bare start_refused code
+    // F138 v3 (C9): the role assignment stage's cause comes as the wait's detail (`ai_disabled` ...) — the same words
+    const told = wait.detail && (CARD_REFUSAL_REASONS as readonly string[]).includes(wait.detail) ? wait.detail : ''
+    const refusal = key === 'ai_unavailable' ? run?.startRefusalReason?.trim() || told : ''
+    const reason = refusal ? `${REFUSAL_PREFIX}${refusal}` : wait.detail || wait.role || null
     const named = key === 'manual_write_wait' ? WRITE_WAIT_LABELS[wait.role ?? ''] : undefined
     const shown = view(key, 'awaiting', tone, reason)
     return { ...shown, ...(named ? { labelKey: `gui.designer.center.card_states.${named}` } : {}), approvable: false }

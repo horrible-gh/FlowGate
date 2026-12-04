@@ -41,8 +41,8 @@ from test_fg_card_settings import (  # noqa: F401  (pytest fixtures and helpers 
 # (``pre_feature_attempts``) by the tests of the pre-feature contract.
 pytestmark = pytest.mark.usefixtures("legacy_cards")
 
-PLAN_FIELDS = ["pre_instruction_auto", "run_ai", "restart", "review_ai", "review_count", "time_limit",
-               "review_basis", "hold"]
+PLAN_FIELDS = ["pre_instruction_auto", "run_ai", "restart", "review_ai", "review_count", "time_limit_sec",
+               "review_basis", "after_review_exhausted", "hold"]
 
 
 def _plan_card(env) -> str:
@@ -74,7 +74,7 @@ def test_a_work_plan_card_has_the_plan_settings_and_its_run_takes_the_run_block_
     switch = f.field_of(f.PLAN, "pre_instruction_auto")
     assert (switch.kind, switch.default) == (f.FLAG, False)
     stored = {"pre_instruction_auto": True, "run_ai": "aip_card", "restart": 1, "review_count": 2,
-              "time_limit": 120, "review_basis": "last"}
+              "time_limit_sec": 7200, "review_basis": "last"}
     # revised: the work AI, time limit and restarts reach the run; the review step follows the review count;
     # still no instruction stage and no result type (the AI writes the WP itself).
     assert f.run_plan(f.PLAN, stored, "document", "WP") == {
@@ -109,7 +109,8 @@ def test_a_work_plan_card_reads_its_defaults_and_saves_each_value_at_once(env):
     body = get_settings(env, FB, key)
     assert (body["card_kind"], body["locked"], list(body["fields"])) == ("plan", False, PLAN_FIELDS)
     assert shown(body) == {"pre_instruction_auto": False, "run_ai": None, "restart": 3, "review_ai": None,
-                           "review_count": 0, "time_limit": 240, "review_basis": "type", "hold": False}
+                           "review_count": 0, "time_limit_sec": None, "review_basis": "type",
+                           "after_review_exhausted": "continue", "hold": False}
     assert body["fields"]["pre_instruction_auto"]["choices"] == [True, False]
     assert not any(f["stored"] for f in body["fields"].values())
 
@@ -125,11 +126,11 @@ def test_a_work_plan_card_reads_its_defaults_and_saves_each_value_at_once(env):
     assert back["fields"]["pre_instruction_auto"]["stored"] is False and stored_rows(env, FB, key) == {}
 
     for field, value in (("run_ai", "aip_card"), ("restart", -1), ("review_ai", "aip_assignee"),
-                         ("review_count", 2), ("time_limit", 120), ("review_basis", "last")):
+                         ("review_count", 2), ("time_limit_sec", 7200), ("review_basis", "last")):
         setting(env, FB, key, field, value)
     again = get_settings(env, FB, key)
     assert {k: v for k, v in shown(again).items() if again["fields"][k]["stored"]} == {
-        "restart": -1, "review_count": 2, "time_limit": 120, "review_basis": "last"}
+        "restart": -1, "review_count": 2, "time_limit_sec": 7200, "review_basis": "last"}
     assert again["ai_roles"]["roles"]["execution"]["selected"]["provider_id"] == "aip_card"
     assert again["ai_roles"]["roles"]["review"]["selected"]["provider_id"] == "aip_assignee"
 
@@ -139,7 +140,7 @@ def test_values_outside_the_plan_settings_are_refused(env):
     for field, value, reason in (("pre_instruction_auto", "on", "not_a_boolean"),
                                  ("pre_instruction_auto", 1, "not_a_boolean"),
                                  ("run_ai", "aip_missing", "unknown_ai"), ("restart", 99, "not_a_choice"),
-                                 ("time_limit", 61, "not_a_choice"), ("review_basis", "all", "not_a_choice")):
+                                 ("time_limit_sec", "120", "not_an_integer"), ("review_basis", "all", "not_a_choice")):
         refused = setting(env, FB, key, field, value, expect=422)
         expected = ({"field": "value", "reason": "ai_not_selectable", "cause": "deleted"}
                     if field == "run_ai" else {"field": "value", "reason": reason})
@@ -176,7 +177,7 @@ def test_a_work_plan_node_with_its_work_ai_hands_it_to_a_run_revised_0072_t3(env
     row = {"node_key": key, "node_type": "document", "doc_type": "WP", "assignee_kind": None}
     assert settings.uses_ai(FB, row) is False                          # nothing stored: a person writes it
     for field, value in (("pre_instruction_auto", True), ("run_ai", "aip_card"), ("review_count", 2),
-                         ("time_limit", 120), ("restart", 1)):
+                         ("time_limit_sec", 7200), ("restart", 1)):
         legacy_setting(env, FB, key, field, value)
     assert settings.uses_ai(FB, row) is True
     plan = settings.run_settings(FB, row)

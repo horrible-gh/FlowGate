@@ -15,7 +15,6 @@ import re
 import shlex
 import shutil
 import tempfile
-import threading
 import time
 import uuid
 from pathlib import Path
@@ -56,60 +55,59 @@ def _folder(worktree: Path, cwd: str) -> Path:
     return target
 
 
-def _run_one(argv: list[str], cwd: Path, env: dict, timeout_seconds: int) -> tuple[Optional[int], bool, str, Optional[str]]:
+def _run_one(argv: list[str], cwd: Path, env_ref: str, timeout_seconds: int,
+             source: str) -> tuple[Optional[int], bool, str, Optional[str]]:
     """``(exit code, timed out, output tail, error code)`` of one process.
 
-    F127-3: the process runs through the shared execution layer (``self_check.executor``: a
-    supervised process group on POSIX, a Job Object on Windows) under the card command line's
-    limits -- it waits for the line's concurrency and the command RAM budget first, and its whole
-    tree gets the line's CPU count and RAM ceiling. The error code is ``command_<reason>`` when it
-    could not start (``command_limits.LimitRefused``) or went over its RAM ceiling
-    (``command_memory_exceeded``, output ending with "메모리 초과로 중단")."""
-    from flowgate.delivery.report.self_check import executor
-    from flowgate.infra.process import command_limits
+    F127-6: the command is registered on the command queue (card command line) and waited for;
+    the queue's controller starts it under the line's limits (``command_queue``). The error code
+    is ``command_<reason>`` when it could not start (refused, waited too long) or went over its
+    RAM ceiling (``command_memory_exceeded``, output ending with "메모리 초과로 중단")."""
+    from flowgate.infra.process import command_limits, command_queue, command_requests
 
-    try:
-        slot = command_limits.acquire(command_limits.CARD)
-    except command_limits.LimitRefused as refused:
-        return None, False, refused.text, refused.code("command")
-    control = None
-    try:
-        with slot.bind():
-            control, _ownership = executor.spawn(argv, cwd, env, timeout_seconds, f"cmdcard-{uuid.uuid4().hex[:12]}")
-        result = executor.wait(control, timeout_seconds, threading.Event())
-    except executor.OwnershipError:
+    result = command_requests.outcome(command_queue.run(
+        command_limits.CARD, argv, cwd, env_ref=env_ref, timeout_seconds=timeout_seconds, source_ref=source))
+    if result.refusal is not None:
+        return None, False, command_requests.refusal_text(result.refusal), "command_" + result.refusal
+    if result.error_code == command_queue.INTERRUPTED:      # F127-8: its process ended with the server
+        return None, False, INTERRUPTED_TEXT, command_queue.INTERRUPTED
+    if result.spawn_failed:
         return None, False, "process owner unavailable", "command_process_owner_unavailable"
-    finally:
-        if control is not None:
-            try:
-                control.close()
-            except Exception:  # noqa: BLE001
-                pass
-        slot.release()
-    text = (result.stdout_tail or "") + (result.stderr_tail or "")
-    if result.memory_exceeded:
-        note = command_limits.memory_note(slot)
-        text = (text[-(OUTPUT_TAIL_CHARS - len(note) - 1):] + "\n" if text else "") + note
-        return result.exit_code, False, text, "command_" + command_limits.MEMORY_EXCEEDED
+    text = result.stdout_tail + result.stderr_tail
+    if result.memory_exceeded:          # the queue ends stderr with the note
+        return result.exit_code, False, text[-OUTPUT_TAIL_CHARS:], "command_" + command_limits.MEMORY_EXCEEDED
+    if result.unfinished:
+        return None, False, result.error_code or "command_failed", result.error_code or "command_failed"
     return result.exit_code, result.timed_out, text[-OUTPUT_TAIL_CHARS:], None
 
 
 WORKTREE_UNAVAILABLE = "worktree_unavailable"
+INTERRUPTED_TEXT = "interrupted: the server stopped while this command ran"
+
+
+def source_ref(command_run_id: str) -> str:
+    """F127-8: the queue requests' ``source_ref`` of one card run (``engine.recover`` cancels them by it)."""
+    return f"card:{command_run_id}"
 
 
 def run(commands: list, results: list, worktree: Optional[Path],
-        progress: Callable[[list, int], None], missing: str = "") -> tuple[str, int, Optional[int]]:
+        progress: Callable[[list, int], None], missing: str = "",
+        source: Optional[str] = None) -> tuple[str, int, Optional[int]]:
     """Run ``commands`` in order, filling ``results`` in place. ``progress(results, succeeded)`` is called when a
     command starts and when it ends. Answers ``(run status, succeeded count, the 1-based command it stopped at)``.
-    Without a ``worktree`` the first command fails with ``worktree_unavailable: <missing>`` (the screen words it)."""
+    Without a ``worktree`` the first command fails with ``worktree_unavailable: <missing>`` (the screen words it).
+    ``source``: the queue requests' ``source_ref`` (``source_ref``)."""
     from flowgate.delivery.report.self_check import policy
     from flowgate.infra.storage import filesystem as storage_fs
 
+    from flowgate.infra.process import command_requests
+
     succeeded, stopped_at = 0, None
     runtime = Path(tempfile.mkdtemp(prefix="flowgate-cmdcard-"))
+    source = source or f"card:{uuid.uuid4().hex[:12]}"
     try:
         path_value = policy.controlled_path(worktree)[0] if worktree is not None else ""
-        env = policy.scrubbed_env(path_value, runtime) if worktree is not None else {}
+        env_ref = command_requests.env_ref("scrubbed", worktree=str(worktree), runtime=str(runtime))
         for i, command in enumerate(commands):
             entry = results[i]
             if stopped_at is not None:
@@ -129,7 +127,7 @@ def run(commands: list, results: list, worktree: Optional[Path],
                 if not program:
                     raise ValueError("program_not_found: " + argv[0])
                 code, timed_out, output, error = _run_one([program, *argv[1:]], _folder(worktree, command["cwd"]),
-                                                          env, int(command["timeout_seconds"]))
+                                                          env_ref, int(command["timeout_seconds"]), source)
             except (ValueError, OSError) as exc:
                 output = str(exc)
             ok = code == 0 and not timed_out and error is None

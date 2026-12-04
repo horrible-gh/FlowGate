@@ -76,6 +76,9 @@
             :disabled="saving"
             @update:model-value="onExecChange"
           />
+          <!-- F130: my AI's local CLI never runs; my AI's local API is called by this server. -->
+          <small v-if="personalLocalCli" class="field-hint text-warn mode-note" role="note">{{ t('gui.ai.providers.personal_local_cli_note') }}</small>
+          <small v-else-if="personalLocalApi" class="field-hint mode-note">{{ t('gui.ai.providers.personal_local_api_hint') }}</small>
         </div>
         <div
           v-if="form.exec_type === 'cli' || isRemote"
@@ -303,7 +306,7 @@ import type { SystemAgent } from '@/features/settings/types'
 import { AiRequestError, composeCliPreset, fetchCliModelCatalog, parseCliPreset } from '../api'
 import type { AiOwnerScope, CliModelCatalog, ExecLocation, ProviderExecType, ProviderItem } from '../types'
 import { API_SERVICES, apiService, detectApiService, type ApiServiceId } from './apiPresets'
-import { EXEC_LOCATIONS, EXEC_TYPES, isModePickable } from './providerDisplay'
+import { EXEC_LOCATIONS, EXEC_TYPES, isModePickable, isPersonalLocalCli } from './providerDisplay'
 import { FIELD_MAX, KINDS, validateProvider } from './providerValidation'
 
 const props = withDefaults(defineProps<{
@@ -681,8 +684,9 @@ watch(() => [props.open, props.owner] as const, () => {
 })
 
 // ── Execution mode: local CLI → remote CLI → local API → remote API ──
-// F130: local API can be picked for a system AI; remote API for a system AI and my AI (the Agent
-// PC makes the call). A personal local API would run on this server, so it cannot be picked.
+// F130: every mode can be picked for a system AI and my AI. My AI's local API is called by this
+// server toward a public address only (the server refuses an internal one on save); my AI's
+// local CLI can be saved but never runs, and the dialog says so.
 const EXEC_ORDER = EXEC_TYPES.flatMap((execType) => EXEC_LOCATIONS.map((location) => ({ location, execType })))
 
 // An AI already saved in a mode keeps that entry pickable so editing it does not force a change.
@@ -692,6 +696,9 @@ function canPick(location: ExecLocation, execType: ProviderExecType): boolean {
 }
 
 const execValue = computed(() => `${form.value.exec_location}_${form.value.exec_type}`)
+const personalLocalCli = computed(() => isPersonalLocalCli(form.value.exec_location, form.value.exec_type, effectiveOwner.value))
+const personalLocalApi = computed(() => effectiveOwner.value === 'user' && form.value.exec_location === 'local'
+  && form.value.exec_type === 'api')
 const execOptions = computed(() => EXEC_ORDER.map(({ location, execType }) => ({
   value: `${location}_${execType}`,
   label: t(`gui.ai.modes.${location}_${execType}`),

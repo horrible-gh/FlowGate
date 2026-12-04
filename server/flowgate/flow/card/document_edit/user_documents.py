@@ -79,10 +79,27 @@ def _kept_frontmatter(doc, content):
         return with_current_frontmatter(content, body.text)
     current_header, _ = _split_frontmatter(body.text or "")
     if current_header is None:
-        return uploaded_body
+        return _with_uploaded_contract(doc, content, uploaded_body)
     if not current_header.endswith("\n"):
         current_header += "\n"
-    return current_header + uploaded_body
+    return _with_uploaded_contract(doc, content, current_header + uploaded_body)
+
+
+def _with_uploaded_contract(doc, content, kept):
+    """F134: a TS uploaded whole as a specification (its header declaring ``test_contract_version: 2``) keeps that
+    declaration in the header it is saved with. The kept header is the document's (identity), which a scenario written
+    before the contract has no marker in -- so the upload was judged a legacy TS by its body and refused
+    (``legacy_not_revisable``) although it held cases. Only the contract declaration is carried, only upward: every
+    other uploaded header line is still ignored, and an upload without it never drops the document's own."""
+    if str(doc.get("type_code") or "").upper() != "TS":
+        return kept
+    from flowgate.delivery.verify.runs import spec  # noqa: PLC0415 — the TS contract reader
+    if not spec.is_spec_content(content) or spec.is_spec_content(kept):
+        return kept
+    header, rest = _split_frontmatter(kept)
+    if header is None:
+        header, rest = "", kept
+    return spec.ensure_spec_frontmatter(header.rstrip("\r\n")) + "\n" + rest
 
 
 def keep_card_frontmatter(req):

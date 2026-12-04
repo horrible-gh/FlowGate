@@ -21,6 +21,8 @@
         :save-title="inspector?.saveTitle ?? null"
         :flow-run-lock="inspector?.flowRunLock ?? null"
         :card-run="inspector?.cardRun ?? null"
+        :card-actions="inspector?.cardActions ?? null"
+        :choose-card-action="inspector?.chooseCardAction ?? null"
         @host="inspector?.host($event)"
       />
     </div>
@@ -97,6 +99,9 @@ interface BottomDockInspector {
         readonly lineDocId: string | null
       } | null)
     | null
+  /** F137: the card's 폐기… / 폐기 취소 items (the Canvas card menu's), and choosing one. */
+  readonly cardActions?: ((flowId: string, nodeKey: string) => readonly { readonly key: 'hold_set' | 'hold_release' | 'time_machine' | 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }[]) | null
+  readonly chooseCardAction?: ((flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') => void) | null
 }
 const inspector = inject<BottomDockInspector | null>(Symbol.for('flowgate.designer.bottomDockInspector'), null)
 

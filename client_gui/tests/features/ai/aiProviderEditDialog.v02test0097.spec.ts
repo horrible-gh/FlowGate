@@ -108,12 +108,12 @@ describe('layout (F108-4)', () => {
     expect(field('provider-exec').classList.contains('span-all')).toBe(false)
   })
 
-  it('lists the execution modes by name only, CLI first, local API greyed out (F130: remote API pickable)', async () => {
+  it('lists the execution modes by name only, CLI first (F130: local and remote API pickable)', async () => {
     await open(null)
     expect(options('provider-exec')).toEqual([
       { value: 'local_cli', label: '로컬 CLI', disabled: false },
       { value: 'remote_cli', label: '원격 CLI', disabled: false },
-      { value: 'local_api', label: '로컬 API', disabled: true },
+      { value: 'local_api', label: '로컬 API', disabled: false },
       { value: 'remote_api', label: '원격 API', disabled: false },
     ])
   })
@@ -139,7 +139,9 @@ describe('layout (F108-4)', () => {
     await open(null)
     expect(document.querySelectorAll('.dialog-form [placeholder]:not([placeholder=""])')).toHaveLength(0)
     expect(nameInput().closest('.form-group')!.querySelector('.command-chip')).toBeNull()
-    expect(document.querySelector('.dialog-form small')).toBeNull()
+    // F130: the only line is the mode note (my AI's local CLI never runs), under 실행 방식, not the name.
+    expect(document.querySelector('.dialog-form small:not(.mode-note)')).toBeNull()
+    expect(nameInput().closest('.form-group')!.querySelector('small')).toBeNull()
   })
 })
 

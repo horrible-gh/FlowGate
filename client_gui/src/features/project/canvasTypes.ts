@@ -204,6 +204,8 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
   dispatchErrorCode?: string | null
   /** node_run.dispatch.error_detail, the failed AI call's short cause; absent when not sent. */
   dispatchErrorDetail?: string | null
+  /** F138: node_run.dispatch.start_failure.reason, why the card's AI was refused (`owner_no_project_access`, ...); absent when not sent. */
+  startRefusalReason?: string | null
   status: string | null
   openedAt: string | null
   finishedAt: string | null
@@ -229,6 +231,8 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
   integrationBlockedBy?: string | null
   /** the card is held (Hold); absent when not sent. */
   hold?: boolean
+  /** F137: the card is discarded; absent when not sent. */
+  discarded?: boolean
   /** the card's AI asked a question still unanswered; absent when not sent. */
   question?: boolean
   /**
@@ -478,6 +482,8 @@ export interface FlowGraphDefinitionNode {
   assignee: FlowGraphAssignee | null
   /** the card's Hold as the Graph read tells it (`hold`); absent = not told. */
   hold?: boolean
+  /** F137: the card is discarded (`discarded`); absent = not told. */
+  discarded?: boolean
 }
 
 export interface FlowGraphDefinitionEdge {
