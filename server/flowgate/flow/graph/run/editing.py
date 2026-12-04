@@ -89,11 +89,14 @@ def settings_locked(flow_id: str, node_key: str) -> bool:
     return False
 
 
-def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, restore_missing=False) -> None:
+def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, restore_missing=False,
+                       ignore=frozenset()) -> None:
     """Compare against the execution revision, never the mutable draft/latest revision.
 
     Called before draft side effects as well as confirmation and revision adoption.
     Retired identities cannot reappear; retained pending nodes may freely change.
+    F146 ``ignore``: started cards the caller puts back to pending before the definition is used
+    (``revision.protect_run_definition``); they are judged as pending cards. An unresolved gate is never ignored.
     """
     run = run if run is not None else run_store.current_run(flow_id)
     if not run:
@@ -104,7 +107,7 @@ def protect_definition(flow_id: str, nodes: list, edges: list, run=None, *, rest
     old = {n["node_key"]: n for n in before["nodes"]}
     new = {n["node_key"]: n for n in nodes}
     rows = run_store.node_runs(run["run_id"])
-    protected = {r["node_key"] for r in rows if r["status"] in PROTECTED}
+    protected = {r["node_key"] for r in rows if r["status"] in PROTECTED} - set(ignore)
     protected |= _unresolved_gates(flow_id, old, rows)
     if restore_missing:
         # Repair omissions only. Definitions/inputs of present protected nodes remain immutable.
@@ -164,7 +167,7 @@ def current_actor() -> str:
     return _ACTOR.get()
 
 
-def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor=None) -> None:
+def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor=None, ignore=frozenset()) -> None:
     """Refuse a new arrow out of a card whose next card has started (409 ``graph_anchor_closed``).
 
     Called next to ``protect_definition`` at the same three points: a draft save, a draft confirmation and the run's
@@ -186,6 +189,8 @@ def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor
     from flowgate.flow.graph.run import discard
     started = {r["node_key"] for r in run_store.node_runs(run["run_id"]) if r["status"] in STARTED}
     started -= discard.discarded(flow_id)
+    # F146 ``ignore``: started cards the caller puts back to pending first (``revision.protect_run_definition``).
+    started -= set(ignore)
     if not started:
         return
     old_pairs = {(e["source"], e["target"]) for e in before["edges"]}
