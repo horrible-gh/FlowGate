@@ -91,6 +91,7 @@
       :path="viewer.path"
       :version="viewer.version"
       :index="viewer.index"
+      :change="viewer.change"
       @close="closeViewer(viewer.key)"
     />
   </section>
@@ -151,6 +152,8 @@ const props = withDefaults(defineProps<{
   busy?: boolean
   selectedPath?: string | null
   refreshToken?: number
+  /** A tap (click) on a file opens it, as the mobile screen does; the Designer opens on a double click / Enter. */
+  tapToOpen?: boolean
 }>(), {
   projectId: undefined,
   groupLabel: null,
@@ -158,6 +161,7 @@ const props = withDefaults(defineProps<{
   busy: false,
   selectedPath: null,
   refreshToken: 0,
+  tapToOpen: false,
 })
 
 const emit = defineEmits<{
@@ -270,6 +274,7 @@ function toggleFolder(node: FlowFileNode) {
 function selectNode(node: FlowFileNode) {
   selected.value = normalizePath(node.path)
   emit('select', intent(node))
+  if (props.tapToOpen) requestOpen(node)
 }
 
 function openNode(node: FlowFileNode) {
@@ -283,7 +288,7 @@ function openDiffNode(node: FlowFileNode, status: ChangeStatus) {
   if (changes.value.kind !== 'ready') return
   selected.value = normalizePath(node.path)
   emit('open-diff', { ...intent(node), status, baseBranch: changes.value.baseBranch })
-  showChanges(node)
+  showChanges(node, status)
 }
 
 function onContext(node: FlowFileNode, event: MouseEvent) {
@@ -375,19 +380,24 @@ watch([changes, reading], settlePendingOpen)
 
 // ── read-only viewer windows ──────────────────────────────────────────────────────────────────
 
-interface OpenViewer { key: string; projectId: string; groupId: string; path: string; version: number; index: number }
+interface OpenChange { base: string; status: ChangeStatus }
+interface OpenViewer {
+  key: string; projectId: string; groupId: string; path: string; version: number; index: number; change: OpenChange | null
+}
 const viewers = ref<OpenViewer[]>([])
 let viewerIndex = 0
 
-function openViewer(node: FlowFileNode) {
+function openViewer(node: FlowFileNode, change: OpenChange | null = null) {
   const projectId = resolvedProjectId.value
   const groupId = props.flow?.groupId
   if (!projectId || !groupId || node.type !== 'file') return
   const path = normalizePath(node.path)
-  const key = `${projectId}:${groupId}:${path}`
+  const key = `${change ? 'changes' : 'file'}:${projectId}:${groupId}:${path}`
   const open = viewers.value.find((viewer) => viewer.key === key)
-  if (open) open.version += 1
-  else viewers.value = [...viewers.value, { key, projectId, groupId, path, version: 0, index: viewerIndex++ }]
+  if (open) {
+    open.version += 1
+    open.change = change
+  } else viewers.value = [...viewers.value, { key, projectId, groupId, path, version: 0, index: viewerIndex++, change }]
 }
 
 function closeViewer(key: string) {
@@ -418,10 +428,16 @@ interface FileContextMenu {
 }
 const contextMenu = inject<FileContextMenu | null>(Symbol.for('flowgate.designer.contextMenu'), null)
 
-function showChanges(node: FlowFileNode) {
+function showChanges(node: FlowFileNode, status: ChangeStatus) {
   const projectId = resolvedProjectId.value
   const flowId = props.flow?.groupId
-  if (!contextMenu?.fileChanges || !projectId || !flowId) return
+  if (!projectId || !flowId) return
+  // Outside the Designer (the mobile screen) the change view is a window of this explorer.
+  if (!contextMenu) {
+    if (changes.value.kind === 'ready') openViewer(node, { base: changes.value.baseBranch, status })
+    return
+  }
+  if (!contextMenu.fileChanges) return
   const path = normalizePath(node.path)
   contextMenu.fileChanges({ projectId, flowId, path }, () => props.flow?.groupId === flowId && !!statusOf(statuses.value, path))
 }
@@ -527,5 +543,10 @@ defineExpose({ reload, openPath })
   margin: 4px 8px 6px;
   padding: 8px 10px;
   font-size: 12px;
+}
+
+/* Phones and tablets: the retry buttons of the notices are 44px high. */
+html[data-device]:not([data-device='desktop']) .dfx :deep(.ui-btn) {
+  min-height: 44px;
 }
 </style>

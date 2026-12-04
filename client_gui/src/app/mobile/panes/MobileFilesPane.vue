@@ -1,21 +1,39 @@
 <template>
   <div class="mpane" data-test="mobile-files-pane">
     <MobileHeader :title="t('title')" />
-    <p class="mpane-note">{{ t('soon') }}</p>
+    <div class="mpane-body">
+      <DesignerFileExplorer
+        :project-id="ctx.state.flow?.projectId"
+        :flow="ctx.flowRef.value"
+        :refresh-token="refreshToken"
+        readonly
+        tap-to-open
+      />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-// Placeholder of the Files tab; its content comes with its own card. `active`: the tab is shown.
+// Files tab: the Designer's file tree of the open Flow, read only. A tap opens a file (a changed file shows its changes).
+// `active`: the tab is shown; the tree is read again each time it comes back.
+import { ref, watch } from 'vue'
+import { DesignerFileExplorer } from '@/features/files'
 import MobileHeader from '../MobileHeader.vue'
+import { useMobileContext } from '../mobileContext'
 import { useMobileMessages } from '../mobileMessages'
 
-defineProps<{ active: boolean }>()
+const props = defineProps<{ active: boolean }>()
+
+const ctx = useMobileContext()
+const refreshToken = ref(0)
+watch(() => props.active, (active) => {
+  if (active) refreshToken.value += 1
+})
 
 const t = useMobileMessages('files', {
-  ko: { title: '파일', soon: '준비 중' },
-  en: { title: 'Files', soon: 'Coming soon' },
-  ja: { title: 'ファイル', soon: '準備中' },
+  ko: { title: '파일' },
+  en: { title: 'Files' },
+  ja: { title: 'ファイル' },
 })
 </script>
 
@@ -27,9 +45,8 @@ const t = useMobileMessages('files', {
   flex-direction: column;
 }
 
-.mpane-note {
-  margin: 24px 16px;
-  color: var(--fg2-text-3);
-  font-size: var(--fg2-fs-body);
+.mpane-body {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 </style>
