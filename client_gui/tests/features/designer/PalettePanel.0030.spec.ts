@@ -8,7 +8,7 @@ import { nextTick } from 'vue'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import PalettePanel from '@/features/designer/palette/PalettePanel.vue'
-import { PALETTE_DRAG_MIME, type CustomPaletteItem, type PaletteItemDefinition } from '@/features/designer/palette/paletteCatalog'
+import { PALETTE_DRAG_MIME, paletteNodeSpec, type CustomPaletteItem, type PaletteItemDefinition } from '@/features/designer/palette/paletteCatalog'
 import { blockedRequests } from '../../setup/blockNetwork'
 
 registerAppMessages(i18n)
@@ -80,7 +80,7 @@ describe('PalettePanel (flowgate.v02.0030)', () => {
     expect(sectionLabels(w)).toEqual([
       ['design', ['기본 설계', '프로토콜', '로직', 'DB설계']],
       ['workflow', ['조사', '작업', '테스트']],
-      ['control', ['확인']],
+      ['control', ['확인', '실행', '합류']],
     ])
     expect(w.findAll('[data-test="designer-palette-section-title"]').map((t) => t.text())).toEqual([
       '📐 설계',
@@ -138,6 +138,19 @@ describe('PalettePanel (flowgate.v02.0030)', () => {
     expect(event.dataTransfer.effectAllowed).toBe('copy')
   })
 
+  it('offers the join card (합류) in 제어 as a drag source that places a join node (F116)', async () => {
+    const w = mountPalette()
+    const card = w.get('[data-item-id="join"]')
+    expect(card.attributes('draggable')).toBe('true')
+    expect(card.attributes('data-node-kind')).toBe('join')
+    const event = fakeDragEvent()
+    await card.trigger('dragstart', { dataTransfer: event.dataTransfer })
+    const [definition] = w.emitted('drag-start')![0] as [PaletteItemDefinition]
+    expect(definition).toMatchObject({ itemId: 'join', category: 'control', nodeKind: 'join', docType: null, label: '합류', custom: false })
+    expect(JSON.parse(event.data.get(PALETTE_DRAG_MIME)!)).toEqual(definition)
+    expect(paletteNodeSpec(definition)).toEqual({ nodeType: 'join', docType: null, paletteItemId: 'join', label: '합류', kind: 'join' })
+  })
+
   it('adds a user-defined item to the chosen category through the dialog', async () => {
     const w = mountPalette()
     await openAdd(w)
@@ -159,7 +172,7 @@ describe('PalettePanel (flowgate.v02.0030)', () => {
     await click('[data-test="designer-palette-add-submit"]')
 
     expect(q('[data-test="designer-palette-add-form"]')).toBeNull()
-    expect(sectionLabels(w)[2]).toEqual(['control', ['확인', 'API 설계']])
+    expect(sectionLabels(w)[2]).toEqual(['control', ['확인', '실행', '합류', 'API 설계']])
     const card = w.get('[data-item-id="custom.1"]')
     expect(card.attributes('data-custom')).toBe('true')
     expect(card.attributes('style')).toContain('--palette-accent: #ec4899')
