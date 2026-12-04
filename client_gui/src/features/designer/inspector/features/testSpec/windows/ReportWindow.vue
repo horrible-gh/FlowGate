@@ -26,7 +26,7 @@ import { useI18n } from 'vue-i18n'
 import { testSpecOverallCommentSave } from '@/features/document'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import { TestScenarioList } from '@/features/documentWindow'
-import InspectorPaneState from '../../../parts/InspectorPaneState.vue'
+import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
 import { useScenarioWindow } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()

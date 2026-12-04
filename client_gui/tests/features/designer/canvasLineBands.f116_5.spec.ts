@@ -29,7 +29,7 @@ import DraftActionNotice from '@/features/designer/center/edit/DraftActionNotice
 import { PLACEMENT_REFUSALS, createDraftEditor } from '@/features/designer/center/edit/draftEditor'
 import { withDraft, type DraftModel } from '@/features/designer/center/edit/draftModel'
 import { canvasMenu } from '@/features/designer/contextMenu/canvasMenu'
-import { DEFAULT_PALETTE_ITEMS, JOIN_PALETTE_ITEM, paletteItemDefinition, paletteNodeSpec, placedPaletteDefinition } from '@/features/designer/palette/paletteCatalog'
+import { DEFAULT_PALETTE_ITEMS, JOIN_PALETTE_ITEM, paletteItemDefinition, paletteNodeSpec, placedPaletteDefinition } from '@/features/palette/paletteCatalog'
 import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import type { FlowDraftContent, FlowGraphSource } from '@/features/designer/center/graph/flowGraphSource'
 import { createDesignerCenterSession } from '@/features/designer/center/designerCenterSession'

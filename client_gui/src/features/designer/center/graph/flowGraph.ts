@@ -2,7 +2,7 @@
 // session keeps per Flow. It knows nothing about the renderer: Vue Flow node/edge objects are
 // derived from it one way (canvas/vueFlowMapping.ts) and never written back.
 //
-// kind / state are open domain keys, not display text — canvas/flowNodeKinds.ts maps the
+// kind / state are open domain keys, not display text — features/palette/flowNodeKinds.ts maps the
 // known ones and shows anything else with the default look. Node size, per-Node detail data,
 // Edge condition and Flow metadata are deliberately absent until the server Graph contract
 // needs them (0003-D DEFERRED); they are added as optional fields.

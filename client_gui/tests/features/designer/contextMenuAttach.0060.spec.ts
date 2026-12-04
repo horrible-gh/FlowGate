@@ -21,7 +21,7 @@ import type { FlowDraftContent, FlowGraphSource, FlowRunInfo } from '@/features/
 import DesignerContextMenu from '@/features/designer/contextMenu/DesignerContextMenu.vue'
 import { useDesignerContextMenu } from '@/features/designer/contextMenu/attach/designerMenuConnector'
 import PalettePanel from '@/features/designer/palette/PalettePanel.vue'
-import { paletteNodeSpec, readPaletteDragData, type PaletteItemDefinition } from '@/features/designer/palette/paletteCatalog'
+import { paletteNodeSpec, readPaletteDragData, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import { DESIGNER_ARRANGE_GROUPS, isMenuCommandEnabled, type DesignerArrangeCommand } from '@/features/designer/top/designerTop'
 import type { ArrangeKind } from '@/features/designer/center/arrange/arrangeNodes'
 

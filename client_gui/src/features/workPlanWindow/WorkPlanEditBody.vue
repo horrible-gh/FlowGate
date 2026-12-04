@@ -329,7 +329,7 @@ import { workPlanQuantityNameKey } from '@/features/documentWindow/specialDocume
 import type { WorkPlanCapabilityFinding } from '@/features/document'
 import WorkPlanReviewPopover from './WorkPlanReviewPopover.vue'
 import WorkPlanTypeIcon from './WorkPlanTypeIcon.vue'
-import { paletteIconPath } from '@/features/designer/palette/paletteIcons'
+import { paletteIconPath } from '@/features/palette/paletteIcons'
 import { workPlanDocumentNameKey } from './workPlanPresentation'
 import { workPlanWindowMessages } from './messages'
 import type { WorkPlanEditor } from './useWorkPlanEditor'

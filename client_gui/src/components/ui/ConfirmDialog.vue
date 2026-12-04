@@ -2,7 +2,7 @@
   <ModalShell
     :open="open"
     size="sm"
-    surface-class="ui-confirm-surface"
+    :surface-class="touchTargets ? 'ui-confirm-surface ui-confirm-touch' : 'ui-confirm-surface'"
     :close-on-escape="closeOnEscape && !busy"
     :close-on-backdrop="closeOnBackdrop && !busy"
     :aria-describedby="ariaDescribedby"
@@ -67,6 +67,8 @@ const props = withDefaults(
     /** Only needed when the `message` slot's content can't attach the scoped
      *  `descriptionId` to itself (e.g. it points at an element outside the slot). */
     ariaDescribedby?: string
+    /** Phone / tablet (`data-device` other than desktop): the Cancel / Confirm buttons are at least 44px tall. Off = as before. */
+    touchTargets?: boolean
   }>(),
   {
     title: '',
@@ -79,6 +81,7 @@ const props = withDefaults(
     closeOnEscape: true,
     closeOnBackdrop: false,
     ariaDescribedby: undefined,
+    touchTargets: false,
   },
 )
 
@@ -151,5 +154,11 @@ const badgeIcon = computed<LineIconName>(() => props.icon ?? (props.danger ? 'al
   flex: 1;
   height: 40px;
   border-radius: var(--fg2-inset-radius);
+}
+
+/* Opted in with `touchTargets`: on a phone or tablet both buttons are 44px or taller (the fixed 40px above stays on the PC screen). */
+:global(html[data-device]:not([data-device='desktop']) .ui-confirm-touch .ui-confirm-actions > .ui-btn) {
+  height: auto;
+  min-height: 44px;
 }
 </style>

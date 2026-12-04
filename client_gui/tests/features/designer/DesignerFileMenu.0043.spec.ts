@@ -704,7 +704,7 @@ describe('features/designer/fileMenu structure', () => {
   })
 
   it('imports only vue / vue-i18n, ui primitives, the features/project surface and the Explorer tree model', () => {
-    const allowed = [/^vue$/, /^vue-i18n$/, /^\.\.\/\.\.\/\.\.\/components\/ui\/[A-Za-z]+\.vue$/, /^@\/features\/project$/, /^\.\.\/projectExplorer\/projectExplorerTree$/]
+    const allowed = [/^vue$/, /^vue-i18n$/, /^\.\.\/\.\.\/\.\.\/components\/ui\/[A-Za-z]+\.vue$/, /^@\/features\/project$/, /^@\/features\/project\/explorer\/projectExplorerTree$/]
     for (const name of readdirSync(DIR)) {
       const src = readFileSync(join(DIR, name), 'utf8')
       for (const spec of importsOf(src)) expect(allowed.some((re) => re.test(spec)), `${name}: ${spec}`).toBe(true)

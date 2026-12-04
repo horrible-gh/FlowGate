@@ -21,7 +21,7 @@ import DesignerInspector from '@/features/designer/inspector/DesignerInspector.v
 import KindSwitchAction from '@/features/designer/inspector/features/kindSwitch/KindSwitchAction.vue'
 import { INSPECTOR_HOST, type InspectorHostIntent } from '@/features/designer/inspector/inspectorHost'
 import type { InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
-import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/designer/inspector/useInspectorResource'
+import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import {
   GRAPH_GRAPH,
   SELECTIONS,

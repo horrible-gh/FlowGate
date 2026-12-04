@@ -61,6 +61,8 @@ const ROOT_NON_SOURCE = ['.gitignore']
 const FRAME_FILES = ['DesignerInspector.vue', 'InspectorHeader.vue', 'inspectorTabs.ts']
 
 const UI = (depth: number) => new RegExp(`^${'\\.\\./'.repeat(depth)}components/ui/[A-Za-z]+\\.vue$`)
+// F91-3: the inspector parts shared outside the Designer (Q&A windows, AI settings) live in components/inspector/.
+const SHARED_PARTS = (depth: number) => new RegExp(`^${'\\.\\./'.repeat(depth)}components/inspector/[A-Za-z]+\\.vue$`)
 const OWN = /^\.\/[A-Za-z]+(\.vue)?$/
 const API_STORE = /^@shared\/|^@\/features\/|^pinia$|^axios$|^vue-router$/
 const BODY_IO = /fetch\(|\baxios\b|defineStore|useProjectStore|localStorage|sessionStorage/
@@ -76,14 +78,14 @@ interface ImportRule {
 
 /** B2 — the Frame: the 0036 allow list (own files cover registry / target / host), no feature, parts, API, store. */
 const FRAME_RULE: ImportRule = {
-  allowed: [/^vue$/, /^vue-i18n$/, UI(3), OWN, /^\.\.\/center\/canvas\/flowNodeKinds$/, /^\.\.\/center\/graph\/flowGraph$/],
+  allowed: [/^vue$/, /^vue-i18n$/, UI(3), OWN, /^\.\.\/\.\.\/palette\/flowNodeKinds$/, /^\.\.\/center\/graph\/flowGraph$/],
   forbidden: /^\.\/(features|parts)\/|^@shared\/|^@\/features\/|^pinia$|^axios$|^vue-router$|designerCenterSession|\/shell\//,
   body: /fetch\(|localStorage|sessionStorage|defineStore/,
 }
 
 /** B7 — parts: display only. */
 const PARTS_RULE: ImportRule = {
-  allowed: [/^vue$/, /^vue-i18n$/, UI(4), OWN],
+  allowed: [/^vue$/, /^vue-i18n$/, UI(4), SHARED_PARTS(4), OWN],
   forbidden: /^@shared\/|^@\/features\/|^pinia$|^axios$|^vue-router$|^\.\.\/features\//,
   body: BODY_IO,
 }
@@ -140,6 +142,7 @@ const FEATURE_RULES: readonly { kind: string; file: RegExp; rule: ImportRule }[]
         /^vue-i18n$/,
         /^\.\.\/testSpec\/useTestCard$/,
         UI(5),
+        SHARED_PARTS(5),
         OWN,
         /^\.\.\/\.\.\/parts\/[A-Za-z]+(\.vue)?$/,
         /^\.\.\/\.\.\/(inspectorTarget|inspectorHost|openDocument)$/,
@@ -192,6 +195,14 @@ const ROLE_COMPOSITION_IMPORTS: Record<string, readonly { spec: string; typeOnly
   'features/ai/useAiInvocations.ts': [{ spec: '@/features/project/aiInvocationsApi' }, { spec: '@/features/project', typeOnly: true }],
 }
 
+// F91-3: Q&A state, windows and strings, and the gate settings summary moved out of the Designer
+// (features/qna, features/gate) so notifications and Git use them without the Designer; the tab keeps these edges.
+const MOVED_OUT_IMPORTS: Record<string, readonly { spec: string; typeOnly?: boolean }[]> = {
+  'features/qna/QnaTab.vue': [{ spec: '@/features/qna/QnaWindows.vue' }, { spec: '@/features/qna/qnaModel' }, { spec: '@/features/qna/useQna' }, { spec: '@/features/qna/useQnaWindows' }],
+  'features/qna/register.ts': [{ spec: '@/features/qna/QnaWindowHost.vue' }, { spec: '@/features/qna/useQna' }],
+  'features/gateCard/GateSlots.vue': [{ spec: '@/features/gate/GateSettingsSummary.vue' }],
+}
+
 // --- Checks ----------------------------------------------------------------------------------------
 
 const read = (file: string) => readFileSync(file, 'utf8')
@@ -239,7 +250,7 @@ function ruleViolations(code: string, label: string, src: string, rule: ImportRu
   const out: string[] = []
   for (const { spec, typeOnly } of importsOf(src)) {
     const ok = rule.allowed.some((allowed) => (allowed instanceof RegExp ? allowed.test(spec) : allowed.re.test(spec) && typeOnly))
-    const roleComposition = ROLE_COMPOSITION_IMPORTS[label]?.some(edge => edge.spec === spec && (!edge.typeOnly || typeOnly))
+    const roleComposition = [...(ROLE_COMPOSITION_IMPORTS[label] ?? []), ...(MOVED_OUT_IMPORTS[label] ?? [])].some(edge => edge.spec === spec && (!edge.typeOnly || typeOnly))
     if ((!ok || rule.forbidden?.test(spec)) && !roleComposition) out.push(`${code} ${label}: import '${spec}'`)
   }
   const body = rule.body ? src.match(rule.body) : null
@@ -283,7 +294,7 @@ function featureViolations(root: string, key: string): string[] {
       if (key === 'testSpec' && name === 'windows') {
         // F81: no instruction (Brief) window; the modeless remark window joins the scenario / case / report / follow ones.
         const allowed = /^(ScenarioWindow|CaseWindow|RemarkWindow|ReportWindow|FollowWindow)\.vue$|^(scenarioWindowModel|reportWindowModel)\.ts$/
-        const rule: ImportRule = { allowed: [/^vue$/, /^vue-i18n$/, /^@\/components\/ui\/[A-Za-z]+(\.vue)?$/,
+        const rule: ImportRule = { allowed: [/^vue$/, /^vue-i18n$/, /^@\/components\/(ui|inspector)\/[A-Za-z]+(\.vue)?$/,
           /^@\/features\/(document|documentWindow)$/, /^\.\/((scenario|report)WindowModel)$/,
           /^\.\.\/(useTestCard|testCardSession|testSpecModel)$/, /^\.\.\/\.\.\/\.\.\/parts\/[A-Za-z]+(\.vue)?$/,
           { re: /^\.\.\/\.\.\/\.\.\/inspectorTarget$/, typeOnly: true }], forbidden: /^@shared\/|^pinia$|^axios$|^vue-router$/, body: BODY_IO }

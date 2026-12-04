@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import FlowNodeCard from '@/features/designer/center/canvas/FlowNodeCard.vue'
-import { HEADER_GLYPHS, flowNodeHeaderIcon } from '@/features/designer/center/canvas/flowNodeKinds'
+import { HEADER_GLYPHS, flowNodeHeaderIcon } from '@/features/palette/flowNodeKinds'
 import { cardStateReasonText, cardStateView } from '@/features/designer/center/graph/cardStateView'
 import type { FlowGraph, FlowGraphNode } from '@/features/designer/center/graph/flowGraph'
 import GateExhaustedNotice from '@/features/designer/inspector/features/gateCard/GateExhaustedNotice.vue'

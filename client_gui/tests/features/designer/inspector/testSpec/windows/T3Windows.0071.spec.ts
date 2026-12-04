@@ -10,7 +10,7 @@ import followSource from '@/features/designer/inspector/features/testSpec/window
 import { reportDefaultFilter, reportDefects, reportGate, reportItems, reportKeyAction, reportLegend, reportMode, reportMove, reportNextPending,
   reportPrimary, reportReasonReady, reportRerunOutcome, reportRunNumber, reportSelection, reportTagKey, reportVisible, type ReportDecision, type ReportKeyFacts } from '@/features/designer/inspector/features/testSpec/windows/reportWindowModel'
 import { documentHistoryWhen } from '@/features/documentWindow'
-import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/designer/inspector/useInspectorResource'
+import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import { testCardPresentation } from '@/features/designer/inspector/features/testSpec/testSpecModel'
 import { useTestCard, type TestCardContext } from '@/features/designer/inspector/features/testSpec/useTestCard'
 import { testCardSessionKey } from '@/features/designer/inspector/features/testSpec/testCardSession'

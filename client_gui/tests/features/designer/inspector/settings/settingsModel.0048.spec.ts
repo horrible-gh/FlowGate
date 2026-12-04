@@ -25,7 +25,7 @@ import {
   type SettingsInput,
   type SettingsRowFacts,
 } from '@/features/designer/inspector/features/settings/settingsModel'
-import messages from '@/features/designer/inspector/features/settings/messages'
+import messages from '@/features/ai/cardSettings/messages'
 import { SELECTIONS, targetOf } from '../support/inspectorSupport'
 
 const ROW: SettingsRowFacts = {

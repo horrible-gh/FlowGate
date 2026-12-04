@@ -8,7 +8,7 @@
  * by it with the window's one line, the item view's created_at and document id, and the new keys in the three locales.
  */
 import { describe, expect, it } from 'vitest'
-import qnaMessages from '@/features/designer/inspector/features/qna/messages'
+import qnaMessages from '@/features/qna/messages'
 import {
   QNA_OPERATION_CLASS,
   qnaAnswerReady,
@@ -32,7 +32,7 @@ import {
   type QnaFailureKind,
   type QnaInput,
   type QnaItemFacts,
-} from '@/features/designer/inspector/features/qna/qnaModel'
+} from '@/features/qna/qnaModel'
 import type { InspectorReadOnly } from '@/features/designer/inspector/inspectorTarget'
 
 const ANSWER = { id: 1, body: 'ok', authorKind: 'human', selectedOptionIds: [], provider: null }

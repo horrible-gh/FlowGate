@@ -327,7 +327,7 @@ import InspectorControlRow from '@/features/designer/inspector/parts/InspectorCo
 import InspectorLockNote from '@/features/designer/inspector/parts/InspectorLockNote.vue'
 import InspectorMenuItem from '@/features/designer/inspector/parts/InspectorMenuItem.vue'
 import InspectorOriginBadge from '@/features/designer/inspector/parts/InspectorOriginBadge.vue'
-import InspectorPaneState from '@/features/designer/inspector/parts/InspectorPaneState.vue'
+import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
 import InspectorReviewBadge from '@/features/designer/inspector/parts/InspectorReviewBadge.vue'
 import InspectorRunMenu from '@/features/designer/inspector/parts/InspectorRunMenu.vue'
 import InspectorRunSettings from '@/features/designer/inspector/parts/InspectorRunSettings.vue'
@@ -335,7 +335,7 @@ import InspectorSegment from '@/features/designer/inspector/parts/InspectorSegme
 import InspectorSlotList from '@/features/designer/inspector/parts/InspectorSlotList.vue'
 import InspectorOpenButton from '@/features/designer/inspector/parts/InspectorOpenButton.vue'
 import InspectorSlotRow from '@/features/designer/inspector/parts/InspectorSlotRow.vue'
-import InspectorStatusChip, { type InspectorChipTone } from '@/features/designer/inspector/parts/InspectorStatusChip.vue'
+import InspectorStatusChip, { type InspectorChipTone } from '@/components/inspector/InspectorStatusChip.vue'
 import InspectorTbdNote from '@/features/designer/inspector/parts/InspectorTbdNote.vue'
 import {
   CARD_SLOT_FIXTURES,

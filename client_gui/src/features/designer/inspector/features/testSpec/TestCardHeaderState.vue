@@ -18,7 +18,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cardStateReasonText, inspectorCardState, type InspectorTarget } from '../../inspectorTarget'
-import InspectorStatusChip from '../../parts/InspectorStatusChip.vue'
+import InspectorStatusChip from '../../../../../components/inspector/InspectorStatusChip.vue'
 import { useTestCard } from './useTestCard'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t } = useI18n()

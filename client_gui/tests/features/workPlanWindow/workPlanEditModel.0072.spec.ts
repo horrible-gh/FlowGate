@@ -16,7 +16,7 @@
  * (every path clamped — also for a button off the viewport's side).
  */
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PALETTE_ITEMS } from '@/features/designer/palette/paletteCatalog'
+import { DEFAULT_PALETTE_ITEMS } from '@/features/palette/paletteCatalog'
 import {
   applyDefaults,
   applyQuantity,

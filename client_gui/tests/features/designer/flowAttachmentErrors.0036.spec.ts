@@ -2,16 +2,16 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as ops from '@/features/designer/flowAttachments/operations'
+import * as ops from '@/features/flowAttachments/operations'
 import { setCurrentUser } from '@/core/auth/currentUser'
-import { UNDO_MS } from '@/features/designer/flowAttachments/undo'
-import type { FlowFile } from '@/features/designer/flowAttachments/api'
+import { UNDO_MS } from '@/features/flowAttachments/undo'
+import type { FlowFile } from '@/features/flowAttachments/api'
 
 // (R3/R4/R5): failures kept with the Flow, the rule for when they go away, the delete
 // group's own result and the one source of the ring time. Fake timers: five seconds are the undo time.
 
 const api = vi.hoisted(() => ({ readFiles: vi.fn(), deleteFile: vi.fn(), uploadFile: vi.fn(), downloadFile: vi.fn(), downloadZip: vi.fn() }))
-vi.mock('@/features/designer/flowAttachments/api', () => api)
+vi.mock('@/features/flowAttachments/api', () => api)
 vi.mock('@shared/api', () => ({ getRequest: vi.fn(), serverLogout: vi.fn() }))
 
 const file = (key: string): FlowFile => ({
@@ -284,7 +284,7 @@ describe('R4 — the group decides, and the list is read only after a failure', 
 })
 
 describe('R5 — one number for the undo time', () => {
-  const window = readFileSync(resolve(__dirname, '../../../src/features/designer/flowAttachments/FlowAttachmentWindow.vue'), 'utf8')
+  const window = readFileSync(resolve(__dirname, '../../../src/features/flowAttachments/FlowAttachmentWindow.vue'), 'utf8')
   it('the ring animation takes its time from --fa-undo-ms, set from UNDO_MS', () => {
     expect(window).toMatch(/animation:\s*fa-ringdown var\(--fa-undo-ms\)/)
     expect(window).toMatch(/'--fa-undo-ms':\s*`\$\{UNDO_MS\}ms`/)

@@ -1,5 +1,5 @@
 <template>
-  <div v-if="operation" class="gx-reapprove" data-test="git-reapprove">
+  <div v-if="operation && isDesktop" class="gx-reapprove" data-test="git-reapprove">
     <p v-if="moved" class="gx-desc" data-test="git-reapprove-pin">
       {{ t('gui.git.reapprove.new_commit', { from: short(frozen!), to: short(head!) }) }}
     </p>
@@ -22,6 +22,7 @@
 // that the server did not do.
 import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useDevice } from '@/core/device'
 import { abortAndCancelApproval, frozenShaOf, useGitGateOperations } from './gateOperations'
 import { useGitPanel } from './gitSession'
 import { GIT_WORKTREE_CONTEXT } from './gitWorktreeSession'
@@ -29,6 +30,8 @@ import { GIT_WORKTREE_CONTEXT } from './gitWorktreeSession'
 defineProps<{ blockedText?: string | null }>()
 
 const { t, te } = useI18n()
+// Re-approval closes the open merge session first (abort), so it is a PC-screen action like [병합 중단]: a phone or tablet draws nothing here.
+const { isDesktop } = useDevice()
 const ctx = useGitPanel()
 const session = ctx.session
 const gateJobs = useGitGateOperations()
