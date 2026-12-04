@@ -203,4 +203,32 @@ function pick(providerId: string): void {
   outline: 2px solid var(--fg2-focus);
   outline-offset: 1px;
 }
+
+/* F91-10: composer narrower than 420px — an icon button (◆, small ▾ bottom right); the name stays in title / aria-label.
+   Touch devices widen it to 44px in ConversationComposer.vue. */
+@container (max-width: 419.98px) {
+  .cmp-model {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .cmp-model-btn {
+    position: relative;
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .cmp-model-name {
+    display: none;
+  }
+
+  .cmp-model-arrow {
+    position: absolute;
+    right: 3px;
+    bottom: 1px;
+    font-size: 8px;
+    line-height: 1;
+  }
+}
 </style>

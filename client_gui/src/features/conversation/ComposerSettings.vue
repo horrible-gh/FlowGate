@@ -157,6 +157,9 @@ function onRangeChange(event: Event): void {
   shownRange = value
 }
 
+// F91-10: the ⋯ menu's 대화 설정 item opens this same popover when the ⚙ button is folded away.
+defineExpose({ openSettings: () => { if (!open.value && !props.disabled) toggleSettings() } })
+
 function saveSettings(): void {
   const patch: ChatSettingsPatch = { send_action: draftSendAction.value }
   if (!turnsValid.value || !timeoutValid.value) return
@@ -310,5 +313,16 @@ function saveSettings(): void {
 .csx-btn:focus-visible {
   outline: 2px solid var(--fg2-focus);
   outline-offset: 1px;
+}
+
+/* F91-10: composer narrower than 370px — ⚙ lives in the ⋯ menu; the popover stays (absolute to the composer). */
+@container (max-width: 369.98px) {
+  .csx {
+    display: contents;
+  }
+
+  .csx-btn {
+    display: none;
+  }
 }
 </style>

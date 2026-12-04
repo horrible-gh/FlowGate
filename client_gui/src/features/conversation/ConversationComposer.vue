@@ -173,6 +173,7 @@
       </button>
       <span class="conv-assist-spacer"></span>
       <ComposerSettings
+        ref="settingsEl"
         :timeout-enabled="chatId !== null"
         :settings="settings"
         :saving="savingSettings"
@@ -185,8 +186,10 @@
         :running="running"
         :mention-disabled="disabled || chatId === null || copyingMention"
         :invoke-disabled="disabled || chatId === null || readOnly || running"
+        :settings-disabled="readOnly"
         @copy-mention="emit('copy-mention')"
         @invoke-ai="emit('invoke-ai')"
+        @open-settings="settingsEl?.openSettings?.()"
       />
     </div>
   </form>
@@ -283,6 +286,7 @@ const attachLabel = computed(() =>
 )
 
 const inputEl = ref<HTMLTextAreaElement | null>(null)
+const settingsEl = ref<InstanceType<typeof ComposerSettings> | null>(null)
 function currentOwner(): DraftOwner | null {
   if (!props.chatId && (!props.projectId || !props.groupId || !props.draftIntentId)) return null
   return { userId: draftUserId(), projectId: props.projectId ?? '', groupId: props.groupId ?? '',
@@ -749,6 +753,17 @@ defineExpose({ focus: () => inputEl.value?.focus() })
   min-width: 0;
 }
 
+/* F91-10: below 420px the spacer's extra gap is dropped; 📎 pushes ⚙ / ⋯ to the right instead. */
+@container (max-width: 419.98px) {
+  .conv-assist-spacer {
+    display: none;
+  }
+
+  .conv-attach {
+    margin-right: auto;
+  }
+}
+
 /* Attachments button (v02test.0074 0011-T): the source mode group's look (ComposerSourceModes .csm) as one square —
    27px high like the group, 1px --fg2-line-strong border, the small control radius, the flat control surface, muted
    icon that turns --fg2-text on hover; pressed (window open) takes the mode buttons' "on" rule: info surface, info
@@ -908,6 +923,13 @@ html[data-device]:not([data-device='desktop']) .conv-assist .ctm-btn {
 
 html[data-device]:not([data-device='desktop']) .conv-assist .cmp-model-btn {
   height: 44px;
+}
+
+/* F91-10: the AI picker's icon button (composer below 420px) is 44×44 for fingers. */
+@container (max-width: 419.98px) {
+  html[data-device]:not([data-device='desktop']) .conv-assist .cmp-model-btn {
+    width: 44px;
+  }
 }
 
 html[data-device]:not([data-device='desktop']) .conv-compose .cmp-model-opt,
