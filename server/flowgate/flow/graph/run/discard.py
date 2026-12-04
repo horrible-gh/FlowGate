@@ -12,6 +12,9 @@ person's "폐기 취소" clears it again.
   counts as finished for its successors (``frontier.run_candidates`` / ``in_edge_states``) and a discarded run target
   counts as finished for the completion policy, so neither the cards below it nor the Flow wait for it. Its rows are
   left out of the idle reason (a discarded card in review / rejected / waiting for a person blocks nothing).
+- Never holds back the archive or the end cleanup: its attempt stays active (only done / gate_rejected end one), but
+  ``cleanup.activity_blocker`` leaves a discarded card's active attempt out of ``work_unfinished``. A cancelled discard
+  counts it again.
 - Allowed while the card runs or waits for review: ``discard`` asks every live AI execution of the card's active
   attempt to end (``requested`` -> ``cancelled``, ``running`` -> ``cancel_requested_at``, then the existing process kill
   outside the guard) and settles the run again in the same guard (``settle.settle_run``): a running run opens what the

@@ -12,8 +12,9 @@ crash or a lost lease is reconciled and resumed at its recorded step. One run of
    them), then M (refs). They are held from the final check to the last delete;
 2. under them, in one short Flow guard, the conditions again: the run still ``idle(completed)``, no decision of the
    group holding a gate (an accepted publish not pinned yet included), no round split pending after an abandoned
-   recovery, no Time Machine, no open merge session, no active attempt, execution or integration. Anything else ends
-   the job with nothing judged (``skipped``) - the next completion asks again;
+   recovery, no Time Machine, no open merge session, no active attempt (a discarded card's one left out, F137),
+   execution or integration. Anything else ends the job with nothing judged (``skipped``) - the next completion
+   asks again;
 3. the judgement, as before: the real HEAD of the group branch and the work tree (uncommitted files keep the slot,
    ``retained``); the keep-branch requests of every decision of every gate and round, OR-ed (one true keeps the slot);
    an abandon's recovery obligation whose ref could not be written keeps the slot until the ref exists (tried again
@@ -115,7 +116,6 @@ def activity_blocker(flow_id: str, run_id: Optional[str], *, decisions=None) -> 
     from flowgate.flow.graph.run.execution import store as execution_store
     from flowgate.flow.graph.run.result import merge as result_merge
     from flowgate.flow.graph.time_machine.operation import busy
-    from flowgate.flow.graph.store import run_store
     if decisions is None:
         decisions = repo.decisions_of_group(flow_id)
     if repo.reservations_of_group(flow_id):
@@ -124,11 +124,27 @@ def activity_blocker(flow_id: str, run_id: Optional[str], *, decisions=None) -> 
         return "recovery_reset_required"
     if busy(flow_id):
         return "time_machine"
-    if run_id and (run_store.has_active_attempts(run_id) or execution_store.working(run_id) or result_merge.in_progress(run_id)):
+    if run_id and (_attempts_unfinished(flow_id, run_id) or execution_store.working(run_id)
+                   or result_merge.in_progress(run_id)):
         return "work_unfinished"
     if _gs().db_git.get_open_session_by_group(flow_id) is not None:
         return "merge_session_open"
     return None
+
+
+def _attempts_unfinished(flow_id: str, run_id: str) -> bool:
+    """An active attempt of a card that is not discarded (F137).
+
+    A discarded card's attempt stays active (the card is closed, not done: only done / gate_rejected end it), but the
+    discard cancelled its AI executions, so it holds back neither the archive nor the end cleanup. An execution still
+    ending after the cancel is ``execution_store.working``. Cancelling the discard makes the attempt count again.
+    """
+    from flowgate.flow.graph.store import run_store
+    if not run_store.has_active_attempts(run_id):
+        return False
+    from flowgate.flow.graph.run import discard
+    gone = discard.discarded(flow_id)
+    return not gone or any(key not in gone for key in run_store.active_attempt_node_keys(run_id))
 
 
 # ── the job ──────────────────────────────────────────────────────────────────
