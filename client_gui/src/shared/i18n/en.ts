@@ -200,8 +200,12 @@ export default {
         required_for_remote_cli: 'Required for remote CLI.',
         invalid_target_agent: 'The selected Agent was not found.',
         target_agent_unavailable: 'The selected Agent is not available.',
+        required_for_remote_api: 'Required for remote API.',
+        target_agent_no_api: 'The selected Agent does not report API execution (ai_api). Pick an Agent that can run API calls.',
         invalid_url: 'Enter an address starting with http:// or https://, without spaces, credentials, or anything after ? or #.',
         required_for_custom: 'Required for a custom API.',
+        // F130: a personal local API is called by this server, so only a public address can be saved.
+        private_address: 'A local API of my AI can use public internet addresses only. Internal addresses such as localhost, 127.x, 10.x, 172.16-31.x, 192.168.x or 169.254.x cannot be saved. Register an internal model as a remote API.',
       },
       toast_invalid: 'Some fields are invalid. Check each entry.',
       unsaved_badge: 'Unsaved',

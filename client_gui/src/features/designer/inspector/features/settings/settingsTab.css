@@ -166,6 +166,19 @@
   border-color: #c9a14a;
 }
 
+/* flowgate.v02test.0123 F123-3: a time setting the card keeps its own value for — a yellow dot after the item name
+   (`이 카드만` on hover, the same dot as 내 설정 › 카드 실행 시간) and [↺] beside the boxes. [↺] has a set width so the row
+   is [number 64] 4 [unit 96] 8 [↺ 24] = 196px, inside the ~212px the 360px window leaves the controls. */
+.inspector-duration-own {
+  display: inline-block; flex: none; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%;
+  background: #f0a23a; vertical-align: middle; cursor: help;
+}
+.inspector-duration-reset {
+  box-sizing: border-box; flex: none; width: 24px; padding: 1px 0; border: 1px solid var(--fg2-line, #2a3a52); border-radius: 5px;
+  background: none; color: #7fb0ff; font: inherit; font-size: 12px; line-height: 1.4; text-align: center; cursor: pointer;
+}
+.inspector-duration-reset:disabled { opacity: .5; cursor: default; }
+
 /* F81: a test card's AI tab — 지시서 작성 · 케이스 작성 · 테스트 실행, one zone open at a time. A non-test card's rows sit in a
    wrapper that draws no box. */
 .inspector-ai-plain { display: contents; }

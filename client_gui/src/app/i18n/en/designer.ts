@@ -102,14 +102,9 @@ export default {
       notice_changed: 'The run changed after this opened. Check again.',
       notice_unavailable: 'It cannot be rewound now. Close and try again.',
       done_line: 'Rewound from the selected card.',
-      done_reverts: 'Restored from the reflections; {n} revert commit(s) recorded in the reflections.',
-      step_check: 'Check first — each target file must still be its "after" content.',
-      step_restore: 'If so, write its "before" content to that file only (newest card and commit first).',
-      step_keep: 'Other files and uncommitted changes are left as they are.',
-      step_commit: 'One revert commit per card, recorded in its reflections.',
-      conflict_rule: 'A file that differs from "after" (uncommitted changes included) is not overwritten: it goes to the conflict window. No stash is used.',
       title_conflict: 'Rewind — conflict to resolve',
-      conflict_line: 'Some files differ from "after", so they were not overwritten and went to the conflict window.',
+      conflict_line: '{count} file(s) differ from "after": they were not overwritten and went to the conflict window.',
+      conflict_more: '{rest} more · the full list is in the conflict window',
       conflict_next: 'Resolve them in the conflict window of the Git panel: the remaining files are then rewound, and the conflict resolution and revert commits are recorded in the reflections. Giving up leaves everything as it was.',
       progress_done: '{card} — checked → restored to "before" → revert commit {commit}',
       progress_empty: '{card} — nothing left to rewind (already "before")',
@@ -126,6 +121,7 @@ export default {
       confirm: 'Rewind',
       cancel: 'Cancel',
       close: 'OK',
+      dismiss: 'Close',
     },
     node_kinds: {
       requirement: 'Requirement',
@@ -159,6 +155,7 @@ export default {
       review_count_exhausted: 'Review attempts are used up and the last revision has not been reviewed. Re-review it with `Next step` or `Run all`; approval alone does not complete it.',
       
       action_required_new_attempt: 'A Q&A answer requires a new attempt, but none was opened, so the card was not called again. `Next step` or `Run all` reopens it as a new attempt. For a card in review, stop the run first.',
+      review_retry_exhausted: 'The review ended without passing and the card stopped. `Next step` or `Run all` moves it on again.',
     },
     // an intervention's failure cause (the closed review loop's stop_detail), shown as `<sentence>(<code>)`; others as sent.
     card_intervention_causes: {
@@ -167,6 +164,8 @@ export default {
       provider_failed: 'AI provider error',
       timeout: 'Time limit exceeded',
       providers_exhausted: 'No AI provider could run',
+      auto_reject_failed: 'Could not reject automatically after the review',
+      awaiting_author_revision: 'Waiting for the author to revise',
     },
     // F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI unavailable badge's hover.
     card_refusal_reasons: {
@@ -268,6 +267,10 @@ export default {
       flow_disposed: 'A disposed flow cannot be changed.',
     },
   },
+  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  lines: {
+    join_card: 'Join',
+  },
   // Designer Palette part (categories, default items, add dialog).
   palette: {
     label: 'Palette',
@@ -277,7 +280,7 @@ export default {
       control: 'Control',
     },
     items: {
-      basic_design: 'Basic design',
+      basic_design: 'Basic ***',
       protocol: 'Protocol',
       logic: 'Logic',
       db_design: 'DB design',

@@ -5,6 +5,7 @@ import type {
   ChatDocSettingsPatch,
   ChatSettings,
   ChatSettingsPatch,
+  CommandPolicy,
   ContextMode,
   ConversationScope,
   MyAiPrefs,
@@ -22,6 +23,7 @@ interface RawChatSettings {
     checkpoint_max_turns?: number
     context_turns?: number
     source_access_mode?: string
+    command_policy?: string
   } | null
   domain?: {
     context_turns_presets?: number[]
@@ -34,6 +36,7 @@ interface RawChatSettings {
 const SEND_ACTIONS: readonly SendAction[] = ['copy_mention', 'invoke_ai', 'none']
 // Button order is fixed here: read -> execute -> edit once -> edit.
 const SOURCE_MODES: readonly SourceAccessMode[] = ['read_only', 'execute', 'edit_once', 'edit']
+const COMMAND_POLICIES: readonly CommandPolicy[] = ['user_approval', 'always_approve', 'reject']
 
 export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   sendAction: 'none',
@@ -46,6 +49,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   contextTurnsMin: 1,
   contextTurnsMax: 999,
   sourceAccessModes: [...SOURCE_MODES],
+  commandPolicy: 'user_approval',
 }
 
 export function toChatSettings(raw: RawChatSettings | null | undefined): ChatSettings {
@@ -54,6 +58,7 @@ export function toChatSettings(raw: RawChatSettings | null | undefined): ChatSet
   const sendAction = SEND_ACTIONS.find((v) => v === s.send_action) ?? DEFAULT_CHAT_SETTINGS.sendAction
   const contextMode: ContextMode = s.context_mode === 'recent' || s.context_mode === 'all' || s.context_mode === 'checkpoint' || s.context_mode === 'checkpoint_recent' ? s.context_mode : DEFAULT_CHAT_SETTINGS.contextMode
   const sourceAccessMode = SOURCE_MODES.find((v) => v === s.source_access_mode) ?? DEFAULT_CHAT_SETTINGS.sourceAccessMode
+  const commandPolicy = COMMAND_POLICIES.find((v) => v === s.command_policy) ?? DEFAULT_CHAT_SETTINGS.commandPolicy
   return {
     sendAction,
     contextMode,
@@ -70,6 +75,7 @@ export function toChatSettings(raw: RawChatSettings | null | undefined): ChatSet
     sourceAccessModes: Array.isArray(d.source_access_mode)
       ? SOURCE_MODES.filter((m) => d.source_access_mode!.includes(m))
       : [],
+    commandPolicy,
   }
 }
 

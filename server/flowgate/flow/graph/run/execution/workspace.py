@@ -44,6 +44,15 @@ v02gui.0015 T2: a new attempt never takes what an earlier attempt of its node le
 input is its predecessors' results or the run base). Its owner marker pins those earlier attempts and their changed
 files (``uncarried``, read under the Git locks from the kept tree or the user_stop snapshot), its preparation records
 them (``prior_changes_not_carried``) and the card's run read counts them (``uncarried_wire``); nothing is carried over.
+
+F116-3 (lines): an attempt whose card is on a line N >= 2 of its run's revision first pins the line's number with the
+line's first card in a Flow guard of its own (``lines.reserve``, before the Git locks, so no line branch ever exists
+unpinned), pins that line in its owner marker (``line``: ``lines.plan``) and, once its input is final, finds the line
+branch ``<Flow branch>_0N`` and its worktree
+at that input (made at the branching card's result, reused, moved forward, or refused when it holds other work:
+``lines.ensure``). Its workspace record keeps ``line_no`` / ``line_branch`` (line 1: ``line_no`` only), the merge
+target of its result; a join that takes a predecessor of another line takes that line branch as it then was
+(``_line_input``), and a join whose inputs conflict starts from its own line branch (``lines.join_fallback``).
 """
 from __future__ import annotations
 from flowgate.flow.graph.ports import card_document_ports as document_write_ports
@@ -67,7 +76,7 @@ from flowgate.delivery.gate.merge.branches import catalog as branches
 from flowgate.infra.git.worktree.service import _force_rmtree
 from flowgate.infra.git.base.slot import _record_attempt
 from flowgate.infra.storage.paths import project_dir_name
-from flowgate.flow.graph.run.execution import store as ledger
+from flowgate.flow.graph.run.execution import store as ledger, lines
 
 log = logging.getLogger(__name__)
 EVENT = "graph_attempt_workspace"
@@ -271,9 +280,19 @@ def mutation(attempt_id, *, project_id, group_id):
 
 def _prior(run_id, node_key):
     """The node's current attempt once it is done: its last ended one."""
-    return run_store._one("SELECT attempt_id, node_key, result_commit FROM graph_node_attempts WHERE run_id = ? "
-                          "AND node_key = ? AND status = 'ended' ORDER BY created_at DESC, attempt_id DESC LIMIT 1",
-                          [run_id, node_key])
+    return run_store._one("SELECT attempt_id, run_id, node_key, result_commit, integrated_commit, integration_status "
+                          "FROM graph_node_attempts WHERE run_id = ? AND node_key = ? AND status = 'ended' "
+                          "ORDER BY created_at DESC, attempt_id DESC LIMIT 1", [run_id, node_key])
+
+
+def _line_input(prior):
+    """F116-3: the commit a join takes from a predecessor that worked on a line of its own (N >= 2): the merge commit
+    that put its result on that line branch (``integrated_commit``), so the join holds the line branch as it was then
+    and merging the join closes the line; its ``result_commit`` otherwise (line 1, a record before F116-3, no merge)."""
+    if prior.get("integration_status") != "integrated" or not prior.get("integrated_commit"):
+        return prior["result_commit"]
+    number, _branch = lines.recorded(_mode(prior))
+    return prior["integrated_commit"] if number > lines.FIRST_LINE else prior["result_commit"]
 
 
 def _inputs(row):
@@ -296,11 +315,15 @@ def _inputs(row):
             seen.add(pred)
             prior = _prior(row["run_id"], pred)
             if prior and prior.get("result_commit"):
-                found.append((pred, prior["attempt_id"], prior["result_commit"]))
+                found.append((pred, prior["attempt_id"], prior["result_commit"], prior))
             else:
                 follow(pred)
     follow(row["node_key"])
-    return sorted(found, key=lambda i: i[0])
+    if len(found) >= 2:
+        # F116-3: a join (two or more inputs) takes a line's predecessor as that line branch held it (``_line_input``)
+        return sorted(((key, attempt_id, _line_input(prior)) for key, attempt_id, _sha, prior in found),
+                      key=lambda i: i[0])
+    return sorted(((key, attempt_id, sha) for key, attempt_id, sha, _prior_row in found), key=lambda i: i[0])
 
 
 # v02gui.0015: the run status events that open a new base window -- a person's command that moves
@@ -479,7 +502,8 @@ def _join(row, directory, root, branch, marker, group_root):
                    f"FlowGate-Attempt: {row['attempt_id']}\nFlowGate-Join-Input: {sha}")
         files = branches.merge_no_ff(root, sha, message, sha, into)
         if files:
-            head = git._rev_parse(group_root, "HEAD^{commit}")
+            # F116-3: the join card's own line branch when it has one, else the group branch HEAD (as before)
+            head = lines.join_fallback(marker.get("line"), group_root)
             if not head:
                 raise port.GraphSourceError("graph_worktree_unavailable", reason="input_missing")
             reset(head)
@@ -630,6 +654,11 @@ def _materialize(row, project_id):
                 raise port.GraphSourceError("graph_worktree_unavailable", reason="git_busy", provision_error=failure)
             raise port.GraphSourceError("graph_worktree_unavailable", reason="group_input_missing",
                                         **({"provision_error": failure} if failure else {}))
+    # F116-3: a card on a line N >= 2 pins its line's number with the line's first card in a Flow guard of its own,
+    # before the Git locks and before any branch of the line can exist (``lines.reserve``); ``lines.ensure`` makes or
+    # takes no line branch whose number is not pinned so. Line 1 and a revision with no arrow take no guard here.
+    if lines.planned(row)[0] > lines.FIRST_LINE:
+        with_flow_guard(row["group_id"], lambda: lines.reserve(row))
     with _git_locks(row, project_id, branch):
         current = attempt(row["attempt_id"])
         if not current or current["status"] != "active":
@@ -656,6 +685,10 @@ def _materialize(row, project_id):
                       "repository": str(group_root), "common_dir": str(_common_dir(group_root))}
             if not marker.get("join_inputs"):
                 marker.pop("join_inputs", None)
+            # F116-3: the line it works on is pinned with the input (line 1 is not kept: the Flow branch, as before)
+            line = lines.plan(current)
+            if line["line_no"] > lines.FIRST_LINE:
+                marker["line"] = line
             # v02gui.0015 T2: pinned with the input, so a recovery records the same notice.
             uncarried = _uncarried(current, project_id, group_root)
             if uncarried:
@@ -699,6 +732,8 @@ def _materialize(row, project_id):
         _validate_tree(root, branch, marker, moving=bool(marker.get("join_inputs")))
         if marker.get("join_inputs"):
             marker = _join(current, directory, root, branch, marker, group_root)
+        # F116-3: on a line N >= 2 the line branch and worktree exist at the final input before anything works on it
+        lines.ensure(current, project_id, group_root, marker.get("line"), marker["input_commit"])
     return marker["input_commit"]
 
 
@@ -711,7 +746,8 @@ def _input_record(row, project_id):
     return {"input_source": marker.get("input_source") or "integration_head",
             "input_attempt_ids": list(marker.get("input_attempt_ids") or []),
             "join_conflict": marker.get("join_conflict"), "base_since": marker.get("base_since"),
-            "uncarried": [p for p in uncarried if isinstance(p, dict)] if isinstance(uncarried, list) else []}
+            "uncarried": [p for p in uncarried if isinstance(p, dict)] if isinstance(uncarried, list) else [],
+            "line": marker.get("line") or {"line_no": lines.FIRST_LINE}}
 
 
 def _failed(exec_id, cause, **detail):
@@ -791,8 +827,11 @@ def prepare(exec_id, project_id, group_id):
                 # v02gui.0015: the base window the marker pinned (not the window read now: a recovery after a new
                 # command would tag an old base with the new window); absent when the marker has none.
                 window = {} if record.get("base_since") is None else {"base_since": record["base_since"]}
+                # F116-3: the attempt's line (its merge target) is recorded once, and a line branch pins its number
+                line = lines.event_fields(record.get("line"))
                 _event(current, mode, input_commit=sha, input_source=record["input_source"],
-                       input_attempt_ids=record["input_attempt_ids"], **window)
+                       input_attempt_ids=record["input_attempt_ids"], **window, **line)
+                lines.pin(row["group_id"], line)
                 if record["join_conflict"]:
                     # After the mode record (``_mode`` reads the attempt's first event): the Join's results conflict,
                     # so its input is the group branch HEAD and may hold branches unrelated to it (reads this).

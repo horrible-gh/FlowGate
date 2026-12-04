@@ -160,10 +160,10 @@ def test_push_on_writes_both_or_nothing_and_a_stale_version_writes_neither(env, 
     monkeypatch.setattr(repository, "put", real)
     assert stored_rows(env, FB, g) == {} and get_settings(env, FB, g)["settings_version"] == 0   # remote rolled back
     # two screens drawn from version 0: the first change wins, the other writes neither push nor the remote
-    assert patch(env, FB, g, {"field": "archive", "value": True, "expected_settings_version": 0})["settings_version"] == 1
+    assert patch(env, FB, g, {"field": "auto_approve", "value": True, "expected_settings_version": 0})["settings_version"] == 1
     stale = patch(env, FB, g, {"field": "push", "value": True, "expected_settings_version": 0}, expect=409)
     assert stale["error"]["code"] == "gate_context_changed"
-    assert stored_rows(env, FB, g) == {(g, "archive"): "true"} and get_settings(env, FB, g)["settings_version"] == 1
+    assert stored_rows(env, FB, g) == {(g, "auto_approve"): "true"} and get_settings(env, FB, g)["settings_version"] == 1
 @pytest.mark.parametrize("status, code, details", [
     (422, "merge_target_invalid", {}),
     (409, "merge_target_remote_only", {}),
@@ -213,7 +213,7 @@ def test_a_git_failure_of_the_save_is_git_unavailable_never_invalid_request(env,
         assert (body["error"]["code"], body["error"]["params"]["reason"]) == ("gate_git_unavailable", reason)
         assert "secret" not in json.dumps(body)
     assert stored_rows(env, FB) == {}
-@pytest.mark.parametrize("field,value", [("archive", True), ("keep_branch", True), ("merge_mode", "merge"),
+@pytest.mark.parametrize("field,value", [("auto_approve", True), ("keep_branch", True), ("merge_mode", "merge"),
                                          ("merge_target", "origin"), ("push", True)])
 def test_0148_opted_in_patch_saves_without_reading_targets(env, monkeypatch, field, value):
     from flowgate.flow.card.settings.runtime import flow_access
@@ -240,14 +240,14 @@ def test_0148_opted_in_patch_saves_without_reading_targets(env, monkeypatch, fie
     assert saved["fields"][field]["value"] == value
     assert saved["settings_version"] == before["settings_version"] + 1
     assert saved["context"] == before["context"]
-    assert set(saved) == (set(before) - _TARGET_VIEW_KEYS_0148) | {"merge_targets_kept"}
+    assert set(saved) == (set(before) - _TARGET_VIEW_KEYS_0148) | {"merge_targets_kept", "clamped"}
     assert (g, field) in stored_rows(env, FB, g)
 def test_0148_default_false_and_unknown_query_keep_identical_full_responses(env, monkeypatch):
     from flowgate.flow.graph.http import envelope
     monkeypatch.setattr(envelope, "server_ts", lambda: "2026-11-07T00:00:00.000+00:00")
     g = _gate_key(env)
     url = f"/api/v1/flows/{FB}/nodes/{g}/settings"
-    body = {"field": "archive", "value": True}
+    body = {"field": "auto_approve", "value": True}
     first = env["client"].patch(url, headers=_h(), json=body)
     assert first.status_code == 200
     assert _TARGET_VIEW_KEYS_0148.issubset(first.json())
@@ -260,7 +260,7 @@ def test_0148_default_false_and_unknown_query_keep_identical_full_responses(env,
 def test_0148_query_opt_in_does_not_extend_the_patch_body(env, query):
     g = _gate_key(env)
     url = f"/api/v1/flows/{FB}/nodes/{g}/settings?keep_merge_targets={query}"
-    body = {"field": "archive", "value": True}
+    body = {"field": "auto_approve", "value": True}
     saved = env["client"].patch(url, headers=_h(), json=body)
     assert saved.status_code == 200 and saved.json()["merge_targets_kept"] is True
     refused = env["client"].patch(url, headers=_h(), json={**body, "keep_merge_targets": True})
@@ -273,7 +273,7 @@ def test_0148_kept_targets_still_report_missing_push_remote(env):
     g = _gate_key(env)
     _put_raw(env, FB, g, "push", "true")
     res = env["client"].patch(f"/api/v1/flows/{FB}/nodes/{g}/settings?keep_merge_targets=true", headers=_h(),
-                              json={"field": "archive", "value": True})
+                              json={"field": "auto_approve", "value": True})
     assert res.status_code == 200 and res.json()["push_remote_check_required"] is True
     assert res.json()["merge_targets_kept"] is True
 def test_0148_opt_in_is_only_a_check_card_response_option(env, monkeypatch):
@@ -281,7 +281,7 @@ def test_0148_opt_in_is_only_a_check_card_response_option(env, monkeypatch):
     monkeypatch.setattr(envelope, "server_ts", lambda: "2026-11-07T00:00:00.000+00:00")
     key = put_draft(env, FB, 0, [node("tmp_t")])["key_map"]["tmp_t"]
     url = f"/api/v1/flows/{FB}/nodes/{key}/settings"
-    body = {"field": "time_limit", "value": None}
+    body = {"field": "time_limit_sec", "value": None}
     plain = env["client"].patch(url, headers=_h(), json=body)
     opted = env["client"].patch(url + "?keep_merge_targets=true", headers=_h(), json=body)
     assert plain.status_code == opted.status_code == 200 and plain.content == opted.content
@@ -301,7 +301,7 @@ def test_0148_opted_in_patch_does_not_wait_for_the_three_second_lookup(env, monk
 
     monkeypatch.setattr(flow_access, "merge_target_view", slow)
     url = f"/api/v1/flows/{FB}/nodes/{g}/settings"
-    body = {"field": "archive", "value": True}
+    body = {"field": "auto_approve", "value": True}
     started = time.perf_counter()
     plain = env["client"].patch(url, headers=_h(), json=body)
     plain_seconds = time.perf_counter() - started

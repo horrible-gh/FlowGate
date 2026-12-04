@@ -33,7 +33,9 @@ export function createDesignerMenuHost() {
   return {
     current: readonly(current),
     open(model: MenuModel, position: Point, fallbackFocus: HTMLElement | null = null): number | null {
-      const saved = makeMenu(model.target, model.items, [...COMMANDS, ...CARD_RUN_COMMANDS, 'flow.baseBranch', 'flow.archive', 'flow.restore', 'node.copyId', 'group.archive', 'group.restore', 'group.delete'])
+      // Every command outside the mockup's 40 must be listed here, or the host drops the item the area built
+      // (F116-7: `edge.continueLine` was missing, so a branch arrow showed only "disconnect").
+      const saved = makeMenu(model.target, model.items, [...COMMANDS, ...CARD_RUN_COMMANDS, 'flow.baseBranch', 'flow.archive', 'flow.restore', 'node.copyId', 'group.archive', 'group.restore', 'group.delete', 'edge.continueLine'])
       if (!saved.items.some((item) => item.kind !== 'separator')) { close(); return null }
       // A replacement must not capture the old menu button as its return target.
       const focused = captureFocusedElement()

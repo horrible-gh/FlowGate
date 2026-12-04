@@ -55,9 +55,9 @@ def test_save_decision_table_s1_through_s20(env,case):
             setting(env,FA,key,"review_role",{"kind":"assigned","provider_id":"aip_assignee"})
             assert resolve.resolve_role(FA,repository.card_node(FA,key),"review").outcome=="ai"
     elif case=="S6":
-        setting(env,FA,key,"time_limit",90)
+        setting(env,FA,key,"time_limit_sec",5400)
         assert snapshot(key)[1:3]==before[1:3]
-        preserved={**preserved,"time_limit":90}
+        preserved={**preserved,"time_limit_sec":5400}
         assert resolve.resolve_role(FA,repository.card_node(FA,key),"execution").outcome=="needs_setup"
     elif case=="S7":
         from test_fg_card_settings import _h
@@ -162,7 +162,7 @@ def test_versions_applicability_and_general_ai_legacy_contract(env):
     setting(env,FA,key,"instruction_review_ai",None)
     assert not get_settings(env,FA,key)["fields"]["instruction_review_ai"]["stored"]
     ts=placed(env,FB,"TS")
-    assert setting(env,FB,ts,"instruction_ai","aip_card",422)["error"]["params"]["errors"]==[
+    assert setting(env,FB,ts,"time_limit_sec",3600,422)["error"]["params"]["errors"]==[
         {"field":"field","reason":"not_a_setting_of_this_card","card_kind":"test"}]
 
 
@@ -192,7 +192,8 @@ def test_blocks_p1_keys_preserved_selected_viewer_options_and_read_only(env,monk
     assert set(initial["preserved"])=={"instruction_ai","run_ai","review_ai","review_count","review_basis",
                                         "instruction_review_ai","instruction_review_count","assignee_kind","assignee_provider_id"}
     for uid in ("u_kim","u_lee"):
-        _sql(env["db"],"INSERT INTO ai_providers(provider_id,name,exec_type,kind,enabled,owner_scope,owner_user_id,created_at,updated_at) VALUES (?,?,'api','openai',1,'user',?,'t','t')",(uid,uid,uid))
+        # A personal local CLI stays not runnable (F130 made a personal local API runnable).
+        _sql(env["db"],"INSERT INTO ai_providers(provider_id,name,exec_type,kind,enabled,owner_scope,owner_user_id,created_at,updated_at) VALUES (?,?,'cli','claude',1,'user',?,'t','t')",(uid,uid,uid))
     setting(env,FA,key,"execution_role",{"kind":"assigned","provider_id":"u_kim"})
     before=snapshot(key)
     for uid in ("u_kim","u_lee"):
@@ -223,7 +224,7 @@ def test_no_roles_key_on_non_role_cards_and_patch_hold_has_block(env):
     key=placed(env,FA,"R")
     assert "ai_roles" not in get_settings(env,FA,key)
     other=placed(env,FB)
-    assert "ai_roles" in setting(env,FB,other,"time_limit",90)
+    assert "ai_roles" in setting(env,FB,other,"time_limit_sec",5400)
     assert "ai_roles" in setting(env,FB,other,"hold",True)
 
 

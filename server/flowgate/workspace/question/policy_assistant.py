@@ -275,6 +275,20 @@ def _remote(provider, text, user_id, request_id):
 def _execute(provider, text, user_id, request_id):
     if provider_remote.is_remote_cli(provider):
         return _remote(provider, text, user_id, request_id)
+    if provider.get("exec_type") == "api" and provider.get("exec_location") == "remote":
+        # F130: a remote API connection is called by its Agent, with its owner's key.
+        from flowgate.ai.invoke.engine.providers import remote_api
+        outcome = remote_api.complete_prompt(provider, text, timeout=TIMEOUT, max_tokens=MAX_TOKENS)
+        if outcome.kind != runtime.PROBE_OK:
+            raise ValueError(connection.FAILURE_REASON.get(outcome.kind, "execution_failed"))
+        return outcome.text
+    from flowgate.ai.invoke.engine.providers import personal_api
+    if personal_api.is_personal_local_api(provider):
+        # F130: the caller's own local API connection: their key, public addresses only.
+        outcome = personal_api.complete_prompt(provider, text, timeout=TIMEOUT, max_tokens=MAX_TOKENS)
+        if outcome.kind != runtime.PROBE_OK:
+            raise ValueError(connection.FAILURE_REASON.get(outcome.kind, "execution_failed"))
+        return outcome.text
     # Use the already owner-authorized explicit selection, including personal providers.
     credential = settings.get_provider_secret(None, provider["id"]) if provider["exec_type"] == "api" else None
     if provider["exec_type"] == "api" and not credential:

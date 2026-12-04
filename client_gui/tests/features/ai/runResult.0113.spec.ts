@@ -255,6 +255,20 @@ describe('the 1st window', () => {
     expect(wrapper.emitted('detail')).toHaveLength(1)
   })
 
+  it('F134: a command that stopped on a card waiting for a person names it 개입 필요 (ko / en / ja), never the code', async () => {
+    const stopped = toFlowCommandResult(raw({ state: 'completed', next_state: 'needs_intervention', idle_reason: 'needs_intervention' }))
+    wrapper = mount(RunResultWindow, { props: { result: stopped, open: true }, global: { plugins: [i18n] }, attachTo: document.body })
+    const next = () => document.querySelector('[data-test="run-result-next"]')!.textContent
+    expect(next()).toBe('개입 필요')
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+    expect(next()).toBe('Needs intervention')
+    i18n.global.locale.value = 'ja'
+    await flushPromises()
+    expect(next()).toBe('介入が必要')
+    expect(document.querySelector('[data-test="run-result"]')!.textContent).not.toContain('needs_intervention')
+  })
+
   it('a failed command tells its one-line reason', () => {
     const failed = raw({
       state: 'failed', counts: { done: 0, failed: 1, waiting: 1 }, next_state: 'waiting_approval',

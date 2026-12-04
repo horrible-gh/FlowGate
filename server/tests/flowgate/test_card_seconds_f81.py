@@ -28,8 +28,11 @@ def test_seconds_write_read_legacy_and_clamp(env):
     from flowgate.flow.card.settings import fields, verify_limits
     key = put_draft(env, FB, 0, [node("tmp_work", "T")])["key_map"]["tmp_work"]
     shown = get_settings(env, FB, key)["fields"]
-    assert shown["time_limit_sec"]["value"] == 14400
-    assert shown["verify_run_sec"]["value"] == 60
+    # nothing stored: value null, default = what a run uses (no own default here: the system's)
+    assert [shown[n]["value"] for n in ("time_limit_sec", "verify_run_sec")] == [None, None]
+    assert [shown[n]["stored"] for n in ("time_limit_sec", "verify_run_sec")] == [False, False]
+    assert shown["time_limit_sec"]["default"] == 14400
+    assert shown["verify_run_sec"]["default"] == 300
     assert "time_limit" not in shown and "verify_run_minutes" not in shown
     result = setting(env, FB, key, "time_limit", 45)
     assert result["fields"]["time_limit_sec"]["value"] == 2700
@@ -54,7 +57,8 @@ def test_seconds_reject_non_integer(value):
 def test_ts_defaults_and_mode_preserves_count(env):
     key = put_draft(env, FB, 0, [node("tmp_test", "TS")])["key_map"]["tmp_test"]
     shown = get_settings(env, FB, key)["fields"]
-    assert [shown[n]["value"] for n in ("ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs")] == ["case_count", 120, 5]
+    assert [shown[n]["value"] for n in ("ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs")] == ["case_count", None, 5]
+    assert shown["ai_judge_run_sec"]["default"] == 300 and shown["ai_judge_run_sec"]["stored"] is False
     # F81: a code case has its own time limit; the card no longer has one.
     assert "auto_case_timeout_sec" not in shown
     setting(env, FB, key, "ai_judge_runs", 9)
@@ -124,7 +128,7 @@ def test_execution_budget_counts_only_non_automatic_cases(monkeypatch):
     monkeypatch.setattr(repository, 'values', lambda *_: stored)
     cases = [{'execution_mode': x} for x in ('automated','manual','ai','external')]
     budget = runner.execution_time_settings(doc, cases)
-    assert budget['ai_judge_runs'] == 3 and budget['ai_judge_timeout_sec'] == 360
+    assert budget['ai_judge_runs'] == 3 and budget['ai_judge_timeout_sec'] == 900
     assert runner.execution_time_settings(doc, cases[:1])['ai_judge_runs'] == 1
     stored.update(ai_judge_mode='fixed', ai_judge_runs=5, ai_judge_run_sec=150, auto_case_timeout_sec=90)
     budget = runner.execution_time_settings(doc, cases)
@@ -141,7 +145,7 @@ def test_automatic_adapter_uses_card_timeout(monkeypatch):
     monkeypatch.setattr(spec.db_docs, 'get_by_id', lambda _: {'doc_id':'ts'})
     monkeypatch.setattr(runner, 'automatic_case_timeout', lambda doc: 150)
     assert spec._automatic_timeout(SimpleNamespace(run_id='r')) == 150
-    assert spec._automatic_timeout(None) == 120
+    assert spec._automatic_timeout(None) == 300
 
 
 def test_automatic_timeout_reaches_spawn_and_wait(monkeypatch, tmp_path):

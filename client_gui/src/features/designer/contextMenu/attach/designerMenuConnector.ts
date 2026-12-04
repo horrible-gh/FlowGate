@@ -43,9 +43,12 @@ import type { FlowGraph } from '../../center/graph/flowGraph'
 import { isEdgeProgressed } from '../../center/graph/edgeProgress'
 import { cardCopyId } from '../../center/graph/cardIds'
 import { isEdgeProtected } from '../../center/run/flowRunLock'
+import { continueLineChoice, continueLineMovesStarted } from '../../center/canvas/lineBands'
 import type { FlowCardMenuItem, FlowCardMenuKey } from '../../center/run/flowCardMenu'
 import {
   DEFAULT_PALETTE_ITEMS,
+  JOIN_CARD_LABEL_KEY,
+  JOIN_PALETTE_ITEM,
   PALETTE_DRAG_MIME,
   paletteItemDefinition,
   type PaletteItemDefinition,
@@ -383,7 +386,11 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
   }
 
   function cardDefinitions(): PaletteItemDefinition[] {
-    return DEFAULT_PALETTE_ITEMS.map((item) => paletteItemDefinition(item, t(`gui.designer.palette.items.${item.labelKey}`)))
+    // F116-5: the join card follows the default items (the Canvas menu is where it is placed).
+    return [
+      ...DEFAULT_PALETTE_ITEMS.map((item) => paletteItemDefinition(item, t(`gui.designer.palette.items.${item.labelKey}`))),
+      paletteItemDefinition(JOIN_PALETTE_ITEM, t(JOIN_CARD_LABEL_KEY)),
+    ]
   }
 
   /** The Edit menu's alignment / layout of now: its groups, its words (gui.designer.top.arrange.*) and its rule. */
@@ -409,7 +416,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     })
   }
 
-  const CANVAS_CONNECTED: readonly MenuItemCommand[] = Object.freeze([...connected, ...Object.values(RUN_COMMANDS)])
+  const CANVAS_CONNECTED: readonly MenuItemCommand[] = Object.freeze([...connected, ...Object.values(RUN_COMMANDS), 'edge.continueLine' as const])
 
   /** The Canvas menu of the entry from the state of now (the card kind from the selection of now). */
   function buildCanvas(entry: CanvasMenuEntry, screen: Point): MenuModel | null {
@@ -451,11 +458,16 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     // A reference line is never drawn, so it is never a target.
     if (!edge || edge.edgeClass === 'reference') return null
     target = { kind: 'edge', flowId: entry.flowId, edgeId: edge.id }
+    // F116-5: a branch arrow's "continue the original line" (F116-2 mainline), judged from the graph of now.
+    const choice = continueLineChoice(graph, edge.id)
     return canvasMenu({
       target,
       available: {
         editable: editable && edge.editable === true,
         progressed: isEdgeProgressed(graph, edge.id) || isEdgeProtected({ edgeClass: edge.edgeClass ?? null, target: edge.target }, marks.protectedNodeIds),
+        continueLine: choice ? (choice.unsaved ? 'unsaved' : choice.current ? 'current' : 'available') : null,
+        lineEditable: marks.lock === null && !center.isFlowReadOnly(entry.flowId)
+          && !(choice && continueLineMovesStarted(graph, choice, marks.protectedNodeIds)),
       },
       connected: CANVAS_CONNECTED,
     })
@@ -485,6 +497,8 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
         center.removeNode(scope.flowId, scope.nodeId)
       } else if (request.command === 'edge.disconnect' && scope.kind === 'edge') {
         center.removeEdge(scope.flowId, scope.edgeId)
+      } else if (request.command === 'edge.continueLine' && scope.kind === 'edge') {
+        void center.continueLine(scope.flowId, scope.edgeId)
       } else if (request.command === 'node.copyId' && scope.kind === 'node') {
         // flowgate.v02gui.0003: the id the Inspector's ID 복사 copies, read from the graph of now — flowgate.v02test.0077:
         // the card's full display id, its document id only while it has no number.

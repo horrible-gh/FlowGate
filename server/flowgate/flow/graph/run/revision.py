@@ -19,7 +19,7 @@ from flowgate.flow.graph.engine.run import policy_snapshot, events as run_events
 from flowgate.flow.graph.engine.errors import GraphApiError
 from flowgate.flow.graph.engine.run.apply import load_context
 from flowgate.flow.graph.store import definition_store, layout_store, run_store
-from flowgate.flow.graph.run.editing import protect_definition
+from flowgate.flow.graph.run.editing import protect_definition, protect_placement
 
 # Row states whose live work stays across an adoption (guarded by ``protect_definition``).
 LIVE = frozenset({"open", "review"})
@@ -66,6 +66,9 @@ def check_revision_adoption(group: dict, run: dict, record: dict, latest: int) -
             "jobs": gate_jobs, "decision_ids": [r["decision_id"] for r in reservations],
             "node_keys": keys[:50], "node_keys_total": len(keys)})
     protect_definition(flow_id, record["nodes"], record["edges"], run)
+    # F116-2 card attach rule: a card drawn after a next card that was still waiting at save time is refused here once
+    # that next card has started (requirement 3.5, the third check point).
+    protect_placement(flow_id, record["nodes"], record["edges"], run)
     candidate = {**run, "revision_no": latest}
     ctx = load_context(candidate, group.get("project_id"), None, definition=record)
     targets = run_scope(ctx.revision).targets

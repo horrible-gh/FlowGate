@@ -83,24 +83,41 @@ describe('API validation', () => {
 })
 
 describe('execution modes', () => {
-  it('lets a system AI pick local API only, and never a personal one', () => {
+  it('lets a system AI and my AI pick local and remote API', () => {
     expect(isModePickable('local', 'api', 'system')).toBe(true)
-    expect(isModePickable('remote', 'api', 'system')).toBe(false)
-    expect(isModePickable('local', 'api', 'user')).toBe(false)
+    expect(isModePickable('remote', 'api', 'system')).toBe(true)
+    expect(isModePickable('local', 'api', 'user')).toBe(true)
+    expect(isModePickable('remote', 'api', 'user')).toBe(true)
     expect(isModePickable('remote', 'cli', 'user')).toBe(true)
     expect(isModeSupported({ exec_type: 'api', exec_location: 'local' })).toBe(true)
-    expect(isModeSupported({ exec_type: 'api', exec_location: 'remote' })).toBe(false)
+    expect(isModeSupported({ exec_type: 'api', exec_location: 'remote' })).toBe(true)
   })
 
-  it('enables 로컬 API in the window for a system AI', async () => {
+  it('enables 로컬 API and 원격 API in the window for a system AI', async () => {
     await open(null)
     expect(execOption('local_api').disabled).toBe(false)
-    expect(execOption('remote_api').disabled).toBe(true)
+    expect(execOption('remote_api').disabled).toBe(false)
   })
 
-  it('keeps API greyed out for my AI', async () => {
-    await open(null, { owner: 'user', ownerChoices: ['user'] })
-    expect(execOption('local_api').disabled).toBe(true)
+  it('lets my AI pick local API, says the server calls it, and warns that my local CLI never runs', async () => {
+    const w = await open(null, { owner: 'user', ownerChoices: ['user'] })
+    expect(execOption('local_api').disabled).toBe(false)
+    expect(execOption('remote_api').disabled).toBe(false)
+    expect(document.body.textContent).toContain('카드·대화의 AI 목록에 나오지 않습니다')
+    await choose('provider-exec', 'local_api')
+    expect(document.body.textContent).toContain('FlowGate 서버가 보냅니다')
+    expect(document.body.textContent).not.toContain('카드·대화의 AI 목록에 나오지 않습니다')
+    await type('provider-api-key', 'fake-key')
+    save().click()
+    expect(saved(w)).toMatchObject({ exec_type: 'api', exec_location: 'local', kind: 'claude' })
+    expect(saved(w)).not.toHaveProperty('target_agent_id')
+  })
+
+  it('shows neither note for a system AI', async () => {
+    await open(null)
+    expect(document.body.textContent).not.toContain('카드·대화의 AI 목록에 나오지 않습니다')
+    await choose('provider-exec', 'local_api')
+    expect(document.body.textContent).not.toContain('FlowGate 서버가 보냅니다')
   })
 })
 

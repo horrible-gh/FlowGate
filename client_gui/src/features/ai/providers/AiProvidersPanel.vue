@@ -183,12 +183,12 @@
                   <AiIcon name="star" />
                 </IconButton>
                 <IconButton
-                  v-if="row.owner === 'system' && row.item.exec_location !== 'remote' && (row.item.exec_type === 'cli' || row.item.exec_type === 'api')"
+                  v-if="row.item.exec_type === 'api' || (row.owner === 'system' && row.item.exec_type === 'cli' && row.item.exec_location !== 'remote')"
                   :label="t('gui.ai.owned.probe')"
                   :title="t('gui.ai.owned.probe')"
                   size="sm"
                   :disabled="probing[row.item.id]"
-                  @click="runProbe(row.item)"
+                  @click="runProbe(row.item, row.owner)"
                 >
                   <AiIcon name="pulse" />
                 </IconButton>
@@ -290,6 +290,7 @@ import {
   fetchMyAiOrder,
   fetchSystemAi,
   fetchVisibleSystemAi,
+  probeMyAi,
   probeSystemAi,
   saveMyAi,
   saveMyAiDefault,
@@ -710,11 +711,12 @@ function probeReasonLabel(reason: string | null | undefined): string {
   return reason && te(key) ? t(key) : t('gui.ai.owned.probe_failed')
 }
 
-async function runProbe(provider: ProviderItem) {
+// F130: my AI's API rows are tried too (local API from the server, remote API on its Agent).
+async function runProbe(provider: ProviderItem, owner: Row['owner']) {
   if (probing.value[provider.id]) return
   probing.value = { ...probing.value, [provider.id]: true }
   try {
-    const result = await probeSystemAi(provider)
+    const result = owner === 'user' ? await probeMyAi(provider) : await probeSystemAi(provider)
     if (disposed) return
     probeResults.value = { ...probeResults.value, [provider.id]: result }
     // The card badge shows the result; only a failed command is also announced.

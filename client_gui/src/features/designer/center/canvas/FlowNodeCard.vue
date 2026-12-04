@@ -35,11 +35,12 @@
        was (same top padding); the buttons are 20x20 with a 13px icon. -->
   <div
     class="flow-node-card"
-    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown', 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict' }"
+    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true }"
     :style="{ '--flow-node-accent': kind.accent }"
     data-test="designer-canvas-node"
     :data-node-id="id"
-    :data-kind="kind.key"
+    :data-kind="data.join ? 'join' : kind.key"
+    :data-line-no="data.line?.lineNo"
     :data-connectable="data.connectable ? 'true' : 'false'"
     :data-issue="data.issue ? 'true' : 'false'"
     :title="data.issue && data.issueText ? data.issueText : undefined"
@@ -226,6 +227,10 @@ import { aiUnavailableTipReason, cardStateReasonText } from '../graph/cardStateV
 import AiUnavailableTip from './AiUnavailableTip.vue'
 import { documentTitleShown } from '@/features/documentWindow/documentWindowModel'
 
+/** F116-5: the join card's glyph (two lines meeting into one) and color. */
+const JOIN_CARD_ICON = 'M4 5c5 0 6 7 11 7h5 M4 19c5 0 6-7 11-7 M17 9l3 3-3 3'
+const JOIN_CARD_ACCENT = '#2dd4bf'
+
 const props = defineProps<{
   id: string
   data: FlowGateNodeData
@@ -305,7 +310,11 @@ function documentLabel(doc: CardDocumentButton): string {
 }
 
 // flowgate.v02.0070 T#4 (B4): the same kind display as the Inspector header (a B root is a 버그).
-const kind = computed(() => flowNodeKindView(props.data.kind, props.data.docType))
+// F116-5: a join card has its own glyph, color and name (it is no work card: no document, no AI).
+const kind = computed(() => {
+  const view = flowNodeKindView(props.data.kind, props.data.docType)
+  return props.data.join ? { ...view, icon: JOIN_CARD_ICON, accent: JOIN_CARD_ACCENT, labelKey: 'gui.designer.lines.join_card' } : view
+})
 const kindLabelKey = computed(() => kind.value.labelKey)
 /** A command card's ✎ (a pencil, as the head row's 수정됨 glyph) and its head-row run icons. */
 const COMMAND_EDIT_ICON = 'M4 16v4h4L20 8l-4-4L4 16z M13 7l4 4'

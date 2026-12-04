@@ -104,13 +104,23 @@ export function stepLines(t: Translate, te: HasKey, result: FlowCommandResult, l
   return { lines: lines.slice(0, limit), more: Math.max(0, lines.length - limit) }
 }
 
-/** The failure in one line: its card and why (the detail the server gave in brackets). */
+/** F134: a failure detail in words — a review that ended without passing (`review_not_passed:<stop>`, or the stop
+ * alone) by its catalog sentence (`failure_detail.*`); any other detail (a code this screen does not know) as sent. */
+export function failureDetail(t: Translate, te: HasKey, detail: string | null | undefined): string {
+  const raw = detail?.trim() ?? ''
+  if (!raw) return ''
+  const stop = raw.startsWith('review_not_passed:') ? raw.slice('review_not_passed:'.length) : raw
+  return /^[a-z_]+$/.test(stop) && te(k(`failure_detail.${stop}`)) ? t(k(`failure_detail.${stop}`)) : raw
+}
+
+/** The failure in one line: its card and why (the detail the server gave in brackets, in words when known). */
 export function failureLine(t: Translate, te: HasKey, result: FlowCommandResult): string {
   const failure = lineFailure(result.failure)
   if (!failure) return ''
   const reason = te(k(`failure.${failure.code}`)) ? t(k(`failure.${failure.code}`)) : t(k('failure.other'))
   const where = failure.title ? `${failure.title}: ` : ''
-  return `${where}${reason}${failure.detail ? ` (${failure.detail})` : ''}`
+  const detail = failureDetail(t, te, failure.detail)
+  return `${where}${reason}${detail ? ` (${detail})` : ''}`
 }
 
 /**
@@ -207,7 +217,8 @@ export function eventLine(t: Translate, te: HasKey, event: FlowCommandMessage): 
   const message = eventFailure(event)
   if (message.error) {
     const reason = message.code && te(k(`failure.${message.code}`)) ? t(k(`failure.${message.code}`)) : (message.code ?? '')
-    return `${reason}${message.detail ? ` (${message.detail})` : ''}`
+    const detail = failureDetail(t, te, message.detail)
+    return `${reason}${detail ? ` (${detail})` : ''}`
   }
   const from = message.from ? word(t, te, `status.${message.from}`, message.from) : '—'
   const to = message.to ? word(t, te, `status.${message.to}`, message.to) : '—'

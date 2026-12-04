@@ -440,6 +440,7 @@ export default {
     panel_empty: 'Not connected yet. A follow-up task will fill this with real data.',
     footer_mark: 'Build the Flow, Not Just the Document.',
   },
+  // F116-5: the join card's name (the `lines` messages are in en/designer.ts).
   designer: { ...designerBase, ...designerPanels },
   ...conversation,
   ...git,
@@ -499,5 +500,26 @@ export default {
   },
   ...ai,
   // flowgate.v02.0020 환경 설정 (mockup 11~14).
-  settings: { ...settingsBase, ...settingsSystem, ...settingsScopes },
+  settings: {
+    ...settingsBase,
+    ...settingsSystem,
+    ...settingsScopes,
+    // Flow-branch addition (test-card line + waiting/running queue table) re-applied on top of the split settings files.
+    commands: {
+      ...settingsBase.commands,
+      lines: { selfcheck: 'Self-check', ai: 'AI commands', card: 'Card commands', test: 'Test cards' },
+      line_hints: { selfcheck: 'TR checks', ai: 'Asked by an AI', card: 'Written on a card', test: 'Test card runs' },
+      queue: {
+        title: 'Waiting and running commands',
+        summary: 'Command',
+        status: 'Status',
+        enqueued: 'Queued at',
+        started: 'Started at',
+        queued: 'Waiting',
+        running: 'Running',
+        empty: 'No commands waiting or running',
+        force_end: 'Force end',
+      },
+    },
+  },
 }

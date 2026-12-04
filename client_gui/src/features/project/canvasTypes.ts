@@ -78,6 +78,47 @@ export interface FlowCanvasNode {
    * run. Absent on every other node; null when the server could not read it.
    */
   commands?: FlowCardCommandsSummary | null
+  /**
+   * F116-5: the line the card is on (`line`: its number, the `_02` suffix, whether it heads / is pinned), null for a card
+   * on no line (an isolated card, no Graph definition drawn); absent when an older server sent none.
+   */
+  line?: FlowCanvasNodeLine | null
+}
+
+/** F116-5: a card's `line` block of the Canvas read (F116-2 `Lines.node_block`). */
+export interface FlowCanvasNodeLine {
+  lineNo: number
+  /** `_02`, `_03` ...; null for line 1 (the Flow branch itself). */
+  suffix: string | null
+  /** The card is the first card of its line. */
+  head: boolean
+  /** The line's number is pinned (its branch exists, or existed): arrows never renumber it. */
+  pinned: boolean
+}
+
+/** F116-5: one line of the top-level `lines` block. */
+export interface FlowCanvasLine {
+  lineNo: number
+  suffix: string | null
+  /** The first card of the line; null for a line that is only an arrow (a branch arrow straight into a join point). */
+  headNodeKey: string | null
+  pinned: boolean
+  /** The arrows carrying the line. */
+  edgeIds: string[]
+  /** The line's branch name (`<Flow branch>_02`) when the Flow has a git branch, else null (F116-5 server addition). */
+  branch: string | null
+}
+
+/**
+ * F116-5: the top-level `lines` block of the Canvas read — the lines of the drawn definition, the branch cards' chosen
+ * continuing arrows (`mainlines`) and the plain cards fed by two or more lines (`violations`). `flowBranch` is the Flow
+ * branch (line 1) when the Flow has a git branch, else null (document-only: no branch names are shown).
+ */
+export interface FlowCanvasLines {
+  flowBranch: string | null
+  lines: FlowCanvasLine[]
+  mainlines: Array<{ source: string; target: string }>
+  violations: Array<{ nodeKey: string; lines: number[] }>
 }
 
 /** The `commands` block of a command card on the Canvas. */
@@ -285,6 +326,10 @@ export interface FlowCanvasEdge {
   target: string
   relation: string | null
   editable: boolean
+  /** F116-5: the line the execution arrow carries (`line_no`), null when none; absent when not sent. */
+  lineNo?: number | null
+  /** F116-5: the arrow continues the line of both its cards (`continues_line`); absent when not sent. */
+  continuesLine?: boolean
 }
 
 export interface FlowCanvasExternalRelation {
@@ -345,6 +390,8 @@ export interface FlowCanvas {
   graph?: FlowCanvasGraphBlock | null
   /** the run block — null = the read shows no run; absent = not sent. */
   run?: FlowCanvasRun | null
+  /** F116-5: the lines of the drawn definition — null when no Graph definition is drawn; absent = not sent. */
+  lines?: FlowCanvasLines | null
 }
 
 /** PUT /api/v1/flows/{flowId}/canvas/layout input. `viewport: null` = unchanged. */

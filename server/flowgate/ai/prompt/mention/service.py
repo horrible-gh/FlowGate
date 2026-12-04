@@ -1940,6 +1940,11 @@ def build_mention(
     # review feedback and tells the worker to keep the document's existing header. Only
     # read with action_scope="edit"; every other mention is byte-identical without it.
     first_write: bool = False,
+    # F134: with ``first_write``, the target is a test card's scenario (TS) that already holds a body which is no
+    # specification with cases (a description, or a legacy scenario an earlier attempt left). Section 2 then says the
+    # body is there and must be rewritten as a specification, and that declaring the contract in the header is
+    # required -- "no body yet / keep the header as it is" made the writer keep the legacy form.
+    spec_rewrite: bool = False,
     # Display locale for human-readable doc-type names (ko/ja/en). Codes stay bare
     # for machine round-trip; the localized name is emitted alongside as *_detail.
     locale: str = "ko",
@@ -2072,7 +2077,23 @@ def build_mention(
             )
 
     # ── Section 2: creation or in-place revision instructions ────────────────
-    if is_edit and first_write:
+    if is_edit and first_write and spec_rewrite:
+        target_doc_id = parent_canonical_doc_id or parent_doc_id
+        s2_header = "Writing instructions"
+        s2_body = (
+            f"Rewrite the content of the existing document {target_doc_id} in place.\n"
+            "This document already has a body, but it is not a test specification this card can approve and run "
+            "(a description, or a scenario in the legacy executable form). Read it, then replace the whole body: "
+            "this is not a revision and there is no review feedback.\n"
+            "Write it as a specification TS: declare `test_contract_version: 2` in the header (front matter) -- add "
+            "it when it is missing; this is required and is not a header change to avoid -- and keep the other "
+            "header fields as they are. Write the specification section with one or more `### TC-001: <title>` "
+            "cases as the TS authoring guide describes.\n"
+            "A body in the legacy grammar (a `## Test Cases` section with `cmd` lines, no "
+            "`test_contract_version: 2`) is refused for a test card's scenario.\n"
+            "Submit the complete document content."
+        )
+    elif is_edit and first_write:
         target_doc_id = parent_canonical_doc_id or parent_doc_id
         s2_header = "Writing instructions"
         s2_body = (
@@ -2497,7 +2518,7 @@ def build_mention(
                                  f"Read GET {base}/help/items/question/register before registering."))
 
     task_kind = (
-        "first_write" if is_edit and first_write else
+        "first_write" if is_edit and first_write and not spec_rewrite else
         "rework" if is_edit and edit_reason == "rejected" else
         "edit" if is_edit else "preflight" if review_continuous else "new"
     )
@@ -2730,6 +2751,7 @@ def build_mention_from_token_rec(
     locale: str = "ko",
     head_context_doc: Optional[dict] = None,
     first_write: bool = False,
+    spec_rewrite: bool = False,
     continuous: bool = False,
     continuous_review_mode: bool = False,
     work_plan_scope: Optional[dict] = None,
@@ -2836,6 +2858,7 @@ def build_mention_from_token_rec(
         parent_content_state=parent_content_state,
         edit_reason=edit_reason,
         first_write=first_write,
+        spec_rewrite=spec_rewrite,
         locale=locale,
         head_doc_type=head_doc_type,
         head_doc_number=head_doc_number,

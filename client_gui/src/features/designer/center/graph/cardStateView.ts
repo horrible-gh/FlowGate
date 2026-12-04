@@ -82,6 +82,8 @@ export const CARD_FAILURE_REASONS = ['provider_capacity', 'provider_failed', 'ti
  * (`gui.designer.center.card_intervention_reasons.*`). Q #544: an exhausted review is re-reviewed by `다음 단계` / `전체 실행`. */
 export const CARD_INTERVENTION_REASONS: Readonly<Record<string, string>> = {
   'review_not_passed:review_count_exhausted': 'review_count_exhausted',
+  // F134: a review that ended without passing after its retries — the card stopped; the command moves it again.
+  'review_not_passed:retry_exhausted': 'review_retry_exhausted',
   // the answers require a new attempt nobody opened — the card is not called again until then.
   'action_required:new_attempt': 'action_required_new_attempt',
 }
@@ -114,14 +116,25 @@ export function aiUnavailableTipReason(
  * (`gui.designer.center.card_intervention_causes.*`), shown as `<sentence>(<code>)`; any other cause as sent. */
 export const CARD_INTERVENTION_CAUSES = ['model_not_found', 'provider_capacity', 'provider_failed', 'timeout', 'providers_exhausted'] as const
 
+/** F134: the review loop's own stops (server review.py `AUTO_REJECT_FAILED_STOP_DETAIL`, `AUTHOR_REVISION_STOP_DETAIL`),
+ * by their code (alone, or before `:`) → message key (`gui.designer.center.card_intervention_causes.*`). They are not a
+ * failed AI call, so the sentence is shown alone; the server's wording stays in the run's records. */
+export const CARD_INTERVENTION_STOP_CAUSES: Readonly<Record<string, string>> = {
+  'automatic rejection failed': 'auto_reject_failed',
+  awaiting_author_revision: 'awaiting_author_revision',
+}
+
 /** F98-4: the shown text of an intervention's cause — a known code (alone, or before `:`) as `<sentence>(<cause>)`,
- * anything else as sent; null when there is none. */
+ * a review loop stop (F134) as its sentence alone, anything else as sent; null when there is none. */
 export function cardInterventionCauseText(cause: string | null | undefined, t: (key: string) => string): string | null {
   const raw = cause?.trim()
   if (!raw) return null
   // The review checkpoint prefixes terminal remote failures; retain the full raw detail for display.
   const detail = raw.startsWith('remote final failure:') ? raw.slice('remote final failure:'.length).trim() : raw
   const code = detail.split(':')[0].trim()
+  if (Object.prototype.hasOwnProperty.call(CARD_INTERVENTION_STOP_CAUSES, code)) {
+    return t(`gui.designer.center.card_intervention_causes.${CARD_INTERVENTION_STOP_CAUSES[code]}`)
+  }
   return (CARD_INTERVENTION_CAUSES as readonly string[]).includes(code)
     ? `${t(`gui.designer.center.card_intervention_causes.${code}`)}(${raw})`
     : raw

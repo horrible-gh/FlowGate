@@ -7,6 +7,6 @@
     "canvas": "{{route:cards.canvas}}",
     "current_run": "{{route:cards.run_current}}"
   },
-  "response": "저장된 상태를 반환합니다. Flow와 카드는 flow_name, card_name으로 표시합니다.",
+  "response": "읽기 전용입니다. 저장된 상태만 반환하고 작업을 시작하지 않습니다. 대화에서 호출하면 적용된 chat_mode도 반환하며, edit_once가 실패하면 read_only가 됩니다. Flow와 카드는 flow_name, card_name으로 표시합니다.",
   "errors": "인증 실패 또는 읽을 수 없는 Flow이면 응답의 오류 원인을 확인합니다."
 }
