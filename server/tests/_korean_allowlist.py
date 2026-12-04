@@ -367,7 +367,7 @@ PROTECTED = [
             '_TRUE_WORDS = {"true", "yes", "y", "1", "required", "필수", "必須", "o"}',
             '_FALSE_WORDS = {"false", "no", "n", "0", "optional", "선택", "任意", "x"}',
             '"No \'## Test Specification\' (## 시험 사양 / ## 試験仕様) section.",',
-            '"kind": "> 문서 성격: 시험성적서 (TS {doc_id} revision {revision} 의 Case ID별 결과)",',
+            '"kind": "> 문서 성격: 시험성적서 ({ts} revision {revision} 의 Case ID별 결과)",',
             '"run": "> 결과 기록: {run_id} · 기록 시각 {at}",',
             '"overall": "> 종합 판정(서버 계산, 필수 Case 기준): **{overall}** — {gate}",',
             '"gate_pass": "시험 gate 통과",',

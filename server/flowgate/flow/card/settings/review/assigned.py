@@ -471,6 +471,8 @@ def rerequest_due(flow_id: str, run_row: dict, row: dict, attempt_id: Optional[s
     doc = _doc(doc_id)
     if not doc or not sa.card_lines.has_body(doc) or doc.get("doc_review_status") in APPROVED:
         return None                              # completion reconciliation and body gates precede any AI
+    if stage == sa.RESULT_REVIEW and sa.report_rerun_due(node, row, attempt_id):
+        return None      # F134: a rejected server report is never reviewed again as it is; its test is run again
     if review_stage.ai_working(flow_id, key, doc_id) or _attempt_executing(attempt_id) or run_reads.node_running(flow_id, key):
         return None
     from flowgate.flow.card.intervention.judge import question_pending  # noqa: PLC0415

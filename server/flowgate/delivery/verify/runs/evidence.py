@@ -118,10 +118,40 @@ def validate_passes(doc, cases, results, run_id=None):
             raise HTTPException(422, detail={"error": reason, "case_id": case["case_id"]})
 
 
-def listing(doc, case_id=None, kind=None):
+def report_files(doc):
+    """F134: the result record the scenario's report shows and the keys of the evidence files that report lists (the
+    same projection the report is written from, ``card_changes.current_rows``). None when no result is recorded yet or
+    the projection cannot be read: the listing then says nothing about the report."""
+    try:
+        latest = test_runs.latest_spec_run(doc["doc_id"])
+        if not latest:
+            return None
+        from flowgate.delivery.verify.runs.card_changes import current_rows
+        rows = current_rows(doc, latest, test_runs.list_cases(latest["run_id"]))
+    except Exception:  # noqa: BLE001 -- the files are still listed, without the report's mark
+        import logging
+        logging.getLogger(__name__).warning("report files not read doc=%s", doc.get("doc_id"), exc_info=True)
+        return None
+    prefix = "fg-attachment:"
+    keys = {str(item.get("value"))[len(prefix):] for row in rows for item in (row.get("evidence") or [])
+            if str(item.get("value") or "").startswith(prefix)}
+    return {"run_id": latest["run_id"], "keys": keys}
+
+
+_EARLIER_NOTE = ("`attachments` holds the files the test report lists (result record {run_id}). `earlier_attachments` "
+                 "holds files of earlier runs of the same scenario, kept as history only: they are not evidence of "
+                 "this report and are not compared with it.")
+
+
+def listing(doc, case_id=None, kind=None, review=False):
+    """The evidence files of a scenario. F134: every file says whether the report lists it (``in_report``). A report's
+    reviewer (``review``) gets the report's files as ``attachments`` and the files of earlier runs apart, as
+    ``earlier_attachments``: a run that uploads nothing left yesterday's files as the newest of one flat list, and the
+    reviewer compared them with the report (another working directory, other durations) and rejected it."""
     rows = tagged(doc)
     if kind is not None and kind not in ("input", "log", "output"):
         raise HTTPException(422, detail={"error": "invalid_evidence_kind"})
+    report = report_files(doc)
     items = []
     for row in rows:
         tag = row["test_evidence"]
@@ -134,12 +164,21 @@ def listing(doc, case_id=None, kind=None):
                       "content_type": row["content_type"], "test_evidence": tag,
                       "download_url": base + "/download", "preview_url": base + "/preview",
                       "link": f"fg-attachment:{row['key']}"})
+        if report is not None:
+            items[-1]["in_report"] = row["key"] in report["keys"]
     from flowgate.delivery.verify.runs.service import load_spec_ts
     _, parsed = load_spec_ts(doc["doc_id"])
     cases = [c for c in parsed["cases"] if not case_id or spec.case_id_key(c["case_id"]) == spec.case_id_key(case_id)]
-    return {"ok": True, "attachments": items, "cases": {
+    out = {"ok": True, "attachments": items, "cases": {
         c["case_id"]: {"attempt": attempt_for(doc["doc_id"], c["case_id"]),
                        "pass_reason": pass_reason(doc, c, rows)} for c in cases}}
+    if report is not None:
+        out["report_run_id"] = report["run_id"]
+        if review:
+            out["attachments"] = [item for item in items if item["in_report"]]
+            out["earlier_attachments"] = [item for item in items if not item["in_report"]]
+            out["note"] = _EARLIER_NOTE.format(run_id=report["run_id"])
+    return out
 
 
 def upload(doc, case_id, kind, part, user, attempt=None):

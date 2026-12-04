@@ -445,12 +445,24 @@ def instruction_document(flow_id: str, node: dict) -> dict:
     line = card_lines.line_document(flow_id, node["node_key"], card_slots.preparation_slot(node.get("node_type"), node.get("doc_type")), node.get("node_type"),
                                     node.get("doc_type")) or {}
     doc = line.get("document")
+    test_card = fields.card_kind(node.get("node_type"), node.get("doc_type")) == fields.TEST
     if doc and doc["doc_id"] in run_reads.invalidated_documents(flow_id, node["node_key"]):
         # what an invalidated attempt of the node wrote is not this attempt's instruction: the line counts
         # as having none, so the instruction AI writes a new one (never into the old attempt's document).
-        doc = None
-    return {"doc_type": doc_type, "doc_id": doc["doc_id"] if doc else None,
-            "written": bool(doc and doc.get("doc_review_status") != "rejected" and card_lines.has_body(doc))}
+        # F134 (7): a TEST card's scenario line is the card's own document, edited across attempts as its report
+        # line is (``result_slot_binding``): the new attempt's AI rewrites that line's document (never written
+        # here). Without it the job had no target and handed the AI the Flow's root (the requirement) to write.
+        if not test_card:
+            return {"doc_type": doc_type, "doc_id": None, "written": False}
+        return {"doc_type": doc_type, "doc_id": doc["doc_id"], "written": False}
+    written = bool(doc and doc.get("doc_review_status") != "rejected" and card_lines.has_body(doc))
+    if written and test_card:
+        # F134: a TEST card's scenario is written only with a case (``assignment.scenario_has_cases``), here as in the
+        # opening (``assignment.instruction_line_document``): a description put in from outside has the card's AI write
+        # the cases -- it never goes straight to the scenario review as a person's document.
+        from flowgate.flow.card.settings.stages import assignment as stage_assignment  # noqa: PLC0415 — it imports this module
+        written = stage_assignment.scenario_has_cases(doc)
+    return {"doc_type": doc_type, "doc_id": doc["doc_id"] if doc else None, "written": written}
 
 
 def required_instruction(flow_id: str, node: dict) -> Optional[str]:

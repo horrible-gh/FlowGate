@@ -155,6 +155,7 @@ export default {
       review_count_exhausted: 'レビュー回数を使い切り、最後の修正版は未レビューです。`次のステップ`または`全体実行`で再レビューしてください。承認だけでは完了しません。',
       
       action_required_new_attempt: 'Q&Aの回答で新しい attempt が必要とされましたが、まだ開かれていないためカードを再呼び出ししていません。`次のステップ`または`全体実行`で新しい attempt として開き直します。レビュー中のカードは停止してから実行してください。',
+      review_retry_exhausted: 'レビューが通過しないまま終了し、カードが停止しました。`次のステップ`または`全体実行`で再開します。',
     },
     // an intervention's failure cause (the closed review loop's stop_detail), shown as `<sentence>(<code>)`; others as sent.
     card_intervention_causes: {
@@ -163,6 +164,8 @@ export default {
       provider_failed: 'AIプロバイダーのエラー',
       timeout: '制限時間超過',
       providers_exhausted: '実行できるAIプロバイダーなし',
+      auto_reject_failed: 'レビュー結果で自動差し戻しできず',
+      awaiting_author_revision: '作成者の修正待ち',
     },
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
