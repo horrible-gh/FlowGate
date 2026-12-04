@@ -8,7 +8,7 @@ import { defineComponent, h } from 'vue'
 
 vi.mock('@/features/settings/systemRuntimeApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/settings/systemRuntimeApi')>()
-  return { ...actual, getCommandLimits: vi.fn(), getCommandLimitsStatus: vi.fn(), saveCommandLimits: vi.fn() }
+  return { ...actual, getCommandLimits: vi.fn(), getCommandLimitsStatus: vi.fn(), saveCommandLimits: vi.fn(), forceEndCommand: vi.fn() }
 })
 vi.mock('@/features/settings/components/SettingsShell.vue', () => ({
   default: defineComponent({ setup: (_p, { slots }) => () => h('div', slots.default?.()) }),
@@ -28,6 +28,7 @@ registerAppMessages(i18n)
 const getLimits = vi.mocked(api.getCommandLimits)
 const getStatus = vi.mocked(api.getCommandLimitsStatus)
 const saveLimits = vi.mocked(api.saveCommandLimits)
+const forceEnd = vi.mocked(api.forceEndCommand)
 
 const int = (key: string, value: number, def: number, min: number, max: number): RuntimeItem =>
   ({ key, kind: 'int', value, default: def, min, max })
@@ -80,6 +81,7 @@ beforeEach(() => {
   getLimits.mockReset().mockResolvedValue(limits())
   getStatus.mockReset().mockResolvedValue(status())
   saveLimits.mockReset()
+  forceEnd.mockReset().mockResolvedValue({ ended: true })
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -465,9 +467,38 @@ describe('명령 실행 screen — queue list (F127-7)', () => {
     }
   })
 
+  it('[강제종료] ends the row at once, with no confirmation and no message', async () => {
+    const stuck = withQueue({
+      selfcheck: { running: [item('scr_1', 'selfcheck', 'running', '2026-11-28T10:00:00+09:00', '2026-11-28T10:00:01+09:00')], waiting: [] },
+      ai: { running: [item('cr_1', 'ai', 'running', '2026-12-03T14:30:00+09:00', '2026-12-03T14:30:01+09:00')], waiting: [] },
+    })
+    getStatus.mockResolvedValue(stuck)
+    const wrapper = await screen()
+    const row = wrapper.get('tr[data-request="scr_1"]')
+    expect(row.get('[data-testid="queue-force-end"]').text()).toBe('강제종료')
+    getStatus.mockResolvedValue(withQueue({ ai: stuck.lines.find((l) => l.line === 'ai')!.queue! }))
+    await row.get('[data-testid="queue-force-end"]').trigger('click')
+    expect(wrapper.find('tr[data-request="scr_1"]').exists()).toBe(false)   // gone before the answer
+    await flushPromises()
+    expect(forceEnd).toHaveBeenCalledWith('selfcheck', 'scr_1')
+    expect(wrapper.findAll('[data-testid="queue-table"] tbody tr').map((r) => r.attributes('data-request'))).toEqual(['cr_1'])
+    expect(document.body.querySelector('[role="dialog"], [role="alert"], [role="status"]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('a refused [강제종료] shows the row again on the next read', async () => {
+    getStatus.mockResolvedValue(withQueue({ ai: { running: [item('cr_1', 'ai', 'running', '2026-12-03T14:30:00+09:00')], waiting: [] } }))
+    forceEnd.mockRejectedValue(new Error('refused'))
+    const wrapper = await screen()
+    await wrapper.get('tr[data-request="cr_1"] [data-testid="queue-force-end"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('tr[data-request="cr_1"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('the queue messages exist in ko, en and ja', () => {
     for (const locale of ['ko', 'en', 'ja']) {
-      for (const key of ['title', 'summary', 'status', 'enqueued', 'started', 'queued', 'running', 'empty']) {
+      for (const key of ['title', 'summary', 'status', 'enqueued', 'started', 'queued', 'running', 'empty', 'force_end']) {
         expect(i18n.global.te(`gui.settings.commands.queue.${key}`, locale), `${locale} ${key}`).toBe(true)
       }
     }

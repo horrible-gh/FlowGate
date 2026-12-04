@@ -204,3 +204,8 @@ export const saveCommandLimits = (updates: Record<string, RuntimeValue | null>) 
   send(() => patchRequest<CommandLimitsView>(`${API}/command-limits`, { updates }))
 
 export const getCommandLimitsStatus = () => send(() => getRequest<CommandLimitsStatus>(`${API}/command-limits/status`))
+
+/** [강제종료] on one row of the queue table: the server ends that request now, whatever holds it. */
+export const forceEndCommand = (line: CommandLine, requestId: string) =>
+  send(() => postRequest<{ ended: boolean }>(
+    `${API}/command-limits/queue/${encodeURIComponent(line)}/${encodeURIComponent(requestId)}/force-end`, {}))

@@ -518,6 +518,7 @@ export default {
         queued: '待機',
         running: '実行中',
         empty: '待機・実行中のコマンドなし',
+        force_end: '強制終了',
       },
     },
   },

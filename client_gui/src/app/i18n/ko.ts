@@ -521,6 +521,7 @@ export default {
         queued: '대기',
         running: '실행 중',
         empty: '대기·실행 중인 명령 없음',
+        force_end: '강제종료',
       },
     },
   },

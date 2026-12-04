@@ -472,6 +472,57 @@ def force_stop(run_id: str, reason: str = FORCE_STOPPED, wait_sec: float = 10.0)
             _forced.pop(run_id, None)
 
 
+FORCE_ENDED = "selfcheck_force_ended"
+
+
+def force_end(run_id: str, actor_user_id: str | None, wait_sec: float = 5.0) -> dict | None:
+    """명령 실행 screen [강제종료]: end the run now, whatever holds it. Waiting -> cancelled.
+    Started -> its worker here (if any) is told to stop; what is still provably its own on this
+    host is killed (best effort); then the row is written cancelled (``selfcheck_force_ended``)
+    without the owner-server proof the reaper needs, its G / W are released and its RAM and
+    concurrency room go back. None = no such run; an ended run is returned as it is."""
+    from flowgate.delivery.report.self_check import proof
+    from flowgate.delivery.report.self_check import service as service
+    row = db_runs.get_run(run_id)
+    if row is None:
+        return None
+    if row["status"] == db_runs.QUEUED:
+        return cancel_waiting(run_id, FORCE_ENDED) or db_runs.get_run(run_id)
+    if row["status"] not in ("pending", "running"):
+        return row
+    db_runs.request_cancel(run_id)
+    with service._controls_lock:
+        item = service._controls.get(run_id)
+    if item is not None:
+        item[1].set()
+        item[0].cancel()
+        deadline = _now() + timedelta(seconds=wait_sec)
+        while _now() < deadline:
+            current = db_runs.get_run(run_id)
+            if current is None or current["status"] not in ("pending", "running"):
+                return current
+            threading.Event().wait(0.1)
+    current = db_runs.get_run(run_id) or row
+    try:
+        from flowgate.infra.git.locks import instance_registry
+        if current.get("host_node_key") in (None, instance_registry.node_key()):
+            proof.terminate_tree(current)
+    except Exception:  # noqa: BLE001 -- the operator ends it anyway
+        _log.warning("selfcheck %s: killing its processes before the forced end failed", run_id, exc_info=True)
+    ended = db_runs.force_end_by_user(run_id, actor_user_id)
+    if ended is None:
+        return db_runs.get_run(run_id)
+    try:
+        service.lock_manager.selfcheck_release_recovered(row["project_id"], row["group_id"], run_id)
+    except Exception:  # noqa: BLE001
+        _log.warning("selfcheck %s: releasing its locks after the forced end failed", run_id, exc_info=True)
+    if service._is_queue_run(ended):
+        cleanup_snapshot(ended)
+    wake()
+    service._emit(ended)
+    return ended
+
+
 def _brief(row: dict) -> dict:
     return {"self_check_run_id": row["self_check_run_id"], "status": row["status"],
             "enqueued_at": row.get("enqueued_at"), "started_at": row.get("started_at"),
