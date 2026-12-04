@@ -375,6 +375,31 @@ def test_a_rejected_confirm_card_closes_its_anchor_until_the_time_machine_puts_i
     assert res.status_code == 200, res.text
 
 
+@pytest.mark.parametrize("status", ["open", "review"])
+def test_a_discarded_next_card_does_not_close_its_anchor_until_the_discard_is_cancelled(product, status):
+    """F146: a discarded card is never waited for (F137); its node run keeps open / review, yet it closes no anchor at
+    the draft save, the confirmation or the run's adoption. 폐기 취소 counts it as started again."""
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.graph.run import discard, revision
+    from flowgate.flow.graph.store import run_store
+    k = _three(product)
+    _sql(product["db"], "UPDATE graph_node_runs SET status = ? WHERE node_key = ?", (status, k[3]))
+    repository.put(FA, k[3], discard.FIELD, True, "u_kim")
+    res = _save(product, [node("tmp_new", "T")], [edge("tmp_en", k[2], "tmp_new")])
+    assert res.status_code == 200, res.text                     # the discarded 3 does not close 2
+    draft = _draft()
+    revision.check_revision_adoption(_group(), run_store.current_run(FA), draft, 2)
+    repository.remove(FA, k[3], discard.FIELD)
+    err = _error(_save(product, [node("tmp_new2", "T")], [edge("tmp_en2", k[2], "tmp_new2")]),
+                 409, "graph_anchor_closed")
+    assert err["params"]["node_keys"] == [k[2]]
+    assert err["params"]["blocked"][0]["started_next_node_keys"] == [k[3]]
+    repository.put(FA, k[3], discard.FIELD, True, "u_kim")
+    res = product["client"].post(f"/api/v1/flows/{FA}/graph/revisions",
+                                 json={"draft_version": draft["draft_version"], "base_revision_no": 1}, headers=_h())
+    assert res.status_code in (200, 201), res.text
+
+
 def test_a_flow_never_run_takes_cards_anywhere(product):
     keys = put_draft(product, FA, 0, [node("tmp_1", "R"), node("tmp_2", "T"), node("tmp_3", "T")],
                      [edge("tmp_a", "tmp_1", "tmp_2"), edge("tmp_b", "tmp_2", "tmp_3")])["key_map"]
