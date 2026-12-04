@@ -415,6 +415,12 @@ function toneOf(state: QnaItemState): InspectorChipTone {
   resize: vertical;
 }
 
+/* The window is teleported to <body>, so the More tab's own 16px rule never reaches it. On a phone or tablet (<html data-device>)
+   the answer field is 16px or larger, which also keeps iOS from zooming the page when it is focused. */
+:global(html:not([data-device='desktop'])) .inspector-qna-answer .inspector-qna-input {
+  font-size: 16px;
+}
+
 .inspector-qna-foot {
   display: flex;
   flex-wrap: wrap;
