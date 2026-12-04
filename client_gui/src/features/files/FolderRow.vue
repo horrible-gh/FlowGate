@@ -54,6 +54,11 @@ const { t } = useI18n()
   white-space: nowrap;
 }
 
+/* Phones and tablets: 44px rows. */
+html[data-device]:not([data-device='desktop']) .dx-row {
+  min-height: 44px;
+}
+
 .dfx-folder-changed {
   min-width: 18px;
   padding: 0 5px;

@@ -87,6 +87,12 @@ const baseText = computed(() =>
   cursor: pointer;
 }
 
+/* Phones and tablets: 44px tabs. */
+html[data-device]:not([data-device='desktop']) .dfx-filter-tab {
+  min-height: 44px;
+  padding: 0 14px;
+}
+
 .dfx-filter-tab:hover {
   color: var(--fg2-text);
 }
