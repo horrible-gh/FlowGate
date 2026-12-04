@@ -98,7 +98,10 @@ def test_paragraph_report_is_rejected_then_the_table_rewrite_passes(store, event
     assert refused["next_action"] == "rewrite_report_and_resubmit"
     # the user's policy and the report are in the one prompt, on the responder (never the work AI "A")
     assert len(ai["calls"]) == 1 and ai["calls"][0]["provider"] == "B"
-    assert TABLES in ai["calls"][0]["prompt"] and "정책 검사를 추가했습니다" in ai["calls"][0]["prompt"]
+    # (the prompt carries them as one JSON data block, so a multi-line policy is read back from it, not as raw text)
+    sent = ai["calls"][0]["prompt"]
+    data = json.loads(sent[sent.index("{\"user_report_policy\""):])
+    assert data["user_report_policy"] == TABLES and "정책 검사를 추가했습니다" in data["report"]
     assert submit(TABLE_REPORT) is None                     # the rewrite goes on to be stored and reviewed
     assert len(ai["calls"]) == 2
     rejected = [e for e in events if e["cause"] == rpc.REJECTED]

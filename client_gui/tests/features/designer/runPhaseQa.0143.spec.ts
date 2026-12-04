@@ -280,7 +280,7 @@ describe('the real Shell — the Toolbar and the Run menu (R8 / R9)', () => {
         return { data: { ...flowCanvasResponse(id, 'graph'), run: runServer.runs.get(id) ?? null } }
       }
       if (url === '/api/v1/me/ai-roles') return { data: { setup_completed: true, selectable_count: 0, roles: {} } }
-      if (url.endsWith('/archive')) return { data: { archived: false, eligible: false, reason: 'run_not_completed' } }
+      if (url.endsWith('/archive')) return { data: { ok: true, archived: false, eligible: false, reason: 'run_not_completed' } }
       const run = runServer.get(url)
       if (run) return run
       if (/^\/api\/v1\/projects\/[^/]+\/groups\/tree$/.test(url)) return { data: { data: { nodes: TREE } } }
@@ -346,7 +346,7 @@ describe('the real Shell — the Toolbar and the Run menu (R8 / R9)', () => {
     const menu = await runMenu(w)
     expect(menu['run.next']).toBe(false)
     expect(menu['run.all']).toBe(false)
-    expect(menu['run.pause']).toBe(true)
+    expect(menu['run.pause']).toBeUndefined()           // the Run menu has no Pause entry (the Toolbar offers it, above)
     expect(menu['run.stop']).toBe(true)
     const before = runServer.calls.length
     await w.get('[data-test="designer-tool-run"][data-command="run.pause"]').trigger('click')

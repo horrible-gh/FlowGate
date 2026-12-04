@@ -130,6 +130,8 @@
                 </div>
                 <button v-if="status.defaultSelection" type="button" class="fgs-btn sm ghost" data-testid="voice-revert" @click="revert">{{ t('gui.voice.system.revert') }}</button>
                 <button v-if="selModelInfo.installed" type="button" class="fgs-btn sm" :disabled="state.busy" data-testid="voice-reinstall" @click="reinstallChoice">{{ t('gui.voice.system.reinstall') }}</button>
+                <!-- Install only: the default and on/off stay; try it in 시험, then make it the default. -->
+                <button v-if="canInstallOnly" type="button" class="fgs-btn sm" :disabled="state.busy" data-testid="voice-install-only" @click="installOnly">{{ t('gui.voice.system.install_only') }}</button>
                 <button
                   type="button"
                   class="fgs-btn sm pri"
@@ -244,6 +246,12 @@
             </div>
           </div>
         </template>
+        <!-- F127-2: the voice model folder moved here from 서버 시작 설정; read when the server starts. -->
+        <StartupLoadState :keys="['voice_dir']" :auto="auto" />
+        <div v-if="startup.item('voice_dir')" class="fgs-sec" data-card="voice-folder">
+          <div class="fgs-sec-head"><h3>{{ t('gui.settings.startup.rows.voice_dir') }}</h3></div>
+          <div class="fgs-rows voice-folder"><StartupSettingRows :keys="['voice_dir']" :auto="auto" /></div>
+        </div>
       </div>
     </section>
   </SettingsShell>
@@ -253,6 +261,7 @@
 // 시스템 › 음성 입력: install, choose the default, switch on/off, restart, test and delete the voice models every
 // user's chat microphone transcribes with. Contract: server/VOICE_API.md (administrator routes). The chat ⚙ popover
 // uses the same store and installation API.
+// F127-2: the voice model folder (a start-time value, 재시작 필요) is the last card here.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/Button.vue'
@@ -281,7 +290,11 @@ import { LicenseInfoLink } from '@/features/licenses'
 import SettingsIcon from '../SettingsIcon.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
+import StartupLoadState from '../components/StartupLoadState.vue'
+import StartupSettingRows from '../components/StartupSettingRows.vue'
 import { useSystemNav } from '../components/systemNav'
+import { useSystemStartup } from '../components/systemStartup'
+import { useAutoSettings } from '../components/useAutoSettings'
 
 const STEPS = ['queued', 'downloading', 'extracting', 'testing', 'complete'] as const
 
@@ -289,6 +302,8 @@ const composer = useI18n({ useScope: 'global' })
 installVoiceMessages(composer)
 const { t, te } = composer
 const systemNav = useSystemNav()
+const startup = useSystemStartup()
+const auto = useAutoSettings()
 const { state, installedModels } = useVoice()
 
 const status = computed(() => state.status)
@@ -400,6 +415,18 @@ async function apply(): Promise<void> {
   if (selModelInfo.value.installed && selModelInfo.value.defaultEligible === false) return
   if (selModelInfo.value.installed) await guarded(() => chooseDefault(selection))
   else await guarded(() => installModel(selection, status.value?.defaultSelection && selModelInfo.value?.defaultEligible !== false ? 'default' : null))
+}
+
+/**
+ * [설치만]: a model not installed yet while a default exists. It installs without touching the default or on/off.
+ * The first model has no button: the server makes it the default and switches voice on by itself.
+ */
+const canInstallOnly = computed(() => !!status.value?.defaultSelection && !!selModelInfo.value && !selModelInfo.value.installed && selModelInfo.value.defaultEligible !== false)
+
+async function installOnly(): Promise<void> {
+  if (!canInstallOnly.value) return
+  removedNotice.value = null
+  await guarded(() => installModel({ service: selService.value, model: selModel.value }, null))
 }
 
 const cancel = () => guarded(() => cancelInstall())
@@ -572,6 +599,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.voice-folder { --asr-ctl: 360px; }
 .vx-reinstall {
   margin-right: 6px;
 }

@@ -69,14 +69,17 @@ All links are explicit: no implicit chain. With gate=false and no reused confirm
 cards=[] is allowed only with links (join existing branches). At most 30 links; all new cards must
 be reachable in the run and lead to $end when present. Cycles/excluded_path_join are refused before
 saving (422 chat_cards_graph_invalid, issues); unknown sources/join and protected joins are refused.
-Example X -> {A,B} -> C -> confirm: after=X, cards=[{label:A},{label:B},{label:C}],
+Lines: arrows from two lines (a branch and the line it left) meet only in a join card -- cards item
+{kind:join} (optional label; no doc_type, roles or settings): it merges the lines with no AI. A plain card fed
+by two lines is refused (422 graph_join_card_required).
+Example X -> {A,B} -> join -> C -> confirm: after=X, cards=[{label:A},{label:B},{kind:join},{label:C}],
 links=[{source:$after,target:card:0},{source:$after,target:card:1},
-{source:card:0,target:card:2},{source:card:1,target:card:2},{source:card:2,target:$end}].
-Join existing branches: cards=[], after=A, join=C,
+{source:card:0,target:card:2},{source:card:1,target:card:2},{source:card:2,target:card:3},{source:card:3,target:$end}].
+Join existing branches: cards=[], after=A, join=C (C a join card when A and B are on two lines),
 links=[{source:$after,target:$end},{source:B,target:$end}].
 Choose roles/settings on every new card as usual. Existing join ownership does not change.
 JSON example (add each card's roles/settings):
-{"after": "<X node_key>", "cards": [{"label": "A"}, {"label": "B"}, {"label": "C"}], "links": [{"source": "$after", "target": "card:0"}, {"source": "$after", "target": "card:1"}, {"source": "card:0", "target": "card:2"}, {"source": "card:1", "target": "card:2"}, {"source": "card:2", "target": "$end"}]}"""
+{"after": "<X node_key>", "cards": [{"label": "A"}, {"label": "B"}, {"kind": "join"}, {"label": "C"}], "links": [{"source": "$after", "target": "card:0"}, {"source": "$after", "target": "card:1"}, {"source": "card:0", "target": "card:2"}, {"source": "card:1", "target": "card:2"}, {"source": "card:2", "target": "card:3"}, {"source": "card:3", "target": "$end"}]}"""
 REQUIREMENT_GUIDE = (
     "A new Flow's default requirement card is placed by the designer when it first opens the Flow, "
     "not by the server's Flow creation alone. If a new Flow lacks it, first consider a missing default card; "
@@ -139,6 +142,9 @@ PLACE_SCHEMA = {
             "type": "array", "minItems": 0, "maxItems": service.MAX_CARDS,
             "items": {"type": "object", "properties": {
                 "label": {"type": "string", "minLength": 1, "description": "Card title shown on the canvas."},
+                "kind": {"type": "string", "enum": ["join"],
+                         "description": "join: a join card where two lines meet (merges them, no AI); only label "
+                                        "with it."},
                 "doc_type": {"type": "string", "enum": list(service.WORK_TYPES) + ["R"],
                              "description": "T work (default), TS test, N research, D basic design, P protocol, "
                                             "L logic, DB DB design; R requirement alone (no roles, settings, after, links, join or gate=true)."},

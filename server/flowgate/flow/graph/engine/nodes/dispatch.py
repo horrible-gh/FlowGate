@@ -2,7 +2,8 @@
 
 The registry maps a node type to its executor: ``document``, ``custom`` and ``gate``. A gate node hands
 no work out — no token, no mention, ``dispatch = null``; a person decides
-it through the gate decision API (``gate_service``, the plan S6-1). the earlier change the earlier implementation: a ``custom`` node
+it through the gate decision API (``gate_service``, the plan S6-1). F116-4: a ``join`` node (a join card) hands no work out
+either; opening it requests the merge of its incoming lines (``dispatch_join``). the earlier change the earlier implementation: a ``custom`` node
 (a Custom card) is a plain document card — handed out by the document executor as the document type its
 run writes (``graph_model.run_doc_type``: the work instruction T), whatever Palette category made it.
 The document executor hands the work out through the existing token service — called,
@@ -132,7 +133,20 @@ def dispatch(ctx, node_key: str) -> Optional[dict]:
 
 REDISPATCH, REOPEN = "dispatch", "reopen"
 # B-6: a waiting stage whose role changed is opened again as a new attempt too (its reason told apart)
-REOPEN_VERDICTS = ("reopen_new_attempt", "reinterpret_wait")
+# F134: and an instruction review that ended without passing over an approved instruction (``reopen_kept_instruction``)
+REOPEN_VERDICTS = ("reopen_new_attempt", "reinterpret_wait", "reopen_kept_instruction")
+# F134: the card stage's verdict for a TEST card in review whose server report was rejected — the explicit command runs
+# its test again as a new attempt (``report_rerun``). Never an open node's verdict (``redispatch_kind``: None for it).
+REPORT_RERUN_VERDICT = "report_rerun"
+
+
+def report_rerun(ctx, row: dict) -> bool:
+    """F134: the node in review is a TEST card whose rejected server report an explicit command replaces by running
+    the test again (the card stage judges: ``stage_needs_dispatch`` == ``REPORT_RERUN_VERDICT``). Only a node in
+    review; an open node is judged by ``redispatch_kind``."""
+    if row.get("status") != "review":
+        return False
+    return card_settings_ports.stage_needs_dispatch(ctx, row) == REPORT_RERUN_VERDICT
 
 
 def redispatch_kind(ctx, row: dict) -> Optional[str]:
@@ -250,6 +264,15 @@ def dispatch_gate(_ctx, _row: dict) -> None:
     return None
 
 
+def dispatch_join(ctx, row: dict) -> None:
+    """F116-4 join card executor: nothing is issued (no token, no AI, ``dispatch`` null, as a gate). Opening it
+    requests its merge -- the incoming line branches into its own line, or, without git, its end at once -- through
+    the run's execution port (``graph_execution_hooks`` ``join_open``: ``run.result.join.open_join``, in this guard;
+    the Flow's drain after the commit). No handler registered: the card stays open, nothing is merged."""
+    graph_execution_hooks.call("join_open", ctx, row)
+    return None
+
+
 COMMAND_ISSUED_TO = "server"
 
 
@@ -263,6 +286,7 @@ def dispatch_exec(ctx, row: dict) -> dict:
 
 _EXECUTORS: dict[str, Callable[[Any, dict], Optional[dict]]] = {
     "document": dispatch_document, "custom": dispatch_custom, "gate": dispatch_gate, "exec": dispatch_exec,
+    "join": dispatch_join,
 }
 
 
@@ -282,11 +306,36 @@ def start_ai(job: dict) -> None:
     except Exception as exc:  # noqa: BLE001
         _log.warning("graph AI start failed run=%s node=%s: %s", job["run_id"], job["node_key"], exc)
         if not graph_execution_hooks.call("start_failed", job.get("graph_exec_id"), exc):
+            if _attempt_already_running(job, exc):
+                _log.info("graph AI start of run=%s node=%s overlapped its attempt's running execution: not a failure",
+                          job["run_id"], job["node_key"])
+                return
             failure = {"start_failure": _start_failure(exc)}
             info = _start_failure_info(exc)
             if info:
                 failure["start_failure_info"] = info            # kept by the failure record
             record_ai_failure({**job, **failure})
+
+
+def _attempt_already_running(job: dict, exc: BaseException) -> bool:
+    """F134: a start refused ``run_in_progress`` while the job's own attempt already has an execution an AI run owns
+    (running, or requested and claimed) is a second start of the same work, not the stage's failure: that execution's
+    end judges the stage. Recording it failed the stage (``ai_unavailable``) while its AI was still writing, and the
+    card stopped red although the run then succeeded. Any other refusal -- another attempt's or another card's run, or
+    no live execution of the attempt -- is recorded as before. A read that fails records it too."""
+    detail = getattr(exc, "detail", None)
+    if not isinstance(detail, dict) or detail.get("code") != "run_in_progress":
+        return False
+    try:
+        attempt = job.get("graph_attempt_id") or run_store.active_attempt_id(job["run_id"], job["node_key"])
+        if not attempt:
+            return False
+        return run_store._one(
+            "SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? AND (status = 'running' "
+            "OR (status = 'requested' AND ai_run_id IS NOT NULL)) LIMIT 1", [attempt]) is not None
+    except Exception:  # noqa: BLE001 — not judged: the refusal is recorded as before
+        _log.warning("attempt execution not read run=%s node=%s", job.get("run_id"), job.get("node_key"), exc_info=True)
+        return False
 
 
 def _start_failure(exc: BaseException) -> str:

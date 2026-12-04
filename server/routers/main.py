@@ -154,7 +154,11 @@ app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(RequestScopeMiddleware)
 # the durable group lease is the authoritative write boundary for every route.
 app.add_middleware(GroupMutationPolicyMiddleware)
-from flowgate.account.identity.auth.access_boundary import AccessBoundaryMiddleware, annotate_access_routes
+from flowgate.account.identity.auth.access_boundary import (
+    AccessBoundaryMiddleware,
+    annotate_access_routes,
+    exempt_machine_routes,
+)
 app.add_middleware(AccessBoundaryMiddleware, routes=app.routes, context=CONTEXT)
 
 include_routers(app)
@@ -353,4 +357,7 @@ app.router.add_api_route(
 
 # Include the static client fallback in the same closed route inventory.
 annotate_access_routes(app, CONTEXT.rstrip("/"))
+# Agent (machine) routes are authenticated before rate limiting and paced by the
+# Agent itself; the per-address limit must not refuse their claims.
+exempt_machine_routes(app, limiter)
 

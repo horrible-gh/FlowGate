@@ -192,7 +192,8 @@ def test_blocks_p1_keys_preserved_selected_viewer_options_and_read_only(env,monk
     assert set(initial["preserved"])=={"instruction_ai","run_ai","review_ai","review_count","review_basis",
                                         "instruction_review_ai","instruction_review_count","assignee_kind","assignee_provider_id"}
     for uid in ("u_kim","u_lee"):
-        _sql(env["db"],"INSERT INTO ai_providers(provider_id,name,exec_type,kind,enabled,owner_scope,owner_user_id,created_at,updated_at) VALUES (?,?,'api','openai',1,'user',?,'t','t')",(uid,uid,uid))
+        # A personal local CLI stays not runnable (F130 made a personal local API runnable).
+        _sql(env["db"],"INSERT INTO ai_providers(provider_id,name,exec_type,kind,enabled,owner_scope,owner_user_id,created_at,updated_at) VALUES (?,?,'cli','claude',1,'user',?,'t','t')",(uid,uid,uid))
     setting(env,FA,key,"execution_role",{"kind":"assigned","provider_id":"u_kim"})
     before=snapshot(key)
     for uid in ("u_kim","u_lee"):

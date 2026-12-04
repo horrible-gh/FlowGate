@@ -340,7 +340,41 @@ def complete_naming(project_id, executor_id, prompt, user_id, *, timeout, max_to
     if provider.get("exec_type") == "cli" and provider.get("exec_location") == "remote":
         from flowgate.interaction.chat.session import title_remote
         return title_remote.complete(project_id, provider, prompt, user_id, timeout)
+    if provider.get("exec_type") == "api" and provider.get("exec_location") == "remote":
+        return complete_remote_api(provider, prompt, timeout=timeout, max_tokens=max_tokens)
+    if is_personal_local_api(provider):
+        return complete_personal_api(provider, prompt, timeout=timeout, max_tokens=max_tokens)
     return complete_prompt(project_id, provider_id, prompt, timeout=timeout, max_tokens=max_tokens)
+
+
+def is_personal_local_api(provider) -> bool:
+    """F130: the caller's own API connection that this server calls (personal_api)."""
+    from flowgate.ai.invoke.engine.providers import personal_api
+    return personal_api.is_personal_local_api(provider)
+
+
+def complete_personal_api(provider, prompt, *, timeout, max_tokens):
+    """F130: one run-less prompt on the caller's own local API connection, called by this
+    server toward a public address only. (text, None) or (None, failure code)."""
+    from flowgate.ai.providers import connection_test as connection
+    from flowgate.ai.invoke.engine import runtime as probe
+    from flowgate.ai.invoke.engine.providers import personal_api
+    outcome = personal_api.complete_prompt(provider, prompt, timeout=timeout, max_tokens=max_tokens)
+    if outcome.kind != probe.PROBE_OK:
+        return None, connection.FAILURE_REASON.get(outcome.kind, "internal_error")
+    return outcome.text, None
+
+
+def complete_remote_api(provider, prompt, *, timeout, max_tokens):
+    """F130: one run-less prompt on a remote API connection (system or the caller's own),
+    called by its Agent. (text, None) or (None, failure code)."""
+    from flowgate.ai.providers import connection_test as connection
+    from flowgate.ai.invoke.engine import runtime as probe
+    from flowgate.ai.invoke.engine.providers import remote_api
+    outcome = remote_api.complete_prompt(provider, prompt, timeout=timeout, max_tokens=max_tokens)
+    if outcome.kind != probe.PROBE_OK:
+        return None, connection.FAILURE_REASON.get(outcome.kind, "internal_error")
+    return outcome.text, None
 
 
 def naming_remote_provider(project_id: str, provider_id: str) -> bool:

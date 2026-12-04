@@ -23,12 +23,20 @@ const ko = {
     completed: '완료', step_done: '다음 단계 대기', waiting_approval: '사람 작성·승인 대기', no_targets: '실행할 카드 없음',
     error: '오류', blocked_rejected: '반려로 멈춤', merge_conflict: '병합 대기', hold: 'Hold 대기', stopped: '중지됨',
     gate_publish: '확정 반영 중', blocked_recovery: '복구 대기', running: '실행 중', paused: '일시정지', stopping: '중지 중',
+    // flowgate.v02test.F134: a run that stopped on a card waiting for a person.
+    needs_intervention: '개입 필요',
   },
   failure: {
     ai_unavailable: 'AI를 사용할 수 없습니다', stage_failed: '단계를 진행하지 못했습니다', auto_approval_failed: '자동 승인이 되지 않았습니다',
     review_rejected: '검수에서 반려되었습니다', dispatch_failed: '카드를 시작하지 못했습니다', node_failed: '카드 실행에 오류가 있습니다',
     start_failed: 'AI를 시작하지 못했습니다', call_failed: 'AI 호출이 실패했습니다', admission_refused: 'AI 실행이 거절되었습니다',
     run_error: '실행 오류', other: '실행 오류',
+  },
+  // F134: why a review ended without passing (the failure detail `review_not_passed:<stop>`), in words; any other detail as sent.
+  failure_detail: {
+    review_count_exhausted: '검수 횟수를 모두 사용했습니다', retry_exhausted: '검수가 통과하지 못한 채 끝났습니다',
+    total_timeout: '검수 제한 시간을 넘겼습니다', review_verdict_hold: '검수 AI가 보류 의견을 냈습니다',
+    review_stalled: '검수가 진행되지 않아 멈췄습니다', restart_orphaned: '서버 재시작으로 검수가 중단되었습니다',
   },
   steps_summary: '카드 {n}개',
   more: '외 {n}개',
@@ -76,12 +84,18 @@ const en: typeof ko = {
     completed: 'Completed', step_done: 'Waiting for the next step', waiting_approval: 'Waiting for a person', no_targets: 'No card to run',
     error: 'Error', blocked_rejected: 'Stopped by a rejection', merge_conflict: 'Waiting for merge', hold: 'Waiting on hold', stopped: 'Stopped',
     gate_publish: 'Applying the confirmation', blocked_recovery: 'Waiting for recovery', running: 'Running', paused: 'Paused', stopping: 'Stopping',
+    needs_intervention: 'Needs intervention',
   },
   failure: {
     ai_unavailable: 'The AI cannot be used', stage_failed: 'The stage could not go on', auto_approval_failed: 'The automatic approval was not made',
     review_rejected: 'Rejected by the review', dispatch_failed: 'The card could not start', node_failed: 'The card ran into an error',
     start_failed: 'The AI could not start', call_failed: 'The AI call failed', admission_refused: 'The AI run was refused',
     run_error: 'Run error', other: 'Run error',
+  },
+  failure_detail: {
+    review_count_exhausted: 'Review attempts are used up', retry_exhausted: 'The review ended without passing',
+    total_timeout: 'The review ran out of time', review_verdict_hold: 'The review AI put it on hold',
+    review_stalled: 'The review stalled and stopped', restart_orphaned: 'The review was interrupted by a server restart',
   },
   steps_summary: '{n} cards',
   more: '{n} more',
@@ -129,12 +143,18 @@ const ja: typeof ko = {
     completed: '完了', step_done: '次のステップ待ち', waiting_approval: '人の作成・承認待ち', no_targets: '実行するカードなし',
     error: 'エラー', blocked_rejected: '差戻しで停止', merge_conflict: 'マージ待ち', hold: 'Hold待ち', stopped: '停止済み',
     gate_publish: '確定を反映中', blocked_recovery: '復旧待ち', running: '実行中', paused: '一時停止', stopping: '停止中',
+    needs_intervention: '介入が必要',
   },
   failure: {
     ai_unavailable: 'AIを使用できません', stage_failed: 'ステップを進められませんでした', auto_approval_failed: '自動承認されませんでした',
     review_rejected: 'レビューで差し戻されました', dispatch_failed: 'カードを開始できませんでした', node_failed: 'カードの実行でエラーが発生しました',
     start_failed: 'AIを開始できませんでした', call_failed: 'AI呼び出しが失敗しました', admission_refused: 'AI実行が拒否されました',
     run_error: '実行エラー', other: '実行エラー',
+  },
+  failure_detail: {
+    review_count_exhausted: 'レビュー回数を使い切りました', retry_exhausted: 'レビューが通過しないまま終了しました',
+    total_timeout: 'レビューの制限時間を超えました', review_verdict_hold: 'レビューAIが保留意見を出しました',
+    review_stalled: 'レビューが進まず停止しました', restart_orphaned: 'サーバー再起動でレビューが中断されました',
   },
   steps_summary: 'カード {n}件',
   more: 'ほか {n}件',

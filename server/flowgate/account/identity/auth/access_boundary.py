@@ -58,6 +58,38 @@ def annotate_access_routes(app, context):
         raise RuntimeError("Unclassified access routes: " + ", ".join(missing))
 
 
+def exempt_machine_routes(app, limiter):
+    """Exempt machine-authenticated Agent routes from the rate limiter.
+
+    Call after annotate_access_routes. AccessBoundaryMiddleware runs before
+    SlowAPIMiddleware and authenticates these routes first, so the default
+    per-client-address limit only ever counted requests from Agents holding
+    a valid credential. Heartbeats had their own counter, so an exhausted
+    claim counter left the Agent online while every claim was refused with
+    429 before it was recorded. Agents pace their own polling and back off
+    on 429/5xx. Public routes, including enrollment, stay limited.
+
+    slowapi exempts by handler name, so a handler shared with a non-machine
+    route would exempt that route too; that is refused at startup.
+    """
+    machine, other = {}, set()
+    for route in app.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        name = f"{route.endpoint.__module__}.{route.endpoint.__name__}"
+        policies = set(getattr(route, "access_policies", {}).values())
+        if policies == {"machine"}:
+            machine[name] = route.endpoint
+        else:
+            other.add(name)
+    shared = sorted(set(machine) & other)
+    if shared:
+        raise RuntimeError("Machine route handlers are shared with other routes: " + ", ".join(shared))
+    for endpoint in machine.values():
+        limiter.exempt(endpoint)
+    return sorted(machine)
+
+
 def authenticate(raw, *, replay=False, machine=False):
     if not raw:
         raise HTTPException(401, "Not authenticated", headers={"WWW-Authenticate": "Bearer"})

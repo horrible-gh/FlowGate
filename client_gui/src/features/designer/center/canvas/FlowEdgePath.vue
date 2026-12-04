@@ -9,9 +9,12 @@
       'flow-edge-running': showRunning,
       'flow-edge-pending': !showProgressed && !showRunning,
       'is-selected': selected,
+      'has-line-color': !!lineColor,
     }"
+    :style="lineColor ? { '--flow-edge-line': lineColor } : undefined"
     data-test="designer-canvas-edge"
     :data-edge-id="id"
+    :data-line-no="lineNo ?? undefined"
     data-route="ready"
     :data-edge-class="edgeClass ?? ''"
     :data-progress="showRunning ? 'running' : showProgressed ? 'progressed' : 'pending'"
@@ -23,8 +26,11 @@
   >
     <title v-if="issue && issueText">{{ issueText }}</title>
     <path class="flow-edge-hit" :d="path" data-test="designer-canvas-edge-hit" />
-    <path class="flow-edge-path" :d="path" data-test="designer-canvas-edge-path" />
-    <path v-if="routedEdge?.drawArrow !== false" class="flow-edge-arrow" :d="arrow" data-test="designer-canvas-edge-arrow" />
+    <!-- F116: a line arrow's segments shared with its sibling arrows (the trunk under a branching card, the lane into a
+         join card) are drawn neutral; only its own segments carry the line color. -->
+    <path v-if="split?.shared" class="flow-edge-shared" :d="split.shared" data-test="designer-canvas-edge-shared" />
+    <path class="flow-edge-path" :d="split ? split.own : path" data-test="designer-canvas-edge-path" />
+    <path v-if="routedEdge?.drawArrow !== false" class="flow-edge-arrow" :class="{ 'is-shared': split && lastShared }" :d="arrow" data-test="designer-canvas-edge-arrow" />
     <g
       v-if="path && selected && deletable"
       class="flow-edge-remove"
@@ -56,7 +62,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Position, type GraphNode } from '@vue-flow/core'
-import { routeEdge, routeDrawing, type RoutedEdge } from './edgeRouting'
+import { routeEdge, routeDrawing, splitDrawing, type RoutedEdge } from './edgeRouting'
 import { nodeRect, type EdgeAnchors } from './edgeGeometry'
 
 const props = withDefaults(
@@ -86,6 +92,12 @@ const props = withDefaults(
     protectedTarget?: boolean
     /** a line into a node the work is going through now. */
     running?: boolean
+    /**
+     * F116-5: the color of the line the arrow carries (line 2 on), and its number; null for line 1 and no line. The arrow
+     * is drawn in that color and tells its run state by the stroke: faint before, dashed while it runs, bold once run.
+     */
+    lineColor?: string | null
+    lineNo?: number | null
   }>(),
   {
     sourcePosition: Position.Right,
@@ -101,6 +113,8 @@ const props = withDefaults(
     deletable: false,
     protectedTarget: false,
     running: false,
+    lineColor: null,
+    lineNo: null,
   },
 )
 
@@ -153,6 +167,14 @@ const routed = computed(() => {
   ] }, ARROW_LENGTH)
 })
 const path = computed(() => routed.value.path)
+/** F116: a line arrow that shares segments with its siblings, drawn in two parts; null otherwise (one path as before). */
+const split = computed(() => {
+  const route = props.routedEdge
+  if (!props.lineColor || !route?.shared?.some(Boolean) || route.shared.every(Boolean)) return null
+  return splitDrawing(route, ARROW_LENGTH)
+})
+/** The segment into the target is shared (several lines into one join card): the arrow tip stays neutral too. */
+const lastShared = computed(() => props.routedEdge?.shared?.[props.routedEdge.shared.length - 1] === true)
 const middle = computed(() => routed.value.middle)
 
 const arrow = computed(() => {
@@ -253,12 +275,74 @@ const arrow = computed(() => {
   stroke-width: 8;
 }
 
-.flow-edge.is-selected:not(.flow-edge-progressed):not(.flow-edge-running):not(.flow-edge-issue) .flow-edge-path {
+.flow-edge.is-selected:not(.flow-edge-progressed):not(.flow-edge-running):not(.flow-edge-issue):not(.has-line-color) .flow-edge-path {
   stroke: var(--fg2-focus);
 }
 
-.flow-edge.is-selected:not(.flow-edge-progressed):not(.flow-edge-running):not(.flow-edge-issue) .flow-edge-arrow {
+.flow-edge.is-selected:not(.flow-edge-progressed):not(.flow-edge-running):not(.flow-edge-issue):not(.has-line-color) .flow-edge-arrow {
   fill: var(--fg2-focus);
+}
+
+/* F116: an arrow of line 2 on is drawn in its line's color only; the stroke tells the run state — before the run thin
+   and faint, while it runs the same dashed flow as line 1, once run bold. Hover and selection light it fully; a problem
+   arrow stays orange (the rules below come last). */
+.flow-edge.has-line-color .flow-edge-path {
+  stroke: var(--flow-edge-line);
+  stroke-width: 1.6;
+  stroke-opacity: 0.4;
+}
+
+.flow-edge.has-line-color .flow-edge-arrow {
+  fill: var(--flow-edge-line);
+  fill-opacity: 0.4;
+}
+
+.flow-edge.has-line-color.flow-edge-running .flow-edge-path {
+  stroke-width: 2.2;
+  stroke-opacity: 1;
+}
+
+.flow-edge.has-line-color.flow-edge-progressed .flow-edge-path {
+  stroke-width: 2.8;
+  stroke-opacity: 1;
+}
+
+.flow-edge.has-line-color.flow-edge-running .flow-edge-arrow,
+.flow-edge.has-line-color.flow-edge-progressed .flow-edge-arrow,
+.flow-edge.has-line-color:hover .flow-edge-arrow,
+.flow-edge.has-line-color.is-selected .flow-edge-arrow {
+  fill: var(--flow-edge-line);
+  fill-opacity: 1;
+}
+
+.flow-edge.has-line-color:hover .flow-edge-path,
+.flow-edge.has-line-color.is-selected .flow-edge-path {
+  stroke: var(--flow-edge-line);
+  stroke-opacity: 1;
+}
+
+.flow-edge.has-line-color.flow-edge-issue .flow-edge-path {
+  stroke: #ff9d51;
+  stroke-width: 2.2;
+  stroke-opacity: 1;
+}
+
+.flow-edge.has-line-color.flow-edge-issue .flow-edge-arrow {
+  fill: #ff9d51;
+  fill-opacity: 1;
+}
+
+/* F116: the shared trunk / lane of line arrows — one neutral line, whichever lines run on it. */
+.flow-edge-shared {
+  fill: none;
+  stroke: #5d6f86;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.flow-edge.has-line-color .flow-edge-arrow.is-shared {
+  fill: #5d6f86;
+  fill-opacity: 1;
 }
 
 .flow-edge-remove,
