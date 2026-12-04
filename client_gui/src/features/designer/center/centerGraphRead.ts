@@ -33,7 +33,8 @@ export interface CenterGraphReadDeps {
   refreshArchive(flowId: string): void
   moveCount(flowId: string): number
   holdMark(): number
-  takeHolds(flowId: string, read: Readonly<Record<string, boolean>> | undefined, writesAtSend: number): void
+  takeHolds(flowId: string, read: Readonly<Record<string, boolean>> | undefined, writesAtSend: number,
+            discards?: Readonly<Record<string, boolean>>): void
   titlesOf(flowId: string): Map<string, FlowGraphTitleState>
   savesBusy(flowId: string): boolean
   readWhenSaved(flowId: string): void
@@ -110,7 +111,7 @@ export function createCenterGraphReads(deps: CenterGraphReadDeps) {
         const shown = takeTitleStates(source.saveDraft ? editableRevision(graph) ?? graph : graph, deps.titlesOf(flowId))
         writePending(pendingKey(projectId, flowId, 'canvas'), shown)
         setShownLoad(flowId, { status: 'ready', graph: markRaw(shown) })
-        deps.takeHolds(flowId, graph.holds, holdWritesAtSend)
+        deps.takeHolds(flowId, graph.holds, holdWritesAtSend, graph.discards)
         drafts.graphLoaded(flowId, shown)
         // the run goes with the Graph it moves (a run event reads both again).
         deps.readRun(flowId)

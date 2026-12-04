@@ -1,11 +1,11 @@
 /**
  * F81 (0002-CH): a code case carries its own time limit. The card's 자동 케이스 setting is gone; the case window shows
- * the limit under 확인 (code only), a new case starts at 2 minutes, an untouched limit is sent as stored, and the
+ * the limit under 확인 (code only), a new case starts at my own limit (else 5 minutes, F123-3), an untouched limit is sent as stored, and the
  * scenario view hands each code case's limit (its own, else its card's earlier value) to the windows.
  */
 import { describe, expect, it } from 'vitest'
 import { testSpecCasePayload, toTestSpecCaseDetail, toTestSpecView, type TestSpecCaseDetail } from '@/features/document'
-import { CASE_TIMEOUT, addedCase, caseDraft, mergeCase, newCaseDraft, timeoutChanged } from '@/features/designer/inspector/features/testSpec/windows/scenarioWindowModel'
+import { CASE_TIMEOUT, NEW_CASE_TIMEOUT, addedCase, caseDraft, mergeCase, newCaseDraft, timeoutChanged } from '@/features/designer/inspector/features/testSpec/windows/scenarioWindowModel'
 
 const raw = (id: string, extra: Record<string, unknown> = {}) => ({ case_id: id, title: id, procedure: 'p', expected: 'e', check: 'code',
   checker: null, execution_mode: 'automated', required: true, run_command: 'echo ok', ...extra })
@@ -25,11 +25,15 @@ describe('a code case time limit', () => {
     expect(view.caseTimeouts).toEqual({ 'TC-1': 300 })
   })
 
-  it('a new case starts at 2 minutes and is saved with its limit; a manual one with none', () => {
+  it('a new case starts at my own limit, else 5 minutes, and is saved with its limit; a manual one with none', () => {
+    // flowgate.v02test.0123 F123-3: only a new case's first value changed (5 minutes, or mine); an existing case's fallback is still 2 minutes.
+    expect([NEW_CASE_TIMEOUT, CASE_TIMEOUT]).toEqual([300, { min: 60, max: 1800, default: 120 }])
+    expect(newCaseDraft([], null, 'ts', 600).timeout_sec).toBe(600)
+    expect([newCaseDraft([], null, 'ts', 10).timeout_sec, newCaseDraft([], null, 'ts', 99999).timeout_sec]).toEqual([60, 1800])
     const draft = newCaseDraft([], null, 'ts')
-    expect([draft.timeout_sec, CASE_TIMEOUT]).toEqual([120, { min: 60, max: 1800, default: 120 }])
+    expect(draft.timeout_sec).toBe(300)
     draft.title = 'n'; draft.procedure = 'p'; draft.expected = 'e'; draft.run_command = 'echo ok'
-    expect(addedCase([], draft).at(-1)?.timeout_sec).toBe(120)
+    expect(addedCase([], draft).at(-1)?.timeout_sec).toBe(300)
     draft.timeout_sec = 900
     expect(addedCase([], draft).at(-1)?.timeout_sec).toBe(900)
     draft.check = 'manual'

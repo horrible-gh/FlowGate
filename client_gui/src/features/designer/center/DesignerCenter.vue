@@ -99,6 +99,7 @@
           @node-conflict="openCardMerge(activeTab.flowId, $event)"
           :card-menu="cardMenuOf"
           :holds="holds"
+          :discards="discards"
           @node-menu="chooseCardMenu"
         />
         <DraftActionNotice :notice="edit?.notice ?? null" />
@@ -112,6 +113,12 @@
       @confirm="center.confirmTimeMachine()"
       @close="center.closeTimeMachine()"
       @open-conflict="openTimeMachineConflict"
+    />
+    <CardDiscardDialog
+      :dialog="cardDiscard"
+      :titles="cardDiscardTitles"
+      @confirm="(reason: string) => center.confirmCardDiscard(reason)"
+      @close="center.closeCardDiscard?.()"
     />
   </div>
 </template>
@@ -137,6 +144,7 @@ import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
 import RevisionNotice from './RevisionNotice.vue'
 import DraftActionNotice from './edit/DraftActionNotice.vue'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
+import CardDiscardDialog from './run/CardDiscardDialog.vue'
 
 const props = withDefaults(defineProps<{
   center: DesignerCenterSession
@@ -191,6 +199,8 @@ function chooseCardMenu(nodeId: string, key: FlowCardMenuKey) {
 
 /** the active Flow's card Holds as the session judges them (the Graph read's for every card). */
 const holds = computed(() => (activeTab.value ? props.center.cardHolds(activeTab.value.flowId) : new Map<string, boolean>()))
+/** F137: the active Flow's discarded cards (greyed, "⊘ 폐기됨"). */
+const discards = computed(() => (activeTab.value ? (props.center.cardDiscards?.(activeTab.value.flowId) ?? new Map<string, boolean>()) : new Map<string, boolean>()))
 /**
  * every open tab's run mark — its Flow's run status when it is one the run lock names (running /
  * paused / stopping) and confirmed by a read; a status not confirmed yet shows no mark. Every opened tab reads its run
@@ -291,6 +301,13 @@ const timeMachine = props.center.timeMachine
 /** the dialog's Flow's card titles by node key (its shown Graph). */
 const timeMachineTitles = computed(() => {
   const flowId = timeMachine.value?.flowId
+  const load = flowId ? props.center.state.graphs[flowId] : undefined
+  return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
+})
+// F137: the card discard confirmation and its Flow's card titles.
+const cardDiscard = computed(() => props.center.cardDiscard?.value ?? null)
+const cardDiscardTitles = computed(() => {
+  const flowId = cardDiscard.value?.flowId
   const load = flowId ? props.center.state.graphs[flowId] : undefined
   return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
 })

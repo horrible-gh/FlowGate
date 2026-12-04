@@ -144,3 +144,26 @@ async def post_flow_restart(flow_id: str, request: Request):
         result = recovery.change(caller, _body(raw))
         return card_followup.after_start(caller, result)
     return await run_in_threadpool(response, request, handle)
+
+
+# F137: the card discard (``discard_tools``): execute / edit / edit-once chats with the Flow's write permission; a
+# reading-mode chat is refused (403 chat_read_mode_forbidden) and the card stays as it is.
+
+@router.post("/flows/{flow_id}/nodes/{node_key}/discard")
+async def post_card_discard(flow_id: str, node_key: str, request: Request):
+    raw = await request.body()
+
+    def handle():
+        from flowgate.interaction.chat.control import discard_tools
+        caller = authz.caller_from_bearer(_bearer(request), flow_id, write=False)
+        return discard_tools.change(caller, node_key, True, _body(raw))
+    return await run_in_threadpool(response, request, handle)
+
+
+@router.delete("/flows/{flow_id}/nodes/{node_key}/discard")
+async def delete_card_discard(flow_id: str, node_key: str, request: Request):
+    def handle():
+        from flowgate.interaction.chat.control import discard_tools
+        caller = authz.caller_from_bearer(_bearer(request), flow_id, write=False)
+        return discard_tools.change(caller, node_key, False, None)
+    return await run_in_threadpool(response, request, handle)

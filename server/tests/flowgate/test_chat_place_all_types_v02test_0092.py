@@ -1,4 +1,4 @@
-"""F92 R1-R7 — a chat places every palette work card, not only work (T) and test (TS).
+"""A chat places every palette work card, not only work (T) and test (TS).
 
 The work plan card (WP) is retired (a draft save refuses a new one: ``work_plan_retired``), so it stays outside.
 
@@ -8,7 +8,7 @@ On the card settings harness (real SQLite DB with every migration, real Graph dr
 - R2: a placed card is the card a person drops from the palette: palette item, default name and document lines
   (N: N + NR, D / P / L / DB: DS + design, TS: TS + TSR);
 - R3: the card role read / change works for every placed type;
-- R4: the run settings of each kind (N / D / P / L / DB like T, TS the review count only);
+- R4: the run settings of each kind (N / D / P / L / DB like T; TS the review count and its AI judge settings);
 - R5: the answer names each card's instruction line;
 - R6: a start refuses an empty instruction of every placed type;
 - R7: the tool schema, the CLI mention and the help contract name the types.
@@ -28,7 +28,8 @@ ALL_TYPES = ("T", "TS", "N", "D", "P", "L", "DB")
 PALETTE = {"T": "task", "TS": "test", "N": "research", "D": "basic_design", "P": "protocol", "L": "logic",
            "DB": "db_design"}
 KO_NAMES = {"T": "작업", "TS": "테스트", "N": "조사", "D": "기본 설계", "P": "프로토콜", "L": "로직", "DB": "DB설계"}
-FIVE = ["review_count", "restart", "time_limit", "verify_max_runs", "verify_run_minutes"]
+FIVE = ["review_count", "restart", "time_limit_sec", "verify_max_runs", "verify_run_sec"]
+TS_SETTINGS = ["review_count", "ai_judge_mode", "ai_judge_run_sec", "ai_judge_runs"]
 
 
 def _place(cards, doc=CH1, **more):
@@ -98,7 +99,7 @@ def test_research_design_work_test_are_placed_in_one_chain_as_palette_cards(env,
         if slot == "scenario":
             assert "instruction" not in card
         assert set(card["roles"]) == {"instruction", "execution", "review"}
-    assert [list(c["settings"]) for c in cards] == [FIVE, FIVE, FIVE, ["review_count"]]
+    assert [list(c["settings"]) for c in cards] == [FIVE, FIVE, FIVE, TS_SETTINGS]
     assert "instruction" in placed["next"]
 
 
@@ -107,14 +108,13 @@ def test_research_design_work_test_are_placed_in_one_chain_as_palette_cards(env,
     ("DB", [("instruction", "DS"), ("report", "DB")]),
 ])
 def test_each_design_card_has_its_instruction_and_design_document(env, decided, doc_type, lines):
-    card = _place([{"doc_type": doc_type, "settings": {"review_count": 2, "restart": 0, "time_limit": 60,
-                                                       "verify_max_runs": 5, "verify_run_minutes": 2}}])["cards"][0]
+    chosen = {"review_count": 2, "restart": 0, "time_limit_sec": 3600, "verify_max_runs": 5, "verify_run_sec": 120}
+    card = _place([{"doc_type": doc_type, "settings": chosen}])["cards"][0]
     node = next(n for n in _draft()["nodes"] if n["node_key"] == card["node_key"])
     assert (node["doc_type"], node["palette_item_id"], node["label"]) == (doc_type, PALETTE[doc_type],
                                                                           KO_NAMES[doc_type])
     assert _lines(card["node_key"]) == lines and card["instruction"]["doc_id"]
-    assert card["settings"] == {"review_count": 2, "restart": 0, "time_limit": 60, "verify_max_runs": 5,
-                                "verify_run_minutes": 2}
+    assert card["settings"] == chosen
 
 
 def test_the_card_role_read_works_for_a_research_and_a_design_card(env, decided, guard):
@@ -158,8 +158,8 @@ def test_a_setting_the_card_kind_has_not_places_nothing(env, decided, card, fiel
 
 
 def test_a_value_outside_the_choices_of_a_research_card_answers_the_choices(env, decided):
-    err = _refused(lambda: _place([{"doc_type": "N", "settings": {"time_limit": 61}}]), 422, "invalid_request")
-    assert err.params["errors"][0]["reason"] == "not_a_choice" and 60 in err.params["errors"][0]["choices"]
+    err = _refused(lambda: _place([{"doc_type": "N", "settings": {"restart": 999999}}]), 422, "invalid_request")
+    assert err.params["errors"][0]["reason"] == "not_a_choice" and 0 in err.params["errors"][0]["choices"]
 
 
 # ── R6: the start check ──────────────────────────────────────────────────────
@@ -226,14 +226,19 @@ def test_the_tool_schema_and_the_contract_name_every_type():
 
 
 @pytest.mark.parametrize("doc_type", ALL_TYPES)
-def test_omitted_instructions_skip_start_check_except_shared_ts(env, decided, doc_type):
+def test_omitted_instructions_skip_the_start_check_and_ts_has_none(env, decided, doc_type):
     from test_fg_card_settings import setting
     from flowgate.interaction.chat.control import service
 
     card = _place([{"doc_type": doc_type}])["cards"][0]
     key = card["node_key"]
+    if doc_type == "TS":                    # TS starts from its scenario: never an instruction prerequisite
+        for choice in ("omit", "use"):
+            setting(env, FA, key, "instruction", choice)
+            assert service.missing_instructions(FA, _draft()) == []
+        return
     setting(env, FA, key, "instruction", "omit")
-    assert service.missing_instructions(FA, _draft()) == ([key] if doc_type == "TS" else [])
+    assert service.missing_instructions(FA, _draft()) == []
     setting(env, FA, key, "instruction", "use")
     assert service.missing_instructions(FA, _draft()) == [key]
     err = _refused(lambda: service.start(_group(), "u_kim"), 409, "chat_run_instruction_missing")

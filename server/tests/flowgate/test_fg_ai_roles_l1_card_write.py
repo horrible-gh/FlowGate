@@ -55,9 +55,9 @@ def test_save_decision_table_s1_through_s20(env,case):
             setting(env,FA,key,"review_role",{"kind":"assigned","provider_id":"aip_assignee"})
             assert resolve.resolve_role(FA,repository.card_node(FA,key),"review").outcome=="ai"
     elif case=="S6":
-        setting(env,FA,key,"time_limit",90)
+        setting(env,FA,key,"time_limit_sec",5400)
         assert snapshot(key)[1:3]==before[1:3]
-        preserved={**preserved,"time_limit":90}
+        preserved={**preserved,"time_limit_sec":5400}
         assert resolve.resolve_role(FA,repository.card_node(FA,key),"execution").outcome=="needs_setup"
     elif case=="S7":
         from test_fg_card_settings import _h
@@ -162,7 +162,7 @@ def test_versions_applicability_and_general_ai_legacy_contract(env):
     setting(env,FA,key,"instruction_review_ai",None)
     assert not get_settings(env,FA,key)["fields"]["instruction_review_ai"]["stored"]
     ts=placed(env,FB,"TS")
-    assert setting(env,FB,ts,"instruction_ai","aip_card",422)["error"]["params"]["errors"]==[
+    assert setting(env,FB,ts,"time_limit_sec",3600,422)["error"]["params"]["errors"]==[
         {"field":"field","reason":"not_a_setting_of_this_card","card_kind":"test"}]
 
 
@@ -202,7 +202,10 @@ def test_blocks_p1_keys_preserved_selected_viewer_options_and_read_only(env,monk
         assert r["roles"]["execution"]["selected"]=={"kind":"assigned","provider_id":"u_kim"}
         assert r["roles"]["execution"]["cause"]=="personal_not_runnable"
         assert set(r)=={"card_init_state","has_legacy_roles","roles","preserved","options_state","options"}
-        assert set(r["roles"]["execution"])=={"state","outcome","source","legacy_flag","provider_id","display_name","cause","selected"}
+        # F138 TC7: only a viewer who is not the owner sees the owner of the personal AI (owner_display_name)
+        foreign={"owner_display_name"} if uid!="u_kim" else set()
+        assert set(r["roles"]["execution"])=={"state","outcome","source","legacy_flag","provider_id","display_name","cause","selected"}|foreign
+        assert r["roles"]["execution"].get("owner_display_name")==("u_kim" if foreign else None)
         assert all(set(o)=={"id","name","exec_type","kind","owner_scope"} for o in r["options"])
     assert snapshot(key)==before
     # Seed the pre-0044 stored type; new WP creation is intentionally refused.
@@ -221,7 +224,7 @@ def test_no_roles_key_on_non_role_cards_and_patch_hold_has_block(env):
     key=placed(env,FA,"R")
     assert "ai_roles" not in get_settings(env,FA,key)
     other=placed(env,FB)
-    assert "ai_roles" in setting(env,FB,other,"time_limit",90)
+    assert "ai_roles" in setting(env,FB,other,"time_limit_sec",5400)
     assert "ai_roles" in setting(env,FB,other,"hold",True)
 
 

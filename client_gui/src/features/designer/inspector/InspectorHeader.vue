@@ -155,10 +155,14 @@
       <slot name="state">
       <span
         v-if="pill"
+        ref="pillEl"
         class="inspector-header-pill"
         :class="[`inspector-header-pill--${pill.tone}`, { 'is-intervention': cardState?.key === 'needs_intervention' || cardState?.key === 'system_error' }]"
-        :title="pill.title"
-        :aria-label="[pill.label, pill.title].filter(Boolean).join(' · ')"
+        :title="aiTip ? undefined : pill.title"
+        :aria-label="aiTip && aiTipReason ? aiTipLine : [pill.label, pill.title].filter(Boolean).join(' · ')"
+        :tabindex="aiTip ? 0 : undefined"
+        :aria-describedby="aiTip && aiTipOpen ? 'inspector-ai-unavailable-tip' : undefined"
+        @mouseenter="aiTipOpen = aiTip" @mouseleave="aiTipOpen = false" @focus="aiTipOpen = aiTip" @blur="aiTipOpen = false"
         data-test="designer-inspector-pill"
         :data-tone="pill.tone"
         :data-state="target.canvasState ?? ''"
@@ -187,6 +191,7 @@
         >{{ runStatusText ?? '' }}</span>
         <span v-if="state" hidden data-test="designer-inspector-state" :data-value="state.key">{{ stateText }}</span>
       </span>
+      <AiUnavailableTip v-if="pill && aiTip" id="inspector-ai-unavailable-tip" :open="aiTipOpen" :anchor="pillEl" :label="aiTipLabel" :reason="aiTipReason" />
       </slot>
       <div v-if="$slots.actions" class="inspector-header-actions" data-test="designer-inspector-actions">
         <slot name="actions" />
@@ -227,6 +232,18 @@
             @click="copyText(target.docId, 'doc')"
           >{{ t(copiedWhat === 'doc' ? 'gui.designer.inspector.header.doc_id_copied' : 'gui.designer.inspector.header.copy_doc_id') }}</button>
           <slot name="menu" :close="close" />
+          <!-- F137: 폐기… / 폐기 취소 — the Canvas card menu's own items (a disabled one names why). -->
+          <button
+            v-for="action in cardActions ?? []"
+            :key="action.key"
+            type="button"
+            role="menuitem"
+            class="inspector-header-menu-item"
+            :class="{ 'is-danger': action.key === 'discard' }"
+            :disabled="action.disabled"
+            :data-test="`designer-inspector-${action.key.replace('_', '-')}`"
+            @click="close(); emit('card-action', action.key)"
+          >{{ actionLabel(action) }}</button>
         </template>
       </Dropdown>
     </header>
@@ -242,18 +259,38 @@ import { flowNodeKindView } from '../center/canvas/flowNodeKinds'
 import { cardCopyId } from '../center/graph/cardIds'
 import type { InspectorTarget } from './inspectorTarget'
 import { useInspectorHeaderPill } from './useInspectorHeaderPill'
+import { aiUnavailableTipReason } from '../center/graph/cardStateView'
+import AiUnavailableTip from '../center/canvas/AiUnavailableTip.vue'
 import { useInspectorTitleEdit } from './useInspectorTitleEdit'
 
 const props = defineProps<{
   target: InspectorTarget
+  /** F137: the card's 폐기… / 폐기 취소 items now (empty / absent: none). */
+  cardActions?: readonly { readonly key: 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }[] | null
 }>()
 
-const { t } = useI18n()
+const emit = defineEmits<{ 'card-action': [key: 'discard' | 'discard_cancel'] }>()
+
+const { t, te } = useI18n()
+
+/** F137: worded as the Canvas card menu words it. */
+function actionLabel(action: { readonly key: string; readonly reason: string | null }): string {
+  const label = t(`gui.designer.center.card_menu.${action.key}`)
+  const reasonKey = action.reason ? `gui.designer.center.card_menu.reasons.${action.reason}` : ''
+  return reasonKey && te(reasonKey) ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(reasonKey) }) : label
+}
 
 /** flowgate.v02.0070 T#4 (B4): the Canvas card's kind display (a 버그 (B) root: the bug glyph, red accent and name). */
 const kind = computed(() => flowNodeKindView(props.target.nodeKind, props.target.docType))
 const kindLabelKey = computed(() => kind.value.labelKey)
 const { state, cardState, reviewStatusText, runStatusText, stateText, pill } = useInspectorHeaderPill(() => props.target)
+// F138 v3 (C5): an AI 사용 불가 card's pill shows the same bubble as its Canvas card icon, never a title tooltip
+const aiTip = computed(() => cardState.value?.key === 'ai_unavailable')
+const aiTipLabel = computed(() => (cardState.value ? t(cardState.value.labelKey) : ''))
+const aiTipReason = computed(() => aiUnavailableTipReason(cardState.value, t))
+const aiTipLine = computed(() => (aiTipReason.value ? `${aiTipLabel.value} · ${aiTipReason.value}` : aiTipLabel.value))
+const pillEl = ref<HTMLElement | null>(null)
+const aiTipOpen = ref(false)
 
 // ⋯ → ID 복사: flowgate.v02test.0077 — the card's full display id (`flowgate.v02test.F74-1`) to the clipboard; while the
 // card has no number, the bound document's id as before. Nothing to copy (neither), or no clipboard API (an insecure
@@ -418,6 +455,11 @@ onScopeDispose(() => {
 
 .inspector-header-menu-item:hover:not(:disabled) {
   background: #15345a;
+}
+
+/* F137: 폐기… reads as a change to read twice. */
+.inspector-header-menu-item.is-danger:not(:disabled) {
+  color: var(--fg2-status-danger-fg, #ff8a8a);
 }
 
 .inspector-header-menu-item:disabled {

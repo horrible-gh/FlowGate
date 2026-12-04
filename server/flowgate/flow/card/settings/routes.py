@@ -6,20 +6,29 @@ context like the Graph routes; same envelope, user JWT only, RBAC read / write.
 
 A PATCH changes exactly one value and answers the card's settings as they are now (null = default).
 ``{"field": "hold", "value": true | false | null}`` sets / releases the card's Hold (``settings.write``).
+
+    POST   /api/v1/flows/{flow_id}/nodes/{node_key}/discard    {"reason": <text | null>}   F137: discard the card
+    DELETE /api/v1/flows/{flow_id}/nodes/{node_key}/discard                                cancel the discard
+(``flowgate.flow.graph.run.discard``) — both answer ``{flow_id, node_key, changed, discarded, discard_reason}``.
 ``GET ...?refresh_merge_targets=true`` judges a check card's merge target candidates again instead
 of reading their cache (a read option only: nothing is written).
 ``PATCH ...?keep_merge_targets=true`` omits the target view only for an unrelated
 check setting and answers ``merge_targets_kept: true``. Without that opt-in the full response is unchanged.
+
+    GET   /api/v1/me/card-run-defaults    the caller's own card run time defaults (``run_defaults``)
+    PATCH /api/v1/me/card-run-defaults    only the given fields; null clears one; 422 when not an integer
 """
 from __future__ import annotations
 
 import json
 from typing import Any, Optional
 
-from fastapi import APIRouter, Body, Request
+from fastapi import APIRouter, Body, Depends, Request
+from fastapi.responses import JSONResponse
 
+from flowgate.account.identity.auth.middleware import get_current_user
 from flowgate.flow.card.settings.runtime import flow_access
-from flowgate.flow.card.settings import settings, context as settings_context
+from flowgate.flow.card.settings import settings, context as settings_context, run_defaults
 
 router = APIRouter(prefix="/api/v1", tags=["CardSettings"])
 
@@ -106,3 +115,53 @@ def patch_card_settings(flow_id: str, node_key: str, request: Request, body: Any
                               origin_client_id=flow_access.client_id_of(request))
 
     return flow_access.run(request, handle)
+
+
+def parse_discard(body: Any) -> tuple[Any, list[dict]]:
+    """F137: ``(reason, errors)`` of a discard body: nothing, or an object with an optional ``reason``."""
+    if body is None:
+        return None, []
+    if not isinstance(body, dict):
+        return None, [{"field": "body", "reason": "not_an_object"}]
+    errors = [{"field": key, "reason": "unknown_field"} for key in sorted(set(body) - {"reason"})]
+    return body.get("reason"), errors
+
+
+@router.post("/flows/{flow_id}/nodes/{node_key}/discard")
+def discard_card(flow_id: str, node_key: str, request: Request, body: Any = Body(default=None)):
+    def handle() -> dict:
+        user_id = flow_access.authenticate(request)
+        reason, errors = parse_discard(body)
+        if errors:
+            raise flow_access.invalid(request, errors)
+        group = flow_access.load_flow(flow_id)
+        flow_access.authorize(user_id, group, "write")
+        from flowgate.flow.graph.run import discard
+        return discard.write(group, node_key, True, reason, user_id)
+
+    return flow_access.run(request, handle)
+
+
+@router.delete("/flows/{flow_id}/nodes/{node_key}/discard")
+def cancel_card_discard(flow_id: str, node_key: str, request: Request):
+    def handle() -> dict:
+        user_id = flow_access.authenticate(request)
+        group = flow_access.load_flow(flow_id)
+        flow_access.authorize(user_id, group, "write")
+        from flowgate.flow.graph.run import discard
+        return discard.write(group, node_key, False, None, user_id)
+
+    return flow_access.run(request, handle)
+
+
+@router.get("/me/card-run-defaults")
+def get_my_card_run_defaults(user=Depends(get_current_user)):
+    return run_defaults.payload(user["user_id"])
+
+
+@router.patch("/me/card-run-defaults")
+def patch_my_card_run_defaults(body: Any = Body(default=None), user=Depends(get_current_user)):
+    try:
+        return run_defaults.patch(user["user_id"], body)
+    except run_defaults.InvalidDefault as exc:
+        return JSONResponse(status_code=422, content=exc.detail)

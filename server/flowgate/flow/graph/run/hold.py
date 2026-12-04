@@ -92,6 +92,6 @@ def blocks(ctx, state) -> bool:
         return False
     for key in run_scope(ctx.revision).targets:
         node = state.node(key)
-        if key in keys and (node is None or node.status == "pending"):
+        if key in keys and key not in getattr(state, "discarded", ()) and (node is None or node.status == "pending"):
             return True
     return False

@@ -290,6 +290,8 @@ const props = withDefaults(
     cardMenu?: ((nodeId: string) => readonly FlowCardMenuItem[]) | null
     /** each card's Hold as the session judges it (by node id); absent = from the node runs. */
     holds?: ReadonlyMap<string, boolean>
+    /** F137: the discarded cards as the session judges them (by node id); absent = from the node runs. */
+    discards?: ReadonlyMap<string, boolean>
   }>(),
   { selectedNodeIds: () => [], selectMode: false, viewRequest: null, editable: false, placing: false, canConnect: null, issues: () => [], moveStep: null, canApprove: false, approvingNodeId: null, marks: () => NO_RUN_MARKS, cardMenu: null },
 )
@@ -397,6 +399,7 @@ const nodes = computed(() => {
     approvingNodeId: props.approvingNodeId,
     marks: props.marks,
     holds: props.holds,
+    discards: props.discards,
     focusLine: focus.value,
   })
   if (heldAt.size === 0) return mapped

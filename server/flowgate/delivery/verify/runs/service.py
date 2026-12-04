@@ -770,7 +770,7 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
     saved without its own limit.
     """
     from flowgate.flow.card.documents import repository as documents
-    from flowgate.flow.card.settings import fields, repository as settings
+    from flowgate.flow.card.settings import fields, repository as settings, run_defaults
     stored = {}
     if doc.get("group_id"):
         keys = {row["node_key"] for row in documents.rows(doc["group_id"])
@@ -789,14 +789,17 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
         else:
             cases = []
     runs = fixed if mode == "fixed" else max(1, sum(c.get("execution_mode") != "automated" for c in cases))
-    seconds = fields.seconds_value(stored, "ai_judge_run_sec", 120)
-    return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec", 120),
+    # The card's value, else the runner's own default, else the system's.
+    default = run_defaults.for_flow(doc.get("group_id"))["ai_judge_run_sec"]
+    seconds = fields.seconds_value(stored, "ai_judge_run_sec", default)
+    return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec",
+                                                          test_spec_service.CASE_TIMEOUT_DEFAULT),
             "ai_judge_mode": mode, "ai_judge_run_sec": seconds, "ai_judge_runs": runs,
             "ai_judge_timeout_sec": seconds * runs}
 
 
 def automatic_case_timeout(doc: dict) -> int:
-    """The limit of a case without its own ``timeout_sec``: its card's earlier value, else 2 min."""
+    """The limit of a case without its own ``timeout_sec``: its card's earlier value, else the default."""
     return execution_time_settings(doc, cases=[])["auto_case_timeout_sec"]
 
 
@@ -1161,7 +1164,7 @@ def _shape_case_item(case: dict) -> dict:
 
 def load_test_run_embed(doc_id: str) -> tuple[Optional[dict], list[dict]]:
     try:
-        runs = db_test_runs.list_by_doc(doc_id)
+        runs = db_test_runs.list_by_doc(doc_id) or db_test_runs.list_by_tsr_doc(doc_id)  # F134: a report (TSR) is read with the runs that wrote it
     except Exception:
         return None, []
     history = [shape_run(row, include_cases=False) for row in runs]
@@ -1383,6 +1386,10 @@ def record_spec_results(
             if basis else db_test_runs.latest_spec_run(doc_id, revision_no)
         )
         previous: dict = {}
+        # F134: the execution's own run is no earlier record -- a result kept from it is not "carried from" itself.
+        carried_from = (previous_run or {}).get("run_id")
+        if carried_from and carried_from == execution_run_id:
+            carried_from = None
         if previous_run is not None:
             for stored in db_test_runs.list_cases(previous_run["run_id"]):
                 if stored.get("case_status") is None:
@@ -1392,11 +1399,11 @@ def record_spec_results(
                     continue  # nothing was ever recorded for it — stays NOT_RUN
                 previous[test_spec_service.case_id_key(row["case_id"])] = {
                     **row,
-                    "carried_from_run_id": row.get("carried_from_run_id") or previous_run["run_id"],
+                    "carried_from_run_id": row.get("carried_from_run_id") or carried_from,
                 }
         mapped = test_spec_service.map_results(
             parsed["cases"], normalized, previous=previous,
-            previous_run_id=(previous_run or {}).get("run_id"),
+            previous_run_id=carried_from,
         )
         summary = test_spec_service.compute_overall(mapped["cases"])
         if mapped["unmapped"] and summary["overall"] == "PASS":
@@ -3417,6 +3424,13 @@ _TSR_BASIS_VALIDITY = {
 }
 
 
+_TSR_NO_SOURCE = {
+    "ko": "비교할 소스 없음 — 소스 저장소 없이 기록된 결과",
+    "en": "no source to compare — recorded without a source worktree",
+    "ja": "比較するソースなし — ソースリポジトリなしで記録された結果",
+}
+
+
 def _tsr_basis_section(meta: dict, locale: str) -> str:
     """What the result was made on: the execution Basis summary, no Bundle id."""
     from flowgate.delivery.verify.runs import basis as test_basis_service
@@ -3439,6 +3453,10 @@ def _tsr_basis_section(meta: dict, locale: str) -> str:
     if judged.get("state"):
         texts = _TSR_BASIS_VALIDITY.get(locale) or _TSR_BASIS_VALIDITY["ko"]
         text = texts.get(judged["state"], judged["state"])
+        if not basis and judged["state"] == "valid":
+            # F134: no Basis and nothing to measure (a project without a source worktree) is "valid" only as "the
+            # record stands"; the report must not claim it matches a source that does not exist.
+            text = (_TSR_NO_SOURCE.get(locale) or _TSR_NO_SOURCE["ko"])
         reasons = judged.get("reasons") or []
         lines.append("- current_source: " + text + (" (" + ", ".join(reasons) + ")" if reasons else ""))
     return "\n".join(lines) + "\n"
@@ -3485,10 +3503,11 @@ def _pending_report(doc: dict, run: dict, cases: list[dict], *, state: str,
     }
     if state == "queued" and reported:
         state = "running"
+    from flowgate.delivery.verify.runs.card_changes import scenario_name as card_changes_scenario_name  # noqa: PLC0415
     content = test_spec_service.render_pending_report_markdown(
         doc=doc, run=run, cases=cases, selected_case_ids=selected, title=title, state=state,
         reason=reason, kept=_kept_verdicts(doc, run.get("revision_no") or 0, selected),
-        reported=reported, locale=locale,
+        reported=reported, locale=locale, ts_name=card_changes_scenario_name(doc, locale),
     )
     return content, title
 

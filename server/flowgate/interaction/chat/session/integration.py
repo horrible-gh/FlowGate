@@ -72,6 +72,12 @@ def provide_chat_tools(run) -> list[dict]:
     # (CH): control tower stage 1 -- place work cards and start the
     # Flow's run. Offered in every mode; reading mode is refused by the tool (chat_edit_mode_required).
     tools.extend(chat_control_tools.descriptors())
+    if run is not None and not run.get("chat_command_access"):
+        # F137: a reading-mode chat is never offered the card discard (the tool refuses it too:
+        # 403 chat_read_mode_forbidden); it points the user to the card menu instead.
+        from flowgate.interaction.chat.control import discard_tools
+        hidden = {discard_tools.DISCARD_TOOL, discard_tools.CANCEL_TOOL}
+        tools = [tool for tool in tools if tool.get("name") not in hidden]
     if run is None or run.get("chat_command_capability"):
         tools.append(commands.tool_descriptor(
             execute_mode=bool(run) and run.get("chat_command_access") == "execute"))

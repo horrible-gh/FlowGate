@@ -79,10 +79,37 @@ export default {
     hold: 'Hold',
     // flowgate.v02.0061 T#15 — the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — 이 카드는 실행에서 열리지 않습니다',
+    // F137 — a discarded card's mark and the discard confirmation.
+    discarded: '⊘ 폐기됨',
+    discarded_icon: '폐기된 카드 — 실행에서 열리지 않고, 아래 카드와 Flow는 이 카드를 기다리지 않습니다',
+    discard: {
+      title: '카드 폐기',
+      confirm_line: '「{card}」 카드를 폐기합니다.',
+      keep_line: '카드는 지우지 않고 회색 「폐기됨」으로 남습니다. 지시서·레포트도 그대로 보존됩니다.',
+      flow_line: '실행 중이거나 검수 대기 중이면 AI 작업을 멈추고, 아래 카드와 Flow는 이 카드를 기다리지 않고 진행합니다.',
+      undo_line: '실수했다면 같은 메뉴의 「폐기 취소」로 되돌릴 수 있습니다.',
+      reason_label: '사유 (선택)',
+      reason_placeholder: '예: 요구사항이 바뀌어 필요 없어짐',
+      confirm: '폐기',
+      cancel: '취소',
+      close: '닫기',
+      running: '폐기하는 중…',
+      failed: '폐기하지 못했습니다.',
+      cancel_failed: '폐기를 취소하지 못했습니다.',
+      refusals: {
+        graph_discard_done_node: '완료된 카드는 폐기할 수 없습니다. 「여기부터 되돌리기」를 쓰세요.',
+        graph_run_locked: '실행을 멈추는 중이라 지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도하세요.',
+        graph_time_machine_in_progress: '되돌리기 작업 중이라 지금은 바꿀 수 없습니다.',
+        flow_disposed: '폐기된 Flow의 카드는 바꿀 수 없습니다.',
+        node_not_found: '카드를 찾을 수 없습니다. 화면을 새로 고치세요.',
+      },
+    },
     card_menu: {
       hold_set: 'Hold 설정',
       hold_release: 'Hold 해제',
       time_machine: '여기부터 되돌리기 (Graph Time Machine)',
+      discard: '폐기…',
+      discard_cancel: '폐기 취소',
       with_reason: '{label} — {reason}',
       reasons: {
         run_locked: '실행 중에는 바꿀 수 없음',
@@ -155,6 +182,8 @@ export default {
       review_count_exhausted: '검수 횟수를 모두 사용했고 마지막 수정본은 아직 검수되지 않았습니다. `다음 단계` 또는 `전체 실행`으로 다시 검수하세요. 승인만으로는 완료되지 않습니다.',
       // flowgate.v02gui.0015 T3
       action_required_new_attempt: 'Q&A 답변에서 새 attempt가 필요하다고 정했지만 아직 열리지 않아 카드를 다시 부르지 않았습니다. `다음 단계` 또는 `전체 실행`을 누르면 새 attempt로 다시 엽니다. 검토 중인 카드는 중지한 뒤 실행하세요.',
+      // flowgate.v02test.F134
+      review_retry_exhausted: '검수가 통과하지 못한 채 끝나 카드가 멈췄습니다. `다음 단계` 또는 `전체 실행`을 누르면 다시 진행합니다.',
     },
     // flowgate.v02test.F98-4 — an intervention's failure cause (the closed review loop's stop_detail), shown as `<문구>(<코드>)`;
     // other causes are shown as sent (cardInterventionCauseText).
@@ -164,7 +193,28 @@ export default {
       provider_failed: 'AI 제공자 오류',
       timeout: '제한 시간 초과',
       providers_exhausted: '실행할 수 있는 AI 제공자 없음',
+      // flowgate.v02test.F134 — the review loop's own stops, shown as the sentence alone.
+      auto_reject_failed: '검수 결과로 자동 반려하지 못함',
+      awaiting_author_revision: '작성자의 수정 대기',
     },
+    // flowgate.v02test.F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI 사용 불가 badge's hover.
+    card_refusal_reasons: {
+      owner_no_project_access: '카드 AI 소유자에게 프로젝트 권한 없음',
+      owner_inactive: '카드 AI 소유자 계정 비활성',
+      owner_missing: '카드 AI 소유자를 찾을 수 없음',
+      ai_disabled: '소유자가 카드 AI를 꺼 둠',
+      personal_not_runnable: '카드 AI가 원격 Agent에 배정되지 않음',
+      project_inactive: '프로젝트가 비활성',
+      owner_check_unreadable: '소유자 권한을 확인하지 못함(잠시 뒤 다시 실행)',
+      stored_provider_not_selectable: '카드에 저장된 AI를 지금 쓸 수 없음',
+      // F138 v3 §2: the role assignment stage's causes
+      system_ai_disabled: '관리자가 카드 AI를 꺼 둠',
+      ai_deleted: '카드 AI가 삭제됨',
+      ai_not_allowed: '프로젝트에서 허용되지 않은 AI',
+      ai_check_unreadable: 'AI 정보 확인 실패',
+    },
+    // F138 v3 (C4/C5): the AI 사용 불가 badge's bubble — its second line, under "AI 사용 불가 · <cause>".
+    ai_unavailable_tip_more: '실행 결과 [상세]에서 원인을 볼 수 있습니다',
     // flowgate.v02.0056 F2-1 — a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // 작업 중 (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
     card_states: {

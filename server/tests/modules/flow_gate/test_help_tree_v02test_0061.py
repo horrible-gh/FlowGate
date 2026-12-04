@@ -63,12 +63,14 @@ def test_leaf_budgets(locale, scope):
     assert not failures, failures
 
 
-def test_card_state_help_explains_applied_chat_mode():
-    content = render.build_child("cards", "state", context())["content"]
-    assert content["method"] == "GET"
-    assert "Read-only" in content["note"]
-    assert "applied chat_mode" in content["note"]
-    assert "Failed edit_once yields read_only" in content["note"]
+@pytest.mark.parametrize("locale", ["ko", "en", "ja"])
+def test_card_state_help_explains_applied_chat_mode(locale):
+    content = render.build_child("cards", "state", context(locale))["content"]
+    assert content["request"]["canvas"].startswith("GET ") and content["request"]["current_run"].startswith("GET ")
+    for word in ("chat_mode", "edit_once", "read_only"):
+        assert word in content["response"], (locale, word)
+    if locale == "en":
+        assert "Read-only" in content["response"] and "applied chat_mode" in content["response"]
 
 
 def test_old_flat_names_are_gone_and_bulk_visibility():
@@ -123,9 +125,10 @@ def _original_card_contract(api_base, raw_token):
         ' "after": "<node_key, optional>", "gate": true}',
         "`roles` per card is yours to choose (omitted roles take the defaults; `defaults_used` in the answer lists",
         "them). Another user's or a disabled AI: 422 ai_not_selectable and nothing is placed.",
-        "`settings` per card: review_count (0 none, -1 until it passes, 1..max), restart and time_limit (minutes;",
-        "not TS), verify_max_runs (verifications, 1 or more) and verify_run_minutes (1..30; not TS, null = the",
-        "default 10 / 1 minute). Decide the review count yourself; a value the card cannot take is 422 with its `choices`.",
+        "`settings` per card: review_count (0 none, -1 until it passes, 1..max), restart and time_limit_sec (1800..14400 seconds;",
+        "not TS), verify_max_runs (verifications, 1 or more; null = the default 10) and verify_run_sec (60..1800 seconds",
+        "per verification; not TS, null = the default: the user's own (my settings), else the system's 300 seconds).",
+        "Decide the review count yourself; a value the card cannot take is 422 with its `choices`.",
         tools.TOPOLOGY_GUIDE,
         "doc_type: T work (default), TS test, N research, D basic design, P protocol, L logic, DB DB design: the",
         "palette card of that type (label omitted: its palette name). The retired work plan card cannot be placed.",
@@ -150,7 +153,7 @@ def _original_card_contract(api_base, raw_token):
         "The instruction / execution / review AI of a work card this chat placed (any mode): each role's state and",
         "selection, settings_version and context (send them back with a change), locked, and `options` (the AIs",
         "you may pick: id, name, kind). Other cards: 403 chat_card_not_owned (lists the node_keys this chat placed).",
-        "`settings`: the card's review_count / restart / time_limit / verify_max_runs / verify_run_minutes, each with value, default and choices.",
+        "`settings`: the card's review_count / restart / time_limit_sec / verify_max_runs / verify_run_sec, each with value, default and choices.",
         "",
         f"PATCH {base}/api/v2/chat/flows/{{flow_id}}/nodes/{{node_key}}/roles",
         f"Authorization: Bearer {raw_token}",
@@ -163,8 +166,8 @@ def _original_card_contract(api_base, raw_token):
         '{"from_group": "<role_groups ai_group_id>", "expected_settings_version": <from GET>} applies that AI',
         "group's role profile to the card: only when the user names the group (roles sent with it win).",
         '{"settings": {"review_count": 2}, "expected_settings_version": <from GET>} changes the run settings',
-        "(review_count, restart, time_limit, verify_max_runs, verify_run_minutes; a value from its `choices`, null = default; with or without roles, one",
-        "save). 422 setting_not_applicable (a TS card has only review_count) / not_a_choice. Any placed type.",
+        "(review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec; a value from its `choices` or seconds range, null = default; with or without roles, one",
+        "save). 422 setting_not_applicable (a TS card also has ai_judge_mode, ai_judge_run_sec and ai_judge_runs) / not_a_choice. Any placed type.",
         "",
         "flow_id is this chat's group id. Edit mode only: reading mode answers 403 chat_edit_mode_required.",
         "The start answer's `followup.wakes` says whether you are called again when the run stops (card follow-up).",

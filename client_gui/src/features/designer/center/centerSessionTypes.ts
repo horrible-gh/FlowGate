@@ -52,6 +52,21 @@ export interface FlowTimeMachineDialog {
   readonly outcome: FlowTimeMachineOutcome | null
 }
 
+/**
+ * F137: a card's discard confirmation (`confirm`), its request (`running`) and a refusal (`failed`, the server's code and
+ * message). Shown once; the reason is optional. A discard that went through closes it.
+ */
+export interface FlowCardDiscardDialog {
+  readonly seq: number
+  readonly flowId: string
+  readonly nodeId: string
+  readonly phase: 'confirm' | 'running' | 'failed'
+  /** What was asked: the discard (its confirmation) or a 폐기 취소 (shown only when it was refused). */
+  readonly action: 'discard' | 'cancel'
+  readonly errorCode: string | null
+  readonly errorMessage: string | null
+}
+
 /** a Flow's run status as the screen acts on it. */
 export interface FlowRunStatus {
   /** The run (null: none). Not `known`: the run last known, if any. */
@@ -116,6 +131,10 @@ export interface DesignerCenterState {
   holds: Record<string, Record<string, boolean>>
   /** the open Graph Time Machine dialog, or null. */
   timeMachine: FlowTimeMachineDialog | null
+  /** F137: per open Flow, the discarded cards its last shown Graph read told, with this tab's later discard writes. */
+  discards: Record<string, Record<string, boolean>>
+  /** F137: the open card discard confirmation, or null. */
+  cardDiscard: FlowCardDiscardDialog | null
 }
 
 export interface DesignerCenterSession {
@@ -312,6 +331,18 @@ export interface DesignerCenterSession {
   confirmTimeMachine(): Promise<boolean>
   /** Closes the dialog (not while its request is answered). */
   closeTimeMachine(): void
+  /** F137: the card is discarded (this tab's write, else the run read, else the Graph read); false when not known. */
+  cardDiscarded(flowId: string, nodeId: string): boolean
+  /** F137: the discarded cards of the Flow's shown Graph (by node id). */
+  cardDiscards(flowId: string): ReadonlyMap<string, boolean>
+  /** F137: the card discard confirmation, or null. */
+  readonly cardDiscard: ComputedRef<DeepReadonly<FlowCardDiscardDialog> | null>
+  /** F137: discards the confirmation's card (`reason` optional). Whether it is discarded now. */
+  confirmCardDiscard(reason: string): Promise<boolean>
+  /** F137: takes a card's discard back (폐기 취소). Whether it is no longer discarded. */
+  cancelCardDiscard(flowId: string, nodeId: string): Promise<boolean>
+  /** F137: closes the confirmation (not while its request is answered). */
+  closeCardDiscard(): void
 
   // a card's own title (graph/nodeTitle.ts).
   /** The source saves card titles (the Canvas opens a card's title for editing). */

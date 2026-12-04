@@ -99,6 +99,8 @@ def read_run_state(ctx: RunContext) -> RunState:
     step = ctx.run.get("step_node_keys")
     status = ctx.run["status"]
     held = frozenset(graph_execution_hooks.call("held_nodes", ctx.flow_id) or ())               # 
+    # F137: discarded cards (also in ``held_nodes``: never opened) are never waited for either.
+    discarded = frozenset(graph_execution_hooks.call("discarded_nodes", ctx.flow_id) or ())
     # a gate waiting for its round split after an abandoned recovery is never opened either.
     held |= frozenset(graph_execution_hooks.call("opening_held", ctx.flow_id) or ())
     bound = ctx.binding["node_key"] if ctx.binding else None
@@ -112,7 +114,7 @@ def read_run_state(ctx: RunContext) -> RunState:
     return RunState(status, nodes, pending, has_active_attempts=bool(graph_execution_hooks.call("working", ctx.run_id)),
                     mode=ctx.run.get("run_mode") or "full",
                     step_targets=frozenset(step) if step is not None else None,
-                    held=held, approval_wakes=wakes)
+                    held=held | discarded, approval_wakes=wakes, discarded=discarded)
 
 
 def canvas_state_of(ctx: RunContext, node_key: str, status: str) -> Optional[str]:
@@ -271,9 +273,10 @@ def dispatch_block(row: dict) -> Optional[dict]:
 
 
 # the node wire's ``dispatch.start_failure`` — the safe detail of the admission refusal that
-# made the node's current start error (``node_dispatch._start_failure_info``: code, message, phase, retryable, run_id)
+# made the node's current start error (``node_dispatch._start_failure_info``: code, message, phase, retryable, run_id,
+# and F138's refused card AI: reason, requested_provider_id)
 START_FAILURE_KEY = "start_failure"
-_START_FAILURE_FIELDS = ("code", "message", "phase", "retryable", "run_id")
+_START_FAILURE_FIELDS = ("code", "message", "phase", "retryable", "run_id", "reason", "requested_provider_id")
 
 
 def start_failure_of(row: dict) -> Optional[dict]:

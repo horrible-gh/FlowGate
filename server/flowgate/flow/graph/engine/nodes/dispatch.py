@@ -133,7 +133,20 @@ def dispatch(ctx, node_key: str) -> Optional[dict]:
 
 REDISPATCH, REOPEN = "dispatch", "reopen"
 # B-6: a waiting stage whose role changed is opened again as a new attempt too (its reason told apart)
-REOPEN_VERDICTS = ("reopen_new_attempt", "reinterpret_wait")
+# F134: and an instruction review that ended without passing over an approved instruction (``reopen_kept_instruction``)
+REOPEN_VERDICTS = ("reopen_new_attempt", "reinterpret_wait", "reopen_kept_instruction")
+# F134: the card stage's verdict for a TEST card in review whose server report was rejected — the explicit command runs
+# its test again as a new attempt (``report_rerun``). Never an open node's verdict (``redispatch_kind``: None for it).
+REPORT_RERUN_VERDICT = "report_rerun"
+
+
+def report_rerun(ctx, row: dict) -> bool:
+    """F134: the node in review is a TEST card whose rejected server report an explicit command replaces by running
+    the test again (the card stage judges: ``stage_needs_dispatch`` == ``REPORT_RERUN_VERDICT``). Only a node in
+    review; an open node is judged by ``redispatch_kind``."""
+    if row.get("status") != "review":
+        return False
+    return card_settings_ports.stage_needs_dispatch(ctx, row) == REPORT_RERUN_VERDICT
 
 
 def redispatch_kind(ctx, row: dict) -> Optional[str]:
@@ -293,11 +306,36 @@ def start_ai(job: dict) -> None:
     except Exception as exc:  # noqa: BLE001
         _log.warning("graph AI start failed run=%s node=%s: %s", job["run_id"], job["node_key"], exc)
         if not graph_execution_hooks.call("start_failed", job.get("graph_exec_id"), exc):
+            if _attempt_already_running(job, exc):
+                _log.info("graph AI start of run=%s node=%s overlapped its attempt's running execution: not a failure",
+                          job["run_id"], job["node_key"])
+                return
             failure = {"start_failure": _start_failure(exc)}
             info = _start_failure_info(exc)
             if info:
                 failure["start_failure_info"] = info            # kept by the failure record
             record_ai_failure({**job, **failure})
+
+
+def _attempt_already_running(job: dict, exc: BaseException) -> bool:
+    """F134: a start refused ``run_in_progress`` while the job's own attempt already has an execution an AI run owns
+    (running, or requested and claimed) is a second start of the same work, not the stage's failure: that execution's
+    end judges the stage. Recording it failed the stage (``ai_unavailable``) while its AI was still writing, and the
+    card stopped red although the run then succeeded. Any other refusal -- another attempt's or another card's run, or
+    no live execution of the attempt -- is recorded as before. A read that fails records it too."""
+    detail = getattr(exc, "detail", None)
+    if not isinstance(detail, dict) or detail.get("code") != "run_in_progress":
+        return False
+    try:
+        attempt = job.get("graph_attempt_id") or run_store.active_attempt_id(job["run_id"], job["node_key"])
+        if not attempt:
+            return False
+        return run_store._one(
+            "SELECT 1 AS present FROM graph_attempt_runs WHERE attempt_id = ? AND (status = 'running' "
+            "OR (status = 'requested' AND ai_run_id IS NOT NULL)) LIMIT 1", [attempt]) is not None
+    except Exception:  # noqa: BLE001 — not judged: the refusal is recorded as before
+        _log.warning("attempt execution not read run=%s node=%s", job.get("run_id"), job.get("node_key"), exc_info=True)
+        return False
 
 
 def _start_failure(exc: BaseException) -> str:
@@ -320,7 +358,7 @@ _UNSAFE_MESSAGE = re.compile(r"[A-Za-z]:[\/]|\\|(?:^|[\s'\"(=])/\S|traceback|tok
 
 def _start_failure_info(exc: BaseException) -> Optional[dict]:
     """The safe detail of an admission refusal (``code``, and when given ``message`` / ``phase`` / ``retryable`` /
-    ``run_id``); None for any other failure of the start (nothing is guessed)."""
+    ``run_id`` / ``reason`` / ``requested_provider_id``); None for any other failure of the start (nothing is guessed)."""
     detail = getattr(exc, "detail", None)
     if not isinstance(detail, dict):
         return None
@@ -339,6 +377,12 @@ def _start_failure_info(exc: BaseException) -> Optional[dict]:
     run_id = detail.get("run_id")
     if isinstance(run_id, str) and _AI_RUN_ID.match(run_id):
         info["run_id"] = run_id
+    # F138: why a card's AI was refused (``owner_no_project_access``, ``owner_inactive``, ``ai_disabled``,
+    # ``personal_not_runnable`` ...) and which AI -- short codes only, so the card [상세] tells the real cause.
+    for key in ("reason", "requested_provider_id"):
+        value = detail.get(key)
+        if isinstance(value, str) and _SHORT_CODE.match(value):
+            info[key] = value
     return info
 
 
