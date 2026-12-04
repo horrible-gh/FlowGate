@@ -66,7 +66,7 @@ import {
   type CustomPaletteItem,
   type PaletteItem,
   type PaletteItemDefinition,
-} from './paletteCatalog'
+} from '@/features/palette/paletteCatalog'
 
 const props = withDefaults(
   defineProps<{

@@ -11,7 +11,7 @@ import SettingsTab from '@/features/designer/inspector/features/settings/Setting
 import { type InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 import { prepareInspectorI18n, targetOf } from '../support/inspectorSupport'
 import { installProjectEventStream, removeProjectEventStream } from '../support/projectEventStream'
-import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/designer/inspector/useInspectorResource'
+import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import { TS_DOC, TSR_DOC, TS_NODE, testSelection, tsDocument, tsrDocument, liveRun, runRow } from './testSpecFixtures'
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), node: vi.fn(), choices: vi.fn(), setting: vi.fn(), guard: vi.fn(), activity: vi.fn(), run: vi.fn(), cancel: vi.fn(), save: vi.fn(), structured: vi.fn(), retry: vi.fn(), enter: vi.fn(), ai: vi.fn() }))

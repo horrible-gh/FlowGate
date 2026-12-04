@@ -2,11 +2,11 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
-import DesignerNotifications from '@/features/designer/top/notifications/DesignerNotifications.vue'
-import NotificationAiDetailHost from '@/features/designer/top/notifications/NotificationAiDetailHost.vue'
+import DesignerNotifications from '@/features/notifications/DesignerNotifications.vue'
+import NotificationAiDetailHost from '@/features/notifications/NotificationAiDetailHost.vue'
 import { qaOpenItems } from '@/features/document/api/qa'
-import { normalizeActiveRuns } from '@/features/designer/top/notifications/notificationApi'
-import type { ExplorerProject } from '@/features/designer/projectExplorer/projectExplorerTree'
+import { normalizeActiveRuns } from '@/features/notifications/notificationApi'
+import type { ExplorerProject } from '@/features/project/explorer/projectExplorerTree'
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), subscribe: vi.fn(), unsubscribe: vi.fn(), open: vi.fn() }))
 vi.mock('@shared/api', () => ({ getRequest: mocks.get, postRequest: mocks.post }))
 vi.mock('@/features/project/projectEvents', () => ({ subscribeProjectEvents: mocks.subscribe }))
@@ -21,8 +21,8 @@ vi.mock('@/features/document/api/cardMerge', async (original) => ({
   ...await original<typeof import('@/features/document/api/cardMerge')>(),
   cardMergeItems: vi.fn(async () => []),
 }))
-vi.mock('@/features/designer/inspector/useInspectorResource', () => ({ useInspectorResource: vi.fn() }))
-vi.mock('@/features/designer/inspector/features/qna/useQna', () => ({ useQna: vi.fn() }))
+vi.mock('@/features/project/useInspectorResource', () => ({ useInspectorResource: vi.fn() }))
+vi.mock('@/features/qna/useQna', () => ({ useQna: vi.fn() }))
 registerAppMessages(i18n)
 const project: ExplorerProject = { id: 'project:p', name: 'Alpha', groups: [{ id: 'module:p:m', projectId: 'p', name: 'M', moduleName: 'm', flows: [
   { id: 'p.m.1', groupId: 'module:p:m', name: 'First Flow', number: '1' },

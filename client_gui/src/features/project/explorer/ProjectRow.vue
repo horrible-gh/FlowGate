@@ -23,7 +23,7 @@
 </template>
 
 <script setup lang="ts">
-import ExplorerIcon from '../shared/ExplorerIcon.vue'
+import ExplorerIcon from '@/components/explorer/ExplorerIcon.vue'
 import ExplorerRowFrame from './ExplorerRowFrame.vue'
 import type { ExplorerProject } from './projectExplorerTree'
 

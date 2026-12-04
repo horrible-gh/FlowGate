@@ -4,18 +4,18 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import Window from '@/features/designer/flowAttachments/FlowAttachmentWindow.vue'
-import Host from '@/features/designer/flowAttachments/FlowAttachmentHost.vue'
-import { disposeFlowAttachmentOperations } from '@/features/designer/flowAttachments/operations'
-import { FOCUS_HIGHLIGHT_MS, focusAttachment } from '@/features/designer/flowAttachments/focus'
-import { SORT_STORAGE_KEY, countByOrigin, rangeKeys, readSort, sortFiles } from '@/features/designer/flowAttachments/listView'
-import { initialRect } from '@/features/designer/flowAttachments/placement'
-import type { FlowFile } from '@/features/designer/flowAttachments/api'
+import Window from '@/features/flowAttachments/FlowAttachmentWindow.vue'
+import Host from '@/features/flowAttachments/FlowAttachmentHost.vue'
+import { disposeFlowAttachmentOperations } from '@/features/flowAttachments/operations'
+import { FOCUS_HIGHLIGHT_MS, focusAttachment } from '@/features/flowAttachments/focus'
+import { SORT_STORAGE_KEY, countByOrigin, rangeKeys, readSort, sortFiles } from '@/features/flowAttachments/listView'
+import { initialRect } from '@/features/flowAttachments/placement'
+import type { FlowFile } from '@/features/flowAttachments/api'
 
 const api = vi.hoisted(() => ({ readFiles: vi.fn(), deleteFile: vi.fn(), uploadFile: vi.fn(), downloadFile: vi.fn(), downloadZip: vi.fn() }))
-vi.mock('@/features/designer/flowAttachments/api', () => api)
+vi.mock('@/features/flowAttachments/api', () => api)
 vi.mock('@shared/api', () => ({ getRequest: vi.fn(async () => ({ data: { requests: [] } })) }))
-vi.mock('@/features/designer/inspector/useInspectorResource', () => ({ useInspectorEvents: vi.fn() }))
+vi.mock('@/features/project/useInspectorResource', () => ({ useInspectorEvents: vi.fn() }))
 
 const base = { filename: 'f', doc_id: 'doc', size: 2048, content_type: 'text/plain', content_sha256: 'sha', source_type: 'CH', source_title: 'Chat' }
 // The server sends oldest first; newest first is k4, k5, k2, k3, k1 and the undated k6 last.

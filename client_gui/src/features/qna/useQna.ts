@@ -50,13 +50,13 @@ import {
   type SettingsChoices,
   type SettingsProvider,
 } from '@/features/document'
-import type { InspectorTarget } from '../../inspectorTarget'
+import type { QnaTarget } from './qnaTarget'
 import {
   captureInspectorResourceContext,
   useInspectorResource,
   type InspectorEventMatch,
   type InspectorResourceStatus,
-} from '../../useInspectorResource'
+} from '@/features/project/useInspectorResource'
 import {
   qnaAiFailureKey,
   qnaAnswerReady,
@@ -142,7 +142,7 @@ export interface QnaState {
   reload(): Promise<void>
 }
 
-function createQna(target: () => InspectorTarget | null, options: QnaOptions = {}): QnaState {
+function createQna(target: () => QnaTarget | null, options: QnaOptions = {}): QnaState {
   const thread = useInspectorResource<QaThread>({ target, read: qaRead, events: QNA_EVENTS })
   const activityGuard = useInspectorResource<QnaActivityGuard>({
     target,
@@ -368,7 +368,7 @@ function createQna(target: () => InspectorTarget | null, options: QnaOptions = {
 interface SharedQna {
   readonly state: QnaState
   /** The latest target of the document given by any of its consumers. */
-  readonly target: ShallowRef<InspectorTarget | null>
+  readonly target: ShallowRef<QnaTarget | null>
   readonly scope: EffectScope
   users: number
 }
@@ -383,7 +383,7 @@ let unshared = 0
  * mode (live / history) in this app. A target without a document has a state of its own. It must run in a component
  * setup or an effect scope; leaving it leaves the document.
  */
-export function useQna(target: () => InspectorTarget | null, options: QnaOptions = {}): QnaState {
+export function useQna(target: () => QnaTarget | null, options: QnaOptions = {}): QnaState {
   const app = getCurrentInstance()?.appContext ?? appless
   const inResourceContext = captureInspectorResourceContext()
   let entries = sharedQna.get(app)
@@ -458,7 +458,7 @@ export function useQna(target: () => InspectorTarget | null, options: QnaOptions
  * the user, read on its own and again on the Q&A events. None while there is no target, before the
  * first read succeeds, or when nothing waits; a failed read again keeps the last known number.
  */
-export function useQnaCount(target: Readonly<Ref<InspectorTarget | null>>): Readonly<Ref<number | null>> {
+export function useQnaCount(target: Readonly<Ref<QnaTarget | null>>): Readonly<Ref<number | null>> {
   const thread = useInspectorResource<QaThread>({ target: () => target.value, read: qaRead, events: QNA_EVENTS })
   return computed(() => {
     const read = thread.data.value

@@ -11,7 +11,7 @@
 // Project root line on top of the file tree: project name, the Flow's work branch and its commit.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import ExplorerIcon from '@/features/designer/shared/ExplorerIcon.vue'
+import ExplorerIcon from '@/components/explorer/ExplorerIcon.vue'
 
 const props = defineProps<{ projectName: string; branch?: string | null; commit?: string | null }>()
 const { t } = useI18n()

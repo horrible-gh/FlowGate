@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import { announceAuthSessionEnded } from '@shared/authSessionSignal'
-import * as ops from '@/features/designer/flowAttachments/operations'
-import { pagehideDeleteUrl } from '@/features/designer/flowAttachments/pagehide'
-import type { FlowFile } from '@/features/designer/flowAttachments/api'
+import * as ops from '@/features/flowAttachments/operations'
+import { pagehideDeleteUrl } from '@/features/flowAttachments/pagehide'
+import type { FlowFile } from '@/features/flowAttachments/api'
 
 const mocks = vi.hoisted(() => ({ base: '/flowgate', readFiles: vi.fn(), deleteFile: vi.fn() }))
 vi.mock('@shared/api', () => ({ getBaseUrl: () => mocks.base, getRequest: vi.fn() }))
-vi.mock('@/features/designer/flowAttachments/api', () => mocks)
+vi.mock('@/features/flowAttachments/api', () => mocks)
 const A = { projectId: 'p', flowId: 'flow /한글' }
 const B = { projectId: 'q', flowId: 'B' }
 const file = (key: string): FlowFile => ({ key, filename: key, display_name: key, doc_id: 'd', size: 1,

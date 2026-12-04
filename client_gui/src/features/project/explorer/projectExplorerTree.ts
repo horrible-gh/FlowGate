@@ -13,7 +13,7 @@
 // query, so there is no second tree store to keep in sync.
 
 import type { GroupTreeNode } from '@/features/project'
-import { flowLabelOfNumber } from '../center/graph/cardIds'
+import { flowLabelOfNumber } from '../cardIds'
 
 export interface ExplorerFlow {
   archived?: boolean
@@ -111,7 +111,7 @@ export function projectNodeId(projectId: string): string {
   return `project:${projectId}`
 }
 
-/** `"0077"` -> `"F77"`; null for a missing or non-numeric number. The shared client rule (center/graph/cardIds). */
+/** `"0077"` -> `"F77"`; null for a missing or non-numeric number. The shared client rule (../cardIds). */
 export const flowLabelOf = flowLabelOfNumber
 
 function childrenIndex(nodes: GroupTreeNode[]): Map<string, GroupTreeNode[]> {

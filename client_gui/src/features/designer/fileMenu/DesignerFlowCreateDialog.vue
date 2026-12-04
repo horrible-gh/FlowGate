@@ -135,7 +135,7 @@ import Input from '../../../components/ui/Input.vue'
 import ModalShell from '../../../components/ui/ModalShell.vue'
 import Select, { type SelectOption } from '../../../components/ui/Select.vue'
 import { useProjectStore, type GroupTreeNode } from '@/features/project'
-import { buildExplorerProject, projectNodeId, type ExplorerGroup } from '../projectExplorer/projectExplorerTree'
+import { buildExplorerProject, projectNodeId, type ExplorerGroup } from '@/features/project/explorer/projectExplorerTree'
 
 export interface DesignerCreatedFlow {
   /** The v0.1 group id the server reserved. */

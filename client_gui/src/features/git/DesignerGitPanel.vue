@@ -103,7 +103,7 @@ import { createGitCenterDiff } from './gitCenterDiff'
 import { createHttpGitSource, type GitSource } from './gitSource'
 import { createGitSession, GIT_PANEL_CONTEXT, type GitConfirmRequest } from './gitSession'
 import { createGitWorktreeSession, GIT_WORKTREE_CONTEXT, WORKTREE_REFRESH_EVENTS, type WorktreeTicket } from './gitWorktreeSession'
-import { useInspectorEvents } from '../designer/inspector/useInspectorResource'
+import { useInspectorEvents } from '@/features/project/useInspectorResource'
 import type { GitExecutionStep, GitTabActivity } from './gitExecution'
 import type {
   GitBadge,

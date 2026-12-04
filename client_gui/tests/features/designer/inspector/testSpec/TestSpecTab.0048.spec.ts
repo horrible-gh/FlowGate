@@ -22,7 +22,7 @@ import { TEST_SPEC_EVENTS } from '@/features/designer/inspector/features/testSpe
 import { createInspectorRegistry, inspectorRegistry } from '@/features/designer/inspector/inspectorRegistry'
 import type { InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 import { closeAllDocumentWindows, documentWindowList } from '@/features/documentWindow'
-import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/designer/inspector/useInspectorResource'
+import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import { prepareInspectorI18n, registrationModules, targetOf } from '../support/inspectorSupport'
 import { installProjectEventStream, removeProjectEventStream, type ProjectEventStream } from '../support/projectEventStream'
 import {

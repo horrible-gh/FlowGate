@@ -20,7 +20,7 @@ import {
   type InspectorEventScope,
   type InspectorResource,
   type InspectorResourceOptions,
-} from '@/features/designer/inspector/useInspectorResource'
+} from '@/features/project/useInspectorResource'
 import { installProjectEventStream, removeProjectEventStream, type ProjectEventStream } from './support/projectEventStream'
 
 const DOC_A = 'flowgate.v02.0048.0011-TR'

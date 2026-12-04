@@ -1,15 +1,15 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import Window from '@/features/designer/flowAttachments/FlowAttachmentWindow.vue'
-import Host from '@/features/designer/flowAttachments/FlowAttachmentHost.vue'
-import { flowAttachmentUi } from '@/features/designer/flowAttachments/state'
-import { disposeFlowAttachmentOperations, getFlowState, pendingGroup, startFlowAttachmentOperations } from '@/features/designer/flowAttachments/operations'
+import Window from '@/features/flowAttachments/FlowAttachmentWindow.vue'
+import Host from '@/features/flowAttachments/FlowAttachmentHost.vue'
+import { flowAttachmentUi } from '@/features/flowAttachments/state'
+import { disposeFlowAttachmentOperations, getFlowState, pendingGroup, startFlowAttachmentOperations } from '@/features/flowAttachments/operations'
 
 const api = vi.hoisted(() => ({ readFiles: vi.fn(), deleteFile: vi.fn(), uploadFile: vi.fn(), downloadFile: vi.fn(), downloadZip: vi.fn() }))
-vi.mock('@/features/designer/flowAttachments/api', () => api)
+vi.mock('@/features/flowAttachments/api', () => api)
 vi.mock('@shared/api', () => ({ getRequest: vi.fn(async () => ({ data: { requests: [] } })) }))
-vi.mock('@/features/designer/inspector/useInspectorResource', () => ({ useInspectorEvents: vi.fn() }))
+vi.mock('@/features/project/useInspectorResource', () => ({ useInspectorEvents: vi.fn() }))
 
 const today = new Date(); today.setHours(9, 3, 0, 0)
 const files = [
@@ -593,7 +593,7 @@ describe('Flow attachment window — closing with the header × while a name que
   it('the header is stacked above the conflict card, so the pointer reaches × while the card is up', async () => {
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
-    const source = readFileSync(resolve(__dirname, '../../../src/features/designer/flowAttachments/FlowAttachmentWindow.vue'), 'utf8')
+    const source = readFileSync(resolve(__dirname, '../../../src/features/flowAttachments/FlowAttachmentWindow.vue'), 'utf8')
     const z = (selector: string) => Number(new RegExp(`${selector.replace('.', '\\.')}\\s*\\{[^}]*?z-index:\\s*(\\d+)`).exec(source)?.[1])
     const head = /\.fa-head \{([^}]*)\}/.exec(source)?.[1] ?? ''
     expect(head).toMatch(/position:\s*relative/)

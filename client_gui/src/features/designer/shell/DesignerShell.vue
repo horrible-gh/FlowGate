@@ -292,7 +292,7 @@ import DesignerFlowCreateDialog, { type DesignerCreatedFlow } from '../fileMenu/
 import FlowBaseBranchDialog from '../fileMenu/FlowBaseBranchDialog.vue'
 import DesignerGroupCreateDialog from '../fileMenu/DesignerGroupCreateDialog.vue'
 import DesignerOpenDialog from '../fileMenu/DesignerOpenDialog.vue'
-import { paletteNodeSpec, placedPaletteDefinition, readPaletteDragData, PALETTE_DRAG_MIME, type PaletteItemDefinition } from '../palette/paletteCatalog'
+import { paletteNodeSpec, placedPaletteDefinition, readPaletteDragData, PALETTE_DRAG_MIME, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import DesignerContextMenu from '../contextMenu/DesignerContextMenu.vue'
 import { useDesignerContextMenu, type DesignerMenuServerDeps, type MenuActionResult } from '../contextMenu/attach/designerMenuConnector'
 import {
@@ -303,7 +303,7 @@ import {
   type ExplorerSelection,
   type ExplorerStateRequest,
   type ProjectExplorerFlowEvent,
-} from '../projectExplorer/projectExplorerTree'
+} from '@/features/project/explorer/projectExplorerTree'
 import {
   DENSITY_MOVE_STEP,
   DESIGNER_ARRANGE_GROUPS,
@@ -331,7 +331,7 @@ import DesignerCenterColumn from './DesignerCenterColumn.vue'
 import DesignerLeftDock from './DesignerLeftDock.vue'
 import DesignerRightDock from './DesignerRightDock.vue'
 import DesignerTop from './DesignerTop.vue'
-import FlowAttachmentHost from '../flowAttachments/FlowAttachmentHost.vue'
+import FlowAttachmentHost from '@/features/flowAttachments/FlowAttachmentHost.vue'
 import FlowTerminalHost from '../flowTerminal/FlowTerminalHost.vue'
 import {
   DESIGNER_LAYOUT_DEFAULTS,

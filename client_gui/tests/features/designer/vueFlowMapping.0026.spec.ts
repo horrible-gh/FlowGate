@@ -111,7 +111,7 @@ it('shows the human handoff reason on the Q badge in the selected language', asy
   const { shallowMount } = await import('@vue/test-utils')
   const { createI18n } = await import('vue-i18n')
   const { default: Card } = await import('@/features/designer/center/canvas/FlowNodeCard.vue')
-  const { default: messages } = await import('@/features/designer/inspector/features/qna/messages')
+  const { default: messages } = await import('@/features/qna/messages')
   const i18n = createI18n({ legacy: false, locale: 'ko', messages: { ko: { gui: { inspector: { qna: messages.ko } } } } })
   const wrapper = shallowMount(Card, { props: { id: 'b', data: {
     kind: 'task', title: 'B', state: null, selected: false, question: true,

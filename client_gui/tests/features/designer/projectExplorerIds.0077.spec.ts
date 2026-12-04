@@ -17,7 +17,7 @@ import {
   filterExplorerProject,
   flowLabelOf,
   parseExplorerId,
-} from '@/features/designer/projectExplorer/projectExplorerTree'
+} from '@/features/project/explorer/projectExplorerTree'
 import { OPEN_CARD_EVENT } from '@/features/designer/inspector/features/verification/verificationModel'
 
 const getRequest = vi.hoisted(() => vi.fn())

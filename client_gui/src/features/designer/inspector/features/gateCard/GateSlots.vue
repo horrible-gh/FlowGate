@@ -30,7 +30,7 @@ import { cardDocumentContext, cardLineRow, DocumentIoGroup, openCardLineAction, 
 import type { InspectorTarget } from '../../inspectorTarget'
 import InspectorSlotList, { type InspectorSlotView, type SlotActionKey } from '../../parts/InspectorSlotList.vue'
 import { gateCardShape, gateCardSlots, type GateSlot } from './gateCardModel'
-import GateSettingsSummary from './GateSettingsSummary.vue'
+import GateSettingsSummary from '@/features/gate/GateSettingsSummary.vue'
 import GateExhaustedNotice from './GateExhaustedNotice.vue'
 import { useGateDecision, type GateDecisionState } from './useGateDecision'
 import { useGateCard } from './useGateCard'

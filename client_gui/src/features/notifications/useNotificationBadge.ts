@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { qaOpenItems } from '@/features/document'
-import type { ExplorerProject } from '../../projectExplorer/projectExplorerTree'
+import type { ExplorerProject } from '@/features/project/explorer/projectExplorerTree'
 import { subscribeProjectEvents } from '@/features/project/projectEvents'
 import { fetchActiveRuns, fetchNotificationFeed } from './notificationApi'
 export function useNotificationBadge(projectId: () => string | null | undefined, project: () => ExplorerProject | null | undefined, isOpen: () => boolean = () => false) {

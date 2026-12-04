@@ -34,7 +34,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import ExplorerIcon from '../shared/ExplorerIcon.vue'
+import ExplorerIcon from '@/components/explorer/ExplorerIcon.vue'
 import ExplorerRowFrame from './ExplorerRowFrame.vue'
 import type { ExplorerFlow } from './projectExplorerTree'
 

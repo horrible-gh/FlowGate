@@ -28,7 +28,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { ExplorerProject } from '../../projectExplorer/projectExplorerTree'
+import type { ExplorerProject } from '@/features/project/explorer/projectExplorerTree'
 import { subscribeProjectEvents } from '@/features/project/projectEvents'
 import { openDocumentWindow } from '@/features/documentWindow/documentWindows'
 import { cancelInvokeRun, fetchActiveRuns, fetchNotificationFeed, type InvokeRun, type NotificationFeed } from './notificationApi'

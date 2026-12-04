@@ -25,7 +25,7 @@ import SettingsTab from '@/features/designer/inspector/features/settings/Setting
 import { SETTINGS_EVENTS } from '@/features/designer/inspector/features/settings/useSettings'
 import { INSPECTOR_HOST, type InspectorHostIntent } from '@/features/designer/inspector/inspectorHost'
 import type { InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
-import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/designer/inspector/useInspectorResource'
+import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import { SELECTIONS, prepareInspectorI18n, selectionOf, targetOf } from '../support/inspectorSupport'
 import { installProjectEventStream, removeProjectEventStream, type ProjectEventStream } from '../support/projectEventStream'
 

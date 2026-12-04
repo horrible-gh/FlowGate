@@ -32,7 +32,7 @@
 // its body is there and reads, and the document is not history (an earlier document opened exactly, a superseded one).
 // Otherwise they are not offered — the window says why in one line (history: its 읽기 전용 badge) — and the questions
 // and their answers stay readable. Asking a question is not changed.
-import type { InspectorReadOnly } from '../../inspectorTarget'
+import type { QnaReadOnly } from './qnaTarget'
 
 /** The parts of a question the rules read (the `@/features/document` QaItem). */
 export interface QnaItemFacts {
@@ -287,7 +287,7 @@ export function qnaBodyBlockReason(context: QnaBodyContext | undefined): string 
 }
 
 export interface QnaInput {
-  readonly readOnly: InspectorReadOnly
+  readonly readOnly: QnaReadOnly
   readonly groupDisposed: boolean
   /** An AI run owns the Flow's group. */
   readonly aiRunning: boolean

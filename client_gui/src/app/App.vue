@@ -12,7 +12,8 @@
   </div>
   <ProjectDialog @opened="openDesigner" />
   <DocumentWindows />
-    <MergeWindows />
+  <QnaWindowHost fallback />
+  <MergeWindows v-if="designerOpened" />
   <LicenseInfoWindow />
   <ConnectionBanner />
 </template>
@@ -46,11 +47,12 @@
 // `openLicenseWindow` from that feature's public surface.
 //
 // 0060: one connection banner for the whole app (ConnectionBanner) while the server cannot be reached.
+import { defineAsyncComponent, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { MergeWindows } from '@/features/designer'
 import { DocumentWindows } from '@/features/documentWindow'
 import { LicenseInfoWindow } from '@/features/licenses'
 import { ProjectDialog, useProjectStore } from '@/features/project'
+import { QnaWindowHost } from '@/features/qna'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import Sidebar from './components/Sidebar.vue'
 import Topbar from './components/Topbar.vue'
@@ -58,6 +60,11 @@ import Topbar from './components/Topbar.vue'
 const route = useRoute()
 const router = useRouter()
 const projectStore = useProjectStore()
+
+// The merge windows open only from the Designer, so they load with it.
+const MergeWindows = defineAsyncComponent(() => import('@/features/designer').then((m) => m.MergeWindows))
+const designerOpened = ref(false)
+watch(() => route.name, (name) => { if (name === 'designer') designerOpened.value = true }, { immediate: true })
 
 // A blocked, aborted or redirected move (anything that does not end on the Designer) counts
 // as "did not happen".

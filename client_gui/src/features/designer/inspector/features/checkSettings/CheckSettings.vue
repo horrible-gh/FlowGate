@@ -95,8 +95,8 @@ import FieldSaveMark from './FieldSaveMark.vue'
 import InspectorBlock from '../../parts/InspectorBlock.vue'
 import InspectorControlRow from '../../parts/InspectorControlRow.vue'
 import InspectorSegment from '../../parts/InspectorSegment.vue'
-import InspectorFailureIcon from '../../parts/InspectorFailureIcon.vue'
-import InspectorReadFailure from '../../parts/InspectorReadFailure.vue'
+import InspectorFailureIcon from '../../../../../components/inspector/InspectorFailureIcon.vue'
+import InspectorReadFailure from '../../../../../components/inspector/InspectorReadFailure.vue'
 import {
   CHECK_SCOPES,
   checkSettingsErrorKey,

@@ -45,7 +45,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { checkOperationErrorKey } from '@/features/document'
-import GateSettingsSummary from '../designer/inspector/features/gateCard/GateSettingsSummary.vue'
+import GateSettingsSummary from '@/features/gate/GateSettingsSummary.vue'
 import { isClosedSessionOperation, isConflictOperation, openGateCard, retryNextText, retryOutcomeText, useGitGateOperations, type GateOperation } from './gateOperations'
 import { useGitPanel } from './gitSession'
 

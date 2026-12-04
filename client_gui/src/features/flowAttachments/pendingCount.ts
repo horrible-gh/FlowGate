@@ -7,7 +7,7 @@
 // Flow (the event is only a signal, the server is read again) and after a reconnect of the project event stream.
 import { ref, watch, type Ref } from 'vue'
 import { attachmentRequestCounts } from '@/features/document/api/attachmentRequests'
-import { useInspectorEvents } from '../inspector/useInspectorResource'
+import { useInspectorEvents } from '@/features/project/useInspectorResource'
 
 export interface FlowAttachmentPendingScope {
   projectId: string

@@ -36,7 +36,7 @@
 import { useCardDocumentDecisions } from '../../openDocument'
 import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
-import InspectorPaneState from '../../parts/InspectorPaneState.vue'
+import InspectorPaneState from '../../../../../components/inspector/InspectorPaneState.vue'
 import InspectorSlotList, { type InspectorSlotView, type SlotActionKey } from '../../parts/InspectorSlotList.vue'
 import type { InspectorTarget } from '../../inspectorTarget'
 import { INSPECTOR_HOST } from '../../inspectorHost'

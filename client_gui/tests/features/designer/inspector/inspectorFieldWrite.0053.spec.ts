@@ -10,7 +10,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { effectScope, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
-import { useInspectorFieldWrite, useInspectorResource, type InspectorEventScope } from '@/features/designer/inspector/useInspectorResource'
+import { useInspectorFieldWrite, useInspectorResource, type InspectorEventScope } from '@/features/project/useInspectorResource'
 
 interface Settings {
   readonly values: Readonly<Record<string, unknown>>

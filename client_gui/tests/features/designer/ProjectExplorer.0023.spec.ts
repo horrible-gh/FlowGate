@@ -479,7 +479,7 @@ describe('ProjectExplorer — loading and errors', () => {
 })
 
 describe('ProjectExplorer — structure (T0006 §1-§3)', () => {
-  const DIR = resolve(__dirname, '../../../src/features/designer/projectExplorer')
+  const DIR = resolve(__dirname, '../../../src/features/project/explorer')
   const files = readdirSync(DIR).filter((f) => /\.(ts|vue)$/.test(f))
   const importsOf = (src: string) => [...src.matchAll(/^\s*import\s[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1])
 
@@ -503,9 +503,10 @@ describe('ProjectExplorer — structure (T0006 §1-§3)', () => {
           spec === 'vue' ||
           spec === 'vue-i18n' ||
           spec === '@/features/project' ||
-          spec.startsWith('../../../components/ui/') ||
+          spec.startsWith('@/components/ui/') ||
           // the one Designer Explorer glyph set (shared with the File Explorer).
-          spec === '../shared/ExplorerIcon.vue' ||
+          spec === '@/components/explorer/ExplorerIcon.vue' ||
+          spec === '../cardIds' ||
           // The shared "reconnecting…" signal of a re-sent GET (as the File tab).
           spec === '@shared/requestRecovery' ||
           // 0060: the self-healing re-read of a failed tree and the app-wide "server unreachable" state.
