@@ -15,6 +15,7 @@ from flowgate.flow.graph.ports import graph_execution_hooks
 from flowgate.flow.graph.run.execution import store as ledger, workspace, scheduling, fencing
 from flowgate.flow.graph.run import stop, hold, editing, command
 from flowgate.flow.graph.run.result import merge as result_merge
+from flowgate.flow.graph.run.result import join as join_card
 
 log = logging.getLogger(__name__)
 
@@ -946,6 +947,9 @@ def recover():
 
     # Outside all Flow guards and DB transactions. the earlier implementation: invalidated and integrated (ended) attempts' trees.
     workspace.cleanup_finished()
+    # F116-3: a run's end whose line cleanup found G / M busy before the restart is settled now (no later run needed)
+    from flowgate.flow.graph.run.execution import lines
+    lines.recover()
 
 
 def recover_execution(exec_id):
@@ -1245,6 +1249,16 @@ def _settle():
     return settle
 
 
+def execution_wire(run_id, flow_id, attempt_id=None):
+    """The execution counts of a run read (``scheduling.wire``); F116-3: the run read itself (no attempt) also tells
+    the Flow's line branches the Flow branch does not hold (``lines.wire``)."""
+    out = scheduling.wire(run_id, flow_id, attempt_id)
+    if attempt_id is None:
+        from flowgate.flow.graph.run.execution import lines
+        out.update(lines.wire(run_id, flow_id))
+    return out
+
+
 def _start_node_commands(job):
     from flowgate.card_commands import engine as command_cards
     return command_cards.start_from_run(job)
@@ -1256,12 +1270,14 @@ def _command_card_wire(flow_id, node_key):
 
 
 _ACTIONS = {
+    # F116-4: the join card's opening (its merge requested) and the line documents it hands the next card
+    "join_open": join_card.open_join, "join_documents": join_card.handed_documents,
     "start_node_commands": _start_node_commands, "command_card_wire": _command_card_wire,
     "manual_git_blocker": manual_git_blocker,
     "admission": scheduling.admission, "admit": scheduling.admit, "legacy_acquire": scheduling.legacy_acquire,
     # a refused start that only repeated a start of the same execution (no refusal record)
     "duplicate_start": scheduling.duplicate_start,
-    "execution_wire": scheduling.wire, "opening": scheduling.opening, "can_open": scheduling.can_open,
+    "execution_wire": execution_wire, "opening": scheduling.opening, "can_open": scheduling.can_open,
     "prepare_workspace": workspace.prepare,
     "map_token": map_token, "validate_write": validate_write, "loop_state": loop_state,
     # F57 ⓪ rule 1: a no-review card's answer rework loop (its gate stops it passed after the rework)

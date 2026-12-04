@@ -787,18 +787,18 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
                 terminal = db_runs.finish_cancelled(run_id, exit_code=None,
                                                     stdout_tail="", stderr_tail="", claim=claim)
                 return
-            # F127-3: the run takes the Self-check line's RAM from the server's command budget
-            # (waiting while it is short) and runs under that RAM ceiling. The line's concurrency
-            # and CPU were applied by the queue's claim. The RAM wait spends what is left of the
-            # request's one wait limit (its wait clock ``enqueued_at``), never a new one.
-            from flowgate.infra.process import command_limits
+            # F127-6: the controller admits the run on the Self-check line (``selfcheck_slot``: the
+            # line's concurrency shared with TR approval requests, and the RAM budget; waiting while
+            # they are short) and starts it under that slot (``spawn_selfcheck``). The CPU reservation
+            # is the queue claim's. The wait spends what is left of the request's one wait limit
+            # (its wait clock ``enqueued_at``), never a new one.
+            from flowgate.infra.process import command_limits, command_queue
             try:
-                slot = command_limits.acquire(
-                    command_limits.SELFCHECK, count_concurrency=False, ref=run_id,
-                    wait_sec=queue.wait_left_sec(db_runs.get_run(run_id)),
+                slot = command_queue.selfcheck_slot(
+                    run_id, wait_sec=queue.wait_left_sec(db_runs.get_run(run_id)),
                     cancelled=lambda: ("lease_lost" if lease_lost is not None and lease_lost.is_set()
                                        else "cancelled" if db_runs.get_run(run_id)["cancel_requested"] else None))
-            except command_limits.LimitRefused as refused:
+            except command_queue.Refused as refused:
                 if refused.reason == command_limits.CANCELLED and refused.detail == "lease_lost":
                     _log.warning("selfcheck %s: queue claim lost while waiting for RAM; this worker stops", run_id)
                     abandoned = True
@@ -817,10 +817,9 @@ def _finish(run_id: str, ctx: lock_manager.ExecutionContext | None, lock_key: st
             exec_target = _exec_target(command)
             if exec_target is not None:
                 limit["target"] = exec_target
-            with slot.bind():
-                control, ownership = executor.spawn([command.executable, *command.argv_prefix, *args], cwd, env,
-                                                    timeout, run_id, job_name=proof.job_name(run_id),
-                                                    record=_record_spawn(run_id, claim, lease_lost), **limit)
+            control, ownership = command_queue.spawn_selfcheck(
+                slot, [command.executable, *command.argv_prefix, *args], cwd, env, timeout, run_id,
+                job_name=proof.job_name(run_id), record=_record_spawn(run_id, claim, lease_lost), **limit)
             with _controls_lock:
                 _controls[run_id] = control, cancelled
             row = db_runs.mark_running(run_id, claim=claim, source_lock_holder=holder,

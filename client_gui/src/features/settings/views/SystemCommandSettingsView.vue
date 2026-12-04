@@ -144,6 +144,35 @@
             </div>
           </div>
 
+          <div v-if="status" class="fgs-sec" data-card="queue">
+            <div class="fgs-sec-head"><h3>{{ t('gui.settings.commands.queue.title') }}</h3></div>
+            <div v-if="queue.length" class="fgs-table-wrap cmd-q-wrap">
+              <table class="fgs-t cmd-t cmd-q" data-testid="queue-table">
+                <thead>
+                  <tr>
+                    <th>{{ t('gui.settings.commands.limits.place') }}</th>
+                    <th>{{ t('gui.settings.commands.queue.summary') }}</th>
+                    <th>{{ t('gui.settings.commands.queue.status') }}</th>
+                    <th>{{ t('gui.settings.commands.queue.enqueued') }}</th>
+                    <th>{{ t('gui.settings.commands.queue.started') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="item in queue" :key="item.request_id" :data-request="item.request_id" :data-status="item.status">
+                    <td>{{ t(`gui.settings.commands.lines.${item.line}`) }}</td>
+                    <td class="cmd-q-sum" data-testid="queue-summary" :title="item.summary ?? ''">{{ item.summary ?? '—' }}</td>
+                    <td>
+                      <span class="fgs-badge" :class="item.status === 'running' ? 'teal' : 'dim'" data-testid="queue-status">{{ t(`gui.settings.commands.queue.${item.status}`) }}</span>
+                    </td>
+                    <td class="cmd-q-time" data-testid="queue-enqueued">{{ queueTime(item.enqueued_at) || '—' }}</td>
+                    <td class="cmd-q-time" data-testid="queue-started">{{ queueTime(item.started_at) || '—' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="cmd-q-empty" data-testid="queue-empty">{{ t('gui.settings.commands.queue.empty') }}</p>
+          </div>
+
           <div class="fgs-sec" data-card="selfcheck">
             <div class="fgs-sec-head"><h3>{{ t('gui.settings.commands.wait.title') }}</h3></div>
             <div class="fgs-rows">
@@ -204,7 +233,7 @@ import CommandLimitCell from '../components/CommandLimitCell.vue'
 import SelfcheckUnblockRow from '../components/SelfcheckUnblockRow.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
-import { concurrencyState, gb, limitTotal, overBudget, type BlockedLine } from '../components/commandBudget'
+import { concurrencyState, gb, limitTotal, overBudget, queueRows, queueTime, type BlockedLine } from '../components/commandBudget'
 import { useSystemNav } from '../components/systemNav'
 import { useAutoSettings } from '../components/useAutoSettings'
 import {
@@ -294,6 +323,9 @@ const waitRows = computed(() => {
   ]
 })
 
+/** The waiting and running requests of every line, oldest first: the status API's queue lists only. */
+const queue = computed(() => queueRows(status.value?.lines ?? []))
+
 const stateOf = (line: CommandLineLimits) => concurrencyState(Number(line.concurrency.value))
 const liveOf = (line: CommandLine) => status.value?.lines.find((row) => row.line === line) ?? null
 const peakOf = (line: CommandLine) => liveOf(line)?.peak_7d_mb ?? null
@@ -337,4 +369,8 @@ onBeforeUnmount(() => {
 .cmd-dim { color: #7f95ad; }
 .cmd-scope { padding: 10px 14px; border-top: 1px solid #22384f; font-size: 12px; color: #7f95ad; }
 .cmd-foot { margin: 4px 0 0; font-size: 12.5px; color: #7f95ad; }
+.cmd-q-wrap { max-height: 320px; overflow: auto; }
+.cmd-q-sum { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; font-size: 12px; }
+.cmd-q-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cmd-q-empty { margin: 0; padding: 12px 17px; font-size: 12.5px; color: #7f95ad; }
 </style>

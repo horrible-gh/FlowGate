@@ -32,7 +32,7 @@ import type { FlowDraftCheck, FlowDraftSaveResult, FlowGraphSource } from '../gr
 import { checkConnection, type ConnectionCheck } from './connectionRules'
 import { createDraftActions } from './draftActions'
 import { EMPTY_DRAFT, editableRevision, draftFromGraph, remapGraph, withCardDocuments, withDraft, type CanvasNodeSpec, type DraftModel } from './draftModel'
-import { createDraftEditor, type DraftEditor, type DraftEditStatus } from './draftEditor'
+import { PLACEMENT_REFUSALS, createDraftEditor, type DraftEditor, type DraftEditStatus } from './draftEditor'
 import type { NodeMove, NodePlacement } from './editHistory'
 import type { EditCommand } from './graphEditCommands'
 
@@ -47,8 +47,11 @@ export interface DraftEditState {
   action: DraftAction | null
   /** The last validation (or refused confirmation) of the draft; cleared by the next edit. */
   check: FlowDraftCheck | null
-  /** Outcome of the last action: a confirmed revision, or a refusal code. */
-  notice: { kind: 'confirmed'; revisionNo: number } | { kind: 'error'; code: string } | null
+  /**
+   * Outcome of the last action: a confirmed revision, or a refusal code. F116-5: a placement rule's refusal of a save
+   * (and a refused line change) carries the server's words (`message`), told as they are.
+   */
+  notice: { kind: 'confirmed'; revisionNo: number } | { kind: 'error'; code: string; message?: string } | null
 }
 
 export interface DraftHost {
@@ -68,6 +71,8 @@ export interface DraftHost {
   keepPositions?(projectId: string, flowId: string, positions: ReadonlyArray<{ nodeId: string; x: number; y: number }>): void
   /** Reads the Flow again once its saves settled (layout and draft). */
   reread(flowId: string): void
+  /** F116-5: a draft save was stored: the lines the server computes may have changed (absent: nothing to refresh). */
+  refreshLines?(flowId: string): void
   /** The Flow's draft has nothing waiting or running any more (a deferred read may go now). */
   settled?(flowId: string): void
   /** The definition a Graph Flow shows from now on: 'draft' | 'revision' | null (server default). */
@@ -103,6 +108,14 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
     state.errorCode = editor?.errorCode() ?? null
     state.canUndo = historyOf(flowId)?.canUndo() ?? false
     state.canRedo = historyOf(flowId)?.canRedo() ?? false
+    // F116-5: a placement rule refused the save — tell it with the server's words (the cards a new card may follow, or
+    // "put a join card in") while the refused edit stays on screen; gone once a later save is stored or the edit is undone.
+    if (state.status === 'error' && state.errorCode !== null && PLACEMENT_REFUSALS.has(state.errorCode)) {
+      const message = editor?.errorMessage?.() ?? null
+      state.notice = { kind: 'error', code: state.errorCode, ...(message ? { message } : {}) }
+    } else if (state.notice?.kind === 'error' && PLACEMENT_REFUSALS.has(state.notice.code) && state.status !== 'error') {
+      state.notice = null
+    }
     // Unacknowledged edits stay visible; the editor retries and rebases version conflicts (no read again).
     // a refusal the server answered also keeps the editor model, so a read shown before the
     // retry is stored puts the placed cards back (`carry`). A save with no answer may still be stored (v02.0135).
@@ -186,6 +199,7 @@ export function createDraftController(host: DraftHost, edits: Record<string, Dra
         carriedOnce.delete(flowId)
         if (editors.get(flowId) === editor) {
           if (result.cardDocuments) showLines(flowId, result.cardDocuments)
+          host.refreshLines?.(flowId)
         }
       },
       onMove: (placements) => editors.get(flowId) === editor && host.placeNodes(flowId, placements),
