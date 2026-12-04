@@ -43,7 +43,7 @@
          the row's own (only with project.settings.edit). -->
     <ComposerQuickMessages
       :items="quick.items.value"
-      :visible="quick.visible.value"
+      :visible="quick.visible.value && (!compact || toolsOpen)"
       :is-on="quick.isOn"
       :disabled="!!readOnly"
       :can-edit="quick.canEdit.value"
@@ -55,7 +55,20 @@
       @update:editing="quick.setEditing"
     />
 
-    <div class="conv-pill" :class="{ 'has-side-stop': sendWhileRunning && stopMode !== null }">
+    <div class="conv-pill" :class="{ 'has-side-stop': sendWhileRunning && stopMode !== null, 'is-compact': compact }">
+      <!-- F91: a phone held sideways keeps one input line; the quick messages and the row below fold into this ⋯. -->
+      <button
+        v-if="compact"
+        type="button"
+        class="conv-more"
+        data-test="conv-more"
+        :aria-expanded="toolsOpen"
+        :title="t('gui.conversation.composer.more_tools')"
+        :aria-label="t('gui.conversation.composer.more_tools')"
+        @click="toolsOpen = !toolsOpen"
+      >
+        <span aria-hidden="true">⋯</span>
+      </button>
       <textarea
         ref="inputEl"
         v-model="draft"
@@ -124,7 +137,7 @@
       {{ t(`gui.conversation.composer.failed_${submission.stage}`, { attempt: submission.attempt }) }}
     </div>
 
-    <div class="conv-assist">
+    <div v-show="!compact || toolsOpen" class="conv-assist">
       <ComposerModelPicker
         :providers="providers"
         :selected-id="selectedProviderId"
@@ -183,6 +196,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type DeepReadonly } from 'vue'
 import { useI18n } from 'vue-i18n'
 import LineIcon from '../../components/ui/LineIcon.vue'
+import { useDevice } from '../../core/device'
 import ComposerImageStrip from './ComposerImageStrip.vue'
 import ComposerModelPicker from './ComposerModelPicker.vue'
 import ComposerQuickMessages from './ComposerQuickMessages.vue'
@@ -523,6 +537,12 @@ async function submit(): Promise<void> {
   }
 }
 
+// F91: one input line on a phone held sideways; the rest opens with ⋯ and closes again when the phone turns back.
+const device = useDevice()
+const compact = computed(() => device.kind.value === 'phone-landscape')
+const toolsOpen = ref(false)
+watch(compact, () => { toolsOpen.value = false })
+
 defineExpose({ focus: () => inputEl.value?.focus() })
 </script>
 
@@ -787,6 +807,20 @@ defineExpose({ focus: () => inputEl.value?.focus() })
   background: currentColor;
 }
 
+.conv-more {
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg2-muted);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.conv-more[aria-expanded='true'] {
+  color: var(--fg2-status-info-fg);
+}
+
 .conv-attach-badge {
   position: absolute;
   top: -6px;
@@ -804,6 +838,82 @@ defineExpose({ focus: () => inputEl.value?.focus() })
   text-align: center;
   white-space: nowrap;
   pointer-events: none;
+}
+</style>
+
+<style>
+/* F91: phones and tablets (`data-device` other than desktop). 16px text so iOS does not zoom into the input, 44px
+   targets for fingers; the PC keeps the rules above. Unscoped so the composer's own child controls are reached. */
+html[data-device]:not([data-device='desktop']) .conv-input {
+  height: 44px;
+  min-height: 44px;
+  padding: 12px 10px 10px;
+  font-size: 16px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-pill {
+  grid-template-columns: minmax(0, 1fr) auto 46px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-pill.has-side-stop {
+  grid-template-columns: minmax(0, 1fr) auto 46px 46px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-pill.is-compact {
+  grid-template-columns: 44px minmax(0, 1fr) auto 46px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-pill.is-compact.has-side-stop {
+  grid-template-columns: 44px minmax(0, 1fr) auto 46px 46px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-pill.is-compact .conv-input {
+  max-height: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-send {
+  width: 44px;
+  height: 44px;
+  margin: 0 1px 0 0;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-pill .cvb-mic {
+  width: 44px;
+  height: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-assist {
+  height: auto;
+  min-height: 44px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+/* The source mode group keeps its 1px frame outside the 44px buttons (46px in all). */
+html[data-device]:not([data-device='desktop']) .conv-assist .csm {
+  height: 46px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-assist .csm button {
+  width: 44px;
+  height: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-assist .conv-attach,
+html[data-device]:not([data-device='desktop']) .conv-assist .csx-btn,
+html[data-device]:not([data-device='desktop']) .conv-assist .ctm-btn {
+  width: 44px;
+  height: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-assist .cmp-model-btn {
+  height: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-compose .cmp-model-opt,
+html[data-device]:not([data-device='desktop']) .conv-compose .ctm-item,
+html[data-device]:not([data-device='desktop']) .conv-compose .conv-quick button {
+  min-height: 44px;
 }
 </style>
 

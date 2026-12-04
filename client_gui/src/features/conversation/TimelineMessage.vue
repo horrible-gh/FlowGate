@@ -829,3 +829,16 @@ async function onBodyClick(event: MouseEvent): Promise<void> {
   cursor: pointer;
 }
 </style>
+
+<style>
+/* F91: phones and tablets have no hover — the code copy button is always shown; 44px targets. */
+html[data-device]:not([data-device='desktop']) .tl-md .code-copy-btn {
+  opacity: 1;
+}
+
+html[data-device]:not([data-device='desktop']) .tl-copy,
+html[data-device]:not([data-device='desktop']) .tl-retry {
+  min-width: 44px;
+  min-height: 44px;
+}
+</style>
