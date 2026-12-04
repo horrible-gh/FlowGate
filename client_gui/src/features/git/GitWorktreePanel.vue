@@ -102,5 +102,6 @@ watch(context, (next, previous) => {
 .gq-footer { display:flex; justify-content:flex-end; gap:6px; border-top:1px solid #1b2b42; padding-top:8px; margin-top:10px }
 .gq-footer button { display:inline-grid; place-items:center; width:28px; height:28px; padding:0; border:1px solid #2a3a52; border-radius:6px; background:transparent; color:#d6e3f2; cursor:pointer }
 .gq-footer button:hover { border-color:#4ba3ff }
+html[data-device]:not([data-device='desktop']) .gq-footer button { min-width:44px; min-height:44px }
 </style>
 

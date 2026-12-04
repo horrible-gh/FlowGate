@@ -51,6 +51,7 @@
       :confirm-label="pendingConfirm?.confirmLabel ?? t('gui.git.confirm.ok')"
       :cancel-label="t('gui.git.confirm.cancel')"
       :danger="pendingConfirm?.danger ?? false"
+      touch-targets
       @confirm="onConfirm"
       @cancel="closeConfirm"
     />
