@@ -109,13 +109,12 @@ RUN, TEST, REQUIREMENT, CHECK, PLAN = "run", "test", "requirement", "check", "pl
 CARD_KINDS = (RUN, TEST, REQUIREMENT, CHECK, PLAN)
 
 # Value kinds.
-CHOICE, AI, REPEAT, MINUTES, LIMIT, TEAM, BRANCH, FLAG = (
-    "choice", "ai", "repeat", "minutes", "limit", "team", "branch", "flag")
-# (1-A): the two verification (self-check) options of a run card. A card with no stored value runs with
-# 10 runs and the runner's own default time, else the system default below (``run_defaults``);
-# the field's ``choices`` are the combo's presets, and any whole number inside the range below is also a
-# value (the combo's custom entry).
-VERIFY_RUNS, VERIFY_MINUTES = "verify_runs", "verify_minutes"
+CHOICE, AI, REPEAT, LIMIT, TEAM, BRANCH, FLAG = (
+    "choice", "ai", "repeat", "limit", "team", "branch", "flag")
+# (1-A): the verification (self-check) run count of a run card. A card with no stored value runs with
+# 10 runs; the field's ``choices`` are the combo's presets, and any whole number of ``VERIFY_RUNS_MIN`` or
+# more is also a value (the combo's custom entry). The run time is the seconds field ``verify_run_sec``.
+VERIFY_RUNS = "verify_runs"
 # an exact local branch name with no repository context (no BRANCH pattern, no choices).
 LOCAL_BRANCH = "local_branch"
 
@@ -127,13 +126,11 @@ DEFAULT_TIME_LIMIT_MINUTES = 240
 DEFAULT_TIME_LIMIT_SEC = DEFAULT_TIME_LIMIT_MINUTES * 60
 DEFAULT_RESTART_COUNT = 3
 LIMIT_MIN, LIMIT_MAX = 1, 999
-# flowgate.v02test.0053 0003-T (1-A): 검증 최대 횟수 (a whole number of 1 or more) and 검증 1회 최대 시간 (minutes, 1..30: the
-# self-check run's own ceiling of 1800 seconds, ``tr_self_check_service``).
+# flowgate.v02test.0053 0003-T (1-A): 검증 최대 횟수 (a whole number of 1 or more). 검증 1회 최대 시간 is the seconds
+# field ``verify_run_sec`` (60..1800, ``SECOND_RANGES``: the self-check run's own ceiling, ``tr_self_check_service``).
 VERIFY_RUN_CHOICES = (1, 2, 3, 5, 10)
 VERIFY_RUNS_MIN = 1                     # no upper bound: the earlier implementation 'a whole number of 1 or more'
-VERIFY_MINUTE_CHOICES = (1, 2, 3, 5, 10)
-DEFAULT_VERIFY_MAX_RUNS, DEFAULT_VERIFY_RUN_MINUTES = 10, 5
-VERIFY_MINUTES_MIN, VERIFY_MINUTES_MAX = 1, 30
+DEFAULT_VERIFY_MAX_RUNS = 10
 TEXT_MAX_LEN = 191
 # The v0.1 document review loop names of the two review bases.
 REVIEW_CRITERIA = {"type": "document_type_default", "last": "last_rejection_only"}
@@ -310,19 +307,12 @@ def check_value(field: Field, value: Any, *, repeat_choices: Iterable[int],
         if not isinstance(value, str) or value not in field.choices:
             raise InvalidValue("not_a_choice")
         return value
-    if field.kind == MINUTES:
-        if isinstance(value, bool) or not isinstance(value, int) or value not in field.choices:
-            raise InvalidValue("not_a_choice")
-        return value
     if field.kind == REPEAT:
         if isinstance(value, bool) or not isinstance(value, int) or value not in tuple(repeat_choices):
             raise InvalidValue("not_a_choice")
         return value
-    if field.kind in (VERIFY_RUNS, VERIFY_MINUTES):
-        low, high = ((VERIFY_RUNS_MIN, None) if field.kind == VERIFY_RUNS
-                     else (VERIFY_MINUTES_MIN, VERIFY_MINUTES_MAX))
-        if (isinstance(value, bool) or not isinstance(value, int) or value < low
-                or (high is not None and value > high)):
+    if field.kind == VERIFY_RUNS:
+        if isinstance(value, bool) or not isinstance(value, int) or value < VERIFY_RUNS_MIN:
             raise InvalidValue("out_of_range")
         return value
     if field.kind == LIMIT:
@@ -368,7 +358,7 @@ def _local_branch(value: Any) -> str:
 
 def choices_of(field: Field, repeat_choices: Iterable[int]) -> Optional[list]:
     """The selectable values of a field, or None (free value: an AI, a team, a branch, a number)."""
-    if field.kind in (CHOICE, MINUTES, VERIFY_RUNS, VERIFY_MINUTES):
+    if field.kind in (CHOICE, VERIFY_RUNS):
         return list(field.choices)
     if field.kind == REPEAT:
         return list(repeat_choices)
