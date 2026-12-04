@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { countLabel, notificationCounts } from '@/features/designer/top/notifications/notificationCounts'
+import { countLabel, notificationCounts } from '@/features/notifications/notificationCounts'
 import { qaOpenItems } from '@/features/document/api/qa'
 import { getRequest } from '@shared/api'
 vi.mock('@shared/api', () => ({ getRequest: vi.fn(), postRequest: vi.fn() }))
@@ -29,7 +29,7 @@ describe('complete project question snapshot and actionable counts', () => {
 
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
-import { useNotificationBadge } from '@/features/designer/top/notifications/useNotificationBadge'
+import { useNotificationBadge } from '@/features/notifications/useNotificationBadge'
 vi.mock('@/features/project/projectEvents', () => ({ subscribeProjectEvents: () => () => {} }))
 it('keeps a quiet bell until content changes and acknowledges changes while open', async () => {
   vi.useFakeTimers()

@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({ getRequest: vi.fn(), postRequest: vi.fn(), putRe
 vi.mock('@shared/api', async (importOriginal) => ({ ...(await importOriginal<typeof import('@shared/api')>()), ...api }))
 
 const { serverDetailOf } = await import('@/core/i18n/serverDetail')
-const { DEFAULT_PALETTE_ITEMS, paletteItemDefinition, paletteNodeSpec, placedPaletteDefinition } = await import('@/features/designer/palette/paletteCatalog')
+const { DEFAULT_PALETTE_ITEMS, paletteItemDefinition, paletteNodeSpec, placedPaletteDefinition } = await import('@/features/palette/paletteCatalog')
 const { lineKindName } = await import('@/features/documentWindow/lineKindName')
 const { openCardLineAction } = await import('@/features/designer/inspector/openDocument')
 const { closeSlotWriteWindow, slotWriteWindowList } = await import('@/features/documentWindow/slotWriteWindows')

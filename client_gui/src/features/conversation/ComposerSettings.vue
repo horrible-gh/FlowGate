@@ -333,6 +333,9 @@ function onRangeChange(event: Event): void {
   commit()
 }
 
+// F91-10: the ⋯ menu's 대화 설정 item opens this same popover when the ⚙ button is folded away.
+defineExpose({ openSettings: () => { if (!open.value && !props.disabled) toggleSettings() } })
+
 /**
  * The 대화 tab's values as a patch, or null when they are what the server already holds. Same shape as the former
  * 저장: send_action and the context always, timeout_seconds / command_timeout_seconds only when they changed. Never context_turns with 'all' /
@@ -594,5 +597,16 @@ function commit(): void {
 .csx-btn:focus-visible {
   outline: 2px solid var(--fg2-focus);
   outline-offset: 1px;
+}
+
+/* F91-10: composer narrower than 370px — ⚙ lives in the ⋯ menu; the popover stays (absolute to the composer). */
+@container (max-width: 369.98px) {
+  .csx {
+    display: contents;
+  }
+
+  .csx-btn {
+    display: none;
+  }
 }
 </style>

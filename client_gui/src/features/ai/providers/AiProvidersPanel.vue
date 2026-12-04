@@ -4,7 +4,7 @@
       <div>
         <div class="page-title">{{ t('gui.ai.owned.title') }}</div>
       </div>
-      <div class="detail-actions">
+      <div v-if="!basicOnly" class="detail-actions">
         <Button
           variant="primary"
           :disabled="loading || saving || !!deleting || !!loadError || addBlocked"
@@ -67,6 +67,7 @@
               'is-dragging': dragId === row.item.id,
               'is-drag-over': overId === row.item.id && dragId !== row.item.id,
               'is-off': !row.item.enabled,
+              'is-basic': basicOnly,
             }"
             :draggable="canReorder()"
             @dragstart="onDragStart(row, $event)"
@@ -84,8 +85,8 @@
             >
               <AiIcon name="grip" />
             </button>
-            <span v-else class="grip grip--static"><AiIcon name="grip" /></span>
-            <span class="rank">{{ row.rank }}</span>
+            <span v-else-if="!basicOnly" class="grip grip--static"><AiIcon name="grip" /></span>
+            <span v-if="!basicOnly" class="rank">{{ row.rank }}</span>
 
             <!-- My default AI: my pick, or the system default while I follow it. Picking the
                  starred system default means "follow the system default". -->
@@ -170,7 +171,7 @@
               />
             </div>
 
-            <div class="row-actions">
+            <div v-if="!basicOnly" class="row-actions">
               <template v-if="canEdit(row.owner)">
                 <IconButton
                   v-if="row.owner === 'system' && systemDefaultId !== row.item.id"
@@ -313,7 +314,8 @@ import { getAvatarClass, getInitials, getKindToneClass, isModeSupported, modeKey
 const emit = defineEmits<{ changed: [] }>()
 // The Designer's "내 AI" window lists my own AI only (no system AI, no owner filter, adds are mine);
 // the AI 관리 screen keeps the full list.
-const props = defineProps<{ mineOnly?: boolean }>()
+// `basicOnly` (the phone's 내 AI): only the default pick and the on / off switch; no add, edit, delete, reorder or limits.
+const props = defineProps<{ mineOnly?: boolean; basicOnly?: boolean }>()
 
 const { t, te } = useI18n()
 // System AI is system-scope: the server's `system.settings.manage` (no `is_admin` here).
@@ -469,7 +471,7 @@ const rows = computed<Row[]>(() => {
 
 // My order is mine to change for every card (system or mine); a search hides cards, so it pauses dragging.
 function canReorder(): boolean {
-  return !searchQuery.value.trim() && !saving.value && !deleting.value
+  return !props.basicOnly && !searchQuery.value.trim() && !saving.value && !deleting.value
 }
 
 function pushToast(message: string, tone: ToastHostItem['tone'], announce = false): void {

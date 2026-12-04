@@ -30,7 +30,7 @@ import {
   projectNodeId,
   type ExplorerSelection,
   type ExplorerStateRequest,
-} from '../projectExplorer/projectExplorerTree'
+} from '@/features/project/explorer/projectExplorerTree'
 import {
   DESIGNER_LEFT_MODES,
   DESIGNER_RIGHT_TOOLS,

@@ -137,14 +137,14 @@ describe('features/git structure (flowgate.v02.0033)', () => {
     const allowed = [
       /^vue$/,
       /^vue-i18n$/,
-      /^\.\.\/designer\/inspector\/features\/gateCard\/GateSettingsSummary\.vue$/,
-      /^\.\.\/designer\/resources\/useGateRecoveryRefresh$/,
+      // the gate parts shared with the Designer Inspector (F91-3: moved out of the Designer).
+      /^@\/features\/gate\/(GateSettingsSummary\.vue|useGateRecoveryRefresh)$/,
       /^\.\/[A-Za-z]+(\.vue|\.css)?$/,
       /^\.\.\/\.\.\/components\/ui\/[A-Za-z]+\.vue$/,
       /^@\/features\/project$/,
       // the gate operation adapter uses the document wire API and the shared event subscription.
       /^@\/features\/document$/,
-      /^\.\.\/designer\/inspector\/useInspectorResource$/,
+      /^@\/features\/project\/useInspectorResource$/,
       // the Center Diff reuses the Conversation's pure line diff.
       /^@\/features\/conversation$/,
       // who the person is (administrator or not), for the forced cleanup only they may see.

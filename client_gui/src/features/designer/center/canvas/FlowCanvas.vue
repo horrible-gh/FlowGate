@@ -144,6 +144,7 @@
           :deletable="edgeProps.data?.deletable === true"
           :protected-target="edgeProps.data?.protected === true"
           :running="edgeProps.data?.running === true"
+          :target-discarded="edgeProps.targetNode?.data?.discarded === true"
           :line-color="edgeProps.data?.lineColor ?? null"
           :line-no="edgeProps.data?.lineNo ?? null"
           @remove="removeEdge(edgeProps.id)"

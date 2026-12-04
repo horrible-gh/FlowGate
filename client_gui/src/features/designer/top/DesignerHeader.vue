@@ -83,12 +83,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useNotificationBadge } from './notifications/useNotificationBadge'
-import { mergeFlowAiActivity, NO_FLOW_AI_ACTIVITY, type FlowAiActivity } from './notifications/flowAiActivity'
-import { useProjectFlowActivity } from './notifications/useProjectFlowActivity'
-import DesignerNotifications from './notifications/DesignerNotifications.vue'
-import NotificationAiDetailHost from './notifications/NotificationAiDetailHost.vue'
-import type { ExplorerProject } from '../projectExplorer/projectExplorerTree'
+import { useNotificationBadge } from '@/features/notifications/useNotificationBadge'
+import { mergeFlowAiActivity, NO_FLOW_AI_ACTIVITY, type FlowAiActivity } from '@/features/notifications/flowAiActivity'
+import { useProjectFlowActivity } from '@/features/notifications/useProjectFlowActivity'
+import DesignerNotifications from '@/features/notifications/DesignerNotifications.vue'
+import NotificationAiDetailHost from '@/features/notifications/NotificationAiDetailHost.vue'
+import type { ExplorerProject } from '@/features/project/explorer/projectExplorerTree'
 import { useI18n } from 'vue-i18n'
 import AccountMenu from '@/core/auth/AccountMenu.vue'
 import { PRODUCT_NAME } from '@shared/productName'

@@ -262,6 +262,7 @@ export default {
       // flowgate.v02.0061 T#14 — the Flow's Graph run only allows switching to read mode.
       source_locked: '이 흐름의 Graph 실행 중(실행·일시정지·중지 중)이거나 실행 상태를 확인하기 전에는 읽기 모드로만 전환할 수 있습니다',
       manual_copy_title: '클립보드에 복사하지 못했습니다. 아래 내용을 직접 복사하세요.',
+      more_tools: '도구 더 보기',
       manual_copy_again: '다시 복사',
     },
     // flowgate.v02test.0029 — message images: pasted / dropped into the composer, shown on the message.

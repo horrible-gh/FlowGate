@@ -50,11 +50,11 @@
 </template>
 
 <script setup lang="ts">
-import type { ExplorerProject } from '../projectExplorer/projectExplorerTree'
+import type { ExplorerProject } from '@/features/project/explorer/projectExplorerTree'
 import DesignerHeader from '../top/DesignerHeader.vue'
 import DesignerMenuBar from '../top/DesignerMenuBar.vue'
 import DesignerToolbar from '../top/DesignerToolbar.vue'
-import { NO_FLOW_AI_ACTIVITY, type FlowAiActivity } from '../top/notifications/flowAiActivity'
+import { NO_FLOW_AI_ACTIVITY, type FlowAiActivity } from '@/features/notifications/flowAiActivity'
 import {
   EMPTY_RECENT_LISTS,
   type DesignerDensity,

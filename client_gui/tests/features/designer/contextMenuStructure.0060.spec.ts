@@ -17,9 +17,9 @@ const MENU_KEY = "Symbol.for('flowgate.designer.contextMenu')"
 const AREA_FILES = [
   'features/designer/center/FlowTabStrip.vue',
   'features/designer/center/canvas/FlowCanvas.vue',
-  'features/designer/fileExplorer/DesignerFileExplorer.vue',
   'features/designer/palette/PalettePanel.vue',
-  'features/designer/projectExplorer/ProjectExplorer.vue',
+  'features/project/explorer/ProjectExplorer.vue',
+  'features/files/DesignerFileExplorer.vue',
 ]
 const files = readdirSync(partRoot).filter((name) => /\.(ts|vue)$/.test(name))
 const importsOf = (source: string) => [...source.matchAll(/(?:import|export)\s+(?:[^'";]*?\s+from\s*)?['"]([^'"]+)['"]/g)].map((m) => m[1])
@@ -71,7 +71,7 @@ describe('independent Designer context menu boundaries (0060)', () => {
     for (const file of files) {
       const source = readFileSync(join(attachRoot, file), 'utf8')
       for (const specifier of importsOf(source)) expect(specifier, file).toMatch(
-        /^(?:vue|vue-i18n|\.\.\/[A-Za-z]+|\.\/(?:DesignerMenuActions\.vue|menuActions|actionMessages)|\.\.\/\.\.\/\.\.\/\.\.\/components\/ui\/[A-Za-z]+\.vue|\.\.\/\.\.\/center\/(?:designerCenterSession|graph\/flowGraph|graph\/edgeProgress|run\/flowRunLock|run\/flowCardMenu)|\.\.\/\.\.\/palette\/paletteCatalog)$/,
+        /^(?:vue|vue-i18n|\.\.\/[A-Za-z]+|\.\/(?:DesignerMenuActions\.vue|menuActions|actionMessages)|\.\.\/\.\.\/\.\.\/\.\.\/components\/ui\/[A-Za-z]+\.vue|\.\.\/\.\.\/center\/(?:designerCenterSession|graph\/flowGraph|graph\/edgeProgress|run\/flowRunLock|run\/flowCardMenu)|@\/features\/palette\/paletteCatalog)$/,
       )
       expect(source, file).not.toMatch(/\b(?:fetch|XMLHttpRequest|WebSocket|defineStore|localStorage|sessionStorage|postRequest|getRequest|axios)\b|\bimport\s*\(|@\/features\/project|\/api\/v1/)
       // Git Revert has no path here: no Base or group restore route is reachable from the menu.

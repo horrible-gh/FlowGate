@@ -8,7 +8,7 @@
  * keys (every kind the q routes and the ai-request admission answer) and their wording.
  */
 import { describe, expect, it } from 'vitest'
-import qnaMessages from '@/features/designer/inspector/features/qna/messages'
+import qnaMessages from '@/features/qna/messages'
 import {
   qnaAiDisabledReason,
   qnaAiFailureKey,
@@ -18,7 +18,7 @@ import {
   qnaAvailability,
   type QnaFailureKind,
   type QnaInput,
-} from '@/features/designer/inspector/features/qna/qnaModel'
+} from '@/features/qna/qnaModel'
 
 const base: QnaInput = { readOnly: null, groupDisposed: false, aiRunning: false, busy: false, asking: false, requesting: false }
 

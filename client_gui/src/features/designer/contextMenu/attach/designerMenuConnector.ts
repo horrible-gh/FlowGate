@@ -41,7 +41,7 @@ import { useI18n } from 'vue-i18n'
 import type { DesignerCenterSession } from '../../center/designerCenterSession'
 import type { FlowGraph } from '../../center/graph/flowGraph'
 import { isEdgeProgressed } from '../../center/graph/edgeProgress'
-import { cardCopyId } from '../../center/graph/cardIds'
+import { cardCopyId } from '@/features/project/cardIds'
 import { isEdgeProtected } from '../../center/run/flowRunLock'
 import { continueLineChoice, continueLineMovesStarted } from '../../center/canvas/lineBands'
 import type { FlowCardMenuItem, FlowCardMenuKey } from '../../center/run/flowCardMenu'
@@ -52,7 +52,7 @@ import {
   PALETTE_DRAG_MIME,
   paletteItemDefinition,
   type PaletteItemDefinition,
-} from '../../palette/paletteCatalog'
+} from '@/features/palette/paletteCatalog'
 import { canvasMenu, canvasNodeTarget, type ArrangeChoice, type CardRunItem } from '../canvasMenu'
 import { attachNativeMenuBlock, openContextMenu } from '../entry'
 import { fileExplorerMenu, type FileAvailability } from '../fileExplorerMenu'
@@ -150,6 +150,8 @@ export interface DesignerContextMenuApi {
   /** `alive` reads the Explorer's tree of now: false once the row is gone (the menu closes, nothing runs). */
   project(event: MouseEvent, row: ProjectRowRef, fallback?: HTMLElement | null, alive?: () => boolean): boolean
   file(event: MouseEvent, entry: FileMenuEntry): boolean
+  /** Git › 수정 확인 of a changed file opened from the File Explorer (no menu); false without the server paths. */
+  fileChanges(target: { projectId: string; flowId: string; path: string }, alive: () => boolean): boolean
   tab(event: MouseEvent, flowId: string | null, fallback?: HTMLElement | null): boolean
   canvas(event: MouseEvent, entry: CanvasMenuEntry): boolean
   /** Installs the right-button gesture guard on the Canvas root; returns its disposer. */
@@ -346,6 +348,15 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
         }, recheck)
       }
     }, entry.fallback)
+  }
+
+  function fileChanges(target: { projectId: string; flowId: string; path: string }, alive: () => boolean): boolean {
+    if (!deps.server) return false
+    const flowAt = center.state.activeFlowId
+    const valid = () => deps.projectId() === target.projectId && center.state.activeFlowId === flowAt && alive()
+    if (!valid()) return false
+    openAction({ kind: 'file.git.changes', projectId: target.projectId, flowId: target.flowId, path: target.path }, valid)
+    return true
   }
 
   // ── ③ Flow tabs ───────────────────────────────────────────────────────────────────────────────
@@ -567,7 +578,7 @@ export function useDesignerContextMenu(deps: DesignerContextMenuDeps) {
     pending.value = null
   })
 
-  const api: DesignerContextMenuApi = { project, file, tab, canvas, guardCanvas, palette }
+  const api: DesignerContextMenuApi = { project, file, fileChanges, tab, canvas, guardCanvas, palette }
   provide(DESIGNER_CONTEXT_MENU, api)
   /** the 2-B windows the Shell mounts (`<component:is="dialogs":actions="actions" />`) and their state. */
   const actions: DesignerMenuActionsHandle | null = deps.server ? {

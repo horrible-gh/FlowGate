@@ -443,6 +443,13 @@ export default {
     changes_failed_short: '変更確認に失敗',
     folder_changed: '変更ファイル {n} 件',
     open_diff: '変更内容を表示',
+    root_label: 'プロジェクトルート',
+    viewer_loading: 'ファイルを読み込み中...',
+    viewer_failed: 'ファイルを読み込めませんでした。',
+    viewer_empty: '空のファイルです。',
+    viewer_binary: 'テキストファイルではないため表示しません。',
+    viewer_too_large: 'ファイルが大きいため表示しません。',
+    open_unconfirmed: '{name} の変更有無を確認できなかったため、開きませんでした。',
     status: {
       M: '変更',
       A: '追加',

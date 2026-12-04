@@ -11,7 +11,7 @@ import {
   buildExplorerProject,
   filterExplorerProject,
   projectNodeId,
-} from '@/features/designer/projectExplorer/projectExplorerTree'
+} from '@/features/project/explorer/projectExplorerTree'
 
 function n(partial: Partial<GroupTreeNode> & Pick<GroupTreeNode, 'id' | 'parentId' | 'kind' | 'label'>): GroupTreeNode {
   return { title: null, number: null, ...partial }

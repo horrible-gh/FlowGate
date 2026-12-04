@@ -1,7 +1,7 @@
 import { effectScope, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { useGateRecoveryRefresh } from '@/features/designer/resources/useGateRecoveryRefresh'
+import { useGateRecoveryRefresh } from '@/features/gate/useGateRecoveryRefresh'
 import { GATE_RUN_EVENTS, gateRunEventMatches } from '@/features/designer/resources/useGateContext'
 
 afterEach(() => vi.useRealTimers())

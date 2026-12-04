@@ -5,9 +5,9 @@
 // the document it was opened for, closed only by its own ×.
 import type { InspectorRegistration } from '../../inspectorRegistry'
 import QnaTab from './QnaTab.vue'
-import QnaWindowHost from './QnaWindowHost.vue'
+import QnaWindowHost from '@/features/qna/QnaWindowHost.vue'
 import messages from './messages'
-import { useQnaCount } from './useQna'
+import { useQnaCount } from '@/features/qna/useQna'
 
 const registration: InspectorRegistration = {
   key: 'qna',

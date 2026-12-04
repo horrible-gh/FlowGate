@@ -34,7 +34,8 @@
     },
     "git": {
       "source": [
-        "src/features/git/*"
+        "src/features/git/*",
+        "src/features/gate/*"
       ],
       "tests": [
         "tests/features/git/*.spec.ts"
@@ -78,7 +79,8 @@
     },
     "designer.inspector": {
       "source": [
-        "src/features/designer/inspector/*"
+        "src/features/designer/inspector/*",
+        "src/features/qna/*"
       ],
       "tests": [
         "tests/features/designer/inspector/*.spec.ts"
@@ -86,7 +88,8 @@
     },
     "designer.run": {
       "source": [
-        "src/features/designer/*"
+        "src/features/designer/*",
+        "src/features/gate/*"
       ],
       "tests": [
         "tests/features/designer/run*.spec.ts",
@@ -104,7 +107,12 @@
     },
     "designer.canvas": {
       "source": [
-        "src/features/designer/*"
+        "src/features/designer/*",
+        "src/features/files/*",
+        "src/features/project/explorer/*",
+        "src/features/notifications/*",
+        "src/features/flowAttachments/*",
+        "src/features/palette/*"
       ],
       "tests": [
         "tests/features/designer/afterReviewGone.0056.spec.ts",

@@ -92,6 +92,8 @@ const props = withDefaults(
     protectedTarget?: boolean
     /** a line into a node the work is going through now. */
     running?: boolean
+    /** F146: the target card is discarded (F137): never waited for, so the line never flows into it. */
+    targetDiscarded?: boolean
     /**
      * F116-5: the color of the line the arrow carries (line 2 on), and its number; null for line 1 and no line. The arrow
      * is drawn in that color and tells its run state by the stroke: faint before, dashed while it runs, bold once run.
@@ -113,6 +115,7 @@ const props = withDefaults(
     deletable: false,
     protectedTarget: false,
     running: false,
+    targetDiscarded: false,
     lineColor: null,
     lineNo: null,
   },
@@ -125,7 +128,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const showProgressed = computed(() => props.targetState != null ? props.targetState === 'done' : props.progressed)
-const showRunning = computed(() => props.running || ['in_progress', 'review'].includes(props.targetState ?? ''))
+const showRunning = computed(() => !props.targetDiscarded
+  && (props.running || ['in_progress', 'review'].includes(props.targetState ?? '')))
 
 const ARROW_LENGTH = 9
 const ARROW_HALF_WIDTH = 5

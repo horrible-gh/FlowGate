@@ -19,6 +19,13 @@ person's "폐기 취소" clears it again.
   attempt to end (``requested`` -> ``cancelled``, ``running`` -> ``cancel_requested_at``, then the existing process kill
   outside the guard) and settles the run again in the same guard (``settle.settle_run``): a running run opens what the
   card was blocking, an idle run judges its reason again (``completed`` when it was the last one).
+- F146, 폐기 취소 puts the card back: a discard ended the card's AI work but left its node run open / in review, so
+  a cancelled discard used to leave a card that looked started with nobody working on it — closing its anchors and its
+  own definition (``editing``) and refusing the run. Now the cancel puts that card back to pending (``release``: its
+  attempt invalidated as a Stop does, its documents kept as history), together with the unfinished cards below it that
+  started while it was discarded; the run opens them again in their turn. Done cards below it are left as they are, and
+  a card something still works on (a live execution, a merge) keeps its state. Lock order: the Flow's Stop gate
+  exclusively (``release.fence``), then the Flow guard.
 - Refused: a disposed Flow (``require_writable``), an unfinished Time Machine operation, a stopping run (409
   ``graph_run_locked``, the Stop is ending the run's work), a card done in the Flow's run (409
   ``graph_discard_done_node``: a done card is taken back with 되돌리기, not discarded), an unknown card (404).
@@ -124,10 +131,28 @@ def kill(ai_run_ids) -> None:
                 log.warning("card discard could not cancel AI run %s", ai_run_id, exc_info=True)
 
 
+def _put_back(ctx, run: dict, node_key: str, released: Optional[list]) -> None:
+    """Inside the guard, a cancelled discard (F146): the card and the unfinished cards below it go back to pending
+    (``release``). Nothing without the exclusive Stop gate (``write`` takes it), nothing that is not releasable."""
+    from flowgate.flow.graph.run import release
+    from flowgate.flow.graph.run.execution import fencing
+    flow_id = ctx.flow_id
+    if not fencing.exclusive_held(flow_id):
+        return
+    wanted = ({node_key} | release.downstream(flow_id, run, node_key)) - discarded(flow_id)
+    keys = wanted & release.releasable(flow_id, ctx.run, run_statuses=release.UNLOCKED)
+    if not keys:
+        return
+    attempts = release.release(ctx, keys, release.REASON_DISCARD, run_statuses=release.UNLOCKED)
+    if released is not None:
+        released.extend(attempts)
+
+
 def change(flow_id: str, project_id: Optional[str], node_key: str, on: bool, reason: Optional[str],
-           actor: Optional[str]) -> tuple[bool, list[str]]:
+           actor: Optional[str], released: Optional[list] = None) -> tuple[bool, list[str]]:
     """Inside the Flow guard: discard (``on``) / cancel the discard of one card. Answers ``(changed, ai runs to kill
-    after the guard)``. The caller checked the card exists."""
+    after the guard)``. The caller checked the card exists. ``released`` (a list): filled with the attempts a cancel
+    invalidated (``_put_back``), whose worktrees the caller removes after the guard."""
     run = require_changeable(flow_id, node_key, on)
     before = repository.values(flow_id, node_key).get(FIELD) is True
     to_kill: list[str] = []
@@ -155,6 +180,8 @@ def change(flow_id: str, project_id: Optional[str], node_key: str, on: bool, rea
         engine.emit_node_state(ctx, node_key, row["status"], row["status"],
                                CAUSE_DISCARDED if on else CAUSE_CANCELLED, row.get("result_doc_id"),
                                note={"actor_user_id": actor, **({"payload": {"reason": reason}} if on and reason else {})})
+    if not on:
+        _put_back(ctx, run, node_key, released)
     from flowgate.flow.graph.run.execution import settle
     try:
         settle.settle_run(engine.load_context(engine.run_by_id(run["run_id"]) or run, project_id, actor))
@@ -185,10 +212,18 @@ def write(group: dict, node_key: str, on: bool, reason: Any, user_id: Optional[s
         if repository.card_node(flow_id, node_key) is None:
             raise flow_access.GraphApiError(404, "node_not_found", {"flow_id": flow_id, "node_key": node_key},
                                             message="The card does not exist in this flow.")
-        changed, to_kill = change(flow_id, group.get("project_id"), node_key, on, text, user_id)
-        out["kill"] = to_kill
+        released: list = []
+        changed, to_kill = change(flow_id, group.get("project_id"), node_key, on, text, user_id, released)
+        out["kill"], out["released"] = to_kill, released
         return {"flow_id": flow_id, "node_key": node_key, "changed": changed, **state_of(flow_id, node_key)}
 
-    answer = flow_access.with_flow_guard(flow_id, body)
+    if on:
+        answer = flow_access.with_flow_guard(flow_id, body)
+    else:
+        # F146: a cancelled discard puts the card back to pending — the Stop gate first, then the guard.
+        from flowgate.flow.graph.run import release
+        with release.fence(flow_id):
+            answer = flow_access.with_flow_guard(flow_id, body)
+        release.cleanup(out.get("released"))
     kill(out.get("kill"))
     return answer

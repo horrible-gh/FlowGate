@@ -7,7 +7,7 @@ import { documentRead, reviewActivityRead, reviewDocumentRead, reviewRunRead, re
 import { useProjectStore } from '@/features/project'
 import { createDesignerCenterSession } from '../center/designerCenterSession'
 import { createServerFlowGraphSource } from '../center/graph/serverFlowGraphSource'
-import { paletteNodeSpec, placedPaletteDefinition, readPaletteDragData } from '../palette/paletteCatalog'
+import { paletteNodeSpec, placedPaletteDefinition, readPaletteDragData } from '@/features/palette/paletteCatalog'
 
 export function useShellCenter(projectId: ComputedRef<string | null>) {
   const projectStore = useProjectStore()

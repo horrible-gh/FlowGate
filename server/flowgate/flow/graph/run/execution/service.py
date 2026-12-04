@@ -311,7 +311,8 @@ def command_fence(flow_id):
     attempt replacement keeps (gate, then Flow guard; Stop): every side effect of the old attempt
     in flight (under the gate's shared hold) ends before the replacement commits, and none starts across it. A thread
     already inside a shared hold of the Flow takes no fence (its command replaces nothing). Yields whether it fenced."""
-    if fencing._held().get(flow_id) or not reopen_due(flow_id):
+    # F146: also when the run would put a started card back to pending for its next definition (``release_due``).
+    if fencing._held().get(flow_id) or not (reopen_due(flow_id) or _revision().release_due(flow_id)):
         yield False
         return
     with fencing.exclusive(flow_id):
@@ -1303,6 +1304,10 @@ _ACTIONS = {
     # the review assignment's locked loop request and the explicit command's new attempt.
     "request_loop_locked": request_loop_locked, "request_result_recovery": request_result_recovery,
     "reopen_attempt": reopen_attempt, "command_fence": command_fence,
+    # F146: the draft confirmation's started cards that go back to pending instead of refusing it (``revision``).
+    "definition_releases": lambda flow_id, nodes, edges: _revision().definition_releases(flow_id, nodes, edges),
+    "release_cards": lambda flow_id, project_id, keys, actor, jobs: _revision().release_cards(
+        flow_id, project_id, keys, actor, jobs),
     # an explicit command requests a card's spent result review again (``run_service``).
     "rerequest_review": command.rerequest_review,
     "launch": launch, "finish": finish, "transition": transition, "heartbeat": heartbeat,
@@ -1343,6 +1348,11 @@ _ACTIONS = {
 def _discard():
     from flowgate.flow.graph.run import discard
     return discard
+
+
+def _revision():
+    from flowgate.flow.graph.run import revision
+    return revision
 
 
 def _draft_restore():

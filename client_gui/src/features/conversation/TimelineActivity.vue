@@ -264,7 +264,7 @@ import { copyToClipboard } from '../../core/interaction/clipboard'
 import { formatTimelineTime, summarizeChange } from './timeline'
 import { isChangeFoldable, isChangeOpen, toggleChangeOpen } from './changeFold'
 import { dyingMessagePreview, hiddenDyingLines } from './dyingMessage'
-import { openAiNotificationDetail } from '@/features/designer/top/notifications/aiNotificationDetailWindow'
+import { openAiNotificationDetail } from '@/features/notifications/aiNotificationDetailWindow'
 import type { CommandDecision, TimelineActivityEntry } from './types'
 
 const props = defineProps<{
@@ -588,3 +588,16 @@ async function copyError(): Promise<void> {
 </script>
 
 <style scoped src="./timelineActivity.css"></style>
+
+<style>
+/* F91: phones and tablets — 44px targets. */
+html[data-device]:not([data-device='desktop']) .tl-act-btn,
+html[data-device]:not([data-device='desktop']) .tl-change-file {
+  min-height: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .tl-copy {
+  min-width: 44px;
+  min-height: 44px;
+}
+</style>

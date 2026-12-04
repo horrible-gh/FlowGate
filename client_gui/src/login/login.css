@@ -307,6 +307,27 @@ svg { display: block; }
   .fg-login-help { margin-top: 19px; }
   .fg-login-footer { margin-top: 22px; padding-top: 15px; }
 }
+/* F91: touch screens — 44px language buttons and 16px fields (iOS zooms into smaller ones). */
+@media (pointer: coarse) {
+  .fg-login-lang { min-width: 52px; height: 44px; }
+  .fg-login-field input { font-size: 16px; }
+}
+/* F91: a phone held sideways — the card starts at the top and scrolls instead of being cut off. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .fg-login-languages { top: 8px; }
+  .fg-login-viewport {
+    place-items: start center;
+    padding: 60px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px));
+  }
+  .fg-login-card { padding: 18px 24px 16px; }
+  .fg-login-logo { width: 40px; height: 40px; font-size: 17px; }
+  .fg-login-wordmark { font-size: 21px; }
+  .fg-login-title { margin: 12px 0 14px; font-size: 22px; }
+  .fg-login-step-icon { margin-top: 12px; width: 40px; height: 40px; }
+  .fg-login-subtitle { margin-bottom: 14px; }
+  .fg-login-field-group { margin-bottom: 16px; }
+  .fg-login-field-group--password { margin-bottom: 16px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }

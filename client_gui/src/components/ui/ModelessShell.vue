@@ -6,7 +6,7 @@
       ref="panelRef"
       :data-taskbar-style="modelessTaskbarHeight > 0 ? modelessStyle : undefined"
       class="ui-modeless-panel"
-      :class="{ 'is-minimized': isMinimized }"
+      :class="{ 'is-minimized': isMinimized, 'is-fullscreen': fullscreen }"
       :style="panelStyle"
       tabindex="-1"
       @mousedown="bringToFront"
@@ -37,7 +37,7 @@
         <slot />
       </div>
       <div
-        v-if="resizable && !isMinimized"
+        v-if="resizable && !isMinimized && !fullscreen"
         class="ui-modeless-resize-handle"
         @mousedown.stop="onResizeMouseDown"
       />
@@ -56,6 +56,7 @@ import IconButton from './IconButton.vue'
 import { modelessStyle, modelessTaskbarHeight, registerModeless, unregisterModeless, type ModelessKind } from '../../core/overlay/modelessRegistry'
 import { allocateOverlayZIndex } from '../../core/overlay/zIndex'
 import { captureFocusedElement, returnFocusTo } from '../../core/overlay/focusReturn'
+import { useDevice } from '../../core/device'
 
 const props = withDefaults(
   defineProps<{
@@ -107,6 +108,9 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ close: []; 'update:minimized': [value: boolean] }>()
+
+// On a phone every window takes the whole screen; nothing is dragged or resized there.
+const fullscreen = useDevice().isPhone
 
 // the default accessible names read the shared i18n instance directly
 // (this shell is domain-free and is mounted with or without the app's i18n plugin), so they
@@ -184,7 +188,7 @@ function clampPosition(): void {
   y.value = clamp(y.value, 0, Math.max(0, viewportHeight - MIN_VISIBLE))
 }
 
-const panelStyle = computed(() => ({
+const panelStyle = computed(() => fullscreen.value ? { '--modeless-kind-color': props.kindColor, zIndex: zIndex.value } : ({
   '--modeless-kind-color': props.kindColor,
   maxHeight: modelessTaskbarHeight.value > 0 ? `calc(100vh - ${y.value + modelessTaskbarHeight.value}px)` : undefined,
   left: `${x.value}px`,
@@ -208,7 +212,7 @@ let originY = 0
 
 function onTitlebarMouseDown(event: MouseEvent): void {
   bringToFront()
-  if (!props.draggable) return
+  if (!props.draggable || fullscreen.value) return
   dragging = true
   dragStartX = event.clientX
   dragStartY = event.clientY
@@ -516,6 +520,21 @@ defineExpose({ bringToFront, geometry, setGeometry })
   width: 16px;
   height: 16px;
   cursor: nwse-resize;
+}
+
+.ui-modeless-panel.is-fullscreen {
+  inset: 0;
+  border: 0;
+  border-radius: 0;
+  padding: var(--fg2-safe-top) var(--fg2-safe-right) var(--fg2-safe-bottom) var(--fg2-safe-left);
+}
+
+.ui-modeless-panel.is-fullscreen.is-minimized {
+  top: auto;
+}
+
+.is-fullscreen .ui-modeless-titlebar {
+  cursor: default;
 }
 </style>
 
