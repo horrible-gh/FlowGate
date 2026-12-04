@@ -82,6 +82,9 @@ export default {
       agent_missing: '保存済みの Agent が見つかりません。選び直してください。',
       agent_no_api: 'API を実行できる (ai_api) Agent がありません。',
       remote_api_hint: 'API 呼び出しはこの Agent PC が curl で送ります。キーとリクエスト本文はコマンドラインに残りません。',
+      // F130: my AI's local API is called by this server (public addresses only); its local CLI never runs.
+      personal_local_api_hint: 'API 呼び出しは FlowGate サーバーが送ります。公開インターネットのアドレスだけを使え、内部アドレス (localhost、社内ネットワーク) は保存できません。社内ネットワークのモデルはリモート API で登録してください。',
+      personal_local_cli_note: 'マイ AI のローカル CLI はサーバーで実行しないため、カード・チャットの AI 一覧に表示されません。リモート CLI または API で登録してください。',
       field_api_base_url: 'API Base URL',
       field_api_model: 'モデル名',
       field_api_key: 'API キー',
@@ -264,6 +267,7 @@ export default {
         remote_agent_unassigned: '対象 Agent が指定されていません',
         remote_agent_unavailable: '対象 Agent を利用できません',
         remote_agent_offline: '対象 Agent がオフラインです',
+        api_base_url_blocked: '公開アドレスではありません (内部アドレスには送りません)',
         remote_agent_no_response: 'Agent がジョブを受け取りませんでした',
         remote_agent_rejected: 'Agent がジョブを拒否しました',
         remote_agent_failed_before_start: 'Agent がジョブを開始できませんでした',

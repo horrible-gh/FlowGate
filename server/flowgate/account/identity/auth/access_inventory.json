@@ -535,6 +535,7 @@
   "POST /api/v1/me/agents/{aid}/credential/revoke": "authenticated",
   "POST /api/v1/me/agents/{aid}/enrollments": "authenticated",
   "POST /api/v1/me/ai-providers/cli-preset-command": "authenticated",
+  "POST /api/v1/me/ai-providers/{provider_id}/test-provider": "authenticated",
   "POST /api/v1/me/backup-codes": "authenticated",
   "POST /api/v1/me/question-policy/assistant": "authenticated",
   "POST /api/v1/projects": "authenticated",

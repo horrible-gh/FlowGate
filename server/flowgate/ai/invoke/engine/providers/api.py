@@ -392,6 +392,73 @@ class _TrackedHTTPSHandler(urllib.request.HTTPSHandler):
             context=self._context)
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """A redirect answer stays an HTTPError: a public endpoint cannot bounce the call inward."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _public_connection(base, handle):
+    """``base`` (abortable through ``handle`` when given) that connects only to checked public
+    addresses (endpoint_guard.create_connection resolves the host at connect time)."""
+    from flowgate.ai.providers import endpoint_guard
+    cls = _tracked_connection(base, handle) if handle is not None else base
+
+    class _PublicConnection(cls):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._create_connection = endpoint_guard.create_connection
+
+    return _PublicConnection
+
+
+class _PublicHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, handle):
+        super().__init__()
+        self._handle = handle
+
+    def http_open(self, req):
+        return self.do_open(_public_connection(http.client.HTTPConnection, self._handle), req)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, handle):
+        super().__init__()
+        self._handle = handle
+
+    def https_open(self, req):
+        return self.do_open(
+            _public_connection(http.client.HTTPSConnection, self._handle), req,
+            context=self._context)
+
+
+def public_http_post(url: str, headers: dict, body: dict, timeout: Optional[float], handle=None) -> dict:
+    """F130: the wire of a personal local API connection (a user's own API AI this server
+    calls). Same answer and errors as ``_http_post_json``, but only public addresses are
+    connected to, no redirect is followed and no environment proxy is used; a refused
+    address ends as ``URLError`` whose reason is ``endpoint_guard.BlockedAddressError``."""
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", **headers},
+        method="POST",
+    )
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), _NoRedirectHandler(),
+        _PublicHTTPHandler(handle), _PublicHTTPSHandler(handle))
+    with opener.open(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def is_blocked_address_error(exc: BaseException) -> bool:
+    """A call refused by the personal local API endpoint guard."""
+    from flowgate.ai.providers.endpoint_guard import BlockedAddressError
+    if isinstance(exc, urllib.error.URLError):
+        exc = exc.reason
+    return isinstance(exc, BlockedAddressError)
+
+
 def _http_post_json(url: str, headers: dict, body: dict, timeout: float, handle=None) -> dict:
     req = urllib.request.Request(
         url,
@@ -490,6 +557,10 @@ def probe_api_completion(
         from flowgate.ai.invoke.engine.providers.remote_api import RemoteApiError
         if isinstance(exc, RemoteApiError):
             return ProbeOutcome(PROBE_LAUNCH_FAILED, detail=str(exc))
+        if is_blocked_address_error(exc):
+            # F130: a personal local API address that is not public; nothing was sent.
+            from flowgate.ai.providers.endpoint_guard import CODE_BLOCKED
+            return ProbeOutcome(PROBE_LAUNCH_FAILED, detail=CODE_BLOCKED)
         if _is_timeout_error(exc):
             return ProbeOutcome(PROBE_TIMEOUT)
         cause = classify_http_error(exc)

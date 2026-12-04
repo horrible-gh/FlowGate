@@ -67,6 +67,31 @@ describe('AI list: API connection test (F130)', () => {
     wrapper.unmount()
   })
 
+  it('shows 실행 확인 on my AI API rows (local and remote) and tries them on my route', async () => {
+    const mine: ProviderItem[] = [
+      { id: 'my-api', name: 'My GPT', exec_type: 'api', exec_location: 'local', kind: 'openai', enabled: true, api_key_set: true,
+        api_base_url: 'https://api.openai.com/v1', api_model: 'gpt-5' },
+      { id: 'my-cli', name: 'My CLI', exec_type: 'cli', exec_location: 'local', kind: 'claude', enabled: true, cli_command: 'claude -p' },
+    ]
+    vi.spyOn(api, 'fetchSystemAi').mockResolvedValue({ providers: [], default_provider_id: null, updated_at: null })
+    vi.spyOn(api, 'fetchMyAi').mockResolvedValue({ providers: mine, default_provider_id: null, updated_at: null })
+    const system = vi.spyOn(api, 'probeSystemAi')
+    const probe = vi.spyOn(api, 'probeMyAi').mockResolvedValue({ status: 'api_failed', reason: 'api_base_url_blocked' })
+    setCurrentUser({ username: 'admin', email: null, isAdmin: true })
+    const wrapper = mount(AiProvidersPanel, { global: { plugins: [i18n] }, attachTo: document.body })
+    await flushPromises()
+    const cards = wrapper.findAll('.provider-card')
+    const apiCard = cards.find((card) => card.text().includes('My GPT'))!
+    const cliCard = cards.find((card) => card.text().includes('My CLI'))!
+    expect(probeButton(cliCard).exists()).toBe(false)
+    await probeButton(apiCard).trigger('click')
+    await flushPromises()
+    expect(probe).toHaveBeenCalledWith(expect.objectContaining({ id: 'my-api' }))
+    expect(system).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('My GPT: 공개 주소가 아님')
+    wrapper.unmount()
+  })
+
   it('falls back to a plain failure label for an unknown cause', async () => {
     vi.spyOn(api, 'probeSystemAi').mockResolvedValue({ status: 'api_failed', reason: 'something_new' })
     const wrapper = await mountPanel()
