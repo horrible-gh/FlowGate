@@ -1,13 +1,16 @@
 """F95: the chat that started a card run wakes up when the run stops (카드 후속 처리)."""
 import sqlite3
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
 
-from flowgate.workspace.conversation.repository import user_conversation_settings as settings_db
+from flowgate.interaction.chat.repository import user_chat_command_policy as policy_db
+from flowgate.interaction.chat.repository import user_chat_execution_limits as limits_db
+from flowgate.interaction.chat.repository import user_chat_settings as chat_settings_db
 from flowgate.interaction.chat.repository import user_chat_source_access as access
 from flowgate.interaction.chat.runtime import card_followup as followup
-from flowgate.interaction.chat.runtime import doc_settings as settings
+from flowgate.interaction.chat.runtime import settings
 from flowgate.flow.graph.ports import run_stop_hooks
 
 USER, PROJECT, FLOW, CHAT = "u1", "fgp", "fgp.v02.0001", "fgp.v02.0001.0002-CH"
@@ -33,6 +36,10 @@ class Store:
         row = self.db.execute(sql, params).fetchone()
         return dict(row) if row else None
 
+    @contextmanager
+    def transaction(self):
+        yield self
+
     def table_exists(self, name):
         return self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [name]).fetchone() is not None
 
@@ -41,7 +48,7 @@ class Store:
 def store(migrated_sqlite_db, monkeypatch):
     db = sqlite3.connect(str(migrated_sqlite_db("card_followup_f95.db")), check_same_thread=False)
     value = Store(db)
-    for module in (settings_db, access, followup):
+    for module in (limits_db, chat_settings_db, policy_db, access, followup, settings):
         monkeypatch.setattr(module, "get_store", lambda: value)
     # the Flow's run as ``arm`` reads it: ``running`` is the answer to every read, or a list of answers in turn.
     value.running = True
@@ -94,23 +101,28 @@ def mode():
 
 # ── 카드 후속 처리 setting ─────────────────────────────────────────────────────
 
+def save_limit(value):
+    """The setting is one value per user (the ⚙ window saves it through /me/chat-settings)."""
+    settings.save_chat_settings(USER, {"card_followup_limit": value})
+
+
 @pytest.mark.parametrize("value", [None, 0, 1, 3, 10])
 def test_setting_round_trip(store, value):
-    assert settings.save_settings(USER, CHAT, {"card_followup_limit": value}, project_id=None)["card_followup_limit"] == value
-    assert settings.card_followup_limit_safe(USER, CHAT) == (3 if value is None else value)
+    assert settings.save_chat_settings(USER, {"card_followup_limit": value})["settings"]["card_followup_limit"] == value
+    assert settings.card_followup_limit_safe(USER) == (3 if value is None else value)
 
 
 @pytest.mark.parametrize("value", [-1, 11, True, 1.5, "3"])
 def test_setting_refuses_bad_values(store, value):
-    with pytest.raises(settings.ChatDocSettingsError) as caught:
-        settings.save_settings(USER, CHAT, {"card_followup_limit": value}, project_id=None)
+    with pytest.raises(settings.ChatSettingsError) as caught:
+        settings.save_chat_settings(USER, {"card_followup_limit": value})
     assert caught.value.field == "card_followup_limit"
 
 
 def test_setting_default_is_three(store):
-    assert settings.get_settings(USER, CHAT)["card_followup_limit"] is None
-    assert settings.card_followup_limit_safe(USER, CHAT) == 3
-    assert settings.card_followup_limit_safe(None, CHAT) == 3
+    assert settings.execution_limits_safe(USER)["card_followup_limit"] is None
+    assert settings.card_followup_limit_safe(USER) == 3
+    assert settings.card_followup_limit_safe(None) == 3
 
 
 # ── arm ────────────────────────────────────────────────────────────────────
@@ -175,7 +187,7 @@ def test_run_stopping_while_arming_leaves_nothing_armed(store):
 @pytest.mark.parametrize("limit,wakes", [(None, True), (0, False), (1, True)])
 def test_start_answer_says_whether_the_chat_is_called_again(store, limit, wakes):
     access.upsert(USER, PROJECT, FLOW, "edit", T0)
-    settings.save_settings(USER, CHAT, {"card_followup_limit": limit}, project_id=None)
+    save_limit(limit)
     result = followup.after_start(caller(), {"flow_id": FLOW})
     assert result["followup"] == {"wakes": wakes}
     store.running = False
@@ -221,7 +233,7 @@ def test_woken_call_that_starts_nothing_ends_the_edit_once(woken):
 
 def test_spent_count_wakes_nobody_and_edit_once_goes_back_to_read(woken):
     access.upsert(USER, PROJECT, FLOW, "read_only", T0)
-    settings.save_settings(USER, CHAT, {"card_followup_limit": 1}, project_id=None)
+    save_limit(1)
     followup.arm(caller())
     followup.on_run_stopped(FLOW, "run-1", "error")
     assert mode() == "edit_once"                                 # the start stub claimed nothing; a real call would
@@ -234,7 +246,7 @@ def test_spent_count_wakes_nobody_and_edit_once_goes_back_to_read(woken):
 
 def test_off_wakes_nobody(woken):
     access.upsert(USER, PROJECT, FLOW, "edit", T0)
-    settings.save_settings(USER, CHAT, {"card_followup_limit": 0}, project_id=None)
+    save_limit(0)
     followup.arm(caller())
     followup.on_run_stopped(FLOW, "run-1", "completed")
     assert woken.calls == []

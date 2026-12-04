@@ -24,6 +24,10 @@ interface RawChatSettings {
     context_turns?: number
     source_access_mode?: string
     command_policy?: string
+    timeout_seconds?: number | null
+    command_timeout_seconds?: number | null
+    card_followup_limit?: number | null
+    provider_id?: string | null
   } | null
   domain?: {
     context_turns_presets?: number[]
@@ -76,6 +80,10 @@ export function toChatSettings(raw: RawChatSettings | null | undefined): ChatSet
       ? SOURCE_MODES.filter((m) => d.source_access_mode!.includes(m))
       : [],
     commandPolicy,
+    timeoutSeconds: s.timeout_seconds ?? null,
+    commandTimeoutSeconds: s.command_timeout_seconds ?? null,
+    cardFollowupLimit: s.card_followup_limit ?? null,
+    providerId: typeof s.provider_id === 'string' && s.provider_id ? s.provider_id : null,
   }
 }
 
@@ -93,7 +101,7 @@ export async function saveChatSettings(patch: ChatSettingsPatch, scope?: Convers
 
 // ── Per-chat settings ───────────────────────────────────────────
 interface RawChatDocSettings {
-  settings?: { timeout_seconds?: number | null; timeout_minutes?: number | null; command_timeout_seconds?: number | null; card_followup_limit?: number | null; provider_id?: string | null; context_checkpoint_seq?: number | null; context_checkpoint_kind?: string | null } | null
+  settings?: { context_checkpoint_seq?: number | null; context_checkpoint_kind?: string | null } | null
 }
 
 function toChatDocSettings(raw: RawChatDocSettings | null | undefined): ChatDocSettings {
@@ -101,17 +109,12 @@ function toChatDocSettings(raw: RawChatDocSettings | null | undefined): ChatDocS
   const seq = s.context_checkpoint_seq
   const checkpointSeq = Number.isInteger(seq) && Number(seq) >= 1 ? Number(seq) : null
   return {
-    // F108-6: timeout_seconds; a server without it yet answers timeout_minutes (× 60).
-    timeoutSeconds: s.timeout_seconds !== undefined ? s.timeout_seconds ?? null : s.timeout_minutes != null ? s.timeout_minutes * 60 : null,
-    commandTimeoutSeconds: s.command_timeout_seconds ?? null,
-    cardFollowupLimit: s.card_followup_limit ?? null,
-    providerId: typeof s.provider_id === 'string' && s.provider_id ? s.provider_id : null,
     checkpointSeq,
     checkpointKind: checkpointSeq == null ? null : s.context_checkpoint_kind === 'exclude' ? 'exclude' : 'include',
   }
 }
 
-/** The user's AI pick and context checkpoint of one chat. */
+/** The user's context checkpoint of one chat. */
 export async function fetchChatDocSettings(chatId: string): Promise<ChatDocSettings> {
   return toChatDocSettings(await call(() => getRequest<RawChatDocSettings>(`${doc(chatId)}/conversation/settings`)))
 }

@@ -183,14 +183,13 @@ const emit = defineEmits<{
   save: [patch: ChatSettingsPatch, done: (ok: boolean) => void]
 }>()
 
-// F108-6 server contract (per-chat settings): command_timeout_seconds null = not set (shown as 300초), 0 = 제한 없음,
-// 1~1800; timeout_seconds null = 제한 없음, 60~604800.
+// Mine (/me/chat-settings): command_timeout_seconds null = not set (shown as 300 s), 0 = no limit, 1~1800; timeout_seconds null = no limit, 60~604800.
 const COMMAND_LIMIT_DEFAULT = 300
 const COMMAND_LIMIT_MIN = 1
 const COMMAND_LIMIT_MAX = 1800
 const CHAT_LIMIT_MIN = 60
 const CHAT_LIMIT_MAX = 604800
-// F95 카드 후속 처리 (per-chat): card_followup_limit null = not set (shown as 3), 0 = 안 함, 1~10.
+// Card follow-up (mine): card_followup_limit null = not set (shown as 3), 0 = off, 1~10.
 const CARD_FOLLOWUP_DEFAULT = 3
 const CARD_FOLLOWUP_MIN = 1
 const CARD_FOLLOWUP_MAX = 10

@@ -124,6 +124,21 @@ class _MemoryCommandPolicyStore:
         self.row = {"user_id": user_id, "command_policy": policy, "updated_at": updated_at}
 
 
+class _MemoryExecutionLimitsStore:
+    """The per-user chat execution limits (db.user_chat_execution_limits)."""
+
+    def __init__(self, row=None):
+        self.row = row
+        self.writes: list[dict] = []
+
+    def get(self, user_id):
+        return self.row
+
+    def upsert(self, user_id, values, updated_at):
+        self.writes.append(dict(values))
+        self.row = {**(self.row or {"user_id": user_id}), **values, "updated_at": updated_at}
+
+
 class _FakeTransactionStore:
     """Just enough of FlowGateStore for save_chat_settings' ``with get_store().transaction():``
     -- a real connection is not needed to prove the split-write logic itself."""
@@ -139,6 +154,7 @@ def memory_store(monkeypatch):
     monkeypatch.setattr(css, "chat_settings_store", mem)
     monkeypatch.setattr(css, "source_access_store", _MemorySourceAccessStore())
     monkeypatch.setattr(css, "command_policy_store", _MemoryCommandPolicyStore())
+    monkeypatch.setattr(css, "execution_limits_store", _MemoryExecutionLimitsStore())
     monkeypatch.setattr(css, "get_store", lambda: _FakeTransactionStore())
     return mem
 
@@ -333,6 +349,8 @@ class TestResolveSettings:
             "source_access_mode": "read_only",
             # likewise from its own storage, default user_approval.
             "command_policy": "user_approval",
+            # one value per user in their own storage; None = the default.
+            "timeout_seconds": None, "command_timeout_seconds": None, "card_followup_limit": None,
         }
 
     def test_unknown_user_is_treated_like_someone_who_never_saved(self, memory_store):
@@ -341,6 +359,7 @@ class TestResolveSettings:
         expected = css.defaults()
         expected["source_access_mode"] = css.SOURCE_ACCESS_DEFAULT
         expected["command_policy"] = css.COMMAND_POLICY_DEFAULT
+        expected.update({"timeout_seconds": None, "command_timeout_seconds": None, "card_followup_limit": None})
         assert settings == expected
 
     def test_a_saved_row_comes_back_as_saved(self, memory_store):

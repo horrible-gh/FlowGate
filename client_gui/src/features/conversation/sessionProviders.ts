@@ -1,8 +1,8 @@
-// Conversation session: the AI list, the per-chat AI pick and the chat settings.
+// Conversation session: the AI list, the Flow's AI pick and the chat settings.
 import { subscribeAiProvidersChanged } from '@shared/aiProvidersChanged'
 import { ConversationRequestError } from './api'
 import { draftUserId } from './drafts'
-import type { ChatPick, SessionContext, SessionProvidersMembers } from './sessionContext'
+import type { ChatPick, SessionContext, SessionProvidersMembers, SettingsAnswer } from './sessionContext'
 import { messageOf } from './sessionHelpers'
 import type { ChatSettings, ConversationScope } from './types'
 
@@ -73,57 +73,216 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     return shown
   }
 
-  function persistChatProvider(chatId: string, providerId: string): void {
-    if (!source.saveChatDocSettings) return
-    source.saveChatDocSettings(chatId, { provider_id: providerId }).catch((error) => {
-      if (!ctx.disposed && state.activeChatId === chatId) notify('warning', 'chat_ai_save_failed', messageOf(error))
-    })
+  // ── Settings answers in order ──────────────────────────────────────────────────────
+  // Every /me/chat-settings answer is the server's settings at the moment it was answered. A read sent before a save was
+  // confirmed may have been answered before that save landed, so it never undoes the confirmed value: the execution
+  // limits and each Flow's AI keep the value a save confirmed and when (`settingsEpoch`), and an answer to a request
+  // sent before that moment (`settingsMark()` taken when it was sent) takes the confirmed value instead of its own.
+  let settingsEpoch = 0
+  let confirmedLimits: { at: number; timeoutSeconds: number | null; commandTimeoutSeconds: number | null; cardFollowupLimit: number | null } | null = null
+  const confirmedPicks = new Map<string, { at: number; providerId: string | null }>()
+  const scopeKey = (scope: ConversationScope) => `${scope.projectId}\u0000${scope.groupId}`
+
+  function settingsMark(): number {
+    return settingsEpoch
+  }
+
+  /** The execution limits a save confirmed after `mark`, or null (an answer to a request sent at `mark` is current). */
+  function limitsConfirmedAfter(mark: number) {
+    return confirmedLimits && confirmedLimits.at > mark ? confirmedLimits : null
+  }
+
+  /** The Flow's AI a save confirmed after `mark`, or null. */
+  function pickConfirmedAfter(scope: ConversationScope | null, mark: number) {
+    const confirmed = scope ? confirmedPicks.get(scopeKey(scope)) : undefined
+    return confirmed && confirmed.at > mark ? confirmed : null
+  }
+
+  function confirmLimits(limits: Pick<ChatSettings, 'timeoutSeconds' | 'commandTimeoutSeconds' | 'cardFollowupLimit'>): void {
+    confirmedLimits = {
+      at: ++settingsEpoch,
+      timeoutSeconds: limits.timeoutSeconds ?? null,
+      commandTimeoutSeconds: limits.commandTimeoutSeconds ?? null,
+      cardFollowupLimit: limits.cardFollowupLimit ?? null,
+    }
+  }
+
+  function confirmPick(scope: ConversationScope, providerId: string | null): void {
+    confirmedPicks.set(scopeKey(scope), { at: ++settingsEpoch, providerId })
+  }
+
+  // The Flow's AI is one value per Flow. Its saves go one at a time per Flow, the newest pick last: a pick made while an
+  // earlier save of that Flow is out waits for it, and of the picks waiting only the newest is sent. So the server ends
+  // on the newest pick, and the answers come back in the order of the picks.
+  let flowPickSaves = 0
+  const savingPicks = new Map<string, { providerId: string; save: number }>()
+  const pickWrites = new Map<string, Promise<void>>()
+
+  /** This screen's newest pick of the Flow while it is still being saved. */
+  function savingPickFor(scope: ConversationScope | null): string | null {
+    return scope ? savingPicks.get(scopeKey(scope))?.providerId ?? null : null
   }
 
   /**
-   * reads the chat's stored AI pick and context checkpoint.
-   * a chat this screen has no pick for waits here ('loading': sending waits) until the stored
-   * pick is read; with none stored, the AI that last answered in the chat is taken (its turns are read for that). A
-   * failed read leaves the chat 'error' — sending waits and the composer offers another try — instead of carrying on
-   * with my default AI unnoticed. A chat that has this screen's pick keeps sending on it while the read is out.
+   * The Flow's AI for an answer to a request sent at `mark`: this screen's newest pick while it is being saved, else the
+   * pick a save confirmed after the request was sent, else the answer's own.
+   */
+  function flowPickOf(scope: ConversationScope | null, mark: number, read: string | null): string | null {
+    const saving = savingPickFor(scope)
+    if (saving) return saving
+    const confirmed = pickConfirmedAfter(scope, mark)
+    return confirmed ? confirmed.providerId : read
+  }
+
+  /**
+   * Stores the AI as the pick of the chat's Flow (/me/chat-settings with that Flow's scope). Once stored, the chat or
+   * draft the screen shows in that Flow shows it too (unless the user picked another AI in that draft).
+   */
+  function persistChatProvider(chatId: string, providerId: string, chatScope: ConversationScope | null = state.scope): void {
+    const scope = chatScope ? { ...chatScope } : null
+    if (!scope) return
+    const key = scopeKey(scope)
+    const save = ++flowPickSaves
+    savingPicks.set(key, { providerId, save })
+    const newest = () => savingPicks.get(key)?.save === save
+    const send = async (): Promise<void> => {
+      // A newer pick of the Flow was made while the earlier save was out: only that one is sent.
+      if (!newest()) return
+      try {
+        const saved = await source.saveChatSettings({ provider_id: providerId }, scope)
+        const stored = saved.providerId ?? providerId
+        confirmPick(scope, stored)
+        // A newer pick of the Flow waits for this save: it is sent next, and its answer is the one shown.
+        if (!newest()) return
+        savingPicks.delete(key)
+        if (!settingsCurrent(ctx.scopeGen, scope)) return
+        state.settings.providerId = stored
+        showFlowPick(chatId, stored)
+      } catch (error) {
+        if (newest()) savingPicks.delete(key)
+        if (!ctx.disposed && state.activeChatId === chatId) notify('warning', 'chat_ai_save_failed', messageOf(error))
+      }
+    }
+    const earlier = pickWrites.get(key)
+    const write = earlier ? earlier.then(send) : send()
+    pickWrites.set(key, write)
+    void write.finally(() => { if (pickWrites.get(key) === write) pickWrites.delete(key) })
+  }
+
+  /** The Flow's AI just stored, shown on the chat (or draft) on screen when that is not where it was picked. */
+  function showFlowPick(pickedIn: string, providerId: string): void {
+    const active = state.activeChatId
+    // A read still out (or failed) brings the Flow's AI itself (the stored pick wins over an older answer); the chat
+    // it was picked in already shows it.
+    if (active === pickedIn || state.chatProviderStatus !== 'ready' || state.selectedProviderId === providerId) return
+    // A draft's own pick is stored by its first send.
+    if (active === null && state.providerOrigin === 'user_pick') return
+    const shown = applyChatProvider(offeredProvider(providerId) ? { providerId, origin: 'stored' } : null)
+    if (shown && active) chatProviders.set(ownerKey(active), shown)
+  }
+
+  /** Shows a Flow's AI on a draft: the stored one while offered, else my default AI (silently, nothing is lost yet). */
+  function applyDraftPick(providerId: string | null): void {
+    applyChatProvider(offeredProvider(providerId) ? { providerId, origin: 'stored' } : null)
+  }
+
+  /**
+   * A draft (no chat yet) starts on its Flow's stored AI. While that is not known yet the draft waits ('loading'), so
+   * its first message is never sent on my default AI meanwhile — that send would also store my default as the Flow's
+   * AI. A failed read leaves the draft 'error' with a retry; picking an AI in the draft settles it at once.
+   */
+  async function loadDraftProvider(): Promise<void> {
+    const gen = ctx.chatGen
+    const scope = state.scope ? { ...state.scope } : null
+    state.chatProviderError = null
+    if (!scope || !source.fetchChatDocSettings) {
+      state.chatProviderStatus = 'ready'
+      return
+    }
+    // A pick of the chat shown before is not this draft's pick.
+    state.providerOrigin = 'default_fallback'
+    if (state.providersStatus === 'ready' && sameScope(state.settings.sourceAccessScope, scope)) {
+      applyDraftPick(savingPickFor(scope) ?? state.settings.providerId ?? null)
+      state.chatProviderStatus = 'ready'
+      return
+    }
+    const current = () => !ctx.disposed && gen === ctx.chatGen && state.activeChatId === null && sameScope(scope, state.scope)
+    // Read through a function: the assignment above would otherwise narrow providerOrigin past the await (TS2367).
+    const pickedInDraft = () => state.providerOrigin === 'user_pick'
+    const mark = settingsMark()
+    state.chatProviderStatus = 'loading'
+    try {
+      const [own] = await Promise.all([source.fetchChatSettings(scope), ctx.providersLoad])
+      // The user picked an AI in the draft meanwhile: that pick stands (selectProvider settled the draft).
+      if (!current() || pickedInDraft()) return
+      // A pick saved after this read was sent is newer than the read's.
+      if (sameScope(own.sourceAccessScope, scope) && !pickConfirmedAfter(scope, mark)) state.settings.providerId = own.providerId ?? null
+      applyDraftPick(flowPickOf(scope, mark, own.providerId ?? null))
+      state.chatProviderStatus = 'ready'
+    } catch (error) {
+      if (!current() || pickedInDraft()) return
+      state.chatProviderStatus = 'error'
+      state.chatProviderError = messageOf(error)
+    }
+  }
+
+  /**
+   * reads the AI picked in the chat's Flow, my execution limits (/me/chat-settings) and the chat's context checkpoint.
+   * Every chat waits here ('loading': sending waits) until the Flow's AI is read — a pick cached for the chat earlier
+   * may be older than the Flow's (picked since in another chat of the Flow), so it never makes the chat sendable. With
+   * none stored, the AI that last answered in the chat is taken (its turns are read for that). A failed read leaves the
+   * chat 'error' — sending waits and the composer offers another try — instead of carrying on unnoticed on an AI
+   * that may not be the Flow's. A value a save confirmed after this read was sent (the Flow's AI picked in another
+   * chat, the limits saved in ⚙) is newer than the read's and is kept.
    */
   async function loadChatDocSettings(chatId: string, gen: number): Promise<void> {
     const key = ownerKey(chatId)
     const before = chatProviders.get(key)
     if (!source.fetchChatDocSettings) return
+    const scope = state.scope ? { ...state.scope } : null
+    const mark = settingsMark()
     try {
-      // A server without per-chat settings (404: no such route) stores nothing: the chat has no stored pick.
+      // A server without per-chat settings (404: no such route) stores nothing: the chat has no checkpoint.
       const read = source.fetchChatDocSettings(chatId).catch((error: unknown) => {
         if (error instanceof ConversationRequestError && error.status === 404) return null
         throw error
       })
-      const [stored] = await Promise.all([read, ctx.providersLoad])
+      const mine = scope ? source.fetchChatSettings(scope) : Promise.resolve(null)
+      const [stored, own] = await Promise.all([read, mine, ctx.providersLoad])
       if (!ctx.isCurrentChat(chatId, gen)) return
-      const settings = stored ?? { providerId: null, checkpointSeq: state.checkpointSeq, checkpointKind: state.checkpointKind }
-      state.settings.timeoutSeconds = settings.timeoutSeconds ?? null
-      state.settings.commandTimeoutSeconds = settings.commandTimeoutSeconds ?? null
-      state.settings.cardFollowupLimit = settings.cardFollowupLimit ?? null
+      const settings = stored ?? { checkpointSeq: state.checkpointSeq, checkpointKind: state.checkpointKind }
+      if (own) {
+        const limits = limitsConfirmedAfter(mark) ?? own
+        state.settings.timeoutSeconds = limits.timeoutSeconds ?? null
+        state.settings.commandTimeoutSeconds = limits.commandTimeoutSeconds ?? null
+        state.settings.cardFollowupLimit = limits.cardFollowupLimit ?? null
+        const confirmed = pickConfirmedAfter(scope, mark)
+        state.settings.providerId = confirmed ? confirmed.providerId : own.providerId ?? null
+      }
+      // The Flow's AI: this screen's newest pick while its save is out, else a pick confirmed since, else the one read.
+      const providerId = flowPickOf(scope, mark, own?.providerId ?? null)
       state.checkpointSeq = settings.checkpointSeq
       state.checkpointKind = settings.checkpointKind
       // A pick made on this screen while the read was out wins: it is the newer one (and is being saved).
       if (chatProviders.get(key) !== before) return
       let answered: { providerId: string; name: string | null } | null = null
-      if (!settings.providerId && !before) {
+      if (!providerId) {
         await ctx.openTurnsRead
         if (!ctx.isCurrentChat(chatId, gen) || chatProviders.get(key) !== before) return
         answered = lastAnsweredProvider()
       }
-      const pick: ChatPick | null = settings.providerId
-        ? (before?.providerId === settings.providerId ? before : { providerId: settings.providerId, origin: 'stored' })
-        : before ?? null
+      // The Flow's AI decides; the chat's cached pick only keeps saying how it was chosen when it is that same AI.
+      const pick: ChatPick | null = providerId
+        ? (before?.providerId === providerId ? before : { providerId, origin: 'stored' })
+        : null
       const shown = applyChatProvider(pick, answered)
       if (shown) chatProviders.set(key, shown)
       state.chatProviderStatus = 'ready'
       state.chatProviderError = null
     } catch (error) {
+      // A pick made by hand while the read was out settled the chat; otherwise nothing is sent until the Flow's AI is
+      // known — a pick cached for the chat earlier is not used, it may be older than the Flow's.
       if (!ctx.isCurrentChat(chatId, gen) || chatProviders.get(key) !== before) return
-      // This screen's own pick of the chat stays usable; without one, nothing is sent until the AI is known.
-      if (before) return
       state.chatProviderStatus = 'error'
       state.chatProviderError = messageOf(error)
     }
@@ -131,7 +290,12 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
 
   function retryChatProvider(): void {
     const chatId = state.activeChatId
-    if (ctx.disposed || !chatId || state.chatProviderStatus !== 'error') return
+    if (ctx.disposed || state.chatProviderStatus !== 'error') return
+    // A draft reads its Flow's AI again.
+    if (!chatId) {
+      void loadDraftProvider()
+      return
+    }
     state.chatProviderStatus = 'loading'
     state.chatProviderError = null
     void loadChatDocSettings(chatId, ctx.chatGen)
@@ -177,14 +341,30 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     return !ctx.disposed && gen === ctx.scopeGen && sameScope(scope, state.scope)
   }
 
-  function applySettings(settings: ChatSettings, scope: ConversationScope | null): boolean {
+  /**
+   * Applies a /me/chat-settings answer. `answer.mark` is settingsMark() when its request was sent: the limits and the
+   * Flow's AI a save confirmed after that are kept instead of the answer's (they are newer), except the values that
+   * request saved itself. A save's answer (`write`) is then the newest confirmed state of what it applied.
+   */
+  function applySettings(settings: ChatSettings, scope: ConversationScope | null, answer: SettingsAnswer = { mark: settingsEpoch }): boolean {
     if (!sameScope(settings.sourceAccessScope, scope)) return false
+    const limits = answer.savedLimits ? null : limitsConfirmedAfter(answer.mark)
+    const pick = answer.savedPick || !scope ? null : pickConfirmedAfter(scope, answer.mark)
     state.settings = {
       ...settings,
-      timeoutSeconds: settings.timeoutSeconds === undefined ? state.settings.timeoutSeconds : settings.timeoutSeconds,
-      commandTimeoutSeconds: settings.commandTimeoutSeconds === undefined ? state.settings.commandTimeoutSeconds : settings.commandTimeoutSeconds,
-      cardFollowupLimit: settings.cardFollowupLimit === undefined ? state.settings.cardFollowupLimit : settings.cardFollowupLimit,
+      timeoutSeconds: limits ? limits.timeoutSeconds
+        : settings.timeoutSeconds === undefined ? state.settings.timeoutSeconds : settings.timeoutSeconds,
+      commandTimeoutSeconds: limits ? limits.commandTimeoutSeconds
+        : settings.commandTimeoutSeconds === undefined ? state.settings.commandTimeoutSeconds : settings.commandTimeoutSeconds,
+      cardFollowupLimit: limits ? limits.cardFollowupLimit
+        : settings.cardFollowupLimit === undefined ? state.settings.cardFollowupLimit : settings.cardFollowupLimit,
+      providerId: pick ? pick.providerId : settings.providerId,
       sourceAccessMode: scope ? settings.sourceAccessMode : 'read_only' }
+    if (answer.write) {
+      if (!limits && settings.timeoutSeconds !== undefined) confirmLimits(state.settings)
+      // A pick of this Flow still being saved confirms itself when it lands.
+      if (scope && !pick && settings.providerId !== undefined && !savingPickFor(scope)) confirmPick(scope, settings.providerId ?? null)
+    }
     return true
   }
 
@@ -193,10 +373,11 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
     const scope = requestScope ? { ...requestScope } : null
     if (!settingsCurrent(gen, scope) || !current()) return
     const request = ++ctx.settingsRequest
+    const mark = settingsMark()
     if (scope) state.pendingSourceMode = 'read_only'
     try {
       const settings = await source.fetchChatSettings(scope ?? undefined)
-      if (settingsCurrent(gen, scope) && request === ctx.settingsRequest && current()) applySettings(settings, scope)
+      if (settingsCurrent(gen, scope) && request === ctx.settingsRequest && current()) applySettings(settings, scope, { mark })
     } catch {
       // keep chatting on defaults, never block.
     } finally {
@@ -207,6 +388,6 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
   return {
     settingsRequest: 0,
     loadProviders, stopProviderChanges, providersLoaded, applyChatProvider, persistChatProvider, loadChatDocSettings,
-    retryChatProvider, settingsCurrent, applySettings, loadSettings,
+    loadDraftProvider, retryChatProvider, settingsCurrent, settingsMark, applySettings, loadSettings,
   }
 }
