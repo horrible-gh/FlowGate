@@ -96,6 +96,8 @@ import {
   fetchFlowChangeSet,
   fetchFlowFileDiff,
   fetchFlowFileTree,
+  fetchSourceFileSize,
+  fetchSourceFileText,
   fetchFlowGitExecution,
   fetchMergeReviewFileDiff,
   fetchProjectGitStatus,
@@ -696,6 +698,14 @@ export const useProjectStore = defineStore('project', () => {
     return fetchFlowFileTree(projectId, groupId)
   }
 
+  function loadSourceFileSize(projectId: string, groupId: string, path: string): Promise<number | null> {
+    return fetchSourceFileSize(projectId, groupId, path)
+  }
+
+  function loadSourceFileText(projectId: string, groupId: string, path: string): Promise<string> {
+    return fetchSourceFileText(projectId, groupId, path)
+  }
+
   function loadFlowChanges(projectId: string, groupId: string, options: { base?: string } = {}): Promise<FlowChangeSet> {
     return fetchFlowChangeSet(projectId, groupId, options)
   }
@@ -908,6 +918,8 @@ export const useProjectStore = defineStore('project', () => {
     suggestSlug,
     loadProjectGitStatus,
     loadFlowFileTree,
+    loadSourceFileSize,
+    loadSourceFileText,
     loadFlowChanges,
     loadFlowFileDiff,
     loadFlowAiActivity,

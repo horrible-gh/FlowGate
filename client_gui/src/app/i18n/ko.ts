@@ -740,6 +740,13 @@ export default {
       changes_failed_short: '변경 확인 실패',
       folder_changed: '변경된 파일 {n}개',
       open_diff: '변경 내용 보기',
+      root_label: '프로젝트 루트',
+      viewer_loading: '파일을 읽는 중...',
+      viewer_failed: '파일을 읽지 못했습니다.',
+      viewer_empty: '빈 파일입니다.',
+      viewer_binary: '텍스트 파일이 아니라 표시하지 않습니다.',
+      viewer_too_large: '파일이 커서 표시하지 않습니다.',
+      open_unconfirmed: '{name}의 변경 여부를 확인하지 못해 열지 않았습니다.',
       status: {
         M: '수정됨',
         A: '추가됨',

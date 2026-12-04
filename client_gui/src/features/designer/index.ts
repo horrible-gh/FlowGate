@@ -10,13 +10,13 @@ export type {
   ProjectExplorerFlowEvent,
   ProjectExplorerGroupEvent,
 } from './projectExplorer/projectExplorerTree'
-// File Explorer of the active Flow.
-export { default as DesignerFileExplorer } from './fileExplorer/DesignerFileExplorer.vue'
+// File Explorer of the active Flow (features/files).
+export { DesignerFileExplorer } from '@/features/files'
 export type {
   ChangeStatus,
   DesignerFileIntent,
   ExplorerFilter,
-} from './fileExplorer/fileExplorerModel'
+} from '@/features/files'
 // Designer Shell (Top + Body(Left + Center(Workspace + Bottom) + Right)).
 // the Designer Center (center/: Flow Tabs + read-only Canvas) is assembled
 // inside the Shell only and has no consumer outside it, so it adds no export here.

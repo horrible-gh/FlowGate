@@ -104,7 +104,8 @@
     },
     "designer.canvas": {
       "source": [
-        "src/features/designer/*"
+        "src/features/designer/*",
+        "src/features/files/*"
       ],
       "tests": [
         "tests/features/designer/afterReviewGone.0056.spec.ts",

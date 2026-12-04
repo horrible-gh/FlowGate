@@ -40,13 +40,12 @@
 
 <script setup lang="ts">
 // file row: icon, name, Base-relative status and
-// the select / open / open-diff intents. It never opens an editor or a resolver itself —
-// the container forwards the intent to the Designer. A file the Flow deleted cannot be
-// opened (there is nothing to open), but its diff still can.
+// the select / open / open-diff intents. Opening (double click / Enter) a changed file asks
+// for its diff instead; a file the Flow deleted has only its diff.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { FlowFileNode } from '@/features/project'
-import ExplorerRowFrame from '../shared/ExplorerRowFrame.vue'
+import ExplorerRowFrame from '@/features/designer/shared/ExplorerRowFrame.vue'
 import StatusBadge from './StatusBadge.vue'
 import type { ChangeStatus, ExplorerRow } from './fileExplorerModel'
 
@@ -69,9 +68,11 @@ const kind = computed(() => {
   return 'plain'
 })
 
+// A row without a status may only mean the Base comparison has not answered yet: the container
+// decides on `open` once it knows (DesignerFileExplorer.requestOpen), never this row.
 function open() {
-  if (isDeleted.value) return
-  emit('open', props.row.node)
+  if (props.row.status) emit('open-diff', props.row.node, props.row.status)
+  else emit('open', props.row.node)
 }
 
 function openDiff() {

@@ -25,9 +25,10 @@ fields, AI run ID/status/action scope, and `loadBaseFileDiff` /
 `designer/` holds v0.2 Designer components. `designer/projectExplorer/` provides
 Project > Group > Flow navigation: ProjectExplorer/ProjectTree/ProjectRow/GroupRow/
 FlowRow, the ExplorerRowFrame, and pure display-tree logic in
-`projectExplorerTree.ts`. `designer/fileExplorer/`, added in flowgate.v02.0024
-T0005, provides DesignerFileExplorer, Toolbar/ScopeHeader/Filter/Tree/FolderRow/
-FileRow. Both left-dock explorers share the thin `shared/ExplorerRowFrame` and
+`projectExplorerTree.ts`. The File Explorer (flowgate.v02.0024 T0005) moved to
+`files/` in F91-2: DesignerFileExplorer, Toolbar/ScopeHeader/RootRow/Filter/Tree/
+FolderRow/FileRow and the read-only FileViewerWindow, re-exported by
+`designer/index.ts`. Both left-dock explorers share the thin `shared/ExplorerRowFrame` and
 `TreeCaret` primitives and `shared/ExplorerIcon` for Project/Group/folder/Flow
 icons. Designer has no API/store of its own and uses only the public store/types
 from `features/project`. `designer/index.ts` exports `ProjectExplorer`,

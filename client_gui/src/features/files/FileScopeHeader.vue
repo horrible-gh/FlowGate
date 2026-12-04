@@ -13,7 +13,7 @@
 // visible answer. the earlier implementation: the active Flow name is not repeated here (the Project
 // tree already marks it), and nothing renders when there is nothing to tell.
 import { useI18n } from 'vue-i18n'
-import Badge from '../../../components/ui/Badge.vue'
+import Badge from '../../components/ui/Badge.vue'
 
 defineProps<{ groupLabel?: string | null; branch?: string | null; readonly: boolean; busy: boolean }>()
 const { t } = useI18n()

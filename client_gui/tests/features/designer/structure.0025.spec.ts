@@ -39,7 +39,7 @@ describe('features/designer/shell structure (flowgate.v02.0025)', () => {
       /^\.\/[A-Za-z]+(\.vue)?$/,
       /^\.\.\/projectExplorer\/ProjectExplorer\.vue$/,
       /^\.\.\/projectExplorer\/projectExplorerTree$/,
-      /^\.\.\/fileExplorer\/DesignerFileExplorer\.vue$/,
+      /^@\/features\/files$/,
       // Designer Center: the screen and the session only.
       /^\.\.\/center\/DesignerCenter\.vue$/,
       /^\.\.\/center\/designerCenterSession$/,

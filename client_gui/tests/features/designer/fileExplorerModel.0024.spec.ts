@@ -5,9 +5,10 @@ import {
   flattenRows,
   normalizePath,
   searchNodes,
+  statusOf,
   toChangeStatus,
   toStatusMap,
-} from '@/features/designer/fileExplorer/fileExplorerModel'
+} from '@/features/files/fileExplorerModel'
 
 // flowgate.v02.0024 T0005 — the pure "전체 / 변경됨 / 찾기" rules behind the Designer File
 // Explorer, pinned without Vue or a store.
@@ -28,6 +29,18 @@ describe('change status mapping', () => {
     expect(toStatusMap([{ path: 'src\\a.ts', status: 'M' }, { path: '/docs/n.md/', status: '?' }, { path: '', status: 'M' }]))
       .toEqual({ 'src/a.ts': 'M', 'docs/n.md': 'A' })
     expect(normalizePath('\\a\\b\\')).toBe('a/b')
+  })
+
+  it('reads only registered statuses, so a file named like an Object member is unchanged', () => {
+    const statuses = toStatusMap([{ path: '__proto__', status: 'M' }, { path: 'src/a.ts', status: '?' }])
+    expect(statusOf(statuses, 'constructor')).toBeNull()
+    expect(statusOf(statuses, 'toString')).toBeNull()
+    expect(statusOf(statuses, '__proto__')).toBe('M')
+    expect(statusOf(statuses, '\\src\\a.ts')).toBe('A')
+    expect(statusOf({ 'src/a.ts': 'M' }, 'constructor')).toBeNull()
+    expect(statusOf(null, 'src/a.ts')).toBeNull()
+    const rows = flattenRows([node('constructor'), node('hasOwnProperty')], () => false, { 'src/a.ts': 'M' })
+    expect(rows.map((r) => [r.node.path, r.status])).toEqual([['constructor', null], ['hasOwnProperty', null]])
   })
 })
 
