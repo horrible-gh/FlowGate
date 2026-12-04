@@ -57,7 +57,7 @@
     <!-- flowgate.v02test.0077: the card a card id (`F77-12`, `flowgate.v02test.F77-12`, `#12` in the open Flow) names,
          above the tree that shows its Flow. The first one is what Enter opens; a click opens any of them. -->
     <div
-      v-if="isSearching && cardMatches.length > 0"
+      v-if="cardSearch && isSearching && cardMatches.length > 0"
       class="project-explorer-cards"
       data-test="project-explorer-card-results"
     >
@@ -208,6 +208,12 @@ const props = withDefaults(
      * whose new tree is the Designer's cue to read again. Set by the Designer, not by this part.
      */
     restoreError?: string | null
+    /**
+     * F91-4: whether a card id (`F77-12`, `#12`) in the search also asks the server for that card and lists it above the
+     * tree (its click / Enter opens the card in the Designer). false = the search stays a Flow search only: no card
+     * lookup, no card results, no card open event (the mobile Flow picker, which has no Designer to open a card in).
+     */
+    cardSearch?: boolean
   }>(),
   {
     projectId: undefined,
@@ -217,6 +223,7 @@ const props = withDefaults(
     toolsDisabled: false,
     request: null,
     restoreError: null,
+    cardSearch: true,
   },
 )
 
@@ -314,9 +321,10 @@ function inTreeFirst(matches: CardRefMatch[]): CardRefMatch[] {
 }
 
 watch(
-  [query, projectId, () => props.activeFlowId],
+  [query, projectId, () => props.activeFlowId, () => props.cardSearch],
   () => {
     clearCardLookup()
+    if (!props.cardSearch) return
     const pid = projectId.value
     const id = parseExplorerId(query.value)
     if (!pid || !id || id.kind === 'flow') return
@@ -352,7 +360,7 @@ const OPEN_CARD_EVENT = 'fg:open_card'
 /** Opens the card's Flow (selected here, opened by the Designer like a double click) and selects the card. */
 function openCard(match: CardRefMatch) {
   const pid = projectId.value
-  if (!pid) return
+  if (!pid || !props.cardSearch) return
   const flow = locateFlow(match.flowId)
   const flowName = flow?.name ?? match.flowId
   if (flow) onActivateFlow(flow)
@@ -363,7 +371,7 @@ function openCard(match: CardRefMatch) {
 
 function onSearchEnter(event: KeyboardEvent) {
   if (event.isComposing) return
-  const first = cardMatches.value[0]
+  const first = props.cardSearch ? cardMatches.value[0] : undefined
   if (first) {
     event.preventDefault()
     openCard(first)

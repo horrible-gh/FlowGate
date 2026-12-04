@@ -1,19 +1,29 @@
 <template>
-  <div class="gui-app-shell" :class="{ 'is-fullscreen': route.meta.fullscreen }">
-    <Topbar v-if="!route.meta.fullscreen" />
-    <div class="gui-app-body">
-      <Sidebar v-if="!route.meta.fullscreen" />
-      <main class="gui-route-content">
-        <RouterView v-slot="{ Component }">
-          <component :is="Component" @close-designer="closeDesigner" />
-        </RouterView>
-      </main>
+  <MobileShell v-if="mobile" />
+  <template v-else>
+    <div class="gui-app-shell" :class="{ 'is-fullscreen': route.meta.fullscreen }">
+      <Topbar v-if="!route.meta.fullscreen" />
+      <div class="gui-app-body">
+        <Sidebar v-if="!route.meta.fullscreen" />
+        <main class="gui-route-content">
+          <RouterView v-slot="{ Component }">
+            <component :is="Component" @close-designer="closeDesigner" />
+          </RouterView>
+        </main>
+      </div>
     </div>
-  </div>
-  <ProjectDialog @opened="openDesigner" />
+    <ProjectDialog @opened="openDesigner" />
+    <MergeWindows v-if="designerOpened" />
+    <button
+      v-if="device.isTouchDevice.value"
+      type="button"
+      class="gui-view-mobile"
+      data-test="view-mobile"
+      @click="device.setView('mobile')"
+    >{{ shellText('view_mobile') }}</button>
+  </template>
   <DocumentWindows />
   <QnaWindowHost fallback />
-  <MergeWindows v-if="designerOpened" />
   <LicenseInfoWindow />
   <ConnectionBanner />
 </template>
@@ -47,8 +57,12 @@
 // `openLicenseWindow` from that feature's public surface.
 //
 // 0060: one connection banner for the whole app (ConnectionBanner) while the server cannot be reached.
-import { defineAsyncComponent, ref, watch } from 'vue'
+//
+// F91: a phone or tablet gets the mobile frame (app/mobile, loaded only there) instead of this PC frame, unless the
+// person chose the PC screen; the PC frame then offers the way back.
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
+import { useDevice } from '@/core/device'
 import { DocumentWindows } from '@/features/documentWindow'
 import { LicenseInfoWindow } from '@/features/licenses'
 import { ProjectDialog, useProjectStore } from '@/features/project'
@@ -56,6 +70,16 @@ import { QnaWindowHost } from '@/features/qna'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import Sidebar from './components/Sidebar.vue'
 import Topbar from './components/Topbar.vue'
+import { useMobileMessages } from './mobile/mobileMessages'
+
+const MobileShell = defineAsyncComponent(() => import('./mobile/MobileShell.vue'))
+const device = useDevice()
+const mobile = computed(() => !device.isDesktop.value)
+const shellText = useMobileMessages('shell', {
+  ko: { view_mobile: '모바일 화면으로' },
+  en: { view_mobile: 'Mobile screen' },
+  ja: { view_mobile: 'モバイル画面へ' },
+})
 
 const route = useRoute()
 const router = useRouter()
@@ -140,6 +164,23 @@ function closeDesigner(): void {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
   }
+}
+
+.gui-view-mobile {
+  position: fixed;
+  left: calc(12px + var(--fg2-safe-left));
+  bottom: calc(12px + var(--fg2-safe-bottom));
+  z-index: var(--fg2-overlay-z);
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--fg2-line-strong);
+  border-radius: var(--fg2-control-radius-pill);
+  background: var(--fg2-panel);
+  color: var(--fg2-text);
+  font: inherit;
+  font-size: var(--fg2-fs-body);
+  box-shadow: var(--fg2-overlay-shadow);
+  cursor: pointer;
 }
 
 /* Full-screen workspace route: no Topbar row, no Sidebar column, at every width. */

@@ -837,3 +837,16 @@ async function copyError(): Promise<void> {
   white-space: nowrap;
 }
 </style>
+
+<style>
+/* F91: phones and tablets — 44px targets. */
+html[data-device]:not([data-device='desktop']) .tl-act-btn,
+html[data-device]:not([data-device='desktop']) .tl-change-file {
+  min-height: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .tl-copy {
+  min-width: 44px;
+  min-height: 44px;
+}
+</style>

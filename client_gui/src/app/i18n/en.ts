@@ -1471,6 +1471,7 @@ export default {
       // the Flow's Graph run only allows switching to read mode.
       source_locked: 'Only switching to Read is allowed while this flow\'s Graph run is running, paused or stopping, or before its run status is confirmed',
       manual_copy_title: 'Could not copy to the clipboard. Copy the text below by hand.',
+      more_tools: 'More tools',
       manual_copy_again: 'Copy again',
     },
     // message images: pasted / dropped into the composer, shown on the message.

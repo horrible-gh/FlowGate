@@ -1,5 +1,6 @@
 import { defineComponent } from 'vue'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { useDevice } from '@/core/device'
 import { installAuthGuard } from '@/core/router/guard'
 import { AiSettingsView } from '@/features/ai'
 import { installSettingsAccessGuard, SettingsLayout, SETTINGS_UNKNOWN_ROUTE } from '@/features/settings/routing'
@@ -142,5 +143,8 @@ const router = createRouter({
 
 installAuthGuard(router)
 installSettingsAccessGuard(router)
+
+// F91: the mobile screen never loads the Designer (its route component would be fetched by the navigation itself).
+router.beforeEach((to) => (to.name === 'designer' && !useDevice().isDesktop.value ? { path: '/', replace: true } : true))
 
 export default router

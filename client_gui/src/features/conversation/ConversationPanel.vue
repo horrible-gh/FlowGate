@@ -28,7 +28,10 @@
       @rename="start.rename"
       @create="onCreate"
       @reload="session.reloadChats"
-    />
+    >
+      <!-- F91-4: the container's own middle of the head row (see ConversationHeader's `title` slot). -->
+      <template v-if="$slots['header-title']" #title><slot name="header-title" /></template>
+    </ConversationHeader>
     <ConversationParticipants :participants="state.participants" />
     <Alert
       v-if="state.notice"
