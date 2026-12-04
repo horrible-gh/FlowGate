@@ -1348,6 +1348,97 @@ def provider_selectable_any_owner(project_id: Optional[str], provider_id: Option
     return is_personal_runnable(_ai_db.get_user_row(provider_id))
 
 
+# ── A card's AI (flowgate.v02test.0138): the AI's owner + project RBAC, not the run starter ──
+#
+# A card run's requester (issued_to) is whoever started the Flow run, but several people place cards in one
+# Flow (project RBAC). A card may therefore run the personal AI its settings name even when the run starter
+# is someone else, as long as that AI's OWNER may work in the project -- the same rule the Agent Job layer
+# applies (agents.jobs._requester_allowed). It still executes on the owner's own Agent, and only the owner can
+# put their AI on a card (availability.ACCOUNT at every card AI write). Chat, Q&A and every other explicit
+# choice keep the owner-only rule (selectable_provider / get_runnable_row), and no fallback chain reads this.
+
+CARD_ORIGIN_KINDS = frozenset(("card_assigned", "card_legacy_attempt", "card_qa"))
+
+
+def is_card_run(graph_exec_id: Optional[str], invocation_origin: Optional[dict]) -> bool:
+    """A run a card started for its own configured AI. Both values are server-internal (no route passes
+    invocation_origin), so a client cannot claim this."""
+    return bool(graph_exec_id) and (invocation_origin or {}).get("origin_kind") in CARD_ORIGIN_KINDS
+
+
+def run_is_card(run: Optional[dict]) -> bool:
+    return bool(run) and is_card_run(run.get("graph_exec_id"), run.get("invocation_origin"))
+
+
+def personal_owner_refusal(owner_user_id: Optional[str], project_id: Optional[str]) -> Optional[str]:
+    """Why a personal AI's owner may not run it in project_id, or None. Mirrors
+    agents.jobs.AgentJobService._requester_allowed: an active account, an active project and
+    project.document.read (or an administrator). Unreadable = refused (fail closed)."""
+    if not owner_user_id:
+        return "owner_missing"
+    try:
+        from flowgate.infra.db.connection import get_store
+        store = get_store()
+        user = store._fetch_one("SELECT is_active, is_admin FROM users WHERE user_id = ?", [owner_user_id])
+        if not user or not user["is_active"]:
+            return "owner_inactive"
+        if not project_id:
+            return None
+        project = store._fetch_one("SELECT is_active FROM projects WHERE project_id = ?", [project_id])
+        if not project or not project["is_active"]:
+            return "project_inactive"
+        from flowgate.account.identity.rbac.permission import has_permission
+        if user["is_admin"] or has_permission(owner_user_id, project_id, "project.document.read"):
+            return None
+        return "owner_no_project_access"
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).warning("ai-settings: personal AI owner check failed", exc_info=True)
+        return "owner_check_unreadable"
+
+
+def card_personal_refusal(project_id: Optional[str], provider_id: Optional[str]) -> Optional[str]:
+    """Why a card run may not execute the personal AI provider_id, or None when it may."""
+    row = _ai_db.get_user_row(provider_id) if provider_id else None
+    if row is None:
+        return "not_a_personal_ai"
+    if not row.get("enabled"):
+        return "ai_disabled"
+    if not is_personal_runnable(row):
+        return "personal_not_runnable"
+    return personal_owner_refusal(row.get("owner_user_id"), project_id)
+
+
+def card_personal_row(project_id: Optional[str], provider_id: Optional[str]) -> Optional[dict]:
+    """The stored row of a personal AI a card run may execute (whoever started the run), else None."""
+    if card_personal_refusal(project_id, provider_id) is not None:
+        return None
+    return _ai_db.get_user_row(provider_id)
+
+
+def card_personal_provider(project_id: Optional[str], provider_id: Optional[str]) -> Optional[dict]:
+    """card_personal_row() as a chain entry."""
+    row = card_personal_row(project_id, provider_id)
+    return _chain_entry(row) if row is not None else None
+
+
+def run_selectable_provider(run: dict, provider_id: Optional[str]) -> Optional[dict]:
+    """selectable_provider() for a running run's next hop / retry: the requester's explicit choice, or -- for
+    a card run -- the card's personal AI judged by its owner."""
+    hit = selectable_provider(run.get("project_id"), provider_id, run.get("issued_to"))
+    if hit is None and run_is_card(run):
+        hit = card_personal_provider(run.get("project_id"), provider_id)
+    return hit
+
+
+def run_runnable_row(run: dict, provider_id: str) -> Optional[dict]:
+    """ai_providers.get_runnable_row() for a run, with the same card rule as run_selectable_provider()."""
+    row = _ai_db.get_runnable_row(provider_id, run.get("issued_to"))
+    if row is None and run_is_card(run):
+        row = card_personal_row(run.get("project_id"), provider_id)
+    return row
+
+
 def personal_runnable_names() -> dict[str, str]:
     """id -> name of every user's runnable own AI. Display lookups only (no owner check)."""
     from flowgate.infra.db.connection import get_store

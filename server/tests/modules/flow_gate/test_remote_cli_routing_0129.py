@@ -1365,3 +1365,45 @@ def test_a_personal_connection_refuses_a_run_requested_by_another_user(env, monk
     assert run["remote_final_failure"]["code"] == "remote_agent_unavailable"
     # Final: no launch approval, no Job, no local fallback.
     assert jobs_rows(env) == [] and env.launches == [] and env.local_calls == []
+
+
+# ── flowgate.v02test.0138: a card run executes its card's personal AI for that AI's owner ──
+
+_CARD_RUN = {"graph_exec_id": "gx_0138", "invocation_origin": {"origin_kind": "card_assigned"}}
+
+
+def test_a_card_run_started_by_another_member_runs_on_the_owners_agent(env, monkeypatch):
+    env.store._execute("UPDATE users SET is_active=1 WHERE user_id='u-system'")
+    env.creds["agt_p"] = add_agent(env.store, "agt_p", owner="u-system")
+    monkeypatch.setattr(provider_remote, "_binding", lambda provider: {"target_agent_id": "agt_p",
+                                                                       "requester": "u-system"})
+    from flowgate.account.settings.ai import service as ai_settings_service
+    judged = []
+    monkeypatch.setattr(ai_settings_service, "personal_owner_refusal",
+                        lambda owner, project: judged.append((owner, project)))
+    monkeypatch.setattr(jobs.AgentJobService, "_requester_allowed", lambda self, user, project: True)
+    personal_agent = FakeAgent(env, "agt_p", completes())
+    personal_agent.start()
+    run = make_run(project_id="prj_personal", issued_to="someone-else")
+    run.update(_CARD_RUN)
+    assert provider_cli._cli_execute(remote(target="agt_p"), "p", run)[0] == "started_ok"
+    personal_agent.join(5)
+    # The AI's owner was judged (not the run starter) and the Job is the owner's, on the owner's Agent.
+    assert judged == [("u-system", "prj_personal")]
+    job = env.store._fetch_one("SELECT * FROM agent_jobs WHERE ai_run_id=?", [run["run_id"]])
+    assert (job["requested_by_user_id"], job["lease_owner_agent_id"]) == ("u-system", "agt_p")
+
+
+def test_a_card_run_is_refused_when_the_owner_may_not_work_in_the_project(env, monkeypatch):
+    env.store._execute("UPDATE users SET is_active=1 WHERE user_id='u-system'")
+    env.creds["agt_p"] = add_agent(env.store, "agt_p", owner="u-system")
+    monkeypatch.setattr(provider_remote, "_binding", lambda provider: {"target_agent_id": "agt_p",
+                                                                       "requester": "u-system"})
+    from flowgate.account.settings.ai import service as ai_settings_service
+    monkeypatch.setattr(ai_settings_service, "personal_owner_refusal",
+                        lambda owner, project: "owner_no_project_access")
+    run = make_run(project_id="prj_personal", issued_to="someone-else")
+    run.update(_CARD_RUN)
+    assert provider_cli._cli_execute(remote(target="agt_p"), "p", run) == (
+        "spawn_failed", "remote_agent_unavailable: owner_no_project_access")
+    assert jobs_rows(env) == [] and env.launches == [] and env.local_calls == []

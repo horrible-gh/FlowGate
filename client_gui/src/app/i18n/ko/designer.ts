@@ -197,6 +197,24 @@ export default {
       auto_reject_failed: '검수 결과로 자동 반려하지 못함',
       awaiting_author_revision: '작성자의 수정 대기',
     },
+    // flowgate.v02test.F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI 사용 불가 badge's hover.
+    card_refusal_reasons: {
+      owner_no_project_access: '카드 AI 소유자에게 프로젝트 권한 없음',
+      owner_inactive: '카드 AI 소유자 계정 비활성',
+      owner_missing: '카드 AI 소유자를 찾을 수 없음',
+      ai_disabled: '소유자가 카드 AI를 꺼 둠',
+      personal_not_runnable: '카드 AI가 원격 Agent에 배정되지 않음',
+      project_inactive: '프로젝트가 비활성',
+      owner_check_unreadable: '소유자 권한을 확인하지 못함(잠시 뒤 다시 실행)',
+      stored_provider_not_selectable: '카드에 저장된 AI를 지금 쓸 수 없음',
+      // F138 v3 §2: the role assignment stage's causes
+      system_ai_disabled: '관리자가 카드 AI를 꺼 둠',
+      ai_deleted: '카드 AI가 삭제됨',
+      ai_not_allowed: '프로젝트에서 허용되지 않은 AI',
+      ai_check_unreadable: 'AI 정보 확인 실패',
+    },
+    // F138 v3 (C4/C5): the AI 사용 불가 badge's bubble — its second line, under "AI 사용 불가 · <cause>".
+    ai_unavailable_tip_more: '실행 결과 [상세]에서 원인을 볼 수 있습니다',
     // flowgate.v02.0056 F2-1 — a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // 작업 중 (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
     card_states: {

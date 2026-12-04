@@ -194,6 +194,22 @@ export default {
       auto_reject_failed: 'Could not reject automatically after the review',
       awaiting_author_revision: 'Waiting for the author to revise',
     },
+    // F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI unavailable badge's hover.
+    card_refusal_reasons: {
+      owner_no_project_access: "The card AI's owner has no access to this project",
+      owner_inactive: "The card AI's owner account is inactive",
+      owner_missing: "The card AI's owner cannot be found",
+      ai_disabled: 'The owner turned the card AI off',
+      personal_not_runnable: 'The card AI is not assigned to a remote Agent',
+      project_inactive: 'The project is inactive',
+      owner_check_unreadable: "The owner's access could not be checked (run again shortly)",
+      stored_provider_not_selectable: 'The AI stored on the card cannot be used now',
+      system_ai_disabled: 'An admin turned the card AI off',
+      ai_deleted: 'The card AI was deleted',
+      ai_not_allowed: 'An AI not allowed in this project',
+      ai_check_unreadable: "The AI's details could not be checked",
+    },
+    ai_unavailable_tip_more: 'You can see the cause in the run result [Details]',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
     card_states: {

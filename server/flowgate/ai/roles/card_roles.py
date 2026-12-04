@@ -48,6 +48,34 @@ def apply_role_write(flow_id, node_key, kind, name, raw, user_id):
     return True                                      # settings.write moves version once
 
 
+def _mark_foreign_personal(roles, viewer):
+    """F138 TC7: a role holding another user's personal AI -- in no viewer's options, yet it runs on its owner's
+    Agent -- carries ``owner_display_name`` (the owner's username), so the card shows the owner instead of
+    "(없는 AI)". Only such a role gets the key; a system AI, the viewer's own AI, a deleted AI or a failed read
+    gets none (the options list is never widened)."""
+    ids = {r["provider_id"] for r in roles.values() if r.get("provider_id")}
+    if not ids:
+        return
+
+    def read():
+        rows = {pid: availability.lookup(pid) for pid in ids}
+        owners = {pid: row.get("owner_user_id") for pid, row in rows.items()
+                  if row and row.get("owner_scope") != "system" and row.get("owner_user_id")
+                  and row.get("owner_user_id") != viewer}
+        if not owners:
+            return {}, {}
+        from flowgate.account.identity.repository import users as db_users
+        return owners, db_users.usernames_by_ids(list(owners.values()))
+    try:
+        owners, names = isolated_read(read, "fg_role_owner_read")
+    except Exception:
+        return                                       # a courtesy: the role is shown as before
+    for item in roles.values():
+        name = names.get(owners.get(item.get("provider_id")))
+        if name:
+            item["owner_display_name"] = name
+
+
 def card_role_view(flow_id, node, kind, viewer=None, project_id=None, stored=None):
     try:
         if not isolated_read(role_store.available, "fg_role_available_read"):
@@ -73,6 +101,7 @@ def card_role_view(flow_id, node, kind, viewer=None, project_id=None, stored=Non
         options_state = "ok"
     except Exception:
         options, options_state = [], "unreadable"
+    _mark_foreign_personal(roles, viewer)
     preserved = {key: ((inputs.node or node).get(key) if key.startswith("assignee_") else preserved.get(key)) for key in PRESERVED_FIELDS}
     return {"card_init_state": None if inputs.store_error else (inputs.init.state if inputs.init else "legacy"),
             "has_legacy_roles": any(r["legacy_flag"] for r in roles.values()), "roles": roles,

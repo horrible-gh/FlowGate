@@ -194,6 +194,22 @@ export default {
       auto_reject_failed: 'レビュー結果で自動差し戻しできず',
       awaiting_author_revision: '作成者の修正待ち',
     },
+    // F138 TC4 — why a card's AI was refused at its start (dispatch.start_failure.reason), the AI使用不可 badge's hover.
+    card_refusal_reasons: {
+      owner_no_project_access: 'カードAIの所有者にプロジェクト権限なし',
+      owner_inactive: 'カードAIの所有者アカウントが無効',
+      owner_missing: 'カードAIの所有者が見つからない',
+      ai_disabled: '所有者がカードAIをオフにしている',
+      personal_not_runnable: 'カードAIがリモートAgentに割り当てられていない',
+      project_inactive: 'プロジェクトが無効',
+      owner_check_unreadable: '所有者の権限を確認できない(しばらくして再実行)',
+      stored_provider_not_selectable: 'カードに保存されたAIを今は使えない',
+      system_ai_disabled: '管理者がカードAIをオフにしている',
+      ai_deleted: 'カードAIが削除された',
+      ai_not_allowed: 'プロジェクトで許可されていないAI',
+      ai_check_unreadable: 'AI情報を確認できない',
+    },
+    ai_unavailable_tip_more: '実行結果の[詳細]で原因を確認できます',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
     card_states: {

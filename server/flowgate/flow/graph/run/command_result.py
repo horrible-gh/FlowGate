@@ -123,8 +123,58 @@ def _stage_failed_detail(data: dict, event: dict) -> Optional[str]:
     cause = data.get("fail_cause") or event.get("reason")
     extra = data.get("fail_detail") if isinstance(data.get("fail_detail"), dict) else {}
     code = extra.get("code")
+    shown = cause
     if cause and isinstance(code, str) and code and code not in str(cause):
-        return f"{cause}: {code}"
+        shown = f"{cause}: {code}"
+    # F138: a refused card AI's own reason (``owner_no_project_access``, ...) follows, so the [상세] full text tells it
+    reason = extra.get("reason")
+    if shown and isinstance(reason, str) and reason and reason not in str(shown):
+        shown = f"{shown}: {reason}"
+    return shown
+
+
+def _start_refusal_cause(data: dict) -> Optional[dict]:
+    """F138: a ``stage_failed`` start refusal's cause when its safe ``fail_detail`` kept a ``reason`` -- the reason
+    code, the refused AI (``provider_id``, ``provider_name``) and, for a personal AI, its owner's name (``owner_name``;
+    None for a system AI or a lookup that failed). None when no reason was kept (another failure, a record made
+    before F138). The run result window words the reason; the names are the server's (another user's personal AI is
+    in no viewer's AI list)."""
+    extra = data.get("fail_detail") if isinstance(data.get("fail_detail"), dict) else {}
+    reason = extra.get("reason")
+    if not isinstance(reason, str) or not reason:
+        return None
+    provider_id = extra.get("requested_provider_id") or data.get("provider_id")
+    same = provider_id == data.get("provider_id")
+    return _refused_ai(reason, provider_id, data.get("provider_name") if same else None)
+
+
+def _assignment_refusal_cause(data: dict) -> Optional[dict]:
+    """F138 v3 (C10, 시안 §2): a ``stage_assigned`` wait on an unusable card AI (``wait_unavailable``) as the same cause a
+    start refusal tells -- its assignment cause (``inactive``, ``deleted`` ...) as the reason code (``ai_disabled``,
+    ``ai_deleted`` ...) with the AI and its owner. None for a cause with no reason code."""
+    from flowgate.ai.roles import availability
+    provider_id = data.get("provider_id")
+    reason = availability.assignment_refusal_reason(data.get("cause_code"), provider_id)
+    return _refused_ai(reason, provider_id, data.get("provider_name")) if reason else None
+
+
+def _refused_ai(reason: str, provider_id, provider_name: Optional[str]) -> dict:
+    """A refused card AI's cause: the reason code, the AI (``provider_id``, ``provider_name``) and, for a personal AI,
+    its owner's name (``owner_name``; None for a system AI or a lookup that failed)."""
+    cause = {"reason": reason, "provider_id": provider_id, "provider_name": provider_name, "owner_name": None}
+    if not isinstance(provider_id, str) or not provider_id:
+        return cause
+    try:
+        from flowgate.account.identity.repository import users as db_users
+        from flowgate.ai.providers.repository import ai_providers
+        row = ai_providers.get_public_row(provider_id)
+        if row:
+            cause["provider_name"] = row.get("name") or cause["provider_name"]
+            owner = row.get("owner_user_id") if row.get("owner_scope") != "system" else None
+            if owner:
+                cause["owner_name"] = db_users.usernames_by_ids([owner]).get(owner)
+    except Exception:  # noqa: BLE001 -- the names are a courtesy; the reason is told without them
+        log.warning("command result: refused AI names unreadable provider=%s", provider_id, exc_info=True)
     return cause
 
 
@@ -337,6 +387,47 @@ def _error_text(record: dict, source: str, output: Optional[dict], ai_run: Optio
     return "\n".join(lines)
 
 
+def _refusal_key(record: dict) -> Optional[tuple]:
+    if record.get("result") != "admission_refused" or record.get("ai_run_id"):
+        return None
+    return (record.get("target_node_key"), record.get("inv_role"), record.get("result_detail"),
+            record.get("requested_ai_id"))
+
+
+def _one_refusal_each(records: list[dict]) -> list[dict]:
+    """F138 v3 (C8): a command's refused start of the same card, role and AI for the same code is one "실행" message --
+    a second record of the same refusal is left out of the result (message and count); the records stay stored."""
+    seen: set[tuple] = set()
+    kept = []
+    for record in records:
+        key = _refusal_key(record)
+        if key is not None:
+            if key in seen:
+                continue
+            seen.add(key)
+        kept.append(record)
+    return kept
+
+
+def _record_refusal(record: dict, failures: list[dict]) -> Optional[dict]:
+    """F138 v3 (C6): the refused card AI's cause of an ``admission_refused`` record -- told by the same card's failure
+    of the command (its start refusal), for the same AI when the record names one. None otherwise."""
+    if record.get("result") != "admission_refused":
+        return None
+    asked = record.get("requested_ai_id")
+    return next((f["cause"] for f in failures
+                 if f.get("cause") and f["node_key"] == record.get("target_node_key")
+                 and (not asked or not f["cause"].get("provider_id") or f["cause"]["provider_id"] == asked)), None)
+
+
+def _with_reason(error: str, reason: str) -> str:
+    """The record's full error with its real reason (``reason: <code>``) after its result line, in place of the
+    admission's generic ``detail:`` line (the screen adds the reason's own sentence)."""
+    lines = error.split("\n")
+    kept = [line for line in lines[1:] if not line.startswith("detail: ")]
+    return "\n".join([lines[0], f"reason: {reason}", *kept])
+
+
 def _models(record: dict) -> tuple[dict, dict]:
     requested = {"ai_id": record.get("requested_ai_id"), "state": record.get("requested_model_state"),
                  "model": record.get("requested_model_value"), "reason": record.get("requested_model_reason")}
@@ -527,11 +618,14 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
             same["ai_name"] = entry["ai_name"]
 
     def fail(key: Optional[str], code: str, detail: Optional[str], at: Optional[str], role: Optional[str] = None,
-             message: bool = True) -> None:
-        failures.append({"node_key": key, **titles.of(key), "code": code, "detail": detail, "at": at, "role": role})
+             message: bool = True, cause: Optional[dict] = None) -> None:
+        # F138: ``cause`` (a refused card AI's reason and names, ``_start_refusal_cause``) only when there is one
+        told = {"cause": cause} if cause else {}
+        failures.append({"node_key": key, **titles.of(key), "code": code, "detail": detail, "at": at, "role": role,
+                         **told})
         if message:
             messages.append({"kind": "event", "event": "failure", "code": code, "detail": detail, "node_key": key,
-                             **titles.of(key), "role": role, "at": at, "error": True})
+                             **titles.of(key), "role": role, "at": at, "error": True, **told})
 
     for event in window:
         data = _payload_of(event)
@@ -565,10 +659,15 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
             if actor in WAIT_OF_ACTOR and key:
                 stage_waits[key] = WAIT_OF_ACTOR[actor]
             if actor == "wait_unavailable":
-                fail(key, "ai_unavailable", data.get("cause_code"), at, role)
+                # F138 v3 (C9/C10): the reason code (``ai_disabled`` ...) instead of the bare assignment cause, and the
+                # cause box's names
+                refusal = _assignment_refusal_cause(data)
+                fail(key, "ai_unavailable", refusal["reason"] if refusal else data.get("cause_code"), at, role,
+                     cause=refusal)
         elif cause == STAGE_FAILED:
             touch(key)
-            fail(key, "stage_failed", _stage_failed_detail(data, event), at, ROLE_OF_STAGE.get(data.get("stage")))
+            fail(key, "stage_failed", _stage_failed_detail(data, event), at, ROLE_OF_STAGE.get(data.get("stage")),
+                 cause=_start_refusal_cause(data))
         elif cause == APPROVAL_SKIPPED and event.get("reason") not in PERSON_APPROVAL_WAITS:
             touch(key)
             reason = event.get("reason")
@@ -583,7 +682,8 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
     all_records = record_store.for_graph_run(run_id) if record_store.available() else []
     owner = _attribute(run_id, all_records, events, windows)
     duplicates = duplicate_starts(all_records)          # stored before the earlier implementation, no work of it
-    records = [r for r in all_records if owner.get(r["inv_id"], (None,))[0] == chosen and r["inv_id"] not in duplicates]
+    records = _one_refusal_each(
+        [r for r in all_records if owner.get(r["inv_id"], (None,))[0] == chosen and r["inv_id"] not in duplicates])
     last_launch: dict[str, int] = {}
     for record in all_records:
         if record.get("ai_run_id") and record.get("launch_no") is not None:
@@ -616,6 +716,9 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
         else:
             source, body = BODY_NOT_PRESERVED, ""
         error = _error_text(record, source, output, ai_run)
+        refusal = _record_refusal(record, failures)
+        if refusal and error:
+            error = _with_reason(error, refusal["reason"])
         at = record.get("started_at") or record.get("created_at")
         messages.append({"kind": "invocation", "inv_id": record["inv_id"], "ai_run_id": ai_run_id,
                          "launch_no": record.get("launch_no"), "role": record.get("inv_role"),
@@ -624,7 +727,7 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
                          "requested": requested, "confirmed": confirmed, "at": at, "ended_at": record.get("ended_at"),
                          "result": record.get("result"), "result_detail": record.get("result_detail"),
                          "body": body, "body_source": source, "attribution": owner[record["inv_id"]][1],
-                         "error_text": error, "error": error is not None})
+                         "error_text": error, "error": error is not None, **({"cause": refusal} if refusal else {})})
         if (_invocation_failure(record) and succeeded_after.get((key, role), -1) < i
                 and not _handed_to_person(record)):                                       # (W6)
             fail(key, record["result"], record.get("result_detail"), at, role, message=False)
@@ -700,6 +803,12 @@ def payload(run_id: str, command_seq: Optional[int] = None) -> dict:
         state = STATE_WAITING
     first_failure = next((f for f in failures if f["node_key"] in {n["node_key"] for n in counted}), None) \
         or (failures[0] if failures else None)
+    if first_failure is not None and not first_failure.get("cause"):
+        # F138: the card's refused-AI cause told by another failure of the same card (its stage_failed)
+        told = next((f["cause"] for f in failures
+                     if f.get("cause") and f["node_key"] == first_failure["node_key"]), None)
+        if told:
+            first_failure = {**first_failure, "cause": told}
     if state == STATE_FAILED and first_failure is None:
         first_failure = {"node_key": None, "title": None, "doc_type": None, "code": "run_" + str(idle_reason),
                          "detail": None, "at": events[last].get("created_at"), "role": None}

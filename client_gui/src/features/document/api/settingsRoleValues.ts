@@ -11,6 +11,8 @@ export interface CardAiRole {
   displayName: string | null
   cause: string | null
   selected: AiRoleValue | null
+  /** F138 TC7: the owner (username) of another user's personal AI the role holds; absent / null otherwise. */
+  ownerName?: string | null
 }
 export interface CardAiRoles {
   cardInitState: string | null
@@ -38,7 +40,8 @@ export function toCardAiRoles(raw: RoleRaw): CardAiRoles {
       const item = raw.roles[role]
       return [role, { state: item.state, outcome: item.outcome, source: item.source, legacyFlag: item.legacy_flag === true,
         providerId: item.provider_id ?? null, displayName: item.display_name ?? null, cause: item.cause ?? null,
-        selected: toAiRoleValue(item.selected) }]
+        selected: toAiRoleValue(item.selected),
+        ...(typeof item.owner_display_name === 'string' && item.owner_display_name ? { ownerName: item.owner_display_name } : {}) }]
     })),
     preserved: raw.preserved ?? {},
     optionsState: raw.options_state,

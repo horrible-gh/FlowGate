@@ -39,6 +39,7 @@ export type {
   FlowCommandMessage,
   FlowCommandModel,
   FlowCommandNode,
+  FlowCommandRefusalCause,
   FlowCommandResult,
   FlowCommandRoleUse,
   FlowCommandState,

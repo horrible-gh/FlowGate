@@ -155,10 +155,14 @@
       <slot name="state">
       <span
         v-if="pill"
+        ref="pillEl"
         class="inspector-header-pill"
         :class="[`inspector-header-pill--${pill.tone}`, { 'is-intervention': cardState?.key === 'needs_intervention' || cardState?.key === 'system_error' }]"
-        :title="pill.title"
-        :aria-label="[pill.label, pill.title].filter(Boolean).join(' · ')"
+        :title="aiTip ? undefined : pill.title"
+        :aria-label="aiTip && aiTipReason ? aiTipLine : [pill.label, pill.title].filter(Boolean).join(' · ')"
+        :tabindex="aiTip ? 0 : undefined"
+        :aria-describedby="aiTip && aiTipOpen ? 'inspector-ai-unavailable-tip' : undefined"
+        @mouseenter="aiTipOpen = aiTip" @mouseleave="aiTipOpen = false" @focus="aiTipOpen = aiTip" @blur="aiTipOpen = false"
         data-test="designer-inspector-pill"
         :data-tone="pill.tone"
         :data-state="target.canvasState ?? ''"
@@ -187,6 +191,7 @@
         >{{ runStatusText ?? '' }}</span>
         <span v-if="state" hidden data-test="designer-inspector-state" :data-value="state.key">{{ stateText }}</span>
       </span>
+      <AiUnavailableTip v-if="pill && aiTip" id="inspector-ai-unavailable-tip" :open="aiTipOpen" :anchor="pillEl" :label="aiTipLabel" :reason="aiTipReason" />
       </slot>
       <div v-if="$slots.actions" class="inspector-header-actions" data-test="designer-inspector-actions">
         <slot name="actions" />
@@ -254,6 +259,8 @@ import { flowNodeKindView } from '../center/canvas/flowNodeKinds'
 import { cardCopyId } from '../center/graph/cardIds'
 import type { InspectorTarget } from './inspectorTarget'
 import { useInspectorHeaderPill } from './useInspectorHeaderPill'
+import { aiUnavailableTipReason } from '../center/graph/cardStateView'
+import AiUnavailableTip from '../center/canvas/AiUnavailableTip.vue'
 import { useInspectorTitleEdit } from './useInspectorTitleEdit'
 
 const props = defineProps<{
@@ -277,6 +284,13 @@ function actionLabel(action: { readonly key: string; readonly reason: string | n
 const kind = computed(() => flowNodeKindView(props.target.nodeKind, props.target.docType))
 const kindLabelKey = computed(() => kind.value.labelKey)
 const { state, cardState, reviewStatusText, runStatusText, stateText, pill } = useInspectorHeaderPill(() => props.target)
+// F138 v3 (C5): an AI 사용 불가 card's pill shows the same bubble as its Canvas card icon, never a title tooltip
+const aiTip = computed(() => cardState.value?.key === 'ai_unavailable')
+const aiTipLabel = computed(() => (cardState.value ? t(cardState.value.labelKey) : ''))
+const aiTipReason = computed(() => aiUnavailableTipReason(cardState.value, t))
+const aiTipLine = computed(() => (aiTipReason.value ? `${aiTipLabel.value} · ${aiTipReason.value}` : aiTipLabel.value))
+const pillEl = ref<HTMLElement | null>(null)
+const aiTipOpen = ref(false)
 
 // ⋯ → ID 복사: flowgate.v02test.0077 — the card's full display id (`flowgate.v02test.F74-1`) to the clipboard; while the
 // card has no number, the bound document's id as before. Nothing to copy (neither), or no clipboard API (an insecure
