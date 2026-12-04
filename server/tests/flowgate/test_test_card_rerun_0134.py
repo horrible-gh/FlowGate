@@ -606,3 +606,91 @@ def test_the_start_tells_a_rewrite_from_a_first_write(monkeypatch, scope, stage,
     parent = {"doc_id": "f.0002-TS", "type_code": type_code}
     assert ai_node_starter._scenario_rewrite(scope, {"stage": stage}, parent) is rewrite
     assert ai_node_starter._scenario_rewrite(scope, {"stage": stage}, None) is False
+
+
+# ── a reviewer's evidence listing is the report's ────────────────────────────
+
+def _evidence_listing(monkeypatch, review, latest=RUN_9):
+    """The listing of TC-001 with yesterday's file (OLD) and the file of the shown result (NEW)."""
+    from flowgate.delivery.verify.runs import evidence
+
+    files = [{**item, "size": 1, "content_type": "text/plain"} for item in (OLD, NEW)]
+    stored = {"run_9": _stored(result_origin="payload", carried_from_run_id=None),
+              "run_4": [_case(result_origin="payload")]}
+    monkeypatch.setattr(test_run_service, "_read_doc_content_or_empty", lambda d: SPEC)
+    monkeypatch.setattr(test_run_service, "load_spec_ts", lambda doc_id: (None, spec.parse_spec(SPEC)))
+    monkeypatch.setattr(evidence, "tagged", lambda d: files)
+    monkeypatch.setattr(evidence, "attempt_for", lambda *a, **k: 1)
+    monkeypatch.setattr(evidence, "pass_reason", lambda *a, **k: None)
+    monkeypatch.setattr(card_changes, "_work_starts", lambda doc: [])
+    monkeypatch.setattr(card_changes.test_runs, "latest_spec_run", lambda doc_id: latest)
+    monkeypatch.setattr(card_changes.test_runs, "list_by_doc", lambda doc_id: [RUN_9, RUN_4])
+    monkeypatch.setattr(card_changes.test_runs, "list_cases", lambda run_id: stored.get(run_id, []))
+    return evidence.listing({"doc_id": "d_ts", "group_id": "f"}, review=review)
+
+
+def test_a_reviewer_is_listed_the_files_of_the_report_and_earlier_runs_apart(monkeypatch):
+    """F3-2: the run uploaded nothing, the listing gave yesterday's files as the newest, and the reviewer rejected the
+    report for the working directory and durations it read in them."""
+    listed = _evidence_listing(monkeypatch, review=True)
+    assert [item["key"] for item in listed["attachments"]] == ["NEW"]
+    assert [item["key"] for item in listed["earlier_attachments"]] == ["OLD"]
+    assert listed["report_run_id"] == "run_9" and "run_9" in listed["note"] and "earlier_attachments" in listed["note"]
+    assert listed["cases"]["TC-001"] == {"attempt": 1, "pass_reason": None}
+
+
+def test_the_card_and_the_screen_keep_every_file_marked_by_the_report(monkeypatch):
+    listed = _evidence_listing(monkeypatch, review=False)
+    assert [(item["key"], item["in_report"]) for item in listed["attachments"]] == [("OLD", False), ("NEW", True)]
+    assert "earlier_attachments" not in listed and "note" not in listed
+
+
+@pytest.mark.parametrize("review", [True, False])
+def test_a_scenario_with_no_recorded_result_lists_its_files_unmarked(monkeypatch, review):
+    listed = _evidence_listing(monkeypatch, review=review, latest=None)
+    assert [item["key"] for item in listed["attachments"]] == ["OLD", "NEW"]
+    assert all("in_report" not in item for item in listed["attachments"])
+    assert "earlier_attachments" not in listed and "report_run_id" not in listed
+
+
+def test_a_report_projection_that_cannot_be_read_still_lists_the_files(monkeypatch):
+    from flowgate.delivery.verify.runs import evidence
+
+    def broken(doc_id):
+        raise RuntimeError("runs not read")
+
+    _evidence_listing(monkeypatch, review=True)
+    monkeypatch.setattr(card_changes.test_runs, "latest_spec_run", broken)
+    listed = evidence.listing({"doc_id": "d_ts", "group_id": "f"}, review=True)
+    assert [item["key"] for item in listed["attachments"]] == ["OLD", "NEW"] and "earlier_attachments" not in listed
+
+
+@pytest.mark.parametrize("locale", ["ko", "en", "ja"])
+def test_the_report_tells_its_reviewer_which_files_are_its_evidence(locale):
+    rows = [{"case_id": "TC-001", "title": "t", "required": True, "execution_mode": "manual", "expected": "e",
+             "actual": "a", "status": "PASS", "evidence": [{"kind": "file", "value": "fg-attachment:K1", "label": "K1"}]}]
+    text = spec.render_report_markdown(doc={"doc_id": "f.0002-TS"}, run={"run_id": "run_9", "revision_no": 1},
+                                       rows=rows, summary={"overall": "PASS"}, unmapped=[], conflicts=[], title="T",
+                                       locale=locale)
+    assert "`in_report`" in text or "`in_report: false`" in text
+    assert "`earlier_attachments`" in text
+
+
+def test_the_report_heading_joins_the_revision_without_a_gap():
+    """The heading read "...revision 9 의 Case ID별 결과": a space before the particle."""
+    said = dict(doc={"doc_id": "f.0002-TS"}, run={"run_id": "run_9", "revision_no": 9}, title="T", locale="ko")
+    text = spec.render_report_markdown(rows=[], summary={"overall": "PASS"}, unmapped=[], conflicts=[], **said)
+    pending = spec.render_pending_report_markdown(cases=[], selected_case_ids=[], **said)
+    for body in (text, pending):
+        assert "revision 9의 Case ID별 결과" in body
+
+
+def test_the_evidence_route_tells_a_review_token_from_the_card(monkeypatch):
+    from flowgate.delivery.verify.runs import evidence, routes
+
+    seen = []
+    monkeypatch.setattr(evidence, "listing", lambda doc, case_id=None, kind=None, review=False: seen.append(review))
+    for review in (True, False):
+        monkeypatch.setattr(routes, "_evidence_auth", lambda ts_id, request, write=False: ({"doc_id": ts_id}, {}, review))
+        routes.get_test_evidence("f.0002-TS", None)
+    assert seen == [True, False]

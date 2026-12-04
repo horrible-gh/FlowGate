@@ -498,7 +498,8 @@ def _evidence_auth(ts_id, request, write=False):
     permission = "project.document.update" if write else "project.document.read"
     if not (auth.get("is_admin") or has_permission(auth.get("issued_to"), doc["project_id"], permission)):
         raise HTTPException(403, detail={"error": "permission_denied"})
-    return doc, {"user_id": auth.get("issued_to"), "is_admin": bool(auth.get("is_admin"))}
+    review = not auth.get("_is_user_jwt") and auth.get("action_scope") == "review"
+    return doc, {"user_id": auth.get("issued_to"), "is_admin": bool(auth.get("is_admin"))}, review
 
 
 @router.get("/documents/{ts_id}/test-spec/evidence")
@@ -507,7 +508,7 @@ def get_test_evidence(ts_id: str, request: Request, case_id: Optional[str] = Non
     auth = _evidence_auth(ts_id, request)
     if isinstance(auth, JSONResponse):
         return auth
-    return evidence.listing(auth[0], case_id, kind)
+    return evidence.listing(auth[0], case_id, kind, review=auth[2])
 
 
 from fastapi import File, Form, UploadFile

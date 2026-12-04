@@ -1393,7 +1393,7 @@ def load_result_meta(raw: Any) -> dict:
 
 _REPORT_STRINGS = {
     "ko": {
-        "kind": "> 문서 성격: 시험성적서 ({ts} revision {revision} 의 Case ID별 결과)",
+        "kind": "> 문서 성격: 시험성적서 ({ts} revision {revision}의 Case ID별 결과)",
         "run": "> 결과 기록: {run_id} · 기록 시각 {at}",
         "overall": "> 종합 판정(서버 계산, 필수 Case 기준): **{overall}** — {gate}",
         "gate_pass": "시험 gate 통과",
@@ -1409,7 +1409,7 @@ _REPORT_STRINGS = {
         "none": "없음",
         "source": "source",
         "carried": "이전 기록에서 유지: {run_id}",
-        "evidence_open": "> 증거 파일(`fg-attachment:<key>`)은 {ts}의 시험 증거로 보관된다. 목록은 `GET <API 기본 주소>/documents/{doc_id}/test-spec/evidence`, 파일 내용은 그 뒤에 `/<key>/download` 를 붙여 읽는다. `<API 기본 주소>` 는 호출 안내에 적힌 `.../api/v1` 로 끝나는 주소이며(help 주소에서 `/help` 를 뺀 것), 이를 빼고 부르면 404 가 난다. 이 리포트의 검수 토큰으로 읽을 수 있다. 파일은 플로우 첨부에 TS 태그로 보관되므로 문서 첨부 목록에는 나오지 않는다. 아래에는 케이스마다 이 결과 기록에 해당하는 파일(최신 시도에서 가장 나중에 올린 묶음)만 적는다.",
+        "evidence_open": "> 증거 파일(`fg-attachment:<key>`)은 {ts}의 시험 증거로 보관된다. 목록은 `GET <API 기본 주소>/documents/{doc_id}/test-spec/evidence`, 파일 내용은 그 뒤에 `/<key>/download` 를 붙여 읽는다. `<API 기본 주소>` 는 호출 안내에 적힌 `.../api/v1` 로 끝나는 주소이며(help 주소에서 `/help` 를 뺀 것), 이를 빼고 부르면 404 가 난다. 이 리포트의 검수 토큰으로 읽을 수 있다. 파일은 플로우 첨부에 TS 태그로 보관되므로 문서 첨부 목록에는 나오지 않는다. 아래에는 케이스마다 이 결과 기록에 해당하는 파일(최신 시도에서 가장 나중에 올린 묶음)만 적는다. 검수할 때는 아래에 적힌 키만 이 레포트와 대조한다. 목록 조회에서 `in_report` 가 false 이거나 `earlier_attachments` 에 들어 있는 파일은 같은 시나리오의 지난 실행 이력이며, 이 레포트의 증거가 아니다.",
         "footer": "*이 시험성적서는 결과 기록 {run_id} 로부터 FlowGate가 조립했다. 종합 판정은 문서 본문이 아니라 서버 기록으로 결정된다.*",
         "yes": "필수", "no": "선택",
     },
@@ -1430,7 +1430,7 @@ _REPORT_STRINGS = {
         "none": "none",
         "source": "source",
         "carried": "carried over from {run_id}",
-        "evidence_open": "> Evidence files (`fg-attachment:<key>`) are kept as the test evidence of {ts}. List them with `GET <API base URL>/documents/{doc_id}/test-spec/evidence`; read a file by appending `/<key>/download`. `<API base URL>` is the address ending in `.../api/v1` given in your call instructions (the help address without `/help`); without it the call answers 404. The review token of this report may read them. The files are kept as Flow attachments tagged with the TS, so the document's own attachment list does not show them. Each case below lists only the files of this result record (the set uploaded last in its latest attempt).",
+        "evidence_open": "> Evidence files (`fg-attachment:<key>`) are kept as the test evidence of {ts}. List them with `GET <API base URL>/documents/{doc_id}/test-spec/evidence`; read a file by appending `/<key>/download`. `<API base URL>` is the address ending in `.../api/v1` given in your call instructions (the help address without `/help`); without it the call answers 404. The review token of this report may read them. The files are kept as Flow attachments tagged with the TS, so the document's own attachment list does not show them. Each case below lists only the files of this result record (the set uploaded last in its latest attempt). A review compares only the keys written below with this report. A file the listing marks `in_report: false`, or holds under `earlier_attachments`, is history of an earlier run of the same scenario and is not evidence of this report.",
         "footer": "*FlowGate assembled this test report from result record {run_id}. The overall verdict is decided by the server record, not by this text.*",
         "yes": "required", "no": "optional",
     },
@@ -1451,7 +1451,7 @@ _REPORT_STRINGS = {
         "none": "なし",
         "source": "source",
         "carried": "以前の記録から維持: {run_id}",
-        "evidence_open": "> エビデンスファイル(`fg-attachment:<key>`)は {ts}の試験エビデンスとして保管される。一覧は `GET <API ベースアドレス>/documents/{doc_id}/test-spec/evidence`、ファイル内容はその後ろに `/<key>/download` を付けて読む。`<API ベースアドレス>` は呼び出し案内にある `.../api/v1` で終わるアドレス(help のアドレスから `/help` を除いたもの)で、これを付けずに呼ぶと 404 になる。このレポートのレビュートークンで読める。ファイルはフロー添付に TS タグ付きで保管されるため、文書の添付一覧には出ない。以下にはケースごとに、この結果記録に該当するファイル(最新の試行で最後にアップロードされた一式)だけを記す。",
+        "evidence_open": "> エビデンスファイル(`fg-attachment:<key>`)は {ts}の試験エビデンスとして保管される。一覧は `GET <API ベースアドレス>/documents/{doc_id}/test-spec/evidence`、ファイル内容はその後ろに `/<key>/download` を付けて読む。`<API ベースアドレス>` は呼び出し案内にある `.../api/v1` で終わるアドレス(help のアドレスから `/help` を除いたもの)で、これを付けずに呼ぶと 404 になる。このレポートのレビュートークンで読める。ファイルはフロー添付に TS タグ付きで保管されるため、文書の添付一覧には出ない。以下にはケースごとに、この結果記録に該当するファイル(最新の試行で最後にアップロードされた一式)だけを記す。レビューでは以下に記したキーだけをこのレポートと照合する。一覧で `in_report` が false のファイル、または `earlier_attachments` に入っているファイルは同じシナリオの過去の実行の履歴であり、このレポートのエビデンスではない。",
         "footer": "*この試験成績書は結果記録 {run_id} からFlowGateが組み立てた。総合判定は本文ではなくサーバー記録で決まる。*",
         "yes": "必須", "no": "任意",
     },
@@ -1561,7 +1561,7 @@ PENDING = "PENDING"
 
 _PENDING_STRINGS = {
     "ko": {
-        "kind": "> 문서 성격: 시험성적서 ({ts} revision {revision} 의 Case ID별 결과)",
+        "kind": "> 문서 성격: 시험성적서 ({ts} revision {revision}의 Case ID별 결과)",
         "run": "> 시험 run: {run_id} · 접수 시각 {at}",
         "state_queued": "> 상태: **시험 대기/실행 중** — 결과가 기록되면 이 레포트가 갱신된다. 아직 판정이 없다.",
         "state_running": "> 상태: **시험 실행 중** — Case 결과 {done}/{total}건 반영. 남은 Case가 끝나면 결과가 기록되고 종합 판정이 정해진다.",
