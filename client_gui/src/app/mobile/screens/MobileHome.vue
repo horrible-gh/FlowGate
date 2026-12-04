@@ -20,11 +20,12 @@
           <span class="mhome-card-title">{{ t('settings') }}</span>
           <span class="mhome-card-desc">{{ t('settings_desc') }}</span>
         </button>
-        <article class="mhome-card is-unavailable" aria-disabled="true" data-card="git">
+        <button type="button" class="mhome-card" data-card="git" @click="ctx.showTab('git')">
+          <span class="mhome-card-go" aria-hidden="true">›</span>
           <span class="mhome-card-title">{{ t('git') }}</span>
           <span class="mhome-card-desc">{{ t('git_desc') }}</span>
-          <span class="mhome-card-soon">{{ t('soon') }}</span>
-        </article>
+          <span class="mhome-card-sub" :class="{ 'is-flow': openFlowName }">{{ openFlowName ?? t('git_no_flow') }}</span>
+        </button>
       </div>
     </div>
   </div>
@@ -53,8 +54,8 @@ const t = useMobileMessages('home', {
     settings: '내 설정',
     settings_desc: '계정 · 보안',
     git: 'Git',
-    git_desc: '저장소 관리',
-    soon: '준비 중',
+    git_desc: '브랜치 · 변경 · 충돌',
+    git_no_flow: '플로우를 열면 볼 수 있습니다',
   },
   en: {
     greeting: 'Have a good day, {name}.',
@@ -69,8 +70,8 @@ const t = useMobileMessages('home', {
     settings: 'My settings',
     settings_desc: 'Account · Security',
     git: 'Git',
-    git_desc: 'Repository management',
-    soon: 'Coming soon',
+    git_desc: 'Branch · Changes · Conflicts',
+    git_no_flow: 'Open a flow to see it',
   },
   ja: {
     greeting: '{name} さん、よい一日を。',
@@ -85,8 +86,8 @@ const t = useMobileMessages('home', {
     settings: 'マイ設定',
     settings_desc: 'アカウント · セキュリティ',
     git: 'Git',
-    git_desc: 'リポジトリ管理',
-    soon: '準備中',
+    git_desc: 'ブランチ · 変更 · 競合',
+    git_no_flow: 'フローを開くと表示されます',
   },
 })
 
@@ -95,6 +96,7 @@ const projectStore = useProjectStore()
 const { user } = useCurrentUser()
 
 const recentFlow = computed(() => projectStore.recentFlows[0] ?? null)
+const openFlowName = computed(() => ctx.state.flow?.flowName ?? null)
 
 // With only one Project the picker is skipped.
 const openingProjects = ref(false)
@@ -168,8 +170,7 @@ function continueFlow(): void {
   cursor: pointer;
 }
 
-.mhome-card:disabled,
-.mhome-card.is-unavailable {
+.mhome-card:disabled {
   cursor: default;
   opacity: var(--fg2-control-disabled-opacity);
 }
@@ -190,9 +191,23 @@ function continueFlow(): void {
   overflow-wrap: anywhere;
 }
 
-.mhome-card-soon {
+.mhome-card-go {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  font-size: 14px;
+  color: var(--fg2-text-3);
+}
+
+.mhome-card-sub {
   margin-top: auto;
   font-size: var(--fg2-fs-xs);
   color: var(--fg2-text-3);
+  overflow-wrap: anywhere;
+}
+
+.mhome-card-sub.is-flow {
+  font-weight: 600;
+  color: var(--fg2-status-info-fg);
 }
 </style>
