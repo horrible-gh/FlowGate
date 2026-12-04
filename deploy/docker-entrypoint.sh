@@ -3,7 +3,10 @@
 #
 # The host setup.sh writes a server/.env with generated secrets; in a container
 # that file doesn't exist, so this script provides the same guarantees at start:
-#   - sane defaults for the required Settings fields (so `docker run` works bare)
+#   - the install app until the data volume holds INSTALL_LOCK=true, unless the
+#     required Settings fields all come from the environment (bare `docker run`
+#     shows the install screen); once installed, the saved settings apply
+#   - sane defaults for the remaining Settings fields
 #   - SECRET_KEY + token pepper generated ONCE and persisted to the data volume
 #     (never rotated on restart — JWTs and token hashes depend on them)
 #   - SQLite DB path defaulted under the data volume
@@ -13,8 +16,63 @@
 # file is needed inside the container.
 set -eu
 
-# ── Defaults for required config (overridable via -e / compose environment) ──
 : "${FLOWGATE_STORAGE_DIR:=/data}"
+
+# load_env_file FILE [override]: export its KEY=value lines. A key the environment already
+# sets (non-empty) is kept unless the second argument is "override".
+_cr="$(printf '\r')"
+load_env_file() {
+    while IFS='=' read -r k v || [ -n "$k" ]; do
+        case "$k" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        v="${v%"$_cr"}"
+        case "$v" in
+            \"*\") v="${v#\"}"; v="${v%\"}" ;;
+            \'*\') v="${v#\'}"; v="${v%\'}" ;;
+        esac
+        if [ "${2:-}" = override ] || [ -z "$(printenv "$k" || true)" ]; then
+            export "$k=$v"
+        fi
+    done < "$1"
+}
+
+# ── Install app or FlowGate (F143 FR-7) ──────────────────────────────────────
+# No server/.env here: the install result and INSTALL_LOCK live on the data volume, like the
+# secrets file. The install screen is skipped when ALLOWED_ORIGIN, SECRET_KEY, CONTEXT and
+# DB_TYPE all come from the environment (compose/CI). Otherwise, once installed, the saved
+# file wins over the environment: compose fills DB_* defaults that would mask the database
+# the wizard tested.
+FLOWGATE_INSTALL_ENV_FILE="$FLOWGATE_STORAGE_DIR/.flowgate.env"
+export FLOWGATE_STORAGE_DIR FLOWGATE_INSTALL_ENV_FILE
+if [ -n "${ALLOWED_ORIGIN:-}" ] && [ -n "${SECRET_KEY:-}" ] && [ -n "${CONTEXT:-}" ] && [ -n "${DB_TYPE:-}" ]; then
+    echo "[entrypoint] required values come from the environment; install screen skipped"
+elif ( cd "${FLOWGATE_SERVER_DIR:-/app/server}" \
+        && python -c 'import sys, install_app; sys.exit(0 if install_app.install_locked() else 1)' ); then
+    load_env_file "$FLOWGATE_INSTALL_ENV_FILE" override
+else
+    mkdir -p "$FLOWGATE_STORAGE_DIR"
+    # The default command runs routers.main:app; run install_app:app instead, without the
+    # access log (request lines carry ?token=).
+    _install=0; _host=""; _port=""; _prev=""
+    for _a in "$@"; do
+        shift
+        if [ "$_a" = "routers.main:app" ]; then _a="install_app:app"; _install=1; fi
+        case "$_prev" in --host) _host="$_a" ;; --port) _port="$_a" ;; esac
+        case "$_a" in --host=*) _host="${_a#--host=}" ;; --port=*) _port="${_a#--port=}" ;; esac
+        _prev="$_a"
+        set -- "$@" "$_a"
+    done
+    if [ "$_install" = 1 ]; then
+        # The console address must be where uvicorn listens (uvicorn's defaults when absent).
+        FLOWGATE_BIND_HOST="${_host:-${UVICORN_HOST:-127.0.0.1}}"
+        FLOWGATE_PORT="${_port:-${UVICORN_PORT:-8000}}"
+        export FLOWGATE_BIND_HOST FLOWGATE_PORT
+        set -- "$@" --no-access-log
+    fi
+    echo "[entrypoint] not installed yet; starting: $*"
+    exec "$@"
+fi
+
+# ── Defaults for required config (overridable via -e / compose environment) ──
 : "${CONTEXT:=/flowgate}"
 : "${ALLOWED_ORIGIN:=}"  # blank fails closed (0371 NR0007 §2); same-origin client unaffected
 : "${DB_TYPE:=sqlite3}"
@@ -33,13 +91,7 @@ SECRETS_FILE="$FLOWGATE_STORAGE_DIR/.flowgate-secrets.env"
 
 # ── Load previously persisted secrets (does not override explicit env) ───────
 if [ -f "$SECRETS_FILE" ]; then
-    while IFS='=' read -r k v; do
-        [ -z "$k" ] && continue
-        case "$k" in \#*) continue ;; esac
-        if [ -z "$(printenv "$k" || true)" ]; then
-            export "$k=$v"
-        fi
-    done < "$SECRETS_FILE"
+    load_env_file "$SECRETS_FILE"
 fi
 
 gen() { python -c 'import secrets; print(secrets.token_hex(32))'; }
