@@ -10,10 +10,9 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
-import Button from '../../../../../components/ui/Button.vue'
+import Button from '../../components/ui/Button.vue'
 import { useI18n } from 'vue-i18n'
-import type { RunGateResult, SettingsNode } from './useGateDecision'
-import { checkOperationErrorKey, checkSettingsSummary } from './useGateDecision'
+import { checkOperationErrorKey, checkSettingsSummary, type RunGateResult, type SettingsNode } from '@/features/document'
 // hideTarget: the card's document tab does not show the target line.
 const props = defineProps<{ node?: SettingsNode | null; decision?: RunGateResult | null; errorCode?: string | null; hideTarget?: boolean }>()
 const { t } = useI18n()

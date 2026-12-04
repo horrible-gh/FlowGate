@@ -48,7 +48,7 @@
 </template>
 
 <script setup lang="ts">
-import type { ExplorerProject } from '../projectExplorer/projectExplorerTree'
+import type { ExplorerProject } from '@/features/project/explorer/projectExplorerTree'
 import DesignerHeader from '../top/DesignerHeader.vue'
 import DesignerMenuBar from '../top/DesignerMenuBar.vue'
 import DesignerToolbar from '../top/DesignerToolbar.vue'

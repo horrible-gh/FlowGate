@@ -23,10 +23,10 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import Button from '../../../../components/ui/Button.vue'
-import EmptyState from '../../../../components/ui/EmptyState.vue'
-import ErrorState from '../../../../components/ui/ErrorState.vue'
-import LoadingState from '../../../../components/ui/LoadingState.vue'
+import Button from '../ui/Button.vue'
+import EmptyState from '../ui/EmptyState.vue'
+import ErrorState from '../ui/ErrorState.vue'
+import LoadingState from '../ui/LoadingState.vue'
 
 withDefaults(
   defineProps<{

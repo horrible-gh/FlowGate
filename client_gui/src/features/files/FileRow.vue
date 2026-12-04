@@ -45,7 +45,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { FlowFileNode } from '@/features/project'
-import ExplorerRowFrame from '@/features/designer/shared/ExplorerRowFrame.vue'
+import ExplorerRowFrame from '@/components/explorer/ExplorerRowFrame.vue'
 import StatusBadge from './StatusBadge.vue'
 import type { ChangeStatus, ExplorerRow } from './fileExplorerModel'
 

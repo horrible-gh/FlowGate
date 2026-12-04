@@ -26,7 +26,7 @@ describe('features/designer/inspector structure (flowgate.v02.0036)', () => {
       /^vue-i18n$/,
       /^\.\.\/\.\.\/\.\.\/components\/ui\/[A-Za-z]+\.vue$/,
       /^\.\/[A-Za-z]+(\.vue)?$/,
-      /^\.\.\/center\/canvas\/flowNodeKinds$/,
+      /^\.\.\/\.\.\/palette\/flowNodeKinds$/,
       /^\.\.\/center\/graph\/flowGraph$/,
     ]
     for (const name of INSPECTOR_FILES) {

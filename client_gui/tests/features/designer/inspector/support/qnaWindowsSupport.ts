@@ -3,10 +3,10 @@
 // out; the windows are this tab's (module) list, closed between cases with closeAllQnaWindows.
 import { defineComponent, h, type PropType } from 'vue'
 import QnaTab from '@/features/designer/inspector/features/qna/QnaTab.vue'
-import QnaWindowHost from '@/features/designer/inspector/features/qna/QnaWindowHost.vue'
+import QnaWindowHost from '@/features/qna/QnaWindowHost.vue'
 import type { InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 
-export { closeAllQnaWindows } from '@/features/designer/inspector/features/qna/useQnaWindows'
+export { closeAllQnaWindows } from '@/features/qna/useQnaWindows'
 
 export const QnaTabWithWindows = defineComponent({
   props: {

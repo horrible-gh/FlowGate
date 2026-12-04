@@ -309,5 +309,5 @@ export function inspectorApprovalFailure(code: string | null, status: number | n
 }
 
 export { gateHeaderState } from '../center/canvas/gateHeaderState'
-export { flowNodeKindView, flowNodeHeaderIcon } from '../center/canvas/flowNodeKinds'
+export { flowNodeKindView, flowNodeHeaderIcon } from '../../palette/flowNodeKinds'
 export type { RunGateState, RunGateResult, SettingsNode, SettingsMergeTargetState } from '@/features/document'

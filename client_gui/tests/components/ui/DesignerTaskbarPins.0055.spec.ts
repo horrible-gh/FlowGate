@@ -9,7 +9,7 @@ import { CANVAS_ICON, KIND_ICONS, MENU_CARD_ICONS, MENU_ICON, PIN_ICONS } from '
 import { projectWindowUi } from '@/features/project/windowState'
 import { documentNumberBadge, modelessKindOf, modelessStyle, taskbarCapacity } from '@/core/overlay/modelessRegistry'
 import { flowTerminalUi } from '@/features/designer/flowTerminal/state'
-import { flowAttachmentUi } from '@/features/designer/flowAttachments/state'
+import { flowAttachmentUi } from '@/features/flowAttachments/state'
 
 const style = vi.hoisted(() => ({ value: 'modern' }))
 vi.mock('@shared/api', async (original) => ({ ...await original<typeof import('@shared/api')>(), getRequest: vi.fn(async () => ({ data: { settings: { designer_taskbar_style: style.value } } })), patchRequest: vi.fn(async () => ({ data: { settings: {} } })) }))

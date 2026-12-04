@@ -41,20 +41,22 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { documentContentRead, documentRead } from '@/features/document'
-import { useInspectorResource } from '../../inspector/useInspectorResource'
+import { useInspectorResource } from '@/features/project/useInspectorResource'
 import type { QaOpenItem } from '@/features/document'
-import type { InspectorTarget } from '../../inspector/inspectorTarget'
-import type { QnaItemView } from '../../inspector/features/qna/qnaModel'
-import { useQna } from '../../inspector/features/qna/useQna'
-import { openQnaWindow } from '../../inspector/features/qna/useQnaWindows'
+import type { QnaTarget } from '@/features/qna/qnaTarget'
+import type { QnaItemView } from '@/features/qna/qnaModel'
+import { useQna } from '@/features/qna/useQna'
+import { openQnaWindow } from '@/features/qna/useQnaWindows'
+import { installQnaMessages } from '@/features/qna/messages'
 import { relativeNotificationTime } from './notificationAiModel'
 import LineIcon, { type LineIconName } from '@/components/ui/LineIcon.vue'
-const props = defineProps<{ target: InspectorTarget; rows: QaOpenItem[]; flowName: string; refreshKey: number }>()
+const props = defineProps<{ target: QnaTarget & { readonly docType: string | null }; rows: QaOpenItem[]; flowName: string; refreshKey: number }>()
 const body = useInspectorResource({ target: () => props.target, read: documentContentRead, events: ['document_explorer_refresh'] })
 const metadata = useInspectorResource({ target: () => props.target, read: documentRead, events: ['document_explorer_refresh'] })
 const documentTitle = computed(() => metadata.status.value === 'error' ? props.target.docId ?? '' : metadata.data.value?.title || props.target.docId || '')
-const target = computed<InspectorTarget>(() => ({ ...props.target, title: documentTitle.value, cardDocuments: [{ slot: 'notification', docId: props.target.docId, docType: props.target.docType, author: null, title: documentTitle.value, status: null, docReviewStatus: null, hasBody: body.status.value !== 'error' && body.data.value?.missing === false && !!body.data.value.content.trim(), bodyState: body.data.value?.reason ?? null }] }))
+const target = computed(() => ({ ...props.target, title: documentTitle.value, cardDocuments: [{ slot: 'notification', docId: props.target.docId, docType: props.target.docType, author: null, title: documentTitle.value, status: null, docReviewStatus: null, hasBody: body.status.value !== 'error' && body.data.value?.missing === false && !!body.data.value.content.trim(), bodyState: body.data.value?.reason ?? null }] }))
 const { t, te, locale } = useI18n()
+installQnaMessages(useI18n({ useScope: 'global' }))
 const n = (key: string) => `gui.designer.top.notifications.${key}`
 const k = (key: string) => `gui.inspector.qna.${key}`
 const actions = ['question_all', 'question_reply', 'question_robot']

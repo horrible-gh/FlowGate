@@ -137,23 +137,24 @@
 // The questions, the answer form and the AI line read and write through their own useQna of `target`.
 import { computed, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Button from '../../../../../components/ui/Button.vue'
-import LineIcon from '../../../../../components/ui/LineIcon.vue'
-import ModelessShell from '../../../../../components/ui/ModelessShell.vue'
-import Select, { type SelectOption } from '../../../../../components/ui/Select.vue'
-import Textarea from '../../../../../components/ui/Textarea.vue'
-import InspectorFailureIcon from '../../parts/InspectorFailureIcon.vue'
-import InspectorPaneState from '../../parts/InspectorPaneState.vue'
-import InspectorReason from '../../parts/InspectorReason.vue'
-import InspectorStatusChip, { type InspectorChipTone } from '../../parts/InspectorStatusChip.vue'
-import type { InspectorTarget } from '../../inspectorTarget'
+import Button from '../../components/ui/Button.vue'
+import LineIcon from '../../components/ui/LineIcon.vue'
+import ModelessShell from '../../components/ui/ModelessShell.vue'
+import Select, { type SelectOption } from '../../components/ui/Select.vue'
+import Textarea from '../../components/ui/Textarea.vue'
+import InspectorFailureIcon from '../../components/inspector/InspectorFailureIcon.vue'
+import InspectorPaneState from '../../components/inspector/InspectorPaneState.vue'
+import InspectorReason from '../../components/inspector/InspectorReason.vue'
+import InspectorStatusChip, { type InspectorChipTone } from '../../components/inspector/InspectorStatusChip.vue'
+import type { QnaTarget } from './qnaTarget'
 import { qnaBodyLine, type QnaAvailability, type QnaItemState, type QnaItemView, type QnaSide } from './qnaModel'
 import { useQna } from './useQna'
+import { installQnaMessages } from './messages'
 import type { QnaWindow } from './useQnaWindows'
 
 const props = defineProps<{
   /** The target the windows were opened for (its document's questions). */
-  target: InspectorTarget
+  target: QnaTarget
   /** The open windows of that document, in opening order. */
   windows: readonly QnaWindow[]
   /** read only history — the questions and answers are read, nothing is answered. */
@@ -163,6 +164,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [itemId: number] }>()
 
 const { t, locale } = useI18n()
+installQnaMessages(useI18n({ useScope: 'global' }))
 
 const k = (key: string) => `gui.inspector.qna.${key}`
 

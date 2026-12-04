@@ -4,7 +4,7 @@
 // Frame's window host (QnaWindowHost) draws them, one group per document; the selected target, when it is a group's
 // document, refreshes the group's target (its read-only verdict and card lines).
 import { shallowRef } from 'vue'
-import type { InspectorTarget } from '../../inspectorTarget'
+import type { QnaTarget } from './qnaTarget'
 
 export interface QnaWindow {
   /** The window's key: its document and question. */
@@ -18,15 +18,18 @@ export interface QnaWindowDocument {
   /** projectId · flowId · docId of the target. */
   readonly key: string
   /** The target the windows were opened for (the latest selected target of the same document). */
-  readonly target: InspectorTarget
+  readonly target: QnaTarget
   readonly windows: readonly QnaWindow[]
 }
 
 /** Every document with an open window, in opening order. Replaced on each change (never changed in place). */
 export const qnaWindowDocuments = shallowRef<readonly QnaWindowDocument[]>([])
 
+/** How many Frame hosts are mounted; the app-level host draws the windows only while there is none. */
+export const qnaWindowFrames = shallowRef(0)
+
 /** The window group of a target: its document's key, or null (a target without a document has no questions). */
-export function qnaWindowKey(target: Pick<InspectorTarget, 'projectId' | 'flowId' | 'docId'> | null): string | null {
+export function qnaWindowKey(target: Pick<QnaTarget, 'projectId' | 'flowId' | 'docId'> | null): string | null {
   return target?.docId ? [target.projectId, target.flowId, target.docId].join('\n') : null
 }
 
@@ -39,7 +42,7 @@ export function nextQnaWindowPlace(): { x: number; y: number } {
 }
 
 /** Opens a question's window for the target's document; a window already open stays where it is. */
-export function openQnaWindow(target: InspectorTarget, itemId: number): void {
+export function openQnaWindow(target: QnaTarget, itemId: number): void {
   const key = qnaWindowKey(target)
   if (!key) return
   const documents = qnaWindowDocuments.value
@@ -61,7 +64,7 @@ export function closeQnaWindow(key: string, itemId: number): void {
 }
 
 /** The selected target of a document with open windows becomes their target (the same document, read again). */
-export function followQnaWindowTarget(target: InspectorTarget | null): void {
+export function followQnaWindowTarget(target: QnaTarget | null): void {
   const key = qnaWindowKey(target)
   if (!key || !target) return
   const documents = qnaWindowDocuments.value

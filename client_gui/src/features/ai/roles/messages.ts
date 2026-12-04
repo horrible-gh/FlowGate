@@ -1,4 +1,4 @@
-import settingsMessages from '@/features/designer/inspector/features/settings/messages'
+import settingsMessages from '../cardSettings/messages'
 const messages = {
   ko: { title: 'AI 역할 기본값', setup: 'AI 설정', instruction: '지시 AI', execution: '실행 AI', review: '검수 AI', not_used: '사용하지 않음', unset: '미설정', legacy: '이전 설정', changed: '설정 변경됨', card_review: '카드 검수 역할 값', unavailable: '카드 AI 역할 설정을 사용할 수 없습니다' },
   en: { title: 'AI role defaults', setup: 'AI setup', instruction: 'Instruction AI', execution: 'Execution AI', review: 'Review AI', not_used: 'Do not use', unset: 'Not configured', legacy: 'Legacy setting', changed: 'Settings changed', card_review: 'Card review role value', unavailable: 'Card AI role settings are unavailable' },

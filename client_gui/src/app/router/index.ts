@@ -2,7 +2,6 @@ import { defineComponent } from 'vue'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { installAuthGuard } from '@/core/router/guard'
 import { AiSettingsView } from '@/features/ai'
-import { DesignerShell } from '@/features/designer'
 import { installSettingsAccessGuard, SettingsLayout, SETTINGS_UNKNOWN_ROUTE } from '@/features/settings/routing'
 import DashboardView from '../dashboard/DashboardView.vue'
 import { PLACEHOLDER_NAV_KEYS } from '../navigation'
@@ -130,7 +129,7 @@ const settingsRoute: RouteRecordRaw = {
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'dashboard', component: DashboardView, meta: { navKey: 'dashboard' } },
   { path: '/ai/:rest(.*)*', name: 'ai', component: AiSettingsView, meta: { navKey: 'ai' } },
-  { path: '/designer/:rest(.*)*', name: 'designer', component: DesignerShell, meta: { navKey: 'designer', fullscreen: true } },
+  { path: '/designer/:rest(.*)*', name: 'designer', component: () => import('@/features/designer').then((m) => m.DesignerShell), meta: { navKey: 'designer', fullscreen: true } },
   settingsRoute,
   ...placeholderRoutes,
   { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundView },

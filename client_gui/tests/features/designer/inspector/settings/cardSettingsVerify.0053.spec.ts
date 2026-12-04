@@ -18,7 +18,7 @@ import {
   cardSettingsVerifyOptions,
 } from '@/features/designer/inspector/features/settings/cardSettingsModel'
 import { AI_ADVANCED_FIELDS, AI_FIELDS, AI_GEAR_FIELDS } from '@/features/designer/inspector/features/settings/cardRolesModel'
-import messages from '@/features/designer/inspector/features/settings/messages'
+import messages from '@/features/ai/cardSettings/messages'
 
 const RUNS_PRESETS = [1, 2, 3, 5, 10]
 const MINUTES_PRESETS = [1, 2, 3, 5, 10]

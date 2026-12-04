@@ -22,15 +22,16 @@ loaders for Designer Git with additive pending-row/Base-dirty/Base-untracked
 fields, AI run ID/status/action scope, and `loadBaseFileDiff` /
 `loadMergeReviewFileDiff`.
 
-`designer/` holds v0.2 Designer components. `designer/projectExplorer/` provides
-Project > Group > Flow navigation: ProjectExplorer/ProjectTree/ProjectRow/GroupRow/
-FlowRow, the ExplorerRowFrame, and pure display-tree logic in
-`projectExplorerTree.ts`. The File Explorer (flowgate.v02.0024 T0005) moved to
+`designer/` holds v0.2 Designer components. `project/explorer/` (moved out of
+`designer/projectExplorer/` in F91-3) provides Project > Group > Flow navigation:
+ProjectExplorer/ProjectTree/ProjectRow/GroupRow/FlowRow, the ExplorerRowFrame, and
+pure display-tree logic in `projectExplorerTree.ts`; `designer/index.ts` re-exports
+`ProjectExplorer`. The File Explorer (flowgate.v02.0024 T0005) moved to
 `files/` in F91-2: DesignerFileExplorer, Toolbar/ScopeHeader/RootRow/Filter/Tree/
 FolderRow/FileRow and the read-only FileViewerWindow, re-exported by
-`designer/index.ts`. Both left-dock explorers share the thin `shared/ExplorerRowFrame` and
-`TreeCaret` primitives and `shared/ExplorerIcon` for Project/Group/folder/Flow
-icons. Designer has no API/store of its own and uses only the public store/types
+`designer/index.ts`. Both left-dock explorers share the thin
+`components/explorer/ExplorerRowFrame` and `TreeCaret` primitives and
+`components/explorer/ExplorerIcon` for Project/Group/folder/Flow icons. Designer has no API/store of its own and uses only the public store/types
 from `features/project`. `designer/index.ts` exports `ProjectExplorer`,
 `DesignerFileExplorer`, and `DesignerShell`.
 
@@ -66,10 +67,11 @@ without the library's default theme. Editing (move/connect/save), Inspector,
 Minimap, and Toolbar were left to later work.
 
 flowgate.v02.0030 added `designer/palette/`: `PalettePanel`, `PaletteCard`,
-`PaletteAddDialog`, pure `paletteCatalog.ts`, and glyph table `paletteIcons.ts`.
+`PaletteAddDialog`, pure `paletteCatalog.ts`, and glyph table `paletteIcons.ts`
+(the catalog and glyph table moved to `palette/` in F91-3).
 Default Design/Work/Control items follow mockup 03 (flowgate.v02.0053 T#8 shortened
 the Work Flow category to Work). `nodeKind` reuses keys from
-`center/canvas/flowNodeKinds.ts`; `docType` reuses FlowGate document type codes.
+`palette/flowNodeKinds.ts` (formerly `designer/center/canvas/`); `docType` reuses FlowGate document type codes.
 Palette emits only `select` and `drag-start` intentions (DataTransfer type
 `application/x-flowgate-palette-item`); it does not handle Canvas drop/node creation.
 Parents can own/persist custom entries through `v-model:custom-items`, with no
@@ -154,5 +156,20 @@ confirmation settings remain intention-event boundaries outside this component.
 `settings/`, added by flowgate.v02.0020, is the Environment Settings feature
 (mockups 11–14: workspace list/detail, System > Users/Security).
 `features/settings/index.ts` exports only routed screens.
+
+F91-3 moved the parts a screen without the Designer needs out of `designer/`: the Project Explorer to
+`project/explorer/`, notifications to `notifications/`, Flow attachments to `flowAttachments/`, the Q&A state,
+windows and strings (`useQna`, `qnaModel`, `useQnaWindows`, `QnaWindows`, `QnaWindowHost`, `messages`, typed by
+`QnaTarget`) to `qna/`, the project-event resource (`useInspectorResource`) and `cardIds` to `project/`, the
+Palette catalog, glyph table and Node kind contract to `palette/`, the gate settings summary and recovery refresh
+to `gate/`, the settings strings the AI role controls merge to `ai/cardSettings/messages.ts`, the explorer row
+primitives to `components/explorer/`, and the Inspector display parts used outside the Designer
+(`InspectorFailureIcon`, `InspectorReadFailure`, `InspectorPaneState`, `InspectorReason`, `InspectorStatusChip`)
+to `components/inspector/`. No file outside `designer/` imports `designer/`.
+`designer/inspector/useInspectorResource.ts` re-exports the resource with the gate resources, and the Inspector's
+`qna/` and `settings/` folders keep a `messages.ts` that re-exports the moved strings. The Inspector draws the Q&A
+windows while it is mounted; App mounts `QnaWindowHost` (`@/features/qna`) as the fallback that draws them when no
+Inspector is mounted, and the windows and notification rows merge `gui.inspector.qna` themselves. The router and
+App load `designer/index.ts` with a dynamic import, so the Designer chunk is fetched only when the Designer opens.
 
 Remaining feature migration belongs to follow-up groups.

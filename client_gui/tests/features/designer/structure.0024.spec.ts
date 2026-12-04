@@ -38,6 +38,8 @@ describe('features/designer structure (0024 T0005)', () => {
   it('owns no API/transport/store of its own: data comes only through the features/project public surface', () => {
     for (const file of FILES) {
       for (const spec of importsOf(read(file))) {
+        // F91-3: the parts moved out of the Designer (palette, Q&A, gate, notifications, Flow attachments, project tree).
+        if (/^@\/features\/((palette|qna|gate|notifications|flowAttachments)\/|project\/(cardIds|useInspectorResource|explorer\/))/.test(spec)) continue
         expect(spec, rel(file)).not.toMatch(/^@shared\/|^axios$|^pinia$|^vue-router$|^@\/features\/(?!(project|conversation|git|document|documentWindow|files)$)/)
         expect(spec, rel(file)).not.toMatch(/features\/project\/(api|store|types)/)
       }
@@ -54,15 +56,16 @@ describe('features/designer structure (0024 T0005)', () => {
   })
 
   it('keeps the Toolbar / Scope / Filter / Tree / Folder / File split and shares only thin row primitives', () => {
-    const OWNED = /^features\/designer\/(fileExplorer\/|shared\/|index\.ts$)/
-    const names = FILES.map(rel).filter((name) => OWNED.test(name)).sort()
+    const OWNED = /^(features\/designer\/(fileExplorer\/|index\.ts$)|components\/explorer\/)/
+    const SHARED_ROWS = filesUnder(join(SRC, 'components/explorer'))
+    const names = [...FILES, ...SHARED_ROWS].map(rel).filter((name) => OWNED.test(name)).sort()
     expect(names).toEqual([
       'features/designer/index.ts',
-      'features/designer/shared/ExplorerIcon.vue',
-      'features/designer/shared/ExplorerRowFrame.vue',
-      'features/designer/shared/TreeCaret.vue',
+      'components/explorer/ExplorerIcon.vue',
+      'components/explorer/ExplorerRowFrame.vue',
+      'components/explorer/TreeCaret.vue',
     ].sort())
-    for (const file of FILES.filter((f) => rel(f).startsWith('features/designer/shared/'))) {
+    for (const file of SHARED_ROWS) {
       expect(importsOf(read(file)), rel(file)).toEqual([])
     }
   })

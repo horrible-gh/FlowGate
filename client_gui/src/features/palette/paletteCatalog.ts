@@ -4,7 +4,7 @@
 //
 // Reuse, not a parallel structure: an item's `nodeKind` is the open Node kind key
 // of the Graph model (center/graph/flowGraph.ts `FlowGraphNode.kind`); the default items use
-// the known keys of center/canvas/flowNodeKinds.ts. `docType` is the FlowGate document type
+// the known keys of flowNodeKinds.ts. `docType` is the FlowGate document type
 // code (D / P / L / DB / N / WP / T / TS) a default item stands for, so the four 설계 items
 // that share the 'design' kind stay distinguishable. User-defined items have no document type
 // and use their own id as an open kind key — the Canvas draws an unknown kind with the default
@@ -14,7 +14,7 @@
 // definition contract holds them (the per-user UI settings are a closed field list), so the
 // Palette only emits them and whoever mounts it may keep them (PalettePanel v-model).
 
-import { flowNodeKindDisplay, type FlowNodeKindKey } from '../center/canvas/flowNodeKinds'
+import { flowNodeKindDisplay, type FlowNodeKindKey } from './flowNodeKinds'
 import { DEFAULT_PALETTE_ICON, isPaletteIconChoice, type PaletteIconKey } from './paletteIcons'
 
 export const PALETTE_CATEGORIES = ['design', 'workflow', 'control'] as const

@@ -19,7 +19,7 @@ import type { FlowGraph, FlowGraphCardDocument, FlowGraphNode } from '@/features
 import type { FlowDraftContent, FlowDraftSaveResult, FlowGraphSource } from '@/features/designer/center/graph/flowGraphSource'
 import { toFlowGraph } from '@/features/designer/center/graph/serverFlowGraphSource'
 import { toInspectorTarget } from '@/features/designer/inspector/inspectorTarget'
-import { DEFAULT_PALETTE_ITEMS, paletteItemDefinition, paletteNodeSpec, readPaletteDragData, writePaletteDragData } from '@/features/designer/palette/paletteCatalog'
+import { DEFAULT_PALETTE_ITEMS, paletteItemDefinition, paletteNodeSpec, readPaletteDragData, writePaletteDragData } from '@/features/palette/paletteCatalog'
 import type { FlowCanvas } from '@/features/project'
 
 const line = (slot: string, docType: string, docId: string | null, author: 'human' | 'run'): FlowGraphCardDocument => ({

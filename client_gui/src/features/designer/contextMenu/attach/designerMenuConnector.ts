@@ -41,7 +41,7 @@ import { useI18n } from 'vue-i18n'
 import type { DesignerCenterSession } from '../../center/designerCenterSession'
 import type { FlowGraph } from '../../center/graph/flowGraph'
 import { isEdgeProgressed } from '../../center/graph/edgeProgress'
-import { cardCopyId } from '../../center/graph/cardIds'
+import { cardCopyId } from '@/features/project/cardIds'
 import { isEdgeProtected } from '../../center/run/flowRunLock'
 import type { FlowCardMenuItem, FlowCardMenuKey } from '../../center/run/flowCardMenu'
 import {
@@ -49,7 +49,7 @@ import {
   PALETTE_DRAG_MIME,
   paletteItemDefinition,
   type PaletteItemDefinition,
-} from '../../palette/paletteCatalog'
+} from '@/features/palette/paletteCatalog'
 import { canvasMenu, canvasNodeTarget, type ArrangeChoice, type CardRunItem } from '../canvasMenu'
 import { attachNativeMenuBlock, openContextMenu } from '../entry'
 import { fileExplorerMenu, type FileAvailability } from '../fileExplorerMenu'

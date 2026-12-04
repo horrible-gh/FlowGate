@@ -6,7 +6,7 @@ import AttachmentRequestItem from '@/features/attachmentRequests/AttachmentReque
 import { attachmentFileKey } from '@/features/attachmentRequests/registeredFile'
 import TimelineAttachments from '@/features/conversation/TimelineAttachments.vue'
 import { ATTACHMENT_REQUEST_ROW, type AttachmentRequestActivity } from '@/features/conversation/types'
-import { registerAttachmentFocus } from '@/features/designer/flowAttachments/focus'
+import { registerAttachmentFocus } from '@/features/flowAttachments/focus'
 import { toAttachmentRequest, type AttachmentRequest } from '@/features/document/api/attachmentRequests'
 
 // v02test.0074 card "6-화면" (1·3 연결): the file name of an APPROVED request row goes to that file in the Flow attachment

@@ -152,7 +152,7 @@
 // clears), a first size of 720 × 600 (placement.ts) and focusFile() for focusAttachment() (focus.ts).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useInspectorEvents } from '../inspector/useInspectorResource'
+import { useInspectorEvents } from '@/features/project/useInspectorResource'
 import { downloadFile, downloadZip, type FlowFile } from './api'
 import * as ops from './operations'
 import { UNDO_MS } from './undo'

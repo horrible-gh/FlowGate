@@ -3,17 +3,17 @@ import { resolve } from 'node:path'
 import { nextTick, ref } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as ops from '@/features/designer/flowAttachments/operations'
+import * as ops from '@/features/flowAttachments/operations'
 import { setCurrentUser } from '@/core/auth/currentUser'
 import { announceAuthSessionEnded, AUTH_SESSION_ENDED_EVENT } from '@shared/authSessionSignal'
-import type { FlowFile } from '@/features/designer/flowAttachments/api'
+import type { FlowFile } from '@/features/flowAttachments/api'
 
 // (R1): the Flow attachment work manager — pending deletes belong to the session, the
 // Project and the Flow, not to a window. Fake timers: nothing before five seconds, exactly one request at five.
 
 const order = vi.hoisted(() => [] as string[])
 const api = vi.hoisted(() => ({ readFiles: vi.fn(), deleteFile: vi.fn(), uploadFile: vi.fn(), downloadFile: vi.fn(), downloadZip: vi.fn() }))
-vi.mock('@/features/designer/flowAttachments/api', () => api)
+vi.mock('@/features/flowAttachments/api', () => api)
 vi.mock('@shared/api', () => ({
   getRequest: vi.fn(),
   serverLogout: vi.fn(async () => { order.push('serverLogout') }),

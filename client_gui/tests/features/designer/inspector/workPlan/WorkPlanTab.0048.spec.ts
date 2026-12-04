@@ -29,7 +29,7 @@ import { createInspectorRegistry, inspectorRegistry } from '@/features/designer/
 import type { InspectorTarget } from '@/features/designer/inspector/inspectorTarget'
 import { closeAllDocumentWindows, documentHistoryWindowList, documentWindowList } from '@/features/documentWindow'
 import { closeAllWorkPlanEditWindows, workPlanEditWindowList } from '@/features/workPlanWindow'
-import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/designer/inspector/useInspectorResource'
+import { INSPECTOR_REFRESH_COALESCE_MS } from '@/features/project/useInspectorResource'
 import { V01_TASK_NODE, prepareInspectorI18n, registrationModules, selectionOf, targetOf } from '../support/inspectorSupport'
 import { installProjectEventStream, removeProjectEventStream, type ProjectEventStream } from '../support/projectEventStream'
 import {

@@ -19,7 +19,7 @@ import DesignerCenter from '@/features/designer/center/DesignerCenter.vue'
 import { createDesignerCenterSession, type DesignerCenterSession } from '@/features/designer/center/designerCenterSession'
 import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import type { FlowDraftContent } from '@/features/designer/center/graph/flowGraphSource'
-import { DEFAULT_PALETTE_ITEMS, paletteItemDefinition, paletteNodeSpec, readPaletteDragData, writePaletteDragData } from '@/features/designer/palette/paletteCatalog'
+import { DEFAULT_PALETTE_ITEMS, paletteItemDefinition, paletteNodeSpec, readPaletteDragData, writePaletteDragData } from '@/features/palette/paletteCatalog'
 
 registerAppMessages(i18n)
 

@@ -2,18 +2,18 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import Window from '@/features/designer/flowAttachments/FlowAttachmentWindow.vue'
-import Host from '@/features/designer/flowAttachments/FlowAttachmentHost.vue'
-import { disposeFlowAttachmentOperations } from '@/features/designer/flowAttachments/operations'
+import Window from '@/features/flowAttachments/FlowAttachmentWindow.vue'
+import Host from '@/features/flowAttachments/FlowAttachmentHost.vue'
+import { disposeFlowAttachmentOperations } from '@/features/flowAttachments/operations'
 
 // flowgate.v02test.0074.0013-T (TR0014): a file dragged onto the Designer is never opened by the browser.
 // dragover / drop are always prevented while the drag carries `Files`; a drop made while the Flow's archive state is
 // still being read is held and goes up once the state is known; where nothing can be uploaded, a "cannot upload here"
 // overlay shows the reason before the drop.
 const api = vi.hoisted(() => ({ readFiles: vi.fn(), deleteFile: vi.fn(), uploadFile: vi.fn(), downloadFile: vi.fn(), downloadZip: vi.fn() }))
-vi.mock('@/features/designer/flowAttachments/api', () => api)
+vi.mock('@/features/flowAttachments/api', () => api)
 vi.mock('@shared/api', () => ({ getRequest: vi.fn(async () => ({ data: { requests: [] } })) }))
-vi.mock('@/features/designer/inspector/useInspectorResource', () => ({ useInspectorEvents: vi.fn() }))
+vi.mock('@/features/project/useInspectorResource', () => ({ useInspectorEvents: vi.fn() }))
 
 const global = { plugins: [createI18n({ legacy: false, locale: 'ko', messages: { ko: {} } })], stubs: { AttachmentRequestItem: true, Teleport: true } }
 let wrapper: ReturnType<typeof mount> | undefined

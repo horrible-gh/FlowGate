@@ -197,8 +197,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { words } from '../flowAttachments/words'
-import { flowAttachmentUi } from '../flowAttachments/state'
+import { words } from '@/features/flowAttachments/words'
+import { flowAttachmentUi } from '@/features/flowAttachments/state'
 import { words as terminalWordSets } from '../flowTerminal/words'
 import { flowTerminalUi, terminalButtonState } from '../flowTerminal/state'
 import {
