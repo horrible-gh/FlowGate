@@ -518,6 +518,7 @@ export default {
         queued: 'Waiting',
         running: 'Running',
         empty: 'No commands waiting or running',
+        force_end: 'Force end',
       },
     },
   },

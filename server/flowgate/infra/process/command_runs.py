@@ -199,6 +199,25 @@ def request_cancel(run_id: str) -> bool:
         [now_iso(), run_id]))
 
 
+FORCE_ENDED_PREFIX = "force_ended:"
+
+
+def force_end(run_id: str, error_code: str) -> dict | None:
+    """명령 실행 screen [강제종료]: end a running row now, whoever holds its claim. The claim moves
+    to ``force_ended:<claim>`` so a worker still alive can renew, record or end nothing more; its
+    RAM goes back to the budget. None = the row is not running."""
+    now = now_iso()
+    row = get(run_id)
+    if row is None or row["status"] != RUNNING:
+        return None
+    affected = get_store()._execute_affected(
+        "UPDATE command_runs SET status = 'cancelled', error_code = ?, cancel_requested = 1,"
+        " lease_owner = ?, lease_until = NULL, ram_mb = 0, recovery_reason = 'force_ended_by_user',"
+        " finished_at = ?, updated_at = ? WHERE run_id = ? AND status = 'running'",
+        [error_code, FORCE_ENDED_PREFIX + claim_of(row.get("lease_owner")), now, now, run_id])
+    return get(run_id) if affected else None
+
+
 # ── recovery (every write fenced to the recovery claim) ─────────────────────
 
 def recovery_owner(owner: str | None) -> str:

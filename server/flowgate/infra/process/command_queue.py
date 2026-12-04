@@ -685,6 +685,53 @@ def _recover(row: dict, early: bool = False) -> str:
     return "ended" if ended is not None else "kept"
 
 
+FORCE_ENDED = "command_force_ended"
+
+
+def force_end(line: str, request_id: str, actor_user_id: str | None = None) -> dict | None:
+    """명령 실행 screen [강제종료] on one row of the waiting / running list: the request ends now,
+    whatever state it is in and whoever holds it -- no owner-server or tree proof is asked for, so
+    a run left behind by a server that went away is cleared too. A waiting request is cancelled; a
+    running one is told to stop, what is still provably its own on this host is killed (best
+    effort) and the row is ended ``cancelled`` (``command_force_ended``), giving its line's room and
+    its RAM back. ``selfcheck`` rows are Self-check runs (``self_check.queue.force_end``) or TR
+    approval requests. Returns the row as it ended up; None = no such request."""
+    if line == command_limits.SELFCHECK and db.get(request_id) is None:
+        from flowgate.delivery.report.self_check import queue as selfcheck_queue
+        ended = selfcheck_queue.force_end(request_id, actor_user_id)
+    else:
+        ended = _force_end_command(request_id)
+    _ended(ended or {})
+    wake()
+    return ended
+
+
+def _force_end_command(run_id: str) -> dict | None:
+    row = db.get(run_id)
+    if row is None or row["status"] in db.TERMINAL:
+        return row
+    if row["status"] == db.QUEUED:
+        ended = db.end_queued(run_id, db.CANCELLED, FORCE_ENDED, cancel=True)
+        if ended is not None:
+            return ended
+        row = db.get(run_id) or row
+    if row["status"] != db.RUNNING:
+        return row
+    db.request_cancel(run_id)
+    with _local_lock:
+        event = _local_cancel.get(run_id)
+    if event is not None:
+        event.set()
+    if row.get("spawn_started_at") and row.get("host_node_key") in (None, _host()):
+        record = _proof_row(row)
+        try:
+            from flowgate.delivery.report.self_check import proof
+            proof.terminate_tree(record, wait=2.0)
+        except Exception:  # noqa: BLE001 -- the operator ends it anyway
+            _log.warning("command %s: killing its processes before the forced end failed", run_id, exc_info=True)
+    return db.force_end(run_id, FORCE_ENDED) or db.get(run_id)
+
+
 def cancel_source(source_ref: str) -> list[dict]:
     """F127-8: cancel every queued / running request of ``source_ref`` (a card run nobody waits for
     any more). A running one whose owning server is proved dead is recovered at once instead of
