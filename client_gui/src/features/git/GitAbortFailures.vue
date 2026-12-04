@@ -31,6 +31,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAbortMergeConfirm, type ForceCleanupOutcome } from './abortMerge'
+import { useDevice } from '@/core/device'
 import { openGateCard } from './gateOperations'
 import { useGitPanel } from './gitSession'
 import type { GitAbortFailureSession } from './types'
@@ -39,7 +40,10 @@ const { t } = useI18n()
 const ctx = useGitPanel()
 const session = ctx.session
 const { askForceCleanup } = useAbortMergeConfirm()
-const isAdmin = computed(() => ctx.isAdmin?.() === true)
+// The administrator's forced clean-up is a PC-screen action: a phone or tablet shows neither the list nor its outcome, and
+// never reads it.
+const { isDesktop } = useDevice()
+const isAdmin = computed(() => isDesktop.value && ctx.isAdmin?.() === true)
 const items = ref<GitAbortFailureSession[]>([])
 const outcome = ref<ForceCleanupOutcome | null>(null)
 const outcomeText = computed(() => {

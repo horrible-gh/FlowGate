@@ -60,10 +60,10 @@
                   <pre>{{ segment.chunk.theirs.join('\n') || ' ' }}</pre>
                 </div>
               </div>
-              <label class="gx-chunk-label" :for="`gx-chunk-${segment.chunk.number}`">{{ t('gui.git.resolver.result') }}</label>
+              <label class="gx-chunk-label gx-chunk-edit" :for="`gx-chunk-${segment.chunk.number}`">{{ t('gui.git.resolver.result') }}</label>
               <textarea
                 :id="`gx-chunk-${segment.chunk.number}`"
-                class="gx-input gx-textarea gx-chunk-result"
+                class="gx-input gx-textarea gx-chunk-result gx-chunk-edit"
                 :value="drafts[segment.chunk.number]?.text ?? ''"
                 :placeholder="t('gui.git.resolver.result_placeholder')"
                 :rows="Math.min(12, Math.max(3, segment.chunk.ours.length + segment.chunk.theirs.length))"

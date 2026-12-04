@@ -497,4 +497,20 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .gq-notice b { color:#b9c9db; font-weight:600 }
 .gq-notice.is-warn b { color:#ffc072 }
 .gq-notice.is-error b { color:#ff96a6 }
+/* F91: phones and tablets (`data-device` other than desktop): rows and buttons at least 44px. */
+html[data-device]:not([data-device='desktop']) .mseg button,
+html[data-device]:not([data-device='desktop']) .big,
+html[data-device]:not([data-device='desktop']) .inp,
+html[data-device]:not([data-device='desktop']) .pick,
+html[data-device]:not([data-device='desktop']) .tb,
+html[data-device]:not([data-device='desktop']) .gq-link { min-height:44px }
+html[data-device]:not([data-device='desktop']) .inp,
+html[data-device]:not([data-device='desktop']) .pick { font-size:16px }
+html[data-device]:not([data-device='desktop']) .li { min-height:44px }
+html[data-device]:not([data-device='desktop']) .fold,
+html[data-device]:not([data-device='desktop']) .gq-files { min-height:44px; display:flex; align-items:center }
+html[data-device]:not([data-device='desktop']) .atop { min-height:44px }
+html[data-device]:not([data-device='desktop']) .ib,
+html[data-device]:not([data-device='desktop']) .ib.sm,
+html[data-device]:not([data-device='desktop']) .gq-diff { min-width:44px; min-height:44px }
 </style>

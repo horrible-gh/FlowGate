@@ -7,6 +7,7 @@
         :key="`${row.letterKind}:${row.path}`"
         :path="row.path"
         :letter="row.letter"
+        :interactive="isDesktop"
         @select="ctx.openDiff('dirty', row.path, row.letter)"
       />
       <button v-if="hiddenRows > 0" type="button" class="gx-files-more" data-test="git-dirty-more" @click="expanded = true">
@@ -46,11 +47,14 @@
 // revert off: the received part is never sent as if it were everything.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useDevice } from '@/core/device'
 import GitFileRow from './GitFileRow.vue'
 import { FILE_PREVIEW, useGitPanel } from './gitSession'
 import type { GitFileLetter } from './types'
 
 const { t } = useI18n()
+// The base diff the rows open is the Designer centre's; a phone / tablet has none, so its rows are plain lines there.
+const { isDesktop } = useDevice()
 const ctx = useGitPanel()
 const session = ctx.session
 
