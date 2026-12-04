@@ -329,29 +329,29 @@ async function answer(row: (typeof questionRows.value)[number]): Promise<void> {
     if (!item) throw new Error('item')
     const title = meta.status === 'fulfilled' ? meta.value.title || row.doc_id : row.doc_id
     const body = content.status === 'fulfilled' ? content.value : null
-    openQnaWindow(
-      {
-        projectId: pid,
-        flowId: row.flowId,
-        docId: row.doc_id,
-        cardDocuments: [
-          {
-            slot: 'notification',
-            docId: row.doc_id,
-            docType: row.type_code ?? null,
-            author: null,
-            title,
-            status: null,
-            docReviewStatus: null,
-            hasBody: !!body && body.missing === false && !!body.content.trim(),
-            bodyState: body?.reason ?? null,
-          },
-        ],
-        readOnly: null,
-        title,
-      } as Parameters<typeof openQnaWindow>[0],
-      item.id,
-    )
+    // Built as a value first, as the Designer's NotificationQuestionDocument does: the card line carries the same
+    // fields as there, which QnaTargetLine does not declare, so casting the literal fails vue-tsc (TS2352).
+    const target = {
+      projectId: pid,
+      flowId: row.flowId,
+      docId: row.doc_id,
+      cardDocuments: [
+        {
+          slot: 'notification',
+          docId: row.doc_id,
+          docType: row.type_code ?? null,
+          author: null,
+          title,
+          status: null,
+          docReviewStatus: null,
+          hasBody: !!body && body.missing === false && !!body.content.trim(),
+          bodyState: body?.reason ?? null,
+        },
+      ],
+      readOnly: null,
+      title,
+    }
+    openQnaWindow(target, item.id)
   } catch {
     answerFailed.value = row.key
   } finally {
