@@ -7,6 +7,6 @@
     "canvas": "{{route:cards.canvas}}",
     "current_run": "{{route:cards.run_current}}"
   },
-  "response": "保存済みの状態を返します。Flowとカードはflow_nameとcard_nameで表示します。",
+  "response": "読み取り専用です。保存済みの状態だけを返し、作業を開始しません。チャットから呼ぶと適用されたchat_modeも返し、edit_onceに失敗するとread_onlyになります。Flowとカードはflow_nameとcard_nameで表示します。",
   "errors": "認証に失敗した場合やFlowを参照できない場合は、応答のエラーを確認します。"
 }

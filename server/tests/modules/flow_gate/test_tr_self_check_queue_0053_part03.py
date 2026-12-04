@@ -55,7 +55,7 @@ def test_quota_ten_starts_then_refusal_and_timeout_clamp(env):
     from flowgate.delivery.report.self_check import quota
     for remaining in range(9, -1, -1):
         row = env.admit(DOCS[P][0], timeout_seconds=3600)
-        assert row["timeout_seconds"] == 60                    # clamped to the card default of 1 minute
+        assert row["timeout_seconds"] == 300                   # clamped to the card default of 300 seconds
         assert row["verification"]["remaining"] == remaining + 1
         assert queue.dispatch_once()
         final = service.public(_row(row["self_check_run_id"]))
@@ -77,7 +77,7 @@ def test_quota_waiting_superseded_cancelled_and_invalid_cost_nothing(env):
         env.admit(DOCS[P][0], timeout_seconds=0)
     third = env.admit(DOCS[P][0], timeout_seconds=10)
     assert third["verification"]["remaining"] == 10 and third["timeout_seconds"] == 10
-    assert third["verification"]["run_timeout_sec"] == 60
+    assert third["verification"]["run_timeout_sec"] == 300
 def test_quota_failed_and_timed_out_runs_count(env):
     failed = env.admit(DOCS[P][0], args=("missing.py",))
     assert queue.dispatch_once()
