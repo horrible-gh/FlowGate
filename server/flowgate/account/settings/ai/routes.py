@@ -323,6 +323,14 @@ def put_my_ai_providers(body: UserAiSettingsPut, user=Depends(get_current_user))
         raise _validation_error(exc)
 
 
+@router.post("/me/ai-providers/{provider_id}/test-provider")
+def test_my_ai_provider(provider_id: str, user=Depends(get_current_user)):
+    """F130: 실행 확인 of one of the caller's own saved API connections (one baseline prompt with
+    its stored key: a local API from this server toward a public address only, a remote API on
+    its Agent). Another user's AI is never tried. Diagnostic only — never persists anything."""
+    return _probe.probe_user_api(user["user_id"], provider_id)
+
+
 @router.put("/me/ai-default")
 def put_my_ai_default(body: UserAiDefaultPut, user=Depends(get_current_user)):
     try:

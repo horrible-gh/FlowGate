@@ -238,11 +238,23 @@ def _probe_saved_api(base: dict, provider_id: str) -> dict:
     except Exception:  # noqa: BLE001
         logger.warning("api provider probe crashed", exc_info=True)
         outcome = rt.ProbeOutcome(rt.PROBE_TRANSPORT_FAILED)
+    return _api_probe_result(base, outcome, remote, started)
+
+
+def _api_probe_result(base: dict, outcome, remote: bool, started: float) -> dict:
+    """The probe answer of one API prompt (system or personal, local or remote)."""
+    from flowgate.ai.invoke.engine import runtime as rt
+    from flowgate.ai.providers import connection_test as ct
+    from flowgate.ai.providers import endpoint_guard
+
     result = {**base, "duration_ms": int((time.monotonic() - started) * 1000),
               "timed_out": outcome.kind == rt.PROBE_TIMEOUT}
     if outcome.kind == rt.PROBE_OK and outcome.text.strip():
         where = " through its Agent" if remote else ""
         return {**result, "launched": True, "status": "ok", "message": f"The API answered{where}."}
+    if outcome.kind == rt.PROBE_LAUNCH_FAILED and outcome.detail == endpoint_guard.CODE_BLOCKED:
+        return {**result, "status": "api_failed", "reason": endpoint_guard.CODE_BLOCKED,
+                "message": "The API address is not a public internet address; nothing was sent."}
     if remote and outcome.kind == rt.PROBE_LAUNCH_FAILED and outcome.detail:
         reason = _remote_probe_reason(outcome.detail)
         return {**result, "status": "api_failed", "reason": reason,
@@ -251,6 +263,50 @@ def _probe_saved_api(base: dict, provider_id: str) -> dict:
               else ct.FAILURE_REASON.get(outcome.kind, "transport_failed"))
     return {**result, "status": "api_failed", "reason": reason,
             "message": f"The API connection test failed: {reason}."}
+
+
+def probe_user_api(owner_user_id: str, provider_id: str) -> dict:
+    """F130: 실행 확인 of the caller's own saved API connection -- one baseline prompt with
+    its stored key. A local one is called by this server toward a public address only
+    (personal_api); a remote one by its Agent (remote_api). Another user's AI or a system AI
+    is never tried here. Same answer shape as the system probe; nothing is stored and
+    neither the key nor the response body is returned."""
+    from flowgate.account.settings.ai import service as ai_settings
+    from flowgate.ai.invoke.engine import runtime as rt
+    from flowgate.ai.invoke.engine.providers import personal_api, remote_api
+    from flowgate.ai.providers import connection_test as ct
+
+    base = {
+        "ok": True, "exec_type": "api", "kind": "", "os": _tcs.current_os(),
+        "shell": _tcs.current_shell(), "launched": False, "timed_out": False,
+        "permission_skip": False, "exit_code": None, "duration_ms": None,
+        "stdout_tail": "", "stderr_tail": "",
+    }
+    try:
+        provider = ai_settings.selectable_provider(None, provider_id, owner_user_id)
+    except Exception:  # noqa: BLE001 — the probe must never surface as a 500
+        logger.warning("personal api probe could not resolve %s", provider_id, exc_info=True)
+        return {**base, "status": "skipped", "reason": "internal_error",
+                "message": "Could not read this API connection."}
+    if provider is None or provider.get("owner_scope") != "user":
+        return {**base, "status": "skipped", "reason": "provider_unavailable",
+                "message": "This API connection cannot be tested now (disabled or missing)."}
+    if provider.get("exec_type") != "api":
+        return {**base, "status": "skipped", "reason": "not_api",
+                "message": "This connection is not an API connection."}
+    if not provider.get("api_key_set"):
+        return {**base, "status": "skipped", "reason": "api_key_not_set",
+                "message": "This API connection has no API key."}
+    remote = provider.get("exec_location") == "remote"
+    base = {**base, "kind": provider.get("kind") or "", "exec_location": "remote" if remote else "local"}
+    started = time.monotonic()
+    try:
+        complete = remote_api.complete_prompt if remote else personal_api.complete_prompt
+        outcome = complete(provider, ct.BASELINE, timeout=API_PROBE_TIMEOUT_SEC, max_tokens=100)
+    except Exception:  # noqa: BLE001
+        logger.warning("personal api probe crashed", exc_info=True)
+        outcome = rt.ProbeOutcome(rt.PROBE_TRANSPORT_FAILED)
+    return _api_probe_result(base, outcome, remote, started)
 
 
 def _run_probe(

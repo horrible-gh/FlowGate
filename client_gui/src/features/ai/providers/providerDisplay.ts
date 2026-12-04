@@ -3,8 +3,8 @@
 import type { ExecLocation, ProviderExecType, ProviderItem } from '../types'
 
 // The 2x2 execution mode: where (local/remote) x how (CLI/API). F130: local API = this server
-// calls the endpoint (system AI only); remote API = the chosen Agent PC calls it (system AI and
-// my AI, like remote CLI). A personal local API would run on this server, so it cannot be picked.
+// calls the endpoint (system AI and my AI; my AI's address must be a public one); remote API =
+// the chosen Agent PC calls it (system AI and my AI, like remote CLI).
 export const EXEC_LOCATIONS: ExecLocation[] = ['local', 'remote']
 export const EXEC_TYPES: ProviderExecType[] = ['cli', 'api']
 
@@ -12,9 +12,14 @@ export function isExecTypeSupported(execType: ProviderExecType): boolean {
   return execType === 'cli' || execType === 'api'
 }
 
-export function isModePickable(location: ExecLocation, execType: ProviderExecType, owner: 'system' | 'user'): boolean {
-  if (execType === 'cli') return true
-  return location === 'remote' || owner === 'system'
+export function isModePickable(_location: ExecLocation, execType: ProviderExecType, _owner: 'system' | 'user'): boolean {
+  return isExecTypeSupported(execType)
+}
+
+// My AI's local CLI can be saved, but it never runs (the server does not run a user's program),
+// so the dialog says so under the mode.
+export function isPersonalLocalCli(location: ExecLocation, execType: ProviderExecType, owner: 'system' | 'user'): boolean {
+  return owner === 'user' && location === 'local' && execType === 'cli'
 }
 
 export function modeKey(item: Pick<ProviderItem, 'exec_type' | 'exec_location'>): string {

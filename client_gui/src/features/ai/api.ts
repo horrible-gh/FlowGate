@@ -189,6 +189,14 @@ export async function probeSystemAi(provider: ProviderItem): Promise<AiProbeResu
   )
 }
 
+// F130: 실행 확인 of one of my own saved API connections (its saved settings and key on the server).
+export async function probeMyAi(provider: ProviderItem): Promise<AiProbeResult> {
+  return call(
+    () => postRequest<AiProbeResult>(`/api/v1/me/ai-providers/${encodeURIComponent(provider.id)}/test-provider`, {}),
+    String(i18n.global.t('gui.ai.providers.test_start_failed')),
+  )
+}
+
 // CLI model catalog and composition (flowgate.v02test.0097): the connection editor draws its
 // kind/version/model/effort lists from the server and lets the server build the command and name.
 export async function fetchCliModelCatalog(): Promise<CliModelCatalog> {

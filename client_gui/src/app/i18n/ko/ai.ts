@@ -82,6 +82,9 @@ export default {
       agent_missing: '저장된 에이전트를 찾을 수 없습니다. 다시 고르세요.',
       agent_no_api: 'API를 실행할 수 있는(ai_api) 에이전트가 없습니다.',
       remote_api_hint: 'API 호출은 이 에이전트 PC가 curl로 보냅니다. 키와 요청 본문은 명령줄에 남지 않습니다.',
+      // F130: my AI's local API is called by this server (public addresses only); its local CLI never runs.
+      personal_local_api_hint: 'API 호출은 FlowGate 서버가 보냅니다. 공개 인터넷 주소만 쓸 수 있고, 내부 주소(localhost, 사내망)는 저장할 수 없습니다. 사내망 모델은 원격 API로 등록하세요.',
+      personal_local_cli_note: '내 AI의 로컬 CLI는 서버에서 실행하지 않아 카드·대화의 AI 목록에 나오지 않습니다. 원격 CLI나 API로 등록하세요.',
       field_api_base_url: 'API Base URL',
       field_api_model: '모델명',
       field_api_key: 'API 키',
@@ -264,6 +267,7 @@ export default {
         remote_agent_unassigned: '대상 에이전트가 지정되지 않음',
         remote_agent_unavailable: '대상 에이전트를 쓸 수 없음',
         remote_agent_offline: '대상 에이전트가 오프라인',
+        api_base_url_blocked: '공개 주소가 아님 (내부 주소로는 보내지 않음)',
         remote_agent_no_response: '에이전트가 작업을 받아 가지 않음',
         remote_agent_rejected: '에이전트가 작업을 거부함',
         remote_agent_failed_before_start: '에이전트가 작업을 시작하지 못함',

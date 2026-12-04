@@ -204,6 +204,8 @@ export default {
         target_agent_no_api: '선택한 Agent가 API 실행(ai_api)을 보고하지 않았습니다. API를 실행할 수 있는 Agent를 고르세요.',
         invalid_url: 'http:// 또는 https://로 시작하는 주소를 넣으세요. 공백, 계정 정보, ? 또는 # 뒤 내용은 넣을 수 없습니다.',
         required_for_custom: '직접 입력에서는 반드시 입력해야 합니다.',
+        // F130: a personal local API is called by this server, so only a public address can be saved.
+        private_address: '내 AI의 로컬 API는 공개 인터넷 주소만 쓸 수 있습니다. localhost, 127.x, 10.x, 172.16~31.x, 192.168.x, 169.254.x 같은 내부 주소는 저장할 수 없습니다. 사내망 모델은 원격 API로 등록하세요.',
       },
       toast_invalid: '입력값이 올바르지 않습니다. 각 항목을 확인하세요.',
       unsaved_badge: '저장 안 됨',
