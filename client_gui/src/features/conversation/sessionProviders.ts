@@ -207,18 +207,20 @@ export function createSessionProviders(ctx: SessionContext): SessionProvidersMem
       return
     }
     const current = () => !ctx.disposed && gen === ctx.chatGen && state.activeChatId === null && sameScope(scope, state.scope)
+    // Read through a function: the assignment above would otherwise narrow providerOrigin past the await (TS2367).
+    const pickedInDraft = () => state.providerOrigin === 'user_pick'
     const mark = settingsMark()
     state.chatProviderStatus = 'loading'
     try {
       const [own] = await Promise.all([source.fetchChatSettings(scope), ctx.providersLoad])
       // The user picked an AI in the draft meanwhile: that pick stands (selectProvider settled the draft).
-      if (!current() || state.providerOrigin === 'user_pick') return
+      if (!current() || pickedInDraft()) return
       // A pick saved after this read was sent is newer than the read's.
       if (sameScope(own.sourceAccessScope, scope) && !pickConfirmedAfter(scope, mark)) state.settings.providerId = own.providerId ?? null
       applyDraftPick(flowPickOf(scope, mark, own.providerId ?? null))
       state.chatProviderStatus = 'ready'
     } catch (error) {
-      if (!current() || state.providerOrigin === 'user_pick') return
+      if (!current() || pickedInDraft()) return
       state.chatProviderStatus = 'error'
       state.chatProviderError = messageOf(error)
     }
