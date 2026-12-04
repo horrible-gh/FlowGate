@@ -18,6 +18,9 @@
 .env.*
 !.env.sample
 .install_token
+.install_token.*
+.install_admin.json
+.install_admin.json.*
 # Databases / dumps
 *.db
 *.sqlite

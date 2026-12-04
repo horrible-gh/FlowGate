@@ -42,6 +42,7 @@ async def lifespan(app: FastAPI):
     """Lifespan handler executed on server startup/shutdown."""
     _bootstrap()          # console encoding + pre-build PercentileTable
     install_server_logs()  # idempotent; see its definition below
+    _create_install_admin()  # F143 FR-5; after the migrations (config import) and bootstrap
     _recover_command_cards()  # see its definition below
     # Cooperative-shutdown signal for long-lived SSE streams. Without this, an
     # open EventSource keeps its response generator running forever, and uvicorn
@@ -198,6 +199,21 @@ def install_server_logs() -> None:
 
 # At import (uvicorn has already configured its loggers) and again at startup, in case anything reconfigured them.
 install_server_logs()
+
+
+def _create_install_admin() -> None:
+    """The administrator the install wizard left in a one-time file. On failure the file stays
+    for the next start and the login screen shows a notice (login-options)."""
+    try:
+        import install_admin
+
+        created, message = install_admin.create_pending()
+    except Exception as exc:
+        created, message = False, f"[install] administrator setup failed: {type(exc).__name__}"
+    if created is True:
+        logger.info(message)
+    elif created is False:
+        logger.error(message)
 
 
 def _recover_command_cards() -> None:
