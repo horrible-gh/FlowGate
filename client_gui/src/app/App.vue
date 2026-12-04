@@ -76,9 +76,9 @@ const MobileShell = defineAsyncComponent(() => import('./mobile/MobileShell.vue'
 const device = useDevice()
 const mobile = computed(() => !device.isDesktop.value)
 const shellText = useMobileMessages('shell', {
-  ko: { view_mobile: '모바일 화면으로' },
-  en: { view_mobile: 'Mobile screen' },
-  ja: { view_mobile: 'モバイル画面へ' },
+  ko: { view_mobile: '모바일 화면으로 보기' },
+  en: { view_mobile: 'View mobile screen' },
+  ja: { view_mobile: 'モバイル画面で表示' },
 })
 
 const route = useRoute()

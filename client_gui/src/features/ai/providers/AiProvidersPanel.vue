@@ -4,7 +4,7 @@
       <div>
         <div class="page-title">{{ t('gui.ai.owned.title') }}</div>
       </div>
-      <div class="detail-actions">
+      <div v-if="!basicOnly" class="detail-actions">
         <Button
           variant="primary"
           :disabled="loading || saving || !!deleting || !!loadError || addBlocked"
@@ -53,7 +53,7 @@
               : t('gui.ai.owned.count_split', { system: systemList.length, mine: myList.length }) }}
           </span>
         </div>
-        <p class="detail-hint order-hint" data-test="ai-order-hint">
+        <p v-if="!basicOnly" class="detail-hint order-hint" data-test="ai-order-hint">
           {{ isAdmin && !mineOnly ? t('gui.ai.owned.order_hint_admin') : t('gui.ai.owned.order_hint') }}
         </p>
 
@@ -70,6 +70,7 @@
               'is-dragging': dragId === row.item.id,
               'is-drag-over': overId === row.item.id && dragId !== row.item.id,
               'is-off': !row.item.enabled,
+              'is-basic': basicOnly,
             }"
             :draggable="canReorder()"
             @dragstart="onDragStart(row, $event)"
@@ -87,8 +88,8 @@
             >
               <AiIcon name="grip" />
             </button>
-            <span v-else class="grip grip--static"><AiIcon name="grip" /></span>
-            <span class="rank">{{ row.rank }}</span>
+            <span v-else-if="!basicOnly" class="grip grip--static"><AiIcon name="grip" /></span>
+            <span v-if="!basicOnly" class="rank">{{ row.rank }}</span>
 
             <!-- My default AI: my pick, or the system default while I follow it. Picking the
                  starred system default means "follow the system default". -->
@@ -155,7 +156,7 @@
               />
             </div>
 
-            <div class="row-actions">
+            <div v-if="!basicOnly" class="row-actions">
               <template v-if="canEdit(row.owner)">
                 <IconButton
                   v-if="row.owner === 'system' && systemDefaultId !== row.item.id"
@@ -405,7 +406,8 @@ import { getAvatarClass, getInitials, getKindToneClass, isModeSupported, modeKey
 const emit = defineEmits<{ changed: [] }>()
 // The Designer's "내 AI" window lists my own AI only (no system AI, no owner filter, adds are mine);
 // the AI 관리 screen keeps the full list.
-const props = defineProps<{ mineOnly?: boolean }>()
+// `basicOnly` (the phone's 내 AI): only the default pick and the on / off switch; no add, edit, delete, reorder or limits.
+const props = defineProps<{ mineOnly?: boolean; basicOnly?: boolean }>()
 
 const { t } = useI18n()
 const { user } = useCurrentUser()
@@ -459,7 +461,7 @@ const prefs = ref<MyAiPreferences | null>(null)
 const prefsSaving = ref(false)
 // The 내 AI window shows my own values to everyone. On the AI management screen an administrator sees the system
 // values (ceiling and default) instead, and a user who is not an administrator, having none to set, sees their own.
-const showMinePreferences = computed(() => !!props.mineOnly || !isAdmin.value)
+const showMinePreferences = computed(() => !props.basicOnly && (!!props.mineOnly || !isAdmin.value))
 
 function listOf(owner: AiOwnerScope): ProviderItem[] {
   return owner === 'system' ? systemList.value : myList.value
@@ -696,7 +698,7 @@ const rows = computed<Row[]>(() => {
 
 // My order is mine to change for every card (system or mine); a search hides cards, so it pauses dragging.
 function canReorder(): boolean {
-  return !searchQuery.value.trim() && !saving.value && !deleting.value
+  return !props.basicOnly && !searchQuery.value.trim() && !saving.value && !deleting.value
 }
 
 function pushToast(message: string, tone: ToastHostItem['tone'], announce = false): void {
@@ -975,6 +977,18 @@ async function onSaveProvider(item: ProviderItem, owner: AiOwnerScope) {
   align-items: center;
   justify-content: center;
   min-height: 240px;
+}
+
+/* 내 AI on a phone: pick, avatar, name, switch; the pick gets a 44px touch area (the switch is made 44px by the screen). */
+.provider-card.is-basic {
+  grid-template-columns: 17px 36px minmax(0, 1fr) auto;
+  min-height: 64px;
+}
+
+.provider-card.is-basic .radio::before {
+  content: '';
+  position: absolute;
+  inset: -14px;
 }
 
 .count-hint {
