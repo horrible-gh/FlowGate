@@ -17,12 +17,12 @@ FLOW = "archive.ui.0001"
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    from modules.flow_gate.db import connection, _SqliteDbAdapter, _SqliteTxnAdapter
-    from modules.flow_gate.graph_workflow.api import envelope, graph_routes
-    from modules.flow_gate.graph_workflow.services import canvas_events
-    from modules.flow_gate.services import git_service
-    from flowgate.gate_decisions import cleanup
-    from modules.flow_gate import process_service
+    from flowgate.infra.db import connection, _SqliteDbAdapter, _SqliteTxnAdapter
+    from flowgate.flow.graph.http import envelope, graph_routes
+    from flowgate.flow.graph.canvas import canvas_events
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.delivery.gate.decisions.publish import cleanup
+    from flowgate.workspace.document.workflow import process as process_service
     db = tmp_path / "archive.db"
     conn = sqlite3.connect(db)
     migrations = Path(__file__).resolve().parents[3] / "sql/migrations/sqlite"
@@ -106,7 +106,7 @@ def test_completed_current_run_qualifies(env):
     seed_decision(env)
     view = call(env)
     assert view["eligible"] and view["reason"] is None and not view["archived"]
-    assert env["permissions"] == [("reader", "archive", "perm_document_read")]
+    assert env["permissions"] == [("reader", "archive", "project.document.read")]
 
 
 @pytest.mark.parametrize("status,reason", [

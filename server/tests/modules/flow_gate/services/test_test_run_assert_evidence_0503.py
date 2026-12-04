@@ -40,7 +40,7 @@ def _ts_with_assert(assert_line):
 
 
 def test_parse_test_cases_without_assert_field_leaves_assert_mode_none():
-    from modules.flow_gate.services.test_run_service import parse_test_cases
+    from flowgate.delivery.verify.runs.service import parse_test_cases
 
     cases = parse_test_cases(_ts_with_assert(None))
 
@@ -59,7 +59,7 @@ def test_parse_test_cases_without_assert_field_leaves_assert_mode_none():
     ],
 )
 def test_parse_test_cases_accepts_all_six_assert_modes(assert_line):
-    from modules.flow_gate.services.test_run_service import parse_test_cases
+    from flowgate.delivery.verify.runs.service import parse_test_cases
 
     cases = parse_test_cases(_ts_with_assert(assert_line))
 
@@ -67,7 +67,7 @@ def test_parse_test_cases_accepts_all_six_assert_modes(assert_line):
 
 
 def test_parse_test_cases_rejects_unknown_assert_mode():
-    from modules.flow_gate.services.test_run_service import (
+    from flowgate.delivery.verify.runs.service import (
         TestCaseParseError,
         parse_test_cases,
     )
@@ -80,7 +80,7 @@ def test_parse_test_cases_rejects_unknown_assert_mode():
 
 
 def test_parse_test_cases_rejects_invalid_json_literal_in_json_equals():
-    from modules.flow_gate.services.test_run_service import (
+    from flowgate.delivery.verify.runs.service import (
         TestCaseParseError,
         parse_test_cases,
     )
@@ -92,7 +92,7 @@ def test_parse_test_cases_rejects_invalid_json_literal_in_json_equals():
 
 
 def test_parse_test_cases_rejects_invalid_json_literal_in_json_subset():
-    from modules.flow_gate.services.test_run_service import (
+    from flowgate.delivery.verify.runs.service import (
         TestCaseParseError,
         parse_test_cases,
     )
@@ -104,7 +104,7 @@ def test_parse_test_cases_rejects_invalid_json_literal_in_json_subset():
 
 
 def test_parse_test_cases_rejects_non_object_json_subset():
-    from modules.flow_gate.services.test_run_service import (
+    from flowgate.delivery.verify.runs.service import (
         TestCaseParseError,
         parse_test_cases,
     )
@@ -117,7 +117,7 @@ def test_parse_test_cases_rejects_non_object_json_subset():
 
 
 def test_parse_test_cases_rejects_exit_code_without_colon():
-    from modules.flow_gate.services.test_run_service import (
+    from flowgate.delivery.verify.runs.service import (
         TestCaseParseError,
         parse_test_cases,
     )
@@ -130,7 +130,7 @@ def test_parse_test_cases_rejects_exit_code_without_colon():
 
 
 def test_parse_test_cases_rejects_non_integer_exit_code_target():
-    from modules.flow_gate.services.test_run_service import (
+    from flowgate.delivery.verify.runs.service import (
         TestCaseParseError,
         parse_test_cases,
     )
@@ -143,7 +143,7 @@ def test_parse_test_cases_rejects_non_integer_exit_code_target():
 
 
 def test_parse_test_cases_accepts_negative_exit_code_target():
-    from modules.flow_gate.services.test_run_service import parse_test_cases
+    from flowgate.delivery.verify.runs.service import parse_test_cases
 
     cases = parse_test_cases(_ts_with_assert("exit_code:-1"))
 
@@ -154,7 +154,7 @@ def test_parse_test_cases_accepts_negative_exit_code_target():
 
 
 def test_exit_code_match_and_mismatch():
-    from modules.flow_gate.services.test_run_service import _evaluate_case_assertion
+    from flowgate.delivery.verify.runs.service import _evaluate_case_assertion
 
     actual, result = _evaluate_case_assertion("exit_code:0", 0, "")
     assert (actual, result) == ("0", "match")
@@ -164,14 +164,14 @@ def test_exit_code_match_and_mismatch():
 
 
 def test_stdout_equals_match_and_mismatch():
-    from modules.flow_gate.services.test_run_service import _evaluate_case_assertion
+    from flowgate.delivery.verify.runs.service import _evaluate_case_assertion
 
     assert _evaluate_case_assertion("stdout_equals:ok", 0, "ok") == ("ok", "match")
     assert _evaluate_case_assertion("stdout_equals:ok", 0, "not ok")[1] == "mismatch"
 
 
 def test_stdout_contains_match_and_mismatch():
-    from modules.flow_gate.services.test_run_service import _evaluate_case_assertion
+    from flowgate.delivery.verify.runs.service import _evaluate_case_assertion
 
     _, match = _evaluate_case_assertion(
         'stdout_contains:"enabled":true', 0, '{"enabled":true}'
@@ -185,14 +185,14 @@ def test_stdout_contains_match_and_mismatch():
 
 
 def test_stdout_not_contains_match_and_mismatch():
-    from modules.flow_gate.services.test_run_service import _evaluate_case_assertion
+    from flowgate.delivery.verify.runs.service import _evaluate_case_assertion
 
     assert _evaluate_case_assertion("stdout_not_contains:error", 0, "all good")[1] == "match"
     assert _evaluate_case_assertion("stdout_not_contains:error", 0, "an error occurred")[1] == "mismatch"
 
 
 def test_json_equals_nested_dotted_path_match_and_mismatch():
-    from modules.flow_gate.services.test_run_service import _evaluate_case_assertion
+    from flowgate.delivery.verify.runs.service import _evaluate_case_assertion
 
     stdout = '{"data": {"items": [{"enabled": true}]}}'
     actual, result = _evaluate_case_assertion(
@@ -207,7 +207,7 @@ def test_json_equals_nested_dotted_path_match_and_mismatch():
 
 
 def test_json_equals_non_json_stdout_is_mismatch_not_error():
-    from modules.flow_gate.services.test_run_service import _evaluate_case_assertion
+    from flowgate.delivery.verify.runs.service import _evaluate_case_assertion
 
     actual, result = _evaluate_case_assertion(
         "json_equals:data.enabled=true", 0, "not json at all"
@@ -217,7 +217,7 @@ def test_json_equals_non_json_stdout_is_mismatch_not_error():
 
 
 def test_json_equals_unresolvable_path_is_mismatch_not_error():
-    from modules.flow_gate.services.test_run_service import _evaluate_case_assertion
+    from flowgate.delivery.verify.runs.service import _evaluate_case_assertion
 
     actual, result = _evaluate_case_assertion(
         "json_equals:data.missing=true", 0, '{"data": {"enabled": true}}'
@@ -227,7 +227,7 @@ def test_json_equals_unresolvable_path_is_mismatch_not_error():
 
 
 def test_json_subset_match_and_mismatch():
-    from modules.flow_gate.services.test_run_service import _evaluate_case_assertion
+    from flowgate.delivery.verify.runs.service import _evaluate_case_assertion
 
     stdout = '{"data": {"enabled": true, "other": 1}, "extra": "x"}'
     _, match = _evaluate_case_assertion(
@@ -258,7 +258,7 @@ class _FakeProc:
 
 
 def test_execute_case_exit_zero_with_mismatching_assert_yields_fail(monkeypatch, tmp_path):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     monkeypatch.setattr(
         test_run_service.subprocess, "Popen", lambda *a, **kw: _FakeProc(0, b'{"enabled": false}')
@@ -285,7 +285,7 @@ def test_execute_case_exit_zero_with_mismatching_assert_yields_fail(monkeypatch,
 
 
 def test_execute_case_without_assert_mode_keeps_legacy_exit_code_verdict(monkeypatch, tmp_path):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     monkeypatch.setattr(
         test_run_service.subprocess, "Popen", lambda *a, **kw: _FakeProc(0, b"ok")
@@ -308,7 +308,7 @@ def test_execute_case_without_assert_mode_keeps_legacy_exit_code_verdict(monkeyp
 
 
 def test_execute_case_timeout_skips_grading_even_with_assert_mode(monkeypatch, tmp_path):
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     class _TimeoutProc:
         def communicate(self, timeout=None):
@@ -341,7 +341,7 @@ def test_execute_case_timeout_skips_grading_even_with_assert_mode(monkeypatch, t
 
 
 def test_shape_case_item_exposes_assert_evidence_fields():
-    from modules.flow_gate.services.test_run_service import _shape_case_item
+    from flowgate.delivery.verify.runs.service import _shape_case_item
 
     shaped = _shape_case_item(
         {
@@ -359,7 +359,7 @@ def test_shape_case_item_exposes_assert_evidence_fields():
 
 
 def test_shape_case_item_legacy_case_has_null_assert_evidence():
-    from modules.flow_gate.services.test_run_service import _shape_case_item
+    from flowgate.delivery.verify.runs.service import _shape_case_item
 
     shaped = _shape_case_item({"case_no": "TC-1", "kind": "case"})
 
@@ -394,7 +394,7 @@ class _TestStore:
 
 @pytest.fixture
 def store(all_migrations_db, monkeypatch):
-    from modules.flow_gate.db import connection
+    from flowgate.infra.db import connection
 
     test_store = _TestStore(all_migrations_db)
     monkeypatch.setattr(connection, "STORE", test_store)
@@ -413,7 +413,7 @@ def _seed_doc(conn, doc_id):
 
 
 def test_insert_run_mark_case_finished_list_cases_roundtrip_preserves_assert_fields(store):
-    from modules.flow_gate.db import test_runs as db_test_runs
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 
     _seed_doc(store._conn, "doc-0503-assert")
 

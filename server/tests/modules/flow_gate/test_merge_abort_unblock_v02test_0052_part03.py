@@ -46,7 +46,7 @@ from tests.modules.flow_gate.test_merge_abort_unblock_v02test_0052 import (
 )
 
 def test_already_clean_workspace_abort_closes_without_git_abort(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(5)
     merge_id = _two_file_conflict(proj, gid)["merge_id"]
@@ -56,9 +56,9 @@ def test_already_clean_workspace_abort_closes_without_git_abort(proj):
     assert out["result"]["already_cleaned"] is True
     assert _session(merge_id)["status"] == "aborted"
 def test_failed_abort_carries_git_reason_everywhere(proj):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git.credentials import git_error_envelope
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.git.credentials import git_error_envelope
+    from flowgate.delivery.gate.merge.review import GitServiceError
 
     gid = proj.group(6)
     merge_id = _two_file_conflict(proj, gid)["merge_id"]
@@ -100,7 +100,7 @@ def test_failed_abort_carries_git_reason_everywhere(proj):
     # once the lock is gone the ordinary abort works again
     assert svc.abort_merge(gid, merge_id)["result"]["status"] == "waiting"
 def test_sweep_failure_marks_session_cleanup_failed(proj):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
 
     gid = proj.group(7)
     merge_id = _two_file_conflict(proj, gid)["merge_id"]

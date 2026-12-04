@@ -85,7 +85,7 @@ def _empty_bare(tmp_path: Path) -> Path:
 @needs_git
 class TestRemoteIsEmpty:
     def test_true_for_branchless_bare(self, monkeypatch):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         monkeypatch.setattr(
             svc, "_run_git",
             lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, "", ""),
@@ -93,7 +93,7 @@ class TestRemoteIsEmpty:
         assert svc._remote_is_empty("https://example.test/empty.git", None, "") is True
 
     def test_false_when_refs_present(self, monkeypatch):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         monkeypatch.setattr(
             svc, "_run_git",
             lambda *args, **kwargs: subprocess.CompletedProcess(
@@ -105,7 +105,7 @@ class TestRemoteIsEmpty:
     def test_false_on_unreachable(self, monkeypatch):
         # An unreachable/errored remote must NOT read as empty, or a real failure
         # would be silently "bootstrapped" over its true cause.
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         monkeypatch.setattr(
             svc, "_run_git",
             lambda *args, **kwargs: subprocess.CompletedProcess(args, 128, "", "fatal"),
@@ -116,7 +116,7 @@ class TestRemoteIsEmpty:
 @needs_git
 class TestBootstrapEmptyRemote:
     def test_creates_born_base_branch_with_seed_commit(self, scratch_path):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         bare = _empty_bare(scratch_path)
         base_root = scratch_path / "base"
 
@@ -145,7 +145,7 @@ class TestBootstrapEmptyRemote:
     def test_born_base_can_spawn_a_group_worktree(self, scratch_path):
         """The exact the regression state: empty slot + empty remote must end in a base
         checkout a group worktree can fork from (previously impossible)."""
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
         bare = _empty_bare(scratch_path)
         base_root = scratch_path / "base2"
 

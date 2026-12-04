@@ -171,7 +171,7 @@ def tmp_db(tmp_path_factory):
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -199,8 +199,8 @@ def _write_doc_file(storage_root: Path, rel_path: str, body: str) -> None:
 @pytest.fixture(scope="module")
 def document_write_gate():
     """Register the real startup gate in this isolated app, then restore it."""
-    from flowgate.card_document_edit import write_gate
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.card.document_edit.rules import write_gate
+    from flowgate.flow.graph.ports import card_document_ports
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setitem(card_document_ports._handlers,
@@ -210,11 +210,12 @@ def document_write_gate():
 
 @pytest.fixture(scope="module", autouse=True)
 def seed_data(tmp_db, storage_root, patch_store, document_write_gate):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import get_store, now_iso
-    from modules.flow_gate.services import content_search_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
 
     content_search_service.reset_cache()
     projects.create({"project_id": PROJECT, "project_name": "Test Project"})
@@ -269,8 +270,8 @@ def seed_data(tmp_db, storage_root, patch_store, document_write_gate):
 
 
 def _client():
-    from modules.flow_gate.api.v1.document_routes import router as doc_router
-    from modules.flow_gate.api.v1.list_routes import router as list_router
+    from flowgate.workspace.document.core.v1_routes import router as doc_router
+    from flowgate.workspace.project.listing.routes import router as list_router
 
     app = FastAPI()
     app.include_router(doc_router)
@@ -279,7 +280,7 @@ def _client():
 
 
 def _bearer(tmp_path) -> str:
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     issued = token_service.issue(
         project=PROJECT, group_id=GROUP, action_scope="new",
@@ -500,7 +501,7 @@ def test_meta_omits_the_content_key_entirely(tmp_path):
 
 
 def test_meta_of_an_unreadable_body_is_still_200(tmp_path):
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
     doc_id = "testprj-__ALL__-0370-N9999"
     db_docs.create({
@@ -518,7 +519,7 @@ def test_meta_of_an_unreadable_body_is_still_200(tmp_path):
 
 
 def _console_user(monkeypatch):
-    from modules.flow_gate.api.v1 import document_routes
+    from flowgate.workspace.document.core import v1_routes as document_routes
 
     monkeypatch.setattr(
         document_routes, "verify_bearer", lambda request: {"_is_user_jwt": True, "issued_to": "usr_test_001"}
@@ -542,7 +543,7 @@ def test_a_console_user_keeps_every_field_of_meta_and_section(tmp_path, monkeypa
     assert section["next_locator"] is None and section["candidates"] == []
 
     # The AI answer is the same answer with the empty fields taken away -- nothing else differs.
-    from modules.flow_gate.services import ai_response_slim
+    from flowgate.ai.invoke import response_slim as ai_response_slim
 
     assert ai_meta.json() == ai_response_slim.drop_empty(meta)
     assert ai_section.json() == ai_response_slim.drop_empty(
@@ -590,8 +591,8 @@ def test_relations_walks_the_group_and_the_pointers(tmp_path):
 
 def test_relations_workflow_maps_the_slot_and_its_neighbours(monkeypatch):
     """Workflow-slot mapping operates on item lists, not SQL; test that calculation separately."""
-    from modules.flow_gate.api.v1 import document_routes
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.workspace.document.core import v1_routes as document_routes
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
 
     items = [
         {"item_seq": 1, "type": "N", "label": "조사지시", "status": "done",
@@ -685,8 +686,8 @@ def test_search_without_matches_is_byte_identical_to_the_old_response(tmp_path):
 
 
 def test_search_hits_per_doc_caps_the_returned_places(tmp_path, storage_root):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import content_search_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
 
     doc_id = "testprj-__ALL__-0370-N0008"
     rel = "documents/testprj/main/0370/0008-N_doc.md"
@@ -730,10 +731,11 @@ def test_inbox_edit_response_carries_the_change_summary(tmp_path, storage_root):
     Replace only token verification/consumption at the module boundary, as in 0301:
     this test measures the Step 10 response, not the token table.
     """
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import git_service, token_service
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.account.identity.tokens import service as token_service
+    from flowgate.infra.storage import paths as storage_paths
 
     doc_id = "testprj-__ALL__-0370-TR0005"
     rel = "documents/testprj/main/0370/0005-TR_doc.md"
@@ -753,7 +755,7 @@ def test_inbox_edit_response_carries_the_change_summary(tmp_path, storage_root):
     }
     after_body = "## 1. 개요\n\n새 줄\n한 줄 더\n\n## 3. 새로 생길 것\n\n나\n"
 
-    with patch("modules.flow_gate.rbac.permission_service.has_permission", return_value=True), \
+    with patch("flowgate.account.identity.rbac.permission.has_permission", return_value=True), \
             patch.object(token_service, "verify", return_value=token_rec), \
             patch.object(token_service, "consume", return_value=True), \
             patch.object(git_service, "worktree_untracked_summary", return_value={
@@ -801,9 +803,10 @@ def test_inbox_edit_response_carries_the_change_summary(tmp_path, storage_root):
 
 def test_inbox_edit_summary_failure_does_not_fail_the_save(tmp_path, storage_root):
     """Summary failure must not undo save success or cause workers to submit twice."""
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.services import change_summary_service, token_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.document.core.lookup import change_summary as change_summary_service
+    from flowgate.account.identity.tokens import service as token_service
 
     doc_id = "testprj-__ALL__-0370-TR0006"
     rel = "documents/testprj/main/0370/0006-TR_doc.md"
@@ -823,7 +826,7 @@ def test_inbox_edit_summary_failure_does_not_fail_the_save(tmp_path, storage_roo
     def _boom(**kwargs):
         raise RuntimeError("summary exploded")
 
-    with patch("modules.flow_gate.rbac.permission_service.has_permission", return_value=True), \
+    with patch("flowgate.account.identity.rbac.permission.has_permission", return_value=True), \
             patch.object(token_service, "verify", return_value=token_rec), \
             patch.object(token_service, "consume", return_value=True), \
             patch.object(change_summary_service, "build_text", _boom):
@@ -848,8 +851,9 @@ def test_inbox_edit_summary_failure_does_not_fail_the_save(tmp_path, storage_roo
 
 def test_inbox_new_tr_response_carries_worktree_untracked(tmp_path):
     """action=new has its own response block; prove the positive TR contract there."""
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import git_service, token_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.account.identity.tokens import service as token_service
 
     scratch = tmp_path / "scratch_new_tr"
     scratch.mkdir(parents=True, exist_ok=True)
@@ -863,7 +867,7 @@ def test_inbox_new_tr_response_carries_worktree_untracked(tmp_path):
         "staged_new_file_count": 2,
     }
 
-    with patch("modules.flow_gate.rbac.permission_service.has_permission", return_value=True), \
+    with patch("flowgate.account.identity.rbac.permission.has_permission", return_value=True), \
             patch.object(token_service, "verify", return_value=token_rec), \
             patch.object(token_service, "consume", return_value=None), \
             patch.object(git_service, "worktree_untracked_summary", return_value=expected):
@@ -891,8 +895,8 @@ def test_inbox_new_response_carries_the_change_summary(tmp_path, storage_root):
     Counting the submitted body happens to agree here because it lacks frontmatter;
     this test pins the shared calculation path rather than relying on that coincidence.
     """
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import token_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.account.identity.tokens import service as token_service
 
     scratch = tmp_path / "scratch_new"
     scratch.mkdir(parents=True, exist_ok=True)
@@ -902,7 +906,7 @@ def test_inbox_new_response_carries_the_change_summary(tmp_path, storage_root):
     }
     content = "## 1. 새 구간\n\n0370 4세트 변경 요약 신규 등록 확인용 본문.\n\n## 2. 둘째 구간\n\n둘째 줄.\n"
 
-    with patch("modules.flow_gate.rbac.permission_service.has_permission", return_value=True), \
+    with patch("flowgate.account.identity.rbac.permission.has_permission", return_value=True), \
             patch.object(token_service, "verify", return_value=token_rec), \
             patch.object(token_service, "consume", return_value=None):
         app = FastAPI()
@@ -931,5 +935,5 @@ def test_inbox_new_response_carries_the_change_summary(tmp_path, storage_root):
     assert "worktree_untracked" not in data, "N is not a source-mutating document type"
     assert f"@r0#L" in summary["sections_added"][0]["ref"]
     # Summary is response-only: no new table or column.
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     assert "change_summary" not in (db_docs.get_by_id(data["doc_id"]) or {})

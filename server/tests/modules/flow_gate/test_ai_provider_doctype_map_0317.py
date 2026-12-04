@@ -79,22 +79,22 @@ def mock_db(test_db_path):
     store = TestStore(test_db_path)
     import importlib
 
-    import modules.flow_gate.db.connection as _conn
+    import flowgate.infra.db.connection as _conn
     _real_get_store = _conn.get_store
     _modules = [
         importlib.import_module(_name)
         for _name in (
-            "modules.flow_gate.db.connection",
-            "modules.flow_gate.db.system_settings",
-            "modules.flow_gate.db.projects",
-            "modules.flow_gate.db.ai_providers",
-            "modules.flow_gate.db.ai_provider_doctype_map",
+            "flowgate.infra.db.connection",
+            "flowgate.account.settings.repository.system_settings",
+            "flowgate.workspace.project.repository.projects",
+            "flowgate.ai.providers.repository.ai_providers",
+            "flowgate.ai.providers.repository.ai_provider_doctype_map",
             # task 4: request_auto_resume now persists handoff intent
             # as a durable paused row. Replace this module too, or it opens a real-store
             # connection to the same SQLite file as TestStore, introducing lock contention
             # and failing the next fixture with database is locked.
-            "modules.flow_gate.db.ai_invoke_paused_chains",
-            "modules.flow_gate.rbac.decorators",
+            "flowgate.ai.invoke.repository.ai_invoke_paused_chains",
+            "flowgate.account.identity.rbac.decorators",
         )
     ]
     for _m in _modules:
@@ -126,7 +126,7 @@ def _cli(name="claude cli", command="claude -p", **kw):
 
 def _make_three_providers():
     """Register three enabled custom providers on proj_001; return their ids by name."""
-    from modules.flow_gate.settings.ai_settings_service import save_project_settings
+    from flowgate.account.settings.ai.service import save_project_settings
 
     res = save_project_settings(
         "proj_001", "custom",
@@ -138,7 +138,7 @@ def _make_three_providers():
 
 class TestSaveGet:
     def test_empty_initial_state(self):
-        from modules.flow_gate.settings.ai_settings_service import get_doctype_providers
+        from flowgate.account.settings.ai.service import get_doctype_providers
 
         _make_three_providers()
         res = get_doctype_providers("proj_001")
@@ -147,7 +147,7 @@ class TestSaveGet:
         assert {p["name"] for p in res["providers"]} == {"Fable", "Opus", "GPT"}
 
     def test_save_roundtrip_and_normalizes_doctype(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             get_doctype_providers, save_doctype_providers,
         )
 
@@ -162,7 +162,7 @@ class TestSaveGet:
         assert get_doctype_providers("proj_001")["assignments"] == saved["assignments"]
 
     def test_save_replaces_and_empty_clears(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             get_doctype_providers, save_doctype_providers,
         )
 
@@ -174,7 +174,7 @@ class TestSaveGet:
         assert get_doctype_providers("proj_001")["assignments"] == []
 
     def test_unknown_project_raises_lookup(self):
-        from modules.flow_gate.settings.ai_settings_service import get_doctype_providers
+        from flowgate.account.settings.ai.service import get_doctype_providers
 
         with pytest.raises(LookupError):
             get_doctype_providers("does_not_exist")
@@ -182,7 +182,7 @@ class TestSaveGet:
 
 class TestValidation:
     def test_duplicate_doctype_rejected(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             AiSettingsValidationError, save_doctype_providers,
         )
 
@@ -195,7 +195,7 @@ class TestValidation:
         assert any(e["reason"] == "duplicate_doc_type" for e in exc.value.errors)
 
     def test_empty_doctype_rejected(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             AiSettingsValidationError, save_doctype_providers,
         )
 
@@ -205,7 +205,7 @@ class TestValidation:
         assert any(e["field"] == "doc_type" and e["reason"] == "required" for e in exc.value.errors)
 
     def test_unknown_provider_rejected(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             AiSettingsValidationError, save_doctype_providers,
         )
 
@@ -215,7 +215,7 @@ class TestValidation:
         assert any(e["reason"] == "unknown_provider" for e in exc.value.errors)
 
     def test_disabled_provider_rejected(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             AiSettingsValidationError, save_doctype_providers, save_project_settings,
         )
 
@@ -231,7 +231,7 @@ class TestValidation:
 
 class TestResolver:
     def test_mapped_enabled_returns_id(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             resolve_doctype_provider, save_doctype_providers,
         )
 
@@ -242,7 +242,7 @@ class TestResolver:
         assert resolve_doctype_provider("proj_001", "tr") == ids["Opus"]
 
     def test_unmapped_returns_none(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             resolve_doctype_provider, save_doctype_providers,
         )
 
@@ -252,7 +252,7 @@ class TestResolver:
         assert resolve_doctype_provider("proj_001", "") is None
 
     def test_assignment_falls_back_to_none_when_provider_disabled_later(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             resolve_doctype_provider, save_doctype_providers, save_project_settings,
         )
 
@@ -272,7 +272,7 @@ class TestResolver:
 
 class TestFkCascade:
     def test_dropping_provider_drops_assignment(self):
-        from modules.flow_gate.settings.ai_settings_service import (
+        from flowgate.account.settings.ai.service import (
             get_doctype_providers, save_doctype_providers, save_project_settings,
         )
 
@@ -293,7 +293,7 @@ class TestFkCascade:
 
 class TestHopWiring:
     def test_prioritize_chain_orders_assigned_first_keeps_tail(self):
-        from modules.flow_gate.services.ai_invoke_service import _prioritize_chain
+        from flowgate.ai.invoke.service import _prioritize_chain
 
         chain = [{"id": "a"}, {"id": "b"}, {"id": "c"}]
         assert [p["id"] for p in _prioritize_chain(chain, "c")] == ["c", "a", "b"]
@@ -301,8 +301,8 @@ class TestHopWiring:
         assert _prioritize_chain(chain, "zzz") == chain
 
     def test_auto_approved_resolve_hop_maps_instruction_head_to_report_type(self, monkeypatch):
-        from modules.flow_gate.services import ai_invoke_service as svc
-        from modules.flow_gate.settings.ai_settings_service import save_doctype_providers
+        from flowgate.ai.invoke import service as svc
+        from flowgate.account.settings.ai.service import save_doctype_providers
 
         ids = _make_three_providers()
         # Assign the report type TR (the worker deliverable paired with a T instruction head).
@@ -318,7 +318,7 @@ class TestHopWiring:
         ) == ids["Opus"]
 
     def test_resolve_hop_none_when_no_sequence(self, monkeypatch):
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke import service as svc
 
         monkeypatch.setattr(svc.db_wfseq, "get_sequence_for_member_doc", lambda _d: None)
         assert svc._resolve_continuation_hop_provider("proj_001", "x") is None
@@ -327,8 +327,8 @@ class TestHopWiring:
         # an ai_direct N/T head that IS in the auto-approve selection
         # folds to its paired report type for doc-type provider resolution too — matching
         # what auto_approved does for every N/T, just scoped to this one selected step.
-        from modules.flow_gate.services import ai_invoke_service as svc
-        from modules.flow_gate.settings.ai_settings_service import save_doctype_providers
+        from flowgate.ai.invoke import service as svc
+        from flowgate.account.settings.ai.service import save_doctype_providers
 
         ids = _make_three_providers()
         save_doctype_providers("proj_001", [{"doc_type": "TR", "provider_id": ids["Opus"]}])
@@ -344,8 +344,8 @@ class TestHopWiring:
         ) == ids["Opus"]
 
     def test_ai_direct_unselected_item_seq_resolve_hop_uses_own_type(self, monkeypatch):
-        from modules.flow_gate.services import ai_invoke_service as svc
-        from modules.flow_gate.settings.ai_settings_service import save_doctype_providers
+        from flowgate.ai.invoke import service as svc
+        from flowgate.account.settings.ai.service import save_doctype_providers
 
         ids = _make_three_providers()
         # Assign the INSTRUCTION type itself (T), not the report — only reachable when the
@@ -372,7 +372,7 @@ class TestPerHopRespawn:
 
     @pytest.fixture(autouse=True)
     def _clean_registries(self):
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke import service as svc
 
         for _lock, _reg in ((svc._runs_lock, svc._runs), (svc._auto_resume_lock, svc._auto_resume)):
             with _lock:
@@ -383,7 +383,7 @@ class TestPerHopRespawn:
                 _reg.clear()
 
     def test_has_active_run_distinguishes_engine_vs_copy_mention(self):
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke import service as svc
 
         gid = "flowgate.default.0317"
         # No engine run -> copy-mention flow keeps next_token self-continuation.
@@ -398,7 +398,7 @@ class TestPerHopRespawn:
         assert svc.has_active_run(gid) is False
 
     def test_auto_resume_queue_peek_then_pop(self):
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke import service as svc
 
         gid = "flowgate.default.0317"
         assert svc.peek_auto_resume(gid) is None
@@ -410,7 +410,7 @@ class TestPerHopRespawn:
         assert svc.peek_auto_resume(gid) is None
 
     def test_maybe_resume_spawns_next_hop_carrying_overrides_and_mode(self, monkeypatch):
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke import service as svc
 
         gid = "flowgate.default.0317"
         calls = []
@@ -436,7 +436,7 @@ class TestPerHopRespawn:
         assert svc.peek_auto_resume(gid) is None  # queue consumed
 
     def test_maybe_resume_skips_and_drops_queue_on_unclean_exit(self, monkeypatch):
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke import service as svc
 
         gid = "flowgate.default.0317"
         calls = []
@@ -463,7 +463,7 @@ class TestPerHopRespawn:
 
     def test_maybe_resume_parks_the_intent_when_the_spawn_itself_fails(self, monkeypatch):
         """task 4: _spawn_auto_resume exceptions previously left only a log line."""
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke import service as svc
 
         gid = "flowgate.default.0317"
         parked = []
@@ -481,7 +481,7 @@ class TestPerHopRespawn:
         assert [code for _r, _p, code in parked] == [svc.HOP_HANDOFF_FAILED_STOP_CODE]
 
     def test_maybe_resume_noop_without_queue(self, monkeypatch):
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke import service as svc
 
         calls = []
         monkeypatch.setattr(svc, "_spawn_auto_resume", lambda g, p: calls.append((g, p)))
@@ -491,7 +491,7 @@ class TestPerHopRespawn:
     def test_maybe_resume_carries_base_provider_id(self, monkeypatch):
         # defect 3: the header default pin must ride the run forward so an
         # override-less re-spawned hop still runs on the user's chosen default.
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke import service as svc
 
         gid = "flowgate.default.0317"
         calls = []
@@ -515,7 +515,7 @@ class TestPerHopRespawn:
     def test_spawn_passes_base_provider_id_and_overrides_to_start_run(self, monkeypatch):
         # defect 3: _spawn_auto_resume must hand the base pin to start_run as
         # provider_id so an override-less step resolves to it (not doc-type / default chain).
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke import service as svc
 
         captured: dict = {}
         monkeypatch.setattr(svc, "start_run", lambda **kw: captured.update(kw))
@@ -547,7 +547,7 @@ class TestPerStepOverrideOffByOne:
     ]
 
     def _wire(self, monkeypatch, head_item_seq, head_type="T"):
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke import service as svc
 
         monkeypatch.setattr(svc.db_wfseq, "get_sequence_for_member_doc", lambda _d: {"id": 1})
         monkeypatch.setattr(svc.db_wfseq, "get_effective_head",
@@ -624,7 +624,7 @@ class TestPerStepOverrideOffByOne:
         for later steps before any sequence exists to bind them to. There is no slot yet, so
         this must resolve to "no override here" (None), not the 409 reserved for a sequence
         that exists but still fails to resolve an item_seq."""
-        from modules.flow_gate.services import ai_invoke_service as svc
+        from flowgate.ai.invoke import service as svc
 
         monkeypatch.setattr(svc.db_wfseq, "get_sequence_for_member_doc", lambda _d: None)
         chain = [{"id": "aip_fable"}, {"id": "aip_opus"}]

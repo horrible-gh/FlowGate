@@ -39,8 +39,8 @@ class TestRealSelfCheckOverlap:
     def test_different_group_is_not_blocked_by_a_running_selfcheck(
         self, origin_repo, selfcheck_stubs,
     ):
-        from modules.flow_gate.db import git_concurrency as gc
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_concurrency as gc
+        from flowgate.delivery.gate.merge import review as svc
 
         g_sc = f"{PROJECT}.default.0902"
         g_other = f"{PROJECT}.default.0903"

@@ -77,7 +77,7 @@ def test_real_loopback_patch_get_new_client_and_no_automatic_dispatch(env, decid
         assert not worker.is_alive()
         (tmp_path/'http-settings-evidence.json').write_text(json.dumps(evidence,ensure_ascii=False,indent=2),encoding='utf-8')
 def test_get_capability_and_patch_agree_on_read_only_permission(env, decided, starts, monkeypatch):
-    from modules.flow_gate.graph_workflow.api import envelope
+    from flowgate.flow.graph.http import envelope
     key=flow(env);roles(key,'not_used','not_used','not_used');start(env)
     before=get_settings(env,FA,key)
     monkeypatch.setattr(envelope,'has_permission',lambda u,p,perm:perm==envelope.READ_PERMISSION)
@@ -87,7 +87,7 @@ def test_get_capability_and_patch_agree_on_read_only_permission(env, decided, st
     assert save(env,key,'review_count',2,before,expect=403)['error']['code']=='flow_access_denied'
     assert get_settings(env,FA,key)['settings_version']==before['settings_version']
 def test_ownership_resolver_conflict_blocks_capability_and_write(env, decided, starts, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import engine_router
+    from flowgate.flow.graph.engine import engine_router
     key=flow(env);roles(key,'not_used','not_used','not_used');start(env)
     before=get_settings(env,FA,key)
     # Real resolver combines the real Graph assignment with a conflicting sequence read.

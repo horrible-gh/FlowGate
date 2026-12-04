@@ -70,7 +70,7 @@ def test_C1_lost_push_response_completes_without_repush(real):
     assert 'push' not in names(real)
     assert ref_value(real.repo.bare, 'main') == sha
 def test_C2_approval_only_failure_and_retry_never_replays_git(real, monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
     mid, fp = ready(real)
     original = pipeline_service.commit_final_approval
     monkeypatch.setattr(pipeline_service, 'commit_final_approval', lambda **kw: (_ for _ in ()).throw(RuntimeError('failure')))
@@ -91,7 +91,7 @@ def test_C2_approval_only_failure_and_retry_never_replays_git(real, monkeypatch)
     replay = approve(real, mid, attempt, fp)['result']
     assert replay['approval']['approved'] and not real.commands
 def test_P1_route_permissions_uuid_stale_and_error_adapter(real, monkeypatch):
-    from modules.flow_gate.api.v1 import git_routes as routes
+    from flowgate.delivery.gate import git_routes as routes
     mid, fp = ready(real)
     fail_push(real)
     approve(real, mid, str(uuid.uuid4()), fp)

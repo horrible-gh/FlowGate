@@ -6,13 +6,13 @@ from test_fg_card_settings import _h
 
 
 def defaults(uid="u_kim",pid="aip_assignee"):
-    from flowgate.ai_roles import role_store as rs
+    from flowgate.ai.roles import role_store as rs
     rs.save_account_roles(uid,{r:rs.RoleValue("assigned",pid,"account snapshot") for r in rs.ROLES})
 
 
 def plan(doc,instruction="aip_card",execution="aip_assignee",review="aip_card",first=False):
-    from modules.flow_gate.services import work_plan_service as wp
-    from modules.flow_gate.services.work_plan_card_stages import upgrade
+    from flowgate.flow.workplan.plan import service as wp
+    from flowgate.flow.workplan.plan.card_stages import upgrade
     row=_doc_row(doc)
     if first:
         _write_plan(doc,{"T":1})
@@ -24,21 +24,21 @@ def plan(doc,instruction="aip_card",execution="aip_assignee",review="aip_card",f
                   reviewer_provider_id=review,reviewer_provider_display_name=review)
     validated=wp.validate(body,project_id="flowgate",doc_id=doc,action="save",enforce_provider_scope=False)
     # Seed fixture bytes/revision as _write_plan does; production card edits use their own API.
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     wp.plan_path_for_doc(row).write_text(wp.dumps(validated), encoding="utf-8")
     get_store()._execute("UPDATE documents SET revision_no = ? WHERE doc_id = ?",
                          [int(row.get("revision_no") or 0) + 1, doc])
 
 
 def card_state(key):
-    from flowgate.ai_roles import role_store
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import role_store
+    from flowgate.flow.card.settings import repository
     return role_store.slots(FA,key),role_store.card_init(FA,key),repository.settings_version(FA,key)
 
 
 def test_first_deploy_all_plan_skips_account_and_draft_creation_hook(dep,monkeypatch):
-    from flowgate.ai_roles import role_store
-    from modules.flow_gate.graph_workflow.services import card_settings_ports as ports
+    from flowgate.ai.roles import role_store
+    from flowgate.flow.graph.ports import card_settings_ports as ports
     _,doc,_=_flow(dep); plan(doc,first=True)
     calls=[]
     def forbidden(*a):
@@ -56,8 +56,8 @@ def test_first_deploy_all_plan_skips_account_and_draft_creation_hook(dep,monkeyp
 
 @pytest.mark.parametrize("account_state",["ready","failed"])
 def test_missing_plan_role_uses_account_or_pending_fill_after_read_failure(dep,monkeypatch,account_state):
-    from flowgate.ai_roles import card_init,role_store
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import card_init,role_store
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     _,doc,_=_flow(dep); plan(doc,instruction=None,first=True)
     if account_state=="ready": defaults()
     with monkeypatch.context() as m:
@@ -79,8 +79,8 @@ def test_missing_plan_role_uses_account_or_pending_fill_after_read_failure(dep,m
 
 
 def test_deleted_plan_ai_still_has_slot_while_old_fields_skip(dep):
-    from flowgate.ai_roles import resolve
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import resolve
+    from flowgate.flow.card.settings import repository
     _,doc,_=_flow(dep); plan(doc,instruction="deleted",first=True)
     preview=_preview(dep,doc,"first")
     assert {"field":"instruction_ai","reason":"unknown_ai"} in preview["cards"][0]["settings_skipped"]
@@ -92,9 +92,9 @@ def test_deleted_plan_ai_still_has_slot_while_old_fields_skip(dep):
 
 
 def test_redeploy_pending_full_plan_then_remove_review_never_recopies_account(dep):
-    from flowgate.ai_roles import card_init,resolve
-    from flowgate.card_settings import repository
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import card_init,resolve
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     _,doc,_=_flow(dep); plan(doc,instruction=None,execution=None,review=None,first=True)
     [key]=_execute(dep,doc,"first")["created_node_keys"]
     assert card_state(key)[1].state=="pending_init"
@@ -113,9 +113,9 @@ def test_redeploy_pending_full_plan_then_remove_review_never_recopies_account(de
 
 
 def test_redeploy_slot_only_difference_runs_and_stable_plan_no_change(dep):
-    from flowgate.card_settings import settings,repository
-    from flowgate.ai_roles import role_store
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.settings import settings,repository
+    from flowgate.ai.roles import role_store
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     _,doc,_=_flow(dep); plan(doc,first=True)
     [key]=_execute(dep,doc,"first")["created_node_keys"]
     assert _execute(dep,doc,"add")["no_change"]
@@ -129,8 +129,8 @@ def test_redeploy_slot_only_difference_runs_and_stable_plan_no_change(dep):
 
 
 def test_redeploy_plan_missing_preserves_other_sources_and_legacy_full_markers(dep):
-    from flowgate.ai_roles import card_init,role_store as rs
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import card_init,role_store as rs
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     _,doc,_=_flow(dep); plan(doc,instruction=None,first=True); defaults()
     [key]=_execute(dep,doc,"first")["created_node_keys"]
     before=card_state(key)[0]["instruction"]
@@ -147,11 +147,11 @@ def test_redeploy_plan_missing_preserves_other_sources_and_legacy_full_markers(d
 
 
 def test_started_cards_keep_slots_and_existing_blocker_only(dep,monkeypatch):
-    from flowgate.work_plan_deploy import legacy_adapter
+    from flowgate.flow.workplan.deploy import deploy_store
     _,doc,_=_flow(dep); plan(doc,first=True)
     [key]=_execute(dep,doc,"first")["created_node_keys"]; before=card_state(key)
     plan(doc,execution="aip_card")
-    monkeypatch.setattr(legacy_adapter,"node_started",lambda *a:True)
+    monkeypatch.setattr(deploy_store,"node_started",lambda *a:True)
     p=_preview(dep,doc,"add")
     assert p["blockers"] and {b["code"] for b in p["blockers"]}=={"card_stage_settings_locked"}
     # Existing execute order returns no_change before blockers when nothing can be written.
@@ -160,7 +160,7 @@ def test_started_cards_keep_slots_and_existing_blocker_only(dep,monkeypatch):
 
 
 def test_feature_off_deploy_and_redeploy_leave_no_role_writes(dep,monkeypatch):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
     monkeypatch.setattr(role_store,"available",lambda:False)
     _,doc,_=_flow(dep); plan(doc,first=True)
     [key]=_execute(dep,doc,"first")["created_node_keys"]
@@ -171,9 +171,9 @@ def test_feature_off_deploy_and_redeploy_leave_no_role_writes(dep,monkeypatch):
 
 
 def test_redeploy_preserves_explicit_slot_and_partial_legacy_state(dep,monkeypatch):
-    from flowgate.ai_roles import card_init,role_store as rs
-    from flowgate.card_settings import settings
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import card_init,role_store as rs
+    from flowgate.flow.card.settings import settings
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     _,doc,_=_flow(dep); plan(doc,instruction=None,first=True); defaults()
     [key]=_execute(dep,doc,"first")["created_node_keys"]
     settings.write({"group_id":FA,"project_id":"flowgate"},key,"instruction_role",{"kind":"not_used"},"u_kim")

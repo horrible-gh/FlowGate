@@ -52,18 +52,18 @@ from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from config import settings  # noqa: E402
-from modules.flow_gate import process_service as process_service_module  # noqa: E402
-from modules.flow_gate.api import inbox_routes  # noqa: E402
-from modules.flow_gate.api.v1 import conversation_routes  # noqa: E402
-from modules.flow_gate.api.v1 import document_routes  # noqa: E402
-from modules.flow_gate.api.v1 import git_routes  # noqa: E402
-from modules.flow_gate.api.v1 import workflow_decision_routes as workflow_routes  # noqa: E402
-from modules.flow_gate.db import tokens as db_tokens_module  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services.ai_invoke import worker as ai_worker  # noqa: E402
-from modules.flow_gate.services import api_server_tools as tools  # noqa: E402
-from modules.flow_gate.services import auth_outbound  # noqa: E402
-from modules.flow_gate.services import register_binding as binding  # noqa: E402
+from flowgate.workspace.document.workflow import process as process_service_module  # noqa: E402
+from flowgate.workspace.document.inbox import routes as inbox_routes  # noqa: E402
+from flowgate.workspace.conversation.turns import routes as conversation_routes  # noqa: E402
+from flowgate.workspace.document.core import v1_routes as document_routes  # noqa: E402
+from flowgate.delivery.gate import git_routes  # noqa: E402
+from flowgate.flow.workflow.decision import routes as workflow_routes  # noqa: E402
+from flowgate.account.identity.repository import tokens as db_tokens_module  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.invoke.engine import worker as ai_worker  # noqa: E402
+from flowgate.ai.source.tools import api_server as tools  # noqa: E402
+from flowgate.ai.source import auth_outbound  # noqa: E402
+from flowgate.ai.source import register_binding as binding  # noqa: E402
 
 PROJECT = "flowgate"
 GROUP = "flowgate.default.0505"
@@ -703,7 +703,7 @@ class TestProdTypeGenuineTopologyProof:
     # Unlike api_bound_request above (still self-HTTP, still used by create_question),
     # _api_read_document now calls document_routes.get_document/get_document_section
     # in-process. Its binding is auth_outbound.verify_bearer -- project + has_permission
-    # (perm_document_read), not a doc_ref/group match like conversation_context's -- so
+    # (project.document.read), not a doc_ref/group match like conversation_context's -- so
     # the "differently-bound token" regression this call's completion criteria calls for
     # is a real token the permission table denies, not a different doc_ref.
 

@@ -55,7 +55,7 @@ from test_fg_gate_push_sync_0132 import (
 
 @pytest.mark.parametrize('case', ['foreign'])
 def test_a_resumed_push_judges_the_local_target_and_its_checkout(git_env, pushes, monkeypatch, case):
-    from flowgate.gate_decisions import git_adapter
+    from flowgate.delivery.gate.decisions.publish import git_adapter
     r = git_env
     base = r["base"]
     _push_rejected_once(monkeypatch)

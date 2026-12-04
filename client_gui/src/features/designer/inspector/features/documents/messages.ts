@@ -8,6 +8,7 @@ export default {
     doc_status: '문서 상태 {status}',
     ai_reviewed: 'AI 검수 이력 있음',
     rejection_reason: '반려 사유: {reason}',
+    reason_graph_document_rejected: '카드 화면에서 반려함(사유 입력 없음)',
     review_status: {
       pending_review: '검수 대기',
       approved: '승인됨',
@@ -17,6 +18,13 @@ export default {
     rejections: {
       title: '반려 이력',
       ai_response: 'AI 응답: {text}',
+    },
+    // F57-5: the report section's policy rejections of the card's attempt (not card review rejections)
+    policy: {
+      title: '폴리시 반려',
+      count: '폴리시 반려 {n}회',
+      unmet: '방침 미충족',
+      reason: '{n}회: {reason}',
     },
     previous: {
       title: '이전 문서',
@@ -52,6 +60,7 @@ export default {
     doc_status: 'Document status {status}',
     ai_reviewed: 'Has AI review history',
     rejection_reason: 'Rejection reason: {reason}',
+    reason_graph_document_rejected: 'Rejected on the card (no reason given)',
     review_status: {
       pending_review: 'Pending review',
       approved: 'Approved',
@@ -61,6 +70,12 @@ export default {
     rejections: {
       title: 'Rejection history',
       ai_response: 'AI response: {text}',
+    },
+    policy: {
+      title: 'Policy rejections',
+      count: 'Rejected by the policy {n} time(s)',
+      unmet: 'Policy not met',
+      reason: 'No. {n}: {reason}',
     },
     previous: {
       title: 'Previous documents',
@@ -96,6 +111,7 @@ export default {
     doc_status: '文書状態 {status}',
     ai_reviewed: 'AI レビュー履歴あり',
     rejection_reason: '差し戻し理由: {reason}',
+    reason_graph_document_rejected: 'カード画面で差し戻し（理由入力なし）',
     review_status: {
       pending_review: 'レビュー待ち',
       approved: '承認済み',
@@ -105,6 +121,12 @@ export default {
     rejections: {
       title: '差し戻し履歴',
       ai_response: 'AI の対応: {text}',
+    },
+    policy: {
+      title: 'ポリシー差し戻し',
+      count: 'ポリシー差し戻し {n}回',
+      unmet: '方針未充足',
+      reason: '{n}回目: {reason}',
     },
     previous: {
       title: '以前の文書',

@@ -80,6 +80,24 @@ describe('features/git structure (flowgate.v02.0033)', () => {
         'api.ts',
         'gitCenterDiff.ts',
         'gitPanel.css',
+        // the rest of the panel stylesheet, imported after gitPanel.css by DesignerGitPanel.vue.
+        'gitPanelConnect.css',
+        'gitPanelWorktree.css',
+        'gitPanelApply.css',
+        'gitPanelDiff.css',
+        // modules split out of the session, worktree and api files when they passed 800 lines.
+        'apiWire.ts',
+        'gitSessionActions.ts',
+        'gitSessionModel.ts',
+        'gitSessionViews.ts',
+        'gitWorktreeModel.ts',
+        'worktreeExecution.ts',
+        'worktreeFileActions.ts',
+        'worktreeReads.ts',
+        'worktreeScreen.ts',
+        'worktreeViews.ts',
+        'worktreeWire.ts',
+        'worktreeWorkBase.ts',
         'gitSession.ts',
         'gateOperations.ts',
         'gitSource.ts',
@@ -133,6 +151,10 @@ describe('features/git structure (flowgate.v02.0033)', () => {
       /^@\/core\/auth\/currentUser$/,
       /^@shared\/api$/,
       /^@shared\/gitErrors$/,
+      // flowgate.v02test.0090: the server's capabilities (read-only turns on a refused `project.git.write`).
+      /^@shared\/permissions\/capabilities$/,
+      // the server's refusal of `project.git.merge` as one sentence (shown where a merge / conflict control is off).
+      /^@shared\/permissions\/denial$/,
       /^@shared\/utils\/uuid$/,
     ]
     for (const file of FILES) {

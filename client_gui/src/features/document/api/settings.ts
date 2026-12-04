@@ -39,7 +39,8 @@
 // row to store them (Q 402), instruction use / after-review are not stored at all.
 import { toCardAiRoles, type CardAiRoles } from './settingsRoleValues'
 import { normalizeApiError } from '@shared/apiErrors'
-import { getRequest, patchRequest } from '@shared/api'
+import { deleteRequest, getRequest, patchRequest, postRequest } from '@shared/api'
+import { toMyCardRunDefaults } from '@shared/myCardRunDefaults'
 import { canvasHeaders } from '@shared/canvasClient'
 
 const API = '/api/v1'
@@ -307,7 +308,7 @@ export async function settingsRunRead(groupId: string): Promise<SettingsRun> {
   return toSettingsRun(response.data)
 }
 
-// the card (Node) settings the earlier implementation stores (server/flowgate/card_settings), read by the
+// the card (Node) settings the earlier implementation stores (server/flowgate/flow/card/settings), read by the
 // documents tab for the one value it shows: a card whose instruction is omitted has no instruction line (v7).
 //   node      GET   /api/v1/flows/{flow_id}/nodes/{node_key}/settings -> { ok, flow_id, node_key, card_kind,
 //             locked, fields: { <name>: { value, stored, default, choices } } } — `value` is the stored
@@ -364,6 +365,8 @@ export interface SettingsNode {
    */
   readonly mergeTargetsKept?: boolean
   readonly lockReason?: string | null
+  /** F81-29: a test card's brief — omitted (its 지시서 작성 zone is off) and written (its 지시 AI is not called). */
+  readonly brief?: { readonly omitted: boolean; readonly written: boolean } | null
   readonly cardKind: string | null
   /** A running card: its settings cannot change now. */
   readonly locked: boolean
@@ -394,7 +397,8 @@ export function toSettingsNode(raw: unknown): SettingsNode {
     ...('push_remote_check_required' in data ? { pushRemoteCheckRequired: data.push_remote_check_required === true } : {}),
     ...(typeof data.settings_version === 'number' ? { settingsVersion: data.settings_version } : {}),
     ...(data.merge_targets_kept === true ? { mergeTargetsKept: true } : {}),
-    ...('lock_reason' in data ? { lockReason: text(data.lock_reason) } : {}) }
+    ...('lock_reason' in data ? { lockReason: text(data.lock_reason) } : {}),
+    ...('brief' in data ? { brief: data.brief && typeof data.brief === 'object' ? { omitted: record(data.brief).omitted === true, written: record(data.brief).written === true } : null } : {}) }
 }
 
 /** Reads a card's settings. */
@@ -586,4 +590,41 @@ export function settingsErrorOf(error: unknown): SettingsError {
   else if (status === 400 || status === 422) kind = 'invalid'
   else kind = 'other'
   return { kind, status, code }
+}
+
+// F137: a card's discard (카드 폐기) — POST /api/v1/flows/{flow_id}/nodes/{node_key}/discard {reason?} discards it,
+// DELETE takes it back (폐기 취소). Both answer { flow_id, node_key, changed, discarded, discard_reason }. The card stays on
+// the canvas with its documents; the Flow and the cards below it no longer wait for it. Refusals: 409
+// graph_discard_done_node (a done card: use 되돌리기), 409 graph_run_locked (a stopping run), 409 flow_disposed, 404.
+
+export interface SettingsNodeDiscardAnswer {
+  readonly discarded: boolean
+  readonly changed: boolean
+  readonly reason: string | null
+}
+
+/** Discards (on) or takes back the discard of (off) a card; a refusal rejects with settingsNodeRefusal's Error. */
+export async function settingsNodeDiscardWrite(flowId: string, nodeKey: string, on: boolean, reason?: string | null): Promise<SettingsNodeDiscardAnswer> {
+  const url = `${API}/flows/${encodeURIComponent(flowId)}/nodes/${encodeURIComponent(nodeKey)}/discard`
+  try {
+    const text = (reason ?? '').trim()
+    const response = on ? await postRequest<unknown>(url, text ? { reason: text } : {}, canvasHeaders()) : await deleteRequest<unknown>(url)
+    const data = record(response.data)
+    return { discarded: data.discarded === true, changed: data.changed === true, reason: typeof data.discard_reason === 'string' ? data.discard_reason : null }
+  } catch (error) {
+    throw settingsNodeRefusal(error)
+  }
+}
+
+// flowgate.v02test.0123 F123-3: a new code case of a test card starts at my own code case time limit —
+//   my        GET   /api/v1/me/card-run-defaults -> { values, system, effective, ranges } (the same API as 설정 › 내 설정 ›
+//             카드 실행 시간; the body is checked by @shared/myCardRunDefaults). `effective.code_case_timeout_sec` is mine, else
+//             the system's. A failed read or an older server without the API gives null (the case keeps the system's value).
+export async function settingsMyCodeCaseTimeout(): Promise<number | null> {
+  try {
+    const response = await getRequest<unknown>('/api/v1/me/card-run-defaults')
+    return toMyCardRunDefaults(response.data)?.effective.code_case_timeout_sec ?? null
+  } catch {
+    return null
+  }
 }

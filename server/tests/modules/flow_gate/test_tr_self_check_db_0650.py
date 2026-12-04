@@ -42,12 +42,12 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.db import connection
-from modules.flow_gate.db import projects as projects_db
-from modules.flow_gate.db import tr_self_check_runs as selfcheck_db
-from modules.flow_gate.settings import project_settings_service as settings_svc
-from modules.flow_gate.settings.routers.project_settings import router as settings_router
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.infra.db import connection
+from flowgate.workspace.project.repository import projects as projects_db
+from flowgate.delivery.report.repository import tr_self_check_runs as selfcheck_db
+from flowgate.workspace.project.settings import service as settings_svc
+from flowgate.workspace.project.settings.routes import router as settings_router
 
 _MIGRATION_SQLITE = Path(__file__).resolve().parents[3] / "sql" / "migrations" / "sqlite" / "127_tr_self_check_runs.sql"
 _MIGRATION_MYSQL = Path(__file__).resolve().parents[3] / "sql" / "migrations" / "mysql" / "127_tr_self_check_runs.sql"
@@ -87,17 +87,17 @@ def _real_store(db_path: str) -> connection.FlowGateStore:
 @pytest.fixture
 def mock_db(test_db_path):
     store = _real_store(test_db_path)
-    import modules.flow_gate.db.connection as _conn
+    import flowgate.infra.db.connection as _conn
     _real_get_store = _conn.get_store
     _modules = [
         importlib.import_module(_name)
         for _name in (
-            "modules.flow_gate.db.connection",
-            "modules.flow_gate.db.system_settings",
-            "modules.flow_gate.db.projects",
-            "modules.flow_gate.db.tr_self_check_runs",
-            "modules.flow_gate.settings.project_settings_service",
-            "modules.flow_gate.rbac.decorators",
+            "flowgate.infra.db.connection",
+            "flowgate.account.settings.repository.system_settings",
+            "flowgate.workspace.project.repository.projects",
+            "flowgate.delivery.report.repository.tr_self_check_runs",
+            "flowgate.workspace.project.settings.service",
+            "flowgate.account.identity.rbac.decorators",
         )
     ]
     for _m in _modules:

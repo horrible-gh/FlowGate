@@ -1,6 +1,6 @@
 <template>
   <!-- F86 — the open-source license window: one modeless window (the background stays usable), dragged by its title bar,
-       closed with ✕ / ESC. Tabs: every voice engine of the catalog, then 'FlowGate 전체'. Opened only through
+       closed with ✕ / ESC. Tabs: every voice engine of the catalog, then the whole-product tab (tab_project). Opened only through
        `openLicenseWindow` (licenseWindow.ts); App.vue mounts it once. Every word comes from gui.licenses.*. -->
   <ModelessShell
     ref="shell"
@@ -20,7 +20,7 @@
     <div class="lw" data-test="license-window-body">
       <Tabs :tabs="tabs" :model-value="win.tab" :aria-label="t('gui.licenses.window_title')" class="lw-tabs" @update:model-value="selectLicenseTab" />
 
-      <!-- FlowGate 전체: the web bundle's third-party license texts and the project LICENSE, read from the served files. -->
+      <!-- The whole-product tab: the web bundle's third-party license texts and the project LICENSE, read from the served files. -->
       <div v-if="win.tab === LICENSE_PROJECT_TAB" class="lw-pane" data-test="license-project">
         <section v-for="doc in projectDocs" :key="doc.key" class="lw-doc" :data-doc="doc.key">
           <h4>{{ t(`gui.licenses.${doc.key}`) }}</h4>
@@ -86,13 +86,13 @@ const tabs = computed<TabItem[]>(() => [
 
 const engine = computed(() => (win.tab === LICENSE_PROJECT_TAB ? null : findService(voice.catalog, win.tab)))
 
-/** `component_type.*` names every component kind the catalog uses; an unknown one reads as 기타. */
+/** `component_type.*` names every component kind the catalog uses; an unknown one reads as the catch-all "other" label. */
 function componentTypeLabel(type: string): string {
   const key = `gui.licenses.component_type.${type}`
   return type && te(key) ? t(key) : t('gui.licenses.component_type.other')
 }
 
-/** No license yet (empty or the server's "pending" wording) shows 확인 중. */
+/** No license yet (empty or the server's "pending" wording) shows the "checking" label. */
 function isPending(license: string | null | undefined): boolean {
   const value = (license ?? '').trim()
   return value === '' || /^pending/i.test(value)
@@ -104,7 +104,7 @@ function licenseText(license: string | null | undefined): string {
   return isPending(value) ? t('gui.licenses.pending') : value
 }
 
-// ── FlowGate 전체: read once per window session; a failed read is tried again on the next open. ──────────
+// ── The whole-product tab: read once per window session; a failed read is tried again on the next open. ──────────
 type DocState = 'idle' | 'loading' | 'ready' | 'failed'
 const projectDocs = reactive([
   { key: 'project_third_party', file: 'THIRD_PARTY_NOTICES.txt', state: 'idle' as DocState, text: '' },

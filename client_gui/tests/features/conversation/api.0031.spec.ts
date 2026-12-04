@@ -266,8 +266,22 @@ describe('chat settings / mention', () => {
       contextTurnsMin: 1,
       contextTurnsMax: 100,
       sourceAccessModes: ['read_only', 'edit_once'],
+      commandPolicy: 'user_approval',
+      timeoutSeconds: null,
+      commandTimeoutSeconds: null,
+      cardFollowupLimit: null,
+      providerId: null,
     })
     expect(getRequest).toHaveBeenCalledWith('/api/v1/me/chat-settings')
+  })
+
+  it('reads my execution limits and the Flow AI from /me/chat-settings', async () => {
+    getRequest.mockResolvedValue({
+      data: { settings: { timeout_seconds: 3600, command_timeout_seconds: 0, card_followup_limit: 2, provider_id: 'sonnet' }, domain: {} },
+    })
+    const settings = await fetchChatSettings({ projectId: 'p', groupId: 'p.m.0001' })
+    expect([settings.timeoutSeconds, settings.commandTimeoutSeconds, settings.cardFollowupLimit, settings.providerId]).toEqual([3600, 0, 2, 'sonnet'])
+    expect(getRequest).toHaveBeenCalledWith('/api/v1/me/chat-settings?project_id=p&group_id=p.m.0001')
   })
 
   it('keeps the four source modes in button order whatever order the server lists them (flowgate.v02test.0026)', async () => {
@@ -285,6 +299,13 @@ describe('chat settings / mention', () => {
   it('defaults the context-turns cap to 999 when the server sends no domain', async () => {
     getRequest.mockResolvedValue({ data: { settings: {}, domain: {} } })
     expect((await fetchChatSettings()).contextTurnsMax).toBe(999)
+  })
+
+  it('reads command_policy and falls back to user_approval on an unknown value (F139)', async () => {
+    getRequest.mockResolvedValue({ data: { settings: { command_policy: 'always_approve' }, domain: {} } })
+    expect((await fetchChatSettings()).commandPolicy).toBe('always_approve')
+    getRequest.mockResolvedValue({ data: { settings: { command_policy: 'weird' }, domain: {} } })
+    expect((await fetchChatSettings()).commandPolicy).toBe('user_approval')
   })
 
   it('patches only the fields given', async () => {

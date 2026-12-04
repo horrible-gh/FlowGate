@@ -1,6 +1,6 @@
 """#4 — group tree managed-set API contract."""
-from modules.flow_gate.api.v1 import git_routes
-from modules.flow_gate.services import tr2_file_policy
+from flowgate.delivery.gate import git_routes
+from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
 
 
 def test_group_tree_attaches_one_group_scoped_managed_set(monkeypatch):

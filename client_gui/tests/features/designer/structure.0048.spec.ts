@@ -159,7 +159,8 @@ const B9_TRANSPORT = /fetch\(|\baxios\b|@shared\/api\b/
 
 /** B11 — what features/document may import besides its own files: the shared transport. */
 // Shared request identity carries no feature dependency or state beyond this tab.
-const DOCUMENT_SHARED = /^@shared\/(api|apiErrors|canvasClient)$/
+// flowgate.v02test.0090: the parser of the server's capability answer (a document carries its own).
+const DOCUMENT_SHARED = /^@shared\/(api|apiErrors|canvasClient|permissions\/capabilities)$/
 /** B11 — the one line kind of features/document/index.ts (comments and blank lines aside). */
 const DOCUMENT_INDEX_LINE = /^export \* from '\.\/[A-Za-z/]+'$/
 
@@ -291,7 +292,8 @@ function featureViolations(root: string, key: string): string[] {
       // explicitly owns these five windows and two local helpers.
       // Check every nested file rather than exempting an arbitrary sub-tree.
       if (key === 'testSpec' && name === 'windows') {
-        const allowed = /^(BriefWindow|ScenarioWindow|CaseWindow|ReportWindow|FollowWindow)\.vue$|^(scenarioWindowModel|reportWindowModel)\.ts$/
+        // F81: no instruction (Brief) window; the modeless remark window joins the scenario / case / report / follow ones.
+        const allowed = /^(ScenarioWindow|CaseWindow|RemarkWindow|ReportWindow|FollowWindow)\.vue$|^(scenarioWindowModel|reportWindowModel)\.ts$/
         const rule: ImportRule = { allowed: [/^vue$/, /^vue-i18n$/, /^@\/components\/(ui|inspector)\/[A-Za-z]+(\.vue)?$/,
           /^@\/features\/(document|documentWindow)$/, /^\.\/((scenario|report)WindowModel)$/,
           /^\.\.\/(useTestCard|testCardSession|testSpecModel)$/, /^\.\.\/\.\.\/\.\.\/parts\/[A-Za-z]+(\.vue)?$/,

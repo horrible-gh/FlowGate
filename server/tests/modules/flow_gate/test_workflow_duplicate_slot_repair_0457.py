@@ -470,7 +470,7 @@ def _store_over(conn: sqlite3.Connection):
     The STORE *object* is swapped rather than `get_store` patched: patching the function
     leaks into modules imported later, which have already bound the name.
     """
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     class _PatchedStore(conn_mod.FlowGateStore):
         def __init__(self):
@@ -544,7 +544,7 @@ def _seed_disagreeing_row_order(conn) -> None:
 # ══════════════════════════════════════════════════════════════════════════════
 
 def _register(item_id: int, doc_id: str):
-    from modules.flow_gate.workflow.pipeline_service import register_workflow_result
+    from flowgate.flow.workflow.pipeline.service import register_workflow_result
 
     return register_workflow_result(
         item_id=item_id,

@@ -34,8 +34,8 @@ def _wp_help_ctx():
 
 def test_help_payload_publishes_all_step_fields_and_enums(seed):
     """every canonical field/enum/pairing-key literal must reach the worker."""
-    from modules.flow_gate.services import help_catalog
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.interaction.help import help_catalog
+    from flowgate.flow.workplan.plan import service as wp
 
     payload = help_catalog.build_child("design_template", "WP", _wp_help_ctx())
     text = json.dumps(payload, ensure_ascii=False)
@@ -54,7 +54,7 @@ def test_help_payload_publishes_all_step_fields_and_enums(seed):
 
 def test_help_payload_publishes_pairing_and_single_step_rules(seed):
     """N/NR, T/TR, TS/TSR pairing plus the single-step pair_role/pair_key rule."""
-    from modules.flow_gate.services import help_catalog
+    from flowgate.interaction.help import help_catalog
 
     payload = help_catalog.build_child("design_template", "WP", _wp_help_ctx())
     contract = payload["content"]["contract"]
@@ -67,8 +67,8 @@ def test_help_payload_publishes_pairing_and_single_step_rules(seed):
 
 def test_help_example_passes_the_real_validator_unchanged(seed):
     """the help item's own worked example must PASS validate as-is."""
-    from modules.flow_gate.services import help_catalog
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.interaction.help import help_catalog
+    from flowgate.flow.workplan.plan import service as wp
 
     payload = help_catalog.build_child("design_template", "WP", _wp_help_ctx())
     example = payload["content"]["example"]
@@ -78,7 +78,7 @@ def test_help_example_passes_the_real_validator_unchanged(seed):
 
 def test_help_example_tsr_steps_are_the_server_assembled_shape(seed):
     """TSR must never carry a provider/note or a non-system origin."""
-    from modules.flow_gate.services import help_catalog
+    from flowgate.interaction.help import help_catalog
 
     payload = help_catalog.build_child("design_template", "WP", _wp_help_ctx())
     tsr_steps = [s for s in payload["content"]["example"]["steps"] if s["type"] == "TSR"]
@@ -95,7 +95,7 @@ def test_help_example_tsr_steps_are_the_server_assembled_shape(seed):
 def test_t_two_sets_plus_ts_two_sets_regression():
     """the exact failure the review reproduced: T count 2 + TS count 2 must expand
     to the earlier implementation/TR#1/the earlier implementation/TR#2/TS#1/TSR#1/TS#2/TSR#2, each pair pointing back at the other's key."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     quantities = {
         "T": {"unit": "set", "count": 2},
@@ -118,7 +118,7 @@ def test_t_two_sets_plus_ts_two_sets_regression():
 
 def test_step_contract_is_read_from_the_same_constants_the_validator_uses():
     """help and validate must share one source, never two typed-out copies."""
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
 
     contract = wp.step_contract()
     assert contract["step_fields"] == list(wp.STEP_FIELD_ORDER)
@@ -132,8 +132,8 @@ def test_note_rule_does_not_contradict_the_null_notes_in_the_worked_example(seed
     """rev1 fix — the rule text and contract_example() must agree that non-TSR notes
     may be null; a rule demanding every non-TSR note be filled would contradict the
     very example the same payload publishes."""
-    from modules.flow_gate.services import help_catalog
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.interaction.help import help_catalog
+    from flowgate.flow.workplan.plan import service as wp
 
     payload = help_catalog.build_child("design_template", "WP", _wp_help_ctx())
     rules = "\n".join(payload["content"]["rules"])
@@ -150,8 +150,8 @@ def test_note_rule_does_not_contradict_the_null_notes_in_the_worked_example(seed
 def test_field_count_rule_permits_x_prefixed_extension_fields(seed):
     """rev1 fix — "exactly N fields" must not contradict _unknown_fields()/canonicalize()
     permitting x_-prefixed extensions (test_work_plan_0395 already locks that behavior)."""
-    from modules.flow_gate.services import help_catalog
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.interaction.help import help_catalog
+    from flowgate.flow.workplan.plan import service as wp
 
     payload = help_catalog.build_child("design_template", "WP", _wp_help_ctx())
     rules = "\n".join(payload["content"]["rules"])
@@ -170,8 +170,8 @@ def test_provider_unspecified_rule_is_published_and_enforced(seed):
     provider-unspecified is BOTH provider_id=null and provider_display_name=null, and
     validate() must actually enforce that pairing so a worker can derive the rule from
     the validator too, not just from prose."""
-    from modules.flow_gate.services import help_catalog
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.interaction.help import help_catalog
+    from flowgate.flow.workplan.plan import service as wp
 
     payload = help_catalog.build_child("design_template", "WP", _wp_help_ctx())
     rules = "\n".join(payload["content"]["rules"])

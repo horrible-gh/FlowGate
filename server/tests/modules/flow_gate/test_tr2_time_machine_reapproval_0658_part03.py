@@ -28,7 +28,7 @@ from tests.modules.flow_gate.test_tr2_time_machine_reapproval_0658 import (
 )
 
 def test_rc_b_rewind_settles_an_interrupted_reapply_before_cancelling(env, monkeypatch):
-    from modules.flow_gate.db import tr_history_recovery as db_recovery
+    from flowgate.delivery.report.repository import tr_history_recovery as db_recovery
     group = make_group("0807")
     client = full_api()
     repo = env["repo"]
@@ -51,7 +51,7 @@ def test_rc_b_rewind_settles_an_interrupted_reapply_before_cancelling(env, monke
     assert source.read_bytes() == APPROVED
     assert [row["state"] for row in _ledger(group, tr2)] == ["canceled", "canceled", "live"]
 def test_rc_b_cancel_retry_settles_the_recovery_a_busy_rewind_could_not(env, monkeypatch):
-    from modules.flow_gate.db import tr_history_recovery as db_recovery
+    from flowgate.delivery.report.repository import tr_history_recovery as db_recovery
     group = make_group("0808")
     client = full_api()
     repo = env["repo"]
@@ -85,7 +85,7 @@ def test_rc_b_cancel_retry_settles_the_recovery_a_busy_rewind_could_not(env, mon
 def test_rc_b_unprovable_recovery_still_blocks_the_cancel(env):
     """Fail-closed: a journal recovery cannot prove stays unresolved, and neither the
     rewind's cancel nor its retry reverts anything over it."""
-    from modules.flow_gate.db import tr_history_recovery as db_recovery
+    from flowgate.delivery.report.repository import tr_history_recovery as db_recovery
     group = make_group("0809")
     client = full_api()
     repo = env["repo"]
@@ -113,10 +113,10 @@ def test_rc_b_unsettled_reapply_without_a_live_row_fails_closed(env, monkeypatch
     retry over the return point and the retry with no return point at all must each refuse
     with ``history_recovery_required`` — never the quiet no-op — and change nothing.
     """
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.db import tr_history_recovery as db_recovery
-    from modules.flow_gate.db import workflow_return_points as db_rp
-    from modules.flow_gate.services import git_service
+    from flowgate.infra.git.locks import manager as lock_manager
+    from flowgate.delivery.report.repository import tr_history_recovery as db_recovery
+    from flowgate.flow.workflow.repository import workflow_return_points as db_rp
+    from flowgate.delivery.gate.merge import review as git_service
     group = make_group("0810")
     client = full_api()
     repo = env["repo"]
@@ -127,9 +127,13 @@ def test_rc_b_unsettled_reapply_without_a_live_row_fails_closed(env, monkeypatch
     head = git(repo, "rev-parse", "HEAD").strip()
 
     monkeypatch.setattr(git_service, "CANCEL_LOCK_WAIT_SEC", 0)
-    monkeypatch.setattr("modules.flow_gate.services.git.lock.LOCK_WAIT_SEC", 0)
+    monkeypatch.setattr("flowgate.infra.git.locks.mutex.LOCK_WAIT_SEC", 0)
+    # the rewind and the cancel-commits retries take G via lock_manager.acquire_group(
+    # mode="interactive"), whose wait budget is FLOWGATE_INTERACTIVE_WAIT_SEC (default 5 s).
+    monkeypatch.setenv("FLOWGATE_INTERACTIVE_WAIT_SEC", "0")
     holder = "op:lock-fixture-0810"
-    assert db_git.try_acquire_lock(PROJECT, holder)
+    held, lock_ctx = lock_manager.acquire_group(PROJECT, group["group_id"], holder_kind="time_machine", mode=lock_manager.NO_WAIT)
+    assert held.ok
     try:
         result = _rewind(client, later, tr2)
         _assert_recovery_block(result["tr_commit_cancel"])
@@ -150,7 +154,7 @@ def test_rc_b_unsettled_reapply_without_a_live_row_fails_closed(env, monkeypatch
         assert [row["state"] for row in _ledger(group, tr2)] == ["canceled"]
         assert view(client, tr2)["readiness"]["code"] == "tr_history_recovery_required"
     finally:
-        db_git.release_lock(PROJECT, holder)
+        lock_manager.release(lock_ctx, held.lock_key)
 
     # Not a dead end: once the lock is free the same retry settles the journal (its row is
     # now live on a reopened TR2, so revert_pending names it) and cancels the commit.

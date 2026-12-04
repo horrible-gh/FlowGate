@@ -33,8 +33,8 @@ from tests.test_fg_gate_publish_0098 import (
 @pytest.mark.parametrize("code", ["merge_target_incoming_work_base", "merge_target_preview_unavailable",
                                  "merge_target_busy", "merge_target_owner_mismatch", "gate_git_unavailable"])
 def test_0098_execution_uses_common_judgement_and_parks_specific_safety_errors(git_env, monkeypatch, code):
-    from modules.flow_gate.services.git import merge_target as mt
-    from modules.flow_gate.services.git.credentials import GitServiceError
+    from flowgate.delivery.gate.merge.finalize import target as mt
+    from flowgate.infra.git.credentials import GitServiceError
     r = git_env
     env, g, _, run_id = _start_linear(r)
     branch = _0098_target(r)

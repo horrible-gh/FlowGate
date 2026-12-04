@@ -65,7 +65,7 @@ from test_fg_instruction_stage_0056 import (
 def test_the_inbox_contacts_the_graph_before_it_consumes_the_token():
     """The order ``_register_as_the_inbox`` follows: a new registration reaches the result binder before its token is
     consumed (its ``token_consumed`` event comes after the contact), so a stage can end between the two."""
-    src = (_SERVER_DIR / "modules" / "flow_gate" / "api" / "inbox_routes.py").read_text(encoding="utf-8")
+    src = (_SERVER_DIR / "flowgate" / "workspace" / "document" / "inbox" / "routes.py").read_text(encoding="utf-8")
     start = src.index("def _handle_new(")
     body = src[start:src.index("\ndef ", start + 1)]
     contact = body.index("_graph_contact.after_inbox_registered(")
@@ -196,7 +196,7 @@ def test_an_issuer_without_document_approve_still_has_the_instruction_and_result
     An AI card's automatic approvals now take the server's automatic approval authority: the instruction and the result
     are approved, the card never awaits approval, the issuer stays the approval's actor and the system's authority is
     recorded beside each; a person's card approval keeps its own check."""
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     _admin_and_reviewer(env)
     monkeypatch.setattr(workflow, "_get_user_permissions", lambda u: set())   # the run's issuer (and everyone)

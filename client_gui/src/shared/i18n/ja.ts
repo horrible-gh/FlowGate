@@ -17,6 +17,13 @@ export default {
       username_or_email_placeholder: 'ユーザー名またはメールを入力',
       password_placeholder: 'パスワードを入力',
       os_login: 'OS ログイン',
+      os_mode: 'OS アカウントでログインします',
+      os_mode_hint: 'サーバーコンピューターの OS アカウント名とパスワードを入力してください。',
+      os_username: 'OS アカウント名',
+      os_username_placeholder: '例: DOMAIN\\user または user',
+      os_submit: 'OS アカウントでログイン',
+      os_back: `${PRODUCT_NAME} アカウントでログイン`,
+      os_unavailable: 'このサーバーでは OS ログインを使えません。',
       contact_admin: '管理者にお問い合わせください。',
       required: 'ユーザー名とパスワードを入力してください。',
       submit: 'ログイン',
@@ -31,6 +38,8 @@ export default {
         invalid_credentials: 'ユーザー名またはパスワードが正しくありません。',
         attempt_count: 'ログイン試行 {count}/5回',
         attempt_count_warning: 'あと1回失敗すると15分間ロックされます。',
+        os_login_unavailable: '現在このサーバーでは OS ログインを使えません。管理者にお問い合わせください。',
+        account_inactive: 'オフになっているアカウントです。管理者にお問い合わせください。',
       },
     },
     totp: {
@@ -191,6 +200,12 @@ export default {
         required_for_remote_cli: 'リモート CLI では必須です。',
         invalid_target_agent: '選択した Agent が見つかりません。',
         target_agent_unavailable: '選択した Agent は利用できません。',
+        required_for_remote_api: 'リモート API では必須です。',
+        target_agent_no_api: '選択した Agent は API 実行 (ai_api) を報告していません。API を実行できる Agent を選んでください。',
+        invalid_url: 'http:// または https:// で始まるアドレスを入力してください。空白、認証情報、? や # 以降は使えません。',
+        required_for_custom: '直接入力では必須です。',
+        // F130: a personal local API is called by this server, so only a public address can be saved.
+        private_address: 'マイ AI のローカル API には公開インターネットのアドレスだけを使えます。localhost、127.x、10.x、172.16〜31.x、192.168.x、169.254.x などの内部アドレスは保存できません。社内ネットワークのモデルはリモート API で登録してください。',
       },
       toast_invalid: '入力値が正しくありません。各項目を確認してください。',
       unsaved_badge: '未保存',
@@ -323,6 +338,7 @@ export default {
         code: {
           TR_HISTORY_RECOVERY_REQUIRED: 'Time Machine のソース/Git/台帳の復旧が完了するまで、削除や通常の変更は実行できません。',
           TR2_ACTIVE_SOURCE_EFFECT: '有効な TR2 のソース反映が残っているため、この文書は削除できません。先に Time Machine で反映を取り消してください。',
+          TR2_RETIRED: 'TR2 の反映指示・承認は廃止されました。既存の TR2 文書は閲覧のみ可能です。',
         },
       },
       gate: {

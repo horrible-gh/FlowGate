@@ -15,7 +15,7 @@ import subprocess
 
 import pytest
 
-from modules.flow_gate.services import remote_tool_service as svc
+from flowgate.ai.source.tools import remote_tool as svc
 from tests.modules.flow_gate.test_remote_tool_0003_T0012 import RAW_TOKEN, _call, env  # noqa: F401  (env is a fixture)
 
 
@@ -156,7 +156,7 @@ def test_show_malformed_sha_never_reaches_git(env, monkeypatch):
     """Pipeline-level proof that an option-shaped sha never becomes a git argv
     element (injection check) -- ④ rejects it before ⑤ executes."""
     env.make_grant(["read"])
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
 
     def _forbidden(*_args, **_kwargs):
         pytest.fail("a malformed sha must never reach git_service._run_git")
@@ -202,7 +202,7 @@ def test_show_and_log_side_head_never_change_head_index_or_worktree(diverged_rep
 def test_http_without_read_scope_is_403(monkeypatch, operation, body):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1.remote_routes import router
+    from flowgate.ai.source.tools.routes import router
 
     monkeypatch.setattr(svc, "_authenticate", lambda token: {"grant_id": "g-none"})
     monkeypatch.setattr(svc.db_grants, "get_scopes", lambda grant_id: set())
@@ -219,7 +219,7 @@ def test_http_without_read_scope_is_403(monkeypatch, operation, body):
 def test_http_show_200_is_logged_and_never_gets_a_continuation(diverged_repo, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1.remote_routes import router
+    from flowgate.ai.source.tools.routes import router
 
     root, _base, _target, head_commit = diverged_repo
     grant = {"grant_id": "g-read", "project": "p", "module": "default"}
@@ -244,7 +244,7 @@ def test_http_show_200_is_logged_and_never_gets_a_continuation(diverged_repo, mo
 # ── Help/registry SSOT parity (mirrors test_remote_tool_read_lines_0507.py) ─────
 
 def test_help_log_and_show_request_fields_match_the_allowed_field_set():
-    from modules.flow_gate.services import tool_registry
+    from flowgate.ai.source.tools import registry as tool_registry
 
     for op in ("log", "show"):
         for locale in ("ko", "ja", "en"):

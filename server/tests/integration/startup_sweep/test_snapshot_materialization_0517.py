@@ -7,12 +7,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.services import snapshot_materialization_service as materialize
-from modules.flow_gate.services import snapshot_request_service
-from modules.flow_gate.services import snapshot_access_service
-from modules.flow_gate.services import api_server_tools
-from modules.flow_gate.api.v1 import snapshot_routes
-from modules.flow_gate.db import snapshot_requests as snapshot_db
+from flowgate.ai.source.snapshot import materialization as materialize
+from flowgate.ai.source.snapshot import request as snapshot_request_service
+from flowgate.ai.source.snapshot import access as snapshot_access_service
+from flowgate.ai.source.tools import api_server as api_server_tools
+from flowgate.ai.source.snapshot import routes as snapshot_routes
+from flowgate.ai.source.repository import snapshot_requests as snapshot_db
 
 
 class _Txn:
@@ -366,7 +366,7 @@ def test_cleanup_deletes_snapshot_and_internal_garbage_with_audit(snapshot_env):
 @pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
 def test_delete_failure_warns_audits_and_retry_succeeds(snapshot_env, monkeypatch, caplog):
     materialize.materialize("snap_test", "human")
-    real_rmtree = materialize.shutil.rmtree
+    real_rmtree = materialize.storage_fs.shutil.rmtree
     calls = {"count": 0}
 
     def fail_once(path, *args, **kwargs):
@@ -375,7 +375,7 @@ def test_delete_failure_warns_audits_and_retry_succeeds(snapshot_env, monkeypatc
             raise PermissionError("locked")
         return real_rmtree(path, *args, **kwargs)
 
-    monkeypatch.setattr(materialize.shutil, "rmtree", fail_once)
+    monkeypatch.setattr(materialize.storage_fs.shutil, "rmtree", fail_once)
     first = materialize.cleanup("snap_test", "human")
     assert first["status"] == "created" and first["cleanup_failed"] is True
     assert first["cleanup_attempts"] == 1
@@ -555,7 +555,7 @@ def test_sqlite_lifecycle_migration_executes_after_request_schema(tmp_path):
 @pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
 def test_cleanup_missing_namespace_stays_created_and_audits_warning(snapshot_env):
     materialize.materialize("snap_test", "human")
-    materialize.shutil.rmtree(snapshot_env.scratch)
+    materialize.storage_fs.shutil.rmtree(snapshot_env.scratch)
     result = materialize.cleanup("snap_test", "human")
     assert result["status"] == "created"
     assert result["cleanup_failed"] is True
@@ -751,206 +751,6 @@ def test_real_symlink_escape_is_not_followed(snapshot_env):
     assert not (snapshot_env.final() / "source" / "dir" / "external").exists()
     manifest = json.loads((snapshot_env.final() / "snapshot.json").read_text(encoding="utf-8"))
     assert {"path": "dir/external", "reason": "symlink_or_reparse"} in manifest["excluded"]["paths"]
-
-
-@pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
-def test_c1_to_c13_connected_request_pending_approve_read_stale_cleanup(
-    snapshot_env, monkeypatch,
-):
-    snapshot_env.row.update(
-        status="requested", stale=False, stale_detected_at=None,
-        created_at=None, source_revision=None, source_fingerprint=None,
-    )
-    request_events=[]
-    monkeypatch.setattr(snapshot_request_service, "get_store", lambda: _Store())
-    monkeypatch.setattr(
-        snapshot_request_service.workflow_events, "create",
-        lambda event: request_events.append(event) or event,
-    )
-    monkeypatch.setattr(snapshot_request_service, "_notify", lambda *args: None)
-
-    def create(data):
-        snapshot_env.row.update(data)
-        snapshot_env.row.update(
-            snapshot_id="snap_test", status="requested",
-            requested_at="2026-09-23T00:00:00+00:00",
-        )
-        return dict(snapshot_env.row)
-
-    def transition(snapshot_id, decision, actor):
-        if snapshot_env.row["status"] != "requested":
-            return dict(snapshot_env.row), False
-        snapshot_env.row["status"] = decision
-        snapshot_env.row["approved_at" if decision == "approved" else "rejected_at"] = "now"
-        snapshot_env.row["approved_by" if decision == "approved" else "rejected_by"] = actor
-        return dict(snapshot_env.row), True
-
-    monkeypatch.setattr(snapshot_request_service.db, "pending_for_owner", lambda *_args: None)
-    monkeypatch.setattr(snapshot_request_service.db, "create", create)
-    monkeypatch.setattr(snapshot_request_service.db, "transition", transition)
-    monkeypatch.setattr(
-        snapshot_routes.db, "list_pending",
-        lambda project_id=None, group_id=None: (
-            [dict(snapshot_env.row)] if snapshot_env.row["status"] == "requested" else []
-        ),
-    )
-    token = {
-        "token_id": "token", "ai_run_id": "run", "project": "project",
-        "group_id": "project.default.0517", "issued_to": "worker",
-    }
-    run = {
-        "token_id": "token", "current_token_id": "token", "run_id": "run",
-        "chain_id": "chain-0517", "project_id": "project",
-        "group_id": "project.default.0517", "provider_id": "provider",
-    }
-    monkeypatch.setattr(api_server_tools.token_service, "verify", lambda raw: token)
-    monkeypatch.setattr(
-        snapshot_request_service, "validate_request_authority",
-        lambda candidate, active: candidate,
-    )
-    status, requested = api_server_tools.request_source_snapshot(
-        run, "raw-token",
-        {
-            "reason": "test runner requires a directory",
-            "scope": "single_file",
-            "requested_paths": ["one.txt"],
-            "purpose": "run connected verification",
-        },
-    )
-    assert status == 201
-    assert requested["status"] == "requested"
-    assert snapshot_env.row["chain_id"] == "chain-0517"
-    assert not snapshot_env.final().exists()
-    # run A exits before approval. The chain capability remains pending for a verified successor.
-    closed = materialize.cleanup_for_run("run")
-    assert closed == {"matched": 0, "closed": 0, "deleted": 0, "cleanup_failed": 0}
-    assert snapshot_env.row["status"] == "requested"
-    assert snapshot_routes.pending(
-        project_id="project", group_id="project.default.0517", user={"user_id": "human"}
-    )["requests"][0]["snapshot_id"] == "snap_test"
-    detail = snapshot_routes.detail("snap_test", user={"user_id": "human"})
-    assert detail["request"]["status"] == "requested"
-    assert detail["request"]["available"] is False
-
-    # Cross the real HTTP/UI-facing production boundary. One human [approve] request
-    # must perform decide -> materialize and return the durable created row.
-    from fastapi import FastAPI
-    from fastapi.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    app = FastAPI()
-    app.include_router(snapshot_routes.router)
-    app.dependency_overrides[get_current_user] = lambda: {"user_id": "human"}
-    client = TestClient(app)
-    approved = client.post("/api/v1/snapshots/snap_test/approve", json={})
-    assert approved.status_code == 200
-    created = approved.json()
-    assert created["request"]["status"] == "created"
-    assert created["request"]["snapshot_path"] == str(snapshot_env.final())
-
-    usages=[]
-    monkeypatch.setattr(
-        snapshot_access_service.usage_db, "record",
-        lambda data: usages.append(dict(data)) or dict(data),
-    )
-    # Server-admitted run B carries the same chain; it consumes after run A has ended.
-    access_run = {
-        "project_id": "project", "group_id": "project.default.0517",
-        "run_id": "run-successor", "chain_id": "chain-0517",
-        "token_id": "token-successor",
-    }
-    read_status, read_result = snapshot_access_service.access(
-        access_run,
-        {"snapshot_id": "snap_test", "operation": "read", "path": "one.txt"},
-    )
-    assert read_status == 200
-    assert read_result["content"] == "one"
-    assert read_result["snapshot"]["source_kind"] == "current_worktree"
-
-    # The same delayed-approval successor consumes through the external CLI HTTP boundary.
-    successor_token = {
-        **token, "token_id": "token-successor", "ai_run_id": "run-successor",
-    }
-    monkeypatch.setattr(snapshot_routes.token_service, "verify", lambda raw: successor_token)
-    from modules.flow_gate.services import ai_invoke_service
-    monkeypatch.setattr(ai_invoke_service, "get_run_record", lambda run_id: access_run)
-    cli_read = client.post(
-        "/api/v1/snapshots/cli/snap_test/access",
-        headers={"Authorization": "Bearer successor-token"},
-        json={"operation": "read", "path": "one.txt"},
-    )
-    assert cli_read.status_code == 200
-    assert cli_read.json()["content"] == "one"
-    monkeypatch.setattr(
-        ai_invoke_service, "get_run_record",
-        lambda run_id: {**access_run, "run_id": "unrelated", "chain_id": "other-chain"},
-    )
-    cli_denied = client.get(
-        "/api/v1/snapshots/cli/snap_test/status",
-        headers={"Authorization": "Bearer successor-token"},
-    )
-    assert cli_denied.status_code == 403
-
-    (snapshot_env.worktree / "one.txt").write_text("changed", encoding="utf-8")
-    stale_status, stale_result = snapshot_access_service.access(
-        access_run,
-        {"snapshot_id": "snap_test", "operation": "read", "path": "one.txt"},
-    )
-    assert stale_status == 200
-    assert stale_result["content"] == "one"
-    assert stale_result["snapshot"]["status"] == "stale"
-    assert stale_result["snapshot"]["warning"] == "ACTIVE SNAPSHOT IS STALE"
-
-    deleted = snapshot_routes.cleanup_snapshot("snap_test", user={"user_id": "human"})
-    assert deleted["request"]["status"] == "deleted"
-    assert not snapshot_env.final().exists()
-    with pytest.raises(snapshot_access_service.SnapshotAccessError) as caught:
-        snapshot_access_service.access(
-            access_run, {"snapshot_id": "snap_test", "operation": "status"}
-        )
-    assert caught.value.code == "snapshot_deleted"
-    assert usages and usages[0]["snapshot_id"] == "snap_test"
-
-@pytest.mark.parametrize("initial_status", ["requested", "approved"])
-@pytest.mark.skip(reason="Legacy Snapshot creation, approval or execution retired by T#3")
-def test_run_finish_closes_unmaterialized_and_late_http_approval_cannot_create(
-    snapshot_env, monkeypatch, initial_status,
-):
-    snapshot_env.row.update(status=initial_status, created_at=None)
-    events = []
-
-    def close_for_run(run_id, actor):
-        assert run_id == "run"
-        assert actor == materialize.SYSTEM_ACTOR_USER_ID
-        if snapshot_env.row["status"] not in {"requested", "approved"}:
-            return []
-        snapshot_env.row.update(
-            status="rejected", rejected_at="now", rejected_by=actor,
-        )
-        return [dict(snapshot_env.row)]
-
-    monkeypatch.setattr(materialize.db, "close_unmaterialized_for_run", close_for_run)
-    monkeypatch.setattr(materialize, "_record_event", lambda *args, **kwargs: events.append((args, kwargs)))
-    monkeypatch.setattr(materialize.db, "list_created", lambda **kwargs: [])
-
-    result = materialize.cleanup_for_run("run")
-    assert result == {"matched": 1, "closed": 1, "deleted": 0, "cleanup_failed": 0}
-    assert snapshot_env.row["status"] == "rejected"
-    assert not snapshot_env.final().exists()
-    assert events[0][1]["reason"] == "owner_lifecycle_finished"
-
-    monkeypatch.setattr(snapshot_request_service, "get_store", lambda: _Store())
-    monkeypatch.setattr(snapshot_request_service.db, "transition", lambda *args: (dict(snapshot_env.row), False))
-    monkeypatch.setattr(snapshot_request_service, "_notify", lambda *args: None)
-    from fastapi import FastAPI
-    from fastapi.testclient import TestClient
-    from modules.flow_gate.auth.middleware import get_current_user
-    app = FastAPI()
-    app.include_router(snapshot_routes.router)
-    app.dependency_overrides[get_current_user] = lambda: {"user_id": "late-human"}
-    response = TestClient(app).post("/api/v1/snapshots/snap_test/approve", json={})
-    assert response.status_code == 409
-    assert response.json()["detail"]["code"] == "snapshot_not_approved"
-    assert not snapshot_env.final().exists()
 
 
 # ---------------------------------------------------------------------------

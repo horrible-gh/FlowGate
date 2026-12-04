@@ -1,13 +1,7 @@
 <template>
-  <SettingsShell scope="workspace">
+  <SettingsShell scope="manage">
     <template #nav>
-      <SettingsSubnav
-        :title="t('gui.settings.scope.workspace')"
-        head-icon="grid"
-        head-tone="teal"
-        :items="[{ key: 'list', label: t('gui.settings.workspaces.list'), icon: 'grid', to: '/settings/workspaces' }]"
-        active="list"
-      />
+      <SettingsSubnav :items="manageNav" active="workspace" />
     </template>
 
     <section class="fgs-panel workspace-list">
@@ -89,7 +83,7 @@
                   {{ t('gui.settings.workspaces.open') }} <SettingsIcon name="chev" size="sm" />
                 </RouterLink>
                 <button
-                  v-if="ws.can_admin"
+                  v-if="canAdmin(ws)"
                   type="button"
                   class="fgs-iconbtn"
                   :title="t('gui.settings.more')"
@@ -170,6 +164,7 @@
             {{ t('gui.common.delete') }}
           </button>
         </div>
+        <p v-if="!deletable(menuFor)" class="fgs-hintline" data-testid="ws-delete-lock">{{ deleteLockReason(menuFor) }}</p>
         <p v-if="formError" class="fgs-error" role="alert">{{ formError }}</p>
       </div>
       <template #footer>
@@ -198,7 +193,8 @@
 <script setup lang="ts">
 // mockup 11 Workspace list: cards with state, member/project counts, AI policy and owner; create
 // (system administrator), rename / disable / delete (owner) from the "더보기" menu. Deleting is
-// only possible once no project and no member besides the owner is left.
+// only possible once no project, no direct member besides the owner and no team is left; the menu
+// says what is still there.
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -212,14 +208,17 @@ import { useCurrentUser } from '@/core/auth/currentUser'
 import SettingsIcon from '../SettingsIcon.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
+import { useManageNav } from '../components/manageNav'
 import { useSettingsToasts } from '../components/useSettingsToasts'
-import { createWorkspace, deleteWorkspace, listSystemUsers, listWorkspaces, updateWorkspace } from '../api'
+import { allows, reportsCapabilities } from '../capabilities'
+import { createWorkspace, deleteWorkspace, listSystemUsers, listWorkspaces, updateWorkspace, workspaceNotEmptyMessage } from '../api'
 import { initials } from '../format'
 import type { SystemUser, WorkspaceSummary } from '../types'
 
 const { t } = useI18n()
 const router = useRouter()
 const { user } = useCurrentUser()
+const manageNav = useManageNav()
 const { toasts, pushToast, dismissToast } = useSettingsToasts()
 
 const workspaces = ref<WorkspaceSummary[]>([])
@@ -238,6 +237,11 @@ async function load() {
     workspaces.value = result.workspaces
     canCreate.value = result.can_create
     loaded.value = true
+    // v02test.0090 Q1-B: with one workspace (and nothing more to create) the list is skipped: its
+    // settings are the whole screen.
+    if (reportsCapabilities(user.value) && result.workspaces.length === 1 && !result.can_create) {
+      await router.replace(`/settings/workspaces/${encodeURIComponent(result.workspaces[0].workspace_id)}`)
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -255,6 +259,11 @@ const visible = computed(() => {
   const q = query.value.trim().toLowerCase()
   return workspaces.value.filter((w) => (!q || w.name.toLowerCase().includes(q)) && (!stateFilter.value || w.status === stateFilter.value))
 })
+
+/** The server's capability for this workspace; an older server's flag stands in. */
+function canAdmin(ws: WorkspaceSummary): boolean {
+  return ws.capabilities ? allows(ws.capabilities, 'workspace.admin') : ws.can_admin
+}
 
 function aiLabel(ws: WorkspaceSummary): string {
   if (ws.status === 'disabled') return '—'
@@ -328,12 +337,18 @@ function startRename() {
   renaming.value = true
 }
 
+// The lock follows the server's own delete rule (delete_blockers: projects, direct members other than
+// the owner, teams added). Only a server that sends no counts falls back to the two list counts.
 function deletable(ws: WorkspaceSummary): boolean {
-  return !ws.is_default && ws.project_count === 0 && ws.member_count <= 1
+  if (ws.is_default) return false
+  const left = ws.delete_blockers
+  if (!left) return ws.project_count === 0 && ws.member_count <= 1
+  return !left.projects && !left.members && !left.teams
 }
 
 function deleteLockReason(ws: WorkspaceSummary): string {
-  return ws.is_default ? t('gui.settings.workspaces.default_locked') : t('gui.settings.workspaces.delete_locked')
+  if (ws.is_default) return t('gui.settings.workspaces.default_locked')
+  return (ws.delete_blockers ? workspaceNotEmptyMessage(ws.delete_blockers) : null) ?? t('gui.settings.workspaces.delete_locked')
 }
 
 async function mutate(task: () => Promise<unknown>, message: string) {

@@ -132,7 +132,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -146,8 +146,8 @@ def patch_store(tmp_db):
 
     conn_mod.STORE = _PatchedStore()
     # Module-scoped seed fixtures run before the function-scoped startup fixture.
-    from modules.flow_gate.graph_workflow.services import card_document_ports
-    from flowgate.card_document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports
+    from flowgate.flow.card.document_edit import integration
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
         integration.register()
@@ -165,11 +165,12 @@ def _write_doc_file(storage_root: Path, rel_path: str, body: str) -> None:
 
 @pytest.fixture(scope="module")
 def seed_data(tmp_db, storage_root):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects, users
-    from modules.flow_gate.db.connection import get_store, now_iso
-    from modules.flow_gate.services import content_search_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
+    from flowgate.workspace.document.core.lookup import content_search as content_search_service
 
     content_search_service.reset_cache()
 
@@ -364,7 +365,7 @@ def seed_data(tmp_db, storage_root):
 
 
 def _build_client():
-    from modules.flow_gate.api.v1.list_routes import router
+    from flowgate.workspace.project.listing.routes import router
 
     app = FastAPI()
     app.include_router(router)
@@ -372,7 +373,7 @@ def _build_client():
 
 
 def _issue_bearer(tmp_path, user_id: str = "usr_test_001", project: str = "testprj") -> str:
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
     issued = token_service.issue(
         project=project,
@@ -720,14 +721,14 @@ def test_content_search_limit_out_of_range_400(seed_data, tmp_path):
 # User permission, rather than the token's project, controls discovery.
 @pytest.mark.parametrize("allow_other", [False, True])
 def test_flow_discovery_target_project_permission(seed_data, tmp_path, monkeypatch, allow_other):
-    from modules.flow_gate.services import auth_outbound
-    from modules.flow_gate.db import groups
-    from modules.flow_gate.api.v1 import document_routes
+    from flowgate.ai.source import auth_outbound
+    from flowgate.workspace.project.repository import groups
+    from flowgate.workspace.document.core import v1_routes as document_routes
     monkeypatch.setattr(document_routes, "get_answers_for_document", lambda _: [])
     allowed = {"testprj", "otherprj"} if allow_other else {"testprj"}
     monkeypatch.setattr(auth_outbound, "has_permission",
                         lambda user, project, perm: user == "usr_test_001" and project in allowed
-                        and perm == "perm_document_read")
+                        and perm == "project.document.read")
     gid = "otherprj.test.0041"
     if groups.get_by_id(gid) is None:
         groups.create(dict(group_id=gid, project_id="otherprj", module="test", title="Other Flow"))

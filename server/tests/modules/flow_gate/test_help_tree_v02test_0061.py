@@ -1,16 +1,16 @@
 """Help tree contracts: reachability, visibility, budgets and legacy assembly."""
 import json
 import pytest
-from modules.flow_gate.services import help_catalog
-from modules.flow_gate.services.help import render, tree, visibility
-from flowgate.chat_control import tools
+from flowgate.interaction.help import help_catalog
+from flowgate.interaction.help import render, tree, visibility
+from flowgate.interaction.chat.control import tools
 
 
 @pytest.fixture(autouse=True)
 def suppliers(monkeypatch):
-    from modules.flow_gate import template_provision
-    from modules.flow_gate.db import documents, templates
-    from modules.flow_gate.services import question_policy
+    from flowgate.workspace.project.templates import provision as template_provision
+    from flowgate.workspace.document.repository import documents, templates
+    from flowgate.workspace.question import policy as question_policy
     monkeypatch.setattr(template_provision, "has_body_template", lambda code: False)
     monkeypatch.setattr(templates, "list_document_types", lambda **kwargs: [])
     monkeypatch.setattr(documents, "get_documents_by_group_id", lambda *args: [])
@@ -61,6 +61,16 @@ def test_leaf_budgets(locale, scope):
             if size(payload) > 2200:
                 failures.append((area + "/" + leaf, size(payload)))
     assert not failures, failures
+
+
+@pytest.mark.parametrize("locale", ["ko", "en", "ja"])
+def test_card_state_help_explains_applied_chat_mode(locale):
+    content = render.build_child("cards", "state", context(locale))["content"]
+    assert content["request"]["canvas"].startswith("GET ") and content["request"]["current_run"].startswith("GET ")
+    for word in ("chat_mode", "edit_once", "read_only"):
+        assert word in content["response"], (locale, word)
+    if locale == "en":
+        assert "Read-only" in content["response"] and "applied chat_mode" in content["response"]
 
 
 def test_old_flat_names_are_gone_and_bulk_visibility():
@@ -115,11 +125,14 @@ def _original_card_contract(api_base, raw_token):
         ' "after": "<node_key, optional>", "gate": true}',
         "`roles` per card is yours to choose (omitted roles take the defaults; `defaults_used` in the answer lists",
         "them). Another user's or a disabled AI: 422 ai_not_selectable and nothing is placed.",
-        "`settings` per card: review_count (0 none, -1 until it passes, 1..max), restart and time_limit (minutes;",
-        "T only), verify_max_runs (verifications, 1 or more) and verify_run_minutes (1..30; both T only, null = the",
-        "default 3 / 2 minutes). Decide the review count yourself; a value the card cannot take is 422 with its `choices`.",
+        "`settings` per card: review_count (0 none, -1 until it passes, 1..max), restart and time_limit_sec (1800..14400 seconds;",
+        "not TS), verify_max_runs (verifications, 1 or more; null = the default 10) and verify_run_sec (60..1800 seconds",
+        "per verification; not TS, null = the default: the user's own (my settings), else the system's 300 seconds).",
+        "Decide the review count yourself; a value the card cannot take is 422 with its `choices`.",
         tools.TOPOLOGY_GUIDE,
-        "Without links: places up to 5 work cards (T, or TS) in one chain and ends it in a confirm card",
+        "doc_type: T work (default), TS test, N research, D basic design, P protocol, L logic, DB DB design: the",
+        "palette card of that type (label omitted: its palette name). The retired work plan card cannot be placed.",
+        "Without links: places up to 5 work cards in one chain and ends it in a confirm card",
         "(the anchor's unstarted confirm card, else a new one). Without `after` the server picks the only",
         "work card -> unstarted confirm card edge, else the only tail; otherwise 409 chat_cards_anchor_ambiguous",
         "lists candidates. A Flow with no card yet starts the chain with a start card of its bug/requirement",
@@ -140,7 +153,7 @@ def _original_card_contract(api_base, raw_token):
         "The instruction / execution / review AI of a work card this chat placed (any mode): each role's state and",
         "selection, settings_version and context (send them back with a change), locked, and `options` (the AIs",
         "you may pick: id, name, kind). Other cards: 403 chat_card_not_owned (lists the node_keys this chat placed).",
-        "`settings`: the card's review_count / restart / time_limit / verify_max_runs / verify_run_minutes, each with value, default and choices.",
+        "`settings`: the card's review_count / restart / time_limit_sec / verify_max_runs / verify_run_sec, each with value, default and choices.",
         "",
         f"PATCH {base}/api/v2/chat/flows/{{flow_id}}/nodes/{{node_key}}/roles",
         f"Authorization: Bearer {raw_token}",
@@ -153,12 +166,14 @@ def _original_card_contract(api_base, raw_token):
         '{"from_group": "<role_groups ai_group_id>", "expected_settings_version": <from GET>} applies that AI',
         "group's role profile to the card: only when the user names the group (roles sent with it win).",
         '{"settings": {"review_count": 2}, "expected_settings_version": <from GET>} changes the run settings',
-        "(review_count, restart, time_limit, verify_max_runs, verify_run_minutes; a value from its `choices`, null = default; with or without roles, one",
-        "save). 422 setting_not_applicable (a TS card has only review_count) / not_a_choice.",
+        "(review_count, restart, time_limit_sec, verify_max_runs, verify_run_sec; a value from its `choices` or seconds range, null = default; with or without roles, one",
+        "save). 422 setting_not_applicable (a TS card also has ai_judge_mode, ai_judge_run_sec and ai_judge_runs) / not_a_choice. Any placed type.",
         "",
         "flow_id is this chat's group id. Edit mode only: reading mode answers 403 chat_edit_mode_required.",
-        "You are not woken when the run stops: report what you started and ask the user to message you when it",
-        "is done, then read runs/current and the canvas. Neither call consumes this token.",
+        "The start answer's `followup.wakes` says whether you are called again when the run stops (card follow-up).",
+        "If false, report what you started and ask the user to message you when it is done, then read runs/current",
+        "and the canvas. Either way end your answer right after a start: while this chat call runs, the cards cannot",
+        "start their AI. Neither call consumes this token.",
     ])
 
 def test_card_contract_is_unchanged():
@@ -170,8 +185,8 @@ def test_card_contract_is_unchanged():
 def test_http_api_and_bulk_leaf_paths(monkeypatch, locale, scope):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from modules.flow_gate.api.v1 import help_routes
-    from modules.flow_gate.services import api_server_tools
+    from flowgate.interaction.help import routes as help_routes
+    from flowgate.ai.source.tools import api_server as api_server_tools
     ctx = context(locale, scope)
     monkeypatch.setattr(help_routes, "verify_bearer", lambda request: {})
     monkeypatch.setattr(help_catalog, "resolve_context", lambda *args: ctx)

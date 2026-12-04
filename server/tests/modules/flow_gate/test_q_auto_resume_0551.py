@@ -22,13 +22,13 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.db import ai_invoke_runs as db_runs  # noqa: E402
-from modules.flow_gate.db import group_ai_leases as db_group_ai_leases  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import q_service  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as wds  # noqa: E402
-from modules.flow_gate.services.ai_invoke import finalize  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs  # noqa: E402
+from flowgate.ai.invoke.repository import group_ai_leases as db_group_ai_leases  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.workspace.question import q as q_service  # noqa: E402
+from flowgate.flow.workflow.decision import service as wds  # noqa: E402
+from flowgate.ai.invoke.engine import finalize  # noqa: E402
 
 import test_ai_invoke_no_output_retry_0359 as base  # noqa: E402
 from tests.modules.flow_gate.test_q_responder_startup_0111 import env  # noqa: E402,F401

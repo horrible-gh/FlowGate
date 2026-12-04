@@ -70,9 +70,9 @@ from test_git_integration_0115 import TestBaseRemoveAndRetry0350 as _Scenario
 class TestBaseRemoveAndRetry0350(_Scenario):
     def test_remove_then_retry_merge_only_stays_local(self, untracked_remove_origin):
         """`merge_only` retried the same way must still report pushed=false."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         base = untracked_remove_origin["base"]
         group = "utcrmprj.default.0350g"

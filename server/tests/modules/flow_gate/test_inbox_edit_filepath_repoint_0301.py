@@ -62,7 +62,7 @@ def _db():
 @pytest.fixture(scope="module", autouse=True)
 def _patch_store(_db):
     """Point the FlowGate store at the temp SQLite DB (mirrors test_inbox.patch_store)."""
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     class _MockDB:
         def __init__(self, c):
@@ -104,8 +104,9 @@ def _patch_store(_db):
 
 @pytest.fixture(scope="module", autouse=True)
 def _seed(_patch_store):
-    from modules.flow_gate.db import projects, users, groups as db_groups
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.project.repository import projects, groups as db_groups
+    from flowgate.account.identity.repository import users
+    from flowgate.infra.db.connection import get_store, now_iso
 
     projects.create({"project_id": PROJECT, "project_name": "Test Project"})
     users.create({
@@ -160,10 +161,10 @@ def test_edit_repoints_file_path_for_empty_column(tmp_path):
     from fastapi import FastAPI
     from starlette.testclient import TestClient
 
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import token_service
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.account.identity.tokens import service as token_service
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.infra.storage import paths as storage_paths
 
     # Target doc with the exact the regression symptom: a DB row whose file_path column is empty,
     # so no on-disk .md can be located from it.

@@ -128,7 +128,7 @@ describe('v9 layout (R0001 §2.3)', () => {
     expect(buttons.map((b) => b.attributes('title'))).toEqual([
       'AI가 소스를 읽기만 합니다. 명령은 실행하지 않습니다',
       'AI가 테스트·빌드 등 명령을 실행할 수 있습니다. 소스와 문서는 수정하지 않습니다',
-      '다음 AI 호출 한 번만 소스를 수정할 수 있습니다',
+      '이번 일이 끝날 때까지 소스를 수정할 수 있습니다',
       'AI가 소스를 수정할 수 있습니다',
     ])
     expect(buttons.map((b) => b.attributes('aria-pressed'))).toEqual(['true', 'false', 'false', 'false'])

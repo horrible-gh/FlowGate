@@ -17,7 +17,7 @@ no wait store never let the next hop start (the loop stops with a ``question_wai
 the diagnosis); Part 2 the answer that comes while the parked run is still finishing (never a cancellation; resumed
 once after the run's end). Part 4 is the end-to-end path on the REAL Graph ledger (migrations 151/152/153a/154), the
 real fence and Flow-guard transaction, the real ``execution.launch`` / ``execution.finish`` / ``terminal.cleanup``
-(execution end and group lease release), ``execution.replay`` -> ``legacy_adapter.start_review_loop`` ->
+(execution end and group lease release), ``execution.replay`` -> ``auto_approval.start_review_loop`` ->
 ``execution.request_loop`` -> ``scheduling.admit`` -> ``execution.loop_state`` -> the real loop-row insert and
 hand-off, and a real successor ``worker._worker``: park -> run end and lease release -> the review AI's answer -> the
 stored stage runs once, under repeated answers, run reads, duplicate replays, a restart and a lost CAS.
@@ -40,9 +40,9 @@ os.environ.setdefault("ALLOWED_ORIGIN", "http://localhost")
 os.environ.setdefault("CONTEXT", "/flowgate")
 os.environ.setdefault("DB_TYPE", "sqlite")
 
-from flowgate.card_settings import question_loop_wait as qlw
-from flowgate.card_settings import question_wait as wait
-from modules.flow_gate.db import question_loop_waits as db_waits
+from flowgate.flow.card.settings.wait import question_loop as qlw
+from flowgate.flow.card.settings.wait import question as wait
+from flowgate.workspace.question.repository import question_loop_waits as db_waits
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "sql" / "migrations"
 FLOW = "flowgate.v02test.0051"
@@ -105,13 +105,13 @@ LOOP = {
 
 @pytest.fixture
 def world(monkeypatch):
-    from flowgate.graph_run import execution_store as ledger, fencing
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
-    from modules.flow_gate.services import ai_invoke_service as service
-    from modules.flow_gate.services import graph_execution_hooks
-    from modules.flow_gate.services.ai_invoke import finalize
-    from modules.flow_gate.services.ai_invoke import worker as worker_module
+    from flowgate.flow.graph.run.execution import store as ledger, fencing
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
+    from flowgate.ai.invoke import service
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    from flowgate.ai.invoke.engine import finalize
+    from flowgate.ai.invoke.engine import worker as worker_module
 
     conn = sqlite3.connect(":memory:", check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -136,7 +136,7 @@ def world(monkeypatch):
     conn.executemany("INSERT INTO ai_providers VALUES (?)", [("reviewer",), ("reworker",)])
     conn.commit()
     store = Store(conn)
-    from modules.flow_gate.db import review_count_exclusions as db_exclusions_store
+    from flowgate.delivery.report.repository import review_count_exclusions as db_exclusions_store
     # (A2): the exclusion store reads this connection too (no migration 201 here: nothing is marked)
     for module in (db_loops, service, service.db_docs, db_reviews, db_waits, db_exclusions_store):
         monkeypatch.setattr(module, "get_store", lambda: store)
@@ -299,7 +299,7 @@ def _held_loop(world, reason):
 
 def test_a_failed_question_read_holds_the_next_hop_with_a_diagnosis(world, monkeypatch):
     # "nothing open" is only ever a successful read: an unreadable question store never lets the loop go on
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.ai.invoke.engine import finalize
     monkeypatch.setattr(qlw, "_RETRY_DELAYS", (0, 0))
     reads = []
 
@@ -359,7 +359,7 @@ def test_without_a_wait_store_a_loop_that_asked_nothing_goes_on(world, monkeypat
 
 
 def test_a_transient_failure_is_tried_again_and_a_stored_wait_is_never_doubled(world, monkeypatch):
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.ai.invoke.engine import finalize
     monkeypatch.setattr(qlw, "_RETRY_DELAYS", (0, 0))
     read = finalize.open_questions_raised_by_run
     failures = {"read": 1, "insert": 1}
@@ -418,9 +418,10 @@ class Ledger:
 @pytest.fixture
 def parked(monkeypatch):
     """A Graph card whose review loop parked after its rework AI asked question 901 (the wait row is real)."""
-    from flowgate.card_settings import legacy_adapter as legacy, stage_assignment as sa
-    from flowgate.graph_run import execution_store as ledger_module, fencing
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
+    from flowgate.flow.card.settings.runtime import run_reads, run_steps, auto_approval, question_reads
+    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.flow.graph.run.execution import store as ledger_module, fencing
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
 
     conn = sqlite3.connect(":memory:", check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -450,17 +451,17 @@ def parked(monkeypatch):
                 "issued_to": "owner", "invocations": [{"inv_role": "execution", "actual_ai_id": "reworker",
                                                        "launch_no": 2, "inv_id": "inv_rework"}],
                 "document_review_loop": {"current_stage": state["loop_stage"], "stop_reason": None}}
-    monkeypatch.setattr(legacy, "ai_run_record", lambda run_id: dict(loop_run) if run_id == RUN else None)
-    monkeypatch.setattr(legacy, "instruction_node_of_document", lambda fid, doc: None)
-    monkeypatch.setattr(legacy, "node_of_result", lambda fid, doc: NODE)
-    monkeypatch.setattr(legacy, "review_loop_active", lambda doc: True)          # its row stays unstopped
-    monkeypatch.setattr(legacy, "open_questions_of_ai_run", lambda fid, run_id: [
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda run_id: dict(loop_run) if run_id == RUN else None)
+    monkeypatch.setattr(run_reads, "instruction_node_of_document", lambda fid, doc: None)
+    monkeypatch.setattr(run_reads, "node_of_result", lambda fid, doc: NODE)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc: True)          # its row stays unstopped
+    monkeypatch.setattr(question_reads, "open_questions_of_ai_run", lambda fid, run_id: [
         dict(i) for i in state["open"] if i["asker_ai_run_id"] == run_id and not i["answer_count"]])
-    monkeypatch.setattr(legacy, "open_ai_questions", lambda fid: [dict(i) for i in state["open"]
+    monkeypatch.setattr(question_reads, "open_ai_questions", lambda fid: [dict(i) for i in state["open"]
                                                                   if not i["answer_count"]])
-    monkeypatch.setattr(legacy, "flow_ai_busy", lambda fid: False)
-    monkeypatch.setattr(legacy, "active_run_id", lambda fid: GRAPH_RUN)
-    monkeypatch.setattr(legacy, "graph_run_state", lambda fid: state["run_status"])
+    monkeypatch.setattr(question_reads, "flow_ai_busy", lambda fid: False)
+    monkeypatch.setattr(run_reads, "active_run_id", lambda fid: GRAPH_RUN)
+    monkeypatch.setattr(question_reads, "graph_run_state", lambda fid: state["run_status"])
 
     def wake(fid):
         status, idle_reason = state["run_status"]
@@ -471,15 +472,16 @@ def parked(monkeypatch):
             return True
         return False
 
-    monkeypatch.setattr(legacy, "wake_graph_run", wake)
-    monkeypatch.setattr(legacy, "settle_graph_run", lambda fid: state.__setitem__("settled", state["settled"] + 1))
-    monkeypatch.setattr(legacy, "answered_requirements", lambda run_id: list(state["requirements"]))
-    monkeypatch.setattr(legacy, "attempt_of_ai_run", lambda run: ATTEMPT)
-    monkeypatch.setattr(legacy, "active_attempt_id", lambda run_id, key: ATTEMPT)
-    monkeypatch.setattr(legacy, "record_action_required", lambda *a: state.setdefault("held", []).append(a))
-    monkeypatch.setattr(legacy, "mark_question_responder_failed", lambda item_id, issued_to, reason: (
+    monkeypatch.setattr(question_reads, "wake_graph_run", wake)
+    monkeypatch.setattr(run_reads, "settle_graph_run", lambda fid: state.__setitem__("settled", state["settled"] + 1))
+    monkeypatch.setattr(question_reads, "answered_requirements", lambda run_id: list(state["requirements"]))
+    monkeypatch.setattr(run_reads, "attempt_of_ai_run", lambda run: ATTEMPT)
+    for _module in (run_reads, run_steps, auto_approval, question_reads):
+        monkeypatch.setattr(_module, "active_attempt_id", lambda run_id, key: ATTEMPT)
+    monkeypatch.setattr(question_reads, "record_action_required", lambda *a: state.setdefault("held", []).append(a))
+    monkeypatch.setattr(question_reads, "mark_question_responder_failed", lambda item_id, issued_to, reason: (
         state["failed"].append((item_id, reason)), _fail(state, item_id, reason))[0] is None)
-    from flowgate.ai_roles import qa_adapter
+    from flowgate.ai.roles import qa_adapter
     state["candidates"] = [("reviewer", "card_review_role")]
     monkeypatch.setattr(qa_adapter, "candidates", lambda fid, node, asker, role=None: (
         list(state["candidates"]), None if state["candidates"] else "no_independent_responder", True, "qa_new"))
@@ -491,9 +493,9 @@ def parked(monkeypatch):
                                                                    responder_run_id="air_responder")
         return {"run_id": "air_responder"}
 
-    monkeypatch.setattr(legacy, "ask_responder", ask)
-    monkeypatch.setattr(legacy, "askers_answered_by", lambda run_id: set(state.get("answered_by", {}).get(run_id, ())))
-    monkeypatch.setattr(legacy, "askers_answered_as_author",
+    monkeypatch.setattr(question_reads, "ask_responder", ask)
+    monkeypatch.setattr(question_reads, "askers_answered_by", lambda run_id: set(state.get("answered_by", {}).get(run_id, ())))
+    monkeypatch.setattr(question_reads, "askers_answered_as_author",
                         lambda run_id: set(state.get("answered_as_author", {}).get(run_id, ())))
     wait_row = db_waits.insert({
         "group_id": FLOW, "doc_ref": DOC, "loop_run_id": RUN, "graph_exec_id": EXEC, "graph_attempt_id": ATTEMPT,
@@ -527,9 +529,10 @@ def _answer(parked, how, item_id=901):
 
 @pytest.fixture(autouse=True)
 def graph_owned(monkeypatch):
-    from flowgate.card_settings import legacy_adapter as legacy, repository
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.card.settings.runtime import run_reads
     monkeypatch.setattr(repository, "available", lambda: True)
-    monkeypatch.setattr(legacy, "graph_owned", lambda fid: True)
+    monkeypatch.setattr(run_reads, "graph_owned", lambda fid: True)
 
 
 def test_the_parked_loop_is_a_loop_wait_step_and_its_question_goes_to_the_card_review_ai(parked):
@@ -546,10 +549,10 @@ def test_answers_resume_the_loop_from_its_stored_stage_exactly_once(parked, how)
     wait.follow({"run_id": RUN, "group_id": FLOW})
     _answer(parked, how)
     [(attempt, graph_run, kind, payload, assignment)] = parked["ledger"].requests
-    assert (attempt, graph_run, kind, assignment) == (ATTEMPT, GRAPH_RUN, "review", ("result_review", 1))
-    assert payload["loop"]["current_stage"] == "review"
+    assert (attempt, graph_run, kind, assignment) == (ATTEMPT, GRAPH_RUN, "rework", ("result_review", 1))
+    assert payload["loop"]["current_stage"] == "rework"   # F57 rule 1: the rework AI that asked works again first
     assert payload["review_run_ids"] == ["aiv2_earlier", RUN]        # its rounds go on counting
-    assert payload["invocation_origin"]["purpose"] == "result_review_round"
+    assert payload["invocation_origin"]["purpose"] == "result_rework"
     row = parked["wait"]()
     assert (row["status"], row["resume_exec_id"]) == ("resuming", "exe_resume_1")
     assert row["answered_at"] and row["resume_requested_at"]
@@ -576,7 +579,7 @@ def test_a_resumed_request_lost_before_any_run_took_it_is_requested_again_once(p
     assert qlw.owns(RUN) is True                                      # still this wait's loop
     wait.reconcile(FLOW)
     wait.reconcile(FLOW)
-    assert [r[2] for r in parked["ledger"].requests] == ["review", "review"]
+    assert [r[2] for r in parked["ledger"].requests] == ["rework", "rework"]      # F57 rule 1
     assert parked["wait"]()["resume_exec_id"] == "exe_resume_2"
 
 
@@ -599,7 +602,7 @@ def test_an_idle_run_is_woken_for_the_resume(parked):
 def test_new_attempt_answer_falls_back_to_loop_when_replacement_unavailable(parked, monkeypatch):
     # 0071 T6: a parked review has a result, so it cannot be replaced. Resume
     # its ordinary review path instead of waiting for a person's Stop command.
-    from flowgate.card_settings import action_guard
+    from flowgate.flow.card.settings.wait import action_guard
     monkeypatch.setattr(action_guard, "_automatic_retry", lambda *a: False)
     parked["state"]["requirements"] = ["new_attempt"]
     _answer(parked, "human")
@@ -620,7 +623,7 @@ def test_several_questions_are_answered_one_by_one_before_the_loop_goes_on(parke
 
 
 def test_no_responder_marks_the_question_failed_with_its_reason_and_the_loop_stays_held(parked, monkeypatch):
-    from modules.flow_gate.graph_workflow.services import run_service
+    from flowgate.flow.graph.engine.run import service as run_service
     parked["state"]["candidates"] = []
     wait.follow({"run_id": RUN, "group_id": FLOW})
     assert parked["state"]["failed"] == [(901, "no_independent_responder")]
@@ -630,9 +633,9 @@ def test_no_responder_marks_the_question_failed_with_its_reason_and_the_loop_sta
     assert parked["state"]["failed"] == [(901, "no_independent_responder")] and parked["ledger"].requests == []
     assert parked["wait"]()["status"] == "waiting" and qlw.owns(RUN) is True
     # the card's Q badge carries the reason and the wait phase
-    from modules.flow_gate.db import question_items
-    from modules.flow_gate.graph_workflow.store import assignment_store
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.workspace.question.repository import question_items
+    from flowgate.flow.graph.store import assignment_store
+    from flowgate.ai.invoke.engine import finalize
     item = dict(parked["state"]["open"][0], seq=1, responder_error_message="No independent enabled responder")
     monkeypatch.setattr(assignment_store, "root_binding", lambda fid: {})
     monkeypatch.setattr(question_items, "list_by_doc", lambda doc_id: [])
@@ -657,7 +660,7 @@ def test_an_answer_while_the_parked_run_still_finishes_waits_for_its_end_then_re
     wait.reconcile(FLOW)                                             # a run read meanwhile changes nothing either
     assert parked["ledger"].requests == [] and parked["wait"]()["status"] == "waiting"
     parked["ledger"].rows[EXEC]["status"] = "ended"                  # the run's end
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
     review_stage.on_run_ended(dict(parked["run"]))
     review_stage.on_run_ended(dict(parked["run"]))                   # told twice: still once
     assert len(parked["ledger"].requests) == 1 and parked["wait"]()["status"] == "resuming"
@@ -679,7 +682,8 @@ def test_a_newer_review_assignment_cancels_the_wait(parked):
 
 
 def test_the_successor_admission_hands_the_loop_on_and_the_parked_row_is_never_a_verdict(parked):
-    from flowgate.card_settings import assigned_review, stage_assignment as sa
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings.stages import assignment as sa
     _answer(parked, "human")
     assert qlw.on_successor_admitted({"run_id": "aiv2_successor", "graph_exec_id": "exe_resume_1"}) is True
     row = parked["wait"]()
@@ -707,8 +711,8 @@ def test_the_successor_admission_hands_the_loop_on_and_the_parked_row_is_never_a
 # ── Part 3: the guards that must not misread a parked loop ──────────────────────
 
 def test_the_parked_loop_has_owner_evidence_so_no_sweep_closes_it(parked, monkeypatch):
-    from modules.flow_gate.db import ai_run_identity
-    from modules.flow_gate.services.ai_invoke import admission
+    from flowgate.ai.invoke.repository import ai_run_identity
+    from flowgate.ai.invoke.engine import admission
     monkeypatch.setattr(ai_run_identity, "foreign_run_id", lambda run_id: False)
     monkeypatch.setattr(admission._svc(), "is_run_live", lambda run_id: False)
     row = {"run_id": RUN, "group_id": FLOW, "updated_at": "2026-01-01T00:00:00+00:00"}
@@ -716,7 +720,7 @@ def test_the_parked_loop_has_owner_evidence_so_no_sweep_closes_it(parked, monkey
 
 
 def test_the_parked_run_end_judges_no_loop_end_and_follows_its_questions(monkeypatch):
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
     calls = []
     monkeypatch.setattr(qlw, "parked", lambda run: True)
     monkeypatch.setattr(review_stage, "_after_review", lambda *a, **k: calls.append("after_review"))
@@ -798,24 +802,30 @@ class TxStore:
 def graph_world(monkeypatch):
     """A Graph card (run ``grun_1``, node ``card`` in review, its attempt active) whose result review loop execution is
     requested in the real ledger. Real: the ledger, the fence and Flow-guard transaction, ``execution.replay`` /
-    ``legacy_adapter.start_review_loop`` / ``execution.request_loop`` / ``scheduling.admit`` / ``execution.loop_state``,
+    ``auto_approval.start_review_loop`` / ``execution.request_loop`` / ``scheduling.admit`` / ``execution.loop_state``,
     the loop rows and their checkpoint, the worker, ``execution.launch`` / ``finish``, ``terminal.cleanup`` (the group
     lease release), ``review_stage.on_run_ended``, ``question_wait`` and ``question_loop_wait``. Stand-ins: the provider
     (it revises, reviews or asks), the question items, the token mint, the stage assignment read, the card's responder
     start (``legacy.ask_responder``) and the loop-end judgement (``review_stage._after_review``, recorded)."""
-    from flowgate.ai_roles import qa_adapter
-    from flowgate.card_settings import legacy_adapter as legacy, review_stage, stage_assignment as sa
-    from flowgate.graph_run import execution, execution_store as ledger, fencing, scheduling, settle as graph_settle
-    from flowgate.graph_time_machine import operation as time_machine
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import ai_run_identity, connection, document_reviews as db_reviews, group_ai_leases
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
-    from modules.flow_gate.graph_workflow.store import run_store
-    from modules.flow_gate.services import ai_invoke_service as service
-    from modules.flow_gate.services import graph_execution_hooks, snapshot_materialization_service
-    from modules.flow_gate.services import tr_self_check_progress
-    from modules.flow_gate.services.ai_invoke import finalize, remote_supervisor, review, terminal
-    from modules.flow_gate.services.ai_invoke import worker as worker_module
+    from flowgate.ai.roles import qa_adapter
+    from flowgate.flow.card.settings.runtime import run_reads, run_steps, auto_approval, question_reads
+    from flowgate.flow.card.settings.review import stage as review_stage
+    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.flow.graph.run.execution import service as execution, store as ledger, fencing, scheduling, settle as graph_settle
+    from flowgate.flow.graph.time_machine import operation as time_machine
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke.repository import ai_run_identity, group_ai_leases
+    from flowgate.infra.db import connection
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.flow.graph.store import run_store
+    from flowgate.ai.invoke import service
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    from flowgate.ai.source.snapshot import materialization as snapshot_materialization_service
+    from flowgate.delivery.report.self_check import progress as tr_self_check_progress
+    from flowgate.ai.invoke.engine import finalize, review
+    from flowgate.ai.invoke.engine.providers import remote_supervisor, terminal
+    from flowgate.ai.invoke.engine import worker as worker_module
 
     store = TxStore()
     store.conn.executescript("""
@@ -974,8 +984,8 @@ def graph_world(monkeypatch):
         return run
 
     monkeypatch.setattr(service, "start_run", start_run)
-    monkeypatch.setattr(legacy, "submit_for_card_review", lambda doc_id, issued_to: None)
-    monkeypatch.setattr(legacy, "last_rejection", lambda doc_id: None)
+    monkeypatch.setattr(auto_approval, "submit_for_card_review", lambda doc_id, issued_to: None)
+    monkeypatch.setattr(auto_approval, "last_rejection", lambda doc_id: None)
     monkeypatch.setattr(ai_node_starter, "api_base_url", lambda user_id=None: "http://127.0.0.1/flowgate/api/v1")
 
     # ── the Graph's settlement: requested executions no launcher claimed are replayed (``queue_requests``) ──
@@ -992,24 +1002,25 @@ def graph_world(monkeypatch):
     def graph_status(flow_id):
         return (run_store.run_by_id(GRAPH_RUN)["status"], None)
 
-    monkeypatch.setattr(legacy, "settle_graph_run", settle_graph_run)
-    monkeypatch.setattr(legacy, "graph_run_state", graph_status)
-    monkeypatch.setattr(legacy, "wake_graph_run", lambda flow_id: graph_status(flow_id)[0] == "running")
-    monkeypatch.setattr(legacy, "ai_run_record", lambda run_id: dict(state["runs"][run_id])
+    monkeypatch.setattr(run_reads, "settle_graph_run", settle_graph_run)
+    monkeypatch.setattr(question_reads, "graph_run_state", graph_status)
+    monkeypatch.setattr(question_reads, "wake_graph_run", lambda flow_id: graph_status(flow_id)[0] == "running")
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda run_id: dict(state["runs"][run_id])
                         if run_id in state["runs"] else None)
-    monkeypatch.setattr(legacy, "instruction_node_of_document", lambda fid, doc: None)
-    monkeypatch.setattr(legacy, "node_of_result", lambda fid, doc: NODE)
-    monkeypatch.setattr(legacy, "review_loop_active", lambda doc: True)
-    monkeypatch.setattr(legacy, "open_questions_of_ai_run", lambda fid, run_id: open_of(run_id))
-    monkeypatch.setattr(legacy, "open_ai_questions", lambda fid: [dict(q) for q in state["questions"]
+    monkeypatch.setattr(run_reads, "instruction_node_of_document", lambda fid, doc: None)
+    monkeypatch.setattr(run_reads, "node_of_result", lambda fid, doc: NODE)
+    monkeypatch.setattr(run_reads, "review_loop_active", lambda doc: True)
+    monkeypatch.setattr(question_reads, "open_questions_of_ai_run", lambda fid, run_id: open_of(run_id))
+    monkeypatch.setattr(question_reads, "open_ai_questions", lambda fid: [dict(q) for q in state["questions"]
                                                                   if not q["answer_count"]])
-    monkeypatch.setattr(legacy, "flow_ai_busy", lambda fid: group_ai_leases.get(fid) is not None)
-    monkeypatch.setattr(legacy, "active_run_id", lambda fid: GRAPH_RUN)
-    monkeypatch.setattr(legacy, "answered_requirements", lambda run_id: [])
-    monkeypatch.setattr(legacy, "attempt_of_ai_run", lambda run: attempt)
-    monkeypatch.setattr(legacy, "active_attempt_id", lambda run_id, key: attempt)
-    monkeypatch.setattr(legacy, "askers_answered_by", lambda run_id: set(state["answered_by"].get(run_id, ())))
-    monkeypatch.setattr(legacy, "askers_answered_as_author", lambda run_id: set())
+    monkeypatch.setattr(question_reads, "flow_ai_busy", lambda fid: group_ai_leases.get(fid) is not None)
+    monkeypatch.setattr(run_reads, "active_run_id", lambda fid: GRAPH_RUN)
+    monkeypatch.setattr(question_reads, "answered_requirements", lambda run_id: [])
+    monkeypatch.setattr(run_reads, "attempt_of_ai_run", lambda run: attempt)
+    for _module in (run_reads, run_steps, auto_approval, question_reads):
+        monkeypatch.setattr(_module, "active_attempt_id", lambda run_id, key: attempt)
+    monkeypatch.setattr(question_reads, "askers_answered_by", lambda run_id: set(state["answered_by"].get(run_id, ())))
+    monkeypatch.setattr(question_reads, "askers_answered_as_author", lambda run_id: set())
     monkeypatch.setattr(sa, "current_review_assignment", lambda attempt_id, stage: {
         "seq": 1, "actor": sa.AI, "stage_state": sa.ACTIVE, "verdict": None})
     monkeypatch.setattr(qa_adapter, "candidates", lambda fid, node, asker, role=None: (
@@ -1022,7 +1033,7 @@ def graph_world(monkeypatch):
                                                                        responder_run_id="air_responder")
         return {"run_id": "air_responder"}
 
-    monkeypatch.setattr(legacy, "ask_responder", ask)
+    monkeypatch.setattr(question_reads, "ask_responder", ask)
     monkeypatch.setattr(review_stage, "_after_review", lambda flow_id, run, answered=False: state["after_review"]
                         .append(run["run_id"]))
 
@@ -1055,10 +1066,22 @@ def graph_world(monkeypatch):
     store.conn.close()
 
 
+def _hops(g):
+    """(the parked execution, the resumed rework, the review) of the ledger — told by the first execution's id and each
+    resumed one's ``kind``, not by row order: the rework and review executions can share a ``created_at`` and the
+    ledger's tie-break is the random ``exec_id``."""
+    rows = g["executions"]()
+    assert len(rows) == 3, rows
+    first = next(r for r in rows if r["exec_id"] == g["first"])
+    rest = [r for r in rows if r["exec_id"] != g["first"]]
+    return first, next(r for r in rest if r["kind"] == "rework"), next(r for r in rest if r["kind"] == "review")
+
+
 def test_e2e_park_releases_the_lease_and_the_review_ai_answer_runs_the_stored_stage_once(graph_world):
-    from flowgate.graph_run import execution, execution_store as ledger
+    from flowgate.flow.graph.run.execution import service as execution, store as ledger
     g, state = graph_world, graph_world["state"]
-    state["act"] = {1: {"ask": 911}, 2: {"verdict": "pass"}}         # the rework AI revises and asks
+    # the rework AI revises and asks; F57 ⓪ rule 1: answered, it reworks again (hop 2), then the review (hop 3)
+    state["act"] = {1: {"ask": 911}, 3: {"verdict": "pass"}}
     g["start"]()
     [parked_run] = state["order"]
     # parked: no review hop, the run ended (its execution ended, the group lease released), the card still locked
@@ -1076,16 +1099,18 @@ def test_e2e_park_releases_the_lease_and_the_review_ai_answer_runs_the_stored_st
     assert state["dispatched"] == [(911, "reviewer", "card_review_role")]        # put to the card's review AI
 
     g["answer"](911)                                                  # the review AI's answer (its run's end)
-    first, resumed = g["executions"]()
+    first, resumed, reviewed = _hops(g)                   # F57 ⓪ rule 1: rework, then the review hop
+    assert (reviewed["kind"], reviewed["status"], reviewed["ai_run_id"]) == ("review", "ended", state["order"][1])
     successor = state["order"][1]
-    assert (resumed["kind"], resumed["status"], resumed["ai_run_id"]) == ("review", "ended", successor)
+    assert (resumed["kind"], resumed["status"], resumed["ai_run_id"]) == ("rework", "ended", successor)
     assert (resumed["attempt_id"], resumed["assignment_stage"], resumed["assignment_seq"]) == \
         (g["attempt"], "result_review", 1)
     request = json.loads(resumed["request_json"])
     assert request["review_run_ids"] == [parked_run] and request["question_wait_id"] == row["wait_id"]
-    assert request["invocation_origin"]["purpose"] == "result_review_round"
-    # the successor worker ran the stored stage, from the stored round, and the loop ended on its verdict
-    assert state["hops"] == [(parked_run, "rework"), (successor, "review")]
+    assert request["invocation_origin"]["purpose"] == "result_rework"
+    # F57 ⓪ rule 1: the successor worker reworks with the answers first, from the stored round (no new round),
+    # then reviews, and the loop ended on its verdict
+    assert state["hops"] == [(parked_run, "rework"), (successor, "rework"), (successor, "review")]
     assert state["runs"][successor]["graph_review_run_ids"] == [parked_run]
     done = g["loop"](successor)
     assert (done["stop_reason"], done["round_no"]) == ("review_passed", 1)
@@ -1102,13 +1127,13 @@ def test_e2e_park_releases_the_lease_and_the_review_ai_answer_runs_the_stored_st
     wait.reconcile(FLOW)
     qlw.resume_answered(FLOW)
     execution.replay(ledger.get(resumed["exec_id"]))
-    assert len(g["executions"]()) == 2 and state["order"] == [parked_run, successor]
-    assert len(state["hops"]) == 2 and state["after_review"] == [successor]
+    assert len(g["executions"]()) == 3 and state["order"] == [parked_run, successor]
+    assert len(state["hops"]) == 3 and state["after_review"] == [successor]
 
 
 def test_e2e_an_answer_before_the_parked_run_ended_is_resumed_once_after_its_real_end(graph_world):
     g, state = graph_world, graph_world["state"]
-    state["act"] = {1: {"ask": 912}, 2: {"verdict": "pass"}}
+    state["act"] = {1: {"ask": 912}, 3: {"verdict": "pass"}}         # F57 ⓪ rule 1: rework again, then review
     seen = {}
 
     def answer_while_finishing(run):
@@ -1124,8 +1149,9 @@ def test_e2e_an_answer_before_the_parked_run_ended_is_resumed_once_after_its_rea
     g["start"]()
     assert seen == {"execution": "running", "wait": "waiting", "end_reason": None, "owns": True}   # never cancelled
     parked_run, successor = state["order"]
-    assert state["hops"] == [(parked_run, "rework"), (successor, "review")]
-    first, resumed = g["executions"]()
+    assert state["hops"] == [(parked_run, "rework"), (successor, "rework"), (successor, "review")]
+    first, resumed, reviewed = _hops(g)
+    assert reviewed["kind"] == "review"
     assert (first["status"], resumed["status"], resumed["ai_run_id"]) == ("ended", "ended", successor)
     [row] = g["waits"]()
     assert (row["status"], row["resumed_run_id"]) == ("resumed", successor)
@@ -1135,7 +1161,7 @@ def test_e2e_an_answer_before_the_parked_run_ended_is_resumed_once_after_its_rea
 def test_e2e_a_restart_resumes_the_answered_wait_once_and_a_lost_cas_rolls_its_request_back(graph_world,
                                                                                            monkeypatch):
     g, state = graph_world, graph_world["state"]
-    state["act"] = {1: {"ask": 913}, 2: {"verdict": "pass"}}
+    state["act"] = {1: {"ask": 913}, 3: {"verdict": "pass"}}         # F57 ⓪ rule 1: rework again, then review
     g["start"]()
     [parked_run] = state["order"]
     [row] = g["waits"]()
@@ -1148,9 +1174,9 @@ def test_e2e_a_restart_resumes_the_answered_wait_once_and_a_lost_cas_rolls_its_r
     # answered while the server was down (no event): the run reads after the restart resume it once
     wait.reconcile(FLOW)
     wait.reconcile(FLOW)
-    assert state["order"] == [parked_run, "aiv2_loop_2"] and len(g["executions"]()) == 2
+    assert state["order"] == [parked_run, "aiv2_loop_2"] and len(g["executions"]()) == 3
     assert qlw.resume(FLOW, g["waits"]()[0]) is None                  # the stored row is not resumable again
-    assert g["waits"]()[0]["status"] == "resumed" and len(state["hops"]) == 2
+    assert g["waits"]()[0]["status"] == "resumed" and len(state["hops"]) == 3
 
 
 # ── Part 5: question-caused verdicts and the question wait are left out of the loop's budget ─────────────
@@ -1162,7 +1188,7 @@ def test_e2e_a_restart_resumes_the_answered_wait_once_and_a_lost_cas_rolls_its_r
 # successor run exactly as the Graph replay hands it on: the parked loop row's state, the predecessor run ids, the
 # real ``review._insert_document_review_loop`` -> ``question_loop_wait.on_successor_admitted`` hand-off.
 
-from modules.flow_gate.db import review_count_exclusions as db_exclusions  # noqa: E402
+from flowgate.delivery.report.repository import review_count_exclusions as db_exclusions  # noqa: E402
 
 RUN2, RUN3 = "aiv2_loop_run_2", "aiv2_loop_run_3"
 
@@ -1177,14 +1203,14 @@ def _iso(moment):
 
 @pytest.fixture
 def budget(monkeypatch):
-    from flowgate.graph_run import execution_store as ledger, fencing
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
-    from modules.flow_gate.db import question_items as db_question_items
-    from modules.flow_gate.services import ai_invoke_service as service
-    from modules.flow_gate.services import graph_execution_hooks
-    from modules.flow_gate.services.ai_invoke import finalize, review
-    from modules.flow_gate.services.ai_invoke import worker as worker_module
+    from flowgate.flow.graph.run.execution import store as ledger, fencing
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
+    from flowgate.workspace.question.repository import question_items as db_question_items
+    from flowgate.ai.invoke import service
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    from flowgate.ai.invoke.engine import finalize, review
+    from flowgate.ai.invoke.engine import worker as worker_module
 
     conn = sqlite3.connect(":memory:", check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -1529,7 +1555,7 @@ def _reviews(*rows):
 
 
 def test_the_count_leaves_out_only_marked_rounds_and_nothing_else_moves():
-    from modules.flow_gate.services.ai_invoke import review
+    from flowgate.ai.invoke.engine import review
     reviews = _reviews((3, 6, "issues"), (2, 5, "issues"), (1, 4, "issues"))
     bundle = {"review_count": 2, "review_run_id": RUN, "reviews": reviews, "doc": {"revision_no": 7},
               "last_hop_kind": "rework", "last_hop_outcome": "succeeded", "round_no": 3, "baseline_revision_no": 3}
@@ -1585,7 +1611,7 @@ def test_only_an_issues_verdict_with_readable_findings_can_be_question_caused():
 
 
 def test_the_review_prompts_tell_the_reviewer_when_a_finding_is_question_only():
-    from modules.flow_gate.services.ai_invoke import review
+    from flowgate.ai.invoke.engine import review
     clause = review._answered_questions_clause(
         [{"id": 701, "seq": 7, "anchor_doc_id": DOC, "body": "A or B?", "answer_body": "B"}], "review")
     assert '"cause": "question"' in clause and 'without "cause"' in clause
@@ -1618,7 +1644,7 @@ def test_the_wait_seconds_span_waited_to_resumed_and_skip_cancelled_waits(monkey
 
 
 def test_the_stage_timeout_moves_by_the_wait_and_keeps_its_floor():
-    from modules.flow_gate.services.ai_invoke import review
+    from flowgate.ai.invoke.engine import review
     now = datetime(2026, 11, 19, 12, 0, tzinfo=timezone.utc)
     loop = {"rework_timeout_sec": 1800, "deadline_at": _iso(now - timedelta(minutes=10))}
     assert review.loop_stage_timeout_sec(loop, "rework", now) == 1                       # as before

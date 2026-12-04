@@ -85,8 +85,9 @@ from test_fg_integration_persistence_0156 import (
 )
 
 def test_s_d3c_5_a_stale_lock_reclaimed_by_the_sweeper(env, decided, repo, tap, record):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import job_sweeper, lock_manager
+    from flowgate.infra.db.connection import get_store
+    from flowgate.delivery.gate.jobs import sweeper as job_sweeper
+    from flowgate.infra.git.locks import manager as lock_manager
     sc = scene(env, repo)
     rec = record("S-D3c-5", sc)
     blocker = HoldG(sc.flow, "run_prepare")              # a long hold (heartbeated)

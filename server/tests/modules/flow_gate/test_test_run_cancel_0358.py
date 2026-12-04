@@ -55,7 +55,7 @@ class _TestStore:
 
 @pytest.fixture
 def store(all_migrations_db, monkeypatch):
-    from modules.flow_gate.db import connection
+    from flowgate.infra.db import connection
 
     test_store = _TestStore(all_migrations_db)
     monkeypatch.setattr(connection, "STORE", test_store)
@@ -339,7 +339,7 @@ def test_migration_075_repairs_a_database_poisoned_by_the_old_074(tmp_path):
 
 
 def test_cas_running_to_cancelling_then_cancelling_to_cancelled_roundtrip(store, all_migrations_db):
-    from modules.flow_gate.db import test_runs as db_test_runs
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 
     conn = all_migrations_db
     _seed_doc(conn, "flowgate.default.0358.9002-TS")
@@ -361,7 +361,7 @@ def test_cas_running_to_cancelling_then_cancelling_to_cancelled_roundtrip(store,
 
 def test_finish_run_does_not_overwrite_already_cancelled_row(store, all_migrations_db):
     """risk 2: a natural completion racing a cancel must not resurrect it."""
-    from modules.flow_gate.db import test_runs as db_test_runs
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 
     conn = all_migrations_db
     _seed_doc(conn, "flowgate.default.0358.9003-TS")
@@ -374,7 +374,7 @@ def test_finish_run_does_not_overwrite_already_cancelled_row(store, all_migratio
 
 
 def test_get_running_by_doc_treats_cancelling_as_active(store, all_migrations_db):
-    from modules.flow_gate.db import test_runs as db_test_runs
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 
     conn = all_migrations_db
     doc_id = "flowgate.default.0358.9004-TS"
@@ -391,7 +391,7 @@ def test_get_running_by_doc_treats_cancelling_as_active(store, all_migrations_db
 
 
 def test_mark_orphaned_running_handles_running_and_cancelling_rows(store, all_migrations_db):
-    from modules.flow_gate.db import test_runs as db_test_runs
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
 
     conn = all_migrations_db
     doc_id = "flowgate.default.0358.9005-TS"
@@ -416,14 +416,14 @@ def test_mark_orphaned_running_handles_running_and_cancelling_rows(store, all_mi
 
 @pytest.fixture(autouse=True)
 def _clean_active_registry():
-    from modules.flow_gate.services import test_run_service as svc
+    from flowgate.delivery.verify.runs import service as svc
 
     yield
     svc._active_runs.clear()
 
 
 def test_request_cancel_unknown_run_id_raises_404(monkeypatch):
-    from modules.flow_gate.services import test_run_service as svc
+    from flowgate.delivery.verify.runs import service as svc
 
     monkeypatch.setattr(svc.db_test_runs, "get_run", lambda _rid: None)
 
@@ -434,7 +434,7 @@ def test_request_cancel_unknown_run_id_raises_404(monkeypatch):
 
 
 def test_request_cancel_already_finished_returns_final_status(monkeypatch):
-    from modules.flow_gate.services import test_run_service as svc
+    from flowgate.delivery.verify.runs import service as svc
 
     monkeypatch.setattr(
         svc.db_test_runs, "get_run",
@@ -446,7 +446,7 @@ def test_request_cancel_already_finished_returns_final_status(monkeypatch):
 
 def test_request_cancel_not_yet_picked_finalizes_immediately_to_cancelled(monkeypatch):
     """#6: no worker owns this row yet — cancel goes straight to 'cancelled'."""
-    from modules.flow_gate.services import test_run_service as svc
+    from flowgate.delivery.verify.runs import service as svc
 
     run_row = {"run_id": "trun_2", "status": "running", "picked_at": None, "doc_id": "d1"}
     cancelled_row = {**run_row, "status": "cancelled", "error": "cancelled_by_user"}
@@ -481,7 +481,7 @@ def test_request_cancel_not_yet_picked_finalizes_immediately_to_cancelled(monkey
 def test_request_cancel_picked_by_worker_kills_active_proc_and_returns_cancelling(monkeypatch):
     """#1: the worker owns this row — kill the tracked proc, return 'cancelling'
     immediately without waiting for cleanup."""
-    from modules.flow_gate.services import test_run_service as svc
+    from flowgate.delivery.verify.runs import service as svc
 
     run_row = {"run_id": "trun_3", "status": "running", "picked_at": "2026-08-16T00:00:00+09:00", "doc_id": "d1"}
     monkeypatch.setattr(svc.db_test_runs, "get_run", lambda _rid: run_row)
@@ -507,7 +507,7 @@ def test_request_cancel_picked_by_worker_kills_active_proc_and_returns_cancellin
 
 def test_request_cancel_idempotent_second_call_no_overwrite(monkeypatch):
     """#3: cancel twice — second call is a 200 idempotent replay, no duplicate work."""
-    from modules.flow_gate.services import test_run_service as svc
+    from flowgate.delivery.verify.runs import service as svc
 
     state = {"status": "running", "picked_at": None}
 
@@ -553,7 +553,7 @@ def _base_doc():
 def test_execute_run_inner_cancelled_before_start_skips_all_side_effects(monkeypatch, tmp_path):
     """#2/#4 core + risk 1: cancel accepted before the worker even resolves src_root —
     no setup/case/teardown runs, no TSR/auto-recovery/chain-failure notify fires."""
-    from modules.flow_gate.services import test_run_service as svc
+    from flowgate.delivery.verify.runs import service as svc
 
     doc = _base_doc()
     run = {"run_id": "trun_5", "doc_id": doc["doc_id"], "revision_no": 1}
@@ -599,7 +599,7 @@ def test_execute_run_inner_cancelled_before_start_skips_all_side_effects(monkeyp
 def test_execute_run_inner_cancel_mid_run_skips_remaining_cases_and_cleans_up(monkeypatch, tmp_path):
     """#2/#7: cancel arrives after one case already ran — remaining cases are not
     executed (left NULL, not timeout), and services/scratch are still cleaned up."""
-    from modules.flow_gate.services import test_run_service as svc
+    from flowgate.delivery.verify.runs import service as svc
 
     doc = _base_doc()
     run_id = "trun_6"
@@ -659,7 +659,7 @@ class _FakeRequest:
 
 
 def test_cancel_route_denies_without_perm_test_run(monkeypatch):
-    from modules.flow_gate.api.v1 import test_run_routes as routes
+    from flowgate.delivery.verify.runs import routes
 
     monkeypatch.setattr(
         routes, "verify_bearer",
@@ -682,8 +682,8 @@ def test_cancel_route_denies_without_perm_test_run(monkeypatch):
 
 def test_cancel_route_allows_permission_holder_regardless_of_runner_mismatch(monkeypatch):
     """#5: a different user than the one who started the run can still cancel it, as
-    long as they hold perm_test_run (or are admin) — no runner_id match required."""
-    from modules.flow_gate.api.v1 import test_run_routes as routes
+    long as they hold project.run (or are admin) — no runner_id match required."""
+    from flowgate.delivery.verify.runs import routes
 
     monkeypatch.setattr(
         routes, "verify_bearer",
@@ -706,7 +706,7 @@ def test_cancel_route_allows_permission_holder_regardless_of_runner_mismatch(mon
 
 
 def test_cancel_route_unknown_run_id_404s(monkeypatch):
-    from modules.flow_gate.api.v1 import test_run_routes as routes
+    from flowgate.delivery.verify.runs import routes
 
     monkeypatch.setattr(
         routes, "verify_bearer",

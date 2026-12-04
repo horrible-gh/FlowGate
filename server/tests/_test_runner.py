@@ -2,7 +2,7 @@ import sys, os
 sys.path.insert(0, '.')
 
 # Clean slate - remove existing DB for clean test
-from modules.flow_gate import db
+from flowgate.infra import db
 try:
     if os.path.exists(db.DB_PATH):
         os.remove(db.DB_PATH)
@@ -28,7 +28,7 @@ print(f'0. documents columns include target_id: {"target_id" in cols}')
 assert 'target_id' in cols
 
 # 1. Linter: allowed empty -> should skip project validation
-from modules.flow_gate import linter
+from flowgate.workspace.document.core import header_lint as linter
 h = {'type': 'N', 'project': 'unknown_proj', 'title': 'test', 'group_id': 'unknown_proj-__ALL__-0001', 'target_id': 'unknown_proj-__ALL__-0001-N0001'}
 errors = linter.lint_header(h, set())
 print(f'1. Linter empty allowed: errors={errors}')
@@ -42,7 +42,7 @@ assert len(errors2) == 1 and 'unknown_proj' in errors2[0]
 # 3. Status change
 db.add_allowed_project('server', '')
 db.insert_document('server-__ALL__-0001-N0001', 'N', 'server', None, 'test doc')
-from modules.flow_gate import service
+from flowgate.workspace.document.inbox import legacy_service as service
 
 res = service.change_status('server-__ALL__-0001-N0001', 'closed')
 print(f'3a. Status open->closed: {res}')
@@ -69,7 +69,7 @@ brief = service.get_brief()
 print(f'5. Brief: open_docs={len(brief["open_documents"])}, recent_events={len(brief["recent_events"])}')
 
 # 6. NR/TR linter: verify that target_id is required
-from modules.flow_gate import linter
+from flowgate.workspace.document.core import header_lint as linter
 h_nr_no_target = {'type': 'NR', 'project': 'server', 'title': 'test'}
 errors_nr = linter.lint_header(h_nr_no_target, set())
 print(f'6a. NR without target_id: errors={errors_nr}')
@@ -121,14 +121,9 @@ from config import settings
 from routers.main import app
 routes = [r.path for r in app.routes]
 ctx = settings.CONTEXT
-api_brief_route = f"{ctx}/api/v1/brief"
-api_queue_route = f"{ctx}/api/v1/queue"
-api_draft_route = f"{ctx}/api/v1/draft/{{doc_id:path}}"
-api_detail_route = f"{ctx}/api/v1/detail/{{doc_id:path}}"
-assert api_brief_route in routes
-assert api_queue_route in routes
-assert api_draft_route in routes
-assert api_detail_route in routes
+# The unauthenticated legacy brief/queue/draft/detail routes were removed.
+for removed in ("brief", "queue", "draft/{doc_id:path}", "detail/{doc_id:path}"):
+    assert f"{ctx}/api/v1/{removed}" not in routes
 
 # 9. Action Queue categories
 db.insert_document('server/N010', 'N', 'server', None, 'needs dispatch')

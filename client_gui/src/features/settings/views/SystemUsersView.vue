@@ -1,12 +1,12 @@
 <template>
-  <SettingsShell scope="system">
+  <SettingsShell scope="manage">
     <template #nav>
-      <SettingsSubnav :items="systemNav" active="users" />
+      <SettingsSubnav :items="manageNav" active="users" />
     </template>
 
     <section class="fgs-panel" data-panel="users">
       <div class="fgs-phead">
-        <span class="fgs-tico"><SettingsIcon name="users" size="lg" /></span>
+        <span class="fgs-tico"><SettingsIcon name="user" size="lg" /></span>
         <div class="fgs-ptitle">
           <h2>{{ t('gui.settings.users.title') }}</h2>
           <p>{{ t('gui.settings.page_sub.system_users') }}</p>
@@ -15,7 +15,7 @@
           <button type="button" class="fgs-iconbtn" :title="t('gui.settings.csv')" :aria-label="t('gui.settings.csv')" @click="exportUsers">
             <SettingsIcon name="download" />
           </button>
-          <button type="button" class="fgs-btn pri" data-testid="user-create" @click="openCreate">
+          <button type="button" class="fgs-btn pri" data-testid="user-create" :disabled="!can('system.user.create')" @click="openCreate">
             <SettingsIcon name="plus" />{{ t('gui.settings.users.create') }}
           </button>
         </div>
@@ -97,7 +97,7 @@
             <button type="button" class="fgs-chip warn" :class="{ on: tfaMissingOnly }" data-testid="chip-2fa" @click="tfaMissingOnly = !tfaMissingOnly"><SettingsIcon name="shieldno" size="sm" />{{ t('gui.settings.users.tfa_missing_short') }}</button>
           </div>
 
-          <div class="fgs-dtable" style="--cols: minmax(240px, 1.7fr) 110px 90px 100px 110px 24px">
+          <div class="fgs-dtable" style="--cols: minmax(140px, 1.7fr) 110px 90px 100px 110px 24px">
             <div class="fgs-dtr head">
               <div>{{ t('gui.settings.users.col_user') }}</div>
               <div>{{ t('gui.settings.users.col_permission') }}</div>
@@ -107,7 +107,7 @@
               <div />
             </div>
             <div
-              v-for="row in filtered"
+              v-for="row in usersPage"
               :key="row.user_id"
               class="fgs-dtr row"
               :class="{ sel: selected?.user_id === row.user_id, dim: row.state === 'disabled' }"
@@ -116,7 +116,10 @@
             >
               <div class="fgs-who">
                 <div class="fgs-av">{{ initials(row.username) }}</div>
-                <div><b>{{ row.username }}</b><span>{{ row.email }}</span></div>
+                <div>
+                  <b>{{ row.username }}<span v-if="isOsUser(row)" class="fgs-pill os-badge" data-testid="user-os-badge" :title="t('gui.settings.users.auth_os')">{{ t('gui.settings.users.os_badge') }}</span></b>
+                  <span>{{ row.email }}</span>
+                </div>
               </div>
               <div>
                 <span v-if="row.is_admin" class="adm"><SettingsIcon name="star" size="sm" />{{ t('gui.settings.users.admin') }}</span>
@@ -133,7 +136,15 @@
             </div>
             <div v-if="!filtered.length" class="fgs-empty">{{ t('gui.settings.no_match') }}</div>
           </div>
-          <div class="fgs-tablefoot" data-testid="users-foot">{{ filtered.length }} / {{ data.summary.total }}</div>
+          <div class="fgs-tablefoot fgs-pager" data-testid="users-foot">
+            <span>{{ usersRange }}</span>
+            <button type="button" class="fgs-iconbtn" :title="t('gui.settings.page_prev')" :aria-label="t('gui.settings.page_prev')" :disabled="!usersHasPrev" data-testid="users-foot-prev" @click="usersPrev">
+              <SettingsIcon name="back" size="sm" />
+            </button>
+            <button type="button" class="fgs-iconbtn" :title="t('gui.settings.page_next')" :aria-label="t('gui.settings.page_next')" :disabled="!usersHasNext" data-testid="users-foot-next" @click="usersNext">
+              <SettingsIcon name="chev" size="sm" />
+            </button>
+          </div>
         </template>
       </div>
     </section>
@@ -148,6 +159,7 @@
             <h3>{{ selected.username }}</h3>
             <p>{{ selected.email }}</p>
             <span class="fgs-pill" :class="statePill(selected.state)"><span class="fgs-dot" :class="stateDot(selected.state)" />{{ t(`gui.settings.state.${selected.state}`) }}</span>
+            <span v-if="isOsUser(selected)" class="fgs-pill os-badge" data-testid="drawer-os-badge">{{ t('gui.settings.users.os_badge') }}</span>
           </div>
           <button type="button" class="fgs-iconbtn" :title="t('gui.common.close')" :aria-label="t('gui.common.close')" @click="closeDrawer"><SettingsIcon name="x" /></button>
         </div>
@@ -162,7 +174,7 @@
                 <input
                   type="checkbox"
                   :checked="selected.is_admin"
-                  :disabled="busy || isLastAdmin(selected) || selected.state === 'disabled'"
+                  :disabled="busy || isLastAdmin(selected) || selected.state === 'disabled' || !can('system.user.assign_admin')"
                   :aria-label="t('gui.settings.users.system_admin')"
                   data-testid="drawer-admin"
                   @click.prevent="askAdmin(!selected.is_admin)"
@@ -176,9 +188,15 @@
               <span class="fgs-spacer" />
               <span v-if="selected.tfa_enabled" class="tfa ok"><SettingsIcon name="shieldok" />{{ t('gui.settings.users.tfa_on') }}</span>
               <span v-else class="tfa no"><SettingsIcon name="shieldno" />{{ t('gui.settings.users.tfa_off') }}</span>
-              <button type="button" class="fgs-btn sm" :disabled="busy || !selected.tfa_enabled" data-testid="drawer-tfa-reset" @click="askTfaReset">
+              <button type="button" class="fgs-btn sm" :disabled="busy || !selected.tfa_enabled || !can('system.user.update')" data-testid="drawer-tfa-reset" @click="askTfaReset">
                 <SettingsIcon name="reset" size="sm" />{{ t('gui.settings.users.reset') }}
               </button>
+            </div>
+            <div class="fgs-actrow" data-testid="drawer-auth-source">
+              <span class="fgs-tico sm"><SettingsIcon name="key" /></span>
+              <b>{{ t('gui.settings.users.auth_source') }}</b>
+              <span class="fgs-spacer" />
+              <span class="fgs-muted">{{ isOsUser(selected) ? t('gui.settings.users.auth_os') : t('gui.settings.users.auth_local') }}</span>
             </div>
             <div class="fgs-actrow">
               <span class="fgs-tico sm"><SettingsIcon name="clock" /></span>
@@ -193,12 +211,43 @@
               <span class="fgs-muted">{{ shortDate(selected.created_at) }}</span>
             </div>
           </div>
+
+          <!-- v02test.0090: the last administrator's guard in words, and the teams / final project roles the server reports. -->
+          <p v-if="modern && isLastAdmin(selected)" class="fgs-hintline" data-testid="drawer-last-admin">{{ t('gui.settings.users.last_admin') }}</p>
+          <template v-if="modern">
+            <div class="fgs-sec" data-card="user-teams">
+              <div class="fgs-sec-head"><h3>{{ t('gui.settings.users.teams') }}</h3></div>
+              <LoadingState v-if="detailLoading" inline size="sm" :label="t('gui.common.loading')" />
+              <p v-else-if="detailError" class="fgs-error" role="alert" data-testid="user-detail-error">{{ detailError }}</p>
+              <template v-else-if="detail">
+                <div v-for="team in detail.teams" :key="team.team_id" class="fgs-row" :data-user-team="team.team_id">
+                  <div class="fgs-row-label"><strong>{{ team.name }}</strong></div>
+                  <div class="fgs-row-ctrl fgs-muted">{{ workspaceNameOf(team.workspace_id) }}</div>
+                </div>
+                <p v-if="!detail.teams.length" class="fgs-muted" data-testid="user-teams-empty">{{ t('gui.settings.users.teams_empty') }}</p>
+              </template>
+            </div>
+            <div v-if="detail && !detailLoading" class="fgs-sec" data-card="user-projects">
+              <div class="fgs-sec-head"><h3>{{ t('gui.settings.users.projects') }}</h3></div>
+              <p v-if="detail.is_admin" class="fgs-muted" data-testid="user-projects-admin">{{ t('gui.settings.users.projects_admin') }}</p>
+              <div v-for="p in detail.projects" :key="p.project_id" class="fgs-row" :data-user-project="p.project_id">
+                <div class="fgs-row-label"><strong>{{ projectNameOf(p.project_id) }}</strong></div>
+                <div class="fgs-row-ctrl">
+                  <span data-testid="user-project-role">{{ roleLabelOf(p.role) }}</span>
+                  <small class="fgs-muted"> — {{ sourcesOf(p.sources) }}</small>
+                </div>
+              </div>
+              <p v-if="!detail.projects.length && !detail.is_admin" class="fgs-muted" data-testid="user-projects-empty">{{ t('gui.settings.users.projects_empty') }}</p>
+            </div>
+          </template>
         </div>
         <div class="dr-ft">
-          <button v-if="selected.state === 'invited'" type="button" class="fgs-btn sm" :disabled="busy" data-testid="drawer-resend" @click="resend">
+          <!-- v02test.0090: an OS user has no FlowGate password and no invitation (the server answers 409 os_user_no_password). -->
+          <span v-if="isOsUser(selected)" class="fgs-muted" data-testid="drawer-os-no-password">{{ t('gui.settings.users.os_no_password') }}</span>
+          <button v-else-if="selected.state === 'invited'" type="button" class="fgs-btn sm" :disabled="busy || !can('system.user.update')" data-testid="drawer-resend" @click="resend">
             <SettingsIcon name="mail" size="sm" />{{ t('gui.settings.users.resend_invite') }}
           </button>
-          <button v-else type="button" class="fgs-btn sm" :disabled="busy || selected.state === 'disabled'" data-testid="drawer-password" @click="askPassword">
+          <button v-else type="button" class="fgs-btn sm" :disabled="busy || selected.state === 'disabled' || !can('system.user.update')" data-testid="drawer-password" @click="askPassword">
             <SettingsIcon name="pw" size="sm" />{{ t('gui.settings.users.reset_password') }}
           </button>
           <span class="fgs-spacer" />
@@ -206,7 +255,7 @@
             v-if="selected.state === 'disabled'"
             type="button"
             class="fgs-btn sm pri"
-            :disabled="busy"
+            :disabled="busy || !can('system.user.update')"
             data-testid="drawer-enable"
             @click="enable"
           ><SettingsIcon name="power" size="sm" />{{ t('gui.settings.users.enable') }}</button>
@@ -214,7 +263,7 @@
             v-else
             type="button"
             class="fgs-btn sm danger"
-            :disabled="busy || isLastAdmin(selected)"
+            :disabled="busy || isLastAdmin(selected) || !can('system.user.disable')"
             :title="isLastAdmin(selected) ? t('gui.settings.users.last_admin') : undefined"
             data-testid="drawer-disable"
             @click="askDisable"
@@ -244,14 +293,26 @@
     <ModalShell :open="createOpen" size="sm" :aria-label="t('gui.settings.users.create')" @close="createOpen = false">
       <template #header><h2 class="fgs-modal-title">{{ t('gui.settings.users.create') }}</h2></template>
       <div class="fgs-formfield">
+        <span class="label">{{ t('gui.settings.users.auth_source') }}</span>
+        <div class="fgs-chips">
+          <button type="button" class="fgs-chip" :class="{ on: form.auth_source !== 'os' }" data-auth-source="local" @click="form.auth_source = 'local'"><SettingsIcon name="user" size="sm" />{{ t('gui.settings.users.auth_local') }}</button>
+          <button type="button" class="fgs-chip" :class="{ on: form.auth_source === 'os' }" data-auth-source="os" @click="form.auth_source = 'os'"><SettingsIcon name="key" size="sm" />{{ t('gui.settings.users.auth_os') }}</button>
+        </div>
+      </div>
+      <div v-if="form.auth_source === 'os'" class="fgs-formfield">
+        <label for="new-user-os-username">{{ t('gui.settings.users.os_username') }}</label>
+        <input id="new-user-os-username" v-model="form.username" class="fgs-input" spellcheck="false" autocomplete="off" :placeholder="t('gui.settings.users.os_username_placeholder')" data-testid="new-user-os-username" />
+        <span class="fgs-hint">{{ t('gui.settings.users.os_username_hint') }}</span>
+      </div>
+      <div class="fgs-formfield">
         <label for="new-user-name">{{ t('gui.settings.users.name') }}</label>
         <input id="new-user-name" v-model="form.name" class="fgs-input" :placeholder="t('gui.settings.users.name_placeholder')" data-testid="new-user-name" />
       </div>
       <div class="fgs-formfield">
-        <label for="new-user-email">{{ t('gui.settings.users.email') }}</label>
+        <label for="new-user-email">{{ form.auth_source === 'os' ? t('gui.settings.users.email_optional') : t('gui.settings.users.email') }}</label>
         <input id="new-user-email" v-model="form.email" type="email" class="fgs-input" placeholder="name@example.com" data-testid="new-user-email" />
       </div>
-      <div class="fgs-formfield">
+      <div v-if="form.auth_source !== 'os'" class="fgs-formfield">
         <span class="label">{{ t('gui.settings.users.start') }}</span>
         <div class="fgs-chips">
           <button type="button" class="fgs-chip" :class="{ on: form.start === 'invite' }" data-start="invite" @click="form.start = 'invite'"><SettingsIcon name="mail" size="sm" />{{ t('gui.settings.users.start_invite') }}</button>
@@ -270,7 +331,7 @@
       <template #footer>
         <div class="fgs-modal-actions">
           <button type="button" class="fgs-btn" @click="createOpen = false">{{ t('gui.common.cancel') }}</button>
-          <button type="button" class="fgs-btn pri" :disabled="busy || !form.name.trim() || !form.email.trim()" data-testid="user-create-confirm" @click="submitCreate">
+          <button type="button" class="fgs-btn pri" :disabled="busy || !createReady" data-testid="user-create-confirm" @click="submitCreate">
             {{ t('gui.settings.users.create_confirm') }}
           </button>
         </div>
@@ -295,7 +356,7 @@
 </template>
 
 <script setup lang="ts">
-// mockup 13 시스템 › 사용자: every system user with state, 2FA and last sign-in; filters and summary
+// Manage › Users (mockup 13; listed under System before): every system user with state, 2FA and last sign-in; filters and summary
 // tiles; a detail drawer for system-admin on/off (the last administrator cannot lose it), 2FA
 // reset, password reset / new invitation, disable / cancel invitation / enable; and user creation
 // by invitation link or temporary password. The server has no mail transport, so the one-time link
@@ -315,17 +376,21 @@ import ErrorState from '@/components/ui/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import ModalShell from '@/components/ui/ModalShell.vue'
 import ToastHost from '@/components/ui/ToastHost.vue'
+import { useCurrentUser } from '@/core/auth/currentUser'
 import { copyToClipboard } from '@/core/interaction/clipboard'
 import SettingsIcon from '../SettingsIcon.vue'
 import SettingsShell from '../components/SettingsShell.vue'
 import SettingsSubnav from '../components/SettingsSubnav.vue'
 import { useSettingsToasts } from '../components/useSettingsToasts'
-import { useSystemNav } from '../components/systemNav'
+import { useManageNav } from '../components/manageNav'
+import { usePagedList } from '../components/usePagedList'
 import type { SettingsIconName } from '../icons'
 import {
+  SettingsRequestError,
   createSystemUser,
   disableSystemUser,
   enableSystemUser,
+  getSystemUser,
   listSystemUsers,
   resendInvite,
   resetPassword,
@@ -333,11 +398,24 @@ import {
   setSystemAdmin,
 } from '../api'
 import { downloadCsv, initials, relativeTime, shortDate, toCsv } from '../format'
-import type { CreateUserInput, SystemUser, SystemUsersResponse, UserCredentialResult, UserState } from '../types'
+import { allows, reportsCapabilities, useAccessLists } from '../capabilities'
+import type { CreateUserInput, SystemUser, SystemUserDetail, SystemUsersResponse, UserCredentialResult, UserState } from '../types'
 
-const { t, locale } = useI18n()
+/** v02test.0090: an OS user signs in with an OS account; an older server sends no auth_source (FlowGate account). */
+const isOsUser = (row: SystemUser | null | undefined) => row?.auth_source === 'os'
+
+const { t, te, locale } = useI18n()
 const route = useRoute()
-const systemNav = useSystemNav()
+// Shown under Manage > Users (/settings/manage/users); the old system address redirects here.
+const manageNav = useManageNav()
+const { user: me } = useCurrentUser()
+const accessLists = useAccessLists()
+
+// v02test.0090: a current server sends capabilities, and each button follows its own permission ID
+// (create / assign_admin / disable / update). An older server sends none: the buttons stay on, as
+// before, and the server's own refusal is shown.
+const modern = computed(() => reportsCapabilities(me.value))
+const can = (action: string) => !modern.value || allows(me.value?.capabilities, action)
 const { toasts, pushToast, dismissToast } = useSettingsToasts()
 
 const data = ref<SystemUsersResponse | null>(null)
@@ -391,6 +469,16 @@ const filtered = computed(() => {
   )
 })
 
+// v02test.0090 (F90-12): 20 rows a time; a search / filter change goes back to page 1.
+const {
+  pageItems: usersPage,
+  rangeLabel: usersRange,
+  hasPrev: usersHasPrev,
+  hasNext: usersHasNext,
+  prev: usersPrev,
+  next: usersNext,
+} = usePagedList(filtered, [query, stateFilter, adminOnly, tfaMissingOnly])
+
 function pct(n: number): string {
   const total = data.value?.summary.total ?? 0
   return total ? `${(n / total) * 100}%` : '0%'
@@ -426,6 +514,39 @@ function exportUsers() {
 // ── drawer ──
 const selected = ref<SystemUser | null>(null)
 
+// The drawer's teams and final project roles come from GET /system/users/{id} (current servers only).
+const detail = ref<SystemUserDetail | null>(null)
+const detailLoading = ref(false)
+const detailError = ref<string | null>(null)
+let detailSeq = 0
+
+async function loadDetail(userId: string | null) {
+  const mine = ++detailSeq
+  detail.value = null
+  detailError.value = null
+  if (!userId || !modern.value) {
+    detailLoading.value = false
+    return
+  }
+  detailLoading.value = true
+  try {
+    const answer = await getSystemUser(userId)
+    if (mine === detailSeq) detail.value = answer
+  } catch (err) {
+    if (mine === detailSeq) detailError.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    if (mine === detailSeq) detailLoading.value = false
+  }
+}
+
+watch(() => selected.value?.user_id ?? null, (id) => void loadDetail(id))
+
+const workspaceNameOf = (workspaceId: string) => data.value?.workspaces.find((w) => w.workspace_id === workspaceId)?.name ?? ''
+const projectNameOf = (projectId: string) => accessLists.projects.value.find((p) => p.project_id === projectId)?.project_name ?? projectId
+const roleLabelOf = (role: string | null) => (role && te(`gui.settings.project_roles.${role}`) ? t(`gui.settings.project_roles.${role}`) : t('gui.settings.impact.no_role'))
+const sourcesOf = (sources: readonly string[]) =>
+  sources.map((s) => (te(`gui.settings.sources.${s}`) ? t(`gui.settings.sources.${s}`) : s)).join(' · ')
+
 function openDrawer(row: SystemUser) {
   selected.value = row
 }
@@ -451,6 +572,11 @@ async function runPending() {
     pending.value = null
   } catch (err) {
     pushToast(err instanceof Error ? err.message : String(err), 'danger')
+    // The server refused (4xx, e.g. a workspace Owner cannot be disabled): pressing again gets the same
+    // answer, so the confirmation closes and the refusal notice stays. A failure without an answer
+    // (network, 5xx) keeps it open for another try.
+    const status = err instanceof SettingsRequestError ? err.status : null
+    if (status !== null && status >= 400 && status < 500) pending.value = null
   } finally {
     busy.value = false
   }
@@ -581,10 +707,17 @@ async function resend() {
 // ── create ──
 const createOpen = ref(false)
 const formError = ref<string | null>(null)
-const form = reactive<CreateUserInput>({ name: '', email: '', start: 'invite', is_admin: false })
+const form = reactive<CreateUserInput>({ name: '', email: '', start: 'invite', is_admin: false, auth_source: 'local', username: '' })
+
+// A FlowGate account needs a name and an email; an OS user needs a name and the OS account name (email optional).
+const createReady = computed(() =>
+  form.auth_source === 'os'
+    ? Boolean(form.name.trim() && (form.username ?? '').trim())
+    : Boolean(form.name.trim() && form.email.trim()),
+)
 
 function openCreate() {
-  Object.assign(form, { name: '', email: '', start: 'invite', is_admin: false })
+  Object.assign(form, { name: '', email: '', start: 'invite', is_admin: false, auth_source: 'local', username: '' })
   formError.value = null
   createOpen.value = true
 }
@@ -593,11 +726,17 @@ async function submitCreate() {
   busy.value = true
   formError.value = null
   try {
-    const result = await createSystemUser({ name: form.name.trim(), email: form.email.trim(), start: form.start, is_admin: form.is_admin })
+    const os = form.auth_source === 'os'
+    const result = await createSystemUser(
+      os
+        ? { name: form.name.trim(), email: form.email.trim(), start: form.start, is_admin: form.is_admin, auth_source: 'os', username: (form.username ?? '').trim() }
+        : { name: form.name.trim(), email: form.email.trim(), start: form.start, is_admin: form.is_admin },
+    )
     createOpen.value = false
     // The invite link / temporary password is shown once whatever the re-read does: it is the
     // server's answer and cannot be fetched again. The "created" notice waits for the re-read.
-    credential.value = result
+    // An OS user gets neither, so there is nothing to hand over.
+    if (!os) credential.value = result
     if (await reloadAfterChange()) pushToast(t('gui.settings.users.created', { name: result.user.username }))
   } catch (err) {
     formError.value = err instanceof Error ? err.message : String(err)
@@ -631,196 +770,4 @@ onMounted(async () => {
 })
 </script>
 
-<style scoped>
-.fgs-refresh-error {
-  margin-bottom: 12px;
-}
-
-.avstack {
-  display: flex;
-}
-
-.avstack .fgs-av {
-  border: 2px solid #0e1e31;
-  margin-left: -8px;
-}
-
-.avstack .fgs-av:first-child {
-  margin-left: 0;
-}
-
-.ring {
-  --p: 0;
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  background: conic-gradient(#33d69f calc(var(--p) * 1%), #2a3a4f 0);
-  display: grid;
-  place-items: center;
-  flex: 0 0 58px;
-}
-
-.ring::before {
-  content: '';
-  grid-area: 1 / 1;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: #0e1e31;
-}
-
-.ring span {
-  grid-area: 1 / 1;
-  font-size: 12px;
-  font-weight: 800;
-  position: relative;
-}
-
-.adm {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #8fc1ff;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.tfa {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.tfa.ok { color: #71ddb2; }
-.tfa.no { color: #e2c76f; }
-.tfa.off { color: #5d6b7e; }
-
-.drawerback {
-  position: fixed;
-  inset: 0;
-  background: #0006;
-  opacity: 0;
-  pointer-events: none;
-  transition: 0.18s;
-  z-index: 70;
-}
-
-.drawerback.on {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(440px, 100vw);
-  background: #0b1929;
-  border-left: 1px solid var(--fg2-line-strong);
-  box-shadow: -24px 0 60px #0009;
-  transform: translateX(100%);
-  transition: 0.2s ease;
-  z-index: 75;
-  display: flex;
-  flex-direction: column;
-}
-
-.drawer.on {
-  transform: none;
-}
-
-.dr-hd {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 22px;
-  border-bottom: 1px solid var(--fg2-line);
-}
-
-.fgs-av.lg {
-  width: 52px;
-  height: 52px;
-  font-size: 16px;
-}
-
-.dr-title {
-  flex: 1;
-  min-width: 0;
-}
-
-.dr-title h3 {
-  margin: 0 0 4px;
-  font-size: 18px;
-}
-
-.dr-title p {
-  margin: 0 0 8px;
-  color: #7d92a8;
-  font-size: 12px;
-}
-
-.dr-bd {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px 22px;
-}
-
-.dr-ft {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 22px;
-  border-top: 1px solid var(--fg2-line);
-}
-
-.confirm {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 10px 0 4px;
-  text-align: center;
-}
-
-.conf-ico {
-  width: 64px;
-  height: 64px;
-  border-radius: 18px;
-  display: grid;
-  place-items: center;
-  background: #11284a;
-  color: #7fb4ff;
-}
-
-.conf-ico.warn { background: #2a210e; color: #e2c76f; }
-.conf-ico.danger { background: #2a1419; color: #ff8c94; }
-
-.conf-who {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.effects {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.effect {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--fg2-line-strong);
-  border-radius: 999px;
-  padding: 5px 10px;
-  font-size: 12px;
-  color: #b9c9da;
-}
-
-.effect.bad { border-color: #74313a; color: #ff8c94; background: #2a1419; }
-.effect.good { border-color: #246c53; color: #71ddb2; background: #0c2a21; }
-.effect.warn { border-color: #6a571f; color: #e2c76f; background: #2a210e; }
-</style>
+<style scoped src="./systemUsersView.css"></style>

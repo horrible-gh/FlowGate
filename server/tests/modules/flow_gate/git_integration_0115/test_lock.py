@@ -69,7 +69,7 @@ from test_git_integration_0115 import TestLock as _Scenario
 
 class TestLock(_Scenario):
     def test_acquire_busy_release_reenter(self, seed):
-        from modules.flow_gate.services.git import lock_manager as lm
+        from flowgate.infra.git.locks import manager as lm
 
         ctx_a, ctx_b = lm.new_context(), lm.new_context()
         first = lm.acquire("B", "gitprj", holder_kind="base_mutation", ctx=ctx_a, mode=lm.NO_WAIT)
@@ -88,7 +88,7 @@ class TestLock(_Scenario):
 
 
     def test_different_groups_hold_g_at_once_and_same_group_is_busy(self, seed):
-        from modules.flow_gate.services.git import lock_manager as lm
+        from flowgate.infra.git.locks import manager as lm
 
         ctx_a, ctx_b, ctx_c = lm.new_context(), lm.new_context(), lm.new_context()
         ga = lm.acquire("G", "gitprj", group_id="gitprj.default.g1", holder_kind="source_mutation",

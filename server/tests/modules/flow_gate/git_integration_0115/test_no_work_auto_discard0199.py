@@ -69,8 +69,8 @@ from test_git_integration_0115 import TestNoWorkAutoDiscard0199 as _Scenario
 
 class TestNoWorkAutoDiscard0199(_Scenario):
     def test_realize_transition_discards_no_work_group(self, noop_origin):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         group = "gitnoop.default.0210"
         assert svc.ensure_worktree("gitnoop", "default", group) == "ok"
@@ -93,7 +93,7 @@ class TestNoWorkAutoDiscard0199(_Scenario):
 
 
     def test_no_work_group_absent_from_status_lists(self, noop_origin):
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.merge import review as svc
 
         group = "gitnoop.default.0211"
         assert svc.ensure_worktree("gitnoop", "default", group) == "ok"
@@ -107,9 +107,9 @@ class TestNoWorkAutoDiscard0199(_Scenario):
 
 
     def test_real_work_group_still_gated(self, noop_origin):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitnoop.default.0212"
         assert svc.ensure_worktree("gitnoop", "default", group) == "ok"
@@ -125,8 +125,8 @@ class TestNoWorkAutoDiscard0199(_Scenario):
 
 
     def test_finalize_merge_no_change_short_circuits(self, noop_origin):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         group = "gitnoop.default.0213"
         assert svc.ensure_worktree("gitnoop", "default", group) == "ok"
@@ -147,8 +147,8 @@ class TestNoWorkAutoDiscard0199(_Scenario):
 
 
     def test_finalize_push_no_change_short_circuits(self, noop_origin):
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
 
         group = "gitnoop.default.0214"
         assert svc.ensure_worktree("gitnoop", "default", group) == "ok"

@@ -90,8 +90,8 @@ def test_s_il_l2_the_attempt_worktree_lock_is_a_failed_commit_never_pending(tmp_
     which ``integrate`` records as ``failed`` (only ``git_busy`` — an app lock with a release notice — is pending)."""
     if not shutil.which("git"):
         pytest.skip("Git is not installed")
-    from modules.flow_gate.services import git_service as gs
-    from modules.flow_gate.services.git import commit as git_commit
+    from flowgate.delivery.gate.merge import review as gs
+    from flowgate.delivery.gate.merge import commit as git_commit
     r = Repo(tmp_path / "git")
     linked = tmp_path / "git" / "attempt"
     _git(r.common, "worktree", "add", "-b", "graph_attempt_x", str(linked), r.base)
@@ -99,7 +99,7 @@ def test_s_il_l2_the_attempt_worktree_lock_is_a_failed_commit_never_pending(tmp_
     r.git_path(linked, "index.lock").write_text("", encoding="utf-8")
     monkeypatch.setattr(gs.db_git, "get_config", lambda project_id: {"enabled": True})
     monkeypatch.setattr(gs, "_worktree_link_ok", lambda path: True)
-    from modules.flow_gate.services.git import lock_manager
+    from flowgate.infra.git.locks import manager as lock_manager
     monkeypatch.setattr(lock_manager, "acquire", lambda *a, **k: SimpleNamespace(ok=True, lock_key="W:x"))
     monkeypatch.setattr(lock_manager, "release", lambda ctx, key: None)
     outcome = git_commit.create_attempt_commit(PROJECT, linked, "graph_attempt_x", r.base, "ga_x", "doc_x", "feat: x")

@@ -18,7 +18,10 @@ export function useNotificationBadge(projectId: () => string | null | undefined,
       if (loading) { queued = true; return }
       loading = true; queued = false
       const observedAcknowledgement = acknowledgement, startedOpen = isOpen()
-      const results = await Promise.allSettled([fetchActiveRuns(), qaOpenItems(pid), fetchNotificationFeed(pid)])
+      // The bell's own reads (timer, pushed events, first look) are background reads: they do not start a permission
+      // round (shared/api BackgroundReadOption), so an open project no longer re-reads /auth/me every 5 seconds.
+      const background = { background: true }
+      const results = await Promise.allSettled([fetchActiveRuns(background), qaOpenItems(pid, background), fetchNotificationFeed(pid, background)])
       loading = false
       if (ticket !== generation) return
       const flows = new Set(project()?.groups.flatMap(g => g.flows.map(f => f.id)) ?? [])

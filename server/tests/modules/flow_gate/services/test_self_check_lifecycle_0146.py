@@ -8,11 +8,11 @@ from types import SimpleNamespace
 import pytest
 
 from tests.modules.flow_gate.services.test_self_check_progress_0146 import store, pending  # noqa: F401
-from modules.flow_gate.db import tr_self_check_runs as db
-from modules.flow_gate.services import tr_self_check_progress as progress
-from modules.flow_gate.services import tr_self_check_service as service
-from modules.flow_gate.services import tr_self_check_proof as proof
-from modules.flow_gate.services import graph_source_hooks
+from flowgate.delivery.report.repository import tr_self_check_runs as db
+from flowgate.delivery.report.self_check import progress
+from flowgate.delivery.report.self_check import service
+from flowgate.delivery.report.self_check import proof
+from flowgate.flow.graph.ports import graph_source_hooks
 
 
 @pytest.fixture(autouse=True)
@@ -280,7 +280,7 @@ def test_owner_scope_ddl_and_transaction_queries_are_portable(store, dialect_nam
     # are not provisioned by this harness; their placeholder translations are checked.
     import sqlite3
     from pathlib import Path
-    from modules.flow_gate.db import dialect
+    from flowgate.infra.db import dialect
     root = Path(__file__).resolve().parents[4]
     sql = (root / "sql/migrations" / dialect_name / "179_tr_self_check_owner_scopes.sql").read_text()
     with sqlite3.connect(":memory:") as conn:
@@ -359,7 +359,7 @@ def test_other_project_group_and_document_have_no_cleanup_effect(store):
 
 
 def test_first_verified_context_handoff_closes_old_hop_and_keeps_provider_identity(store, monkeypatch):
-    from modules.flow_gate.services.ai_invoke import worker
+    from flowgate.ai.invoke.engine import worker
     run = dict(run_id="handoff", project_id="p", group_id="g", token_id="first",
                doc_ref="old-doc", action_scope="edit")
     progress.open_attempt(run, durable=True)

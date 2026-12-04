@@ -176,7 +176,7 @@ def patch_store(tmp_db):
 
     mock_db, _ = tmp_db
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
 
 
@@ -218,13 +218,14 @@ def tmp_storage(tmp_path_factory):
 
 def seed_data(tmp_db, tmp_storage):
 
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
-    from modules.flow_gate.db import projects, users
+    from flowgate.workspace.project.repository import projects
+    from flowgate.account.identity.repository import users
 
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.infra.db.connection import get_store, now_iso
 
 
 
@@ -475,13 +476,13 @@ def seed_data(tmp_db, tmp_storage):
 
 def _build_client():
 
-    from modules.flow_gate.api.v1.document_routes import router as document_router
+    from flowgate.workspace.document.core.v1_routes import router as document_router
 
-    from modules.flow_gate.api.v1.group_routes import router as group_router
+    from flowgate.workspace.project.flows.routes import router as group_router
 
-    from modules.flow_gate.api.v1.help_routes import router as help_router
+    from flowgate.interaction.help.routes import router as help_router
 
-    from modules.flow_gate.api.v1.project_routes import router as project_router
+    from flowgate.workspace.project.projects.routes import router as project_router
 
 
 
@@ -503,7 +504,7 @@ def _build_client():
 
 def _issue_bearer(tmp_path) -> str:
 
-    from modules.flow_gate.services import token_service
+    from flowgate.account.identity.tokens import service as token_service
 
 
 
@@ -531,7 +532,7 @@ def _issue_bearer(tmp_path) -> str:
 
 def _issue_user_access_jwt() -> tuple[str, str]:
 
-    from modules.flow_gate.auth.jwt_service import create_access_token
+    from flowgate.account.identity.auth.jwt_service import create_access_token
 
 
 
@@ -749,7 +750,7 @@ def test_single_no_permission_403(seed_data, tmp_path):
 
 
 
-    with patch("modules.flow_gate.services.auth_outbound.has_permission", return_value=False):
+    with patch("flowgate.ai.source.auth_outbound.has_permission", return_value=False):
 
         resp = client.get("/api/v1/document/DOC001", headers={"Authorization": f"Bearer {raw}"})
 
@@ -769,7 +770,7 @@ def test_single_accepts_user_access_jwt(seed_data):
 
 
 
-    with patch("modules.flow_gate.services.auth_outbound.has_permission", return_value=False):
+    with patch("flowgate.ai.source.auth_outbound.has_permission", return_value=False):
 
         resp = client.get(
 
@@ -795,9 +796,9 @@ def test_single_rejects_blacklisted_user_access_jwt(seed_data):
 
 
 
-    from modules.flow_gate.auth.jwt_service import decode_token
+    from flowgate.account.identity.auth.jwt_service import decode_token
 
-    from modules.flow_gate.auth.token_store import blacklist_token
+    from flowgate.account.identity.auth.token_store import blacklist_token
 
 
 
@@ -845,9 +846,9 @@ def seed_t247(seed_data, tmp_db):
 
     """
 
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
 
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
 
 
 

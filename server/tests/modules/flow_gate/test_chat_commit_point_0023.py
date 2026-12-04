@@ -26,7 +26,7 @@ import pytest
 def _text_only_message_images(monkeypatch):
     # This suite's chat fixtures predate message images and contain no images.
     # Actual linked images are covered by test_message_image_delivery_0029.
-    from modules.flow_gate.services import message_image_delivery
+    from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
     monkeypatch.setattr(message_image_delivery, "image_count", lambda *args: 0)
 
 
@@ -36,13 +36,14 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 os.environ.setdefault("ALLOWED_ORIGIN", "http://localhost")
 os.environ.setdefault("CONTEXT", "/flowgate")
 
-from modules.flow_gate.api.v1 import ai_invoke_routes, conversation_routes  # noqa: E402
-from modules.flow_gate.db import tokens as db_tokens  # noqa: E402
-from modules.flow_gate.services import chat_commit_service as svc  # noqa: E402
-from modules.flow_gate.services import conversation_turn_service  # noqa: E402
-from modules.flow_gate.services import git_service  # noqa: E402
-from modules.flow_gate.services import invoke_mention_service as ims  # noqa: E402
-from modules.flow_gate.services.ai_invoke import runtime  # noqa: E402
+from flowgate.ai.invoke import routes as ai_invoke_routes
+from flowgate.workspace.conversation.turns import routes as conversation_routes  # noqa: E402
+from flowgate.account.identity.repository import tokens as db_tokens  # noqa: E402
+from flowgate.interaction.chat.runtime import commit as svc  # noqa: E402
+from flowgate.workspace.conversation.turns import turn as conversation_turn_service  # noqa: E402
+from flowgate.delivery.gate.merge import review as git_service  # noqa: E402
+from flowgate.ai.prompt import invoke_mention as ims  # noqa: E402
+from flowgate.ai.invoke.engine import runtime  # noqa: E402
 
 GROUP = "flowgate.v02test.0023"
 CHAT = "flowgate.v02test.0023.0002-CH"
@@ -71,7 +72,7 @@ def announced(monkeypatch):
     """The FlowGate turns the run end writes (append_turn stood in for)."""
     turns: list[dict] = []
     monkeypatch.setattr(conversation_turn_service, "append_turn", lambda **kw: turns.append(kw) or {"ok": True})
-    from modules.flow_gate.db import conversation_turns as turn_store
+    from flowgate.workspace.conversation.repository import conversation_turns as turn_store
     monkeypatch.setattr(turn_store, "latest_user_locale", lambda doc_id: "ko")
     monkeypatch.setattr(turn_store, "current_head_seq", lambda doc_id: 7)
     return turns
@@ -258,7 +259,7 @@ def test_announce_failure_never_raises(edit_chat, monkeypatch):
 
 def test_real_commit_through_the_tr_commit_point(edit_chat, announced, monkeypatch):
     """create_tr_commit's own staging and commit, with only its DB gates stood in for."""
-    from modules.flow_gate.services.git import commit as git_commit
+    from flowgate.delivery.gate.merge import commit as git_commit
 
     monkeypatch.setattr(git_service, "create_tr_commit",
                         lambda group_id, subject: git_commit._commit_worktree(edit_chat, subject, {}, group_id))
@@ -411,7 +412,7 @@ def test_a_replay_of_a_consumed_token_is_not_refused(edit_chat, monkeypatch):
 # -- 0033: repository configuration directories are work -----------------------
 
 def test_repo_config_directories_are_kept_and_the_rest_of_the_rule_still_applies():
-    from modules.flow_gate.services import path_exclusion_rules as rules
+    from flowgate.ai.source import path_exclusion_rules as rules
 
     for path in (".github/workflows/ci.yml", ".github/dependabot.yml", ".gitlab/ci/build.yml",
                  ".circleci/config.yml", ".gitlab-ci.yml"):
@@ -428,7 +429,7 @@ def test_repo_config_directories_are_kept_and_the_rest_of_the_rule_still_applies
 
 
 def test_a_new_workflow_file_rides_the_real_chat_commit(edit_chat, announced, monkeypatch):
-    from modules.flow_gate.services.git import commit as git_commit
+    from flowgate.delivery.gate.merge import commit as git_commit
 
     monkeypatch.setattr(git_service, "create_tr_commit",
                         lambda group_id, subject: git_commit._commit_worktree(edit_chat, subject, {}, group_id))
@@ -461,7 +462,7 @@ def test_a_run_that_left_only_debris_rule_files_says_so(edit_chat, announced, mo
 
 
 def test_a_commit_names_the_files_it_kept_out(edit_chat, announced, monkeypatch):
-    from modules.flow_gate.services.git import commit as git_commit
+    from flowgate.delivery.gate.merge import commit as git_commit
 
     monkeypatch.setattr(git_service, "create_tr_commit",
                         lambda group_id, subject: git_commit._commit_worktree(edit_chat, subject, {}, group_id))

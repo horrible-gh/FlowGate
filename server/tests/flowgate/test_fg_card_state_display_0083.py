@@ -18,9 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import pytest
 
-from modules.flow_gate.graph_workflow.domain import canvas_mapping as cm
-from modules.flow_gate.graph_workflow.projection.graph_projector import GraphView, project_graph
-from modules.flow_gate.graph_workflow.services import canvas_service
+from flowgate.flow.graph.model import canvas_mapping as cm
+from flowgate.flow.graph.projection.graph_projector import GraphView, project_graph
+from flowgate.flow.graph.canvas import canvas as canvas_service
 
 FLOW = "test2.default.0083"
 

@@ -255,6 +255,20 @@ describe('the 1st window', () => {
     expect(wrapper.emitted('detail')).toHaveLength(1)
   })
 
+  it('F134: a command that stopped on a card waiting for a person names it 개입 필요 (ko / en / ja), never the code', async () => {
+    const stopped = toFlowCommandResult(raw({ state: 'completed', next_state: 'needs_intervention', idle_reason: 'needs_intervention' }))
+    wrapper = mount(RunResultWindow, { props: { result: stopped, open: true }, global: { plugins: [i18n] }, attachTo: document.body })
+    const next = () => document.querySelector('[data-test="run-result-next"]')!.textContent
+    expect(next()).toBe('개입 필요')
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+    expect(next()).toBe('Needs intervention')
+    i18n.global.locale.value = 'ja'
+    await flushPromises()
+    expect(next()).toBe('介入が必要')
+    expect(document.querySelector('[data-test="run-result"]')!.textContent).not.toContain('needs_intervention')
+  })
+
   it('a failed command tells its one-line reason', () => {
     const failed = raw({
       state: 'failed', counts: { done: 0, failed: 1, waiting: 1 }, next_state: 'waiting_approval',
@@ -264,7 +278,9 @@ describe('the 1st window', () => {
     })
     wrapper = mount(RunResultWindow, { props: { result: toFlowCommandResult(failed), open: true }, global: { plugins: [i18n] }, attachTo: document.body })
     expect(document.querySelector('[data-test="run-result"]')!.getAttribute('data-state')).toBe('failed')
-    expect(document.querySelector('[data-test="run-result-failure"]')!.textContent).toContain('작업 1: AI를 사용할 수 없습니다 (inactive)')
+    // F138 v3 (C10): an unusable card AI's failure line is its sentence only (no bracketed code)
+    expect(document.querySelector('[data-test="run-result-failure"]')!.textContent).toContain('작업 1: AI를 사용할 수 없습니다')
+    expect(document.querySelector('[data-test="run-result-failure"]')!.textContent).not.toContain('(inactive)')
     expect(document.querySelector('[data-test="run-result-steps"]')!.textContent).toContain('작업 2 · 대기 (수동 작성 대기)')
   })
 })

@@ -24,9 +24,13 @@ SERVER_DIR = Path(__file__).resolve().parents[4]
 if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
 
-BLOCKS_DIR = SERVER_DIR / "modules" / "flow_gate" / "services" / "prompt_blocks" / "blocks"
-HELP_DIR = SERVER_DIR / "modules" / "flow_gate" / "services" / "help"
-SCAN_ROOTS = (SERVER_DIR / "modules", SERVER_DIR / "flowgate")
+BLOCKS_DIR = SERVER_DIR / "flowgate" / "ai" / "prompt" / "blocks" / "blocks"
+HELP_DIR = SERVER_DIR / "flowgate" / "interaction" / "help"
+# Modules that moved into the help package from elsewhere (the help routes, the help
+# catalog and the help URL helper); the help-module scan below keeps its original set.
+HELP_MOVED_IN = {"routes.py", "help_catalog.py", "url.py"}
+REGISTRY_MODULE = "flowgate.ai.prompt.blocks.registry"
+SCAN_ROOTS = (SERVER_DIR / "flowgate",)
 SKIP_DIRS = {"tests", "__pycache__", ".venv", "venv", "node_modules", ".git"}
 MIN_SEGMENT = 50
 
@@ -123,8 +127,8 @@ def test_the_duplicate_scan_catches_a_copy(tmp_path):
 # ── registry shape and dependency rules ──────────────────────────────────────
 
 def test_registry_lists_every_block_with_a_resolvable_help_leaf():
-    from modules.flow_gate.services import prompt_blocks
-    from modules.flow_gate.services.help.tree import AREA_LEAVES, AREA_ORDER
+    from flowgate.ai.prompt import blocks as prompt_blocks
+    from flowgate.interaction.help.tree import AREA_LEAVES, AREA_ORDER
 
     assert set(prompt_blocks.names()) == EXPECTED_BLOCKS
     for name in prompt_blocks.names():
@@ -140,7 +144,7 @@ def test_registry_lists_every_block_with_a_resolvable_help_leaf():
 
 
 def test_registering_a_different_block_under_a_taken_name_fails():
-    from modules.flow_gate.services import prompt_blocks
+    from flowgate.ai.prompt import blocks as prompt_blocks
 
     with pytest.raises(ValueError):
         prompt_blocks.register(prompt_blocks.Block("cards.state", brief=str, detail=str))
@@ -154,14 +158,14 @@ def test_block_modules_import_only_the_registry():
                 module = node.module or ""
                 if node.level:
                     assert node.level == 2 and module == "registry", (path.name, node.level, module)
-                else:
+                elif module != REGISTRY_MODULE:
                     assert "prompt_blocks" not in module, (path.name, module)
-                    assert not module.startswith("flowgate"), (path.name, module)
+                    assert not module.startswith("flowgate.ai.prompt.blocks"), (path.name, module)
 
 
 def test_help_never_calls_a_mention_builder():
-    help_files = [*sorted(HELP_DIR.glob("*.py")),
-                  SERVER_DIR / "modules" / "flow_gate" / "services" / "chat_help_content.py"]
+    help_files = [*sorted(p for p in HELP_DIR.glob("*.py") if p.name not in HELP_MOVED_IN),
+                  SERVER_DIR / "flowgate" / "ai" / "prompt" / "chat_help_content.py"]
     for path in help_files:
         text = path.read_text(encoding="utf-8")
         assert "cli_mention" not in text, path.name
@@ -175,13 +179,13 @@ def test_help_never_calls_a_mention_builder():
 # ── old owners delegate: same text, same objects ─────────────────────────────
 
 def test_old_owners_render_the_block_text():
-    from modules.flow_gate.documents.attachments import request_tools
-    from modules.flow_gate.services import (chat_help_content, invoke_mention_service, mention_service,
-                                            prompt_blocks, terminal_prompt)
-    from modules.flow_gate.services.ai_invoke import worker
-    from modules.flow_gate.services.prompt_blocks.blocks import (attachments, cards, conversation, documents,
+    from flowgate.workspace.document.attachments.requests import tools as request_tools
+    from flowgate.ai.prompt import chat_help_content, invoke_mention as invoke_mention_service, blocks as prompt_blocks, terminal_prompt
+    from flowgate.ai.prompt.mention import service as mention_service
+    from flowgate.ai.invoke.engine import worker
+    from flowgate.ai.prompt.blocks.blocks import (attachments, cards, conversation, documents,
                                                                  source_tools, submit)
-    from flowgate.graph_read import tools as graph_read_tools
+    from flowgate.flow.graph.read import tools as graph_read_tools
 
     assert request_tools.contract_mention(BASE, "tok") == prompt_blocks.detail("attachments.upload_request", BASE, "tok")
     assert attachments.upload_request_contract(BASE, "tok").startswith("## Attachment upload request\n---\n")
@@ -205,8 +209,8 @@ def test_old_owners_render_the_block_text():
 
 
 def test_help_reads_the_block_detail(monkeypatch):
-    from modules.flow_gate.services.help import content as help_content
-    from modules.flow_gate.services.prompt_blocks.blocks import documents
+    from flowgate.interaction.help import content as help_content
+    from flowgate.ai.prompt.blocks.blocks import documents
 
     monkeypatch.setattr(documents, "BODY_UNREADABLE_RULES", ("ONLY RULE",))
     assert help_content._body_unreadable_rules() == ("ONLY RULE",)
@@ -215,7 +219,7 @@ def test_help_reads_the_block_detail(monkeypatch):
 def test_lookup_brief_quotes_a_named_rule_not_a_list_position(monkeypatch):
     """The brief used to read ``BODY_UNREADABLE_RULES[4]``. The sentence it sends is
     the same as before, and reordering or shortening the list neither changes it nor raises IndexError."""
-    from modules.flow_gate.services.prompt_blocks.blocks import documents
+    from flowgate.ai.prompt.blocks.blocks import documents
 
     rule = "읽지 못한 문서의 내용을 읽은 것처럼 인용하거나 요약하지 마십시오."
     expected = [
@@ -243,8 +247,8 @@ def test_lookup_brief_quotes_a_named_rule_not_a_list_position(monkeypatch):
 # ── one rework composition ───────────────────────────────────────────────────
 
 def test_both_rework_entries_share_one_composition():
-    from modules.flow_gate.api.v1 import ai_invoke_routes
-    from modules.flow_gate.services import invoke_mention_service as ims
+    from flowgate.ai.invoke import routes as ai_invoke_routes
+    from flowgate.ai.prompt import invoke_mention as ims
 
     for fn in (ims.build_rework_mention, ai_invoke_routes.build_rework_mention):
         source = inspect.getsource(fn)
@@ -255,7 +259,7 @@ def test_both_rework_entries_share_one_composition():
 
 
 def test_rework_composition_orders_rejection_then_handoff_then_base():
-    from modules.flow_gate.services import invoke_mention_service as ims
+    from flowgate.ai.prompt import invoke_mention as ims
 
     base = "## base\n---\nbody\n"
     assert ims.compose_rework_mention(base, {}, None) == base

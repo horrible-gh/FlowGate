@@ -20,7 +20,7 @@ registerAppMessages(i18n)
 // - a stop without an answer is shown as unconfirmed and kept in sessionStorage, so an F5 still delivers it.
 const SCOPE = { projectId: 'p', groupId: 'p.m.0001' }
 const A = 'p.m.0001.0002-CH'
-const STOPS_KEY = 'flowgate.conversation.startStops'
+const STOPS_KEY = 'flowgate.conversation.startStops' // fg-legacy-ref: storage-key (must equal START_STOPS_KEY in conversationSession.ts)
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -191,7 +191,7 @@ describe('v02gui.0011 B: stop right after the send', () => {
 
 // T — "The stop icon looks the same before and after clicking ... so it is hard to tell": a pressed stop
 // (stop under way) is a muted spinning ring instead of the red ■ (… when the user asks for reduced motion).
-const COMPOSER_STYLE = readFileSync(resolve(__dirname, '../../../src/features/conversation/ConversationComposer.vue'), 'utf8')
+const COMPOSER_STYLE = readFileSync(resolve(__dirname, '../../../src/features/conversation/conversationComposer.css'), 'utf8')
   .split('<style')[1] ?? ''
 const cssRule = (selector: string) => {
   const at = COMPOSER_STYLE.indexOf(`${selector} {`)

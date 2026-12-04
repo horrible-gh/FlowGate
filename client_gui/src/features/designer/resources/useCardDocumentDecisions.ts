@@ -42,13 +42,18 @@ export function useCardDocumentDecisions(target: () => InspectorTarget | null) {
     const t = target(), view = resource.data.value, context = t?.settingsContext
     if (!t || !view || view.flow_id !== t.flowId || view.node_key !== t.nodeId) return false
     if (!context) return t.viewMode !== 'revision'
-    return (['run_id', 'graph_revision_no', 'draft_version'] as const)
-      .every((key) => context[key] === view.context[key])
+    if (context.run_id !== view.context.run_id) return false
+    // Only a revision view pins a revision number. The latest/draft view leaves graph_revision_no (and, with a run,
+    // draft_version) null, while the server reports the run's revision_no or the draft version; a stopped run that
+    // still holds an older revision must not disable every decision. The POST still sends view.context.
+    if (t.viewMode === 'revision') return context.graph_revision_no === view.context.graph_revision_no
+    return (['graph_revision_no', 'draft_version'] as const)
+      .every((key) => context[key] == null || view.context[key] == null || context[key] === view.context[key])
   }
   function row(slot: string, docId: string | null | undefined) {
     const t = target(), view = resource.data.value
     const visible = !!t && t.nodeType !== null && t.nodeType !== 'gate' && t.ownership !== 'v01'
-      && ['instruction', 'report', 'requirement', 'plan'].includes(slot)
+      && ['instruction', 'scenario', 'report', 'requirement', 'plan'].includes(slot)
     const doc = view?.documents[slot]
     const matches = !!docId && doc?.doc_id === docId
     const fallback = t?.cardDocuments.find((line) => line.slot === slot && line.docId === docId)?.docReviewStatus
@@ -75,11 +80,16 @@ export function useCardDocumentDecisions(target: () => InspectorTarget | null) {
     pending.add(id)
     failure.value = null
     try {
-      await cardDocumentDecisionWrite(t.flowId, t.nodeId, slot, {
+      const written = await cardDocumentDecisionWrite(t.flowId, t.nodeId, slot, {
         action: state.action, doc_id: doc.doc_id, expected_revision: doc.revision_no,
         expected_decision_version: view.decision_version, expected_context: view.context,
         request_key: Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join(''),
       })
+      // F132: the approval stands, but the stopped attempt's kept changes could not be committed — say why.
+      const commit = written?.tr_commit
+      if (commit && !commit.committed && !commit.quiet && epoch === generation && identity() === id) {
+        failure.value = `tr_commit_skipped: ${commit.skipped_reason ?? 'commit_failed'}`
+      }
     } catch (error: unknown) {
       if (epoch === generation && identity() === id) {
         const response = (error as { response?: { data?: { error?: { message?: string; code?: string } } } })?.response

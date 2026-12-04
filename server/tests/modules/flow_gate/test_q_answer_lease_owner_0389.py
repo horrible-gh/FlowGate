@@ -36,9 +36,9 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services import ai_invoke_service  # noqa: E402
-from modules.flow_gate.services import mutation_policy as policy  # noqa: E402
-from modules.flow_gate.services import q_answer_invoke_service as q_answer  # noqa: E402
+from flowgate.ai.invoke import service as ai_invoke_service  # noqa: E402
+from flowgate.workspace.document.core import mutation_policy as policy  # noqa: E402
+from flowgate.ai.invoke import q_answer_invoke as q_answer  # noqa: E402
 
 # The live failure, verbatim.
 RUN_ID = "aiv_20260805_000019"
@@ -265,7 +265,7 @@ def real_token_store(tmp_path, monkeypatch):
     The STORE object is replaced rather than get_store(), so modules that already bound
     the function keep resolving to this one for the duration of the test.
     """
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     mock_db = _MockDB(str(tmp_path / "flowgate.db"))
     for sql_file in sorted((_SERVER_DIR / "sql" / "migrations" / "sqlite").glob("*.sql")):
@@ -289,10 +289,10 @@ def real_token_store(tmp_path, monkeypatch):
 
 
 def test_the_run_id_round_trips_through_the_tokens_table(real_token_store, monkeypatch):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
-    from modules.flow_gate.db import users as db_users
-    from modules.flow_gate.services import token_service
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
+    from flowgate.account.identity.repository import users as db_users
+    from flowgate.account.identity.tokens import service as token_service
 
     # tokens.project / group_id / issued_to are real foreign keys.
     db_projects.create({"project_id": PROJECT, "project_name": PROJECT})

@@ -2,16 +2,12 @@
   <div class="special-body" data-test="test-document-body" :data-state="state" :data-kind="doc?.view.kind ?? ''">
     <template v-if="state === 'structured' && doc">
       <TestSpecPanel v-if="doc.view.kind === 'TS'" :doc="doc" />
-      <template v-else>
-        <TestReportPanel :doc="doc" :rows="reportRows" />
-        <!-- A report whose saved text is not in the report's shape: the text as written, under the server's verdict. -->
-        <div v-if="!reportRows" class="test-report-source" data-test="test-report-source">
-          <slot name="fallback" />
-        </div>
-      </template>
+      <!-- F81: the report is the scenario list with its recorded results (the saved text only when the record has no rows). -->
+      <TestReportPanel v-else :doc="doc" :planned-rows="plannedRows" />
     </template>
     <!-- Until the answer is known the Markdown body is mounted but hidden (as in v0.1): a legacy document
          then appears without a flash or a remount; a specification replaces it before it is ever shown. -->
+    <TestScenarioList v-else-if="report" :rows="[]" :counts="null" :overall-comment="null" :pending-case-ids="[]" />
     <div v-else v-show="state === 'fallback'" class="test-doc-source" data-test="test-doc-markdown">
       <slot name="fallback" />
     </div>
@@ -28,27 +24,26 @@
 // Read through the v0.1 endpoint (`GET /documents/{doc_id}/test-document`, testSpecDocumentRead). The window
 // reads it again on its document's events and on its period (DocumentWindowBody.refresh → reload); a read
 // that fails while a view is shown keeps it.
-// A report is also read as saved (documentContentRead): the server answers its run record and never reads the
-// report file, which ✎ edits — so the report's Case rows come from the saved text (testReportRows), and a text
-// with any line or cell not of the server's report shape (a note, a quote, a heading, a verdict of one's own…)
-// is shown as written; the verdict, the gate, the counts and each Case's verdict stay the record's (0053 Q #419).
-// The text is read against that record too: who checked a Case and when must be what the record says, and a
-// cell or evidence item it holds as written is its exact value.
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { documentContentRead, testSpecDocumentRead, type TestSpecDocument, type TestSpecResultRow } from '@/features/document'
+// F81: a report is the scenario list with the recorded results and the AI's comment
+// (the answer's `scenario_report`). F81-23: only a report the answer has no rows for is read from its saved text.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { documentContentRead, testSpecDocumentRead, type TestScenarioRow, type TestSpecDocument } from '@/features/document'
 import TestReportPanel from './TestReportPanel.vue'
+import TestScenarioList from './TestScenarioList.vue'
 import TestSpecPanel from './TestSpecPanel.vue'
-import { testDocumentStructured, testReportRows } from './specialDocumentModel'
+import { testDocumentStructured, testReportPlannedRows, testReportTextRows, testScenarioRows } from './specialDocumentModel'
 
 const props = defineProps<{
   docId: string
   /** The document's title: the server writes a report's title as the first heading of its text. */
   title?: string | null
+  /** The document's type: a TSR never falls back to its Markdown text (F81-23). */
+  typeCode?: string | null
 }>()
 
+const report = computed(() => (props.typeCode ?? '').trim().toUpperCase() === 'TSR')
 const doc = ref<TestSpecDocument | null>(null)
-/** A report's Case rows as its saved text says them; null when that text is not in the report's shape. */
-const reportRows = ref<readonly TestSpecResultRow[] | null>(null)
+const plannedRows = ref<TestScenarioRow[]>([])
 const state = ref<'loading' | 'structured' | 'fallback'>('loading')
 // Request order: only the latest read may set the view.
 let generation = 0
@@ -59,10 +54,10 @@ async function reload(): Promise<void> {
   try {
     const read = await testSpecDocumentRead(docId)
     const structured = testDocumentStructured(read)
-    const saved = structured && read.view.kind === 'TSR' ? (await documentContentRead(docId)).content : null
+    const planned = read.view.kind === 'TSR' && !testScenarioRows(read).length ? await reportRowsWithoutRecord(docId, read) : []
     if (seq !== generation) return
+    plannedRows.value = planned
     doc.value = read
-    reportRows.value = saved === null ? null : testReportRows(saved, props.title ?? null, read)
     state.value = structured ? 'structured' : 'fallback'
   } catch {
     if (seq !== generation) return
@@ -71,11 +66,21 @@ async function reload(): Promise<void> {
   }
 }
 
+/**
+ * A report the answer gives no rows for: the cases and results its saved text says (a contract 1 report keeps
+ * them only there); a report with no case table yet lists its scenario's cases, every one not run.
+ */
+async function reportRowsWithoutRecord(docId: string, read: TestSpecDocument): Promise<TestScenarioRow[]> {
+  const written = await documentContentRead(docId).then((body) => testReportTextRows(body.content), () => null)
+  if (written) return written
+  const tsDocId = read.view.tsDocId
+  return tsDocId ? testReportPlannedRows(await testSpecDocumentRead(tsDocId).catch(() => null)) : []
+}
+
 watch(
   () => props.docId,
   () => {
     doc.value = null
-    reportRows.value = null
     state.value = 'loading'
     void reload()
   },

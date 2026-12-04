@@ -69,7 +69,7 @@ def test_s6_a_gate_waiting_beside_an_intervention_card_blocks_only_the_card(
         env, decided, monkeypatch, starts, fork_join):
     """S6 with both in one real run: R -> a (an AI card spent through its review and excluded) and R -> g (a
     gate waiting for a person's confirmation). The gate is no blocking card; the card is."""
-    from modules.flow_gate.graph_workflow.domain import policies
+    from flowgate.flow.graph.model import policies
 
     monkeypatch.setitem(policies._registered, "gate_node", object())                # confirming a gate revision needs it
     body = put_draft(env, FA, 0, [node("tmp_r", "R"), node("tmp_a", "T"), node("tmp_g", None, node_type="gate")],

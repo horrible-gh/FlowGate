@@ -26,9 +26,9 @@ os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("FLOWGATE_AGENT_PEPPER", "test-only-pepper")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.services import agent_jobs as jobs  # noqa: E402
-from modules.flow_gate.services.agent_registry import AgentError, digest  # noqa: E402
-from modules.flow_gate.services.ai_invoke import provider_remote  # noqa: E402
+from flowgate.ai.agents import jobs  # noqa: E402
+from flowgate.ai.agents.registry import AgentError, digest  # noqa: E402
+from flowgate.ai.invoke.engine.providers import remote as provider_remote  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 MIG = ROOT / "sql" / "migrations"

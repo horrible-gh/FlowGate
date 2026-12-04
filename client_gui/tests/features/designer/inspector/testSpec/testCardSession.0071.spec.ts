@@ -54,19 +54,21 @@ function settings(key: string) {
   const values = stored.get(key) ?? {}
   return toSettingsNode({ flow_id: base.flowId, node_key: key, card_kind: 'test', locked, fields: Object.fromEntries([
     ['instruction', 'use', ['use', 'omit']], ['run_ai', null, null], ['review_ai', null, null], ['review_count', 0, [0, 1, 2]],
+    ...(values.case_review_count === undefined ? [] : [['case_review_count', 1, [0, 1, 2]]]),
     ['result_cause', 'ai', ['ai', 'human']], ['follow_scope', 'summary', ['summary', 'full']],
-  ].map(([name, def, choices]) => [String(name), { value: values[String(name)] ?? def, default: def, choices }])) })
+  ].map(([name, def, choices]) => [String(name), { value: values[String(name)] ?? def, default: def, choices }])),
+    ...(values.case_review_count === undefined ? {} : { ai_roles: { options_state: 'ok', options: [], roles: {} } }) })
 }
 const Probe = defineComponent({ props: { target: { type: Object as PropType<InspectorTarget>, required: true }, name: { type: String, required: true } }, setup(props) {
   const card = useTestCard(() => props.target)
   watchEffect(() => { if (card.value) contexts[props.name] = card.value })
   return () => h('span', { 'data-probe': props.name }, card.value?.presentation.value.stage)
 } })
-async function render() {
+async function render(panel?: 'ai') {
   wrapper = mount(defineComponent({ setup: () => () => h('div', [
     h(Probe, { target: target.value, name: 'one' }), h(Probe, { target: target.value, name: 'two' }),
     h(TestCardHeaderState, { target: target.value }), h(TestCardMenu, { target: target.value, close: () => {} }),
-    h(TestSpecTab, { target: target.value }), h(SettingsTab, { target: target.value }),
+    h(TestSpecTab, { target: target.value }), h(SettingsTab, { target: target.value, panel }),
   ]) }), { global: { plugins: [i18n, createPinia()] }, attachTo: document.body })
   await flushPromises()
   return wrapper
@@ -116,6 +118,52 @@ describe('v8 shared test card session (0071 T1)', () => {
     expect(w.get('[data-test="test-card-header-state"]').text()).toBe('확인 필요 3')
     expect(w.get('[data-test="settings-instruction-switch"]').attributes('role')).toBe('switch')
     expect(w.findAll('[data-test="inspector-menu-item"]')).toHaveLength(2)
+  })
+  it('F134: a card stopped for a person shows 개입 필요 in its header, never the test stage', async () => {
+    // every case has a result ("완료" by the test stage) but the report review was not passed: the card waits for a person
+    views.set(TS_DOC, tsDocument({ doc_review_status: 'approved' }))
+    const run = { status: 'review', resultDocId: TSR_DOC, openedAt: null, finishedAt: null, intervention: { kind: 'needs_intervention', reason: 'review_not_passed:review_count_exhausted' } }
+    target.value = { ...target.value, nodeRun: run as InspectorTarget['nodeRun'] }
+    const w = await render()
+    expect(w.find('[data-test="test-card-header-state"]').exists()).toBe(false)
+    const chip = w.get('[data-test="test-card-header-intervention"]')
+    expect(chip.text()).toBe('개입 필요')
+    expect(chip.attributes('data-card-state')).toBe('needs_intervention')
+    expect(chip.attributes('data-tone')).toBe('warning')
+  })
+  it('F134: a card stopped on a system error shows it in its header', async () => {
+    const run = { status: 'review', resultDocId: TSR_DOC, openedAt: null, finishedAt: null, intervention: { kind: 'system_error', reason: 'review_not_started' } }
+    target.value = { ...target.value, nodeRun: run as InspectorTarget['nodeRun'] }
+    const w = await render()
+    expect(w.get('[data-test="test-card-header-intervention"]').attributes('data-card-state')).toBe('system_error')
+    expect(w.find('[data-test="test-card-header-state"]').exists()).toBe(false)
+  })
+  it('F134: while the card still works (report written / reviewed, a rerun), its header tells that, not the result verdict', async () => {
+    // every case has a result (the test stage alone says "확인 필요 3") but the card is still running
+    const run = { status: 'review', resultDocId: TSR_DOC, openedAt: null, finishedAt: null, nodeRunning: true }
+    target.value = { ...target.value, nodeRun: run as InspectorTarget['nodeRun'],
+      cardDocuments: [...target.value.cardDocuments, { slot: 'report', docType: 'TSR', docId: TSR_DOC, title: 'Report', author: 'ai', status: 'open', docReviewStatus: 'revised' }] }
+    const w = await render()
+    expect(contexts.one.presentation.value.stage).toBe(5)
+    expect(w.find('[data-test="test-card-header-state"]').exists()).toBe(false)
+    const chip = w.get('[data-test="test-card-header-working"]')
+    expect(chip.attributes('data-card-state')).toBe('working')
+    expect(chip.text()).toBe(i18n.global.t('gui.designer.center.card_states.working'))
+  })
+  it('F134: once the card stops working, the header shows the result verdict again', async () => {
+    const run = { status: 'review', resultDocId: TSR_DOC, openedAt: null, finishedAt: null, nodeRunning: false }
+    target.value = { ...target.value, nodeRun: run as InspectorTarget['nodeRun'] }
+    const w = await render()
+    expect(w.find('[data-test="test-card-header-working"]').exists()).toBe(false)
+    expect(w.get('[data-test="test-card-header-state"]').text()).toBe('확인 필요 3')
+  })
+  it('F134: a live test run keeps its own running stage in the header while the card works', async () => {
+    const current = views.get(TS_DOC)!; current.active_run = liveRun('run-live'); current.last_execution = current.active_run
+    const run = { status: 'open', resultDocId: null, openedAt: null, finishedAt: null, nodeRunning: true }
+    target.value = { ...target.value, nodeRun: run as InspectorTarget['nodeRun'] }
+    const w = await render()
+    expect(w.find('[data-test="test-card-header-working"]').exists()).toBe(false)
+    expect(w.get('[data-test="test-card-header-state"]').attributes('data-stage')).toBe('4')
   })
   it('starts before any report exists using the scenario TS and cancels the test run id', async () => {
     views.set(TS_DOC, tsDocument({ latest_result: null, effective_result: null, run_history: [], last_execution: null, tsr_doc_id: null }))
@@ -218,7 +266,7 @@ describe('v8 shared test card session (0071 T1)', () => {
     // Reading an existing report stays available while the scenario is written.
     expect(card.canOpen('report')).toBe(true)
   })
-  it('direct commands enforce readonly, disposal, AI and document edit guards in order; cancel still works', async () => {
+  it('direct commands enforce readonly, disposal and AI guards in order; an approval locks no edit (F81); cancel still works', async () => {
     await render(); const card = contexts.one
     target.value = { ...target.value, readOnly: 'revision' }; await flushPromises()
     expect(card.can('caseSave').reason).toBe('reason.read_only_revision')
@@ -229,9 +277,14 @@ describe('v8 shared test card session (0071 T1)', () => {
     expect(await card.enterResult({ case_id: 'TC-3', status: 'PASS' })).toBe(false)
     disposed = false; activity = { active: true, action_scope: 'edit', status: 'running', doc_ref: OTHER }; await card.reload()
     expect(card.can('caseDelete').reason).toBe('reason.ai_running')
+    expect(card.can('caseSave').reason).toBe('reason.ai_running')
+    expect(card.can('rewriteAll').reason).toBe('reason.ai_running')
+    // F81 (0001-R 3-3): an approved scenario (not editable) locks nothing; the server moves the approval back to working.
     activity = { active: false }; editable = false; await card.reload()
-    expect(card.can('caseSave').reason).toBe('guard.approved')
-    expect(await card.rewriteAll()).toBe(false)
+    expect(card.can('caseSave').reason).toBeNull()
+    expect(card.can('caseDelete').reason).toBeNull()
+    expect(card.can('caseAdd').reason).toBeNull()
+    expect(card.can('rewriteAll').reason).toBeNull()
     expect(mocks.save).not.toHaveBeenCalled(); expect(mocks.run).not.toHaveBeenCalled(); expect(mocks.enter).not.toHaveBeenCalled()
     views.get(TS_DOC)!.active_run = liveRun('run-live'); disposed = true; activity = { active: true, action_scope: 'edit', status: 'running', doc_ref: OTHER }; await card.reload()
     expect(await card.cancel()).toBe(true)
@@ -332,14 +385,15 @@ it('a completed card bound to TSR still reads and runs its scenario TS', async (
   expect(await contexts.one.run()).toBe(true)
   expect(mocks.run).toHaveBeenCalledWith(TS_DOC)
 })
-it('a TSR document node uses the TS editability guard when saving scenario cases', async () => {
+it('a TSR document node reads the TS guard, and the TS approval no longer locks the case save (F81)', async () => {
   target.value = { ...base, nodeType: null, nodeId: `doc:${TSR_DOC}`, docId: TSR_DOC, docType: 'TSR', cardDocType: null, cardDocuments: [] }
   views.set(TSR_DOC, tsrDocument())
   mocks.guard.mockImplementation(async (id: string) => toReviewDocument({ doc_id: id, is_editable: id !== TS_DOC }))
   await render(); await flushPromises()
   expect(mocks.read).toHaveBeenCalledWith(TSR_DOC)
   expect(mocks.guard).toHaveBeenCalledWith(TS_DOC)
-  expect(contexts.one.can('caseSave').reason).toBe('guard.approved')
+  expect(contexts.one.can('caseSave').reason).not.toBe('guard.approved')
+  // a pin of no snapshot of this card is still refused before any request.
   expect(await contexts.one.saveCases(NO_PIN, () => [])).toBe(false)
   expect(mocks.save).not.toHaveBeenCalled()
 })
@@ -556,10 +610,73 @@ it("a 401 keeps the original request; the held request is resent as it is and on
   expect(pin.base.revisionNo).toBe(5)
   expect(pin.cases).toEqual([])
 })
+it('running tests refuse case deletion with a specific message and allow a fresh save after the run', async () => {
+  await render(); const card = contexts.one
+  const pin = (await card.pinCases())!
+  mocks.save.mockRejectedValueOnce(v2failure(409, 'run_in_progress'))
+
+  expect(await card.saveCases(pin, () => [], 'caseDelete')).toBe(false)
+  expect(card.refusal.value).toMatchObject({ operation: 'caseDelete', kind: 'running', key: 'failure.scenario_running' })
+  expect(pin.base.revisionNo).toBe(4)
+
+  expect(await card.saveCases(pin, () => [], 'caseDelete')).toBe(true)
+  expect(pin.base.revisionNo).toBe(5)
+})
+
+it('the AI tab saves the case-writing review count independently', async () => {
+  stored.set(target.value.nodeId!, { case_review_count: 1 })
+  const w = await render('ai')
+  await w.get('[data-test="ai-acc"][data-zone="case_write"] [data-test="ai-acc-head"]').trigger('click')
+  const count = w.get('[data-test="ai-zone-review-count"][data-zone="case_write"] select')
+  expect((count.element as HTMLSelectElement).value).toBe('1')
+  expect(count.findAll('option').map(option => option.attributes('value'))).toEqual(['0', '1', '2'])
+  await count.setValue('2')
+  await flushPromises()
+  expect(mocks.setting.mock.calls.map(([, , field, value]) => [field, value])).toEqual([['case_review_count', 2]])
+  expect((count.element as HTMLSelectElement).value).toBe('2')
+  expect(contexts.one.settings.node.value?.fields.review_count.value).toBe(0)
+})
+
 it('structured deletion preserves the deletion operation in its refusal', async () => {
   await render(); const card = contexts.one
   mocks.save.mockRejectedValueOnce(v2failure(422, 'invalid_content'))
   const pin = (await card.pinCases())!
   expect(await card.saveCases(pin, () => [], 'caseDelete')).toBe(false)
   expect(card.refusal.value).toMatchObject({ operation: 'caseDelete', key: 'failure.caseDelete_invalid' })
+})
+
+
+it.each(['TC-1', 'TC-3'])('records every human result for %s without Git integration, but keeps run disabled', async (caseId) => {
+  views.set(TS_DOC, tsDocument({ run_available: false }))
+  await render(); const card = contexts.one
+  expect(card.can('resultEntry', caseId).enabled).toBe(true)
+  expect(card.can('run').reason).toBe('reason.git_disabled')
+  expect(card.can('rerunCase', 'TC-1').reason).toBe('reason.git_disabled')
+  expect(await card.run()).toBe(false)
+  expect(await card.test.rerunCase('TC-1')).toBe(false)
+  expect(mocks.run).not.toHaveBeenCalled()
+  expect(mocks.retry).not.toHaveBeenCalled()
+  for (const result of ['pass', 'fail', 'skip', 'not_run'] as const) {
+    const payload = { case_id: caseId, result, ...(result === 'skip' ? { skip_reason: 'Not applicable' } : {}) }
+    expect(await card.enterResult(payload)).toBe(true)
+    expect(mocks.enter).toHaveBeenLastCalledWith(TS_DOC, payload)
+  }
+})
+
+it.each(['archived', 'conflict', 'revision'] as const)('keeps %s result entry locked without a working folder', async (readOnly) => {
+  views.set(TS_DOC, tsDocument({ run_available: false }))
+  target.value = { ...target.value, readOnly }
+  await render(); const card = contexts.one
+  expect(card.can('resultEntry', 'TC-1').enabled).toBe(false)
+  expect(await card.test.enterResult({ case_id: 'TC-1', result: 'pass' })).toBe(false)
+  expect(mocks.enter).not.toHaveBeenCalled()
+})
+
+it('keeps AI activity locked without a working folder', async () => {
+  views.set(TS_DOC, tsDocument({ run_available: false }))
+  activity = { active: true, action_scope: 'review', status: 'running', doc_ref: TS_DOC }
+  await render(); const card = contexts.one
+  expect(card.can('resultEntry', 'TC-1').reason).toBe('reason.ai_running')
+  expect(await card.test.enterResult({ case_id: 'TC-1', result: 'pass' })).toBe(false)
+  expect(mocks.enter).not.toHaveBeenCalled()
 })

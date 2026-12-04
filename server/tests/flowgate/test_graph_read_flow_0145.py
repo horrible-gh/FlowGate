@@ -12,13 +12,16 @@ from test_fg_card_settings_review import _run_ended, _executions_ended
 from test_fg_command_review_0125 import completions, fork_join, _pass
 from test_fg_revision_adoption_precheck_0010 import document_write_ports
 from test_latest_definition_0145 import draft_body, put
-from modules.flow_gate.db import documents, groups
-from modules.flow_gate.services import token_service, auth_outbound
-from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-from modules.flow_gate.graph_workflow.store import run_store, definition_store
-from flowgate.card_document_edit import chat_authz, guards
-from flowgate.graph_read import authz, routes
-from flowgate.graph_run import execution_store
+from flowgate.workspace.document.repository import documents
+from flowgate.workspace.project.repository import groups
+from flowgate.account.identity.tokens import service as token_service
+from flowgate.ai.source import auth_outbound
+from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+from flowgate.flow.graph.store import run_store, definition_store
+from flowgate.flow.card.document_edit.chat import authz as chat_authz
+from flowgate.flow.card.document_edit.rules import guards
+from flowgate.flow.graph.read import authz, routes
+from flowgate.flow.graph.run.execution import store as execution_store
 
 pytestmark = pytest.mark.usefixtures("fork_join", "completions", "document_write_ports")
 FOREIGN = "flowgate.v02.9898"
@@ -45,8 +48,8 @@ def ok(response):
 
 @pytest.fixture
 def active(env, decided, wired, monkeypatch, starts):
-    from modules.flow_gate.graph_workflow.api import envelope
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.flow.graph.http import envelope
+    from flowgate.workspace.document.inbox import routes as inbox_routes
     env["client"].app.include_router(routes.router)
     env["client"].app.include_router(inbox_routes.router, prefix="/flowgate")
     original_verify = envelope.verify_bearer
@@ -54,12 +57,10 @@ def active(env, decided, wired, monkeypatch, starts):
                         if req.headers.get("Authorization", "").startswith("Bearer user:")
                         else auth_outbound.verify_bearer(req))
     monkeypatch.setattr(guards, "has_permission", lambda *a: True)
-    from modules.flow_gate.rbac import permission_service
-    monkeypatch.setattr(permission_service, "_cache", {})
-    _sql(env["db"], "INSERT INTO roles(role_id,role_name,created_at,updated_at) VALUES (\'read0145\',\'read0145\',\'t\',\'t\')")
-    _sql(env["db"], "INSERT OR IGNORE INTO permissions(permission_id,permission_name,created_at) VALUES (\'perm_document_read\',\'perm_document_read\',\'t\')")
-    _sql(env["db"], "INSERT INTO role_permissions(role_id,permission_id) VALUES (\'read0145\',\'perm_document_read\')")
-    _sql(env["db"], "INSERT INTO user_project_roles(user_id,project_id,role_id,granted_at) VALUES (\'u_kim\',\'flowgate\',\'read0145\',\'t\')")
+    from flowgate.account.identity.rbac import permission as permission_service
+    permission_service.clear_all_cache()
+    # a fixed role that reads documents (project roles are the four fixed roles)
+    _sql(env["db"], "INSERT INTO user_project_roles(user_id,project_id,role_id,granted_at) VALUES (\'u_kim\',\'flowgate\',\'role_viewer\',\'t\')")
     key = flow(env, doc_type="N", extra_settings=(("instruction","omit"),("review_count",1)))
     roles(key, "not_used", X, B)
     graph = start(env)
@@ -77,7 +78,7 @@ def active(env, decided, wired, monkeypatch, starts):
                            action_scope=kind, mode="single", module="v02", doc_ref=doc_id,
                            current_token_id=issue["token_id"], status="running",
                            graph_exec_id=writer["intent_exec_id"] if kind=="edit" else None)
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
     monkeypatch.setattr(ai_invoke_service, "get_run_record", lambda run_id: live.get(run_id))
     groups.create(dict(group_id=FOREIGN,project_id="flowgate",module="v02",title="FOREIGN_MARKER",status="OPEN"))
     foreign_doc = _doc(FOREIGN,1,"R")
@@ -88,7 +89,9 @@ def active(env, decided, wired, monkeypatch, starts):
 
 def test_reads_are_observational_and_isolate_worker_and_foreign_relations(active, monkeypatch):
     env,key,graph,writer,worker,chat,live = active
-    from modules.flow_gate.graph_workflow.services import canvas_service, run_service, result_binder, card_settings_ports
+    from flowgate.flow.graph.canvas import canvas as canvas_service
+    from flowgate.flow.graph.engine.run import service as run_service, result_binder
+    from flowgate.flow.graph.ports import card_settings_ports
     called = []
     for module, name in ((canvas_service,"ensure_identity"),(result_binder,"reconcile_if_needed"),
                          (run_service,"settle_if_needed"),(card_settings_ports,"reconcile_stage")):
@@ -102,7 +105,7 @@ def test_reads_are_observational_and_isolate_worker_and_foreign_relations(active
     expected_flow = {k: groups.get_by_id(FA).get(k) for k in
                      ("title", "module", "status", "created_at", "updated_at")}
     assert chat_canvas["flow"] == worker_canvas["flow"] == expected_flow
-    from modules.flow_gate.services import display_names    # v02test.0077: how the AI names the Flow / cards
+    from flowgate.ai.prompt import display_names    # v02test.0077: how the AI names the Flow / cards
     assert chat_canvas["flow_name"] == display_names.flow_name(FA, expected_flow["title"])
     assert chat_canvas["flow_name"].startswith("F") and chat_canvas["naming"] == display_names.NAMING_RULE
     for n in chat_canvas["nodes"] + worker_canvas["nodes"]:
@@ -118,8 +121,54 @@ def test_reads_are_observational_and_isolate_worker_and_foreign_relations(active
         text = json.dumps(body)
         assert FOREIGN not in text and "FOREIGN_TITLE_MARKER" not in text
         assert all(s not in text for s in ("raw_token","lease_token","lease_expires_at","token_hash","stage_assignments","dispatch"))
-        assert body["capabilities"] == {"read":True,"write":False,"execute":False}
+        assert "capabilities" not in body
+    assert chat_canvas["chat_mode"] == chat_current["chat_mode"] == "read_only"
+    assert "chat_mode" not in worker_canvas and "chat_mode" not in worker_current
     assert called == [] and len(env["events"]) == events and digest(env) == before
+
+
+@pytest.mark.parametrize(("setting", "lose_claim", "expected"), [
+    ("execute", False, "execute"),
+    ("edit", False, "edit"),
+    ("edit_once", False, "edit_once"),
+    ("edit_once", True, "read_only"),
+])
+def test_graph_reads_report_applied_chat_mode(active, monkeypatch, setting, lose_claim, expected):
+    from flowgate.interaction.chat.repository import user_chat_source_access
+    from flowgate.flow.graph.ports import graph_execution_hooks
+
+    env, _, _, _, _, _, live = active
+    run = live["ai-read-chat"]
+    call = graph_execution_hooks.call
+
+    def graph_hook(action, *args, **kwargs):
+        # Issue each chat mode with the active Graph fixture already in place.
+        if action != "chat_source_refusal":
+            return call(action, *args, **kwargs)
+
+    monkeypatch.setattr(graph_execution_hooks, "call", graph_hook)
+    user_chat_source_access.upsert("u_kim", "flowgate", FA, setting, "now")
+    if lose_claim:
+        claim = user_chat_source_access.claim
+
+        def lose_to_setting_change(user_id, project_id, group_id, token_id, claimed_at, updated_at):
+            user_chat_source_access.upsert(user_id, project_id, group_id, "read_only", updated_at)
+            return claim(user_id, project_id, group_id, token_id, claimed_at, updated_at)
+
+        monkeypatch.setattr(user_chat_source_access, "claim", lose_to_setting_change)
+    chat = token_service.issue("flowgate", FA, "chat", run["doc_ref"], "u_kim", ai_run_id=run["run_id"])
+    run["current_token_id"] = chat["token_id"]
+    if chat["one_shot_claimed"]:
+        run["chat_edit_once_token_id"] = chat["token_id"]
+        assert user_chat_source_access.commit("u_kim", "flowgate", FA, chat["token_id"], "now") == "COMMITTED"
+    # A later setting change is independent of the issued token.
+    user_chat_source_access.upsert("u_kim", "flowgate", FA, "read_only", "now")
+    before = digest(env)
+    for resource in ("canvas", "runs/current"):
+        body = ok(get(env, chat, resource))
+        assert body["chat_mode"] == expected
+        assert "capabilities" not in body
+    assert digest(env) == before
 
 
 def test_real_tokens_v1_contract_and_all_refusals_preserve_database(active):
@@ -159,13 +208,22 @@ def test_real_worker_fences_and_revocation(active):
         assert get(env,worker).status_code == status
         assert digest(env)==before
         _sql(env["db"],restore,values)
-    from modules.flow_gate.rbac import permission_service
-    _sql(env["db"],"DELETE FROM user_project_roles WHERE user_id=\'u_kim\' AND role_id=\'read0145\'")
+    from flowgate.account.identity.rbac import permission as permission_service
+    _sql(env["db"],"DELETE FROM user_project_roles WHERE user_id=\'u_kim\' AND role_id=\'role_viewer\'")
+    # the token owner is a system administrator (who holds everything): take the flag and any
+    # workspace value away as well, so the owner really holds no read on the project
+    _sql(env["db"],"UPDATE users SET is_admin=0, authz_version=authz_version+1 WHERE user_id=\'u_kim\'")
+    members=_sql(env["db"],"SELECT workspace_id, role FROM workspace_members WHERE user_id=\'u_kim\'")
+    _sql(env["db"],"DELETE FROM workspace_members WHERE user_id=\'u_kim\'")
     permission_service.invalidate_cache("u_kim","flowgate")
     before=digest(env)
     assert get(env,chat).status_code==get(env,worker).status_code==403
     assert digest(env)==before
-    _sql(env["db"],"INSERT INTO user_project_roles(user_id,project_id,role_id,granted_at) VALUES (\'u_kim\',\'flowgate\',\'read0145\',\'t\')")
+    _sql(env["db"],"INSERT INTO user_project_roles(user_id,project_id,role_id,granted_at) VALUES (\'u_kim\',\'flowgate\',\'role_viewer\',\'t\')")
+    for member in members or []:
+        _sql(env["db"],"INSERT INTO workspace_members(workspace_id,user_id,role,created_at,updated_at) VALUES (?,\'u_kim\',?,\'t\',\'t\')",
+             (member["workspace_id"], member["role"]))
+    _sql(env["db"],"UPDATE users SET is_admin=1, authz_version=authz_version+1 WHERE user_id=\'u_kim\'")
     permission_service.invalidate_cache("u_kim","flowgate")
     live["ai-read-chat"]["status"]="cancelling"
     assert get(env,chat).status_code == 409
@@ -184,7 +242,7 @@ def test_result_save_review_completion_latest_card_then_ai_status(active, monkey
     worker_before = ok(get(env,worker,"runs/current"))
     assert worker_before["run"]["node_runs"][0]["status"] == "open"
     report = line_doc(env,key,"report")
-    from flowgate.card_document_edit.body import read_body_bytes
+    from flowgate.flow.card.document_edit.write.body import read_body_bytes
     header = read_body_bytes(documents.get_by_id(report)).text
     response = env["client"].post("/flowgate/api/v1/inbox", headers=headers(worker), json={
         "action":"edit","project":"flowgate","module":"v02","group_name":FA,"doc_id":report,
@@ -212,8 +270,9 @@ def test_result_save_review_completion_latest_card_then_ai_status(active, monkey
     old_run=copy.deepcopy(run_store.run_by_id(graph["run_id"]))
     body=draft_body(definition_store.revision(FA,1))
     body["nodes"].append(node("tmp_after_completion","T"))
-    root=next(n["node_key"] for n in body["nodes"] if n.get("doc_type")=="R")
-    body["edges"].append(edge("tmp_new_edge",root,"tmp_after_completion"))
+    # F116-2 card attach rule: the new card follows the completed card (the line end); the root, whose next card has
+    # run, takes no new card.
+    body["edges"].append(edge("tmp_new_edge",key,"tmp_after_completion"))
     added=ok(put(env,body))["key_map"]["tmp_after_completion"]
     response=env["client"].post(f"/api/v1/flows/{FA}/graph/revisions",
         json={"draft_version":1,"base_revision_no":1},headers=_h())
@@ -234,7 +293,7 @@ def test_result_save_review_completion_latest_card_then_ai_status(active, monkey
 def test_result_edit_cancelled_or_unrelated_end_never_completes(active, case):
     env,key,graph,writer,worker,chat,live = active
     report=line_doc(env,key,"report")
-    from flowgate.card_document_edit.body import read_body_bytes
+    from flowgate.flow.card.document_edit.write.body import read_body_bytes
     header=read_body_bytes(documents.get_by_id(report)).text
     saved=env["client"].post("/flowgate/api/v1/inbox",headers=headers(worker),json={
         "action":"edit","project":"flowgate","module":"v02","group_name":FA,"doc_id":report,

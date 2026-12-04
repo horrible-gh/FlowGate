@@ -20,7 +20,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from modules.flow_gate.services import dashboard_service
+from flowgate.workspace.project.dashboard import service as dashboard_service
 
 
 class _Store:

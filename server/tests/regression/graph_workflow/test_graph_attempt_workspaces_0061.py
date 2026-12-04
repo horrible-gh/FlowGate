@@ -11,16 +11,19 @@ from unittest.mock import Mock
 
 import pytest
 
-from flowgate.graph_run import execution, execution_store as ledger, workspace
-from flowgate.conversation import commands as conversation
-from modules.flow_gate.db import tokens as db_tokens
-from modules.flow_gate.graph_workflow.store import run_store
-from modules.flow_gate.graph_workflow.services import run_apply
-from modules.flow_gate.services import graph_source_hooks as port
-from modules.flow_gate.services import chat_command_service as chat, remote_tool_service as remote
-from modules.flow_gate.services import api_server_tools, tr_self_check_service
-from modules.flow_gate.services.ai_invoke import admission, provider_cli
-from modules.flow_gate.services import graph_execution_hooks
+from flowgate.flow.graph.run.execution import service as execution, store as ledger, workspace
+from flowgate.interaction.chat.session import commands as conversation
+from flowgate.account.identity.repository import tokens as db_tokens
+from flowgate.flow.graph.store import run_store
+from flowgate.flow.graph.engine.run import apply as run_apply
+from flowgate.flow.graph.ports import graph_source_hooks as port
+from flowgate.interaction.chat.runtime import command as chat
+from flowgate.ai.source.tools import remote_tool as remote
+from flowgate.ai.source.tools import api_server as api_server_tools
+from flowgate.delivery.report.self_check import service as tr_self_check_service
+from flowgate.ai.invoke.engine import admission
+from flowgate.ai.invoke.engine.providers import cli as provider_cli
+from flowgate.flow.graph.ports import graph_execution_hooks
 from test_graph_attempt_runs_0061 import Store, MIGRATIONS, STAMP, FUTURE
 
 PROJECT, GROUP = "p", "p.default.1"
@@ -33,10 +36,10 @@ def harness(tmp_path_factory, monkeypatch):
     # Import consumers before patching run_apply: a first import during prepare()
     # otherwise caches our temporary load_context/emit_* functions in run_service
     # after monkeypatch restores run_apply, breaking later chat-control tests.
-    from modules.flow_gate.graph_workflow.services import run_service  # noqa: F401
+    from flowgate.flow.graph.engine.run import service as run_service  # noqa: F401
     # Owner markers use the startup document-write port; this isolated Git/ledger fixture has no documents.
     from contextlib import nullcontext
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
+    from flowgate.flow.graph.ports import card_document_ports as ports
     monkeypatch.setitem(ports._handlers, ports.DOCUMENT_WRITE_GATE, lambda *_a, **_k: nullcontext())
     db = Store()
     db.db.executescript("""
@@ -72,7 +75,7 @@ def harness(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(execution, "get_store", lambda: db)
     # inputs (definition_store.revision) and 0085 gate reservations (settle) read
     # these stores; on this DB their tables are absent -> no definition edges, no reservations.
-    from flowgate.gate_decisions import repository as gate_repository
+    from flowgate.delivery.gate.decisions import repository as gate_repository
     monkeypatch.setattr(workspace.definition_store, "get_store", lambda: db)
     monkeypatch.setattr(gate_repository, "get_store", lambda: db)
     monkeypatch.setattr(run_store, "run_by_id", lambda rid: db._fetch_one(
@@ -112,7 +115,7 @@ def harness(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(run_apply, "emit_node_state", Mock())
     monkeypatch.setattr(run_apply, "emit_run_status", Mock())
     monkeypatch.setattr(execution.ai_invoke_runs, "get", Mock(return_value=None))
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
     monkeypatch.setattr(ai_invoke_service, "_reclaim_orphan_lease_token", Mock())
 
     def new(node="a", kind="write"):
@@ -325,7 +328,7 @@ def selfcheck(repo, monkeypatch):
     worker keeps ``_finish``'s spawn contract: it "spawns" (``before_spawn`` may hold it there, ``order`` records it),
     then sets ``spawned``. The real ``_finish`` and locks: test_tr_self_check_attempt_w_0110."""
     sc = tr_self_check_service
-    from modules.flow_gate.services.git import instance_registry
+    from flowgate.infra.git.locks import instance_registry
     state = SimpleNamespace(created=[], finished=[], done=threading.Event(), before_spawn=None, order=[])
     state.group_lookup = Mock(side_effect=AssertionError("an attempt token's Self-check must not use the group worktree"))
     monkeypatch.setattr(sc.git_service, "effective_src_root_ex", state.group_lookup)
@@ -365,7 +368,7 @@ def selfcheck(repo, monkeypatch):
 
 def _draft_token(item, monkeypatch):
     """The attempt's token as a TR(new) worker token, admitted by draft_target."""
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
     sc = tr_self_check_service
     token = {**item.token, "doc_ref": "seq-doc", "action_scope": "new", "issued_to": "worker"}
     monkeypatch.setattr(sc.db_documents, "get_by_id", lambda _doc: {"project_id": PROJECT, "group_id": GROUP})
@@ -383,7 +386,7 @@ def _draft_token(item, monkeypatch):
 def fenced_selfcheck(selfcheck, monkeypatch):
     """the real Stop gate judgement (``fencing.require_token``) in front of the Self-check start, on
     the harness's real graph rows; its refusal records are captured."""
-    from flowgate.graph_run import fencing
+    from flowgate.flow.graph.run.execution import fencing
     recorded = []
     monkeypatch.setattr(fencing, "record", lambda row, operation, why, **extra: recorded.append((operation, why)))
     monkeypatch.setattr(port, "_fence_handler", fencing.require_token)

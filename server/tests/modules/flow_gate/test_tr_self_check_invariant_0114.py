@@ -43,15 +43,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.db import connection
-from modules.flow_gate.db import tr_self_check_runs as runs_db
-from modules.flow_gate.services import process_runner
-from modules.flow_gate.services import tr_self_check_executor as executor
-from modules.flow_gate.services import tr_self_check_policy as policy
-from modules.flow_gate.services import tr_self_check_proof as proof
-from modules.flow_gate.services import tr_self_check_queue as queue
-from modules.flow_gate.services import tr_self_check_result as result_block
-from modules.flow_gate.services import tr_self_check_service as service
+from flowgate.infra.db import connection
+from flowgate.delivery.report.repository import tr_self_check_runs as runs_db
+from flowgate.infra.process import process_runner
+from flowgate.delivery.report.self_check import executor
+from flowgate.delivery.report.self_check import policy
+from flowgate.delivery.report.self_check import proof
+from flowgate.delivery.report.self_check import queue
+from flowgate.delivery.report.self_check import result as result_block
+from flowgate.delivery.report.self_check import service
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="the tree's limit is read from its Windows Job")
 pytest.importorskip("xdist")
@@ -297,7 +297,7 @@ def harness(stores, monkeypatch, tmp_path):
     monkeypatch.setattr(service.lock_manager, "acquire", acquire)
     monkeypatch.setattr(service.lock_manager, "release", release)
     monkeypatch.setattr(service.lock_manager, "protect", protect)
-    from modules.flow_gate.services.git import instance_registry
+    from flowgate.infra.git.locks import instance_registry
     monkeypatch.setattr(instance_registry, "node_key", lambda: HOST)
     monkeypatch.setattr(instance_registry, "current_instance_id",
                         lambda: getattr(state.local, "instance", "inst_a"))

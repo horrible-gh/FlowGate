@@ -99,6 +99,7 @@
           @node-conflict="openCardMerge(activeTab.flowId, $event)"
           :card-menu="cardMenuOf"
           :holds="holds"
+          :discards="discards"
           @node-menu="chooseCardMenu"
         />
         <DraftActionNotice :notice="edit?.notice ?? null" />
@@ -108,8 +109,16 @@
     <GraphTimeMachineDialog
       :dialog="timeMachine"
       :titles="timeMachineTitles"
+      :numbers="timeMachineNumbers"
       @confirm="center.confirmTimeMachine()"
       @close="center.closeTimeMachine()"
+      @open-conflict="openTimeMachineConflict"
+    />
+    <CardDiscardDialog
+      :dialog="cardDiscard"
+      :titles="cardDiscardTitles"
+      @confirm="(reason: string) => center.confirmCardDiscard(reason)"
+      @close="center.closeCardDiscard?.()"
     />
   </div>
 </template>
@@ -135,6 +144,7 @@ import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
 import RevisionNotice from './RevisionNotice.vue'
 import DraftActionNotice from './edit/DraftActionNotice.vue'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
+import CardDiscardDialog from './run/CardDiscardDialog.vue'
 
 const props = withDefaults(defineProps<{
   center: DesignerCenterSession
@@ -171,12 +181,26 @@ function openCardMerge(flowId: string, nodeKey: string) {
   window.dispatchEvent(new CustomEvent('fg:open_card_merge', { detail: { flowId, nodeKey } }))
 }
 
+/**
+ * F99-4 (mockup 4): the Time Machine dialog's [충돌 창 보기] — the Git tool panel opens the parked conflict session's
+ * window (DesignerGitPanel listens for `fg:open_git_conflict`); the dialog closes, the operation goes on once it is resolved.
+ */
+function openTimeMachineConflict(mergeId: number) {
+  const flowId = timeMachine.value?.flowId ?? activeTab.value?.flowId
+  if (!flowId) return
+  props.center.closeTimeMachine()
+  emit('show-tool', 'git')
+  window.dispatchEvent(new CustomEvent('fg:open_git_conflict', { detail: { groupId: flowId, mergeId } }))
+}
+
 function chooseCardMenu(nodeId: string, key: FlowCardMenuKey) {
   if (activeTab.value) props.center.chooseCardMenu(activeTab.value.flowId, nodeId, key)
 }
 
 /** the active Flow's card Holds as the session judges them (the Graph read's for every card). */
 const holds = computed(() => (activeTab.value ? props.center.cardHolds(activeTab.value.flowId) : new Map<string, boolean>()))
+/** F137: the active Flow's discarded cards (greyed, "⊘ 폐기됨"). */
+const discards = computed(() => (activeTab.value ? (props.center.cardDiscards?.(activeTab.value.flowId) ?? new Map<string, boolean>()) : new Map<string, boolean>()))
 /**
  * every open tab's run mark — its Flow's run status when it is one the run lock names (running /
  * paused / stopping) and confirmed by a read; a status not confirmed yet shows no mark. Every opened tab reads its run
@@ -280,6 +304,21 @@ const timeMachineTitles = computed(() => {
   const load = flowId ? props.center.state.graphs[flowId] : undefined
   return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
 })
+// F137: the card discard confirmation and its Flow's card titles.
+const cardDiscard = computed(() => props.center.cardDiscard?.value ?? null)
+const cardDiscardTitles = computed(() => {
+  const flowId = cardDiscard.value?.flowId
+  const load = flowId ? props.center.state.graphs[flowId] : undefined
+  return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
+})
+/** F133-2: the dialog's Flow's card numbers by node key, as the canvas card head shows them (cardRef.local, "#2"). */
+const timeMachineNumbers = computed(() => {
+  const flowId = timeMachine.value?.flowId
+  const load = flowId ? props.center.state.graphs[flowId] : undefined
+  const numbers = new Map<string, string>()
+  if (load?.status === 'ready') for (const node of load.graph.nodes) if (node.cardRef?.local) numbers.set(node.id, node.cardRef.local)
+  return numbers
+})
 </script>
 
 <style scoped>
@@ -316,5 +355,16 @@ const timeMachineTitles = computed(() => {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* F116-9: the notices (refused edit, revision) are strips in this column, never laid over the
+   Canvas — the Canvas takes the height they leave, so however small it is, no notice covers a card. The Canvas
+   fills its own box (absolute, inset 0) — here it is a flex item instead. It keeps at least 30% of the area:
+   the refused-edit strip is capped (25%) and shrinks and scrolls inside, never the Canvas down to nothing. */
+.designer-center-canvas-area > :deep(.flow-canvas) {
+  position: relative;
+  inset: auto;
+  flex: 1 1 0;
+  min-height: 30%;
 }
 </style>

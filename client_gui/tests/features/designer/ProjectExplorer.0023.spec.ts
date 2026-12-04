@@ -181,9 +181,11 @@ describe('ProjectExplorer — Project > Group > Flow', () => {
 
   it('shows the no-project state and makes no request without a project', async () => {
     const w = await mountExplorer({ projectId: null })
-    expect(w.find('[data-test="project-explorer-no-project"]').exists()).toBe(false)
-    expect(w.text()).not.toContain('선택된 프로젝트가 없습니다')
-    expect(w.text()).not.toContain('프로젝트를 열면 그룹과 플로우가')
+    // flowgate.v02test.0090 F90-33 (Q 659): the guide and the [프로젝트 열기] button, still with no request.
+    expect(w.find('[data-test="project-explorer-no-project"]').exists()).toBe(true)
+    expect(w.get('[data-test="project-explorer-no-project"]').text()).toContain('프로젝트를 여세요')
+    expect(w.get('[data-test="project-explorer-open-project"]').text()).toBe('프로젝트 열기')
+    expect(w.findAll('[data-explorer-row]')).toHaveLength(0)
     expect(w.find('[data-test="project-explorer-search"]').attributes('disabled')).toBeDefined()
     expect(getRequest).not.toHaveBeenCalled()
   })

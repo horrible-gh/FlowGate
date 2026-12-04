@@ -32,7 +32,7 @@
            For an administrator the system AI's relative order is also the fallback order (linked). -->
       <section class="detail-panel">
         <div class="detail-toolbar">
-          <div v-if="!mineOnly" class="segmented" role="group" :aria-label="t('gui.ai.owned.filter_aria')">
+          <div v-if="!mineOnly && !hideLocked" class="segmented" role="group" :aria-label="t('gui.ai.owned.filter_aria')">
             <button
               v-for="key in OWNER_FILTERS"
               :key="key"
@@ -50,12 +50,9 @@
           <span class="detail-hint count-hint">
             {{ mineOnly
               ? t('gui.ai.owned.count', { count: myList.length, max: PROVIDERS_MAX })
-              : t('gui.ai.owned.count_split', { system: systemList.length, mine: myList.length }) }}
+              : t('gui.ai.owned.count_split', { system: shownSystemList.length, mine: myList.length }) }}
           </span>
         </div>
-        <p v-if="!basicOnly" class="detail-hint order-hint" data-test="ai-order-hint">
-          {{ isAdmin && !mineOnly ? t('gui.ai.owned.order_hint_admin') : t('gui.ai.owned.order_hint') }}
-        </p>
 
         <div class="provider-cards">
           <div v-if="rows.length === 0" class="empty-row">
@@ -104,6 +101,21 @@
               @click="pickMyDefault(row)"
             />
 
+            <!-- v02test.0096: 📌 pins this AI to 자주 쓰는 AI at the top of the AI picker. A personal display choice of
+                 its own (useAiFavorites); the radio (my default) and the star (system default) keep their meaning. -->
+            <button
+              type="button"
+              class="pin"
+              :class="{ on: favorites.isPinned(row.item.id) }"
+              data-test="ai-pin-toggle"
+              :title="favorites.isPinned(row.item.id) ? t('gui.ai.owned.unpin') : t('gui.ai.owned.pin')"
+              :aria-label="t('gui.ai.owned.pin_aria', { name: row.item.name })"
+              :aria-pressed="favorites.isPinned(row.item.id)"
+              @click="favorites.togglePin(row.item.id)"
+            >
+              <span aria-hidden="true">📌</span>
+            </button>
+
             <span class="avatar-round" :class="getAvatarClass(row.item.name, row.item.kind)">
               {{ getInitials(row.item.name) }}
             </span>
@@ -147,8 +159,11 @@
               </div>
             </div>
 
+            <!-- F90-48: someone who cannot change a system AI is not shown its switch or the lock (the cell stays so
+                 the columns line up). -->
             <div class="status-cell">
               <Toggle
+                v-if="!(hideLocked && row.owner === 'system')"
                 :model-value="row.item.enabled"
                 :disabled="saving || !canEdit(row.owner)"
                 :aria-label="t('gui.ai.providers.toggle_aria', { name: row.item.name })"
@@ -169,12 +184,12 @@
                   <AiIcon name="star" />
                 </IconButton>
                 <IconButton
-                  v-if="row.owner === 'system' && row.item.exec_type === 'cli' && row.item.exec_location !== 'remote'"
+                  v-if="row.item.exec_type === 'api' || (row.owner === 'system' && row.item.exec_type === 'cli' && row.item.exec_location !== 'remote')"
                   :label="t('gui.ai.owned.probe')"
                   :title="t('gui.ai.owned.probe')"
                   size="sm"
                   :disabled="probing[row.item.id]"
-                  @click="runProbe(row.item)"
+                  @click="runProbe(row.item, row.owner)"
                 >
                   <AiIcon name="pulse" />
                 </IconButton>
@@ -200,7 +215,7 @@
                   <AiIcon name="trash" />
                 </IconButton>
               </template>
-              <span v-else class="read-only-hint" :title="t('gui.ai.owned.admin_only')">
+              <span v-else-if="!hideLocked" class="read-only-hint" :title="t('gui.ai.owned.admin_only')">
                 <AiIcon name="lock" />
               </span>
             </div>
@@ -208,111 +223,9 @@
         </div>
       </section>
 
-      <!-- Repeat limit ceiling: system setting ai_repeat_count_max, saved as soon as it changes. Administrators on the
-           AI management screen only; the 내 AI window shows my own values below instead (v02test.0089). -->
-      <div v-if="isAdmin && !mineOnly && execPolicy" class="repeat-card" data-test="system-repeat-card">
-        <div class="repeat-info">
-          <b>{{ t('gui.ai.providers.repeat_max_system') }}</b>
-          <small>{{ t('gui.ai.providers.repeat_max_hint') }}</small>
-        </div>
-        <div class="repeat-stepper">
-          <IconButton
-            :label="t('gui.ai.providers.repeat_decrease')"
-            variant="secondary"
-            size="sm"
-            :disabled="repeatMax <= execPolicy.repeat_count_min"
-            @click="stepRepeat(-1)"
-          >
-            <span aria-hidden="true">−</span>
-          </IconButton>
-          <b aria-live="polite">{{ repeatMax }}</b>
-          <IconButton
-            :label="t('gui.ai.providers.repeat_increase')"
-            variant="secondary"
-            size="sm"
-            :disabled="repeatMax >= execPolicy.repeat_count_hard_max"
-            @click="stepRepeat(1)"
-          >
-            <span aria-hidden="true">＋</span>
-          </IconButton>
-        </div>
-      </div>
-
-      <!-- Title AI: system setting ai_title_provider, saved as soon as a choice is made. Name and dropdown only, no hint
-           (user decision). Shown once the value is read; the AI list below the separator follows the list above. -->
-      <div v-if="isAdmin && !mineOnly && titleProvider !== null" class="repeat-card title-ai-card" data-test="title-ai-card">
-        <div class="repeat-info">
-          <b>{{ t('gui.ai.providers.title_ai_system') }}</b>
-        </div>
-        <Select
-          class="title-ai-select ai-base-select"
-          :model-value="titleProvider"
-          :options="titleProviderOptions"
-          :disabled="titleSaving"
-          :aria-label="t('gui.ai.providers.title_ai_system')"
-          data-test="title-ai-select"
-          @update:model-value="chooseTitleProvider"
-        />
-      </div>
-
-      <!-- v02test.0089 my own repeat limit and title AI (/me/ai-preferences), saved as soon as they change. Shown to
-           everyone in the 내 AI window, and on the AI management screen to a user who is not an administrator. -->
-      <template v-if="showMinePreferences && prefs">
-        <div class="repeat-card my-repeat-card" data-test="my-repeat-card">
-          <div class="repeat-info">
-            <b>{{ t('gui.ai.providers.repeat_max') }}</b>
-            <small>{{ t('gui.ai.providers.my_repeat_max_hint', { max: prefs.repeat_count_system_max }) }}</small>
-          </div>
-          <div class="repeat-stepper">
-            <Button
-              v-if="prefs.repeat_count_max !== null"
-              variant="secondary"
-              size="sm"
-              :disabled="prefsSaving"
-              data-test="my-repeat-reset"
-              @click="resetMyRepeat"
-            >
-              {{ t('gui.ai.providers.my_repeat_reset', { max: prefs.repeat_count_system_max }) }}
-            </Button>
-            <IconButton
-              :label="t('gui.ai.providers.repeat_decrease')"
-              variant="secondary"
-              size="sm"
-              :disabled="prefsSaving || prefs.repeat_count_max_effective <= prefs.repeat_count_min"
-              data-test="my-repeat-decrease"
-              @click="stepMyRepeat(-1)"
-            >
-              <span aria-hidden="true">−</span>
-            </IconButton>
-            <b aria-live="polite" data-test="my-repeat-value">{{ prefs.repeat_count_max_effective }}</b>
-            <IconButton
-              :label="t('gui.ai.providers.repeat_increase')"
-              variant="secondary"
-              size="sm"
-              :disabled="prefsSaving || prefs.repeat_count_max_effective >= prefs.repeat_count_system_max"
-              data-test="my-repeat-increase"
-              @click="stepMyRepeat(1)"
-            >
-              <span aria-hidden="true">＋</span>
-            </IconButton>
-          </div>
-        </div>
-
-        <div class="repeat-card title-ai-card my-title-ai-card" data-test="my-title-ai-card">
-          <div class="repeat-info">
-            <b>{{ t('gui.ai.providers.title_ai') }}</b>
-          </div>
-          <Select
-            class="title-ai-select ai-base-select"
-            :model-value="prefs.title_provider"
-            :options="myTitleProviderOptions"
-            :disabled="prefsSaving"
-            :aria-label="t('gui.ai.providers.title_ai')"
-            data-test="my-title-ai-select"
-            @update:model-value="chooseMyTitleProvider"
-          />
-        </div>
-      </template>
+      <!-- v02test.0096 F96-3: the repeat limit and title AI cards that sat here moved to the 기타 설정 tab
+           (settings/AiOtherSettingsPanel.vue); this tab is the list only. The administrator-only system cards
+           (shown on canManageSystem && !mineOnly: the repeat ceiling and the system title AI) are not kept (F96-11). -->
     </template>
 
     <AiProviderEditDialog
@@ -358,6 +271,7 @@
 // server links the two in one transaction and says so, and this screen then tells the administrator).
 // Only failures are announced (an error toast under the header); a change that worked shows in
 // the card itself (toggle, star, radio), so there is no success toast.
+import { emitAiProvidersChanged, useAiProvidersChanged } from '@shared/aiProvidersChanged'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Badge from '@/components/ui/Badge.vue'
@@ -366,34 +280,28 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import ErrorState from '@/components/ui/ErrorState.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
-import Select, { type SelectOption } from '@/components/ui/Select.vue'
 import ToastHost, { type ToastHostItem } from '@/components/ui/ToastHost.vue'
 import Toggle from '@/components/ui/Toggle.vue'
 import { useCurrentUser } from '@/core/auth/currentUser'
+import { systemCan } from '@shared/permissions/capabilities'
+import { useAiFavorites } from '@shared/aiFavorites'
 import {
   AiRequestError,
   fetchMyAi,
   fetchMyAiOrder,
-  fetchMyAiPreferences,
   fetchSystemAi,
   fetchVisibleSystemAi,
+  probeMyAi,
   probeSystemAi,
   saveMyAi,
   saveMyAiDefault,
   saveMyAiOrder,
-  saveMyAiPreferences,
-  fetchTitleProvider,
-  saveRepeatCountMax,
   saveSystemAi,
-  saveTitleProvider,
 } from '../api'
 import '../aiBaseSelect.css'
 import type {
-  AiExecutionPolicy,
   AiOwnerScope,
   AiProbeResult,
-  MyAiPreferences,
-  MyAiPreferencesUpdate,
   ProviderItem,
 } from '../types'
 import AiIcon from '../AiIcon.vue'
@@ -409,9 +317,12 @@ const emit = defineEmits<{ changed: [] }>()
 // `basicOnly` (the phone's 내 AI): only the default pick and the on / off switch; no add, edit, delete, reorder or limits.
 const props = defineProps<{ mineOnly?: boolean; basicOnly?: boolean }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
+// System AI is system-scope: the server's `system.settings.manage` (no `is_admin` here).
+const canManageSystem = computed(() => systemCan('system.settings.manage'))
 const { user } = useCurrentUser()
-const isAdmin = computed(() => !!user.value?.isAdmin)
+// 📌 pins (v02test.0096): stored apart from the AI list, per signed-in person; the composer's AI picker reads them.
+const favorites = useAiFavorites(() => user.value?.username)
 
 interface Row {
   owner: AiOwnerScope
@@ -445,56 +356,59 @@ const infoProvider = ref<ProviderItem | null>(null)
 const toasts = ref<ToastHostItem[]>([])
 const probing = ref<Record<string, boolean>>({})
 const probeResults = ref<Record<string, AiProbeResult | null>>({})
-const execPolicy = ref<AiExecutionPolicy | null>(null)
-const repeatMax = ref(0)
 const dragId = ref<string | null>(null)
 const overId = ref<string | null>(null)
 // My display order (provider ids); ids it does not name are shown after it (system, then mine).
 const order = ref<string[]>([])
 let disposed = false
-let repeatTimer: ReturnType<typeof setTimeout> | null = null
-// Title AI (ai_title_provider): null until read; the card stays hidden while the value is unknown.
-const titleProvider = ref<string | null>(null)
-const titleSaving = ref(false)
-// My own title AI and repeat limit (v02test.0089): null until read; the two cards stay hidden while unknown.
-const prefs = ref<MyAiPreferences | null>(null)
-const prefsSaving = ref(false)
-// The 내 AI window shows my own values to everyone. On the AI management screen an administrator sees the system
-// values (ceiling and default) instead, and a user who is not an administrator, having none to set, sees their own.
-const showMinePreferences = computed(() => !props.basicOnly && (!!props.mineOnly || !isAdmin.value))
+let loadRequest = 0
+let broadcasting = false
+useAiProvidersChanged(() => { if (!broadcasting) void load() })
+function notifyProvidersChanged(): void {
+  broadcasting = true
+  try { emitAiProvidersChanged() } finally { broadcasting = false }
+}
 
 function listOf(owner: AiOwnerScope): ProviderItem[] {
   return owner === 'system' ? systemList.value : myList.value
 }
 
 function canEdit(owner: AiOwnerScope): boolean {
-  return owner === 'user' || isAdmin.value
+  return owner === 'user' || canManageSystem.value
 }
 
+// F90-48: on the AI 관리 list, someone who cannot change system AI is not shown what they cannot change: no owner
+// filter, no switch or lock on a system AI, and no system AI that is switched off. The administrator's screen and
+// the Designer's mine-only window stay as they were.
+const hideLocked = computed(() => !canManageSystem.value && !props.mineOnly)
+// The system AI this list shows: all of them for an administrator, only the switched-on ones otherwise.
+const shownSystemList = computed<ProviderItem[]>(() =>
+  hideLocked.value ? systemList.value.filter((p) => p.enabled) : systemList.value,
+)
+
 async function load(): Promise<void> {
+  const request = ++loadRequest
   loading.value = true
   loadError.value = ''
   try {
     // My order is read beside the lists and never holds them up: until it answers (or if it fails) the list shows
     // system AI first, then mine.
     void loadOrder()
-    void loadTitleProvider()
-    void loadPreferences()
     const [system, mine] = await Promise.all([
-      isAdmin.value ? fetchSystemAi() : fetchVisibleSystemAi(),
+      canManageSystem.value ? fetchSystemAi() : fetchVisibleSystemAi(),
       fetchMyAi(),
     ])
+    if (disposed || request !== loadRequest) return
     systemList.value = system.providers ?? []
     systemDefaultId.value = system.default_provider_id ?? null
     myList.value = mine.providers ?? []
     myDefaultId.value = mine.default_provider_id ?? null
-    execPolicy.value = isAdmin.value ? system.execution_policy ?? null : null
-    repeatMax.value = execPolicy.value?.repeat_count_max ?? 0
     loaded.value = true
   } catch (err: unknown) {
+    if (disposed || request !== loadRequest) return
     loadError.value = err instanceof Error ? err.message : t('gui.ai.providers.save_failed')
   } finally {
-    loading.value = false
+    if (!disposed && request === loadRequest) loading.value = false
   }
 }
 
@@ -510,133 +424,9 @@ async function loadOrder(): Promise<void> {
   }
 }
 
-async function loadTitleProvider(): Promise<void> {
-  if (!isAdmin.value || props.mineOnly) return
-  try {
-    const value = await fetchTitleProvider()
-    // A choice saved meanwhile is newer than this read.
-    if (!disposed && !titleSaving.value) titleProvider.value = value
-  } catch {
-    // The card stays hidden; the rest of the screen does not depend on it.
-  }
-}
-
-// A body without the contract's fields (an older server) is treated as unavailable, so the cards stay hidden.
-function isPreferences(value: unknown): value is MyAiPreferences {
-  if (!value || typeof value !== 'object') return false
-  const p = value as Record<string, unknown>
-  return typeof p.title_provider === 'string'
-    && typeof p.repeat_count_max_effective === 'number'
-    && typeof p.repeat_count_system_max === 'number'
-    && typeof p.repeat_count_min === 'number'
-    && (p.repeat_count_max === null || p.repeat_count_max === undefined || typeof p.repeat_count_max === 'number')
-}
-
-async function loadPreferences(): Promise<void> {
-  if (!showMinePreferences.value) return
-  try {
-    const data = await fetchMyAiPreferences()
-    // A change saved meanwhile is newer than this read.
-    if (!disposed && !prefsSaving.value && isPreferences(data)) prefs.value = { ...data, repeat_count_max: data.repeat_count_max ?? null }
-  } catch {
-    // The two cards stay hidden; the rest of the screen does not depend on them.
-  }
-}
-
-// Shown at once and saved at once; the server's answer (same shape as GET) replaces it, a failure puts the previous back.
-async function savePreferences(update: MyAiPreferencesUpdate, shown: MyAiPreferences): Promise<void> {
-  const previous = prefs.value
-  if (!previous || prefsSaving.value) return
-  prefs.value = shown
-  prefsSaving.value = true
-  try {
-    const data = await saveMyAiPreferences(update)
-    if (!disposed && isPreferences(data)) prefs.value = { ...data, repeat_count_max: data.repeat_count_max ?? null }
-  } catch (err: unknown) {
-    if (disposed) return
-    prefs.value = previous
-    pushToast(err instanceof Error ? err.message : t('gui.ai.providers.save_failed'), 'danger')
-  } finally {
-    prefsSaving.value = false
-  }
-}
-
-// −/＋ moves my own value within repeat_count_min ~ the system ceiling, starting from the effective value.
-function stepMyRepeat(delta: number): void {
-  const p = prefs.value
-  if (!p || prefsSaving.value) return
-  const next = p.repeat_count_max_effective + delta
-  if (next < p.repeat_count_min || next > p.repeat_count_system_max) return
-  void savePreferences({ repeat_count_max: next }, { ...p, repeat_count_max: next, repeat_count_max_effective: next })
-}
-
-// Back to "not set": the system value applies again.
-function resetMyRepeat(): void {
-  const p = prefs.value
-  if (!p || prefsSaving.value || p.repeat_count_max === null) return
-  void savePreferences(
-    { repeat_count_max: null },
-    { ...p, repeat_count_max: null, repeat_count_max_effective: p.repeat_count_system_max },
-  )
-}
-
-function chooseMyTitleProvider(value: string): void {
-  const p = prefs.value
-  if (!p || prefsSaving.value || value === p.title_provider || value === TITLE_SEPARATOR) return
-  void savePreferences({ title_provider: value }, { ...p, title_provider: value })
-}
-
 void load()
 
-// Saved as soon as it is chosen; a failed save puts the previous value back.
-async function chooseTitleProvider(value: string): Promise<void> {
-  const previous = titleProvider.value
-  if (previous === null || titleSaving.value || value === previous || value === TITLE_SEPARATOR) return
-  titleProvider.value = value
-  titleSaving.value = true
-  try {
-    await saveTitleProvider(value)
-  } catch (err: unknown) {
-    if (disposed) return
-    titleProvider.value = previous
-    pushToast(err instanceof Error ? err.message : t('gui.ai.providers.save_failed'), 'danger')
-  } finally {
-    titleSaving.value = false
-  }
-}
-
-// No save button: the value is written shortly after the last −/＋ click.
-function stepRepeat(delta: number): void {
-  if (!execPolicy.value) return
-  const next = repeatMax.value + delta
-  if (next < execPolicy.value.repeat_count_min || next > execPolicy.value.repeat_count_hard_max) return
-  repeatMax.value = next
-  if (repeatTimer) clearTimeout(repeatTimer)
-  repeatTimer = setTimeout(() => void saveRepeat(), 600)
-}
-
-async function saveRepeat(): Promise<void> {
-  repeatTimer = null
-  const current = execPolicy.value
-  if (!current || repeatMax.value === current.repeat_count_max) return
-  const value = repeatMax.value
-  try {
-    await saveRepeatCountMax(value)
-    if (disposed) return
-    execPolicy.value = { ...current, repeat_count_max: value }
-  } catch (err: unknown) {
-    if (disposed) return
-    repeatMax.value = current.repeat_count_max
-    pushToast(err instanceof Error ? err.message : t('gui.ai.providers.save_failed'), 'danger')
-  }
-}
-
 onBeforeUnmount(() => {
-  // A pending −/＋ change is still written when the screen closes.
-  if (repeatTimer) {
-    clearTimeout(repeatTimer)
-    void saveRepeat()
-  }
   disposed = true
 })
 
@@ -653,31 +443,6 @@ const orderedRows = computed<Row[]>(() => {
   return [...new Set(ids)].map((id, index) => ({ ...byId.get(id)!, rank: index + 1 }))
 })
 
-// 끄기 / 실행한 AI 그대로 / separator / the AI in the list's order. Off AI are left out (the server refuses them),
-// except the stored one, which is always shown so the dropdown never claims another value.
-const TITLE_SEPARATOR = '__separator__'
-function titleOptions(current: string | null, fixed: SelectOption[]): SelectOption[] {
-  const items = orderedRows.value.map((row) => row.item).filter((p) => p.enabled || p.id === current)
-  const ai: SelectOption[] = items.map((p) => ({ value: p.id, label: p.name }))
-  if (current && !fixed.some((option) => option.value === current) && !items.some((p) => p.id === current)) {
-    ai.push({ value: current, label: current })
-  }
-  return ai.length ? [...fixed, { value: TITLE_SEPARATOR, label: '──────────', disabled: true }, ...ai] : fixed
-}
-
-const titleProviderOptions = computed<SelectOption[]>(() => titleOptions(titleProvider.value, [
-  { value: 'off', label: t('gui.ai.providers.title_ai_off') },
-  { value: 'executor', label: t('gui.ai.providers.title_ai_executor') },
-]))
-
-// My title AI (v02test.0089): 자동 / 끄기 / 답한 AI 그대로 / separator / the AI I can use, in my list order
-// (system AI shown to me and my own AI, even in the 내 AI window whose list shows only mine).
-const myTitleProviderOptions = computed<SelectOption[]>(() => titleOptions(prefs.value?.title_provider ?? null, [
-  { value: 'auto', label: t('gui.ai.providers.title_ai_auto') },
-  { value: 'off', label: t('gui.ai.providers.title_ai_off') },
-  { value: 'executor', label: t('gui.ai.providers.title_ai_answered') },
-]))
-
 const rows = computed<Row[]>(() => {
   const query = searchQuery.value.trim().toLowerCase()
   const matches = (p: ProviderItem) =>
@@ -690,6 +455,14 @@ const rows = computed<Row[]>(() => {
     // Only my AI, numbered among themselves; a drag still moves within my whole order.
     return orderedRows.value
       .filter((row) => row.owner === 'user')
+      .map((row, index) => ({ ...row, rank: index + 1 }))
+      .filter((row) => matches(row.item))
+  }
+  if (hideLocked.value) {
+    // System AI and my AI in one list (the former "전체"), without switched-off system AI, numbered among the shown
+    // cards; a drag still moves within my whole order, so a hidden card keeps its place.
+    return orderedRows.value
+      .filter((row) => row.owner === 'user' || row.item.enabled)
       .map((row, index) => ({ ...row, rank: index + 1 }))
       .filter((row) => matches(row.item))
   }
@@ -713,7 +486,7 @@ function dismissToast(id: string | number): void {
 
 // Owners the add dialog may pick; each list has its own PROVIDERS_MAX.
 const ownerChoices = computed<AiOwnerScope[]>(() => {
-  const owners: AiOwnerScope[] = isAdmin.value && !props.mineOnly ? ['system', 'user'] : ['user']
+  const owners: AiOwnerScope[] = canManageSystem.value && !props.mineOnly ? ['system', 'user'] : ['user']
   return owners.filter((owner) => listOf(owner).length < PROVIDERS_MAX)
 })
 const addBlocked = computed(() => ownerChoices.value.length === 0)
@@ -746,6 +519,7 @@ async function persist(
       myList.value = data.providers ?? []
       myDefaultId.value = data.default_provider_id ?? null
     }
+    notifyProvidersChanged()
     emit('changed')
     return null
   } catch (err: unknown) {
@@ -757,10 +531,18 @@ async function persist(
 }
 
 // The AI my runs start with: my pick when it still exists, otherwise the system default.
+// F90-48: where switched-off system AI are hidden, a pick or system default that is switched off falls through
+// the way the server does (my pick, else the system default, else the first switched-on system AI), so the shown
+// list always marks the AI my runs start with. With no system AI switched on at all, the first switched-on AI of my
+// own (in my order) is marked, so a shown list with a usable AI never has no mark.
 const effectiveDefaultId = computed<string | null>(() => {
   const mine = myDefaultId.value
-  if (mine && [...systemList.value, ...myList.value].some((p) => p.id === mine)) return mine
-  return systemDefaultId.value
+  const systemShown = shownSystemList.value
+  if (mine && [...systemShown, ...myList.value].some((p) => p.id === mine)) return mine
+  if (!hideLocked.value || systemShown.some((p) => p.id === systemDefaultId.value)) return systemDefaultId.value
+  const firstSystem = systemShown[0]
+  if (firstSystem) return firstSystem.id
+  return orderedRows.value.find((row) => row.owner === 'user' && row.item.enabled)?.item.id ?? null
 })
 
 async function setMyDefault(providerId: string | null): Promise<void> {
@@ -769,6 +551,7 @@ async function setMyDefault(providerId: string | null): Promise<void> {
   try {
     const data = await saveMyAiDefault(providerId)
     myDefaultId.value = data.default_provider_id ?? null
+    notifyProvidersChanged()
     emit('changed')
   } catch (err: unknown) {
     pushToast(err instanceof Error ? err.message : t('gui.ai.providers.save_failed'), 'danger')
@@ -785,7 +568,7 @@ function pickMyDefault(row: Row): void {
 }
 
 function setDefaultProvider(providerId: string) {
-  if (saving.value || deleting.value || !isAdmin.value || systemDefaultId.value === providerId) return
+  if (saving.value || deleting.value || !canManageSystem.value || systemDefaultId.value === providerId) return
   void persist('system', systemList.value, providerId)
 }
 
@@ -795,9 +578,25 @@ function toggleEnabled(row: Row, enabled: boolean) {
 }
 
 // Moves `fromId` to the place `toId` holds in my whole order (dropped on a card below = after it, above = before it).
+// F90-48: where switched-off system AI are hidden, only the shown cards are rearranged among the places they hold in
+// my whole order; a hidden card keeps its own place (same index) in the saved order.
 function reorder(fromId: string, toId: string) {
   if (!canReorder() || fromId === toId) return
   const ids = orderedRows.value.map((row) => row.item.id)
+  if (hideLocked.value) {
+    const shown = new Set(
+      orderedRows.value.filter((row) => row.owner === 'user' || row.item.enabled).map((row) => row.item.id),
+    )
+    const visible = ids.filter((id) => shown.has(id))
+    const from = visible.indexOf(fromId)
+    const to = visible.indexOf(toId)
+    if (from < 0 || to < 0) return
+    visible.splice(from, 1)
+    visible.splice(to, 0, fromId)
+    let next = 0
+    void persistOrder(ids.map((id) => (shown.has(id) ? visible[next++] : id)))
+    return
+  }
   const from = ids.indexOf(fromId)
   const to = ids.indexOf(toId)
   if (from < 0 || to < 0) return
@@ -818,10 +617,11 @@ async function persistOrder(next: string[]): Promise<void> {
     order.value = data.order ?? next
     if (data.system_order_changed) {
       // The fallback order moved with it: read the system list again so its own order is current.
-      const system = await (isAdmin.value ? fetchSystemAi() : fetchVisibleSystemAi()).catch(() => null)
+      const system = await (canManageSystem.value ? fetchSystemAi() : fetchVisibleSystemAi()).catch(() => null)
       if (system && !disposed) systemList.value = system.providers ?? systemList.value
       pushToast(t('gui.ai.owned.fallback_order_changed'), 'info', true)
     }
+    notifyProvidersChanged()
     emit('changed')
   } catch (err: unknown) {
     if (disposed) return
@@ -903,20 +703,30 @@ function probeBadge(providerId: string): { tone: 'success' | 'warning' | 'danger
   if (!result) return null
   if (result.status === 'ok' || result.status === 'launched') return { tone: 'success', label: t('gui.ai.owned.probe_ok') }
   if (result.status === 'command_failed') return { tone: 'danger', label: t('gui.ai.owned.probe_failed') }
+  // F130: an API failure names its cause on the badge (API 키 오류, 모델명 오류, ...).
+  if (result.status === 'api_failed') return { tone: 'danger', label: probeReasonLabel(result.reason) }
   return { tone: 'warning', label: t('gui.ai.owned.probe_skipped') }
 }
 
-async function runProbe(provider: ProviderItem) {
+function probeReasonLabel(reason: string | null | undefined): string {
+  const key = `gui.ai.evaluation.reason.${reason}`
+  return reason && te(key) ? t(key) : t('gui.ai.owned.probe_failed')
+}
+
+// F130: my AI's API rows are tried too (local API from the server, remote API on its Agent).
+async function runProbe(provider: ProviderItem, owner: Row['owner']) {
   if (probing.value[provider.id]) return
   probing.value = { ...probing.value, [provider.id]: true }
   try {
-    const result = await probeSystemAi(provider)
+    const result = owner === 'user' ? await probeMyAi(provider) : await probeSystemAi(provider)
     if (disposed) return
     probeResults.value = { ...probeResults.value, [provider.id]: result }
     // The card badge shows the result; only a failed command is also announced.
     if (result.status === 'command_failed') {
       const detail = result.stderr_tail ? ` — ${result.stderr_tail.slice(-160)}` : ''
       pushToast(`${provider.name}: ${t('gui.ai.owned.probe_failed')}${detail}`, 'danger')
+    } else if (result.status === 'api_failed') {
+      pushToast(`${provider.name}: ${probeReasonLabel(result.reason)}`, 'danger')
     }
   } catch (err: unknown) {
     pushToast(err instanceof Error ? err.message : t('gui.ai.owned.probe_failed'), 'danger')
@@ -971,106 +781,5 @@ async function onSaveProvider(item: ProviderItem, owner: AiOwnerScope) {
 
 <style scoped src="./aiCards.css"></style>
 
-<style scoped>
-.panel-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 240px;
-}
+<style scoped src="./aiProvidersPanel.css"></style>
 
-/* 내 AI on a phone: pick, avatar, name, switch; the pick gets a 44px touch area (the switch is made 44px by the screen). */
-.provider-card.is-basic {
-  grid-template-columns: 17px 36px minmax(0, 1fr) auto;
-  min-height: 64px;
-}
-
-.provider-card.is-basic .radio::before {
-  content: '';
-  position: absolute;
-  inset: -14px;
-}
-
-.count-hint {
-  margin-left: auto;
-  white-space: nowrap;
-}
-
-.order-hint {
-  margin: 0 0 8px;
-  padding: 0 12px;
-}
-
-/* While I follow the system default its radio is shown, but dimmer than my own pick. */
-.radio.on.follow {
-  border-color: #3f6d9c;
-}
-
-.radio.on.follow::after {
-  background: #3f6d9c;
-}
-
-/* Owner, execution mode and system default as small round icons; the name shows on hover (as in v0.1). */
-.mode-icon {
-  position: relative;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  color: #fff;
-  cursor: default;
-}
-
-.mode-icon :deep(.ai-icon) {
-  width: 13px;
-  height: 13px;
-}
-
-.mode-icon.local { background: #7c3aed; }
-
-.mode-icon.remote { background: #0f8f86; }
-
-.mode-icon.system-default { background: #d97706; }
-
-.mode-icon.owner.system { background: #2f5fb3; }
-
-.mode-icon.owner.user { background: #13837a; }
-
-.mode-icon.unsupported {
-  background: #3a4a5c;
-  color: #94a8bd;
-}
-
-.mode-icon::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 9px;
-  border-radius: 6px;
-  background: #050d16;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s;
-  z-index: 60;
-}
-
-.mode-icon:hover::after {
-  opacity: 1;
-}
-
-.read-only-hint {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  color: #6f86a0;
-}
-</style>

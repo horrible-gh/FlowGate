@@ -17,6 +17,10 @@ from test_fg_ai_roles_l2_assignment import (  # noqa: F401 — fixtures used by 
 )
 
 WIRE_KEYS = {"wait_reason", "stage_assignments", "approval_wait_submission"}
+# ``stage_view.wire`` adds two evidence keys after the three: the review exhaustion approval (v02gui) and the report
+# section's policy record (F57-5 ``report_policy``). Each is None when the attempt has no such record.
+EVIDENCE_KEYS = {"review_exhaustion_approval", "report_policy"}
+NULL_WIRE = dict.fromkeys(WIRE_KEYS | EVIDENCE_KEYS)
 ASSIGNMENT_KEYS = {"stage", "seq", "current", "role", "actor", "actor_reason", "provider_id", "provider_name",
                    "role_value", "source", "cause", "plan", "reused_doc_id", "review_rounds", "rework_provider_id",
                    "author", "author_provider_id", "basis", "decided_at", "stage_state", "fail_cause", "verdict",
@@ -82,7 +86,7 @@ def test_p1_6_1_order_single_current_snapshot_and_intent_after_the_result_stage_
 
 
 def test_p1_the_serializer_writes_nothing_however_often_it_is_called(env, decided):
-    from flowgate.card_settings import stage_view
+    from flowgate.flow.card.settings.stages import view as stage_view
 
     key = flow(env)
     roles(key, "not_used", X, "not_used", init="pending_init")
@@ -96,8 +100,8 @@ def test_p1_the_serializer_writes_nothing_however_often_it_is_called(env, decide
 
 @pytest.mark.parametrize("case", ["no_attempt", "feature_off", "read_failure", "pre_feature"])
 def test_p1_null_and_empty_contracts(env, decided, monkeypatch, case):
-    from flowgate.ai_roles import assignment_store
-    from flowgate.card_settings import stage_assignment, stage_view
+    from flowgate.ai.roles import assignment_store
+    from flowgate.flow.card.settings.stages import assignment as stage_assignment, view as stage_view
 
     if case == "pre_feature":
         feature = {"on": False}
@@ -108,7 +112,7 @@ def test_p1_null_and_empty_contracts(env, decided, monkeypatch, case):
     row = node_run(env, key)
     attempt = _sql(env["db"], "SELECT attempt_id FROM graph_node_attempts WHERE node_key = ?", (key,))[0]["attempt_id"]
     if case == "no_attempt":
-        assert stage_view.wire(FA, row, None, None) == dict.fromkeys(WIRE_KEYS)
+        assert stage_view.wire(FA, row, None, None) == NULL_WIRE
         return
     if case == "feature_off":
         monkeypatch.setattr(stage_assignment, "enabled", lambda: False)
@@ -116,10 +120,9 @@ def test_p1_null_and_empty_contracts(env, decided, monkeypatch, case):
         monkeypatch.setattr(assignment_store, "for_node", lambda *a: (_ for _ in ()).throw(RuntimeError("down")))
     if case == "pre_feature":
         feature["on"] = True
-        assert stage_view.wire(FA, row, attempt, None) == {"wait_reason": None, "stage_assignments": [],
-                                                           "approval_wait_submission": None}
+        assert stage_view.wire(FA, row, attempt, None) == {**NULL_WIRE, "stage_assignments": []}
         return
-    assert stage_view.wire(FA, row, attempt, None) == dict.fromkeys(WIRE_KEYS)
+    assert stage_view.wire(FA, row, attempt, None) == NULL_WIRE
     assert _wire(env, key)["stage_assignments"] is None                        # the read itself goes on
 
 
@@ -141,8 +144,8 @@ def test_p1_6_4_the_b1_submission_mark_is_the_one_of_the_row_approval_wait_reaso
     stage start behind it (it was left to a card approval that no longer exists): the card stays in its instruction
     stage, a system error whose B-1 carries the instruction's mark, and the next read retries it. The mark shown is
     always the one of the row ``approval_wait_reason`` reads — the instruction's in its stage, the result's after."""
-    from flowgate.card_completion import instruction as card_instruction   # T-3: the completion's own approval
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.completion import instruction as card_instruction   # T-3: the completion's own approval
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     def refused(*_a, **_k):
         raise RuntimeError("refused")
@@ -159,7 +162,7 @@ def test_p1_6_4_the_b1_submission_mark_is_the_one_of_the_row_approval_wait_reaso
     assert wire["intervention"] == {"kind": "system_error", "reason": "approval_refused"}
     monkeypatch.setattr(card_instruction, "approve", real)
     assert _wire(env, key)["stage"] == "result"                     # the retry approved it: the result stage
-    monkeypatch.setattr(legacy_adapter, "completion_gates", refused)
+    monkeypatch.setattr(auto_approval, "completion_gates", refused)
     report = write_line(env, key, "report", "## 결과\n\n본문\n")["doc_id"]
     wire = _wire(env, key)
     assert wire["approval_wait_reason"] == "approval_refused"
@@ -205,7 +208,7 @@ def test_p1_7_2_a_write_request_carries_its_assignment_and_origin_at_the_top_and
 
 
 def test_p1_7_2_a_loop_s_next_hop_keeps_its_reference_with_the_hop_s_purpose_provider_and_round():
-    from flowgate.graph_run import execution
+    from flowgate.flow.graph.run.execution import service as execution
 
     payload = {"assignment_ref": {"attempt_id": "gatt_1", "stage": "result_review", "seq": 1},
                "invocation_origin": {"origin_kind": "card_assigned", "purpose": "result_review_round", "role": "review",
@@ -222,8 +225,8 @@ def test_p1_7_2_a_loop_s_next_hop_keeps_its_reference_with_the_hop_s_purpose_pro
 
 def test_p1_7_2_the_run_memory_takes_the_card_call_s_origin(env, decided, monkeypatch):
     """'s input: the AI start hands the job's origin to the admission (its run memory)."""
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     key = flow(env, extra_settings=(("instruction", "omit"),))
     roles(key, execution=X, review="not_used")

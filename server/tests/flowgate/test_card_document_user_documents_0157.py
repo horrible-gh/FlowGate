@@ -10,9 +10,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_card_document_edit_0127 import env, F, D, HEADER  # noqa: F401
-from flowgate.card_document_edit import guards, target
-from flowgate.card_documents import repository
-from modules.flow_gate.db import documents, document_revisions
+from flowgate.flow.card.document_edit.rules import guards
+from flowgate.flow.card.document_edit import target
+from flowgate.flow.card.documents import repository
+from flowgate.workspace.document.repository import documents, document_revisions
 
 URL = "/flowgate/api/v2/documents/" + D
 USER = {"Authorization": "Bearer user"}
@@ -99,10 +100,10 @@ def test_permission_is_checked_for_read_and_update(env, monkeypatch):
         return False
     monkeypatch.setattr(guards, "has_permission", deny)
     read = result(env.client.get(URL, headers=USER))
-    assert error(read, 403, "permission_denied")["required"] == "perm_document_read"
+    assert error(read, 403, "permission_denied")["required"] == "project.document.read"
     denied = save(env, body())
-    assert error(denied, 403, "permission_denied")["required"] == "perm_document_update"
-    assert asked == [("user", "flowgate", "perm_document_read"), ("user", "flowgate", "perm_document_update")]
+    assert error(denied, 403, "permission_denied")["required"] == "project.document.update"
+    assert asked == [("user", "flowgate", "project.document.read"), ("user", "flowgate", "project.document.update")]
     assert unchanged(env) == before
 
 

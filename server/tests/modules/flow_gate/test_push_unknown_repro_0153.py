@@ -22,14 +22,17 @@ from tests.modules.flow_gate.test_final_approval_conflict_intent_0555 import (
     _seed_final_approval_group, _make_conflict_material, _final_approve, _resolve,
     _review_status, _intent, job_of,
 )
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import approval_intent, instance_registry, recovery
-from modules.flow_gate.db import documents, git_concurrency as gc
-from modules.flow_gate.db.connection import get_store
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.gate.publish import approval_intent
+from flowgate.infra.git.locks import instance_registry
+from flowgate.delivery.gate.merge.finalize import recovery
+from flowgate.workspace.document.repository import documents
+from flowgate.delivery.gate.repository import git_concurrency as gc
+from flowgate.infra.db.connection import get_store
 
 
 FAILURES = {
-    'unclassified': (128, 'RPC failed: connection reset by peer', 'unknown'),
+    'unclassified': (128, 'RPC failed: connection reset by peer', 'network'),
     'timeout': (-1, 'timeout_expired', 'timeout'),
     'auth': (128, 'fatal: Authentication failed', 'auth'),
     'rejected': (1, ' ! [remote rejected] main -> main (pre-receive hook declined)', 'unknown'),
@@ -107,7 +110,7 @@ def flow(origin_repo, monkeypatch, caplog):
         'review_state': 'reconciling', 'recovery_hold': {'code': 'test_other_owner'},
         approval_intent.INTENT_KEY: other_intent})
     gs._set_status(other, 'conflict', merge_id=other_mid)
-    from modules.flow_gate.db import operation_job as jobs
+    from flowgate.infra.db import operation_job as jobs
     source_job = job_of(group)
     foreign_job = {key: source_job[key] for key in jobs._INSERT_COLUMNS if key in source_job}
     instance_a = instance_registry.current_instance_id()

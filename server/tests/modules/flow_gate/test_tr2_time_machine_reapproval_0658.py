@@ -31,7 +31,7 @@ BASE = b"greeting = 'hello'\ncount = 1\n"
 
 
 def _ledger(group: dict, doc_id: str) -> list[dict]:
-    from modules.flow_gate.db import tr_commit_ledger as db_ledger
+    from flowgate.delivery.report.repository import tr_commit_ledger as db_ledger
     return [row for row in reversed(db_ledger.list_by_group(group["group_id"]))
             if row["doc_id"] == doc_id]
 
@@ -68,8 +68,8 @@ def _resave_and_approve(client, t2: str, tr2: str, revision: int, key: str) -> N
 # ── L1–L3 the lifecycle the strip actually drives ──────────────────────────────────
 
 def test_l1_rewind_from_the_next_step_then_reapprove_twice(env):
-    from modules.flow_gate.db import tr2_approval_attempts as db_attempts
-    from modules.flow_gate.services import tr2_file_policy
+    from flowgate.delivery.report.repository import tr2_approval_attempts as db_attempts
+    from flowgate.delivery.report.tr2 import file_policy as tr2_file_policy
     group = make_group("0801")
     client = full_api()
     repo = env["repo"]
@@ -159,16 +159,20 @@ def test_l3_rewind_to_the_t2_step_then_reapprove_t2_and_tr2(env):
 # ── RC-A the cancel retry reaches every TR2 the revert_pending guard holds ────────
 
 def _hold_lock_and_rewind(group: dict, client, later: str, tr2: str, monkeypatch) -> dict:
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service
+    from flowgate.infra.git.locks import manager as lock_manager
+    from flowgate.delivery.gate.merge import review as git_service
     monkeypatch.setattr(git_service, "CANCEL_LOCK_WAIT_SEC", 0)
-    monkeypatch.setattr("modules.flow_gate.services.git.lock.LOCK_WAIT_SEC", 0)
+    monkeypatch.setattr("flowgate.infra.git.locks.mutex.LOCK_WAIT_SEC", 0)
+    # the rewind cancel takes G via lock_manager.acquire_group(mode="interactive"),
+    # whose wait budget is FLOWGATE_INTERACTIVE_WAIT_SEC (default 5 s): refuse at once.
+    monkeypatch.setenv("FLOWGATE_INTERACTIVE_WAIT_SEC", "0")
     holder = f"op:lock-fixture-{group['code']}"
-    assert db_git.try_acquire_lock(PROJECT, holder)
+    held, lock_ctx = lock_manager.acquire_group(PROJECT, group["group_id"], holder_kind="time_machine", mode=lock_manager.NO_WAIT)
+    assert held.ok
     try:
         return _rewind(client, later, tr2)
     finally:
-        db_git.release_lock(PROJECT, holder)
+        lock_manager.release(lock_ctx, held.lock_key)
 
 
 
@@ -181,8 +185,8 @@ def _hold_lock_and_rewind(group: dict, client, later: str, tr2: str, monkeypatch
 
 def _interrupted_restore(client, group: dict, tr2: str, monkeypatch) -> None:
     """Forward restore whose reapply commit lands but whose ledger finalize never does."""
-    from modules.flow_gate.db import tr_history_recovery as db_recovery
-    from modules.flow_gate.services import tr_commit_service
+    from flowgate.delivery.report.repository import tr_history_recovery as db_recovery
+    from flowgate.delivery.report.commit import commit as tr_commit_service
     with monkeypatch.context() as patch:
         def crash(*_a, **_kw):
             raise RuntimeError("process died before the ledger row")

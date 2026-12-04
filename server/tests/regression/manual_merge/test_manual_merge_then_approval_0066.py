@@ -26,10 +26,10 @@ USER = {"user_id": "reviewer", "is_admin": True}
 
 def _seed(p, seq: int) -> tuple[str, str]:
     """R root in progress + one pending AC pointing at it (the 0555/0607 shape)."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db.connection import get_store, now_iso
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db.connection import get_store, now_iso
     gid = p.group(seq)
     store = get_store()
     if store._fetch_one("SELECT 1 AS ok FROM users WHERE user_id = ?", [USER["user_id"]]) is None:
@@ -54,14 +54,14 @@ def _seed(p, seq: int) -> tuple[str, str]:
 
 
 def _approve(doc_id: str, git_action: str = "merge") -> tuple[int, dict]:
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline import routes as workflow
     response = asyncio.run(workflow.document_review_transition_rpc(
         "approve", workflow.DocumentBodyRequest(doc_id=doc_id, git_action=git_action), USER, None))
     return response.status_code, json.loads(response.body.decode("utf-8"))
 
 
 def _status(doc_id: str) -> str:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     return (db_docs.get_by_id(doc_id) or {}).get("doc_review_status")
 
 
@@ -100,7 +100,7 @@ def test_final_approval_with_nothing_left_completes_through_the_no_work_path(pro
 
 def _seed_for_workflow_finalize(p, seq: int) -> tuple[str, str]:
     """R root in progress, no pending step document: what /documents/workflow/finalize takes."""
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     gid, ac_id = _seed(p, seq)
     db_docs.update(ac_id, {"doc_review_status": "approved"})
     return gid, f"{gid}.0001-R"
@@ -108,7 +108,7 @@ def _seed_for_workflow_finalize(p, seq: int) -> tuple[str, str]:
 
 def _report(p, gid: str, seq: int, paths: list[str]) -> None:
     """An approved TR of the group whose stored scope verdict reports ``paths``."""
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     doc_id = f"{gid}.{seq:04d}-TR"
     db_docs.create({"doc_id": doc_id, "project_id": p.pid, "module": "default", "group_id": gid,
                     "type_code": "TR", "seq": seq, "title": "report",
@@ -118,7 +118,7 @@ def _report(p, gid: str, seq: int, paths: list[str]) -> None:
 
 
 def _workflow_finalize(doc_id: str) -> dict:
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline import routes as workflow
     return workflow.finalize_workflow_endpoint(workflow.DocumentBodyRequest(doc_id=doc_id), USER)
 
 
@@ -127,7 +127,7 @@ def test_workflow_finalize_blocks_a_manually_merged_unreported_path_until_it_is_
     """Q451 acceptance: the real endpoint runs the real check (checked=true) after a manual
     merge; the unreported path is refused with 409 and nothing changes; once a group TR
     reports it the same endpoint passes and the root becomes wf_done."""
-    from modules.flow_gate.services import tr_scope_service
+    from flowgate.delivery.report.commit import scope as tr_scope_service
     gid, root_id = _seed_for_workflow_finalize(proj, 1)
     work(proj, gid, "one.txt", "one\n")
     assert manual(gid, push=True)["status"] == "merged"
@@ -157,7 +157,7 @@ def test_workflow_finalize_blocks_a_manually_merged_unreported_path_until_it_is_
 def test_a_manual_merge_does_not_replace_reporting_for_the_unreported_check(proj):
     """Q2: the check still measures from the recorded scope floor; a manually merged path
     that no group document reports stays unreported (tr_scope_service is unchanged)."""
-    from modules.flow_gate.services import tr_scope_service
+    from flowgate.delivery.report.commit import scope as tr_scope_service
     gid, _ac = _seed(proj, 1)
     work(proj, gid, "one.txt", "one\n")
     manual(gid, push=True)

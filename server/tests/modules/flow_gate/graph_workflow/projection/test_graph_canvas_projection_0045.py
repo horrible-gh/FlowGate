@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[5]))
 
-from modules.flow_gate.graph_workflow.projection.legacy_projector import project  # noqa: E402
+from flowgate.flow.graph.projection.legacy_projector import project  # noqa: E402
 
 FLOW = "flowgate.v02.0048"
 

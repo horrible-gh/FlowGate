@@ -70,7 +70,7 @@ from test_git_integration_0115 import TestConflictSideDroppedChunkLocal0602 as _
 class TestConflictSideDroppedChunkLocal0602(_Scenario):
     def test_exact_ours_only_is_rejected(self):
         # C1 — both sides changed the base line; submission keeps only ours.
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         original = self._marker_text("mainline change\n", "base line\n", "group change\n")
         assert _conflict_side_dropped(original, "mainline change\n") is True
@@ -78,7 +78,7 @@ class TestConflictSideDroppedChunkLocal0602(_Scenario):
 
     def test_exact_theirs_only_is_rejected(self):
         # C2 — the opposite direction: submission keeps only theirs.
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         original = self._marker_text("mainline change\n", "base line\n", "group change\n")
         assert _conflict_side_dropped(original, "group change\n") is True
@@ -86,7 +86,7 @@ class TestConflictSideDroppedChunkLocal0602(_Scenario):
 
     def test_both_sides_kept_passes(self):
         # C3 — both original lines survive verbatim, either order.
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         original = self._marker_text("mainline change\n", "base line\n", "group change\n")
         assert _conflict_side_dropped(original, "mainline change\ngroup change\n") is False
@@ -96,7 +96,7 @@ class TestConflictSideDroppedChunkLocal0602(_Scenario):
     def test_synthesized_single_line_merge_passes(self):
         # C4 — a brand-new line that folds both sides' intent together is neither
         # side's exact text; it must not be treated as a dropped side.
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         original = self._marker_text(
             "enabled = ours_rule\n", "enabled = old\n", "enabled = theirs_rule\n",
@@ -108,7 +108,7 @@ class TestConflictSideDroppedChunkLocal0602(_Scenario):
         # theirs matches base exactly (only ours actually changed over the ancestor) —
         # keeping ours and dropping the untouched, identical-to-base theirs text is a
         # normal, correct resolution, not a side drop.
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         original = self._marker_text("mainline change\n", "base line\n", "base line\n")
         assert _conflict_side_dropped(original, "mainline change\n") is False
@@ -119,7 +119,7 @@ class TestConflictSideDroppedChunkLocal0602(_Scenario):
         # theirs' original text also happens to sit, unrelated, elsewhere in the file.
         # A whole-file membership check would wrongly call this "both present"; the
         # chunk-local, cursor-advancing check must still catch the drop.
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         original = (
             "group change\nnoise1\n"
@@ -134,7 +134,7 @@ class TestConflictSideDroppedChunkLocal0602(_Scenario):
         # Review finding: a later, unrelated ours+theirs pair must not
         # hide the exact ours-only resolution.  The following common context anchors the
         # one-line resolution window; the coincidental pair belongs to common text.
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         trailing_common = "noise1\nmainline change\ngroup change\n"
         original = (
@@ -146,7 +146,7 @@ class TestConflictSideDroppedChunkLocal0602(_Scenario):
 
 
     def test_no_conflict_markers_passes(self):
-        from modules.flow_gate.services.git.conflict import _conflict_side_dropped
+        from flowgate.delivery.gate.merge.conflict import _conflict_side_dropped
 
         assert _conflict_side_dropped("no markers here\n", "no markers here\n") is False
 
@@ -155,7 +155,7 @@ class TestConflictSideDroppedChunkLocal0602(_Scenario):
         # C8 groundwork — the review screen's per-chunk classifier must agree with
         # _conflict_side_dropped's verdict: a synthesized merge is "manual", not a
         # side selection, so it can reach resolved_pending_review for human review.
-        from modules.flow_gate.services.git.conflict import _classify_conflict_chunks
+        from flowgate.delivery.gate.merge.conflict import _classify_conflict_chunks
 
         original = self._marker_text(
             "enabled = ours_rule\n", "enabled = old\n", "enabled = theirs_rule\n",
@@ -176,7 +176,7 @@ class TestConflictSideDroppedChunkLocal0602(_Scenario):
         # by the common context around it, not searched unbounded from the start of the
         # file, so this must classify as "manual" and must NOT be rejected as a side
         # drop.
-        from modules.flow_gate.services.git.conflict import (
+        from flowgate.delivery.gate.merge.conflict import (
             _classify_conflict_chunks,
             _conflict_side_dropped,
         )
@@ -202,7 +202,7 @@ class TestConflictSideDroppedChunkLocal0602(_Scenario):
         # chunk-local "both". Under the old unanchored search this misclassified as
         # "ours" and _conflict_side_dropped then wrongly rejected a resolution that
         # dropped nothing.
-        from modules.flow_gate.services.git.conflict import (
+        from flowgate.delivery.gate.merge.conflict import (
             _classify_conflict_chunks,
             _conflict_side_dropped,
         )
@@ -223,7 +223,7 @@ class TestConflictSideDroppedChunkLocal0602(_Scenario):
     def test_side_subsequence_with_extra_text_is_manual(self):
         # rev4 review finding: preserving ours and adding synthesized text is not an
         # exact one-side selection.  The entire anchored window must be compared.
-        from modules.flow_gate.services.git.conflict import (
+        from flowgate.delivery.gate.merge.conflict import (
             _classify_conflict_chunks,
             _conflict_side_dropped,
         )
@@ -244,7 +244,7 @@ class TestConflictSideDroppedChunkLocal0602(_Scenario):
         # rev3 review finding: the first `tail` is the exact ours-only resolution;
         # the second is the unchanged following common segment.  A greedy first-match
         # next-common anchor makes the chunk window empty and launders the drop as manual.
-        from modules.flow_gate.services.git.conflict import (
+        from flowgate.delivery.gate.merge.conflict import (
             _classify_conflict_chunks,
             _conflict_side_dropped,
         )

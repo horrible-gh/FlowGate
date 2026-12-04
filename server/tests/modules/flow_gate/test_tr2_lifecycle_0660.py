@@ -31,8 +31,8 @@ USER_ROW = {"user_id": USER, "is_admin": 1, "username": "tr2reviewer"}
 
 def full_api():
     from fastapi.responses import JSONResponse
-    from modules.flow_gate.documents.routers import documents as documents_routes
-    from modules.flow_gate.services.git.credentials import GitServiceError, git_error_envelope
+    from flowgate.workspace.document.core import routes as documents_routes
+    from flowgate.infra.git.credentials import GitServiceError, git_error_envelope
     client = api()
     client.app.include_router(documents_routes.router, prefix="/api/v1")
 
@@ -51,31 +51,31 @@ def next_empty(client, group: dict, prev_doc_id: str, type_code: str = "TR2", ti
 
 
 def doc_row(doc_id: str):
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     return db_docs.get_by_id(doc_id)
 
 
 def group_doc_ids(group: dict) -> list[str]:
-    from modules.flow_gate.db import documents as db_docs
+    from flowgate.workspace.document.repository import documents as db_docs
     return sorted(d["doc_id"] for d in db_docs.list_documents(
         project_id=PROJECT, group_id=group["group_id"], limit=200))
 
 
 def slot(group: dict, type_code: str) -> dict:
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
     seq = db_wfseq.get_sequence_by_doc_id(group["root"])
     return next(item for item in db_wfseq.get_sequence_items(seq["id"]) if item["type"] == type_code)
 
 
 def revision_rows(group: dict) -> list[dict]:
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     return get_store()._fetch_all(
         "SELECT doc_id, revision_no FROM document_revisions WHERE doc_id LIKE ?",
         [group["group_id"] + ".%"])
 
 
 def group_storage_files(group: dict) -> list[str]:
-    from modules.flow_gate.storage import paths as storage_paths
+    from flowgate.infra.storage import paths as storage_paths
     root = storage_paths.get_storage_root(PROJECT)
     code = group["code"]
     return sorted(str(p.relative_to(root)) for p in root.rglob("*")
@@ -100,7 +100,7 @@ def assert_public(resp) -> dict:
 # ── T1 normal creation ────────────────────────────────────────────────────────────
 
 def test_t1_tr2_next_empty_with_a_ready_worktree_creates_row_file_r1_and_slot(env):
-    from modules.flow_gate.documents import tr2_service
+    from flowgate.delivery.report.tr2 import service as tr2_service
     group = make_group("0601")
     client = full_api()
     t2 = auto_approved_t2(group)
@@ -119,14 +119,14 @@ def test_t1_tr2_next_empty_with_a_ready_worktree_creates_row_file_r1_and_slot(en
 # ── T2 git on, worktree not ready ─────────────────────────────────────────────────
 
 def _unprovision(group: dict, error: str = "git_busy") -> None:
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     db_git.unregister_worktree(group["group_id"])
     db_git.upsert_provision_failure(group["group_id"], PROJECT, "work", error)
 
 
 def test_t2_unprovisioned_worktree_is_ensured_synchronously_on_create(env, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as git_service
     group = make_group("0602")
     client = full_api()
     t2 = auto_approved_t2(group)
@@ -148,9 +148,9 @@ def test_t2_unprovisioned_worktree_is_ensured_synchronously_on_create(env, monke
 
 def test_t2_lock_held_through_ensure_is_retryable_leaves_nothing_then_succeeds(env, monkeypatch):
     """The real ensure_worktree finds the Group's G taken: 503 retryable + git_busy."""
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.services.git import lock_manager as lm
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.infra.git.locks import manager as lm
     group = make_group("0603")
     client = full_api()
     t2 = auto_approved_t2(group)
@@ -195,7 +195,7 @@ def test_t2_lock_held_through_ensure_is_retryable_leaves_nothing_then_succeeds(e
 
 
 def test_t2_persistent_provision_failure_is_not_retryable_and_hides_stderr(env, monkeypatch):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     group = make_group("0604")
     client = full_api()
     t2 = auto_approved_t2(group)
@@ -234,8 +234,8 @@ def _approved_tr2(env, group: dict, client) -> tuple[str, str]:
 
 
 def _reopen(doc_id: str) -> dict:
-    from modules.flow_gate.services import workflow_rework_service
-    from modules.flow_gate.services.mutation_policy import human_principal
+    from flowgate.flow.workflow.decision import rework as workflow_rework_service
+    from flowgate.workspace.document.core.mutation_policy import human_principal
     return workflow_rework_service.reopen_to_target(
         doc_id=doc_id, target_seq=doc_row(doc_id)["seq"], actor=USER_ROW,
         mutation_context=human_principal(USER_ROW))
@@ -262,9 +262,9 @@ def _reopen(doc_id: str) -> dict:
 # ── RC3 the pending state holds the whole group, not only the TR2 ─────────────────
 
 def _blocked_reopen(group: dict, tr2_id: str, monkeypatch) -> dict:
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     monkeypatch.setattr(git_service, "CANCEL_LOCK_WAIT_SEC", 0)
-    monkeypatch.setattr("modules.flow_gate.services.git.lock.LOCK_WAIT_SEC", 0)
+    monkeypatch.setattr("flowgate.infra.git.locks.mutex.LOCK_WAIT_SEC", 0)
     with hold_group_lock(PROJECT, group["group_id"]):
         result = _reopen(tr2_id)
     assert result["tr_commit_cancel"]["blocked_reason"] == "git_busy"

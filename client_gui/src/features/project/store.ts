@@ -43,7 +43,6 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useCurrentUser } from '../../core/auth/currentUser'
 import type {
-  BaseFileDiff,
   CreateFlowInput,
   WorkBaseOptions,
   FlowWorkBase,
@@ -53,32 +52,11 @@ import type {
   CreatedFlow,
   CreatedGroup,
   FetchGroupTreeOptions,
-  FlowAiActivity,
-  FlowChangeSet,
-  FlowFileDiff,
-  FlowFileTree,
-  FlowGitExecution,
   GroupTreeNode,
-  FlowCanvas,
-  FlowCanvasLayoutInput,
-  FlowCanvasLayoutResult,
-  FlowCanvasTitleState,
-  FlowGraphConfirmResult,
-  FlowGraphDefinition,
-  FlowGraphDraftInput,
-  FlowGraphDraftSaveResult,
-  FlowGraphValidation,
-  FlowRun,
-  FlowRunTimeMachine,
-  MergeReviewFileDiff,
   Project,
-  ProjectGitStatus,
   RecentFlow,
   RecentGroup,
   RecentProject,
-  SourceDownload,
-  SourceMutationRefusal,
-  SourceUploadResult,
   GroupArchiveResult,
   GroupRenameResult,
 } from './types'
@@ -86,56 +64,54 @@ import {
   createFlow as createFlowApi,
   createGroup as createGroupApi,
   createProject as createProjectApi,
-  createSourceEntry as createSourceEntryApi,
-  deleteSourceEntry as deleteSourceEntryApi,
   disposeFlow as disposeFlowApi,
-  downloadSourceEntry as downloadSourceEntryApi,
   fetchActiveProjects as fetchActiveProjectsApi,
-  fetchBaseFileDiff,
-  fetchFlowAiActivity,
-  fetchFlowChangeSet,
-  fetchFlowFileDiff,
-  fetchFlowFileTree,
-  fetchSourceFileSize,
-  fetchSourceFileText,
-  fetchFlowGitExecution,
-  fetchMergeReviewFileDiff,
-  fetchProjectGitStatus,
   fetchWorkBaseOptions,
   importRemoteBranch as importRemoteBranchApi,
   fetchFlowWorkBase,
   updateFlowWorkBase,
   fetchProjectGroupTree as fetchProjectGroupTreeApi,
   renameFlow as renameFlowApi,
-  sourceMutationRefusal,
   renameGroup as renameGroupApi,
   setGroupArchived as setGroupArchivedApi,
   deleteGroup as deleteGroupApi,
-  suggestProjectSlug,
-  uploadSourceFiles as uploadSourceFilesApi,
 } from './api'
-import { fetchFlowCanvas, nodeTitleSave, saveFlowCanvasLayout as saveFlowCanvasLayoutApi } from './flowCanvasApi'
+import { checkFlowRevisionAdoption, lookupFlowRunCommand, voidFlowRunCommand } from './flowRunApi'
 import {
-  confirmFlowGraphRevision as confirmFlowGraphRevisionApi,
-  fetchFlowGraph,
-  saveFlowGraphDraft as saveFlowGraphDraftApi,
-  validateFlowGraphDraft as validateFlowGraphDraftApi,
-} from './flowGraphApi'
-import {
-  fetchCurrentFlowRun,
-  checkFlowRevisionAdoption,
-  pauseFlowRun as pauseFlowRunApi,
-  resumeFlowRun as resumeFlowRunApi,
-  lookupFlowRunCommand, voidFlowRunCommand,
-  type FlowRunAnswer,
-  startFlowRun as startFlowRunApi,
-  stopFlowRun as stopFlowRunApi,
-  timeMachineFlowRunNode as timeMachineFlowRunNodeApi,
-  type FlowRunCommand,
-} from './flowRunApi'
-import { fetchFlowCommandResult, type FlowCommandResult } from './commandResultApi'
-import { subscribeFlowCanvasChanges as subscribeFlowCanvasChangesApi, type FlowCanvasChangeHandlers } from './flowCanvasEvents'
-import { subscribeProjectEvents as subscribeProjectEventsApi, type ProjectEventSubscription } from './projectEvents'
+  confirmFlowGraphRevision,
+  createSourceEntry,
+  deleteSourceEntry,
+  downloadSourceEntry,
+  loadBaseFileDiff,
+  loadFlowAiActivity,
+  loadFlowCanvas,
+  loadFlowChanges,
+  loadFlowCommandResult,
+  loadFlowFileDiff,
+  loadFlowFileTree,
+  loadFlowGitExecution,
+  loadFlowGraph,
+  loadFlowRun,
+  loadMergeReviewFileDiff,
+  loadProjectGitStatus,
+  loadSourceFileSize,
+  loadSourceFileText,
+  pauseFlowRun,
+  resumeFlowRun,
+  saveFlowCanvasLayout,
+  saveFlowGraphDraft,
+  saveFlowNodeTitle,
+  setFlowLineMainline,
+  sourceRefusal,
+  startFlowRun,
+  stopFlowRun,
+  subscribeFlowCanvasChanges,
+  subscribeProjectEvents,
+  suggestSlug,
+  timeMachineFlowRunNode,
+  uploadSourceFiles,
+  validateFlowGraphDraft,
+} from './storeLoaders'
 import { clearStoredCurrentProjectId, writeStoredCurrentProjectId } from './currentProjectStorage'
 import {
   clearDesignerSession as clearStoredDesignerSession,
@@ -658,163 +634,8 @@ export const useProjectStore = defineStore('project', () => {
     invalidateGroupTree(projectId)
   }
 
-  function createSourceEntry(projectId: string, flowId: string, kind: 'folder' | 'file', parentPath: string, name: string): Promise<void> {
-    return createSourceEntryApi(projectId, flowId, kind, parentPath, name)
-  }
-
-  function downloadSourceEntry(projectId: string, flowId: string, kind: 'folder' | 'file', path: string, fallbackName: string): Promise<SourceDownload> {
-    return downloadSourceEntryApi(projectId, flowId, kind, path, fallbackName)
-  }
-
-  function uploadSourceFiles(projectId: string, flowId: string, targetPath: string, files: readonly File[]): Promise<SourceUploadResult> {
-    return uploadSourceFilesApi(projectId, flowId, targetPath, files)
-  }
-
-  function deleteSourceEntry(projectId: string, flowId: string, kind: 'folder' | 'file', path: string): Promise<void> {
-    return deleteSourceEntryApi(projectId, flowId, kind, path)
-  }
-
-  /** What a refused command (or a failed read) means on screen: the api.ts classification (never the server's text). */
-  function sourceRefusal(error: unknown): SourceMutationRefusal {
-    return sourceMutationRefusal(error)
-  }
-
-  /** The existing identifier suggestion (POST /slug/romanize) for a Group key. */
-  function suggestSlug(text: string): Promise<string | null> {
-    return suggestProjectSlug(text)
-  }
-
-  // Flow file context. The Designer File Explorer reaches the
-  // project Git status and the active Flow's tree / Base-relative changes / diff / AI
-  // activity only through these loaders, so features/designer owns no API or store of its
-  // own. They are stateless on purpose: Flow-scoped staleness (seq guard, scope switch) is
-  // the consumer's concern, the Dialog's `requestEpoch` must not gate them, and duplicate
-  // in-flight GETs are already coalesced by `@shared/api`.
-  function loadProjectGitStatus(projectId: string): Promise<ProjectGitStatus | null> {
-    return fetchProjectGitStatus(projectId)
-  }
-
-  function loadFlowFileTree(projectId: string, groupId: string): Promise<FlowFileTree> {
-    return fetchFlowFileTree(projectId, groupId)
-  }
-
-  function loadSourceFileSize(projectId: string, groupId: string, path: string): Promise<number | null> {
-    return fetchSourceFileSize(projectId, groupId, path)
-  }
-
-  function loadSourceFileText(projectId: string, groupId: string, path: string): Promise<string> {
-    return fetchSourceFileText(projectId, groupId, path)
-  }
-
-  function loadFlowChanges(projectId: string, groupId: string, options: { base?: string } = {}): Promise<FlowChangeSet> {
-    return fetchFlowChangeSet(projectId, groupId, options)
-  }
-
-  function loadFlowFileDiff(
-    projectId: string,
-    groupId: string,
-    path: string,
-    options: { base?: string; ref?: string } = {},
-  ): Promise<FlowFileDiff> {
-    return fetchFlowFileDiff(projectId, groupId, path, options)
-  }
-
-  function loadFlowAiActivity(groupId: string, options?: { conflictProgress?: boolean }): Promise<FlowAiActivity> {
-    return fetchFlowAiActivity(groupId, options)
-  }
-
-  // flowgate.v02test.0068: the Designer's Flow tab reads each open Flow's durable Git run through this.
-  function loadFlowGitExecution(groupId: string): Promise<FlowGitExecution | null> {
-    return fetchFlowGitExecution(groupId)
-  }
-
-  // the Designer Git part's file reads. A conflict / uncommitted file is a
-  // Base checkout file (HEAD vs working tree); a merge review file is read from the frozen
-  // review candidate. Stateless like the loaders above.
-  function loadBaseFileDiff(projectId: string, path: string): Promise<BaseFileDiff> {
-    return fetchBaseFileDiff(projectId, path)
-  }
-
-  function loadMergeReviewFileDiff(groupId: string, mergeId: number, path: string): Promise<MergeReviewFileDiff> {
-    return fetchMergeReviewFileDiff(groupId, mergeId, path)
-  }
-
-  // the Designer Canvas Graph loader / saver. Stateless like
-  // the loaders above: per-Flow staleness and save batching belong to the Center session.
-  function loadFlowCanvas(flowId: string, view?: string, collapse?: readonly string[]): Promise<FlowCanvas> {
-    return fetchFlowCanvas(flowId, view, collapse)
-  }
-
-  function saveFlowCanvasLayout(flowId: string, input: FlowCanvasLayoutInput): Promise<FlowCanvasLayoutResult> {
-    return saveFlowCanvasLayoutApi(flowId, input)
-  }
-
-  // one card's title save; the version order of what is shown is the Center's.
-  function saveFlowNodeTitle(flowId: string, nodeKey: string, title: string): Promise<FlowCanvasTitleState> {
-    return nodeTitleSave(flowId, nodeKey, title)
-  }
-
-  // S3+S4: the Graph definition saver. Draft batching, version
-  // tracking and key remapping belong to the Center session's draft editor.
-  function loadFlowGraph(flowId: string): Promise<FlowGraphDefinition> {
-    return fetchFlowGraph(flowId)
-  }
-
-  function saveFlowGraphDraft(flowId: string, input: FlowGraphDraftInput): Promise<FlowGraphDraftSaveResult> {
-    return saveFlowGraphDraftApi(flowId, input)
-  }
-
-  function validateFlowGraphDraft(flowId: string, draftVersion: number): Promise<FlowGraphValidation> {
-    return validateFlowGraphDraftApi(flowId, draftVersion)
-  }
-
-  function confirmFlowGraphRevision(flowId: string, draftVersion: number, baseRevisionNo: number | null): Promise<FlowGraphConfirmResult> {
-    return confirmFlowGraphRevisionApi(flowId, draftVersion, baseRevisionNo)
-  }
-
-  // the Graph run of a Flow. Stateless like the loaders above: which
-  // run the top band shows, and the "다음 단계" / "전체 실행" / "중지" sequences, belong to the Center session.
-  function loadFlowRun(flowId: string): Promise<FlowRun | null> {
-    return fetchCurrentFlowRun(flowId)
-  }
-
-  // flowgate.v02.0061 T#14: the step / full command ("다음 단계" / "전체 실행") and Pause.
-  function startFlowRun(flowId: string, mode?: FlowRunCommand, commandRequestId?: string): Promise<FlowRunAnswer> {
-    return startFlowRunApi(flowId, mode, commandRequestId)
-  }
-
-  function pauseFlowRun(runId: string): Promise<FlowRun> {
-    return pauseFlowRunApi(runId)
-  }
-
-  function stopFlowRun(runId: string): Promise<FlowRun> {
-    return stopFlowRunApi(runId)
-  }
-
-  function resumeFlowRun(runId: string): Promise<FlowRun> {
-    return resumeFlowRunApi(runId)
-  }
-
-  // what one step / full command did (its latest, or the one starting at `commandSeq`).
-  function loadFlowCommandResult(runId: string, commandSeq?: number): Promise<FlowCommandResult> {
-    return fetchFlowCommandResult(runId, commandSeq)
-  }
-
-  // the Graph Time Machine of a done card (its context menu); the run it answers goes to the band.
-  function timeMachineFlowRunNode(runId: string, nodeKey: string): Promise<{ run: FlowRun; timeMachine: FlowRunTimeMachine }> {
-    return timeMachineFlowRunNodeApi(runId, nodeKey)
-  }
-
-  // Other tabs' / devices' Canvas changes of one project (P0008 §8). Returns the unsubscribe.
-  function subscribeFlowCanvasChanges(projectId: string, handlers: FlowCanvasChangeHandlers): () => void {
-    return subscribeFlowCanvasChangesApi(projectId, handlers)
-  }
-
-  // any event of one project over the same shared stream as the Canvas
-  // (projectEvents.ts, one EventSource per project). Returns the unsubscribe.
-  function subscribeProjectEvents(projectId: string, subscription: ProjectEventSubscription): () => void {
-    return subscribeProjectEventsApi(projectId, subscription)
-  }
+  // The stateless pass-throughs (source commands; Flow file, Git, Canvas, Graph and run loaders; event subscriptions)
+  // live in storeLoaders.ts and are re-exposed in the return below.
 
   // set by openDialog({ create: true }) and read once by ProjectDialog when it
   // opens. Not persisted; a Dialog open without the option clears it.
@@ -933,6 +754,7 @@ export const useProjectStore = defineStore('project', () => {
     saveFlowGraphDraft,
     validateFlowGraphDraft,
     confirmFlowGraphRevision,
+    setFlowLineMainline,
     loadFlowRun,
     checkFlowRevisionAdoption,
     startFlowRun,

@@ -1,5 +1,7 @@
 """one encoding verdict for worker-written JSON text, and what reuse does with damaged rows."""
-from modules.flow_gate.services import ai_text_guard as guard, encoding_probe, question_precheck as precheck
+from flowgate.ai.invoke import text_guard as guard
+from flowgate.ai.source import encoding_probe
+from flowgate.workspace.question import precheck
 
 TOKEN = {"token_id": "tok_guard_0051"}
 PROBE = encoding_probe.probe_for(TOKEN["token_id"])
@@ -101,7 +103,7 @@ def _request():
 @pytest.fixture
 def routes(store, monkeypatch):
     """The real handlers and the real token resolution; only the stores behind them are recorded."""
-    from modules.flow_gate.api.v1 import q_tapi_routes as module
+    from flowgate.workspace.question import tapi_routes as module
     calls = []
     token = dict(TOKEN, issued_to="u1", doc_ref=DOC, project="p", ai_run_id="run_guard_0051")
     monkeypatch.setattr(module.token_service, "verify", lambda raw: dict(token))
@@ -152,7 +154,9 @@ def test_worker_answer_escalation_and_search_refuse_damaged_text(routes):
     assert _error(routes.search_answers(_request(), DOC, "???? ??", 10, None, None))["field"] == "q"
     assert routes.calls == []
     routes.post_register_answer(DOC, 1, routes.RegisterAnswerRequest(body="스테이징은 에이전트가 진행합니다."), _request())
-    routes.post_escalate_to_user(DOC, 1, routes.EscalateRequest(reason="운영 배포 권한은 사용자가 정해야 합니다"), _request())
+    routes.post_escalate_to_user(DOC, 1, routes.EscalateRequest(reason="운영 배포 권한은 사용자가 정해야 합니다",
+                                                                policy_item="권한이 없어 설치나 권한 상승이 필요하면 묻는다"),
+                                 _request())
     assert routes.calls == [("answer", "스테이징은 에이전트가 진행합니다."), ("escalate", "운영 배포 권한은 사용자가 정해야 합니다")]
     assert routes.search_answers(_request(), DOC, "배포 확인", 10, None, None)["view"] == "list"
 
@@ -171,7 +175,8 @@ def test_login_session_on_the_route_is_not_checked(routes, monkeypatch):
 
 
 def test_question_guides_carry_the_transport_rule(store):
-    from modules.flow_gate.services import help_catalog, mention_service
+    from flowgate.interaction.help import help_catalog
+    from flowgate.ai.prompt.mention import service as mention_service
     for locale in ("ko", "ja", "en"):
         rule = guard.transport_rule(locale)
         # the guides whose task is to register a Q (review phase, continuous work) say it inline

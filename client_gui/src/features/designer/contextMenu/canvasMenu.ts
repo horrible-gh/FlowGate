@@ -26,6 +26,13 @@ export interface CanvasAvailability {
    * bound document (its id); without either the ID 복사 item is disabled.
    */
   readonly hasCardId?: boolean
+  /**
+   * F116-5: the arrow is a branch arrow (its source card has two or more arrows out) — `available` to continue the
+   * original line, already the `current` one, or `unsaved` (not stored yet); absent / null: no such item.
+   */
+  readonly continueLine?: 'available' | 'current' | 'unsaved' | null
+  /** F116-5: the lines may be changed now (no run lock, not read only). */
+  readonly lineEditable?: boolean
 }
 /** One item of the card's existing run menu, already judged (disabled) and worded (label) by the caller. */
 export interface CardRunItem {
@@ -46,7 +53,7 @@ export interface CanvasMenuInput extends PartInput<CanvasTarget, CanvasAvailabil
   /** The alignment / layout submenu, one group per separator (blank Canvas and multi-selected card). */
   readonly arrange?: readonly (readonly ArrangeChoice[])[]
 }
-const RUN_ICONS: Readonly<Record<CardRunCommand, string>> = { 'node.run.holdSet': '⏸', 'node.run.holdRelease': '▶', 'node.run.timeMachine': '↺' }
+const RUN_ICONS: Readonly<Record<CardRunCommand, string>> = { 'node.run.holdSet': '⏸', 'node.run.holdRelease': '▶', 'node.run.timeMachine': '↺', 'node.run.discard': '⊘', 'node.run.discardCancel': '↩' }
 function arrangeItem(command: 'canvas.arrange' | 'multi.arrange', labelKey: string, groups: readonly (readonly ArrangeChoice[])[]): MenuItem {
   const choices = groups.filter((group) => group.length)
   if (!choices.length) return a(command, labelKey, '≡')
@@ -83,7 +90,11 @@ export function canvasMenu({ target, available: v, connected, definitions = [], 
     items = [a('multi.editSettings', 'editSettings', '⚙'), s('multi-copy'), a('multi.copy', 'copy', '▣'),
       arrangeItem('multi.arrange', 'arrange', arrange), s('multi-delete'), a('multi.delete', 'delete', '×', false, true)]
   } else {
-    items = [a('edge.disconnect', 'disconnect', '⌁', !v.editable || !!v.progressed, true)]
+    // F116-5: a branch arrow also offers "continue the original line" (which arrow keeps the source card's line).
+    items = [
+      ...(v.continueLine ? [a('edge.continueLine', 'continueLine', '⤳', v.continueLine !== 'available' || !v.lineEditable), s('edge-line')] : []),
+      a('edge.disconnect', 'disconnect', '⌁', !v.editable || !!v.progressed, true),
+    ]
   }
   return makeMenu(target, items, connected)
 }

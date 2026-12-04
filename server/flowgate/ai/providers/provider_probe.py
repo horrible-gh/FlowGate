@@ -1,0 +1,348 @@
+"""AI-provider connection test / launch probe.
+
+The AI-provider settings had no way to check whether a registered `cli_command` actually
+runs on THIS host before a real document run fired it. The only feedback was
+a document run failing deep in the chain with `end_reason == "all_providers_failed"`, which
+reads to the operator as "the provider just doesn't work". This module ports the pattern
+Git settings already uses — `git_service.test_connection()` driven by GitSettingsView's
+"Test connection" button, which tests the CURRENT form values before saving —
+to the AI-provider path.
+
+It is a *launch* probe, not an end-to-end model call: it starts `cli_command` through the
+same executor a real run uses (`process_runner.popen_kwargs`, shell=True), feeds the prompt
+on stdin as UTF-8 bytes (the invoke path's contract — args are forbidden, cp932 truncation,
+), waits a few seconds, and reports what happened:
+
+    - command_failed : exited non-zero quickly (e.g. codex's platform-specific
+                       `--sandbox` rejecting Windows — the review H1). stderr tail is the
+                       diagnostic the operator could not otherwise see.
+    - ok             : exited 0 within the window.
+    - launched       : still running at timeout (killed). The binary resolved and did not
+                       fail immediately — the most a short probe can confirm for an
+                       interactive CLI.
+
+Every result also carries `permission_skip`: whether the command that was tested runs with
+permission confirmation switched off. A CLI parked on an approval prompt
+and a CLI thinking hard about the prompt are the same observation from out here, so the
+probe states the mode rather than letting `launched` be read as "unattended runs work".
+
+Nothing is persisted. Requires the same permission as saving the provider, so it grants no
+new ability — saving already lets that principal register an arbitrary shell command.
+"""
+from __future__ import annotations
+
+import logging
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from flowgate.infra.process import process_runner
+from flowgate.delivery.verify.runs import command as _tcs
+from flowgate.account.settings.ai import service as _ai_settings
+
+logger = logging.getLogger(__name__)
+
+# Short by design: we are checking that the command *starts* and does not fail immediately,
+# not that a model round-trip completes. Long enough to let a doomed launch (bad flag,
+# unsupported sandbox, command-not-found) surface its non-zero exit and stderr.
+PROBE_TIMEOUT_SEC = 12
+# stdout/stderr are truncated to a tail — matches the 500-char fallback_history detail the
+# invoke path already keeps, but a little roomier for interactive diagnosis.
+OUTPUT_TAIL_CHARS = 2000
+# Fed on stdin when the form carries no prompt. Codex / Copilot exit non-zero on an empty stdin
+# ("No prompt provided"), so an empty probe reported every non-Claude CLI as broken
+#.
+DEFAULT_PROBE_PROMPT = "hi"
+
+
+def probe_provider(form: dict) -> dict:
+    """Run one connection test for the given editor form values.
+
+    `form` keys: exec_type, kind, cli_command, api_base_url, prompt (all optional; an empty
+    prompt falls back to DEFAULT_PROBE_PROMPT).
+    Never raises — every failure mode is reported in the returned dict so the UI always has
+    something to show.
+    """
+    exec_type = (form.get("exec_type") or "cli").strip()
+    kind = (form.get("kind") or "").strip()
+    host_os = _tcs.current_os()
+    host_shell = _tcs.current_shell()
+
+    base = {
+        "ok": True,
+        "exec_type": exec_type,
+        "kind": kind,
+        "os": host_os,
+        "shell": host_shell,
+        "launched": False,
+        "timed_out": False,
+        "permission_skip": False,
+        "exit_code": None,
+        "duration_ms": None,
+        "stdout_tail": "",
+        "stderr_tail": "",
+    }
+
+    # F130: a saved system API connection gets one real prompt over the run transport.
+    if exec_type == "api" and (form.get("provider_id") or "").strip():
+        return _probe_saved_api(base, form["provider_id"].strip())
+
+    # API providers are reached over HTTP, not spawned — a launch probe does not apply.
+    # Report cleanly rather than pretending to test something (R1 scope is CLI).
+    if exec_type != "cli":
+        return {**base, "status": "skipped", "reason": "not_cli",
+                "message": "Connection test currently supports CLI providers only."}
+
+    # a remote CLI connection runs only on its Agent.
+    # This launch probe would spawn it here, so it is refused like the other run-less paths.
+    if (form.get("exec_location") or "local") == "remote":
+        return {**base, "status": "skipped", "reason": "remote_cli_unsupported",
+                "message": "Remote CLI connections run only on their Agent; this server does not launch them."}
+
+    cli_command = (form.get("cli_command") or "").strip()
+    if cli_command == "":
+        return {**base, "status": "skipped", "reason": "required_for_cli",
+                "message": "Enter a command before testing."}
+
+    # probe the command the invoke path would actually spawn, not the raw
+    # stored string. Without this the probe is not just inaccurate but inverted for codex —
+    # the mkdtemp() cwd below is never a git repo, so `codex exec` exits 1 before reading
+    # stdin and every codex provider, however correct, comes back `command_failed`.
+    cli_command = _ai_settings.normalize_cli_command(kind, cli_command)
+    permission_rule = _ai_settings.permission_skip_rule(kind)
+    permission_skip = _ai_settings.has_permission_skip(kind, cli_command)
+
+    from flowgate.ai.invoke.engine.providers.cli import _agy_exit, _cli_stdin
+
+    prompt = _cli_stdin(kind, form.get("prompt") or DEFAULT_PROBE_PROMPT)
+
+    # A throwaway scratch dir as cwd, so a command that writes files does not touch the
+    # project tree. The env mirrors the three keys the invoke path injects (with harmless
+    # values — this is not an authenticated run) plus FLOWGATE_OS / FLOWGATE_SHELL so the
+    # child can tell which host it is on.
+    root = Path(tempfile.mkdtemp(prefix="flowgate_probe_"))
+    env = {
+        "FLOWGATE_TOKEN": "",
+        "FLOWGATE_SCRATCH": str(root),
+        "FLOWGATE_API_BASE": (form.get("api_base_url") or "").strip(),
+        "FLOWGATE_OS": host_os,
+        "FLOWGATE_SHELL": host_shell,
+    }
+
+    started = time.monotonic()
+    try:
+        timed_out, exit_code, stdout, stderr = _run_probe(
+            cli_command, root, PROBE_TIMEOUT_SEC, env, prompt,
+        )
+    except Exception as exc:  # noqa: BLE001 — the probe must never surface as a 500
+        logger.warning("provider probe crashed", exc_info=True)
+        return {**base, "status": "command_failed", "reason": "command_failed",
+                "message": f"Could not launch the command: {exc}",
+                "stderr_tail": str(exc)[-OUTPUT_TAIL_CHARS:]}
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+    if kind == "gemini" and not timed_out:
+        exit_code, stderr = _agy_exit(stdout or "", stderr or "", exit_code)
+    duration_ms = int((time.monotonic() - started) * 1000)
+    result = {
+        **base,
+        "duration_ms": duration_ms,
+        "timed_out": timed_out,
+        "permission_skip": permission_skip,
+        "exit_code": exit_code,
+        "stdout_tail": (stdout or "")[-OUTPUT_TAIL_CHARS:],
+        "stderr_tail": (stderr or "")[-OUTPUT_TAIL_CHARS:],
+    }
+
+    if timed_out:
+        # Still running when we pulled the plug: the binary resolved and did not fail fast.
+        # For an interactive CLI waiting on a model, this is the healthy signal — and it is
+        # also what a CLI stopped at an approval prompt looks like, which is why the mode is
+        # spelled out for a kind that has one.
+        waiting = "" if (permission_rule is None or permission_skip) else (
+            " Note: this command still asks before it reads, writes or runs anything, and a"
+            " FlowGate run has nobody to answer that prompt. Switch the permission-skip"
+            " option on if this host needs unattended tool use."
+        )
+        return {**result, "launched": True, "status": "launched",
+                "message": (
+                    f"Command launched and was still running after {PROBE_TIMEOUT_SEC}s "
+                    f"(then stopped). It did not fail immediately.{waiting}"
+                )}
+    if exit_code == 0:
+        return {**result, "launched": True, "status": "ok",
+                "message": f"Command exited 0 under {host_shell}."}
+    return {**result, "launched": False, "status": "command_failed",
+            "reason": "command_failed",
+            "message": (
+                f"Command exited with code {exit_code} under {host_shell}. "
+                f"See the error output below."
+            )}
+
+
+API_PROBE_TIMEOUT_SEC = 30
+
+
+# F130: Agent-leg failures of a remote API connection the screen words on its own; any other
+# remote code is shown as the generic remote_agent_failed (the code stays in the message).
+REMOTE_API_PROBE_REASONS = frozenset({
+    "remote_agent_unassigned", "remote_agent_unavailable", "remote_agent_offline",
+    "remote_agent_no_response", "remote_agent_rejected", "remote_agent_failed_before_start",
+    "remote_agent_workdir_unset", "remote_api_curl_missing", "ai_api_capability_missing",
+    "ai_cli_capability_missing",
+})
+
+
+def _remote_probe_reason(detail: str) -> str:
+    code, _, rest = detail.partition(":")
+    sub = rest.strip().split(" ")[0] if rest else ""
+    if sub in REMOTE_API_PROBE_REASONS:
+        return sub
+    return code if code in REMOTE_API_PROBE_REASONS else "remote_agent_failed"
+
+
+def _probe_saved_api(base: dict, provider_id: str) -> dict:
+    """F130: one baseline prompt to a saved system API connection, with its stored key.
+
+    status: ok (answered) | api_failed (reason = connection-test cause: auth_failed,
+    endpoint_not_found, model_not_found, rate_limited, transport_failed, timeout,
+    empty_response, ... or, for a remote API connection, why its Agent could not make the
+    call: remote_agent_offline, ai_api_capability_missing, remote_api_curl_missing, ...) |
+    skipped (reason = why it could not be tried). A remote API connection is tried on its
+    Agent, never from this server. Nothing is stored and neither the key nor the response
+    body is returned."""
+    from flowgate.ai.invoke.engine import runtime as rt
+    from flowgate.ai.providers import connection_test as ct
+
+    try:
+        subject = ct.resolve_subject(ct.EVALUATION_SCOPE, provider_id, fingerprint=False)
+    except ct.ConnectionTestError as exc:
+        return {**base, "status": "skipped", "reason": exc.code,
+                "message": "This API connection cannot be tested now (disabled, missing or no API key)."}
+    except Exception:  # noqa: BLE001 — the probe must never surface as a 500
+        logger.warning("api provider probe could not resolve %s", provider_id, exc_info=True)
+        return {**base, "status": "skipped", "reason": "internal_error",
+                "message": "Could not read this API connection."}
+    if subject.exec_type != "api":
+        return {**base, "status": "skipped", "reason": "not_api",
+                "message": "This connection is not an API connection."}
+    remote = subject.exec_location == "remote"
+    base = {**base, "kind": subject.kind, "exec_location": subject.exec_location}
+    started = time.monotonic()
+    try:
+        outcome = ct.execute_prompt(subject, ct.BASELINE, rt.ProbeHandle(), API_PROBE_TIMEOUT_SEC,
+                                    max_tokens=100)
+    except Exception:  # noqa: BLE001
+        logger.warning("api provider probe crashed", exc_info=True)
+        outcome = rt.ProbeOutcome(rt.PROBE_TRANSPORT_FAILED)
+    return _api_probe_result(base, outcome, remote, started)
+
+
+def _api_probe_result(base: dict, outcome, remote: bool, started: float) -> dict:
+    """The probe answer of one API prompt (system or personal, local or remote)."""
+    from flowgate.ai.invoke.engine import runtime as rt
+    from flowgate.ai.providers import connection_test as ct
+    from flowgate.ai.providers import endpoint_guard
+
+    result = {**base, "duration_ms": int((time.monotonic() - started) * 1000),
+              "timed_out": outcome.kind == rt.PROBE_TIMEOUT}
+    if outcome.kind == rt.PROBE_OK and outcome.text.strip():
+        where = " through its Agent" if remote else ""
+        return {**result, "launched": True, "status": "ok", "message": f"The API answered{where}."}
+    if outcome.kind == rt.PROBE_LAUNCH_FAILED and outcome.detail == endpoint_guard.CODE_BLOCKED:
+        return {**result, "status": "api_failed", "reason": endpoint_guard.CODE_BLOCKED,
+                "message": "The API address is not a public internet address; nothing was sent."}
+    if remote and outcome.kind == rt.PROBE_LAUNCH_FAILED and outcome.detail:
+        reason = _remote_probe_reason(outcome.detail)
+        return {**result, "status": "api_failed", "reason": reason,
+                "message": f"The Agent could not make the API call: {outcome.detail}."}
+    reason = ("empty_response" if outcome.kind == rt.PROBE_OK
+              else ct.FAILURE_REASON.get(outcome.kind, "transport_failed"))
+    return {**result, "status": "api_failed", "reason": reason,
+            "message": f"The API connection test failed: {reason}."}
+
+
+def probe_user_api(owner_user_id: str, provider_id: str) -> dict:
+    """F130: 실행 확인 of the caller's own saved API connection -- one baseline prompt with
+    its stored key. A local one is called by this server toward a public address only
+    (personal_api); a remote one by its Agent (remote_api). Another user's AI or a system AI
+    is never tried here. Same answer shape as the system probe; nothing is stored and
+    neither the key nor the response body is returned."""
+    from flowgate.account.settings.ai import service as ai_settings
+    from flowgate.ai.invoke.engine import runtime as rt
+    from flowgate.ai.invoke.engine.providers import personal_api, remote_api
+    from flowgate.ai.providers import connection_test as ct
+
+    base = {
+        "ok": True, "exec_type": "api", "kind": "", "os": _tcs.current_os(),
+        "shell": _tcs.current_shell(), "launched": False, "timed_out": False,
+        "permission_skip": False, "exit_code": None, "duration_ms": None,
+        "stdout_tail": "", "stderr_tail": "",
+    }
+    try:
+        provider = ai_settings.selectable_provider(None, provider_id, owner_user_id)
+    except Exception:  # noqa: BLE001 — the probe must never surface as a 500
+        logger.warning("personal api probe could not resolve %s", provider_id, exc_info=True)
+        return {**base, "status": "skipped", "reason": "internal_error",
+                "message": "Could not read this API connection."}
+    if provider is None or provider.get("owner_scope") != "user":
+        return {**base, "status": "skipped", "reason": "provider_unavailable",
+                "message": "This API connection cannot be tested now (disabled or missing)."}
+    if provider.get("exec_type") != "api":
+        return {**base, "status": "skipped", "reason": "not_api",
+                "message": "This connection is not an API connection."}
+    if not provider.get("api_key_set"):
+        return {**base, "status": "skipped", "reason": "api_key_not_set",
+                "message": "This API connection has no API key."}
+    remote = provider.get("exec_location") == "remote"
+    base = {**base, "kind": provider.get("kind") or "", "exec_location": "remote" if remote else "local"}
+    started = time.monotonic()
+    try:
+        complete = remote_api.complete_prompt if remote else personal_api.complete_prompt
+        outcome = complete(provider, ct.BASELINE, timeout=API_PROBE_TIMEOUT_SEC, max_tokens=100)
+    except Exception:  # noqa: BLE001
+        logger.warning("personal api probe crashed", exc_info=True)
+        outcome = rt.ProbeOutcome(rt.PROBE_TRANSPORT_FAILED)
+    return _api_probe_result(base, outcome, remote, started)
+
+
+def _run_probe(
+    cmd: str,
+    root: Path,
+    timeout: int,
+    env: dict,
+    prompt: str,
+) -> tuple[bool, "int | None", str, str]:
+    """Spawn cmd, feed `prompt` on stdin (UTF-8), and wait up to `timeout` seconds.
+
+    Returns (timed_out, exit_code, stdout, stderr). On timeout the whole process tree is
+    killed (reusing the invoke path's primitives) and partial output is recovered.
+    """
+    kwargs = process_runner.popen_kwargs(root, env, include_stdio=True,
+                                         policy=process_runner.CHILD_ENV_POLICY_CLI)
+    kwargs["stdin"] = subprocess.PIPE
+
+    proc = subprocess.Popen(cmd, **kwargs)
+    try:
+        stdout, stderr = proc.communicate(input=prompt.encode("utf-8"), timeout=timeout)
+        return (
+            False,
+            proc.returncode,
+            process_runner.safe_decode(stdout),
+            process_runner.safe_decode(stderr),
+        )
+    except subprocess.TimeoutExpired:
+        process_runner.kill_process_tree(proc)
+        try:
+            stdout, stderr = proc.communicate(timeout=5)
+        except Exception:
+            stdout, stderr = b"", b""
+        return (
+            True,
+            None,
+            process_runner.safe_decode(stdout),
+            process_runner.safe_decode(stderr),
+        )

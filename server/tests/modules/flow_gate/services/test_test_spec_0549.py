@@ -29,8 +29,8 @@ from contextlib import contextmanager
 import pytest
 from fastapi import HTTPException
 
-from modules.flow_gate.services import test_spec_service as spec
-from modules.flow_gate.workflow import pipeline_service as _pipeline_at_import
+from flowgate.delivery.verify.runs import spec
+from flowgate.flow.workflow.pipeline import service as _pipeline_at_import
 
 # The env fixture replaces pipeline_service.transition_document_review with a recorder (the
 # TSR submit/approve it drives). The 0684 approval tests need the real one for the TS.
@@ -152,6 +152,11 @@ def test_spec_validation_reports_each_boundary(mutation, code):
     assert code in {err["code"] for err in parsed["errors"]}, parsed["errors"]
 
 
+def _saved(cases):
+    """What a save stores (F81): the cases written in the new words and read back."""
+    return spec.parse_spec(spec.render_spec_document(cases, title="t"))["cases"]
+
+
 def test_structured_editor_payload_round_trips_through_the_canonical_markdown():
     parsed = spec.parse_spec(SPEC)
     body = spec.render_spec_body(parsed["cases"], title="권한 시험사양", intro="범위: 문서 수정 권한.")
@@ -162,12 +167,85 @@ def test_structured_editor_payload_round_trips_through_the_canonical_markdown():
     assert doc.startswith("---\nproject: flowgate\ntest_contract_version: 2\n---\n")
     assert doc.endswith(body)
     again = spec.parse_spec(doc)
-    assert again["errors"] == [] and again["cases"] == parsed["cases"]
+    assert again["errors"] == []
+    # F81: an earlier case is read as it was written, and saved in the new words -- content
+    # (its requirement and precondition as one), check and checker -- with nothing else lost.
+    assert "- execution_mode:" not in doc and "- requirement:" not in doc and "- precondition:" not in doc
+    for before, after in zip(parsed["cases"], again["cases"], strict=True):
+        assert (before["requirement"] or before["precondition"]) and (after["requirement"], after["precondition"]) == ("", "")
+        assert after["content"] == before["content"] == "\n".join(
+            part for part in (before["requirement"], before["precondition"]) if part)
+        for key in ("case_id", "title", "check", "checker", "execution_mode", "required", "category",
+                    "input", "procedure", "expected", "check_points", "run_command"):
+            assert after[key] == before[key], key
+    assert [(c["check"], c["checker"]) for c in again["cases"]] == [
+        ("code", None), ("manual", "human"), ("manual", "external")]
+    # saving what was saved changes nothing.
+    assert _saved(again["cases"]) == again["cases"]
     assert spec.spec_intro(doc) == "범위: 문서 수정 권한."
     cases, errors = spec.validate_cases_payload([{**parsed["cases"][0], "case_id": "tc-9"}])
     assert errors == [] and cases[0]["case_id"] == "TC-9"
     _cases, errors = spec.validate_cases_payload([{"case_id": "TC-1", "title": "x"}])
-    assert {e["field"] for e in errors} >= {"category", "requirement", "procedure", "expected"}
+    assert {e["field"] for e in errors} == {"procedure", "expected", "check"}
+
+
+def test_f81_case_shape_checks_results_remarks_and_evidence_tags():
+    # a case written in the new words: content / check / checker, no earlier field needed.
+    cases, errors = spec.validate_cases_payload([
+        {"case_id": "TC-1", "title": "코드", "content": "무엇을\n어떤 상태에서", "procedure": "1. 실행",
+         "expected": "exit 0", "check": "code", "run_command": "npm test"},
+        {"case_id": "TC-2", "title": "수동", "procedure": "화면 확인", "expected": "보임",
+         "check": "manual", "run_command": "left over"},
+    ])
+    assert errors == []
+    assert [(c["check"], c["checker"], c["execution_mode"], c["required"]) for c in cases] == [
+        ("code", None, "automated", True), ("manual", None, "ai", True)]
+    assert cases[0]["content"] == "무엇을\n어떤 상태에서" and cases[1]["run_command"] == ""
+    _cases, errors = spec.validate_cases_payload([
+        {"case_id": "TC-1", "title": "x", "procedure": "p", "expected": "e", "check": "robot"},
+        {"case_id": "TC-2", "title": "x", "procedure": "p", "expected": "e", "check": "manual", "checker": "cat"}])
+    assert [e["code"] for e in errors] == ["invalid_check", "invalid_checker"]
+    # earlier words map onto the two checks; blocked reads as skip.
+    assert [spec.check_of_mode(mode) for mode in spec.EXECUTION_MODES] == [
+        ("code", None), ("manual", "ai"), ("manual", "human"), ("manual", "external")]
+    assert [spec.case_result_of(status) for status in spec.STATUSES] == ["pass", "fail", "skip", "not_run"]
+    # the case window's result: the new words, who recorded it, and a skip's reason.
+    rows = spec.normalize_results(
+        [{"case_id": "TC-1", "result": "pass"}, {"case_id": "TC-2", "result": "skip", "skip_reason": "장비 없음"},
+         {"case_id": "TC-3", "status": "BLOCKED"}],
+        submitted_by="kim", now="t", actor_kind="human")
+    assert [(r["status"], r["skip_reason"], r["result_by"]) for r in rows] == [
+        ("PASS", "", {"kind": "human", "name": "kim"}), ("BLOCKED", "장비 없음", {"kind": "human", "name": "kim"}),
+        ("BLOCKED", "", {"kind": "human", "name": "kim"})]
+    with pytest.raises(spec.SpecResultError) as exc:
+        spec.normalize_results([{"case_id": "TC-1", "result": "skip"}, {"case_id": "TC-2", "result": "green"}],
+                               submitted_by="u", now="t")
+    assert {e["code"] for e in exc.value.errors} == {"skip_reason_required", "invalid_status"}
+    mapped = spec.map_results(cases, rows)["cases"]
+    assert [(m["check"], m["skip_reason"], (m["result_by"] or {}).get("kind")) for m in mapped] == [
+        ("code", "", "human"), ("manual", "장비 없음", "human")]
+    assert spec.case_result_counts(mapped) == {"total": 2, "not_run": 0, "pass": 1, "fail": 0, "skip": 1}
+    stored = spec.stored_case_to_row({"case_no": "TC-9", "case_status": "BLOCKED",
+                                      "case_meta": '{"execution_mode": "external", "requirement": "R", "precondition": "P"}'})
+    assert (stored["result"], stored["check"], stored["checker"], stored["content"]) == ("skip", "manual", "external", "R\nP")
+    # remarks and evidence tags: the shapes the other F81 work builds on.
+    remark = spec.normalize_remark({"text": " 기대 결과가 모호함 ", "phase": "test_run"}, author_kind="human", author_name="kim")
+    assert remark == {"text": "기대 결과가 모호함", "phase": "test_run", "author_kind": "human", "author_name": "kim"}
+    assert spec.normalize_remark({"text": "x"}, author_kind="ai", author_name="reviewer")["phase"] == "case_write"
+    for bad in ({"text": ""}, {"text": "x", "phase": "later"}):
+        with pytest.raises(spec.SpecResultError):
+            spec.normalize_remark(bad, author_kind="human", author_name="kim")
+    assert spec.normalize_remark_state("Resolved") == "resolved" and spec.normalize_remark_reply("a\nb") == "a b"
+    shaped = spec.shape_remark({"remark_id": "tcr_1", "case_id": "TC-001", "body": "x", "phase": "case_write",
+                                "state": "open", "author_kind": "ai", "author_name": "reviewer"})
+    assert shaped["author"] == {"kind": "ai", "name": "reviewer"} and shaped["ai_reply"] is None
+    assert spec.remark_counts([shaped, {**shaped, "case_id": "tc-1", "state": "resolved"}]) == {"TC-1": {"open": 1, "resolved": 1}}
+    assert spec.normalize_evidence_tag({"case_id": "tc-1", "kind": "LOG", "attempt": 2}) == {"case_id": "TC-1", "kind": "log", "attempt": 2}
+    with pytest.raises(spec.SpecResultError):
+        spec.normalize_evidence_tag({"case_id": "TC-1", "kind": "video"})
+    tags = [{"case_id": "TC-1", "kind": "output", "attempt": 1}, {"case_id": "TC-1", "kind": "output", "attempt": 2},
+            {"case_id": "TC-1", "kind": "log", "attempt": 2}]
+    assert spec.evidence_counts(tags) == {"TC-1": {"input": 0, "log": 1, "output": 1, "total": 2}}
 
 
 # ── 2. Result model: payload, JUnit XML, mapping, overall ───────────────────────
@@ -272,7 +350,7 @@ def test_overall_is_computed_from_required_cases(statuses, overall):
 # ── 3. Service against a real migrated SQLite result store ─────────────────────
 
 
-from modules.flow_gate.db import connection as db_connection
+from flowgate.infra.db import connection as db_connection
 
 
 class _Store(db_connection.FlowGateStore):
@@ -339,15 +417,16 @@ def env(monkeypatch, tmp_path, migrated_sqlite_db):
     monkeypatch.setenv("ALLOWED_ORIGIN", "http://127.0.0.1")
     monkeypatch.setenv("CONTEXT", "test")
     monkeypatch.setenv("DB_TYPE", "sqlite")
-    from modules.flow_gate.db import ai_invoke_paused_chains as db_paused
-    from modules.flow_gate.db import test_runs as db_test_runs
-    from modules.flow_gate.db import events as db_events
-    from modules.flow_gate.db import tokens as db_tokens
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.services import ai_invoke_service, failure_origin_review_service
-    from modules.flow_gate.services import test_run_service as svc
-    from modules.flow_gate.services.ai_invoke import chain as ai_chain
-    from modules.flow_gate.workflow import event_logger, pipeline_service
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
+    from flowgate.delivery.verify.repository import ts_runs as db_test_runs
+    from flowgate.flow.workflow.repository import events as db_events
+    from flowgate.account.identity.repository import tokens as db_tokens
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.delivery.report.review import failure_origin_review as failure_origin_review_service
+    from flowgate.delivery.verify.runs import service as svc
+    from flowgate.ai.invoke.engine import chain as ai_chain
+    from flowgate.flow.workflow.pipeline import event_logger, service as pipeline_service
 
     store = _Store(migrated_sqlite_db("spec_0549.db"))
     # Every imported get_store (document locks and file ownership included)
@@ -355,9 +434,9 @@ def env(monkeypatch, tmp_path, migrated_sqlite_db):
     monkeypatch.setattr(db_connection, "STORE", store)
     monkeypatch.setattr(db_test_runs, "get_store", lambda: store)
     # Generated TSR ownership checks must read this suite's migrated database too.
-    from modules.flow_gate.graph_workflow.store import definition_store
+    from flowgate.flow.graph.store import definition_store
     monkeypatch.setattr(definition_store, "get_store", lambda: store)
-    from modules.flow_gate.db import groups as db_groups
+    from flowgate.workspace.project.repository import groups as db_groups
     monkeypatch.setattr(db_groups, "get_store", lambda: store)
     monkeypatch.setattr(db_events, "insert_event", lambda *args, **kwargs: 1)
     e = _Env()
@@ -369,7 +448,11 @@ def env(monkeypatch, tmp_path, migrated_sqlite_db):
     e.contents[TS_ID] = SPEC
     # this suite has no Group worktree, so results are recorded without a Basis
     # (the compat rule). Suites that judge a Basis stub ``test_basis_service.resolve``.
-    from modules.flow_gate.services import source_fingerprint
+    from flowgate.ai.source import source_fingerprint
+    from flowgate.delivery.report.self_check import service as tr_self_check_service
+    # Admission has a managed directory; source measurement remains stubbed below.
+    monkeypatch.setattr(tr_self_check_service.git_service, "effective_src_root_ex",
+                        lambda *args: (str(tmp_path), "worktree"))
 
     def no_worktree(project_id, group_id):
         raise source_fingerprint.SourceFingerprintError("group_worktree_unavailable", "no worktree")
@@ -427,9 +510,9 @@ def env(monkeypatch, tmp_path, migrated_sqlite_db):
 
     monkeypatch.setattr(db_tokens, "get_latest_consumed_by_scope_doc_ref",
                         lambda _s, _r: e.chain_token)
-    import modules.flow_gate.workflow.routers.workflow as workflow_router
+    import flowgate.flow.workflow.pipeline.routes as workflow_router
     monkeypatch.setattr(workflow_router, "_get_user_permissions", lambda _u: {"document.approve"})
-    from modules.flow_gate.db import users as db_users
+    from flowgate.account.identity.repository import users as db_users
     monkeypatch.setattr(db_users, "get_by_id", lambda uid: {"user_id": uid, "is_admin": 1})
 
     monkeypatch.setattr(db_paused, "get_by_group", lambda _g: e.paused_row)
@@ -638,8 +721,8 @@ def test_tsr_report_lists_every_case_even_when_failing(env, tmp_path):
 
 
 def test_approval_guard_blocks_a_non_pass_tsr_and_allows_pass(env):
-    from modules.flow_gate.workflow import pipeline_service
-    from modules.flow_gate.workflow.pipeline_service import TransitionError
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
+    from flowgate.flow.workflow.pipeline.service import TransitionError
 
     _submit(env, [{"case_id": "TC-001", "status": "PASS"}, {"case_id": "TC-002", "status": "BLOCKED"}])
     tsr = env.docs[TSR_ID]
@@ -664,8 +747,8 @@ def test_approval_guard_blocks_a_non_pass_tsr_and_allows_pass(env):
 
 
 def test_report_only_spec_has_no_gate_bypass(env):
-    from modules.flow_gate.workflow import pipeline_service
-    from modules.flow_gate.workflow.pipeline_service import TransitionError
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
+    from flowgate.flow.workflow.pipeline.service import TransitionError
 
     tsr = {"doc_id": TSR_ID, "target_id": TS_ID, "type_code": "TSR"}
     tsr["meta"] = json.dumps({"overall": "PASS"})
@@ -684,8 +767,8 @@ def test_legacy_run_does_not_exempt_current_spec(env):
 
 
 def test_ts_approval_requires_a_valid_specification(env):
-    from modules.flow_gate.workflow import pipeline_service
-    from modules.flow_gate.workflow.pipeline_service import TransitionError
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
+    from flowgate.flow.workflow.pipeline.service import TransitionError
 
     ts = env.docs[TS_ID]
     pipeline_service._require_test_gate_for_approval(ts)  # valid spec
@@ -697,9 +780,9 @@ def test_ts_approval_requires_a_valid_specification(env):
 
 
 def test_tr_approval_does_not_require_test_pass_or_snapshot(monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service as pipeline
-    from modules.flow_gate.services import test_run_service as runner
-    from modules.flow_gate.services import workflow_rework_service
+    from flowgate.flow.workflow.pipeline import service as pipeline
+    from flowgate.delivery.verify.runs import service as runner
+    from flowgate.flow.workflow.decision import rework as workflow_rework_service
 
     doc = {"doc_id": "flowgate.default.0632.0012-TR", "type_code": "TR",
            "group_id": GROUP, "project_id": "flowgate", "id": 52,
@@ -820,7 +903,7 @@ def test_manual_fail_is_left_to_the_human(env):
 
 
 def test_failure_origin_evidence_and_rework_wording_for_a_spec_run(env):
-    from modules.flow_gate.services import failure_origin_review_service as fo
+    from flowgate.delivery.report.review import failure_origin_review as fo
 
     _chain(env, target_seq=14)
     recorded, _ = _submit(env, [{"case_id": "TC-001", "status": "PASS"},
@@ -897,7 +980,7 @@ def test_test_run_mention_follows_the_contract(env):
 
 
 def test_ts_authoring_guide_defaults_to_the_specification_in_every_locale():
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
 
     for locale in ("ko", "en", "ja"):
         text = mention_service._ts_authoring_section(locale)
@@ -908,7 +991,7 @@ def test_ts_authoring_guide_defaults_to_the_specification_in_every_locale():
 
 
 def test_test_gate_stop_codes_are_resumable_and_keep_the_chain(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import finalize, runtime
+    from flowgate.ai.invoke.engine import finalize, runtime
 
     assert {"test_run_pending", "test_gate_blocked"} <= runtime.RESUMABLE_STOP_CODES
     assert "test_run_pending" not in runtime.NOTIFY_STOP_CODES
@@ -917,7 +1000,7 @@ def test_test_gate_stop_codes_are_resumable_and_keep_the_chain(monkeypatch):
     assert "test_run_pending" in finalize._CHAIN_KEEPING_STOPS
 
     calls = []
-    from modules.flow_gate.services import test_run_service
+    from flowgate.delivery.verify.runs import service as test_run_service
 
     monkeypatch.setattr(test_run_service, "resume_test_gate_chain_for_hop",
                         lambda doc_id, **kw: calls.append((doc_id, kw)) or {"action": "resumed"})
@@ -933,8 +1016,8 @@ def test_test_gate_stop_codes_are_resumable_and_keep_the_chain(monkeypatch):
 
 def test_the_handing_hop_parks_the_ordinary_durable_row_with_its_chain(monkeypatch):
     """The inbox tag → finalize → ai_invoke_paused_chains path the resume later consumes."""
-    from modules.flow_gate.db import ai_invoke_paused_chains as db_paused
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused
+    from flowgate.ai.invoke.engine import finalize
 
     run = {
         "run_id": "aiv_hop", "group_id": GROUP, "doc_ref": f"{GROUP}.0001-R", "mode": "continuous",
@@ -959,7 +1042,7 @@ def test_the_handing_hop_parks_the_ordinary_durable_row_with_its_chain(monkeypat
 
 
 def test_mark_chain_stop_carries_the_test_gate_document(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.ai.invoke.engine import finalize
 
     live = {"run_id": "aiv_1"}
 
@@ -973,7 +1056,7 @@ def test_mark_chain_stop_carries_the_test_gate_document(monkeypatch):
 
 
 def test_inbox_spec_submission_is_validated_before_numbering():
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     assert inbox_routes._spec_ts_submission_failure(LEGACY_TS) is None
     assert inbox_routes._spec_ts_submission_failure(SPEC) is None
@@ -1004,8 +1087,8 @@ def test_inbox_test_run_records_spec_results_and_tags_the_chain(env, monkeypatch
     from unittest.mock import MagicMock
 
     from inbox_client import post_inbox
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     _chain(env, target_seq=target, next_incomplete=12, row=False)
     monkeypatch.setattr(inbox_routes.token_service, "verify", lambda _raw: _token(target))
@@ -1032,7 +1115,7 @@ def test_inbox_test_run_invalid_results_do_not_consume_the_token(env, monkeypatc
     from unittest.mock import MagicMock
 
     from inbox_client import post_inbox
-    from modules.flow_gate.api import inbox_routes
+    from flowgate.workspace.document.inbox import routes as inbox_routes
 
     monkeypatch.setattr(inbox_routes.token_service, "verify", lambda _raw: _token(14))
     monkeypatch.setattr(env.svc, "token_can_run_tests", lambda *_a, **_k: True)
@@ -1049,7 +1132,7 @@ def test_inbox_test_run_invalid_results_do_not_consume_the_token(env, monkeypatc
 def test_ui_results_route_records_and_reports(env, monkeypatch):
     from starlette.requests import Request
 
-    from modules.flow_gate.api.v1 import test_run_routes
+    from flowgate.delivery.verify.runs import routes as test_run_routes
 
     monkeypatch.setattr(test_run_routes, "verify_bearer",
                         lambda _r: {"_is_user_jwt": True, "issued_to": "usr_admin", "is_admin": 1})
@@ -1067,7 +1150,7 @@ def test_ui_results_route_records_and_reports(env, monkeypatch):
 
 
 def test_structured_editor_route_saves_through_the_content_path(env, monkeypatch):
-    from modules.flow_gate.documents.routers import documents as documents_router
+    from flowgate.workspace.document.core import routes as documents_router
 
     saved = {}
     monkeypatch.setattr(documents_router.document_service, "get_document", lambda doc_id: env.docs.get(doc_id))
@@ -1089,7 +1172,7 @@ def test_structured_editor_route_saves_through_the_content_path(env, monkeypatch
     documents_router.save_test_spec(TS_ID, body, current_user={"user_id": "usr_admin"})
     assert saved["doc_id"] == TS_ID
     assert saved["content"].startswith("---\nproject: flowgate\ntype: TS\ntest_contract_version: 2\n---\n")
-    assert spec.parse_spec(saved["content"])["cases"] == cases
+    assert spec.parse_spec(saved["content"])["cases"] == _saved(cases)
 
     bad = documents_router.TestSpecSaveBody(cases=[{**cases[0], "category": "happy"}], title="t")
     with pytest.raises(HTTPException) as exc:
@@ -1103,7 +1186,7 @@ def test_structured_editor_route_saves_through_the_content_path(env, monkeypatch
 
 
 def test_work_plan_keeps_ts_tsr_two_document_set_without_tsc():
-    from modules.flow_gate.documents import constants
+    from flowgate.workspace.document.core import constants
 
     assert constants.WORK_PLAN_PAIR_MAP.get("TS") == "TSR"
     flat = json.dumps({k: sorted(v) if isinstance(v, (set, frozenset)) else v
@@ -1126,7 +1209,7 @@ def _basis_for_test(tag="a"):
 
 
 def test_0632_locator_is_a_restricted_pytest_locator():
-    from modules.flow_gate.services import test_basis_service as basis
+    from flowgate.delivery.verify.runs import basis
     assert basis.locator({"execution_mode": "automated",
                           "automation_ref": "tests/test_x.py::test_tc_1"})["capability"] == "case_selectable"
     assert basis.locator({"execution_mode": "automated",
@@ -1143,7 +1226,7 @@ def test_0632_locator_is_a_restricted_pytest_locator():
 
 def test_0632_exact_basis_carry(env, monkeypatch):
     # there is no initialization run any more; carry-over is per exact Basis.
-    from modules.flow_gate.services import test_basis_service as basis
+    from flowgate.delivery.verify.runs import basis
     current = _basis_for_test()
     monkeypatch.setattr(basis, "resolve", lambda doc, cases, **kw: current)
     assert not hasattr(basis, "initialize")
@@ -1161,8 +1244,8 @@ def test_0632_exact_basis_carry(env, monkeypatch):
 
 
 def test_0632_case_and_full_admission_preserve_modes_and_concurrency(env, monkeypatch):
-    from modules.flow_gate.services import test_basis_service as basis
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.delivery.verify.runs import basis
+    from flowgate.ai.invoke import spec_execution as execution
     env.contents[TS_ID] = SPEC.replace(
         "- check_points: 권한 검사 / 응답 코드\n",
         "- check_points: 권한 검사 / 응답 코드\n- automation_ref: tests/test_x.py::test_tc_1\n",
@@ -1185,8 +1268,8 @@ def test_0632_case_and_full_admission_preserve_modes_and_concurrency(env, monkey
 
 
 def test_0632_suite_only_and_unbound_admission(env, monkeypatch):
-    from modules.flow_gate.services import test_basis_service as basis
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.delivery.verify.runs import basis
+    from flowgate.ai.invoke import spec_execution as execution
     current = _basis_for_test()
     monkeypatch.setattr(basis, "resolve", lambda doc, cases, **kw: current)
     monkeypatch.setattr(env.svc, "_emit_started", lambda *a, **k: None)
@@ -1202,8 +1285,8 @@ def test_0632_suite_only_and_unbound_admission(env, monkeypatch):
 
 
 def test_0632_existing_worker_executes_a_selected_case(env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import test_basis_service as basis
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.delivery.verify.runs import basis
+    from flowgate.ai.invoke import spec_execution as execution
     current = _basis_for_test()
     env.contents[TS_ID] = SPEC.replace(
         "- check_points: 권한 검사 / 응답 코드\n",
@@ -1229,8 +1312,8 @@ def test_0684_source_change_during_the_run_records_a_stale_result(env, monkeypat
     # finalizing: the result is recorded under the Basis the run executed, even
     # when the source moved meanwhile; it is marked not valid for the current source, the
     # gate stays closed and nothing resumes.
-    from modules.flow_gate.services import test_basis_service as basis
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.delivery.verify.runs import basis
+    from flowgate.ai.invoke import spec_execution as execution
     first, second = _basis_for_test(), _basis_for_test("b")
     live = {"basis": first}
     env.contents[TS_ID] = SPEC.replace(
@@ -1263,12 +1346,12 @@ def test_0684_source_change_during_the_run_records_a_stale_result(env, monkeypat
 
 
 def test_0684_approval_rolls_back_if_the_run_cannot_be_admitted(monkeypatch):
-    from modules.flow_gate.workflow import pipeline_service as pipeline
-    from modules.flow_gate.services import spec_execution_service as execution
-    from modules.flow_gate.services import test_basis_service as basis
-    from modules.flow_gate.services import test_run_service as runner
-    from modules.flow_gate.services import workflow_rework_service
-    from modules.flow_gate.db import events as db_events
+    from flowgate.flow.workflow.pipeline import service as pipeline
+    from flowgate.ai.invoke import spec_execution as execution
+    from flowgate.delivery.verify.runs import basis
+    from flowgate.delivery.verify.runs import service as runner
+    from flowgate.flow.workflow.decision import rework as workflow_rework_service
+    from flowgate.flow.workflow.repository import events as db_events
     monkeypatch.setattr(db_events, "insert_event", lambda *a, **kw: None)
     doc = {"doc_id": TS_ID, "type_code": "TS", "group_id": GROUP,
            "project_id": "flowgate", "doc_review_status": "pending_review",
@@ -1289,7 +1372,7 @@ def test_0684_approval_rolls_back_if_the_run_cannot_be_admitted(monkeypatch):
     )
     content = {"spec": automated}
     monkeypatch.setattr(runner, "_read_doc_content_or_empty", lambda _doc: content["spec"])
-    from modules.flow_gate.services import source_fingerprint
+    from flowgate.ai.source import source_fingerprint
     monkeypatch.setattr(source_fingerprint, "copy_measured",
                         lambda *a, **k: pytest.fail("approval never copies"))
     monkeypatch.setattr(source_fingerprint, "measure",
@@ -1342,7 +1425,7 @@ def test_0684_approval_rolls_back_if_the_run_cannot_be_admitted(monkeypatch):
 
 
 def test_0632_source_identity_change_invalidates_current_gate(env, monkeypatch):
-    from modules.flow_gate.services import test_basis_service as basis
+    from flowgate.delivery.verify.runs import basis
     first, changed = _basis_for_test(), _basis_for_test("b")
     monkeypatch.setattr(basis, "resolve", lambda doc, cases, **kw: first)
     _submit(env, [{"case_id": "TC-001", "status": "PASS"},
@@ -1364,9 +1447,9 @@ def test_0632_source_identity_change_invalidates_current_gate(env, monkeypatch):
 def test_0632_chain_token_starts_spec_execution_without_results(env, monkeypatch):
     from unittest.mock import MagicMock
     from inbox_client import post_inbox
-    from modules.flow_gate.api import inbox_routes
-    from modules.flow_gate.services import ai_invoke_service
-    from modules.flow_gate.services import test_basis_service as basis
+    from flowgate.workspace.document.inbox import routes as inbox_routes
+    from flowgate.ai.invoke import service as ai_invoke_service
+    from flowgate.delivery.verify.runs import basis
     current = _basis_for_test()
     env.contents[TS_ID] = SPEC.replace(
         "- check_points: 권한 검사 / 응답 코드\n",
@@ -1406,7 +1489,7 @@ def _automated_spec(env):
 
 def _measured(env, monkeypatch, measured, root):
     """The run's preparing phase: its copy is ``root``, its Basis ``measured``."""
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     calls = []
 
     def prepare(doc, run, cases):
@@ -1417,8 +1500,8 @@ def _measured(env, monkeypatch, measured, root):
 
 
 def test_0682_product_change_is_the_same_stale_for_every_caller(env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import test_basis_service as basis
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.delivery.verify.runs import basis
+    from flowgate.ai.invoke import spec_execution as execution
     current = _basis_for_test()
     _automated_spec(env)
     live = {"basis": current}
@@ -1461,8 +1544,8 @@ def test_0682_product_change_is_the_same_stale_for_every_caller(env, monkeypatch
 
 
 def test_0682_unmeasurable_source_is_unavailable_and_ends_runs_unverifiable(env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import test_basis_service as basis
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.delivery.verify.runs import basis
+    from flowgate.ai.invoke import spec_execution as execution
     current = _basis_for_test()
     _automated_spec(env)
     live = {"error": None}
@@ -1501,7 +1584,7 @@ def test_0682_unmeasurable_source_is_unavailable_and_ends_runs_unverifiable(env,
 def test_0682_prepare_refusal_ends_the_run_without_execution(env, monkeypatch, tmp_path):
     # the run's own measurement refuses (the capture saw the source change);
     # nothing runs, it is not a FAIL, and the report the run opened says why.
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     _automated_spec(env)
     monkeypatch.setattr(env.svc, "_emit_started", lambda *a, **k: None)
     admitted = execution.admit(TS_ID, case_id="TC-001", runner_id="u", locale="ko")
@@ -1547,9 +1630,9 @@ def test_0684_t2_worker_copies_measures_and_executes_through_the_shared_layer(
     # The real preparing phase (copy + fingerprint under the source lock), the real Case
     # process (tr_self_check_executor) and the real finalize measurement, end to end.
     from group_lock_stub import stub_group_lock
-    from modules.flow_gate.services import source_fingerprint
-    from modules.flow_gate.services import test_basis_service as basis
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.source import source_fingerprint
+    from flowgate.delivery.verify.runs import basis
+    from flowgate.ai.invoke import spec_execution as execution
     worktree = _git_worktree(tmp_path / "wt")
     monkeypatch.setattr(source_fingerprint, "resolve_worktree", lambda p, g: worktree.resolve())
     monkeypatch.setattr(source_fingerprint, "_MEMO", {})
@@ -1609,14 +1692,14 @@ CASE_TC1_AUTOMATED = CASE_TC1.replace(
 
 def _approve_ts(env, monkeypatch, tmp_path):
     """The real TS approval (pipeline) over the env store; capture/probe forbidden."""
-    from modules.flow_gate.services import test_basis_service as basis
-    from modules.flow_gate.services import workflow_rework_service
-    from modules.flow_gate.workflow import pipeline_service as pipeline
+    from flowgate.delivery.verify.runs import basis
+    from flowgate.flow.workflow.decision import rework as workflow_rework_service
+    from flowgate.flow.workflow.pipeline import service as pipeline
     root = tmp_path / "worktree"
     (root / "tests").mkdir(parents=True, exist_ok=True)
     (root / "tests" / "test_x.py").write_text("def test_tc_1():\n    assert True\n")
     monkeypatch.setattr(basis, "source_root", lambda _doc: root)
-    from modules.flow_gate.services import source_fingerprint
+    from flowgate.ai.source import source_fingerprint
     monkeypatch.setattr(source_fingerprint, "copy_measured",
                         lambda *a, **k: pytest.fail("approval must not copy"))
     monkeypatch.setattr(source_fingerprint, "measure",
@@ -1634,8 +1717,8 @@ def _approve_ts(env, monkeypatch, tmp_path):
 
 
 def _pass_worker(env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import spec_execution_service as execution
-    from modules.flow_gate.services import test_basis_service as basis
+    from flowgate.ai.invoke import spec_execution as execution
+    from flowgate.delivery.verify.runs import basis
     current = _basis_for_test()
     monkeypatch.setattr(basis, "resolve", lambda doc, cases, **kw: current)
     calls = _measured(env, monkeypatch, current, tmp_path)
@@ -1687,7 +1770,7 @@ def test_0684_approval_queues_the_run_and_opens_a_running_report_without_measuri
 
 
 def test_0684_approval_refuses_while_a_run_is_in_progress(env, monkeypatch, tmp_path):
-    from modules.flow_gate.workflow import pipeline_service as pipeline
+    from flowgate.flow.workflow.pipeline import service as pipeline
     _automated_spec(env)
     busy = env.db_test_runs.insert_run(doc_id=TS_ID, revision_no=2, triggered_via="ui",
                                        runner_id="u", cases=[], contract_version=2,
@@ -1700,7 +1783,7 @@ def test_0684_approval_refuses_while_a_run_is_in_progress(env, monkeypatch, tmp_
 
 def test_0684_approved_run_executes_fills_the_report_and_pass_resumes_the_chain(
         env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     env.contents[TS_ID] = _spec_doc(CASE_TC1_AUTOMATED + CASE_TC3)
     phases = []
     finished_cases = []
@@ -1741,7 +1824,7 @@ def test_0684_approved_run_executes_fills_the_report_and_pass_resumes_the_chain(
 
 
 def test_0684_chain_arriving_after_a_pass_continues_at_once(env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     env.contents[TS_ID] = _spec_doc(CASE_TC1_AUTOMATED + CASE_TC3)
     result, _ = _approve_ts(env, monkeypatch, tmp_path)
     _pass_worker(env, monkeypatch, tmp_path)
@@ -1782,7 +1865,7 @@ def test_0684_ts_without_automated_cases_opens_its_report_on_the_first_result(
 
 
 def test_0684_legacy_initialization_run_is_no_result_and_no_attempt(env, monkeypatch):
-    from modules.flow_gate.services import test_basis_service as basis
+    from flowgate.delivery.verify.runs import basis
     current = _basis_for_test()
     monkeypatch.setattr(basis, "resolve", lambda doc, cases, **kw: current)
     rows = spec.map_results(spec.parse_spec(SPEC)["cases"], [])["cases"]
@@ -1804,11 +1887,11 @@ def test_0684_legacy_initialization_run_is_no_result_and_no_attempt(env, monkeyp
 
 
 def test_0684_server_opened_tsr_head_is_not_a_worker_draft(monkeypatch):
-    from modules.flow_gate.services import workflow_decision_service as decision
+    from flowgate.flow.workflow.decision import service as decision
     docs = {TS_ID: {"doc_id": TS_ID, "type_code": "TS", "doc_review_status": "approved"}}
     monkeypatch.setattr(decision.db_wfseq, "get_predecessor_result_doc_id", lambda s, h: TS_ID)
     monkeypatch.setattr(decision.db_documents, "get_by_id", lambda d: docs.get(d))
-    from modules.flow_gate.services import test_run_service as runner
+    from flowgate.delivery.verify.runs import service as runner
     contract = {"v": 2}
     monkeypatch.setattr(runner, "ts_contract_version", lambda d: contract["v"])
     head = {"id": 5, "type": "TSR"}
@@ -1841,7 +1924,7 @@ def _report_line(text, case_id):
 
 def test_0684_a_finished_case_updates_the_report_before_the_next_case_runs(
         env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     env.contents[TS_ID] = _spec_doc(CASE_TC1_AUTOMATED + CASE_TC4_AUTOMATED + CASE_TC3)
     result, _ = _approve_ts(env, monkeypatch, tmp_path)
     run_id = result["spec_execution"]["run_id"]
@@ -1884,7 +1967,7 @@ def test_0684_a_finished_case_updates_the_report_before_the_next_case_runs(
 
 def test_0684_partial_rerun_report_keeps_the_earlier_record_of_unselected_cases(
         env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     _automated_spec(env)
     monkeypatch.setattr(env.svc, "_emit_started", lambda *a, **k: None)
     _seed_server_result(env, monkeypatch, [{"case_id": "TC-001", "status": "PASS"},
@@ -1906,7 +1989,7 @@ def test_0684_partial_rerun_report_keeps_the_earlier_record_of_unselected_cases(
 
 def test_0684_t2_restart_removes_the_run_copy_and_settles_the_report(env, monkeypatch, tmp_path):
     # a run copy a server restart left behind is removed at startup.
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     _automated_spec(env)
     monkeypatch.setattr(env.svc, "_emit_started", lambda *a, **k: None)
     monkeypatch.setattr(env.svc, "_scratch_dir", lambda doc, run_id: tmp_path / "runs" / run_id)
@@ -1929,7 +2012,7 @@ def test_0684_t2_restart_removes_the_run_copy_and_settles_the_report(env, monkey
 @pytest.mark.parametrize("source_locale", ["ko", "en", "ja"])
 @pytest.mark.parametrize("save_locale", [None, "ko", "en", "ja"])
 def test_structured_editor_preserves_trailing_sections(env, monkeypatch, source_locale, save_locale):
-    from modules.flow_gate.documents.routers import documents as router
+    from flowgate.workspace.document.core import routes as router
     cases = spec.parse_spec(SPEC)["cases"]
     suffix = "## Notes / 후속 절\n\nKeep  two spaces · 記録\n\n### Detail\n- custom: untouched\n\n## Evidence\n```text\n  exact indentation\n```"
     current = spec.render_spec_document(cases, title="Original", frontmatter_block="---\nproject: flowgate\ntype: TS\ncustom: kept\n---", locale=source_locale, intro="Original intro.")
@@ -1950,7 +2033,7 @@ def test_structured_editor_preserves_trailing_sections(env, monkeypatch, source_
     assert saved["content"].rstrip().endswith(latest_suffix)
     assert spec.spec_intro(saved["content"]) == "Original intro."
     assert "custom: kept" in saved["content"] and "# Original" in saved["content"]
-    assert spec.parse_spec(saved["content"])["cases"] == cases[:2]
+    assert spec.parse_spec(saved["content"])["cases"] == _saved(cases[:2])
     assert spec.parse_spec(saved["content"])["errors"] == []
     before = dict(saved)
     with pytest.raises(HTTPException) as exc:
@@ -2000,8 +2083,81 @@ def test_approved_report_without_spec_results_keeps_historical_exemption(env, le
     assert state["reason"] == "case_results_missing"
 
 
+@pytest.mark.parametrize("user, expected", [
+    ({"display_name": "김검수", "username": "kim"}, "김검수"),
+    ({"username": "kim"}, "kim"), (None, None),
+])
+def test_0081_human_result_name_saved_and_legacy_uuid_read(env, monkeypatch, user, expected):
+    from flowgate.account.identity.repository import users
+    uid = "4d96c7c2-c0be-4f4e-8594-bd65d2a8fa39"
+    monkeypatch.setattr(users, "get_by_id", lambda value: user if value == uid else None)
+    recorded = env.svc.record_spec_results(
+        doc_id=TS_ID, runner_id=uid, triggered_via="ui",
+        results=[{"case_id": "TC-002", "result": "pass",
+                  "result_by": {"kind": "ai", "name": "forged"}}])
+    stored = next(row for row in env.db_test_runs.list_cases(recorded["run"]["run_id"])
+                  if row["case_no"] == "TC-002")
+    actor = json.loads(stored["case_meta"])["result_by"]
+    assert actor == {"kind": "human", "id": uid, "name": expected, "at": actor["at"]}
+    assert actor["at"]
+    legacy = spec.stored_case_to_row({"case_no": "TC-002", "case_status": "PASS",
+        "case_meta": json.dumps({"result_by": {"kind": "human", "name": uid, "at": "old"}})})
+    assert legacy["result_by"] == {"kind": "human", "id": uid, "name": expected, "at": "old"}
+
+
+@pytest.mark.parametrize("exists,git", [(True, True), (False, True), (False, False)])
+def test_0081_missing_worktree_is_prepared_unless_git_is_off(env, monkeypatch, tmp_path, exists, git):
+    from flowgate.ai.invoke import spec_execution as execution
+    from flowgate.delivery.report.self_check import service as self_check
+    root = tmp_path / "worktree"
+    if exists:
+        root.mkdir()
+    monkeypatch.setattr(self_check.git_service, "effective_src_root_ex",
+                        lambda *args: (str(root), "worktree"))
+    monkeypatch.setattr(execution, "_git_enabled", lambda project_id: git)
+    warmed, prepared = [], []
+    monkeypatch.setattr(execution, "_warm_worktree", lambda doc: warmed.append(doc["doc_id"]))
+    monkeypatch.setattr(execution, "_prepare_worktree", lambda doc, run_id: prepared.append(run_id))
+    env.contents[TS_ID] = SPEC.replace("- check_points: 권한 검사 / 응답 코드\n",
+        "- check_points: 권한 검사 / 응답 코드\n- run_command: python -V\n")
+    view = env.svc.describe_test_document(env.docs[TS_ID])
+    assert view["run_available"] is git
+    assert view["run_block_reason"] == (None if git else "git_integration_disabled")
+    assert view["worktree_ready"] is exists
+    assert warmed == ([] if exists or not git else [TS_ID])
+    if not git:
+        monkeypatch.setattr(execution, "_insert_run", lambda *a, **kw: pytest.fail("run inserted"))
+        with pytest.raises(HTTPException) as error:
+            execution.admit(TS_ID, case_id="TC-001", runner_id="u", locale="ko")
+        assert error.value.status_code == 409
+        assert error.value.detail["error"] == "git_integration_disabled"
+        return
+    result = execution.admit(TS_ID, case_id="TC-001", runner_id="u", locale="ko")
+    assert result["selected_case_ids"] == ["TC-001"]
+    assert result["phase"] == ("queued" if exists else "preparing_worktree")
+    for _ in range(50):
+        if exists or prepared:
+            break
+        time.sleep(0.01)
+    assert prepared == ([] if exists else [result["run_id"]])
+
+
+def test_0081_attempt_tree_does_not_fall_back_to_group(env, monkeypatch, tmp_path):
+    from flowgate.ai.invoke import spec_execution as execution
+    from flowgate.flow.graph.ports import graph_source_hooks
+    from flowgate.delivery.report.self_check import service as self_check
+    token = {"token_id": "worker"}
+    def missing(*a, **kw):
+        raise graph_source_hooks.GraphSourceError("graph_worktree_unavailable")
+    monkeypatch.setattr(graph_source_hooks, "attempt_scope", missing)
+    monkeypatch.setattr(self_check.git_service, "effective_src_root_ex",
+                        lambda *a: pytest.fail("attempt fell back to group"))
+    assert execution.run_availability(env.docs[TS_ID], token) == {
+        "run_available": False, "run_block_reason": "managed_worktree_missing"}
+
+
 def test_0094_optional_results_keep_failure_evidence_without_blocking():
-    from modules.flow_gate.services import test_spec_service as spec
+    from flowgate.delivery.verify.runs import spec
     result = spec.compute_overall([{"case_id": "TC-1", "required": False, "status": "FAIL"}])
     assert result["overall"] == "PASS" and result["gate_passed"]
     assert result["counts"]["fail"] == 1
@@ -2010,7 +2166,7 @@ def test_0094_optional_results_keep_failure_evidence_without_blocking():
 
 @pytest.mark.parametrize("review", ["draft", "pending_review", "revised", "rejected"])
 def test_0094_run_before_approval_and_later_approval_keeps_report(env, monkeypatch, tmp_path, review):
-    from modules.flow_gate.services import spec_execution_service as execution
+    from flowgate.ai.invoke import spec_execution as execution
     env.contents[TS_ID] = _spec_doc(CASE_TC1_AUTOMATED).replace("- required: true", "- required: false")
     env.docs[TS_ID]["doc_review_status"] = review
     _pass_worker(env, monkeypatch, tmp_path)

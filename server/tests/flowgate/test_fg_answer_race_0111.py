@@ -44,9 +44,9 @@ pytestmark = pytest.mark.usefixtures("legacy_cards", "question_index")
 
 @pytest.fixture
 def question_index(questions, monkeypatch):
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import question_reads
 
-    ask = legacy.ask_responder
+    ask = question_reads.ask_responder
 
     def claim(doc_id, item_id, issued_to, provider, source, **kwargs):
         result = ask(doc_id, item_id, issued_to, provider, source, **kwargs)
@@ -57,8 +57,8 @@ def question_index(questions, monkeypatch):
         return result
 
     # The real answer service claims the item before recovery reads it again.
-    monkeypatch.setattr(legacy, "ask_responder", claim)
-    monkeypatch.setattr(legacy, "open_ai_questions", lambda flow_id: [
+    monkeypatch.setattr(question_reads, "ask_responder", claim)
+    monkeypatch.setattr(question_reads, "open_ai_questions", lambda flow_id: [
         {**item, "asker_ai_run_id": run_id}
         for run_id, items in questions["asked"].items() for item in items
     ])
@@ -68,18 +68,18 @@ def question_index(questions, monkeypatch):
 def racing_wake(env, monkeypatch):
     """seq 8 -> 9: the wake, then at once a settle that judges the run idle (nothing works yet). -> the
     (woken, run status after the settle) of each wake."""
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads, question_reads
 
-    woken = legacy.wake_graph_run
+    woken = question_reads.wake_graph_run
     seen: list = []
 
     def wake_then_settle(flow_id):
         ok = woken(flow_id)
-        legacy.settle_graph_run(flow_id)
+        run_reads.settle_graph_run(flow_id)
         seen.append((ok, _run_status(env)))
         return ok
 
-    monkeypatch.setattr(legacy, "wake_graph_run", wake_then_settle)
+    monkeypatch.setattr(question_reads, "wake_graph_run", wake_then_settle)
     return seen
 
 
@@ -104,9 +104,9 @@ def _passed_review(env, questions, doc_id):
     """The review loop ``REVIEW_RUN`` of ``doc_id`` passed after asking a question (its loop row and run row), then its
     run end (the run-end port, then the finalize's settle): the approval waits for the answer, its question put to the
     card's responder."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.flow.card.settings.runtime import run_reads
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     pending = _sql(env["db"], "SELECT exec_id FROM graph_attempt_runs WHERE kind = 'review' "
                    "AND status = 'requested' ORDER BY created_at, exec_id")
@@ -129,7 +129,7 @@ def _passed_review(env, questions, doc_id):
                                 "mode": "single", "issued_to": "u_kim", "provider_id": "aip_review",
                                 "end_reason": "exited", "stop_code": None, "outcome": "complete",
                                 "document_review_loop": {"current_stage": "stopped", "stop_reason": "review_passed"}})
-    legacy.settle_graph_run(FA)
+    run_reads.settle_graph_run(FA)
     assert questions["responders"] and questions["responders"][-1] == (904, "aip_review")
 
 
@@ -142,8 +142,8 @@ def _ledgered_review_start(monkeypatch):
     ``execution.request_loop`` (the attempt's loop row in ``graph_attempt_runs``, an idle run taken back to running under
     an explicit request), the AI invoke start not run; the scheduler's replay of that requested execution
     (``execution.replay``, ``graph_exec_id``) requests nothing new. -> the execution id of each start."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.graph_run import execution
+    from flowgate.flow.card.settings.runtime import auto_approval
+    from flowgate.flow.graph.run.execution import service as execution
 
     starts: list = []
 
@@ -158,7 +158,7 @@ def _ledgered_review_start(monkeypatch):
         starts.append(exec_id)
         return {"run_id": REVIEW_RUN} if exec_id else None
 
-    monkeypatch.setattr(legacy, "start_review_loop", start)
+    monkeypatch.setattr(auto_approval, "start_review_loop", start)
     return starts
 
 
@@ -171,11 +171,11 @@ def _review_ended(env, questions, doc_id, exec_id, stop_reason, *, item=None):
     """The review loop ``REVIEW_RUN`` of ``doc_id`` (execution ``exec_id``) ended ``stop_reason``: its loop row, its
     execution ended with its run id, its finalized row, a ``pass`` review record when it passed, the question it asked
     (``item``), then its run end (the run-end port, then the finalize's settle)."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.flow.card.settings.runtime import run_reads
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     db_loops.insert({"run_id": REVIEW_RUN, "group_id": FA, "doc_ref": doc_id, "review_count": 1,
                      "reviewer_provider_id": "aip_review", "review_criteria": "document_type_default",
@@ -196,7 +196,7 @@ def _review_ended(env, questions, doc_id, exec_id, stop_reason, *, item=None):
                                 "mode": "single", "issued_to": "u_kim", "graph_exec_id": exec_id,
                                 "provider_id": "aip_review", "end_reason": "exited", "stop_code": None,
                                 "outcome": "complete", "document_review_loop": {"current_stage": "stopped", "stop_reason": stop_reason}})
-    legacy.settle_graph_run(FA)
+    run_reads.settle_graph_run(FA)
 
 
 def _counted(monkeypatch, module, name, at):
@@ -253,7 +253,6 @@ def test_an_answered_unwritten_instruction_raced_idle_is_written_again_once(env,
 def test_an_answered_passed_instruction_review_raced_idle_starts_its_result_stage_once(env, decided, monkeypatch,
                                                                                       questions, racing_wake):
     """``_after_review`` of an instruction: its approval and the result stage (``instruction_review_approval``)."""
-    from flowgate.card_settings import legacy_adapter as legacy
 
     reviews = _ledgered_review_start(monkeypatch)
     key, line_doc, _exec = _asked_instruction(env, monkeypatch, questions, stop_code=None, body="## 작업\n\n지시서\n",
@@ -297,7 +296,7 @@ def _answered_writer_reviewed(env, monkeypatch, questions, racing_wake):
     """A result writer that asked (``WORK_RUN``, question 906) answered twice (a person's answer and the responder's end):
     its review loop requested once through the execution ledger on the run judged idle. -> (node key, result, the
     review starts, the review's execution id)."""
-    from flowgate.card_settings import legacy_adapter as legacy
+    from flowgate.flow.card.settings.runtime import run_reads, auto_approval, question_reads
 
     starts = _ledgered_review_start(monkeypatch)
     key, result, _token = _in_review(env, monkeypatch, (("review_count", 2), ("review_ai", "aip_review")))
@@ -306,9 +305,9 @@ def _answered_writer_reviewed(env, monkeypatch, questions, racing_wake):
     _ai_run_finished(env, WORK_RUN, writer)
     _ask(questions, WORK_RUN, 906)
     _run_ended(WORK_RUN, graph_exec_id=writer)
-    legacy.settle_graph_run(FA)
+    run_reads.settle_graph_run(FA)
     assert starts == [] and _run_status(env) == "idle"
-    assert legacy.result_continuation_due(_run_id(env), key, WORK_RUN) is True
+    assert question_reads.result_continuation_due(_run_id(env), key, WORK_RUN) is True
     execs = len(_executions(env))
 
     _answer(questions, WORK_RUN, "both")
@@ -317,8 +316,9 @@ def _answered_writer_reviewed(env, monkeypatch, questions, racing_wake):
     assert len(racing_wake) == 1                                          # the responder's end found it under way
     [loop_exec] = starts
     assert loop_exec is not None and len(_executions(env)) == execs + 1
-    assert _kinds(env)[-1] == ("review", "requested") and _run_status(env) == "running"
-    assert legacy.approval_waits(_run_id(env), key, result) == []
+    # F57 ⓪ rule 1 (0057 0001-R 4.3.1, Q-1): the answered writer's review loop starts with the writer's rework
+    assert _kinds(env)[-1] == ("rework", "requested") and _run_status(env) == "running"
+    assert auto_approval.approval_waits(_run_id(env), key, result) == []
     return key, result, starts, loop_exec
 
 
@@ -341,22 +341,22 @@ def _refused_result_stage(env, monkeypatch, questions):
     the wake (seq 8), its approval's hold judged on the running run, the settle that judges it idle inside that hold (seq
     9), the instruction's approval (seq 10) and the result stage refused on the idle run (seq 11, ``result_stage`` /
     ``run_idle``). -> (node key, the instruction)."""
-    from flowgate.card_settings import legacy_adapter as legacy
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.runtime import run_reads, question_reads
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     key, line_doc, _exec = _asked_instruction(env, monkeypatch, questions, stop_code=None, body="## 작업\n\n지시서\n")
     approve = review_stage.approve_instruction
 
     def settled_then_approved(*args, **kwargs):
-        legacy.settle_graph_run(FA)
+        run_reads.settle_graph_run(FA)
         assert _run_status(env) == "idle"
         return approve(*args, **kwargs)
 
     questions["asked"][INSTRUCTION_RUN] = []
     monkeypatch.setattr(review_stage, "approve_instruction", settled_then_approved)
-    assert legacy.wake_graph_run(FA) and _run_status(env) == "running"
-    node, row = legacy.instruction_node_of_ai_run(FA, INSTRUCTION_RUN)
-    review_stage._after_instruction(FA, legacy.ai_run_record(INSTRUCTION_RUN), node, row)
+    assert question_reads.wake_graph_run(FA) and _run_status(env) == "running"
+    node, row = run_reads.instruction_node_of_ai_run(FA, INSTRUCTION_RUN)
+    review_stage._after_instruction(FA, run_reads.ai_run_record(INSTRUCTION_RUN), node, row)
     monkeypatch.setattr(review_stage, "approve_instruction", approve)
     assert _review_status(line_doc) == "approved"
     assert (_row(env, key)["status"], _row(env, key)["stage"]) == ("open", "instruction")

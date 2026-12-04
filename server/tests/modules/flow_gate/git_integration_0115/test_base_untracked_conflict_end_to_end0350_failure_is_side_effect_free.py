@@ -72,9 +72,9 @@ class TestBaseUntrackedConflictEndToEnd0350(_Scenario):
         """NR §7 item 2: group stays `waiting`, the base file content and the
         group branch/worktree all survive, and no MERGE_HEAD is left behind —
         git refuses the collision before a merge session ever opens."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage.paths import src_root
 
         base = untracked_conflict_origin["base"]
         group = "utcprj.default.0350c"

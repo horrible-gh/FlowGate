@@ -40,7 +40,7 @@ from test_fg_node_running_cause_0159 import (
     gate_policy,
     group_ai_leases,
     ledger,
-    legacy,
+    run_reads as legacy,
     loops,
     new_attempt,
     node,
@@ -133,13 +133,14 @@ def test_issues_stuck_recovered_rework_revision_rereview_followup_no_no_targets(
     else:
         monkeypatch.setattr(admission, "_startup_recovery_before", None)
         monkeypatch.setattr(service, "startup_recover_handoffs", lambda: 0)
-        from modules.flow_gate.services import q_service
+        from flowgate.workspace.question import q as q_service
         monkeypatch.setattr(q_service, "startup_recover_question_responders", lambda: 0)
         assert admission.startup_recover_leases() == 0
         reason = "restart_orphaned"
     wire = _wire(clock, key)
     assert (wire["node_running"], wire["node_running_cause"]) == (False, None)
-    assert wire["intervention"] == {"kind": "needs_intervention", "reason": "review_not_passed:"+reason}
+    held = {k: v for k, v in wire["intervention"].items() if k != "stop_detail"}   # F98-4: an added field
+    assert held == {"kind": "needs_intervention", "reason": "review_not_passed:"+reason}
     assert runs.get(RID) == original_end
     assert documents.get_by_id(doc)["revision_no"] == 0
     hops = _first_hops(monkeypatch)
@@ -161,13 +162,61 @@ def test_issues_stuck_recovered_rework_revision_rereview_followup_no_no_targets(
     for _ in range(3):
         assert command(clock, "full").get("idle_reason") != "no_targets"
         assert node_run(clock, follow)["status"] == "open"
+@pytest.mark.parametrize("owner", [None, "live", "group_lease", "handoff", "remote_hold", "question_wait", "exception"])
+def test_open_review_loop_idle_reason_before_sweep(clock, decided, starts, fork_join, completions,
+                                                  monkeypatch, owner):
+    from flowgate.flow.card.settings.wait import question_loop as question_loop_wait
+    from flowgate.flow.graph.run.execution import settle
+
+    key, doc, rr = _reviewed_ai_result(clock, monkeypatch, starts)
+    ended(clock, rr["intent_exec_id"], RID)
+    active_loop(clock, doc=doc)
+    _sql(clock["db"], "UPDATE ai_invoke_document_review_loops SET updated_at=?,deadline_at=? WHERE run_id=?",
+         (NOW.isoformat(), FUTURE, RID))
+    original = loops.get(RID)
+    actual_live = service.is_run_live
+    monkeypatch.setattr(service, "is_run_live", lambda run_id: owner == "live" if run_id == RID else actual_live(run_id))
+    if owner == "group_lease":
+        monkeypatch.setattr(group_ai_leases, "get_by_run_id",
+                            lambda run_id: {"expires_at": FUTURE} if run_id == RID else None)
+    if owner == "handoff":
+        monkeypatch.setattr(review_stage, "handoff_owned_by", lambda run_id: run_id == RID)
+    if owner == "remote_hold":
+        monkeypatch.setattr(remote, "held_run_ids", lambda: {RID})
+    if owner == "question_wait":
+        monkeypatch.setattr(question_loop_wait, "owns", lambda run_id: run_id == RID)
+    if owner == "exception":
+        monkeypatch.setattr(admission, "review_loop_owner", Mock(side_effect=RuntimeError("owner unreadable")))
+
+    ctx = settle.engine.load_context(run_store.active_run(FA), None, None)
+    rows = settle.engine.node_runs(ctx.run_id)
+    assert next(row for row in rows if row["node_key"] == key)["status"] == "review"
+    expected = "needs_intervention" if owner is None else "no_targets"
+    assert settle.idle_reason(ctx, rows, settle.engine.read_run_state(ctx)) == expected
+    if owner == "exception":
+        admission.review_loop_owner.assert_called_with(original, include_recent=False)
+    assert loops.get(RID) == original
+
+
+def test_orphaned_review_loop_skips_gate(monkeypatch):
+    from types import SimpleNamespace
+    from flowgate.flow.graph.run.execution import settle
+
+    lookup = Mock()
+    monkeypatch.setattr(legacy, "running_review_loop", lookup)
+    ctx = SimpleNamespace(node_rows={"gate": {"node_type": settle.engine.GATE_NODE_TYPE}})
+    row = {"node_key": "gate", "status": "review", "result_doc_id": "result"}
+    assert settle._orphaned_review_loop(ctx, row) is False
+    lookup.assert_not_called()
+
+
 def test_old_loop_guard_window_until_sweeper_closes(clock, decided, starts, fork_join, completions, monkeypatch):
     key, doc, rr, a2 = old_loop(clock, monkeypatch, starts, old_document=True)
     assert not legacy.node_running(FA, key) and legacy.review_loop_active(doc)
     # Exercise the unmodified broad start guard, even while R4 excludes the loop.
     run = run_store.active_run(FA)
     start_loop = Mock()
-    monkeypatch.setattr(legacy, "start_review_loop", start_loop)
+    monkeypatch.setattr(review_stage.auto_approval, "start_review_loop", start_loop)
     before = len(starts)
     assert review_stage.review_running(FA, key, doc) is False
     review_stage._start_person_review(FA, run, key, documents.get_by_id(doc), {"review_ai": B}, "u_kim", a2)

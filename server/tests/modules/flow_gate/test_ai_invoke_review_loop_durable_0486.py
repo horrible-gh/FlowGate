@@ -41,10 +41,10 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops  # noqa: E402
-from modules.flow_gate.db import document_reviews as db_reviews  # noqa: E402
-from modules.flow_gate.db import group_ai_leases as db_leases  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as service  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops  # noqa: E402
+from flowgate.workspace.document.repository import document_reviews as db_reviews  # noqa: E402
+from flowgate.ai.invoke.repository import group_ai_leases as db_leases  # noqa: E402
+from flowgate.ai.invoke import service  # noqa: E402
 
 MIGRATIONS = _SERVER_DIR / "sql" / "migrations" / "sqlite"
 GROUP = "flowgate.default.0486"
@@ -569,7 +569,7 @@ def test_finalize_closes_the_loop_before_it_releases_the_group_lease(world, monk
     # The hand-built run below has no execution_nonce / ai_run_owners row; without this the
     # real ownership check made terminal.cleanup return before the release this test
     # observes (0573's `env` fixture isolates cleanup the same way).
-    from modules.flow_gate.db import ai_run_identity
+    from flowgate.ai.invoke.repository import ai_run_identity
     monkeypatch.setattr(ai_run_identity, "assert_owner", lambda *_a, **_k: None)
     monkeypatch.setattr(
         db_loops, "checkpoint",

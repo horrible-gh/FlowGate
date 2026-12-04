@@ -18,6 +18,7 @@ import {
   type TestSpecResultEntry,
   testSpecRunCancel,
   testSpecRunStart,
+  testSpecRunOrderRead,
   type TestSpecView,
 } from '@/features/document'
 import { cardDocumentContext, openDocument } from '../../openDocument'
@@ -42,6 +43,7 @@ import {
   testSpecRunDisabledReason,
   testSpecTally,
   testSpecTargetDocId,
+  TEST_SPEC_HISTORY_CAP,
   type TestSpecAvailability,
   type TestSpecCountsFacts,
   type TestSpecForm,
@@ -109,6 +111,7 @@ export interface TestSpecState {
   readonly availability: ComputedRef<TestSpecAvailability>
   readonly runDisabledReason: ComputedRef<string | null>
   readonly caseDisabledReason: ComputedRef<string | null>
+  readonly resultDisabledReason: ComputedRef<string | null>
   readonly status: Readonly<Ref<InspectorResourceStatus>>
   readonly stale: Readonly<Ref<boolean>>
   /** Message key of the failed read, or null. */
@@ -135,14 +138,33 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
   // The matcher reads the view this resource holds, so a TSR also hears its TS's run frames.
   let resource: InspectorResource<TestSpecView> | null = null
   const resourceView = () => resource?.data.value ?? null
+  // F81: the run numbers count every run of the TS. The test view keeps the newest 30 only, so once its list is full the
+  // whole order is read from the TS's document; it is kept while it still holds every listed run (a new run reads it again).
+  let runOrder: { readonly tsDocId: string; readonly ids: readonly string[] } | null = null
+  async function withRunOrder(view: TestSpecView): Promise<TestSpecView> {
+    const tsDocId = view.tsDocId
+    if (!tsDocId || view.history.length < TEST_SPEC_HISTORY_CAP) return view
+    const kept = runOrder
+    if (kept && kept.tsDocId === tsDocId && view.history.every((run) => kept.ids.includes(run.runId))) return { ...view, runOrder: kept.ids }
+    try {
+      const ids = await testSpecRunOrderRead(tsDocId)
+      runOrder = { tsDocId, ids }
+      return { ...view, runOrder: ids }
+    } catch {
+      // The numbers stay unknown (none is guessed); the rest of the view is shown as read.
+      return { ...view, runOrder: null }
+    }
+  }
   resource = useInspectorResource<TestSpecView>({
     target: scope,
     read: async (id) => {
       const view = await testSpecRead(id)
-      if (view.kind !== 'TSR' || !view.tsDocId) return view
+      if (view.kind !== 'TSR' || !view.tsDocId) return withRunOrder(view)
       const ts = await testSpecRead(view.tsDocId)
-      return { ...view, cases: ts.cases, caseCapabilities: ts.caseCapabilities,
-        details: ts.details ? { ...ts.details, rows: view.details?.rows ?? [], storedRows: view.details?.storedRows ?? [] } : view.details }
+      // F81: the TS's run judgment counts too (either answer saying "cannot run" turns ▶ off).
+      return withRunOrder({ ...view, cases: ts.cases, caseCapabilities: ts.caseCapabilities, caseTimeouts: ts.caseTimeouts,
+        runAvailable: view.runAvailable !== false && ts.runAvailable !== false, runBlockReason: view.runBlockReason ?? ts.runBlockReason ?? null,
+        details: ts.details ? { ...ts.details, rows: view.details?.rows ?? [], storedRows: view.details?.storedRows ?? [] } : view.details })
     },
     events: TEST_SPEC_EVENTS,
     matches: testSpecEventMatches(resourceView),
@@ -235,10 +257,14 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
     return change('cancel', () => testSpecRunCancel(runId))
   }
 
-  function testSpecRunDisabledReasonForCase(): string | null {
+  function testSpecRunDisabledReasonForCase(operation: 'rerunCase' | 'resultEntry' = 'rerunCase'): string | null {
     const input = { readOnly: target()?.readOnly ?? null, groupDisposed: guard.data.value?.groupDisposed === true,
       aiRunning: guard.data.value?.aiRunning === true, writing: writing(), denied: denied.value, busy: busy.value !== null,
-      view: view.value ? { ...view.value, kind: 'TSR' } : null }
+      // F81 (0001-R 3-3): an approved report locks no case. A case's run, result and evidence stay possible; the
+      // server sends the report approval back to working when the change alters its tally.
+      view: view.value ? { ...view.value, kind: 'TSR', tsrReviewStatus: null,
+        // Recording a result does not execute a command or require a working folder.
+        runAvailable: operation === 'resultEntry' ? true : view.value.runAvailable } : null }
     return testSpecRunDisabledReason(input)
   }
 
@@ -253,9 +279,9 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
     },
     enterResult: async (result) => {
       const viewNow = view.value
-      if (!viewNow?.tsDocId || testSpecRunDisabledReasonForCase()) return false
+      if (!viewNow?.tsDocId || testSpecRunDisabledReasonForCase('resultEntry')) return false
       const item = viewNow.cases.find((c) => c.caseId === result.case_id)
-      if (!item || (item.executionMode === 'automated' && ['case_selectable', 'suite_only'].includes(viewNow.caseCapabilities[item.caseId]))) return false
+      if (!item) return false
       return change('resultEntry', () => testSpecResultEnter(viewNow.tsDocId!, result))
     },
     form: computed(() => testSpecForm(view.value)),
@@ -265,7 +291,8 @@ export function useTestSpec(target: () => InspectorTarget | null, writing: () =>
     history: computed(() => testSpecHistory(view.value)),
     availability,
     runDisabledReason,
-    caseDisabledReason: computed(testSpecRunDisabledReasonForCase),
+    caseDisabledReason: computed(() => testSpecRunDisabledReasonForCase()),
+    resultDisabledReason: computed(() => testSpecRunDisabledReasonForCase('resultEntry')),
     status: read.status,
     stale: read.stale,
     errorKey,

@@ -1,4 +1,4 @@
-from modules.flow_gate.services import workflow_decision_service as decisions
+from flowgate.flow.workflow.decision import service as decisions
 
 def test_auto_and_ai_direct_head_selection():
     assert decisions.is_auto_handled_step(
@@ -13,8 +13,8 @@ def test_auto_and_ai_direct_head_selection():
     assert decisions.AUTO_REPORT_MAP["T2"] == "TR2"
 
 def test_auto_approved_core_accepts_t2_before_previous_doc_lookup(monkeypatch):
-    from modules.flow_gate.documents.routers import documents
-    from modules.flow_gate.documents import document_service
+    from flowgate.workspace.document.core import routes as documents
+    from flowgate.workspace.document.core import service as document_service
     monkeypatch.setattr(document_service, "get_document", lambda _: None)
     try:
         documents.create_next_approved_core(
@@ -28,7 +28,7 @@ def test_auto_approved_core_accepts_t2_before_previous_doc_lookup(monkeypatch):
 
 
 def test_ai_direct_t2_authoring_guidance_is_read_only():
-    from modules.flow_gate.services import mention_service
+    from flowgate.ai.prompt.mention import service as mention_service
     assert "T2" in mention_service._NT_AUTHORING_TYPES
     guidance = mention_service._nt_authoring_section("T2", "en")
     assert "TR2 edit-spec" in guidance
@@ -37,7 +37,7 @@ def test_ai_direct_t2_authoring_guidance_is_read_only():
 
 def test_auto_approved_http_path_accepts_t2(monkeypatch, tmp_path):
     from test_next_approved_document import _FakeRequest, _wire_common
-    from modules.flow_gate.documents.routers import documents as routes
+    from flowgate.workspace.document.core import routes
 
     group_id = "proj-main-0001"
     prev_doc_id = "proj-main-0001-R0001"
@@ -49,7 +49,7 @@ def test_auto_approved_http_path_accepts_t2(monkeypatch, tmp_path):
         monkeypatch, head={"id": 10, "type": "T2", "result_doc_id": None},
         group_id=group_id, prev_doc_id=prev_doc_id, tmp_path=tmp_path,
         created_doc=created, refreshed_doc=refreshed,
-        perms={"document.approve", "document.update", "perm_document_create"},
+        perms={"document.approve", "document.update", "project.document.create"},
         locale_label="Proposal",
     )
     monkeypatch.setattr(routes.numbering_service, "reserve_document",

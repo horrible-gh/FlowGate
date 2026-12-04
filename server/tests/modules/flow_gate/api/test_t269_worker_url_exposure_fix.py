@@ -23,8 +23,8 @@ os.environ["FLOWGATE_TOKEN_PEPPER_ACTIVE_ID"] = "pepper_test"
 os.environ["FLOWGATE_TOKEN_PEPPER_pepper_test"] = "test_pepper_secret_value"
 
 _SERVER_DIR = Path(__file__).resolve().parents[4]
-_SCHEMA_001 = _SERVER_DIR / "sql" / "migrations" / "sqlite" / "001_flowgate_schema.sql"
-_SCHEMA_002 = _SERVER_DIR / "sql" / "migrations" / "sqlite" / "002_auth_columns.sql"
+_SCHEMA_DIR = _SERVER_DIR / "sql" / "migrations" / "sqlite"
+_SCHEMA_FILES = {"001", "002", "136", "214"}
 
 sys.path.insert(0, str(_SERVER_DIR))
 
@@ -39,11 +39,13 @@ def db_conn():
     conn = sqlite3.connect(":memory:", check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript(_SCHEMA_001.read_text(encoding="utf-8"))
-    try:
-        conn.executescript(_SCHEMA_002.read_text(encoding="utf-8"))
-    except sqlite3.OperationalError:
-        pass
+    # the base schema plus the workspace (136) and fixed-role (214) deploy SQL: the roles and their
+    # permissions come from the deploy SQL only
+    for sql_file in sorted(p for p in _SCHEMA_DIR.glob("*.sql") if p.name.split("_", 1)[0] in _SCHEMA_FILES):
+        try:
+            conn.executescript(sql_file.read_text(encoding="utf-8"))
+        except sqlite3.Error:
+            pass
 
     # Test project
     conn.execute(
@@ -68,15 +70,6 @@ def db_conn():
         "INSERT INTO groups (group_id, project_id, title, created_at, updated_at) "
         "VALUES ('test-project-__ALL__-0001', 'test-project', 'All Group', datetime('now'), datetime('now'))"
     )
-
-    # Set permissions if the role_permissions table exists
-    try:
-        conn.execute(
-            "INSERT OR IGNORE INTO role_permissions (role_id, permission_id) "
-            "VALUES ('role_manager', 'perm_document_read')"
-        )
-    except sqlite3.OperationalError:
-        pass  # Table doesn't exist, that's OK
 
     conn.commit()
     return conn
@@ -132,7 +125,7 @@ class TestHelpEndpointExamples:
 
     def test_help_route_returns_examples(self):
         """Verify that the help_routes.get_help() response includes the example field."""
-        from modules.flow_gate.api.v1.help_routes import endpoint_catalog
+        from flowgate.interaction.help.routes import endpoint_catalog
 
         data = endpoint_catalog()
 
@@ -145,7 +138,7 @@ class TestHelpEndpointExamples:
 
     def test_help_response_example_fields(self):
         """Verify the example field for endpoints with path params."""
-        from modules.flow_gate.api.v1.help_routes import endpoint_catalog
+        from flowgate.interaction.help.routes import endpoint_catalog
 
         data = endpoint_catalog()
 
@@ -168,7 +161,7 @@ class TestHelpEndpointExamples:
 
     def test_help_response_preserves_existing_fields(self):
         """Verify existing fields (method, path, summary, auth) remain unchanged."""
-        from modules.flow_gate.api.v1.help_routes import endpoint_catalog
+        from flowgate.interaction.help.routes import endpoint_catalog
 
         data = endpoint_catalog()
 
@@ -193,7 +186,7 @@ class TestTokenIssueResponseGroupId:
 
     def test_token_response_has_group_id_field(self):
         """Verify that the TokenIssueResponse class has the group_id field."""
-        from modules.flow_gate.api.token_routes import TokenIssueResponse
+        from flowgate.account.identity.tokens.routes import TokenIssueResponse
 
         # Create response object
         resp = TokenIssueResponse(
@@ -213,7 +206,7 @@ class TestTokenIssueResponseGroupId:
 
     def test_token_response_group_id_optional(self):
         """Verify the group_id field is optional."""
-        from modules.flow_gate.api.token_routes import TokenIssueResponse
+        from flowgate.account.identity.tokens.routes import TokenIssueResponse
 
         # The response object should be creatable without group_id
         resp = TokenIssueResponse(
@@ -251,7 +244,7 @@ class TestRegressionT269:
 
     def test_existing_token_fields_preserved(self):
         """Preserve existing token fields (raw_token, token_id, expires_at, scratch_dir, action_scope, doc_ref)."""
-        from modules.flow_gate.api.token_routes import TokenIssueResponse
+        from flowgate.account.identity.tokens.routes import TokenIssueResponse
 
         resp = TokenIssueResponse(
             ok=True,
@@ -275,7 +268,7 @@ class TestRegressionT269:
 
     def test_help_endpoint_structure_not_broken(self):
         """Preserve the existing /help response structure (endpoints array structure, etc.)."""
-        from modules.flow_gate.api.v1.help_routes import endpoint_catalog
+        from flowgate.interaction.help.routes import endpoint_catalog
 
         data = endpoint_catalog()
 

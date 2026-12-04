@@ -98,7 +98,7 @@ def test_a_local_merge_without_push_stays_local(git_env):
     assert merged == sha and _rev(r["bare"], "refs/heads/main") == origin_before
     assert _nodes(_current(env))[g]["gate"]["archived"] is False            # archive OFF: no chip
 def test_a_db_failure_after_the_git_work_retries_only_the_completion(git_env, monkeypatch):
-    from flowgate.gate_decisions import intake
+    from flowgate.delivery.gate.decisions.intake import service as intake
     r = git_env
     env, g, t, run_id = _start_linear(r)
     _work(r, "feature.txt")

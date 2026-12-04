@@ -1,10 +1,12 @@
 """Situation matrix and stage regressions for v02test.0049 the earlier implementation."""
 import pytest
 
-from modules.flow_gate.services import chat_run_hooks, invoke_mention_service, mention_service
-from modules.flow_gate.services import prompt_selection as selection
-from modules.flow_gate.services.ai_invoke import provider_api
-from flowgate.conversation import integration
+from flowgate.ai.invoke import chat_run_hooks
+from flowgate.ai.prompt import invoke_mention as invoke_mention_service
+from flowgate.ai.prompt.mention import service as mention_service
+from flowgate.ai.prompt import prompt_selection as selection
+from flowgate.ai.invoke.engine.providers import api as provider_api
+from flowgate.interaction.chat.session import integration
 
 BASE = 'http://h/flowgate/api/v1'
 
@@ -65,8 +67,9 @@ def test_cli_and_api_situation_matrix(hooks, mode, unanswered, current_run):
 @pytest.mark.parametrize('q_value', [[], ['p.m.0001.0002-T'], 'error'])
 @pytest.mark.parametrize('run_value', [None, {'run_id': 'graph-run'}, 'error'])
 def test_lookup_empty_present_and_failure_are_independent(monkeypatch, q_value, run_value):
-    from modules.flow_gate.db import documents, questions
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.workspace.document.repository import documents
+    from flowgate.workspace.question.repository import questions
+    from flowgate.flow.graph.store import run_store
     monkeypatch.setattr(documents, 'get_by_id', lambda doc_id: {'type_code': 'T'})
     seen = []
     def lookup(value, group):
@@ -106,8 +109,8 @@ def test_specific_help_survives_api_conversion():
 
 @pytest.fixture
 def mention_context(monkeypatch):
-    from modules.flow_gate.services import q_service
-    from modules.flow_gate.workflow import prompt_copy_service
+    from flowgate.workspace.question import q as q_service
+    from flowgate.flow.workflow.pipeline import prompt_copy as prompt_copy_service
     monkeypatch.setattr(mention_service, '_include_remote_source_crud', lambda project: False)
     monkeypatch.setattr(mention_service.template_provision, 'has_body_template', lambda kind: False)
     monkeypatch.setattr(q_service, 'qa_context_doc_ids', lambda doc: [])
@@ -161,7 +164,7 @@ def test_read_chat_length_before_after(hooks, monkeypatch):
     monkeypatch.setattr(invoke_mention_service.chat_doc_settings_service, 'context_window',
                         lambda *a, **kw: {'after_seq': 0, 'folded': 0})
     monkeypatch.setattr(mention_service, '_include_remote_source_crud', lambda project: True)
-    from modules.flow_gate.services import question_policy
+    from flowgate.workspace.question import policy as question_policy
     monkeypatch.setattr(question_policy, 'text', lambda user: '')
     monkeypatch.setattr(selection, 'chat_situation', lambda *a, **kw: selection.ChatSituation(False, False, False))
     params = dict(doc_id='p.m.0001.0003-CH', project='p', module='m', group_name='p.m.0001',
@@ -182,8 +185,9 @@ def test_read_chat_length_before_after(hooks, monkeypatch):
 
 
 def test_conversation_questions_do_not_trigger_card_answer_guidance(monkeypatch):
-    from modules.flow_gate.db import documents, questions
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.workspace.document.repository import documents
+    from flowgate.workspace.question.repository import questions
+    from flowgate.flow.graph.store import run_store
     monkeypatch.setattr(questions, 'list_open_doc_ids_by_group', lambda group: ['conversation'])
     monkeypatch.setattr(documents, 'get_by_id', lambda doc: {'type_code': 'CH'})
     monkeypatch.setattr(run_store, 'current_run', lambda group: None)
@@ -211,17 +215,23 @@ def test_preflight_never_advertises_authoring_or_source_mutation(mention_context
         assert excluded not in text
 
 
-def test_chat_policy_is_lazy_but_required_before_action(hooks, monkeypatch):
-    from modules.flow_gate.services import question_policy
+def test_chat_policy_text_is_in_the_instruction(hooks, monkeypatch):
+    # flowgate.v02test.0057 F57-4 (R 3.3, criterion 4): the chat AI receives the chat user's policy itself, not a
+    # help link to read before acting (this test pinned the lazy link until then).
+    from flowgate.workspace.question import policy as question_policy
+    from flowgate.workspace.question.repository import user_policy_sections
     monkeypatch.setattr(invoke_mention_service.chat_settings_service, 'resolve_chat_settings_safe', lambda user: {})
     monkeypatch.setattr(invoke_mention_service.chat_doc_settings_service, 'context_window',
                         lambda *a, **kw: {'after_seq': 0, 'folded': 0})
-    monkeypatch.setattr(question_policy, 'text', lambda user: 'PRIVATE POLICY TEXT')
+    monkeypatch.setattr(question_policy, 'text', lambda user, *a, **kw: 'PRIVATE POLICY TEXT')
+    monkeypatch.setattr(user_policy_sections, 'get', lambda user, section: {
+        'body': {'report': 'REPORT POLICY TEXT', 'test': ''}[section]})
     monkeypatch.setattr(selection, 'chat_situation', lambda *a, **kw: selection.ChatSituation())
     text = invoke_mention_service.build_conversation_mention(
         doc_id='p.m.0001.0003-CH', project='p', module='m', group_name='p.m.0001',
         raw_token='test-token', token_id='test-id', api_base_url=BASE, command_execution=True)
-    assert 'PRIVATE POLICY TEXT' not in text
-    assert 'Before taking action or asking the user' in text
-    assert '/help/items/question/policy' in text
+    assert text.count('PRIVATE POLICY TEXT') == 1 and text.count('REPORT POLICY TEXT') == 1
+    assert '[사용자 질의 방침]' in text and '[사용자 레포트 방침]' in text and '[사용자 테스트 방침]' not in text
+    assert '명시적으로 지시한 것이 이 방침과 부딪히면 지시를 따르십시오' in text
+    assert 'Before taking action or asking the user' not in text
     assert text.count('Authorization: Bearer test-token') == 1

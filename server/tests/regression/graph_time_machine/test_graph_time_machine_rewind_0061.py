@@ -16,12 +16,12 @@ import subprocess
 
 import pytest
 
-from flowgate.graph_time_machine import git_revert, journal, operation, rewind
-from modules.flow_gate.graph_workflow.api import graph_messages
-from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+from flowgate.flow.graph.time_machine import git_revert, journal, operation, rewind
+from flowgate.flow.graph.http import graph_messages
+from flowgate.flow.graph.engine.errors import GraphApiError
 # Load copied run_apply aliases before any fixture replaces their source functions.
-from modules.flow_gate.graph_workflow.services import run_service  # noqa: F401
-from modules.flow_gate.graph_workflow.store import run_store
+from flowgate.flow.graph.engine.run import service as run_service  # noqa: F401
+from flowgate.flow.graph.store import run_store
 
 
 # ── the Git step on a real repository ────────────────────────────────────────
@@ -35,10 +35,22 @@ def _run(repo, *args):
 def branch(tmp_path, monkeypatch):
     """base -> merge A -> merge B -> merge J (J started from the group HEAD: the join of A and B)."""
     repo = tmp_path / "group"
+    # No document database exists in this Git fixture. Supply the required write
+    # port only for paths in this disposable repository; all Git work stays real.
+    def temporary_paths(operation, paths, *args, **kwargs):
+        assert operation in ("paths_scope", "paths")
+        assert not kwargs.get("trees")
+        assert all(repo.resolve() in path.resolve().parents for path in paths)
+        return nullcontext() if operation == "paths_scope" else args[0]()
+    monkeypatch.setitem(git_revert.document_write_ports._handlers,
+                        git_revert.document_write_ports.DOCUMENT_WRITE_GATE, temporary_paths)
     repo.mkdir()
     g = lambda *a: _run(repo, *a)  # noqa: E731
     g("init", "-q")
     g("config", "core.autocrlf", "false")
+    # Reverts and crash injections invoke Git directly, without _run's -c flags.
+    g("config", "user.name", "t")
+    g("config", "user.email", "t@example.com")
     g("checkout", "-q", "-b", "group")
     for name in ("a", "b", "j"):
         (repo / f"{name}.txt").write_bytes(b"base\n")
@@ -131,8 +143,8 @@ def test_a_merge_that_is_not_the_attempts_is_refused_untouched(branch, case):
 @pytest.fixture
 def gated(branch, monkeypatch):
     """The real cancel session on the repository: G10 (dirty worktree) and G11 run; the DB gates and G are stood in."""
-    from modules.flow_gate.services import git_service
-    from modules.flow_gate.services.git import commit
+    from flowgate.delivery.gate.merge import review as git_service
+    from flowgate.delivery.gate.merge import commit
     monkeypatch.setattr(commit, "_cancel_prelock_gate", lambda gid: {
         "blocked_reason": None, "block_sub": None, "project_id": "p", "cfg": {}, "state": {"branch": "group"}})
     monkeypatch.setattr(commit, "_acquire_group_lock", lambda *a, **k: ("lock",))
@@ -186,7 +198,7 @@ def later_change_of_a(branch):
 
 
 def in_progress(branch):
-    from modules.flow_gate.services import git_service
+    from flowgate.delivery.gate.merge import review as git_service
     return git_service.check_git_operation_in_progress(branch.repo)
 
 
@@ -341,12 +353,12 @@ def db(monkeypatch):
     connection.executescript(SCHEMA)
     # This pre-completion schema belongs to this connection, never the unbound
     # application store. The real repository must see the fixture's availability.
-    from flowgate.card_completion import repository as completion_store
+    from flowgate.flow.card.completion import repository as completion_store
     schema_store = SimpleNamespace(table_exists=lambda table: bool(connection.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [table]).fetchone()))
     monkeypatch.setattr(completion_store, 'get_store', lambda: schema_store)
     # The pre-gate schema has no decisions/jobs; gate reads must use its own catalog, never the application DB.
-    from flowgate.gate_decisions import repository as gate_store, rounds
+    from flowgate.delivery.gate.decisions import repository as gate_store, rounds
     monkeypatch.setattr(gate_store, "get_store", lambda: schema_store)
     monkeypatch.setattr(rounds, "get_store", lambda: schema_store)
     connection.execute("INSERT INTO graph_runs (run_id, group_id, revision_no, status, active_group_id, "
@@ -375,7 +387,7 @@ def db(monkeypatch):
     monkeypatch.setattr(run_store, "_one", lambda sql, p: (lambda r: dict(r) if r else None)(
         connection.execute(sql, p).fetchone()))
     monkeypatch.setattr(run_store, "_affected", affected)
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
     revoked = []
     monkeypatch.setattr(ai_invoke_service, "_reclaim_orphan_lease_token",
                         lambda row, reason: revoked.append((row["token_id"], reason)))
@@ -539,7 +551,7 @@ def op(monkeypatch):
     monkeypatch.setattr(operation.rewind, "rewind", db_step)
     cleanup = Mock(return_value=True)
     monkeypatch.setattr(operation.workspace, "cleanup", cleanup)
-    from modules.flow_gate.graph_workflow.services import run_service
+    from flowgate.flow.graph.engine.run import service as run_service
     monkeypatch.setattr(run_service, "run_payload", lambda run_id, with_nodes: {"run_id": run_id})
     return SimpleNamespace(entries=entries, git=git, db_step=db_step, cleanup=cleanup)
 
@@ -673,7 +685,9 @@ UNFINISHED = [{"operation_id": "gtm_1", "run_id": "run", "status": "partial_fail
 
 
 def test_commands_edits_and_integrations_are_refused_while_unfinished(monkeypatch):
-    from flowgate.graph_run import editing, execution, result_merge
+    from flowgate.flow.graph.run import editing
+    from flowgate.flow.graph.run.execution import service as execution
+    from flowgate.flow.graph.run.result import merge as result_merge
     monkeypatch.setattr(operation, "incomplete_operations", lambda flow: UNFINISHED)
     monkeypatch.setattr(run_store, "get_store", lambda: SimpleNamespace(table_exists=lambda name: True))
     for refuse in (lambda: operation.require_no_operation("flow"),
@@ -707,14 +721,14 @@ def test_commands_edits_and_integrations_are_refused_while_unfinished(monkeypatc
 
 def test_server_start_finishes_time_machine_operations_before_any_execution_replay():
     from pathlib import Path
-    text_of = (Path(__file__).resolve().parents[3] / "startup.py").read_text(encoding="utf-8")
+    text_of = (Path(__file__).resolve().parents[3] / "flowgate" / "app" / "lifecycle.py").read_text(encoding="utf-8")
     source = text_of[text_of.index("def run_all("):]
     assert source.index("recover_graph_time_machine()") < source.index("recover_graph_executions()")
 
 
 def test_run_commands_ask_the_time_machine_hook(monkeypatch):
-    from modules.flow_gate.graph_workflow.services import run_service
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.engine.run import service as run_service
+    from flowgate.flow.graph.ports import graph_execution_hooks
     asked = Mock()
     monkeypatch.setattr(graph_execution_hooks, "call", asked)
     run_service._refuse_time_machine("flow")
@@ -731,9 +745,95 @@ def test_new_codes_are_localized(locale):
 
 
 def test_route_takes_no_body_fields():
-    from flowgate.graph_time_machine import routes
+    from flowgate.flow.graph.time_machine import routes
     assert routes.parse_body(None) == [] and routes.parse_body({}) == []
     assert routes.parse_body({"x": 1}) == [{"field": "x", "reason": "unknown_field"}]
     assert routes.parse_body([]) == [{"field": "body", "reason": "not_an_object"}]
     assert any(getattr(r, "path", "") == "/api/v1/runs/{run_id}/nodes/{node_key}/time-machine"
                for r in routes.router.routes)
+
+
+# F84: an integrated conflict join must not make merge undo impossible.
+def test_resolved_conflict_and_integrated_join_rewind_preserves_parallel_work(branch, monkeypatch):
+    from flowgate.flow.graph.time_machine import impact
+    from flowgate.flow.graph.model.graph_model import Graph, GraphEdge, GraphNode
+
+    g, repo = branch.g, branch.repo
+    base = branch.head
+    results = {}
+    for key in ("L", "R"):
+        g("checkout", "-q", "-b", "conflict_" + key, base)
+        (repo / "a.txt").write_text(key + "\n", encoding="utf-8")
+        g("commit", "-qam", "result " + key)
+        results[key] = g("rev-parse", "HEAD")
+    g("checkout", "-q", "group")
+    g("merge", "--no-ff", "-q", "-m", "merge L", results["L"])
+    left_merge = g("rev-parse", "HEAD")
+    conflict = subprocess.run(["git", "merge", "--no-ff", "--no-commit", results["R"]],
+                              cwd=repo, capture_output=True)
+    assert conflict.returncode == 1 and "UU a.txt" in g("status", "--porcelain")
+    (repo / "a.txt").write_text("resolved L+R\n", encoding="utf-8")
+    g("add", "a.txt")
+    g("commit", "-qm", "resolve parallel conflict")
+    resolved_merge = g("rev-parse", "HEAD")
+    g("checkout", "-q", "-b", "conflict_join", resolved_merge)
+    (repo / "j.txt").write_text("joined result\n", encoding="utf-8")
+    g("commit", "-qam", "join result")
+    joined = g("rev-parse", "HEAD")
+    g("checkout", "-q", "group")
+    g("merge", "--no-ff", "-q", "-m", "merge join", joined)
+    join_merge = g("rev-parse", "HEAD")
+    attempts = [
+        {"attempt_id": key.lower(), "run_id": "run", "node_key": key, "revision_no": 1,
+         "status": "ended", "integration_status": "integrated", "input_source": source,
+         "input_commit": start, "input_attempt_ids": inputs, "result_commit": result,
+         "integrated_commit": merged}
+        for key, source, start, inputs, result, merged in (
+            ("L", "run_base", base, [], results["L"], left_merge),
+            ("R", "run_base", base, [], results["R"], resolved_merge),
+            ("J", "integration_head", resolved_merge, ["l", "r"], joined, join_merge))]
+    graph = Graph(nodes=tuple(GraphNode(k, "document", "R" if k == "root" else "T", k)
+                              for k in ("root", "L", "R", "J")),
+                  edges=tuple(GraphEdge(str(i), a, b) for i, (a, b) in enumerate(
+                      (("root", "L"), ("root", "R"), ("L", "J"), ("R", "J")))))
+    snapshot = impact.Snapshot(
+        flow_id="flow", run={"run_id": "run", "revision_no": 1, "status": "idle"},
+        nodes=[{"node_key": k, "status": "done", "root_bound": k == "root"}
+               for k in ("root", "L", "R", "J")], attempts=attempts, revisions={1: graph},
+        ledger_rows=[{"id": i, "group_id": "flow", "attempt_id": a["attempt_id"],
+                      "node_key": a["node_key"], "state": "live", "commit_sha": a["result_commit"]}
+                     for i, a in enumerate(attempts)])
+    assessed = impact.calculate(snapshot, "R")
+    assert assessed["allowed"] and assessed["impact"]["node_keys"] == ["J", "R"]
+    monkeypatch.setattr(run_store, "_all", lambda *args: [])
+    plan = operation._plan("flow", assessed, "en")
+    out = git_revert.apply("flow", "gtm_conflict_join", plan["commits"],
+                           integration_head_inputs=plan["integration_head_inputs"])
+    assert out["status"] == git_revert.OK
+    assert [r["node_key"] for r in out["reverts"]] == ["J", "R"]
+    assert (text(branch, "a.txt"), text(branch, "b.txt"), text(branch, "j.txt")) == ("L", "B", "J")
+    assert g("status", "--porcelain") == ""
+    # Recovery consumes the same journaled evidence and never undoes it twice.
+    head = g("rev-parse", "HEAD")
+    again = git_revert.apply("flow", "gtm_conflict_join", plan["commits"], resume=True,
+                             recorded=out["reverts"], integration_head_inputs=plan["integration_head_inputs"])
+    assert again["status"] == git_revert.OK and g("rev-parse", "HEAD") == head
+
+
+@pytest.mark.parametrize("consumed,expected", [("a", "integration_head_dependency"),
+                                               (None, "integration_head_input_missing")])
+def test_unselected_integrated_consumer_cannot_be_left_valid(branch, consumed, expected):
+    out = git_revert.apply("flow", "gtm_hidden_consumer", [branch.a], integration_head_inputs=[
+        {"attempt_id": "outside", "input_commit": branch.a["commit_sha"] if consumed else None,
+         "selected": False}])
+    assert out["status"] == git_revert.BLOCKED and out["reason"] == expected
+    assert branch.g("rev-parse", "HEAD") == branch.head
+    assert branch.g("status", "--porcelain") == ""
+
+
+def test_earlier_integrated_consumer_does_not_block_later_merge_undo(branch):
+    out = git_revert.apply("flow", "gtm_earlier_consumer", [branch.b, branch.j], integration_head_inputs=[
+        {"attempt_id": "outside", "input_commit": branch.a["commit_sha"], "selected": False},
+        {"attempt_id": "j", "input_commit": branch.b["commit_sha"], "selected": True}])
+    assert out["status"] == git_revert.OK
+    assert (text(branch, "a.txt"), text(branch, "b.txt"), text(branch, "j.txt")) == ("A", "base", "base")

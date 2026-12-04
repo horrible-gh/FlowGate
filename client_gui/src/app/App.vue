@@ -26,6 +26,7 @@
   <QnaWindowHost fallback />
   <LicenseInfoWindow />
   <ConnectionBanner />
+  <ForbiddenNotice />
 </template>
 
 <script setup lang="ts">
@@ -58,6 +59,8 @@
 //
 // 0060: one connection banner for the whole app (ConnectionBanner) while the server cannot be reached.
 //
+// 0090: one "no permission" box for the whole app (ForbiddenNotice) for any 403 (shared/permissions/forbidden.ts).
+//
 // F91: a phone or tablet gets the mobile frame (app/mobile, loaded only there) instead of this PC frame, unless the
 // person chose the PC screen; the PC frame then offers the way back.
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
@@ -68,6 +71,7 @@ import { LicenseInfoWindow } from '@/features/licenses'
 import { ProjectDialog, useProjectStore } from '@/features/project'
 import { QnaWindowHost } from '@/features/qna'
 import ConnectionBanner from './components/ConnectionBanner.vue'
+import ForbiddenNotice from './components/ForbiddenNotice.vue'
 import Sidebar from './components/Sidebar.vue'
 import Topbar from './components/Topbar.vue'
 import { useMobileMessages } from './mobile/mobileMessages'

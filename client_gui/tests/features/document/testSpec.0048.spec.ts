@@ -145,9 +145,9 @@ describe('testSpecRead — GET /documents/{doc_id}/test-document', () => {
     })
     // A Case without an id cannot be counted against a capability; it is dropped.
     expect(view.cases).toEqual([
-      { caseId: 'TC-1', title: '오름차순', executionMode: 'automated', required: true },
-      { caseId: 'TC-2', title: '빈 목록', executionMode: 'automated', required: true },
-      { caseId: 'TC-3', title: '화면 확인', executionMode: 'manual', required: false },
+      { caseId: 'TC-1', title: '오름차순', executionMode: 'automated', required: true, check: 'code', checker: null },
+      { caseId: 'TC-2', title: '빈 목록', executionMode: 'automated', required: true, check: 'code', checker: null },
+      { caseId: 'TC-3', title: '화면 확인', executionMode: 'manual', required: false, check: 'manual', checker: 'human' },
     ])
     expect(view.caseCapabilities).toEqual({ 'TC-1': 'case_selectable', 'TC-2': 'suite_only', 'TC-3': 'none' })
     expect(view.activeRun).toMatchObject({ runId: 'tr_live', status: 'running', phase: 'executing', selectedCases: 2, reportedCases: 1, overall: null })
@@ -204,11 +204,28 @@ describe('testSpecRead — GET /documents/{doc_id}/test-document', () => {
 
   it('a prepare refusal and an execution error are kept apart', () => {
     expect(toTestSpecRun(runRow('r1', { status: 'failed', prepare_refused: { error: 'basis_capture_failed', reasons: 'x' } }))).toMatchObject({
-      prepareRefused: 'basis_capture_failed',
+      prepareRefused: 'basis_capture_failed:x',
       error: null,
     })
     expect(toTestSpecRun(runRow('r2', { status: 'failed', error: 'setup_failed' }))).toMatchObject({ prepareRefused: null, error: 'setup_failed' })
     expect(toTestSpecRun({ status: 'running' })).toBeNull()
+  })
+
+  it.each([
+    ['reasons as a string', { error: 'basis_capture_failed', reasons: 'group_worktree_unavailable' }, 'basis_capture_failed:group_worktree_unavailable'],
+    ['reasons as a list: its first code', { error: 'basis_capture_failed', reasons: ['group_worktree_unavailable', 'other'] }, 'basis_capture_failed:group_worktree_unavailable'],
+    ['a list skips what is not a code', { error: 'basis_capture_failed', reasons: [null, ' ', 'group_worktree_unavailable'] }, 'basis_capture_failed:group_worktree_unavailable'],
+    ['a list code kept as sent', { error: 'basis_capture_failed', reasons: [' ', ' disk_full '] }, 'basis_capture_failed: disk_full '],
+    ['no reasons', { error: 'basis_capture_failed' }, 'basis_capture_failed'],
+    ['reasons string kept as sent', { error: 'basis_capture_failed', reasons: ' disk_full ' }, 'basis_capture_failed: disk_full '],
+    ['empty reasons string', { error: 'basis_capture_failed', reasons: '' }, 'basis_capture_failed'],
+    ['blank reasons string', { error: 'basis_capture_failed', reasons: '  ' }, 'basis_capture_failed'],
+    ['empty reasons list', { error: 'basis_capture_failed', reasons: [] }, 'basis_capture_failed'],
+    ['an error already carrying its reason', { error: 'basis_capture_failed:group_worktree_unavailable', reasons: 'other' }, 'basis_capture_failed:group_worktree_unavailable'],
+    ['reasons without an error', { reasons: 'group_worktree_unavailable' }, null],
+    ['no refusal', null, null],
+  ])('prepare_refused, %s -> one code', (_label, refusal, code) => {
+    expect(toTestSpecRun(runRow('r', { status: 'failed', prepare_refused: refusal }))?.prepareRefused).toBe(code)
   })
 
   it('transport errors are thrown as they are', async () => {

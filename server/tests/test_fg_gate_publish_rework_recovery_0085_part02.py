@@ -51,7 +51,7 @@ from tests.test_fg_gate_publish_rework_recovery_0085 import (
 def test_two_copies_of_one_recovery_request_answer_the_first_ones_result(git_env, monkeypatch, action):
     """Both copies found no stored key before the guard: the guard serializes them and the second answers the
     first's stored result (not gate_context_changed, not a second row); other content is gate_request_conflict."""
-    from flowgate.gate_decisions import recovery
+    from flowgate.delivery.gate.decisions import recovery
     r = git_env
     if action == "cancel":
         env, g, t, run_id, did, job_id = _parked_without_effect(r)

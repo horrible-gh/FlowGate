@@ -375,6 +375,8 @@ export interface ChatProvider {
   name: string
   /** false = this AI is never given message images; absent = the server did not say. */
   acceptsImages?: boolean
+  /** 'user' = one of my own AI, 'system' = a system AI; absent = the server did not say (shown as a system AI). */
+  owner?: 'system' | 'user'
 }
 
 export interface ProviderList {
@@ -382,14 +384,8 @@ export interface ProviderList {
   defaultProviderId: string | null
 }
 
-/**
- * the signed-in user's settings of one chat (GET/PATCH
- * /documents/{doc_id}/conversation/settings): the AI picked in that chat (null = my default AI) and its context
- * checkpoint (null = none). The checkpoint applies only while the context setting is "체크포인트 사용".
- */
+/** The signed-in user's context checkpoint of one chat (GET/PATCH /documents/{doc_id}/conversation/settings). */
 export interface ChatDocSettings {
-  timeoutMinutes?: number | null
-  providerId: string | null
   checkpointSeq: number | null
   /** 'include' = send from the checkpoint message, 'exclude' = from the next message; null without a checkpoint. */
   checkpointKind: CheckpointKind | null
@@ -398,8 +394,6 @@ export interface ChatDocSettings {
 export type CheckpointKind = 'include' | 'exclude'
 
 export interface ChatDocSettingsPatch {
-  timeout_minutes?: number | null
-  provider_id?: string | null
   context_checkpoint_seq?: number | null
   context_checkpoint_kind?: CheckpointKind
 }
@@ -409,10 +403,15 @@ export type SendAction = 'copy_mention' | 'invoke_ai' | 'none'
 export type ContextMode = 'recent' | 'all' | 'checkpoint' | 'checkpoint_recent'
 /** AI source access mode (the earlier change/0568, the earlier change): read / execute (commands only) / edit / edit once. */
 export type SourceAccessMode = 'read_only' | 'execute' | 'edit' | 'edit_once'
+/** How the AI's chat commands are approved (one value per user, not per chat): user approval (default) / always / refuse all. */
+export type CommandPolicy = 'user_approval' | 'always_approve' | 'reject'
 
 /** GET/PATCH /me/chat-settings. */
 export interface ChatSettings {
-  timeoutMinutes?: number | null
+  /** Mine, one value each (null = default): chat timeout, command timeout, card follow-up limit. */
+  timeoutSeconds?: number | null
+  commandTimeoutSeconds?: number | null
+  cardFollowupLimit?: number | null
   sendAction: SendAction
   contextMode: ContextMode
   checkpointMaxTurns?: number
@@ -423,15 +422,44 @@ export interface ChatSettings {
   contextTurnsMin: number
   contextTurnsMax: number
   sourceAccessModes: SourceAccessMode[]
+  /** 명령 승인 — mine, saved through /me/chat-settings like send action. */
+  commandPolicy: CommandPolicy
+  /** The AI picked in the Flow of sourceAccessScope (null = my default AI). */
+  providerId?: string | null
+}
+
+/**
+ * flowgate.v02test.0096 ④: my own title AI and repeat limit as the ⚙ AI tab shows them — the existing
+ * GET/PATCH /me/ai-preferences (v02test.0089, the same API as AI 관리). title_provider: 'auto' (the system rule), 'off',
+ * 'executor' (the AI that answered) or a provider id; repeat_count_max: mine (null = not set, 1~30; the default applies).
+ */
+export interface MyAiPrefs {
+  title_provider: string
+  title_provider_effective: string
+  repeat_count_max: number | null
+  repeat_count_max_effective: number
+  repeat_count_default: number
+  repeat_count_min: number
+  repeat_count_hard_max: number
+}
+
+export interface MyAiPrefsUpdate {
+  title_provider?: string
+  repeat_count_max?: number | null
 }
 
 export interface ChatSettingsPatch {
-  timeout_minutes?: number | null
+  timeout_seconds?: number | null
+  command_timeout_seconds?: number | null
+  card_followup_limit?: number | null
   send_action?: SendAction
   context_mode?: ContextMode
   checkpoint_max_turns?: number
   context_turns?: number
   source_access_mode?: SourceAccessMode
+  command_policy?: CommandPolicy
+  /** The Flow's AI; needs the Flow scope. */
+  provider_id?: string | null
 }
 
 /** why the run's last connection failed (its fallback_history entry). */
@@ -465,6 +493,12 @@ export interface AiRunState {
   providerName?: string | null
   /** D: the applied read / edit access of a chat run; null when the server does not say. */
   sourceAccess?: ChatSourceAccess | null
+  /**
+   * F107-14: the run's last message (다잉메세지) as its record keeps it — given only for a remote CLI run
+   * (the detail's `remote_cli` is true), whose last message stays on the run record. A server-local CLI run
+   * and an API run (`api_turns_used` set, already a chat turn) never carry one. Absent when the server sent none.
+   */
+  lastMessage?: string | null
 }
 
 /** Newest-first run-history page. */

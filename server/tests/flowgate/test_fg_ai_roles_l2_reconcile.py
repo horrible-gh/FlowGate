@@ -28,9 +28,9 @@ def _wire(env, key):
 
 
 def _settle():
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
-    legacy_adapter.settle_graph_run(FA)
+    run_reads.settle_graph_run(FA)
 
 
 def _attempts(env, key):
@@ -42,7 +42,7 @@ def _attempts(env, key):
 
 def test_k4_rc4_a_lost_end_of_a_passed_instruction_review_approves_and_starts_the_result_stage_once(
         env, decided, monkeypatch, starts):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = flow(env, extra_settings=(("instruction_review_count", 1), ("instruction_review_ai", B)))
     roles(key, "not_used", "not_used", "not_used")
@@ -50,7 +50,7 @@ def test_k4_rc4_a_lost_end_of_a_passed_instruction_review_approves_and_starts_th
     instruction = save_instruction(env, key)
     i1 = one(env, key, "instruction_review", 1)
     _loop_ended(env, i1, "review_passed")                                     # its _after_review contact is lost
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
     _read(env)
     assert one(env, key, "instruction_review", 1)["verdict"] == "passed"
     assert _review_status(instruction) == "approved"
@@ -86,7 +86,7 @@ def test_k10_rc1_a_review_assignment_left_without_its_intent_gets_one_request(en
 
 
 def test_k10_a_lost_automatic_approval_of_no_review_is_made_once_by_the_next_read(env, decided, monkeypatch):
-    from flowgate.card_settings import assigned_review
+    from flowgate.flow.card.settings.review import assigned as assigned_review
 
     key = flow(env, extra_settings=(("instruction", "omit"),))
     roles(key, execution="not_used", review="not_used")
@@ -127,8 +127,9 @@ def test_k3_an_unavailable_instruction_reviewer_waits_and_only_an_explicit_comma
     ir = one(env, key, "instruction_review", 1)
     assert (ir["actor"], ir["cause"]) == ("wait_unavailable", "deleted")
     wire = _wire(env, key)
+    # F138 v3 (C9): the badge's wait reason tells the reason code of the assignment cause ``deleted``
     assert wire["wait_reason"] == {"code": "ai_unavailable", "role": "review", "stage": "instruction_review", "seq": 1,
-                                   "detail": "deleted"}
+                                   "detail": "ai_deleted"}
     assert node_run(env, key)["dispatch_error_code"] == "ai_unavailable:deleted"
     assert _sql(env["db"], "SELECT status, idle_reason FROM graph_runs")[0] == {"status": "idle", "idle_reason": "error"}
     stored(key, "instruction_review_ai", Y)
@@ -175,7 +176,7 @@ def test_k15_a_reused_instruction_s_unavailable_review_keeps_waiting_after_its_c
 # ── RETRY_SAME_ATTEMPT: a result writer that ended with no result ────────────
 
 def test_an_explicit_command_retries_a_no_result_writer_on_the_same_attempt_with_the_same_ai(env, decided, monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = flow(env, extra_settings=(("instruction", "omit"),))
     roles(key, execution=X, review="not_used")
@@ -183,7 +184,7 @@ def test_an_explicit_command_retries_a_no_result_writer_on_the_same_attempt_with
     [first] = env["jobs"]
     env["jobs"].clear()
     _executions_ended()
-    monkeypatch.setattr(legacy_adapter, "write_failure", lambda row: "no_result")
+    monkeypatch.setattr(run_reads, "write_failure", lambda row: "no_result")
     _settle()
     attempt = one(env, key, "result")["attempt_id"]
     stored(key, "run_ai", Y)                                                    # a value change is not the assignment
@@ -199,14 +200,14 @@ def test_an_explicit_command_retries_a_no_result_writer_on_the_same_attempt_with
 # ── RC-8: a person's saved report with no registration ───────────────────────
 
 def test_rc8_a_saved_plan_with_no_registration_is_registered_once_by_the_next_read(env, decided, monkeypatch):
-    from flowgate.card_documents import legacy_adapter as documents
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.documents import document_access as documents
+    from flowgate.flow.card.settings.runtime import run_steps
 
     key = flow(env, "WP")
     roles(key, execution="not_used", review="not_used")
     start(env)
     monkeypatch.setattr(documents, "work_sets", lambda doc: 1)
-    monkeypatch.setattr(legacy_adapter, "work_sets", lambda doc: 1)
+    monkeypatch.setattr(run_steps, "work_sets", lambda doc: 1)
     plan = line_doc(env, key, "plan")
     _write_written(plan, "{\"steps\": [1]}")
     _read(env)
@@ -221,7 +222,7 @@ def test_rc8_a_saved_plan_with_no_registration_is_registered_once_by_the_next_re
 
 def test_a_start_failure_fails_the_assignment_and_an_explicit_command_reopens_it_with_the_same_ai(env, decided,
                                                                                                    monkeypatch):
-    from modules.flow_gate.graph_workflow.services import node_dispatch
+    from flowgate.flow.graph.engine.nodes import dispatch as node_dispatch
 
     called, seen = [], set()
 

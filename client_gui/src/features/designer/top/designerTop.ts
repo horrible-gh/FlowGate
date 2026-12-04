@@ -327,19 +327,35 @@ export interface DesignerRunHoldFacts {
 }
 
 /**
- * (NR the earlier change) — the server's Graph is idle (`needs_intervention`, …) while an
- * automatic Q&A responder answers its card's question, and the card goes on by itself once answered: 다음 단계 / 전체 실행
- * wait while that is so (`DesignerMenuTargets.runHold`). Only on the server's word (`qaResponding === true` on an idle
- * run): an idle reason, a card's question mark or an older server (absent) never holds, so a person's wait stays open;
- * a responder that ended, failed or handed its question to a person is told false by the next run read, which releases
- * it at once. The phase stays the server's (`runPhaseOf`): no 일시정지 / 중지 is offered for a responder.
+ * (NR the earlier change; F57-3, 0057 0001-R 4.3.2 Q-6) — while an AI holds a card's question (the server's
+ * `qa_responding`: its responder answers, or it waits for a responder to start) the card goes on by itself once
+ * answered, and the server refuses to go on (`resume_run`, 409 `qa_responding`) for an idle or a paused run: those
+ * commands wait (`DesignerMenuTargets.runHold`) — 다음 단계 / 전체 실행 on an idle run, 재개 on a paused one. Only on the
+ * server's word (`qaResponding === true`): an idle reason, a card's question mark or an older server (absent) never
+ * holds, so a person's wait stays open; a responder that ended, failed or handed its question to a person is told false
+ * by the next run read, which releases it at once. A running run is not held: its phase offers 일시정지 / 중지 only, and
+ * both stay available while an AI answers (Q-7). An idle run an AI answers for shows the running run's buttons
+ * (`runButtonPhase`), so its 다음 단계 / 전체 실행 are not offered at all there.
  */
 export function runCommandHold(run: DesignerRunHoldFacts | null | undefined): boolean {
-  return run?.status === 'idle' && run.qaResponding === true
+  return run?.qaResponding === true && (run.status === 'idle' || run.status === 'paused')
 }
 
-/** the run commands an automatic Q&A responder's hold keeps waiting (Flow verification starts nothing). */
-const HELD_RUN_COMMANDS: ReadonlySet<DesignerTopCommand> = new Set<DesignerTopCommand>(['run.next', 'run.all'])
+/**
+ * F57-3 (0057 0001-R 4.3.2, Q-5 / Q-7) — the phase the run buttons and the Run menu follow for a server run: the run's
+ * own (`runPhaseOf`), except an idle run whose card's question an AI holds now (the server's `qa_responding`): it reads
+ * "실행 중 · Q 답변 중" on the band and offers what a running run offers — 일시정지 / 중지, which the server takes for
+ * such an idle run too (`pause_run` idle -> paused, `stop_run` stops the answering AI and hands the question to a
+ * person). 다음 단계 / 전체 실행 are then not offered (Q-6, the server refuses them: 409 `qa_responding`). Only on the
+ * server's word: an older server (absent) or a person's wait (false) keeps the idle buttons.
+ */
+export function runButtonPhase(run: DesignerRunHoldFacts | null | undefined): DesignerRunPhase {
+  const phase = runPhaseOf(run?.status)
+  return phase === 'idle' && run?.qaResponding === true ? 'running' : phase
+}
+
+/** the run commands an AI's question hold keeps waiting — the ones that go on (Flow verification starts nothing; 일시정지 / 중지 never wait). */
+const HELD_RUN_COMMANDS: ReadonlySet<DesignerTopCommand> = new Set<DesignerTopCommand>(['run.next', 'run.all', 'run.resume'])
 
 /**
  * Screen state of the top band, owned by one DesignerShell like its layout. Never persisted, so every Designer —
@@ -393,6 +409,19 @@ export interface DesignerRunBand {
   /** Approved cards whose successors wait for the next command, and their node keys (the tooltip). */
   readonly pendingCount: number
   readonly pendingNodeKeys: readonly string[]
+  /**
+   * F57-3 (0057 0001-R 4.3.2, Q-5): an AI holds a card's question of this run now (the server's `qa_responding`) — the
+   * band reads "실행 중 · Q 답변 중", an idle run whose card's question an AI holds included. False when not told and
+   * on a stopping run (its stop stops the answering AI too, Q-7).
+   */
+  readonly qaResponding: boolean
+  /** the cards whose question an AI holds as the run read names them (`qa_responders[].label`), for the tooltip. */
+  readonly qaLabels: readonly string[]
+}
+
+/** one Q-answer AI of the run read (`qa_responders[]`) as the band names it. */
+export interface DesignerQaResponderLabel {
+  readonly label: string
 }
 
 export interface DesignerRunFacts {
@@ -404,12 +433,17 @@ export interface DesignerRunFacts {
   readonly executionLimit?: number | null
   readonly pendingPropagationCount?: number
   readonly pendingNodeKeys?: readonly string[]
+  /** F57-3: the server's `qa_responding` (absent: not told). */
+  readonly qaResponding?: boolean
+  /** F57-3: the run read's `qa_responders` (absent: not told). */
+  readonly qaResponders?: readonly DesignerQaResponderLabel[]
 }
 
 /** The band of a Flow's run, or null with no run (nothing ran yet). */
 export function runBandView(run: DesignerRunFacts | null | undefined): DesignerRunBand | null {
   if (!run) return null
   const phase = runPhaseOf(run.status)
+  const qaResponding = run.qaResponding === true && phase !== 'stopping'
   return {
     phase,
     command: phase === 'running' || phase === 'paused' ? run.mode ?? null : null,
@@ -419,6 +453,8 @@ export function runBandView(run: DesignerRunFacts | null | undefined): DesignerR
     limit: run.executionLimit ?? null,
     pendingCount: Math.max(0, run.pendingPropagationCount ?? 0),
     pendingNodeKeys: [...(run.pendingNodeKeys ?? [])],
+    qaResponding,
+    qaLabels: qaResponding ? [...new Set((run.qaResponders ?? []).map((responder) => responder.label).filter(Boolean))] : [],
   }
 }
 
@@ -440,8 +476,9 @@ const IDLE_REASON_TONES: Readonly<Record<string, DesignerRunBandTone>> = {
   merge_conflict: 'danger',
 }
 
-export function runBandTone(band: Pick<DesignerRunBand, 'phase' | 'idleReason'>): DesignerRunBandTone {
-  if (band.phase === 'running') return 'info'
+export function runBandTone(band: Pick<DesignerRunBand, 'phase' | 'idleReason'> & Partial<Pick<DesignerRunBand, 'qaResponding'>>): DesignerRunBandTone {
+  // F57-3 (Q-5): an AI answering a card's question is the run working — the running colour, whatever the server's status.
+  if (band.phase === 'running' || (band.qaResponding === true && band.phase !== 'stopping')) return 'info'
   if (band.phase === 'paused') return 'warning'
   if (band.phase === 'idle') return IDLE_REASON_TONES[band.idleReason ?? ''] ?? 'neutral'
   return 'neutral'
@@ -478,7 +515,9 @@ export interface DesignerMenuTargets {
   runStopRetry?: boolean
   /** the open Flow's run status is not confirmed yet (every run command waits). */
   runUnknown?: boolean
-  /** flowgate.v02.0143 T#1: an automatic Q&A responder answers the open Flow's idle run (`runCommandHold`): 다음 단계 / 전체 실행 wait. */
+  /** flowgate.v02test.0090: the server refused this person `project.run` here — every run command but Stop is off. */
+  runRefused?: boolean
+  /** flowgate.v02.0143 T#1 / F57-3: an AI holds a card's question of the open Flow's idle or paused run (`runCommandHold`): 다음 단계 / 전체 실행 / 재개 wait. */
   runHold?: boolean
 }
 
@@ -534,6 +573,7 @@ export function isMenuCommandEnabled(
   const minimum = arrangeSelectionMinimum(cmd)
   if (minimum !== null) return (targets.selectedCount ?? 0) >= minimum
   if (cmd.startsWith('run.')) {
+    if (targets.runRefused === true && cmd !== 'run.stop') return false
     if (cmd === 'run.stop' && runPhase === 'stopping' && targets.runStopRetry !== true) return false
     if (targets.runHold === true && HELD_RUN_COMMANDS.has(cmd)) return false             
     return targets.runBusy !== true && targets.runUnknown !== true && isRunCommandEnabled(cmd, runPhase)

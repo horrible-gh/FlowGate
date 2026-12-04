@@ -55,10 +55,11 @@ from test_fg_gate_push_sync_0132 import (
 
 @pytest.mark.parametrize('later', ['failed'])
 def test_a_done_sync_round_stays_an_effect_after_a_later_round_fails(git_env, pushes, monkeypatch, later):
-    from flowgate.gate_decisions import publish
-    from flowgate.gate_decisions import repository as repo
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import conflict, job_store, job_sweeper
+    from flowgate.delivery.gate.decisions.publish import job as publish
+    from flowgate.delivery.gate.decisions import repository as repo
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge import conflict
+    from flowgate.delivery.gate.jobs import store as job_store, sweeper as job_sweeper
     r = git_env
     base = r["base"]
     env, g, run_id, branch, frozen, did, jid = _accepted(r, "base", archive=False, contained=True)

@@ -10,8 +10,9 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection, git_concurrency, operation_job  # noqa: E402
-from modules.flow_gate.services.git import job_store  # noqa: E402
+from flowgate.infra.db import connection, operation_job
+from flowgate.delivery.gate.repository import git_concurrency  # noqa: E402
+from flowgate.delivery.gate.jobs import store as job_store  # noqa: E402
 
 
 @pytest.fixture(scope="module")

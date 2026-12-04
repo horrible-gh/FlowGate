@@ -1,5 +1,5 @@
 // what a Flow's run means for editing and for the Canvas lines, by the server's rules
-// (flowgate.graph_run.editing, the earlier implementation). Pure: no Vue, no transport.
+// (flowgate.flow.graph.run.editing, the earlier implementation). Pure: no Vue, no transport.
 //
 // - Run lock: a run that is running, paused or stopping locks every structure edit of its Flow (Canvas: nodes and
 //   lines added / removed / changed; Inspector: card settings). Viewing, panning, zooming and moving cards stay.

@@ -4,14 +4,14 @@ import copy
 import pytest
 
 from test_fg_card_settings import FA, _h, _sql, db_path, decided, edge, env, node, put_draft
-from flowgate.graph_run import revision
-from modules.flow_gate.db.connection import get_store
-from modules.flow_gate.graph_workflow.domain import policies
-from modules.flow_gate.graph_workflow.services import policy_snapshot
-from modules.flow_gate.graph_workflow.services.errors import GraphApiError
-from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-from modules.flow_gate.graph_workflow.services.run_apply import load_context
-from modules.flow_gate.graph_workflow.store import definition_store, run_store
+from flowgate.flow.graph.run import revision
+from flowgate.infra.db.connection import get_store
+from flowgate.flow.graph.model import policies
+from flowgate.flow.graph.engine.run import policy_snapshot
+from flowgate.flow.graph.engine.errors import GraphApiError
+from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+from flowgate.flow.graph.engine.run.apply import load_context
+from flowgate.flow.graph.store import definition_store, run_store
 
 GROUP = {"group_id": FA, "project_id": "flowgate"}
 TABLES = (
@@ -24,16 +24,16 @@ TABLES = (
 @pytest.fixture(autouse=True)
 def document_write_ports(monkeypatch):
     # Match startup's document write registration before the shared fixture seeds its root document.
-    from flowgate.card_document_edit import integration
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.card.document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     integration.register()
 
 
 @pytest.fixture
 def candidate(env, monkeypatch):
-    from flowgate.graph_policies import integration
-    from modules.flow_gate.graph_workflow.domain import run_policies, run_scope_ports
+    from flowgate.flow.graph.policies import integration
+    from flowgate.flow.graph.model import run_policies, run_scope_ports
     monkeypatch.setattr(policies, "_registered", dict(policies._registered))
     monkeypatch.setattr(policies, "_system_default", dict(policies._system_default))
     monkeypatch.setattr(run_policies, "_implementations", dict(run_policies._implementations))
@@ -56,8 +56,10 @@ def candidate(env, monkeypatch):
         definition_store.create_draft(FA, 1, "u_kim")
         added = {**record["nodes"][0], "node_key": "gn_added", "doc_type": "T", "label": "Added"}
         nodes = record["nodes"] + [added]
-        edges = record["edges"] + [{"edge_id": "ge_added", "source": record["nodes"][0]["node_key"],
-                                    "target": "gn_added", "condition": None}]
+        # F116-2 card attach rule: the added card follows the confirm card (a line end), not the root whose next card
+        # (the confirm card) has run.
+        end = next(n["node_key"] for n in record["nodes"] if n["node_type"] == "gate")
+        edges = record["edges"] + [{"edge_id": "ge_added", "source": end, "target": "gn_added", "condition": None}]
         definition_store.replace_draft_content(FA, nodes, edges)
     return env, saved["key_map"], nodes, edges
 
@@ -85,7 +87,7 @@ def confirm_candidate():
     "gate_jobs_in_progress", "reservation", "run_policy_undecided", "graph_node_protected",
 ])
 def test_assessment_and_adoption_have_identical_refusals_without_writes(candidate, monkeypatch, reason):
-    from flowgate.gate_decisions import rounds, repository
+    from flowgate.delivery.gate.decisions import rounds, repository
     env, keys, nodes, edges = candidate
     gate = keys["tmp_g"]
     if reason == "active_attempts":
@@ -166,7 +168,7 @@ def test_no_draft_is_not_an_adoption_target(candidate):
 
 
 def test_endpoint_enforces_read_auth(candidate, monkeypatch):
-    from modules.flow_gate.graph_workflow.api import envelope
+    from flowgate.flow.graph.http import envelope
     env, *_ = candidate
     path = f"/api/v1/flows/{FA}/runs/revision-adoption"
     assert env["client"].get(path).status_code == 401

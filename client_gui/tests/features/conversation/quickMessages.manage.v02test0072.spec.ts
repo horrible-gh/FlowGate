@@ -116,10 +116,14 @@ describe('permission', () => {
     expect(add(w).exists()).toBe(false)
   })
 
-  it('shows ＋ 추가 and ✎ 편집 at the right end of the row with the permission', async () => {
+  it('shows ＋ and ✎ (glyphs only, the words as name and tooltip) at the right end of the row with the permission', async () => {
     const w = await openWithEdit()
-    expect(add(w).text()).toBe('＋ 추가')
-    expect(editToggle(w).text()).toBe('✎ 편집')
+    expect(add(w).text()).toBe('＋')
+    expect(add(w).attributes('aria-label')).toBe('추가')
+    expect(add(w).attributes('title')).toBe('추가')
+    expect(editToggle(w).text()).toBe('✎')
+    expect(editToggle(w).attributes('aria-label')).toBe('편집')
+    expect(editToggle(w).attributes('title')).toBe('편집')
   })
 
   it('a hidden row (failed load) offers nothing to manage', async () => {
@@ -242,14 +246,16 @@ describe('edit', () => {
   it('✎ 편집 dots the buttons, a press opens the edit window instead of turning the button on, ✓ 완료 ends it', async () => {
     const w = await openWithEdit()
     await editToggle(w).trigger('click')
-    expect(editToggle(w).text()).toBe('✓ 완료')
+    expect(editToggle(w).text()).toBe('✓')
+    expect(editToggle(w).attributes('aria-label')).toBe('완료')
     expect(buttons(w).every((b) => b.classes().includes('is-editing'))).toBe(true)
     await buttons(w)[1].trigger('click')
     expect(buttons(w)[1].attributes('data-state')).toBe('off')
     expect(dom('[data-test="qm-dialog-title"]')!.text()).toBe('퀵메시지 수정')
     await dom('[data-test="qm-cancel"]')!.trigger('click')
     await editToggle(w).trigger('click')
-    expect(editToggle(w).text()).toBe('✎ 편집')
+    expect(editToggle(w).text()).toBe('✎')
+    expect(editToggle(w).attributes('aria-label')).toBe('편집')
     expect(buttons(w).some((b) => b.classes().includes('is-editing'))).toBe(false)
     await buttons(w)[1].trigger('click')
     expect(buttons(w)[1].attributes('data-state')).toBe('on')
@@ -359,14 +365,14 @@ describe('order', () => {
 
 describe('languages', () => {
   it.each([
-    ['en', '＋ Add', '✎ Edit', 'Add quick message'],
-    ['ja', '＋ 追加', '✎ 編集', 'クイックメッセージを追加'],
-    ['ko', '＋ 추가', '✎ 편집', '퀵메시지 추가'],
+    ['en', 'Add', 'Edit', 'Add quick message'],
+    ['ja', '追加', '編集', 'クイックメッセージを追加'],
+    ['ko', '추가', '편집', '퀵메시지 추가'],
   ])('shows the %s strings of the row and the window', async (locale, addText, editText, dialogTitle) => {
     i18n.global.locale.value = locale as 'ko'
     const w = await openWithEdit()
-    expect(add(w).text()).toBe(addText)
-    expect(editToggle(w).text()).toBe(editText)
+    expect(add(w).attributes('aria-label')).toBe(addText)
+    expect(editToggle(w).attributes('aria-label')).toBe(editText)
     await add(w).trigger('click')
     expect(dom('[data-test="qm-dialog-title"]')!.text()).toBe(dialogTitle)
     expect(document.body.textContent).not.toMatch(/gui\.quickMessages/)

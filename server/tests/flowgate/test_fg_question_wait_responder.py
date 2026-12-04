@@ -11,14 +11,14 @@ os.environ.setdefault("ALLOWED_ORIGIN", "http://localhost")
 os.environ.setdefault("CONTEXT", "/flowgate")
 os.environ.setdefault("DB_TYPE", "sqlite")
 
-from flowgate.card_settings import question_wait as wait
-from modules.flow_gate.services import q_service
-from modules.flow_gate.services.ai_invoke import review
+from flowgate.flow.card.settings.wait import question as wait
+from flowgate.workspace.question import q as q_service
+from flowgate.ai.invoke.engine import review
 
 
 @pytest.fixture
 def routing(monkeypatch):
-    from flowgate.ai_roles import role_store, record_store
+    from flowgate.ai.roles import role_store, record_store
     monkeypatch.setattr(record_store, "available", lambda: False)
     monkeypatch.setattr(role_store, "available", lambda: False)  # explicit legacy/no-role-store fixture
     stored = {"instruction": True, "run_ai": "worker", "instruction_ai": "worker", "review_ai": "reviewer"}
@@ -26,11 +26,11 @@ def routing(monkeypatch):
     item = {"id": 518, "anchor_doc_id": "flowgate.v02.0110.0001-B", "answer_count": 0}
     calls, failed = [], []
     monkeypatch.setattr(wait.repository, "values", lambda *a: stored)
-    monkeypatch.setattr(wait.legacy, "project_of", lambda fid: "flowgate")
-    monkeypatch.setattr(wait.legacy, "default_reviewer", lambda pid: "worker")
-    monkeypatch.setattr(wait.legacy, "flow_ai_busy", lambda fid: False)
+    monkeypatch.setattr(wait.run_reads, "project_of", lambda fid: "flowgate")
+    monkeypatch.setattr(wait.auto_approval, "default_reviewer", lambda pid: "worker")
+    monkeypatch.setattr(wait.question_reads, "flow_ai_busy", lambda fid: False)
     monkeypatch.setattr(review.ai_settings_service, "resolve_effective", lambda pid: {"providers": chain})
-    monkeypatch.setattr(wait.legacy, "ask_responder", lambda *a, **kw: calls.append(a) or {"run_id": "answer-run"})
+    monkeypatch.setattr(wait.question_reads, "ask_responder", lambda *a, **kw: calls.append(a) or {"run_id": "answer-run"})
     monkeypatch.setattr(wait, "open_questions", lambda *a: [item])
 
     def fail(item_id, code, message, **kw):
@@ -107,7 +107,7 @@ def test_enabled_chain_read_failure_marks_human_wait(routing, monkeypatch):
     ("ja", ("質問者の実際のprovider", "独立した既定のAI", "人の回答")),
 ])
 def test_question_help_explains_independence_and_human_wait(locale, words):
-    from modules.flow_gate.services.help_catalog import QUESTION_HELP_COPY
+    from flowgate.interaction.help.help_catalog import QUESTION_HELP_COPY
     note = QUESTION_HELP_COPY[locale]["continue_note"]
     assert all(word in note for word in words)
 
@@ -115,10 +115,12 @@ def test_question_help_explains_independence_and_human_wait(locale, words):
 @pytest.mark.parametrize("state,code,run_id,attempts,retry", [
     (None, None, None, 0, True),
     ("failed", "run_in_progress", None, 0, True),
-    ("failed", "run_in_progress", "claimed", 1, False),
-    ("failed", "run_in_progress", None, 1, False),
-    ("failed", "provider_failed", None, 0, False),
+    # F57 ⓪-서버 rule 2 (0057 0001-R 4.3.1): an AI-side failure goes to a responder again (it waited for a person)
+    ("failed", "run_in_progress", "claimed", 1, True),
+    ("failed", "run_in_progress", None, 1, True),
+    ("failed", "provider_failed", None, 0, True),
     ("failed", "no_independent_responder", None, 0, False),
+    ("failed", "provider_failed", None, 6, False),          # fast retries spent: the next try waits for its interval
     ("user_decision", "run_in_progress", None, 0, False),
     ("dispatched", None, "working", 1, False),
 ])
@@ -135,7 +137,7 @@ def test_admission_contention_retries_only_an_unstarted_response(
 def test_busy_admission_is_retried_after_other_run_ends(routing, monkeypatch, trigger):
     """Real answer service records the race; Graph follow must not strand its item."""
     from fastapi import HTTPException
-    from modules.flow_gate.services import q_answer_invoke_service as answer
+    from flowgate.ai.invoke import q_answer_invoke as answer
     _, _, item, calls, failed = routing
     item["asker_ai_run_id"] = RUN["run_id"]
     busy = [True]
@@ -151,19 +153,19 @@ def test_busy_admission_is_retried_after_other_run_ends(routing, monkeypatch, tr
         return {"run_id": "answer-run"}
 
     monkeypatch.setattr(answer.ai_invoke_service, "start_run", start)
-    monkeypatch.setattr(wait.legacy, "ask_responder", lambda *a, **kw: answer.dispatch_answer_run(
+    monkeypatch.setattr(wait.question_reads, "ask_responder", lambda *a, **kw: answer.dispatch_answer_run(
         doc={"doc_id": item["anchor_doc_id"], "group_id": "flow", "project_id": "flowgate"},
         item=item, issued_to="owner", api_base_url="http://localhost", provider_id="reviewer"))
-    monkeypatch.setattr(wait.legacy, "active_run_id", lambda _: "graph-run")
-    monkeypatch.setattr(wait.legacy, "open_ai_questions", lambda _: [item])
-    monkeypatch.setattr(wait.legacy, "askers_answered_by", lambda _: set())
-    monkeypatch.setattr(wait.legacy, "ai_run_record", lambda _: {**RUN, "group_id": "flow"})
+    monkeypatch.setattr(wait.run_reads, "active_run_id", lambda _: "graph-run")
+    monkeypatch.setattr(wait.question_reads, "open_ai_questions", lambda _: [item])
+    monkeypatch.setattr(wait.question_reads, "askers_answered_by", lambda _: set())
+    monkeypatch.setattr(wait.run_reads, "ai_run_record", lambda _: {**RUN, "group_id": "flow"})
     monkeypatch.setattr(wait, "_waiting", lambda *a: ("work", NODE, None))
     assert not wait._dispatch("flow", NODE, RUN, [item], False)
     assert failed == [(518, "run_in_progress")]
     assert admitted == [] and not item.get("responder_run_id")
     busy[0] = False
-    monkeypatch.setattr(wait.legacy, "graph_run_state", lambda _: ("idle", "no_targets"))
+    monkeypatch.setattr(wait.question_reads, "graph_run_state", lambda _: ("idle", "no_targets"))
     def recover():
         if trigger == "ended":
             wait.follow({"run_id": "other-run", "group_id": "flow"})
@@ -177,7 +179,7 @@ def test_busy_admission_is_retried_after_other_run_ends(routing, monkeypatch, tr
 
 @pytest.mark.parametrize("state", [None, ("paused", None), ("stopping", None), ("idle", "stopped")])
 def test_recovery_never_starts_a_paused_or_stopped_command(monkeypatch, state):
-    monkeypatch.setattr(wait.legacy, "graph_run_state", lambda _: state)
+    monkeypatch.setattr(wait.question_reads, "graph_run_state", lambda _: state)
     calls = []
     monkeypatch.setattr(wait, "_dispatch_waiting", lambda _: calls.append(True))
     wait.reconcile("flow")
@@ -188,20 +190,20 @@ def test_recovery_never_starts_a_paused_or_stopped_command(monkeypatch, state):
 def test_recovery_preserves_claims_real_failures_and_human_decisions(routing, monkeypatch, state):
     _, _, item, calls, _ = routing
     item.update(asker_ai_run_id=RUN["run_id"], responder_state=state, responder_error_code="provider_failed")
-    monkeypatch.setattr(wait.legacy, "graph_run_state", lambda _: ("idle", "no_targets"))
-    monkeypatch.setattr(wait.legacy, "active_run_id", lambda _: "graph-run")
-    monkeypatch.setattr(wait.legacy, "open_ai_questions", lambda _: [item])
+    monkeypatch.setattr(wait.question_reads, "graph_run_state", lambda _: ("idle", "no_targets"))
+    monkeypatch.setattr(wait.run_reads, "active_run_id", lambda _: "graph-run")
+    monkeypatch.setattr(wait.question_reads, "open_ai_questions", lambda _: [item])
     wait.reconcile("flow")
     assert calls == []
 
 
 def test_stage_reconciliation_recovers_questions_without_a_run_end(monkeypatch):
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
     monkeypatch.setattr(review_stage.repository, "available", lambda: True)
-    monkeypatch.setattr(review_stage.legacy, "graph_owned", lambda _: True)
-    monkeypatch.setattr(review_stage.legacy, "active_run", lambda _: {"run_id": "r"})
-    monkeypatch.setattr(review_stage.legacy, "person_stage_open", lambda *a: True)
-    monkeypatch.setattr(review_stage.legacy, "node_runs", lambda _: [])
+    monkeypatch.setattr(review_stage.run_reads, "graph_owned", lambda _: True)
+    monkeypatch.setattr(review_stage.run_reads, "active_run", lambda _: {"run_id": "r"})
+    monkeypatch.setattr(review_stage.run_reads, "person_stage_open", lambda *a: True)
+    monkeypatch.setattr(review_stage.run_reads, "node_runs", lambda _: [])
     calls = []
     monkeypatch.setattr(wait, "reconcile", lambda flow: calls.append(flow))
     review_stage.reconcile("flow")
@@ -209,10 +211,10 @@ def test_stage_reconciliation_recovers_questions_without_a_run_end(monkeypatch):
 
 
 def test_question_badge_details_include_handoff_and_cross_document_asker(monkeypatch):
-    from modules.flow_gate.graph_workflow.services import run_service
-    from modules.flow_gate.graph_workflow.store import assignment_store
-    from modules.flow_gate.db import question_items
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.flow.graph.engine.run import service as run_service
+    from flowgate.flow.graph.store import assignment_store
+    from flowgate.workspace.question.repository import question_items
+    from flowgate.ai.invoke.engine import finalize
     item = {"id": 1, "seq": 629, "answer_count": 0, "responder_state": "user_decision",
             "responder_error_code": "user_decision_required", "responder_error_message": "Choose access"}
     monkeypatch.setattr(assignment_store, "root_binding", lambda _: {})
@@ -222,5 +224,9 @@ def test_question_badge_details_include_handoff_and_cross_document_asker(monkeyp
         {"id": 3, "seq": 630, "responder_state": "failed", "responder_error_code": "provider_failed"}])
     details = run_service.question_wait_details("flow", {"node_key": "card", "run_id": "r", "result_doc_id": "doc"})
     assert len(details) == 2
-    assert details[0] == {"seq": 629, "state": "user_decision", "code": "user_decision_required", "message": "Choose access"}
+    # F57 ⓪-서버 (4.3.2 / Q-3): whose turn it is, and why a person's (``handoff_*``)
+    assert details[0] == {"seq": 629, "state": "user_decision", "code": "user_decision_required", "message": "Choose access",
+                          "turn": "human", "handoff_kind": "policy", "handoff_reason": "Choose access",
+                          "handoff_policy_item": None}
     assert details[1]["code"] == "provider_failed"
+    assert details[1]["turn"] == "ai"                       # rule 2: an AI-side failure goes to another AI

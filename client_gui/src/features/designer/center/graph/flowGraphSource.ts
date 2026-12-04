@@ -102,6 +102,7 @@ export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
   /** the card (node key) whose merge this card's merge waits for, or null. */
   readonly integrationBlockedBy?: string | null
   readonly hold?: boolean
+  readonly discarded?: boolean
   /** the card's document holds a question still unanswered. */
   readonly question?: boolean
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
@@ -110,6 +111,8 @@ export interface FlowRunNodeInfo extends CardRunFacts, RoleRunFields {
   readonly runningExecutionCount?: number
   readonly requestedExecutionCount?: number
   readonly attemptId?: string | null
+  /** F57-5: the run API sends the full report policy record (reasons included); narrows CardRunFacts' display subset so the run merges into FlowGraphNodeRun. */
+  readonly reportPolicy?: import('@/features/project/types').ReportPolicyRecord | null
   /** v02gui.0015 T2: the earlier attempts' uncommitted changes the attempt did not take, null when none. */
   readonly uncarriedChanges?: import('@/features/project/types').UncarriedChanges | null
 }
@@ -158,6 +161,11 @@ export interface FlowRunInfo {
    * run's card now (designerTop `runCommandHold`). Absent = not told (an older server, a sample source): never held.
    */
   readonly qaResponding?: boolean
+  /**
+   * F57-3 (0057 0001-R 4.3.2, Q-9): the run read's Q-answer AIs (`qa_responders`, "<card name> · Q 답변") — the bell's run
+   * tab and the band's tooltip. Absent = not told (an older server, a Canvas read).
+   */
+  readonly qaResponders?: readonly import('@/features/project/types').FlowQaResponder[]
 }
 
 /**
@@ -198,6 +206,13 @@ export interface FlowTimeMachineResult {
   readonly invalidatedAttemptCount: number
   readonly revokedTokenCount: number
   readonly idleReason: string | null
+  /** F99-4: the files parked in the conflict window when `operationStatus` is `conflict` (else []). */
+  readonly conflictFiles?: readonly string[]
+  readonly conflictMergeId?: number | null
+  /** F99-4: the steps of the screen: the cards done, the one in conflict, the ones waiting. */
+  readonly conflictNodeKey?: string | null
+  readonly revertSteps?: ReadonlyArray<{ readonly nodeKey: string; readonly revertCommit: string | null; readonly outcome: string | null }>
+  readonly waitingNodeKeys?: readonly string[]
 }
 
 /** why a Graph Time Machine was refused — the server's reasons (its sentences) and impact. */
@@ -262,6 +277,11 @@ export interface FlowGraphSource {
    */
   writeCardHold?(projectId: string, flowId: string, nodeKey: string, on: boolean): Promise<boolean>
   /**
+   * F137: discards (`on`) a card / takes its discard back (폐기 취소); answers whether it is discarded now. A refusal
+   * rejects with the server's Error (`code`, `status`). Absent = the Canvas discards nothing.
+   */
+  discardCard?(projectId: string, flowId: string, nodeKey: string, on: boolean, reason?: string | null): Promise<boolean>
+  /**
    * the Graph Time Machine of a done node of the run — the node and every node below it.
    * Answers what it did and the run after it; a refusal rejects with a FlowRunError (`timeMachine` when blocked).
    * Absent = the source has no Time Machine.
@@ -273,4 +293,9 @@ export interface FlowGraphSource {
    * …). Absent = the source keeps no card title (no inline edit).
    */
   saveNodeTitle?(projectId: string, flowId: string, nodeKey: string, title: string): Promise<FlowGraphTitleState>
+  /**
+   * F116-5: which arrow of a branch card continues its line (F116-2 mainline; `target` null = the default arrow).
+   * A refusal rejects with the server's code and message. Absent = the Canvas offers no such arrow menu.
+   */
+  setLineMainline?(projectId: string, flowId: string, source: string, target: string | null): Promise<void>
 }

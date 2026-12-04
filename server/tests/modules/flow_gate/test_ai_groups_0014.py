@@ -1,6 +1,13 @@
-"""AI Group CRUD, logical role references, and provenance regression tests."""
+"""AI Group CRUD, members, runtime slots and provenance regression tests.
+
+F115: rewritten for the F90-49 model. Groups belong to no project (an administrator's group or a
+user's own group); providers are members, and work_executor / reviewer / reworker are runtime
+slots bound to members, no longer columns of the group. Ownership and per-owner uniqueness are
+covered over HTTP by test_ai_group_owners_f90_49.py; this file keeps the service-level checks.
+"""
 from __future__ import annotations
 
+import contextlib
 import os
 import sqlite3
 import sys
@@ -14,127 +21,151 @@ SERVER = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SERVER))
 
 
-class Store:
-    def __init__(self):
-        self.db = sqlite3.connect(':memory:')
-        self.db.row_factory = sqlite3.Row
-        self.db.execute('PRAGMA foreign_keys=ON')
-        self.db.executescript('''
-            CREATE TABLE projects(project_id TEXT PRIMARY KEY);
-            CREATE TABLE users(user_id TEXT PRIMARY KEY);
-            CREATE TABLE ai_invoke_runs(run_id TEXT PRIMARY KEY);
-            INSERT INTO projects VALUES ('p'), ('other');
-        ''')
-        self.db.executescript((SERVER / 'sql/migrations/sqlite/124_ai_evaluations_and_groups.sql').read_text())
-
-    def _fetch_one(self, sql, params=None):
-        row = self.db.execute(sql, params or []).fetchone()
-        return dict(row) if row else None
-
-    def _fetch_all(self, sql, params=None):
-        return [dict(row) for row in self.db.execute(sql, params or []).fetchall()]
-
-    def _execute(self, sql, params=None):
-        self.db.execute(sql, params or [])
-        self.db.commit()
-
-
 @pytest.fixture
-def world(monkeypatch):
-    from modules.flow_gate.db import ai_groups as repo
-    from modules.flow_gate.services import ai_group_service as svc
-    store = Store()
-    monkeypatch.setattr(repo, 'get_store', lambda: store)
-    monkeypatch.setattr(repo, 'now_iso', lambda: '2026-09-29T00:00:00Z')
-    monkeypatch.setattr(svc.projects, 'get_by_id', lambda p: {'project_id': p} if p in ('p', 'other') else None)
-    providers = {'a': {'name': 'A'}, 'sys': {'name': 'System'}}
+def world(migrated_sqlite_db, monkeypatch):
+    from flowgate.infra.db import _SqliteDbAdapter, connection
+    from flowgate.ai.groups.repository import ai_groups as repo
+    from flowgate.ai.groups import service as svc
+    path = migrated_sqlite_db('ai-groups-0014.db')
+    store = connection.FlowGateStore()
+    store._db = _SqliteDbAdapter(path)
+    monkeypatch.setattr(connection, 'STORE', store)
+    providers = {'a': {'id': 'a', 'name': 'A'}, 'sys': {'id': 'sys', 'name': 'System'}}
     enabled = {'a', 'sys'}
-    monkeypatch.setattr(svc, '_registry_provider', lambda _project, provider_id: providers.get(provider_id))
-    monkeypatch.setattr(svc, '_available', lambda _project: {p: providers[p] for p in enabled})
-    yield svc, repo, store, providers, enabled
-    store.db.close()
+    monkeypatch.setattr(svc, '_registry_provider', lambda provider_id: providers.get(provider_id))
+    monkeypatch.setattr(svc, '_available', lambda user_id=None: {p: providers[p] for p in enabled})
+    # No viewer: a server-internal call, which sees and edits the administrator's groups.
+    with svc.viewer(None):
+        yield svc, repo, store, path, providers, enabled
 
 
-def _input(name='Primary', executor='a', reviewer=None, reworker=None):
-    return {'name': name, 'description': 'group', 'work_executor_provider_id': executor,
-            'reviewer_provider_id': reviewer, 'reworker_provider_id': reworker}
+def _member(group: dict, provider_id: str) -> dict:
+    return next(m for m in group['members'] if m['provider_id'] == provider_id)
 
 
-def test_crud_canonical_roles_and_project_ownership(world):
-    svc, repo, store, providers, enabled = world
-    created = svc.create_group('p', _input(' Primary ', reviewer='sys'))
+def test_crud_members_and_runtime_slots(world):
+    svc, repo, store, path, providers, enabled = world
+    created = svc.create_group({'name': ' Primary ', 'description': 'group'})
     group_id = created['ai_group_id']
-    assert created['name'] == 'Primary'
-    assert created['work_executor'] == {'provider_id': 'a', 'provider_name': 'A', 'is_available': True}
-    assert created['reviewer']['provider_id'] == 'sys'
-    assert created['reworker'] is None
+    assert (created['name'], created['description']) == ('Primary', 'group')
+    assert (created['owner_scope'], created['can_edit']) == ('system', True)
+    assert created['members'] == [] and created['status'] == 'empty'
+    assert created['runtime_binding'] == {'work_executor': None, 'reviewer': None, 'reworker': None}
     assert 'work_executor_provider_id' not in created
-    assert svc.list_groups('p')['items'][0] == created
+    svc.add_member(group_id, 'a')
+    svc.add_member(group_id, 'sys')
+    with pytest.raises(svc.AIGroupError) as twice:
+        svc.add_member(group_id, 'a')
+    assert (twice.value.code, twice.value.status) == ('ai_group_member_exists', 409)
+    bound = svc.set_runtime_binding(group_id, {'work_executor_provider_id': 'a', 'reviewer_provider_id': 'sys'})
+    assert bound['runtime_binding']['work_executor'] == {
+        'provider_id': 'a', 'provider_name': 'A', 'is_available': True, 'status': 'available'}
+    assert bound['runtime_binding']['reviewer']['provider_id'] == 'sys'
+    assert bound['runtime_binding']['reworker'] is None
+    assert bound['status'] == 'ok'
+    assert svc.list_groups()['items'][0] == bound
+    updated = svc.update_group(group_id, {'name': 'Changed'})
+    assert updated['name'] == 'Changed' and updated['description'] == 'group'
+    rebound = svc.set_runtime_binding(group_id, {'work_executor_provider_id': 'a', 'reworker_provider_id': 'sys'})
+    assert rebound['runtime_binding']['reviewer'] is None
+    assert rebound['runtime_binding']['reworker']['provider_id'] == 'sys'
+    svc.delete_group(group_id)
+    assert repo.get(group_id) is None
     with pytest.raises(svc.AIGroupError) as missing:
-        svc.get_group('other', group_id)
-    assert missing.value.code == 'ai_group_not_found'
-    assert svc.create_group('other', _input())['name'] == 'Primary'
-    updated = svc.update_group('p', group_id, _input('Changed', reworker='sys'))
-    assert updated['reviewer'] is None and updated['reworker']['provider_id'] == 'sys'
-    svc.delete_group('p', group_id)
-    assert repo.get('p', group_id) is None
+        svc.get_group(group_id)
+    assert (missing.value.code, missing.value.status) == ('ai_group_not_found', 404)
 
 
 def test_name_limits_duplicates_and_collision_guard(world, monkeypatch):
-    svc, repo, *_ = world
-    svc.create_group('p', _input('Ａbc'))
+    svc, *_ = world
+    svc.create_group({'name': 'Ａbc'})
     with pytest.raises(svc.AIGroupError) as duplicate:
-        svc.create_group('p', _input('abc'))
-    assert duplicate.value.code == 'ai_group_name_conflict'
-    for name in ('x' * 201, '\ufdfa' * 200):
+        svc.create_group({'name': 'abc'})
+    assert (duplicate.value.code, duplicate.value.status) == ('ai_group_name_conflict', 409)
+    for name in ('x' * 201, 'ﷺ' * 200):
         with pytest.raises(svc.AIGroupError):
-            svc.create_group('p', _input(name))
+            svc.create_group({'name': name})
     with pytest.raises(svc.AIGroupError):
-        svc.create_group('p', {**_input(), 'description': 'x' * 2001})
+        svc.create_group({'name': 'Long description', 'description': 'x' * 2001})
     original = svc._name
-    monkeypatch.setattr(svc, '_name', lambda name: (name, name, original('abc')[2]))
+    monkeypatch.setattr(svc, '_name', lambda name, **_: (name, name, original('abc')[2]))
     with pytest.raises(svc.AIGroupError) as collision:
-        svc.create_group('p', _input('different'))
+        svc.create_group({'name': 'different'})
     assert collision.value.code == 'ai_group_hash_collision'
 
 
 def test_broken_references_and_start_provenance_survive_delete(world):
-    svc, repo, store, providers, enabled = world
-    created = svc.create_group('p', _input(reviewer='sys'))
-    group_id = created['ai_group_id']
-    store.db.execute('INSERT INTO ai_invoke_runs(run_id, requested_ai_group_id) VALUES (?, ?)', ('run', group_id))
+    svc, repo, store, path, providers, enabled = world
+    group_id = svc.create_group({'name': 'Team'})['ai_group_id']
+    svc.add_member(group_id, 'a')
+    svc.add_member(group_id, 'sys')
+    svc.set_runtime_binding(group_id, {'work_executor_provider_id': 'a', 'reviewer_provider_id': 'sys'})
+    # A member that stops being runnable stays in the group, shown unavailable, then broken.
     enabled.remove('sys')
-    assert svc.get_group('p', group_id)['reviewer'] == {
-        'provider_id': 'sys', 'provider_name': 'System', 'is_available': False}
+    shown = svc.get_group(group_id)
+    assert shown['runtime_binding']['reviewer'] == {
+        'provider_id': 'sys', 'provider_name': 'System', 'is_available': False, 'status': 'unavailable'}
+    assert _member(shown, 'sys')['status'] == 'unavailable' and shown['status'] == 'attention'
     del providers['sys']
-    assert svc.get_group('p', group_id)['reviewer'] == {
-        'provider_id': 'sys', 'provider_name': None, 'is_available': False}
-    svc.validate_start('p', group_id)
-    svc.delete_group('p', group_id)
-    assert store.db.execute('SELECT requested_ai_group_id FROM ai_invoke_runs WHERE run_id=?', ('run',)).fetchone()[0] == group_id
+    shown = svc.get_group(group_id)
+    assert shown['runtime_binding']['reviewer'] == {
+        'provider_id': 'sys', 'provider_name': None, 'is_available': False, 'status': 'broken'}
+    assert _member(shown, 'sys')['status'] == 'broken'
+    svc.validate_start(group_id)
+    svc.delete_group(group_id)
+    # The run keeps the group id as provenance only: no foreign key ties it to ai_groups.
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        fks = db.execute("PRAGMA foreign_key_list('ai_invoke_runs')").fetchall()
+    assert 'ai_groups' not in {row[2] for row in fks}
     with pytest.raises(svc.AIGroupError) as deleted:
-        svc.validate_start('p', group_id)
-    assert (deleted.value.code, deleted.value.status) == ('ai_group_not_found', 409)
+        svc.validate_start(group_id)
+    # F90-49: a deleted group and another user's own group answer alike (404).
+    assert (deleted.value.code, deleted.value.status) == ('ai_group_not_found', 404)
 
 
 def test_save_rejects_unavailable_and_requires_executor(world):
-    svc, repo, store, providers, enabled = world
+    svc, repo, store, path, providers, enabled = world
+    group_id = svc.create_group({'name': 'Team'})['ai_group_id']
+    svc.add_member(group_id, 'sys')
     enabled.remove('sys')
     with pytest.raises(svc.AIGroupError) as unavailable:
-        svc.create_group('p', _input(reviewer='sys'))
-    assert unavailable.value.code == 'ai_group_provider_unavailable'
+        svc.add_member(group_id, 'sys2')
+    assert unavailable.value.code == 'ai_group_provider_not_found'
+    providers['gone'] = {'id': 'gone', 'name': 'Gone'}
+    with pytest.raises(svc.AIGroupError) as off:
+        svc.add_member(group_id, 'gone')
+    assert off.value.code == 'ai_group_provider_unavailable'
+    with pytest.raises(svc.AIGroupError) as slot_off:
+        svc.set_runtime_binding(group_id, {'work_executor_provider_id': 'sys'})
+    assert slot_off.value.code == 'ai_group_provider_unavailable'
+    svc.add_member(group_id, 'a')
     with pytest.raises(svc.AIGroupError) as required:
-        svc.create_group('p', _input(executor=None))
+        svc.set_runtime_binding(group_id, {'reviewer_provider_id': 'a'})
     assert required.value.code == 'ai_group_work_executor_required'
+    with pytest.raises(svc.AIGroupError) as not_member:
+        svc.set_runtime_binding(group_id, {'work_executor_provider_id': 'gone'})
+    assert not_member.value.code == 'ai_group_binding_not_member'
 
 
 def test_finished_run_binds_requested_group_without_fk(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs
     captured = {}
+
     class Capture:
-        def _execute(self, sql, params):
+        def column_exists(self, table, column):
+            return False
+
+        @contextlib.contextmanager
+        def transaction(self):
+            yield
+
+        def _fetch_one(self, sql, params=None):
+            return None
+
+        def insert_isolated(self, sql, params, label):
             captured['sql'] = sql
             captured['params'] = params
+            return True
     monkeypatch.setattr(ai_invoke_runs, 'get_store', lambda: Capture())
     row = {'run_id': 'run', 'group_id': 'p.m.g', 'project_id': 'p', 'doc_ref': 'doc',
            'mode': 'continuous', 'requested_ai_group_id': 'deleted-preset',
@@ -145,32 +176,28 @@ def test_finished_run_binds_requested_group_without_fk(monkeypatch):
     assert 'requested_ai_group_id' in captured['sql']
 
 
-def test_routes_reads_open_writes_administrator_only(monkeypatch):
-    """#48: a group of system AI is read by every signed-in user and edited by an
-    administrator only (system.settings.manage, no project)."""
-    from fastapi import HTTPException
-    from starlette.requests import Request
-    from modules.flow_gate.api.v1.ai_group_routes import router
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.rbac import decorators
+def test_routes_take_the_signed_in_user_and_ask_the_manage_permission_once(monkeypatch):
+    """#48 / F90-49: every route takes the signed-in user; writes are no longer administrator-only
+    routes. Whether the user may edit an administrator's group is system.settings.manage (no
+    project), asked once per request and handed to the service, which judges every write."""
+    from flowgate.ai.groups import routes
+    from flowgate.ai.groups import service as svc
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.account.identity.rbac import decorators
     seen = []
     monkeypatch.setattr(decorators, '_has_permission',
                         lambda user, permission, project: seen.append((permission, project)) or False)
-    request = Request({'type': 'http', 'method': 'POST', 'path': '/',
-                       'headers': [], 'query_string': b'', 'path_params': {}})
-    for route in router.routes:
-        checker = route.dependant.dependencies[0].call
-        if 'GET' in route.methods:
-            assert checker is get_current_user
-            continue
-        with pytest.raises(HTTPException) as denied:
-            checker(request, user={'user_id': 'u', 'is_admin': False})
-        assert denied.value.status_code == 403
-        assert seen[-1] == ('system.settings.manage', None)
+    for route in routes.router.routes:
+        assert route.dependant.dependencies[0].call is get_current_user
+    captured = {}
+    routes._call({'user_id': 'u', 'is_admin': False},
+                 lambda: captured.update(viewer=svc._viewer.get(), manage=svc._can_manage()))
+    assert captured == {'viewer': 'u', 'manage': False}
+    assert seen == [('system.settings.manage', None)]
 
 
 def test_pause_row_preserves_group_and_reworker_snapshot(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_paused_chains as paused
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains as paused
     db = sqlite3.connect(':memory:')
     columns = [
         'group_id TEXT PRIMARY KEY', 'doc_ref TEXT', 'mode TEXT', 'paused_by TEXT',

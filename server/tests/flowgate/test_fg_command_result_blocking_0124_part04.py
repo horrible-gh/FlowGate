@@ -52,7 +52,7 @@ from test_fg_command_result_blocking_0124 import (
 
 def test_s7_a_refused_re_request_start_is_the_command_s_failure_with_its_real_code(
         env, decided, monkeypatch, starts, fork_join):
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     a, _a2, _a3, _result, _first = _spent(env, monkeypatch, starts)
 
@@ -79,8 +79,8 @@ def test_s8_reading_the_command_result_writes_nothing(env, decided, monkeypatch,
     assert _rows(env) == before
 def test_s9_a_failed_read_leaves_the_card_out_or_its_release_unsaid_and_the_read_goes_on(
         env, decided, monkeypatch, starts, fork_join):
-    from flowgate.card_settings import stage_assignment as sa
-    from flowgate.graph_run import legacy_adapter as engine
+    from flowgate.flow.card.settings.stages import assignment as sa
+    from flowgate.flow.graph.run import run_state as engine
 
     a, _a2, _a3, result, first = _spent(env, monkeypatch, starts)
     EXCLUDED["review_stalled"](env, a, result, first)

@@ -3,17 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@shared/i18n'
 import * as transport from '@shared/api'
 import { registerAppMessages } from '@/app/i18n'
-import { setCurrentUser } from '@/core/auth/currentUser'
+import { setCurrentUserWithCaps as setCurrentUser } from '../../helpers/capabilities'
 import AiProviderEditDialog from '@/features/ai/providers/AiProviderEditDialog.vue'
 import AiProvidersPanel from '@/features/ai/providers/AiProvidersPanel.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { validateProvider } from '@/features/ai/providers/providerValidation'
 import * as api from '@/features/ai/api'
 import type { ProviderItem } from '@/features/ai/types'
+import { mockCliCatalog } from './cliCatalogMock'
 
 registerAppMessages(i18n)
 const cli = (id: string): ProviderItem => ({ id, name: id, exec_type: 'cli', kind: 'custom', enabled: true, cli_command: 'fake-cli' })
-const apiItem: ProviderItem = { id: 'api', name: 'API', exec_type: 'api', kind: 'custom', enabled: true, api_model: 'fake-model', api_key_set: true }
+const apiItem: ProviderItem = { id: 'api', name: 'API', exec_type: 'api', kind: 'custom', enabled: true, api_model: 'fake-model', api_base_url: 'https://fake.test/v1', api_key_set: true }
 const wrappers: VueWrapper[] = []
 function keep<T extends VueWrapper>(w: T): T { wrappers.push(w); return w }
 function input(selector: string, value: string) {
@@ -28,6 +29,7 @@ beforeEach(() => {
   vi.restoreAllMocks()
   i18n.global.locale.value = 'ko'
   setCurrentUser({ username: 'admin', email: null, isAdmin: true })
+  mockCliCatalog()
 })
 afterEach(() => {
   wrappers.splice(0).forEach(w => w.unmount())
@@ -64,10 +66,16 @@ describe('0095 provider field contract', () => {
   })
   it('accepts exact field lengths and counts Unicode like the server', () => {
     expect(validateProvider({ ...cli('cli'), name: '😀'.repeat(100), cli_command: 'x'.repeat(4000) })).toEqual([])
-    expect(validateProvider({ ...apiItem, api_model: 'x'.repeat(200), api_base_url: 'x'.repeat(500), api_key: 'x'.repeat(1000) })).toEqual([])
+    expect(validateProvider({ ...apiItem, api_model: 'x'.repeat(200), api_base_url: 'https://h.test/' + 'x'.repeat(485), api_key: 'x'.repeat(1000) })).toEqual([])
   })
   it('prevents an empty command/model from emitting a save and enables valid input', async () => {
     const w = dialog(null)
+    await flushPromises()
+    // 사용자 정의 starts with the command typed by hand (the other kinds compose it).
+    const kind = document.querySelector('#provider-kind') as HTMLSelectElement
+    kind.value = 'custom'
+    kind.dispatchEvent(new Event('change'))
+    input('#provider-command', '')
     input('#provider-name', 'CLI')
     await flushPromises()
     expect(saveButton().disabled).toBe(true)

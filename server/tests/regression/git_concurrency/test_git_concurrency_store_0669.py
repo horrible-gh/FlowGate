@@ -23,9 +23,9 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import connection  # noqa: E402
-from modules.flow_gate.db import git_concurrency as gc  # noqa: E402
-from modules.flow_gate.services.git import instance_registry as reg  # noqa: E402
+from flowgate.infra.db import connection  # noqa: E402
+from flowgate.delivery.gate.repository import git_concurrency as gc  # noqa: E402
+from flowgate.infra.git.locks import instance_registry as reg  # noqa: E402
 
 _MIGRATIONS = _SERVER_DIR / "sql" / "migrations"
 _NEW_FILES = (
@@ -283,7 +283,7 @@ def test_clamped_parameters(monkeypatch):
 
 
 def test_startup_registers_before_git_recovery(monkeypatch):
-    import startup
+    from flowgate.app import lifecycle as startup
 
     calls = []
     for name in ("configure_console_encoding", "record_deployment", "preload_singletons",

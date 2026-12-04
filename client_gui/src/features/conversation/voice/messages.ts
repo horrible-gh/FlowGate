@@ -26,7 +26,6 @@ const ko = {
     live_hint: '말하는 대로 회색 글이 나옵니다. ■를 누르면 확정합니다.',
   },
   settings: {
-    title: '음성 입력',
     after: '녹음 후',
     as_text: '글로',
     as_audio: '음성',
@@ -42,7 +41,6 @@ const ko = {
     admin_off: '관리자가 꺼 둠',
     none_installed: '설치된 모델이 없습니다.',
     use_default: '관리자 기본 모델 쓰기',
-    using_default: '관리자 기본 모델',
     loading: '불러오는 중…',
     load_failed: '음성 설정을 불러오지 못했습니다.',
     retry: '다시 시도',
@@ -79,7 +77,9 @@ const ko = {
     unavailable: '쓸 수 없음',
     install_enable: '설치하고 켜기',
     install_switch: '설치하고 기본으로',
+    install_only: '설치만',
     make_default: '기본으로 지정',
+    reinstall: '재설치',
     revert: '되돌리기',
     cancel: '취소',
     step: {
@@ -186,7 +186,6 @@ const en: Messages = {
     live_hint: 'Grey text follows your speech. Press ■ to confirm.',
   },
   settings: {
-    title: 'Voice input',
     after: 'After recording',
     as_text: 'Text',
     as_audio: 'Voice',
@@ -202,7 +201,6 @@ const en: Messages = {
     admin_off: 'Turned off by an administrator',
     none_installed: 'No model is installed.',
     use_default: 'Use the administrator default',
-    using_default: 'Administrator default',
     loading: 'Loading…',
     load_failed: 'Could not load voice settings.',
     retry: 'Retry',
@@ -233,7 +231,9 @@ const en: Messages = {
     unavailable: 'Unavailable',
     install_enable: 'Install and turn on',
     install_switch: 'Install and make default',
+    install_only: 'Install only',
     make_default: 'Make default',
+    reinstall: 'Reinstall',
     revert: 'Revert',
     cancel: 'Cancel',
     step: { queued: 'Queued', downloading: 'Download', extracting: 'Extract', testing: 'Test', complete: 'Apply', cancelling: 'Cancelling' },
@@ -331,7 +331,6 @@ const ja: Messages = {
     live_hint: '話すと灰色の文字が表示されます。■で確定します。',
   },
   settings: {
-    title: '音声入力',
     after: '録音後',
     as_text: '文字',
     as_audio: '音声',
@@ -347,7 +346,6 @@ const ja: Messages = {
     admin_off: '管理者がオフにしています',
     none_installed: 'インストール済みのモデルがありません。',
     use_default: '管理者の既定モデルを使う',
-    using_default: '管理者の既定モデル',
     loading: '読み込み中…',
     load_failed: '音声設定を読み込めませんでした。',
     retry: '再試行',
@@ -378,7 +376,9 @@ const ja: Messages = {
     unavailable: '使用不可',
     install_enable: 'インストールしてオン',
     install_switch: 'インストールして既定に',
+    install_only: 'インストールのみ',
     make_default: '既定にする',
+    reinstall: '再インストール',
     revert: '元に戻す',
     cancel: 'キャンセル',
     step: { queued: '待機', downloading: 'ダウンロード', extracting: '展開', testing: 'テスト', complete: '適用', cancelling: 'キャンセル中' },
@@ -468,18 +468,4 @@ export function formatBytes(bytes: number): string {
   if (!bytes || bytes < 0) return '0MB'
   const mb = bytes / 1_000_000
   return mb >= 1000 ? `${(mb / 1000).toFixed(1)}GB` : `${Math.max(1, Math.round(mb))}MB`
-}
-
-/**
- * F86 — the shown text of a server `unavailable_reason`. The server reason is English (e.g. "This release requires
- * Windows x64"); a known one is shown with its translation key, anything else as sent.
- */
-export function voiceReasonText(
-  reason: string | null | undefined,
-  t: (key: string) => string,
-  has: (key: string) => boolean,
-): string {
-  if (!reason) return ''
-  if (/windows/i.test(reason) && has('gui.voice.unavailable_windows')) return t('gui.voice.unavailable_windows')
-  return reason
 }

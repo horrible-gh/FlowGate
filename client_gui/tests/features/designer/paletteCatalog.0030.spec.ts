@@ -44,7 +44,7 @@ describe('Palette default items (03-designer-shell)', () => {
     expect(groupPaletteItems(DEFAULT_PALETTE_ITEMS).map((s) => [s.category, s.items.map((i) => i.id)])).toEqual([
       ['design', ['basic_design', 'protocol', 'logic', 'db_design']],
       ['workflow', ['research', 'task', 'test']],
-      ['control', ['confirm']],
+      ['control', ['confirm', 'exec']],
     ])
   })
 
@@ -62,6 +62,7 @@ describe('Palette default items (03-designer-shell)', () => {
       ['task', 'task', 'T'],
       ['test', 'test', 'TS'],
       ['confirm', 'approval', null],
+      ['exec', 'exec', null],
     ])
   })
 

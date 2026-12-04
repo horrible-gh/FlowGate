@@ -26,12 +26,12 @@ SECRET_KO = "server/.env-\ud55c\uae00"
 
 
 def _svc():
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     return svc
 
 
 def _mm():
-    from modules.flow_gate.services.git import manual_merge
+    from flowgate.delivery.gate.merge.branches import manual as manual_merge
     return manual_merge
 
 
@@ -39,7 +39,7 @@ def _mm():
 
 @needs_git
 def test_manual_merge_without_wf_done_keeps_the_group_and_merges_only_new_commits(proj, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     svc = _svc()
     gid = group(proj, 1)
     tip1 = work(proj, gid, "one.txt", "one\n")
@@ -48,7 +48,7 @@ def test_manual_merge_without_wf_done_keeps_the_group_and_merges_only_new_commit
     db_git.set_status(gid, "waiting")
     assert refused(svc.finalize, gid, "merge").message == "final workflow approval is required before Git finalize"
     snapshots = []
-    from modules.flow_gate.services import conversation_markdown_service
+    from flowgate.workspace.conversation.turns import markdown as conversation_markdown_service
     monkeypatch.setattr(conversation_markdown_service, "snapshot_group_conversations",
                         lambda *a: snapshots.append(a))
 
@@ -101,9 +101,9 @@ def test_non_base_target_merge_and_push_uses_its_workspace_and_keeps_the_group(p
 
 @needs_git
 def test_approval_wait_does_not_block_and_final_approval_bound_is_the_conflict_state(proj, monkeypatch):
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services.git import approval_intent
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.publish import approval_intent
     gid = group(proj, 1)
     db_docs.create({"doc_id": f"{gid}.0002-AC", "project_id": proj.pid, "module": "default",
                     "group_id": gid, "type_code": "AC", "seq": 2, "title": "final approval",
@@ -218,7 +218,7 @@ def _hidden_conflict(p, gid, secret: str = SECRET) -> None:
 
 
 def _job_of(job_id: str) -> dict:
-    from modules.flow_gate.db import operation_job as db_jobs
+    from flowgate.infra.db import operation_job as db_jobs
     return db_jobs.get_job(job_id)
 
 
@@ -238,7 +238,7 @@ class _Crash(BaseException):
 
 def _recovery_row(p, gid, *, push: bool, job_status="failed"):
     """An open recovery attempt whose job is gone (what a crash leaves)."""
-    from modules.flow_gate.db import git_integration as db_git
+    from flowgate.delivery.gate.repository import git_integration as db_git
     from test_git_merge_target_0594 import _end_job, _live_job
     mt = _mm().merge_target
     m = _local_unrecorded_merge(p, gid)

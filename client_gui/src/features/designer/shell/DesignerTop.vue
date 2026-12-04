@@ -12,7 +12,7 @@
        the run phase goes to both (the run commands of each phase) and the run band (status,
        command, idle reason, executions) to the Toolbar, in place of 0056's waiting cards line. -->
   <header class="designer-top" data-test="designer-top">
-    <DesignerHeader :notifications-open="notificationsOpen" :notification-project-id="notificationProjectId" :notification-project="notificationProject" @close-notifications="emit('close-notifications')" @command="emit('command', $event)" @search="emit('search', $event)" />
+    <DesignerHeader :notifications-open="notificationsOpen" :notification-project-id="notificationProjectId" :notification-project="notificationProject" :flow-activity="flowActivity" @close-notifications="emit('close-notifications')" @command="emit('command', $event)" @search="emit('search', $event)" />
     <DesignerMenuBar
       :run-phase="runPhase"
       :density="density"
@@ -40,6 +40,8 @@
       :select-mode="selectMode"
       :targets="targets"
       :run-band="runBand"
+      :run-refused="runRefused"
+      :run-refused-reason="runRefusedReason"
       @command="emit('command', $event)"
       @update:density="emit('update:density', $event)"
       @update:zoom="emit('update:zoom', $event)"
@@ -52,6 +54,7 @@ import type { ExplorerProject } from '@/features/project/explorer/projectExplore
 import DesignerHeader from '../top/DesignerHeader.vue'
 import DesignerMenuBar from '../top/DesignerMenuBar.vue'
 import DesignerToolbar from '../top/DesignerToolbar.vue'
+import { NO_FLOW_AI_ACTIVITY, type FlowAiActivity } from '@/features/notifications/flowAiActivity'
 import {
   EMPTY_RECENT_LISTS,
   type DesignerDensity,
@@ -73,6 +76,8 @@ withDefaults(
     notificationsOpen?: boolean
     notificationProjectId?: string | null
     notificationProject?: ExplorerProject | null
+    /** F57-3 (Q-9): the AIs working in the open Flows (the bell's progress mark and the run tab's Q-answer rows). */
+    flowActivity?: FlowAiActivity
     runPhase: DesignerRunPhase
     density: DesignerDensity
     /** Zoom of the active Flow's Canvas, in percent. */
@@ -91,8 +96,11 @@ withDefaults(
     selectMode?: boolean
     /** the open Flow's run band (runBandView), or null. */
     runBand?: DesignerRunBand | null
+    /** 0090: the server refused this person `project.run`; the Toolbar's run buttons are off. */
+    runRefused?: boolean
+    runRefusedReason?: string
   }>(),
-  { recent: () => EMPTY_RECENT_LISTS, canValidate: false, selectMode: false, runBand: null },
+  { recent: () => EMPTY_RECENT_LISTS, flowActivity: () => NO_FLOW_AI_ACTIVITY, canValidate: false, selectMode: false, runBand: null, runRefused: false, runRefusedReason: '' },
 )
 
 const emit = defineEmits<{

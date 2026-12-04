@@ -36,7 +36,7 @@ from tests.modules.flow_gate.test_graph_definition_api_0045 import (
 )
 
 def test_draft_write_needs_edit_permission_and_a_user_token(env):
-    env["denied"].add(("u_kim", "perm_document_update"))
+    env["denied"].add(("u_kim", "project.document.update"))
     assert put_draft(env, F51, 0, [], []).json()["error"]["code"] == "flow_access_denied"
     worker = env["client"].put(f"/api/v1/flows/{F51}/graph/draft", json={"draft_version": 0, "nodes": [], "edges": []},
                                headers={"Authorization": "Bearer worker"})
@@ -98,7 +98,7 @@ def test_s1_4_unassigned_canvas_shows_documents_and_editable_draft(env):
                             headers=_h())
     assert res.json()["saved_positions"] == 1
 def test_v01_canvas_reports_a_leftover_draft_as_not_confirmable(env):
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     linear_draft(env)
     ws.insert_sequence(f"{F51}.0001-R")                     # v0.1 decide won meanwhile

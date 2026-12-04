@@ -17,8 +17,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from modules.flow_gate.api.v1 import ai_invoke_routes as routes
-from modules.flow_gate.services import ai_invoke_service as service
+from flowgate.ai.invoke import routes
+from flowgate.ai.invoke import service
 
 
 BASE = {
@@ -42,7 +42,7 @@ BASE = {
 def _assert_stage_provider_prompt(monkeypatch, run, chain, prompt, stage):
     """exercise the real provider boundary during actual worker transitions."""
     import threading
-    from modules.flow_gate.services.ai_invoke import worker
+    from flowgate.ai.invoke.engine import worker
 
     received = []
     def cli_execute(provider, actual_prompt, item):
@@ -183,8 +183,8 @@ def test_compute_review_baseline_then_gate_reaches_review_round_one_after_reject
 
 
 def test_hold_verdict_never_reaches_auto_reject_in_the_checkpoint_transaction(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     persisted = {
         **BASE,
@@ -246,11 +246,11 @@ def test_real_worker_standalone_loop_broadcasts_reject_and_response_across_two_r
         -> review rev4 (passed) -> stop
     """
     from contextlib import contextmanager
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
-    from modules.flow_gate.db import users as db_users
-    from modules.flow_gate.workflow import pipeline_service
-    from modules.flow_gate.workflow.routers import workflow as workflow_router
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
+    from flowgate.account.identity.repository import users as db_users
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
+    from flowgate.flow.workflow.pipeline import routes as workflow_router
 
     conn = sqlite3.connect(tmp_path / "worker-loop-broadcast.db")
     conn.row_factory = sqlite3.Row
@@ -364,7 +364,7 @@ def test_real_worker_standalone_loop_broadcasts_reject_and_response_across_two_r
     hops = []
     stage_snapshots = []
     def execute(_run, _chain, _prompt):
-        from modules.flow_gate.services.ai_invoke.provenance import effective_action_scope
+        from flowgate.ai.invoke.engine.provenance import effective_action_scope
         stage = db_loops.get("aiv_e2e_bcast")["current_stage"]
         _assert_stage_provider_prompt(monkeypatch, _run, _chain, _prompt, stage)
         hops.append(stage)
@@ -418,7 +418,7 @@ def test_real_worker_standalone_loop_broadcasts_reject_and_response_across_two_r
     # `_execute_provider_chain` (called as `_svc()._execute_provider_chain`, so the
     # facade re-export above is enough), `_worker` calls this one as a bare
     # module-level name, so it has to be patched on the `worker` module itself.
-    from modules.flow_gate.services.ai_invoke import worker as worker_module
+    from flowgate.ai.invoke.engine import worker as worker_module
     monkeypatch.setattr(worker_module, "_start_post_process_recovery", lambda item: (None, None))
     monkeypatch.setattr(worker_module, "_stop_post_process_recovery", lambda *a, **k: None)
     monkeypatch.setattr(
@@ -510,10 +510,10 @@ def test_real_worker_standalone_loop_starting_with_rework_keeps_stage_provenance
     -> review, with no rejection involved (the rework hop lands before any review exists).
     """
     from contextlib import contextmanager
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
-    from modules.flow_gate.services.ai_invoke.provenance import effective_action_scope
-    from modules.flow_gate.services.ai_invoke import worker as worker_module
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
+    from flowgate.ai.invoke.engine.provenance import effective_action_scope
+    from flowgate.ai.invoke.engine import worker as worker_module
 
     conn = sqlite3.connect(tmp_path / "worker-loop-rework-start.db")
     conn.row_factory = sqlite3.Row
@@ -859,8 +859,8 @@ def test_later_rework_must_advance_past_latest_review_revision():
 
 
 def test_completed_hop_checkpoints_durable_loop_and_updates_live_payload(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     persisted = {
         **BASE,
@@ -910,8 +910,8 @@ def test_payload_exposes_stage_local_attempts_used_on_a_same_stage_retry(monkeyp
     """a review hop that produced no durable progress must surface a
     loop-scope retry count distinct from the run-wide attempts diagnostics counter, so the
     UI can tell this REVIEW apart from a brand-new one."""
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     persisted = {
         **BASE,
@@ -956,8 +956,8 @@ def test_payload_resets_attempts_used_to_zero_on_the_transition_that_follows_a_r
     """SS4.2: the retry succeeding and the stage advancing happen on the SAME
     checkpoint, so the payload must show attempts_used go back to 0 immediately -- not stay
     pinned at the prior retry's value."""
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     persisted = {
         **BASE,
@@ -1006,7 +1006,7 @@ def test_payload_resets_attempts_used_to_zero_on_the_transition_that_follows_a_r
 
 def test_history_orders_a_rework_first_run_and_falls_back_to_revisions(monkeypatch):
     """A run that opened on an unanswered rejection lists its rework first (deck screen 6)."""
-    from modules.flow_gate.db import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
     monkeypatch.setattr(service.db_reviews, "list_by_doc", lambda doc_id: [
         {"id": 21, "verdict": "issues", "revision_no": 4,
          "findings": '[{"note": "x"}]', "reviewed_at": "t2"},
@@ -1036,7 +1036,7 @@ def test_history_orders_a_rework_first_run_and_falls_back_to_revisions(monkeypat
 
 
 def test_history_survives_a_broken_revision_backstop(monkeypatch):
-    from modules.flow_gate.db import document_revisions as db_revisions
+    from flowgate.workspace.document.repository import document_revisions as db_revisions
 
     def boom(doc_id):
         raise RuntimeError("document_revisions unavailable")
@@ -1111,7 +1111,7 @@ def test_running_status_contains_same_document_review_loop_shape(monkeypatch):
     }
 
 def test_start_path_inserts_complete_document_review_loop_row(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
 
     captured = {}
     monkeypatch.setattr(db_loops, "insert", lambda row: captured.update(row) or row)
@@ -1132,7 +1132,7 @@ def test_start_path_inserts_complete_document_review_loop_row(monkeypatch):
 
 
 def test_real_sqlite_accepts_loop_before_finished_run(monkeypatch, tmp_path):
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
 
     conn = sqlite3.connect(tmp_path / "loop.db")
     conn.row_factory = sqlite3.Row
@@ -1178,7 +1178,7 @@ def test_real_sqlite_accepts_loop_before_finished_run(monkeypatch, tmp_path):
 
 
 def test_persisted_review_loop_discovery_is_scoped_to_issuer(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_runs as db_runs
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
 
     seen = {}
     class Store:
@@ -1199,12 +1199,12 @@ def test_persisted_review_loop_discovery_is_scoped_to_issuer(monkeypatch):
 def test_real_worker_standalone_loop_restart_restore_and_never_approves(monkeypatch, tmp_path):
     """Drive real review rejection, rework, worker checkpoint, and restart paths."""
     from contextlib import contextmanager
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import ai_invoke_runs as db_runs
-    from modules.flow_gate.db import document_reviews as db_reviews
-    from modules.flow_gate.db import users as db_users
-    from modules.flow_gate.workflow import pipeline_service
-    from modules.flow_gate.workflow.routers import workflow as workflow_router
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
+    from flowgate.account.identity.repository import users as db_users
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
+    from flowgate.flow.workflow.pipeline import routes as workflow_router
 
     conn = sqlite3.connect(tmp_path / "worker-loop.db")
     conn.row_factory = sqlite3.Row
@@ -1411,8 +1411,8 @@ def test_real_worker_standalone_loop_restart_restore_and_never_approves(monkeypa
 
 def test_real_worker_standalone_loop_stops_on_hold_without_rejecting_document(monkeypatch, tmp_path):
     # E2E: pending_review -> review hold -> human stop.
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     conn = sqlite3.connect(tmp_path / "worker-hold.db")
     conn.row_factory = sqlite3.Row
@@ -1561,8 +1561,8 @@ def test_worker_stage_switch_applies_rework_timeout_sec_to_the_new_hop(monkeypat
     # switch inside _worker must recompute run["timeout_sec"] from the loop's own
     # rework_timeout_sec instead of leaving it pinned to whatever the review stage
     # (or the run's very first hop) happened to start with.
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     persisted = {
         **BASE,
@@ -1684,8 +1684,8 @@ def test_unlimited_direct_gate_keeps_review_rework_rounds_unbounded():
 
 
 def test_retry_respawn_replay_checkpoints_and_rejects_once(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     durable = {
         **BASE,
@@ -1746,8 +1746,8 @@ def test_retry_respawn_replay_checkpoints_and_rejects_once(monkeypatch):
 
 
 def test_checkpoint_ignores_late_previous_and_foreign_verdicts(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     persisted = {
         **BASE,
@@ -1852,7 +1852,7 @@ def test_duplicate_verdict_delivery_is_one_logical_round_but_distinct_attempts_s
 
 
 def test_exhausted_terminal_loop_cold_restore_never_restarts(monkeypatch):
-    from modules.flow_gate.db import ai_invoke_document_review_loops as db_loops
+    from flowgate.ai.invoke.repository import ai_invoke_document_review_loops as db_loops
 
     exhausted = {
         **BASE,

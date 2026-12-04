@@ -168,6 +168,10 @@ export function createFakeSource(init: Partial<FakeData> = {}): { source: Conver
       if (patch.context_mode) data.settings.contextMode = patch.context_mode as ChatSettings['contextMode']
       if (patch.context_turns) data.settings.contextTurns = patch.context_turns as number
       if (patch.source_access_mode) data.settings.sourceAccessMode = patch.source_access_mode as ChatSettings['sourceAccessMode']
+      if ('provider_id' in patch) data.settings.providerId = (patch.provider_id as string | null) ?? null
+      if ('timeout_seconds' in patch) data.settings.timeoutSeconds = patch.timeout_seconds as number | null
+      if ('command_timeout_seconds' in patch) data.settings.commandTimeoutSeconds = patch.command_timeout_seconds as number | null
+      if ('card_followup_limit' in patch) data.settings.cardFollowupLimit = patch.card_followup_limit as number | null
       return { ...data.settings, sourceAccessScope: scope ?? null }
     }),
     issueChatMention: vi.fn(async (chatId: string) => `@mention ${chatId}`),

@@ -102,13 +102,13 @@ def env(migrated_sqlite_db, monkeypatch):
     from fastapi.testclient import TestClient
     from sqloader.sqlite3 import SQLiteWrapper
 
-    import modules.flow_gate.db.connection as connection
-    from modules.flow_gate.api.v1.agent_routes import router as agent_router
-    from modules.flow_gate.auth import auth_cache
-    from modules.flow_gate.auth.auth_api import router as auth_router
-    from modules.flow_gate.auth.password import hash_password
-    from modules.flow_gate.db.connection import now_iso
-    from modules.flow_gate.rbac import permission_service, role_service
+    import flowgate.infra.db.connection as connection
+    from flowgate.ai.agents.routes import router as agent_router
+    from flowgate.account.identity.auth import cache as auth_cache
+    from flowgate.account.identity.auth.routes import router as auth_router
+    from flowgate.account.identity.auth.password import hash_password
+    from flowgate.infra.db.connection import now_iso
+    from flowgate.account.identity.rbac import permission as permission_service, role as role_service
 
     monkeypatch.setenv("FLOWGATE_AGENT_PEPPER", "test-only-pepper-0076")
     db_path = migrated_sqlite_db("test_system_agents_0076.db")
@@ -227,7 +227,7 @@ def test_v06_admin_gets_the_existing_success_statuses(env):
 
 def _delegate(env, uid="usr_ag_d0076"):
     """Test-only explicit delegation (D §5.1 D) of the one permission every §2.6 route checks."""
-    from modules.flow_gate.rbac import permission_service, role_service
+    from flowgate.account.identity.rbac import permission as permission_service, role as role_service
 
     s = env.store
     s._execute("INSERT OR IGNORE INTO permissions (permission_id, permission_name, created_at) VALUES "
@@ -239,9 +239,10 @@ def _delegate(env, uid="usr_ag_d0076"):
     permission_service.clear_all_cache()
 
 
-# What the real router/auth/RBAC answered for D on every §2.6 route after the delegation, as observed.
-# Pinned so a change in the server's behaviour shows up; NOT an is_admin-only result, NOT a release basis.
-D_OBSERVED = [200, 200, 201, 200, 201, 200, 200, 204]
+# What the real router/auth/RBAC answers for D on every agent route after the delegation. System
+# permissions belong to system administrators only and a role on __SYSTEM__ grants nothing, so the
+# delegation opens none of them (it used to: 200, 200, 201, 200, 201, 200, 200, 204).
+D_OBSERVED = [403, 403, 403, 403, 403, 403, 403, 403]
 
 
 def test_v06_d_delegated_observation_every_agent_route(env):

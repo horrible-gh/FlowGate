@@ -58,22 +58,22 @@ from tests.modules.flow_gate.test_ai_invoke_pre_instruction_0554 import paused_e
 @pytest.fixture(autouse=True)
 def _no_branch_merge_claim(monkeypatch):
     """Work-plan semantics do not depend on a live branch-merge database."""
-    from modules.flow_gate.services.git import branch_merge
-    from modules.flow_gate.db import ai_invoke_paused_chains
-    from modules.flow_gate.db import operation_job
+    from flowgate.delivery.gate.merge.branches import merge as branch_merge
+    from flowgate.ai.invoke.repository import ai_invoke_paused_chains
+    from flowgate.infra.db import operation_job
 
     monkeypatch.setattr(branch_merge, "get_branch_merge_group_claim", lambda _group_id: None)
     monkeypatch.setattr(ai_invoke_paused_chains, "get_by_group", lambda _group_id: None)
     monkeypatch.setattr(operation_job, "get_group_freeze_claim", lambda _group_id: None)
 
 
-from modules.flow_gate.documents.attachments.errors import AttachmentError
-from modules.flow_gate.documents.routers import documents as docs
-from modules.flow_gate.services import ai_invoke_service as svc
-from modules.flow_gate.services import work_plan_attachment_service as wpa_svc
-from modules.flow_gate.services import work_plan_sequence_service as wpseq
-from modules.flow_gate.services import workflow_decision_service as workflow
-from modules.flow_gate.services.ai_invoke import admission, review
+from flowgate.workspace.document.attachments.errors import AttachmentError
+from flowgate.workspace.document.core import routes as docs
+from flowgate.ai.invoke import service as svc
+from flowgate.flow.workplan.plan import attachment as wpa_svc
+from flowgate.flow.workplan.plan import sequence as wpseq
+from flowgate.flow.workflow.decision import service as workflow
+from flowgate.ai.invoke.engine import admission, review
 
 
 # The real /ai-invoke/start route validates the group id, so this file uses a real-shaped one
@@ -183,14 +183,14 @@ class _InstructionWorld:
 
 
 def _wire_world(monkeypatch, tmp_path, wfseq) -> _InstructionWorld:
-    from modules.flow_gate.db import connection as db_connection
-    from modules.flow_gate.db import document_type_labels
-    from modules.flow_gate.db import documents as db_documents
-    from modules.flow_gate.db import tokens as db_tokens
-    from modules.flow_gate.db import users as db_users
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.workflow import pipeline_service
-    from modules.flow_gate.workflow.routers import workflow as workflow_router
+    from flowgate.infra.db import connection as db_connection
+    from flowgate.workspace.document.repository import document_type_labels
+    from flowgate.workspace.document.repository import documents as db_documents
+    from flowgate.account.identity.repository import tokens as db_tokens
+    from flowgate.account.identity.repository import users as db_users
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
+    from flowgate.flow.workflow.pipeline import routes as workflow_router
 
     world = _InstructionWorld(wfseq, tmp_path)
     monkeypatch.setattr(docs.document_service, "get_document", world.get_document)
@@ -220,7 +220,7 @@ def _wire_world(monkeypatch, tmp_path, wfseq) -> _InstructionWorld:
     monkeypatch.setattr(db_users, "get_by_id", lambda uid: {"user_id": uid, "is_admin": 1})
     monkeypatch.setattr(
         workflow_router, "_get_user_permissions",
-        lambda _user: {"document.approve", "document.update", "perm_document_create"},
+        lambda _user: {"document.approve", "document.update", "project.document.create"},
     )
     for name in ("get_sequence_for_member_doc", "get_sequence_by_doc_id", "get_sequence_items",
                  "get_effective_head", "get_item_by_result_doc_id"):
@@ -276,7 +276,7 @@ def _apply_plan(env, monkeypatch, *, attachment, instruction_type="T",
     """Pour a WP instruction/result pair through the REAL work_plan_apply_service.apply()."""
     from contextlib import nullcontext
 
-    from modules.flow_gate.services import work_plan_apply_service as apply_svc
+    from flowgate.flow.workplan.plan import apply as apply_svc
 
     result_type = {"T": "TR", "N": "NR"}[instruction_type]
 
@@ -401,7 +401,7 @@ def _post_ai_invoke(env, monkeypatch, events: list, *, instruction_mode, target_
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import ai_invoke_routes
+    from flowgate.ai.invoke import routes as ai_invoke_routes
 
     cmd, outfile = h._capture_cmd(env["tmp"])
     env["chain"]["providers"] = [h._provider(cmd=cmd)]

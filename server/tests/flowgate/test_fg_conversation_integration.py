@@ -24,28 +24,28 @@ from _fg_conversation_support import (  # noqa: E402
     use_executor, wait_until,
 )
 
-from flowgate.conversation import commands  # noqa: E402
-from flowgate.conversation import contracts as c  # noqa: E402
-from flowgate.conversation import integration  # noqa: E402
-from flowgate.conversation import legacy_adapter  # noqa: E402
-from flowgate.conversation import repository as repo  # noqa: E402
-from flowgate.conversation import routes  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import chat_run_hooks  # noqa: E402
+from flowgate.interaction.chat.session import commands  # noqa: E402
+from flowgate.interaction.chat.session import contracts as c  # noqa: E402
+from flowgate.interaction.chat.session import integration  # noqa: E402
+from flowgate.interaction.chat.session import backends  # noqa: E402
+from flowgate.interaction.chat.session import repository as repo  # noqa: E402
+from flowgate.interaction.chat.session import routes  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.ai.invoke import chat_run_hooks  # noqa: E402
 
 SERVER_DIR = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture()
 def env(fg_store, tmp_path, monkeypatch, clean_commands_state, clean_runs, clean_hooks):
-    from flowgate.card_document_edit import integration as edit_integration
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.card.document_edit import integration as edit_integration
+    from flowgate.flow.graph.ports import card_document_ports
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     edit_integration.register()  # The same required document write port as startup.
     seed(fg_store)
     # Command routing now resolves its current source token from storage. Keep the
     # real lookup and root checks; supply the live token the fixture run names.
-    from modules.flow_gate.db import tokens
+    from flowgate.account.identity.repository import tokens
     tokens.create({"token_id": f"tok_{RUN_ID}", "hash": "integration-chat-token",
                    "pepper_id": "test", "project": PROJECT, "group_id": GROUP,
                    "doc_ref": CHAT_DOC, "action_scope": "chat", "ai_run_id": RUN_ID,
@@ -57,7 +57,7 @@ def env(fg_store, tmp_path, monkeypatch, clean_commands_state, clean_runs, clean
     use_executor(monkeypatch, executor)
     set_policy(monkeypatch, c.POLICY_USER_APPROVAL)
     events = []
-    monkeypatch.setattr(legacy_adapter, "emit_event",
+    monkeypatch.setattr(backends, "emit_event",
                         lambda event, project, group, payload: events.append((event, payload)))
     return {"root": root, "executor": executor, "events": events, "store": fg_store}
 
@@ -138,29 +138,29 @@ def _source(rel):
 
 
 def test_engine_call_sites_are_in_place():
-    admission = _source("modules/flow_gate/services/ai_invoke/admission.py")
+    admission = _source("flowgate/ai/invoke/engine/admission.py")
     assert admission.index("chat_run_hooks.chat_run_start(run)") < admission.index("    _register_run(run, chain)")
     # no worktree snapshot inside the /ai-invoke/start request any more ...
     start_run = admission[admission.index("def start_run("):admission.index("def _normalized_instruction_mode(")]
     assert "_chat_start_tree(" not in start_run and "start_snapshot(" not in start_run
     assert '"source_start_tree": None,' in start_run
     # ... the worker takes it after the handoff gate opens and before the first provider starts.
-    worker = _source("modules/flow_gate/services/ai_invoke/worker.py")
+    worker = _source("flowgate/ai/invoke/engine/worker.py")
     body = worker[worker.index("def _worker(run: dict, chain: list[dict], prompt: str)"):]
     assert body.index("if not _await_handoff_gate(run):") < body.index("_prepare_chat_start_tree(run)") \
         < body.index("_svc()._execute_provider_chain(run, current_chain, current_prompt)")
-    finalize = _source("modules/flow_gate/services/ai_invoke/finalize.py")
+    finalize = _source("flowgate/ai/invoke/engine/finalize.py")
     steps = finalize[finalize.index("steps = ("):finalize.index("for name, action in steps")]
     assert steps.index('("source"') < steps.index('("chat_run"') < steps.index('("diagnostics"')
-    chain = _source("modules/flow_gate/services/ai_invoke/chain.py")
+    chain = _source("flowgate/ai/invoke/engine/chain.py")
     assert chain.index("chat_run_hooks.chat_run_cancel(run, announce)") < chain.index('run["cancel_event"].set()')
-    turns = _source("modules/flow_gate/services/conversation_turn_service.py")
+    turns = _source("flowgate/workspace/conversation/turns/turn.py")
     assert turns.index("chat_run_hooks.conversation_reply_appended(doc_id, row)") < turns.index(
         "conversation_events.broadcast_turn_appended(doc, result)")
-    startup = _source("startup.py")
+    startup = _source("flowgate/app/lifecycle.py")
     assert "integration.register()" in startup and "start_conversation_integration()" in startup
-    main = _source("routers/main.py")
-    assert "from flowgate.conversation.routes import router as _conversation_router" in main
+    main = _source("flowgate/app/routers.py")
+    assert "from flowgate.interaction.chat.session.routes import router as _conversation_router" in main
 
 
 def test_start_hook_grants_the_capability_and_prepare_snapshots(env):
@@ -175,8 +175,8 @@ def test_start_hook_grants_the_capability_and_prepare_snapshots(env):
     chat_run_hooks.chat_run_prepare(run)
     # No worktree-wide snapshot: prepare only starts recording the run's own writes.
     assert run["source_change_capture"] == c.CAPTURE_READY and run["source_start_tree"] is None
-    assert legacy_adapter.source_ledger().is_open(RUN_ID)
-    legacy_adapter.source_ledger().discard_run(RUN_ID)
+    assert backends.source_ledger().is_open(RUN_ID)
+    backends.source_ledger().discard_run(RUN_ID)
 
 
 def test_start_hook_without_worktree_keeps_the_run(env, monkeypatch):
@@ -214,7 +214,7 @@ def test_finalize_hook_closes_commands_then_records_the_change(env):
     pending = commands.create_request(run, {"program": "git", "args": ["status"]})
     # One file written with the run's own token, one written by somebody else (a card run)
     # in the same worktree meanwhile: only the first is the run's change.
-    with legacy_adapter.source_ledger().recording({"ai_run_id": RUN_ID}, env["root"], ["made_by_run.txt"]):
+    with backends.source_ledger().recording({"ai_run_id": RUN_ID}, env["root"], ["made_by_run.txt"]):
         (env["root"] / "made_by_run.txt").write_text("x\n", encoding="utf-8")
     (env["root"] / "made_by_card.txt").write_text("y\n", encoding="utf-8")
     run["status"] = "finished"
@@ -247,7 +247,7 @@ def test_reply_port_moves_the_anchor(env):
 
 
 def test_startup_registers_and_recovers(env):
-    import startup
+    from flowgate.app import lifecycle as startup
 
     run = make_run(source_root=env["root"])
     row = commands.create_request(run, {"program": "git"})
@@ -412,7 +412,7 @@ def test_api_worker_without_registration_keeps_existing_chat_tools(env, monkeypa
 # ── the CLI mention ──────────────────────────────────────────────────────────
 
 def _mention(command_execution, source_access="read_write", command_access=None):
-    from modules.flow_gate.services import invoke_mention_service
+    from flowgate.ai.prompt import invoke_mention as invoke_mention_service
 
     return invoke_mention_service.build_conversation_mention(
         doc_id=CHAT_DOC, project=PROJECT, module="v02", group_name=GROUP, raw_token="raw-run-token",
@@ -442,7 +442,9 @@ def test_read_only_mention_never_offers_commands(env, source_access, registered)
         integration.register()
     text = _mention(True, source_access=source_access)
     assert "## Command execution" not in text and "/chat-commands" not in text
-    assert "## Execute mode" not in text
+    assert text.count("## 현재 모드") == 1
+    assert "## 현재 모드\n---\n읽기\n" in text
+    assert "chat_command_execute_mode_denied" not in text
 
 
 def test_read_only_mention_keeps_the_other_chat_tool_sections(env):
@@ -467,10 +469,17 @@ def test_execute_mention_offers_commands_without_write(env, registered):
         integration.register()
     text = _mention(True, source_access="read", command_access="execute")
     assert "## Command execution" in text and "/chat-commands" in text
-    assert "## Execute mode" in text and "chat_command_execute_mode_denied" in text
+    assert text.count("## 현재 모드") == 1
+    assert "## 현재 모드\n---\n실행\n" in text
+    assert "chat_command_execute_mode_denied" in text
+    assert "소스·문서 수정은 불가합니다." in text
     assert "commit_message" not in text
     # command_access is honoured only on a read token (never a damaged combination).
-    assert "## Execute mode" not in _mention(True, source_access=None, command_access="execute")
+    invalid = _mention(True, source_access=None, command_access="execute")
+    assert invalid.count("## 현재 모드") == 1
+    assert "## 현재 모드\n---\n읽기\n" in invalid
+    assert "chat_command_execute_mode_denied" not in invalid
+    assert "## Command execution" not in invalid and "/chat-commands" not in invalid
 
 
 def test_start_hook_offers_an_execute_run_the_limited_command_tool(env):
@@ -507,7 +516,7 @@ def test_start_hook_withholds_the_capability_from_a_read_only_run(env):
 # ── chat settings: the command policy ────────────────────────────────────────
 
 def test_command_policy_is_a_chat_setting(env):
-    from modules.flow_gate.services import chat_settings_service as css
+    from flowgate.interaction.chat.runtime import settings as css
 
     assert css.resolve_command_policy(USER) == "user_approval"
     css.save_chat_settings(USER, {"command_policy": "always_approve"})
@@ -533,7 +542,7 @@ def _client(user):
 def test_cli_routes_with_the_run_token(env, monkeypatch):
     run = make_run(source_root=env["root"])
     token = {"token_id": run["current_token_id"], "ai_run_id": RUN_ID, "project": PROJECT, "group_id": GROUP}
-    monkeypatch.setattr(legacy_adapter, "verify_token", lambda raw: dict(token) if raw == "good" else (_ for _ in ()).throw(Exception("bad")))
+    monkeypatch.setattr(backends, "verify_token", lambda raw: dict(token) if raw == "good" else (_ for _ in ()).throw(Exception("bad")))
     client = _client({"user_id": USER})
     res = client.post("/flowgate/api/v1/chat-commands", json={"program": "git", "args": ["status"], "wait_seconds": 0},
                       headers={"Authorization": "Bearer good"})
@@ -575,12 +584,12 @@ def test_decision_route_contract(env):
 
 def test_activity_and_diff_routes(env, monkeypatch):
     integration.register()
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda user, perm, project: True)
+    monkeypatch.setattr(backends, "has_permission", lambda user, perm, project: True)
     run = make_run(source_root=env["root"])
     chat_run_hooks.chat_run_start(run)
     chat_run_hooks.chat_run_prepare(run)
     commands.create_request(run, {"program": "git"})
-    with legacy_adapter.source_ledger().recording({"ai_run_id": RUN_ID}, env["root"], ["keep.txt"]):
+    with backends.source_ledger().recording({"ai_run_id": RUN_ID}, env["root"], ["keep.txt"]):
         (env["root"] / "keep.txt").write_text("one\ntwo\nthree\n", encoding="utf-8")
     chat_run_hooks.chat_run_finalize(run)
     client = _client({"user_id": USER})
@@ -593,7 +602,7 @@ def test_activity_and_diff_routes(env, monkeypatch):
     assert missing.status_code == 404 and missing.json()["error"]["code"] == "chat_run_change_not_found"
     nodoc = client.get("/flowgate/api/v1/chat-activity/fgp.v02.0001.0042-CH")
     assert nodoc.status_code == 404 and nodoc.json()["error"]["code"] == "chat_document_not_found"
-    monkeypatch.setattr(legacy_adapter, "has_permission", lambda user, perm, project: False)
+    monkeypatch.setattr(backends, "has_permission", lambda user, perm, project: False)
     denied = client.get(f"/flowgate/api/v1/chat-activity/{CHAT_DOC}")
     assert denied.status_code == 403 and denied.json()["error"]["code"] == "forbidden"
 

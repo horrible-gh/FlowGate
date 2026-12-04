@@ -24,9 +24,9 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import request_cache  # noqa: E402
-from modules.flow_gate.db.connection import FlowGateStore  # noqa: E402
-from modules.flow_gate.db import connection as _connection  # noqa: E402
+from flowgate.infra.db import request_cache  # noqa: E402
+from flowgate.infra.db.connection import FlowGateStore  # noqa: E402
+from flowgate.infra.db import connection as _connection  # noqa: E402
 
 
 class _FakeBackend:
@@ -311,7 +311,7 @@ def test_summary_reports_the_numbers_4_8_asked_for(store):
 
 def _app_with_middleware():
     from fastapi import FastAPI
-    from modules.flow_gate.api.request_scope_middleware import RequestScopeMiddleware
+    from flowgate.app.http.request_scope_middleware import RequestScopeMiddleware
 
     app = FastAPI()
 

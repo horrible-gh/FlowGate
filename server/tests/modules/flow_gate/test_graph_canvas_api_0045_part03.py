@@ -46,7 +46,7 @@ def test_s2_2_retired_and_unknown_keys_are_ignored(env):
     assert res.json()["ignored"] == [{"node_key": old_slot, "reason": "retired"},
                                      {"node_key": "tmp_9", "reason": "unknown_node_key"}]
 def test_started_slot_moves_its_position_to_the_result_document(env):
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     _seq_id, items = _seed_sequence_flow()
     slot_key = _get(env, F48).json()["nodes"][3]["node_key"]
@@ -61,7 +61,7 @@ def test_started_slot_moves_its_position_to_the_result_document(env):
     assert _sql(env["db"], "SELECT reason FROM graph_retired_node_keys WHERE node_key = ?", (slot_key,)) == [{"reason": "rematch"}]
     assert all(n["node_key"] != f"doc:{d}" or n["origin"] == "sequence_slot" for n in body["nodes"])
 def test_superseded_document_hands_its_position_to_the_replacement(env):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     _seed_documents_flow()
     _put(env, F51, {"positions": [{"node_key": f"doc:{F51}.0006-D", "x": 610, "y": 330}]})

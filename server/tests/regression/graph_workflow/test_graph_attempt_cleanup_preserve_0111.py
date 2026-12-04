@@ -15,8 +15,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from flowgate.graph_run import execution_store as ledger, workspace
-from modules.flow_gate.graph_workflow.store import run_store
+from flowgate.flow.graph.run.execution import store as ledger, workspace
+from flowgate.flow.graph.store import run_store
 from test_graph_attempt_workspaces_0061 import harness, repo, prepare, PROJECT  # noqa: F401 — the 0061 fixtures
 
 COMMIT = ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit")

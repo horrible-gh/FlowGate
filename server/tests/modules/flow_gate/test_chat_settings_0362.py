@@ -25,20 +25,20 @@ import pytest
 def _text_only_message_images(monkeypatch):
     # This suite's chat fixtures predate message images and contain no images.
     # Actual linked images are covered by test_message_image_delivery_0029.
-    from modules.flow_gate.services import message_image_delivery
+    from flowgate.workspace.conversation.media import image_delivery as message_image_delivery
     monkeypatch.setattr(message_image_delivery, "image_count", lambda *args, **kwargs: 0)
-    from modules.flow_gate.services import question_policy
+    from flowgate.workspace.question import policy as question_policy
     monkeypatch.setattr(question_policy, "text", lambda *args, **kwargs: "")
 
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from modules.flow_gate.api.v1 import chat_settings_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.db import user_chat_settings as store
-from modules.flow_gate.services import chat_settings_service as css
-from modules.flow_gate.services import conversation_query_service
-from modules.flow_gate.services import invoke_mention_service as ims
+from flowgate.interaction.chat.runtime import settings_routes as chat_settings_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.interaction.chat.repository import user_chat_settings as store
+from flowgate.interaction.chat.runtime import settings as css
+from flowgate.workspace.conversation.turns import query as conversation_query_service
+from flowgate.ai.prompt import invoke_mention as ims
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "sql" / "migrations"
 MIGRATION_NAME = "076_user_chat_settings.sql"
@@ -124,6 +124,21 @@ class _MemoryCommandPolicyStore:
         self.row = {"user_id": user_id, "command_policy": policy, "updated_at": updated_at}
 
 
+class _MemoryExecutionLimitsStore:
+    """The per-user chat execution limits (db.user_chat_execution_limits)."""
+
+    def __init__(self, row=None):
+        self.row = row
+        self.writes: list[dict] = []
+
+    def get(self, user_id):
+        return self.row
+
+    def upsert(self, user_id, values, updated_at):
+        self.writes.append(dict(values))
+        self.row = {**(self.row or {"user_id": user_id}), **values, "updated_at": updated_at}
+
+
 class _FakeTransactionStore:
     """Just enough of FlowGateStore for save_chat_settings' ``with get_store().transaction():``
     -- a real connection is not needed to prove the split-write logic itself."""
@@ -139,6 +154,7 @@ def memory_store(monkeypatch):
     monkeypatch.setattr(css, "chat_settings_store", mem)
     monkeypatch.setattr(css, "source_access_store", _MemorySourceAccessStore())
     monkeypatch.setattr(css, "command_policy_store", _MemoryCommandPolicyStore())
+    monkeypatch.setattr(css, "execution_limits_store", _MemoryExecutionLimitsStore())
     monkeypatch.setattr(css, "get_store", lambda: _FakeTransactionStore())
     return mem
 
@@ -333,6 +349,8 @@ class TestResolveSettings:
             "source_access_mode": "read_only",
             # likewise from its own storage, default user_approval.
             "command_policy": "user_approval",
+            # one value per user in their own storage; None = the default.
+            "timeout_seconds": None, "command_timeout_seconds": None, "card_followup_limit": None,
         }
 
     def test_unknown_user_is_treated_like_someone_who_never_saved(self, memory_store):
@@ -341,6 +359,7 @@ class TestResolveSettings:
         expected = css.defaults()
         expected["source_access_mode"] = css.SOURCE_ACCESS_DEFAULT
         expected["command_policy"] = css.COMMAND_POLICY_DEFAULT
+        expected.update({"timeout_seconds": None, "command_timeout_seconds": None, "card_followup_limit": None})
         assert settings == expected
 
     def test_a_saved_row_comes_back_as_saved(self, memory_store):
@@ -601,8 +620,8 @@ class TestSavedTurnCountReachesTheInvocation:
         return int(text.split(marker)[1].split("&")[0]), text
 
     def _api_window(self, monkeypatch, head_seq):
-        from modules.flow_gate.api.v1 import conversation_routes
-        from modules.flow_gate.services.ai_invoke import worker as ai_worker
+        from flowgate.workspace.conversation.turns import routes as conversation_routes
+        from flowgate.ai.invoke.engine import worker as ai_worker
 
         route = _WindowRoute(head_seq)
         monkeypatch.setattr(conversation_routes, "_authenticate", lambda *_a: ({}, None))

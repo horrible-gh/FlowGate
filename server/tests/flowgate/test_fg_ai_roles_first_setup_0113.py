@@ -37,8 +37,8 @@ MIGRATIONS = Path(__file__).resolve().parents[2] / "sql" / "migrations"
 @pytest.fixture()
 def api(env):
     """The AI role routes as ``main`` mounts them (the account routes' user from the same ``Bearer user:`` header)."""
-    from flowgate.ai_roles.routes import router
-    from modules.flow_gate.auth.middleware import get_current_user
+    from flowgate.ai.roles.routes import router
+    from flowgate.account.identity.auth.middleware import get_current_user
 
     app = env["client"].app
     app.include_router(router)
@@ -68,14 +68,14 @@ def first_setup(env, flow_id, payload, user="u_kim", expect=200):
 
 
 def state(flow_id, key):
-    from flowgate.ai_roles import role_store
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import role_store
+    from flowgate.flow.card.settings import repository
 
     return role_store.slots(flow_id, key), role_store.card_init(flow_id, key), repository.settings_version(flow_id, key)
 
 
 def account():
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
 
     return role_store.account_roles("u_kim")
 
@@ -113,7 +113,7 @@ def saved_again(env, km, version, *extra):
 # ── success ──────────────────────────────────────────────────────────────────
 
 def test_the_setup_saves_the_account_and_unifies_every_ai_card_of_the_flow_only(api):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
 
     env = api
     assert account() is None
@@ -158,8 +158,8 @@ def test_the_setup_saves_the_account_and_unifies_every_ai_card_of_the_flow_only(
 
 
 def test_all_three_not_used_is_a_setup_too_and_resolves_to_a_person(api):
-    from flowgate.ai_roles import resolve
-    from flowgate.card_settings import repository
+    from flowgate.ai.roles import resolve
+    from flowgate.flow.card.settings import repository
 
     env = api
     km = five_cards(env)
@@ -172,9 +172,9 @@ def test_all_three_not_used_is_a_setup_too_and_resolves_to_a_person(api):
 
 
 def test_a_first_setup_slot_is_the_explicit_value_over_legacy_fields_and_the_pending_fill(api):
-    from flowgate.ai_roles import card_init, resolve
-    from flowgate.card_settings import fields, repository
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.ai.roles import card_init, resolve
+    from flowgate.flow.card.settings import fields, repository
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
 
     env = api
     km = five_cards(env)
@@ -190,7 +190,7 @@ def test_a_first_setup_slot_is_the_explicit_value_over_legacy_fields_and_the_pen
     assert repository.values(FA, legacy_key)["run_ai"] == PA                # the legacy field is kept, not read
     assert state(FA, legacy_key)[1].state == "initialized"
     # the pending fill has nothing left to do: the account changed afterwards does not refill the card
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
     role_store.save_account_roles("u_kim", {r: role_store.RoleValue("assigned", PA, "x") for r in role_store.ROLES})
     done = state(FA, pending)
     assert with_flow_guard(FA, lambda: card_init.initialize_pending_card(FA, pending, fields.RUN)) == "NO_CHANGE"
@@ -200,14 +200,14 @@ def test_a_first_setup_slot_is_the_explicit_value_over_legacy_fields_and_the_pen
 # ── refusal and rollback ─────────────────────────────────────────────────────
 
 def test_a_card_actually_running_refuses_the_whole_request_and_writes_nothing(api, decided, starts):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     env = api
     key = flow(env)
     roles(key, X, "not_used", "not_used")                                  # its instruction AI starts at once
     start(env)
     [row] = ledger(env)
-    assert row["status"] == "requested" and legacy_adapter.node_running(FA, key) is True
+    assert row["status"] == "requested" and run_reads.node_running(FA, key) is True
     before = state(FA, key)
 
     refused = first_setup(env, FA, body(PC, PC, PC), expect=409)
@@ -218,7 +218,7 @@ def test_a_card_actually_running_refuses_the_whole_request_and_writes_nothing(ap
     assert state(FA, key) == before and requests_recorded(env) == []
     # the execution over, the same request goes through (a refusal records nothing)
     _executions_ended()
-    assert legacy_adapter.node_running(FA, key) is False
+    assert run_reads.node_running(FA, key) is False
     applied = first_setup(env, FA, body(PC, PC, PC))
     assert applied["replayed"] is False and [c["node_key"] for c in applied["cards"]] == [key]
     assert {s.source for s in state(FA, key)[0].values()} == {"first_setup"}
@@ -226,7 +226,7 @@ def test_a_card_actually_running_refuses_the_whole_request_and_writes_nothing(ap
 
 @pytest.mark.parametrize("fail_at", ["second_slot", "request_record"])
 def test_a_failed_write_rolls_back_the_account_and_every_card(api, monkeypatch, fail_at):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
 
     env = api
     km = five_cards(env)
@@ -253,7 +253,7 @@ def test_a_failed_write_rolls_back_the_account_and_every_card(api, monkeypatch, 
 
 
 def test_bad_requests_are_refused_before_anything_is_written(api, monkeypatch):
-    from flowgate.ai_roles import role_store
+    from flowgate.ai.roles import role_store
 
     env = api
     km = five_cards(env)
@@ -308,8 +308,8 @@ def test_the_same_request_id_is_applied_once_and_answers_its_first_result(api):
 
 
 def test_two_requests_of_one_account_are_serialized_in_the_server(api, monkeypatch):
-    from flowgate.ai_roles import first_setup as service
-    from modules.flow_gate.db import groups
+    from flowgate.ai.roles import first_setup as service
+    from flowgate.workspace.project.repository import groups
 
     env = api
     a = put_draft(env, FA, 0, [node("tmp_a", "T")])["key_map"]["tmp_a"]

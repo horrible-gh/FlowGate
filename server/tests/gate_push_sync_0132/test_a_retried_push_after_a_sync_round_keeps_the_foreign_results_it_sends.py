@@ -54,7 +54,7 @@ from test_fg_gate_push_sync_0132 import (
 )
 
 def test_a_retried_push_after_a_sync_round_keeps_the_foreign_results_it_sends(git_env, pushes, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     r = git_env
     base = r["base"]
     _push_rejected_once(monkeypatch)

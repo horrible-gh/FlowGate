@@ -85,8 +85,8 @@ from test_fg_integration_persistence_0156 import (
 )
 
 def test_s_d3c_2_a_release_inside_a_transaction_waits_for_the_thread_s_next_dispatch(env, decided, repo, tap, record):
-    from modules.flow_gate.db.connection import get_store
-    from modules.flow_gate.services.git import lock_manager
+    from flowgate.infra.db.connection import get_store
+    from flowgate.infra.git.locks import manager as lock_manager
     sc = scene(env, repo)
     rec = record("S-D3c-2", sc)
     steps = {name: threading.Event() for name in ("held", "go", "released", "go2", "done")}

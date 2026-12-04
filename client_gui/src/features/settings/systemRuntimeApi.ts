@@ -1,0 +1,211 @@
+// System › AI run, Connection and logs, Server start settings (F113): the three screens that
+// replace editing the server's environment by hand.
+//
+// - /system/runtime-settings: values that apply the moment they are saved.
+// - /system/startup-settings: values written to the system environment, applied by a restart.
+// A refused value answers 422 {"detail": {code, key, reason, params}}; `reason` is the message key.
+
+import { getRequest, patchRequest, postRequest } from '@shared/api'
+import { normalizeApiError } from '@shared/apiErrors'
+
+const API = '/api/v1/system'
+
+export type RuntimeValue = number | boolean | string
+
+/** A group of the Self-check deny list; `locked` = none of its names can be unblocked. */
+export interface DenyGroup {
+  id: string
+  locked: boolean
+  names: string[]
+}
+
+export interface RuntimeItem {
+  key: string
+  /** `names` = program names as "a,b,c" (selfcheck_unblocked). */
+  kind: 'int' | 'bool' | 'origin' | 'names'
+  value: RuntimeValue
+  default: RuntimeValue
+  min: number | null
+  max: number | null
+  /** selfcheck_unblocked only: the whole deny list, and the names that fetch and run a package once unblocked. */
+  groups?: DenyGroup[]
+  fetch_and_run?: string[]
+}
+
+export interface StartupItem {
+  key: string
+  kind: string
+  /** In force in the running server. */
+  applied: string
+  /** What the input shows: the value saved for the next start, else `applied`. */
+  value: string
+  pending: boolean
+  /** What applies when nothing is set (the ↺ target); null = the line has no reset. */
+  default: string | null
+}
+
+export interface StartupKey {
+  key: string
+  set: boolean
+  pending: boolean
+}
+
+export interface StartupView {
+  items: StartupItem[]
+  keys: StartupKey[]
+  pending_count: number
+  restart_supported: boolean
+  interrupted: { ai_runs: number | null; self_checks: number | null }
+  agent_count: number | null
+}
+
+/** A save the server refused. `reason` names the rule; null = not a value problem (network, 5xx). */
+export class SettingSaveError extends Error {
+  constructor(
+    readonly reason: string | null,
+    readonly key: string | null,
+    readonly params: Readonly<Record<string, unknown>>,
+    readonly status: number | null,
+  ) {
+    super(reason ?? 'save_failed')
+    this.name = 'SettingSaveError'
+  }
+}
+
+function refused(error: unknown): SettingSaveError {
+  const { source, params, status } = normalizeApiError(error)
+  const reason = typeof source.reason === 'string' ? source.reason : null
+  const key = typeof source.key === 'string' ? source.key : null
+  return new SettingSaveError(reason, key, params, status)
+}
+
+async function send<T>(request: () => Promise<{ data: T }>): Promise<T> {
+  try {
+    return (await request()).data
+  } catch (error) {
+    throw refused(error)
+  }
+}
+
+export const getRuntimeSettings = async () =>
+  (await send(() => getRequest<{ items: RuntimeItem[] }>(`${API}/runtime-settings`))).items
+
+export const saveRuntimeSettings = async (updates: Record<string, RuntimeValue | null>) =>
+  (await send(() => patchRequest<{ items: RuntimeItem[] }>(`${API}/runtime-settings`, { updates }))).items
+
+export const getStartupSettings = () => send(() => getRequest<StartupView>(`${API}/startup-settings`))
+
+export const saveStartupSettings = (updates: Record<string, string | boolean>) =>
+  send(() => patchRequest<StartupView>(`${API}/startup-settings`, { updates }))
+
+/** `value` null = the server generates the key. The key is never sent back. */
+export const replaceStartupKey = (key: string, value: string | null) =>
+  send(() => postRequest<StartupView>(`${API}/startup-settings/keys/${encodeURIComponent(key)}`, { value }))
+
+export const restartServer = () => send(() => postRequest<{ restarting: boolean }>(`${API}/restart`, {}))
+
+/** True once the server answers again (used to wait out a restart). */
+export async function serverAnswers(): Promise<boolean> {
+  try {
+    await getRequest(`${API}/startup-settings`)
+    return true
+  } catch (error) {
+    // 401/403 also mean "it is up"; only a missing answer or a gateway error means "not yet".
+    const { status, network } = normalizeApiError(error)
+    return !network && status !== null && status < 500
+  }
+}
+
+// ── System › 명령 실행 (F127-4): the command execution limits of F127-3 ─────────────────────────
+// GET/PATCH /system/command-limits answer the same body (each value is a RuntimeItem); the status
+// is read on its own and only for display (running / waiting / 7-day peak, the budget held now).
+
+export type CommandLine = 'selfcheck' | 'ai' | 'card'
+
+/** Can a RAM ceiling be put on a command here; `reason` names why not (cgroup_not_delegated, …). */
+export interface RamLimitState {
+  enforced: boolean
+  mechanism: 'cgroup_v2' | 'job_object' | null
+  reason: string | null
+}
+
+export interface CommandLineLimits {
+  line: CommandLine
+  cpu: RuntimeItem
+  /** MiB */
+  ram_mb: RuntimeItem
+  /** 0 = not allowed, 1 = one at a time */
+  concurrency: RuntimeItem
+}
+
+export interface CommandLimitsView {
+  lines: CommandLineLimits[]
+  /** `value` is the saved budget (0 = automatic); `effective_mb` is what applies. Both
+   *  `effective_mb` (automatic, nothing saved) and `auto_mb` are null when the server cannot read
+   *  its RAM: then no budget applies and commands never wait for one. */
+  budget: RuntimeItem & { effective_mb: number | null; source: 'auto' | 'saved'; auto_mb: number | null }
+  wait_sec: RuntimeItem
+  selfcheck: { serial_reserve: RuntimeItem; queue_wait_sec: RuntimeItem; unblocked: RuntimeItem }
+  ram_limit: RamLimitState
+  processors: number
+}
+
+export interface CommandLineStatus {
+  line: CommandLine
+  cpu: number
+  ram_mb: number
+  concurrency: number
+  running: number
+  waiting: number
+  /** MiB, null = nothing recorded in the last 7 days */
+  peak_7d_mb: number | null
+  /** the waiting and running requests of this line, oldest first (F127-5) */
+  queue?: CommandQueue
+}
+
+/** One request in the execution queue. `summary` is null for a command that took its slot directly. */
+export interface CommandQueueItem {
+  request_id: string
+  line: CommandLine
+  summary: string | null
+  status: 'queued' | 'running'
+  /** ISO time */
+  enqueued_at: string | null
+  started_at: string | null
+}
+
+export interface CommandQueue {
+  waiting: CommandQueueItem[]
+  running: CommandQueueItem[]
+}
+
+export interface CommandLimitsStatus {
+  ram_limit: RamLimitState
+  budget: {
+    /** null = unknown (RAM unreadable, nothing saved): no budget wait */
+    value_mb: number | null
+    source: 'auto' | 'saved'
+    auto_mb: number | null
+    /** held by the commands running now, every instance of the server */
+    reserved_mb: number
+    /** Σ RAM × concurrency */
+    limit_total_mb: number
+    /** false = the budget is not used (no RAM ceiling here) */
+    applied: boolean
+    physical_mb: number | null
+  }
+  lines: CommandLineStatus[]
+  processors: number
+}
+
+export const getCommandLimits = () => send(() => getRequest<CommandLimitsView>(`${API}/command-limits`))
+
+export const saveCommandLimits = (updates: Record<string, RuntimeValue | null>) =>
+  send(() => patchRequest<CommandLimitsView>(`${API}/command-limits`, { updates }))
+
+export const getCommandLimitsStatus = () => send(() => getRequest<CommandLimitsStatus>(`${API}/command-limits/status`))
+
+/** [강제종료] on one row of the queue table: the server ends that request now, whatever holds it. */
+export const forceEndCommand = (line: CommandLine, requestId: string) =>
+  send(() => postRequest<{ ended: boolean }>(
+    `${API}/command-limits/queue/${encodeURIComponent(line)}/${encodeURIComponent(requestId)}/force-end`, {}))

@@ -16,12 +16,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from modules.flow_gate.api.v1 import snapshot_routes
-from modules.flow_gate.auth.middleware import get_current_user
-from modules.flow_gate.db import snapshot_requests as request_db
-from modules.flow_gate.services import ai_invoke_service
-from modules.flow_gate.services import snapshot_access_service as access
-from modules.flow_gate.services import snapshot_request_service as service
+from flowgate.ai.source.snapshot import routes as snapshot_routes
+from flowgate.account.identity.auth.middleware import get_current_user
+from flowgate.ai.source.repository import snapshot_requests as request_db
+from flowgate.ai.invoke import service as ai_invoke_service
+from flowgate.ai.source.snapshot import access
+from flowgate.ai.source.snapshot import request as service
 
 MIGRATIONS = Path(__file__).parents[3] / "sql" / "migrations"
 SCHEMA = (
@@ -86,7 +86,6 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(service, "get_store", lambda: holder["store"])
     events: list[dict] = []
     monkeypatch.setattr(service.workflow_events, "create", events.append)
-    monkeypatch.setattr(service, "_notify", lambda *args: None)
 
     # Worker-token boundary: the bearer names a run; the run record is the live one.
     monkeypatch.setattr(

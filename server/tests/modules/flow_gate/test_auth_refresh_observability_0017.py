@@ -20,8 +20,8 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api import request_observability as obs  # noqa: E402
-from modules.flow_gate.auth import auth_api  # noqa: E402
+from flowgate.infra import observability as obs  # noqa: E402
+from flowgate.account.identity.auth import routes as auth_api  # noqa: E402
 
 SECRET = "eyJhbGciOiJIUzI1NiJ9.secret-refresh-token-value.sig"
 LOGGER = "flowgate.auth.refresh"

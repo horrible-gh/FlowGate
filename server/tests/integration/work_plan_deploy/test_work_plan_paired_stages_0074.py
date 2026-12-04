@@ -18,7 +18,7 @@ from test_fg_card_settings_review import (
 @pytest.fixture(autouse=True)
 def configured_api_base(monkeypatch):
     # The transport is not called; the real token/mention path needs its configured base URL.
-    from modules.flow_gate.graph_workflow.services import ai_node_starter
+    from flowgate.flow.graph.engine.nodes import ai_node_starter
     monkeypatch.setattr(ai_node_starter, "api_base_url", lambda: "http://127.0.0.1:8089/api/v1")
 
 def _row_run_id(env, key):
@@ -29,7 +29,7 @@ TYPES = ['D', 'P', 'L', 'DB', 'N', 'T']
 
 
 def paired(env, typ, *, prewritten=False, review=0, mode='use'):
-    from modules.flow_gate.services.work_plan_card_stages import upgrade
+    from flowgate.flow.workplan.plan.card_stages import upgrade
     _, doc, keys = _flow(env)
     _write_plan(doc, {typ: 1})
     view = _read(env, doc)
@@ -59,7 +59,7 @@ def paired(env, typ, *, prewritten=False, review=0, mode='use'):
 @pytest.mark.parametrize('prewritten', [False, True])
 @pytest.mark.parametrize('review_passed', [False, True])
 def test_independent_stages_save_deploy_review_and_result_run(api, decided, monkeypatch, typ, prewritten, review_passed):
-    from flowgate.card_settings import repository
+    from flowgate.flow.card.settings import repository
     doc, keys, key, saved = paired(api, typ, prewritten=prewritten, review=2)
     instruction, result = saved['body']['steps']
     assert instruction['card_id'] == result['card_id']
@@ -91,7 +91,7 @@ def test_independent_stages_save_deploy_review_and_result_run(api, decided, monk
     assert review['graph_exec_id']
     assert _sql(api['db'], 'SELECT status FROM graph_runs')[-1]['status'] == 'running', _sql(api['db'], 'SELECT status, idle_reason FROM graph_runs')
     # Model the recorder worker completing its durable lease before invoking the real run-end hook.
-    from flowgate.graph_run import execution_store as ledger
+    from flowgate.flow.graph.run.execution import store as ledger
     lease = ledger.acquire(review['graph_exec_id'], REVIEW_RUN)
     ledger.begin_handoff(review['graph_exec_id'], _row_run_id(api, key))
     ledger.end(review['graph_exec_id'], lease)
@@ -126,8 +126,8 @@ def test_independent_stages_save_deploy_review_and_result_run(api, decided, monk
 @pytest.mark.parametrize('typ', TYPES)
 @pytest.mark.parametrize('missing_mode', ['absent', 'null'])
 def test_omit_reopen_then_missing_mode_redeploy_keeps_documents_and_restores_instruction(api, decided, typ, missing_mode):
-    from flowgate.card_settings import repository
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.workplan.plan import service as wp
     doc, keys, key, saved = paired(api, typ, prewritten=True, mode='omit')
     ids = [_line_doc(api, key), _line_doc(api, key, 'report')]
     before = [_file(d).read_bytes() for d in ids]
@@ -160,7 +160,7 @@ def test_omit_reopen_then_missing_mode_redeploy_keeps_documents_and_restores_ins
 
 @pytest.mark.parametrize('typ', TYPES)
 def test_omit_executes_result_only_with_no_instruction_review(api, decided, monkeypatch, typ):
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import service as wp
     doc, keys, key, saved = paired(api, typ, review=2, mode='omit')
     ids = [_line_doc(api, key), _line_doc(api, key, 'report')]
     before = [_file(d).read_bytes() for d in ids]
@@ -176,8 +176,8 @@ def test_omit_executes_result_only_with_no_instruction_review(api, decided, monk
 
 
 def test_legacy_conversion_is_idempotent_preserves_ids_and_does_not_alias_stage_edits(api):
-    from modules.flow_gate.services import work_plan_card_stages as stages
-    from modules.flow_gate.services import work_plan_service as wp
+    from flowgate.flow.workplan.plan import card_stages as stages
+    from flowgate.flow.workplan.plan import service as wp
     _, doc, _ = _flow(api)
     _write_plan(doc, {'D': 2, 'P': 1, 'DS': 1})
     original = _read(api, doc)['body']

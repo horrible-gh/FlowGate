@@ -16,7 +16,7 @@ import os
 
 os.environ.setdefault("TESTING", "1")
 
-from modules.flow_gate.services import mention_service
+from flowgate.ai.prompt.mention import service as mention_service
 
 
 _TARGET_DOC = {

@@ -89,7 +89,7 @@ def test_remote_outcome_requires_valid_observation_and_recorded_lease():
         assert recovery.remote_outcome(observed, expected) == 'unknown'
 @pytest.mark.parametrize('failure', ['timeout', 'auth', 'ref_missing'])
 def test_B5_unrecorded_lease_and_failed_remote_read_abort_reports_unknown(real, monkeypatch, failure):
-    from modules.flow_gate.api.v1 import git_routes as routes
+    from flowgate.delivery.gate import git_routes as routes
     monkeypatch.setattr(routes, '_has_permission', lambda *a: True)
     mid, fp = ready(real)
     fail_push(real)

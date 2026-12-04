@@ -25,10 +25,10 @@ from unittest.mock import patch
 
 import pytest
 
-from modules.flow_gate.services import ai_response_slim as slim
-from modules.flow_gate.services import conversation_query_service as query
-from modules.flow_gate.services import conversation_turn_service as append_service
-from modules.flow_gate.services import tool_registry
+from flowgate.ai.invoke import response_slim as slim
+from flowgate.workspace.conversation.turns import query
+from flowgate.workspace.conversation.turns import turn as append_service
+from flowgate.ai.source.tools import registry as tool_registry
 from test_conversation_query_0351 import DOC_ID as TURN_DOC_ID, _seed as _seed_turns, doc, store  # noqa: F401
 from test_prompt_size_baseline_0061 import HELP_PERSONAS, _help_client, _wire, _worker_token
 
@@ -294,7 +294,7 @@ def test_ai_options_keep_empty_lists_because_they_mean_nothing_to_pick():
 
 
 def test_a_card_question_view_drops_its_empty_fields_only():
-    from flowgate.card_document_edit import chat_questions
+    from flowgate.flow.card.document_edit.chat import questions as chat_questions
 
     item = {"id": 7, "seq": 1, "title": "Which?", "body": "A or B", "options": "[]", "asker_kind": "ai",
             "answer_count": 0, "responder_state": None, "responder_error_code": None}
@@ -330,8 +330,8 @@ def document_client(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import document_routes
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.workspace.document.core import v1_routes as document_routes
+    from flowgate.flow.graph.ports import card_document_ports
 
     row = {"doc_id": ROUTE_DOC, "project_id": "flowgate", "type_code": "D", "title": "Design",
            "status": "open", "group_id": "flowgate.v02test.0061", "module": "v02test", "owner_id": "u",

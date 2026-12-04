@@ -68,8 +68,8 @@ from tests.test_fg_gate_publish_0085 import (
 )
 
 def test_a_stolen_lease_writes_no_completion_and_the_new_owner_completes_once(git_env, monkeypatch):
-    from flowgate.gate_decisions import publish
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.delivery.gate.decisions.publish import job as publish
+    from flowgate.infra.db.connection import get_store
     r = git_env
     env, g, t, run_id = _start_linear(r)
     _work(r, "feature.txt")
@@ -96,13 +96,13 @@ def test_a_stolen_lease_writes_no_completion_and_the_new_owner_completes_once(gi
     job, _ = _run_job(job_id)
     assert job["status"] == "succeeded" and _merges(r["base"]) == 0
     assert [e["cause"] for e in _gate_events(env, g)] == ["gate_confirmed"]
-    from modules.flow_gate.services.git import job_store
+    from flowgate.delivery.gate.jobs import store as job_store
     with pytest.raises(job_store.LeaseLost):                                 # the first claim's late write vanishes
         job_store.job_write(first.ctx, status="failed")
     assert _job_row(env, job_id)["status"] == "succeeded"
 def test_a_conflict_goes_to_the_merge_review_with_the_decision_and_goes_on_once_it_is_resolved(git_env):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import job_store, job_sweeper
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.jobs import store as job_store, sweeper as job_sweeper
     r = git_env
     env, g, t, run_id = _start_linear(r)
     _work(r, "shared.txt", "group side\n")
@@ -130,7 +130,7 @@ def test_a_conflict_goes_to_the_merge_review_with_the_decision_and_goes_on_once_
     _git(["commit", "--no-edit"], cwd=r["base"])
     merge_commit = _rev(r["base"], "HEAD")
     svc._finish_reviewed_attempt(FA, int(session["merge_id"]), PROJECT, merge_commit[:7], False)
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.infra.db.connection import get_store
     with get_store().transaction():                                          # the Sweeper's next round is due
         get_store()._execute("UPDATE operation_job SET available_at = ? WHERE job_id = ?",
                              ["2000-01-01T00:00:00+00:00", job_id])
@@ -142,8 +142,8 @@ def test_a_conflict_goes_to_the_merge_review_with_the_decision_and_goes_on_once_
     assert _states(env)[g] == "done" and int(svc.db_git.get_state(FA)["worktree_registered"]) == 1
 @pytest.mark.parametrize("after", ["snapshot", "merge"])
 def test_a_stop_during_the_job_cancels_without_effects_and_parks_with_them(git_env, monkeypatch, after):
-    from flowgate.gate_decisions import git_adapter, publish
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.delivery.gate.decisions.publish import git_adapter, job as publish
+    from flowgate.infra.db.connection import get_store
     r = git_env
     env, g, t, run_id = _start_linear(r)
     _work(r, "feature.txt")

@@ -11,10 +11,10 @@ from test_fg_revision_adoption_precheck_0010 import (
     FA, GROUP, _h, _sql, db_path, env, decided, candidate, document_write_ports,
     facts, assess, confirm_candidate,
 )
-from flowgate.graph_run import revision
-from modules.flow_gate.db.connection import get_store
-from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-from modules.flow_gate.graph_workflow.store import definition_store, run_store
+from flowgate.flow.graph.run import revision
+from flowgate.infra.db.connection import get_store
+from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+from flowgate.flow.graph.store import definition_store, run_store
 
 RUN = "run_precheck"
 
@@ -61,29 +61,36 @@ def test_live_card_stays_and_the_added_card_enters_pending(candidate, status, wi
     assert _attempts(env, gate) == ([("active", 1)] if with_attempt else [])   # its attempt keeps revision 1
 
 
-def test_command_opens_the_added_branch_and_keeps_the_review_branch_waiting(candidate):
-    """The reproduction: one branch is done, another waits for review; a card after the done card and a card after the
-    review card are added. The command adopts revision 2, opens only the card whose inputs are done, and leaves the
-    review card and the card behind it as they are."""
+def test_command_adopts_a_card_after_the_review_card_but_not_one_after_the_done_card(candidate):
+    """The reproduction, under the F116-2 card attach rule (requirement 3.5): the root is done and its next card waits
+    for review. A card added after the root (whose next card has started) is refused at the adoption, the third check
+    point (``graph_anchor_closed``); a card after the review card is adopted, and the command leaves the review card and
+    the card behind it as they are."""
     env, keys, nodes, edges = candidate
-    gate = keys["tmp_g"]
-    after_gate = {**next(n for n in nodes if n["node_key"] == "gn_added"), "node_key": "gn_after_review",
-                  "label": "After review"}
-    nodes.append(after_gate)
-    edges.append({"edge_id": "ge_after_review", "source": gate, "target": "gn_after_review", "condition": None})
+    gate, root = keys["tmp_g"], keys["tmp_r"]
+    early = {**next(n for n in nodes if n["node_key"] == "gn_added"), "node_key": "gn_after_done", "label": "After done"}
     with get_store().transaction():
-        definition_store.replace_draft_content(FA, nodes, edges)
+        definition_store.replace_draft_content(FA, nodes + [early], edges + [
+            {"edge_id": "ge_after_done", "source": root, "target": "gn_after_done", "condition": None}])
     _status(env, gate, "review")
     _attempt(env, gate)
     confirm_candidate()
+    refused = assess(env)
+    assert refused["adoptable"] is False
+    assert (refused["error"]["code"], refused["error"]["params"]["node_keys"]) == ("graph_anchor_closed", [root])
+    with get_store().transaction():                               # revision 3: only the card after the review card
+        definition_store.create_draft(FA, 2, "u_kim")
+        definition_store.replace_draft_content(FA, nodes, edges)
+        definition_store.insert_revision_from_draft(FA, 3, 1, 2, "u_kim")
+        definition_store.delete_draft(FA)
     assert assess(env)["adoptable"] is True
     response = env["client"].post(f"/api/v1/flows/{FA}/runs", json={"mode": "full"}, headers=_h())
     assert response.status_code == 201, response.text
-    assert response.json()["run"]["revision_no"] == 2
+    assert response.json()["run"]["revision_no"] == 3
     states = _states()
     assert states[gate] == "review"
-    assert states["gn_added"] not in ("pending", None)          # its input (the done root) is complete: opened
-    assert states["gn_after_review"] == "pending"               # opens when the review card is approved
+    assert states["gn_added"] == "pending"                      # opens when the review card is approved
+    assert "gn_after_done" not in states
     assert ("active", 1) in _attempts(env, gate)
 
 

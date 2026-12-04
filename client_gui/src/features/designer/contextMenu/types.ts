@@ -24,7 +24,8 @@ export const COMMANDS = [
 /** flowgate.v02gui.0003: `node.copyId` (the card's full display id, as the Inspector's ID 복사 — v02test.0077) is outside the mockup's 40 as well. */
 /** `group.archive` / `group.restore` (the Group's display-only archive) are outside the 40 too. */
 /** `group.delete` (an empty Group only; never a Flow, document or run) as well. */
-export type MenuCommand = typeof COMMANDS[number] | 'flow.baseBranch' | 'flow.archive' | 'flow.restore' | 'node.copyId' | 'group.archive' | 'group.restore' | 'group.delete'
+/** F116-5: `edge.continueLine` (the arrow menu's "continue the original line", F116-2 mainline) is outside the 40 too. */
+export type MenuCommand = typeof COMMANDS[number] | 'flow.baseBranch' | 'flow.archive' | 'flow.restore' | 'node.copyId' | 'group.archive' | 'group.restore' | 'group.delete' | 'edge.continueLine'
 /** 0006-D §5.3 follow-up integration (2-B): an existing server contract a later T connects — '연결 예정' until then. */
 export const PLANNED_COMMANDS: readonly MenuCommand[] = Object.freeze([
   'group.rename', 'flow.rename', 'flow.delete', 'folder.newFolder', 'folder.newFile', 'folder.download',
@@ -32,7 +33,8 @@ export const PLANNED_COMMANDS: readonly MenuCommand[] = Object.freeze([
 ])
 /** flowgate.v02.0060 T#2 — the card's existing run menu (0061 T#15: Hold 설정 / 해제, 되돌리기) shown inside the card
  * menu, so one menu stays open on a card. Not part of the mockup's 40; they keep their own rules and path. */
-export const CARD_RUN_COMMANDS = ['node.run.holdSet', 'node.run.holdRelease', 'node.run.timeMachine'] as const
+// F137: 폐기… / 폐기 취소 (node.run.discard / node.run.discardCancel) go the same way.
+export const CARD_RUN_COMMANDS = ['node.run.holdSet', 'node.run.holdRelease', 'node.run.timeMachine', 'node.run.discard', 'node.run.discardCancel'] as const
 export type CardRunCommand = typeof CARD_RUN_COMMANDS[number]
 export type MenuItemCommand = MenuCommand | CardRunCommand
 export type ConnectedCommands = ReadonlySet<MenuItemCommand> | readonly MenuItemCommand[]

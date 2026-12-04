@@ -30,10 +30,10 @@ from fastapi.testclient import TestClient
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.auth.middleware import get_current_user  # noqa: E402
-from modules.flow_gate.api import token_routes  # noqa: E402
-from modules.flow_gate.api.v1 import ai_invoke_routes  # noqa: E402
-from modules.flow_gate.services.git_service import GitServiceError  # noqa: E402
+from flowgate.account.identity.auth.middleware import get_current_user  # noqa: E402
+from flowgate.account.identity.tokens import routes as token_routes  # noqa: E402
+from flowgate.ai.invoke import routes as ai_invoke_routes  # noqa: E402
+from flowgate.delivery.gate.merge.review import GitServiceError  # noqa: E402
 
 
 # The production handler from routers.main, replicated here (importing the full app

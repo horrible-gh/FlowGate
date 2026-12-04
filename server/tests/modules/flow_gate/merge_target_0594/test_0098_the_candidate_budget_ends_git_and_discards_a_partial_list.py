@@ -54,9 +54,9 @@ from test_git_merge_target_0594 import (
 def test_0098_the_candidate_budget_ends_git_and_discards_a_partial_list(proj, monkeypatch):
     import time as _time
 
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git import merge_target as mt
-    from modules.flow_gate.services.git.command import git_budget
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.finalize import target as mt
+    from flowgate.infra.git.command import git_budget
 
     gid = proj.group(9)
     proj.local_branch("develop")
@@ -86,7 +86,7 @@ def test_0098_the_candidate_budget_ends_git_and_discards_a_partial_list(proj, mo
         "failed", mt.CHECK_OPTIONS_UNAVAILABLE)
     # each Git call gets at most the time left (``subprocess.run`` kills the call it outlives); once spent, no
     # further Git call starts
-    from modules.flow_gate.services.git import command
+    from flowgate.infra.git import command
     timeouts = []
 
     def outlived(args, **kw):

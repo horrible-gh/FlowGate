@@ -49,9 +49,12 @@ import { cardDocumentButtons, type CardDocumentButton } from './cardDocumentButt
 import { gateApprovalView } from '../../inspector/features/gateCard/useGateApproval'
 import { gateHeaderState, type GateHeaderState } from './gateHeaderState'
 import { cardNodeRun, cardStateView, type CardStateView } from '../graph/cardStateView'
+import { COMMAND_NODE_TYPE, commandCardView, type CommandCardView } from '../graph/commandCardView'
+import type { CommandCardRef } from '../../inspector/features/commandCard/useCommandCard'
 import { progressedEdgeIds } from '../graph/edgeProgress'
 import { lineWarns, type FlowGraph } from '../graph/flowGraph'
 import { NO_RUN_MARKS, isEdgeProtected, type FlowRunMarks } from '../run/flowRunLock'
+import { isJoinNode, lineBand, lineColor, type LineBandView, type LineFocus } from './lineBands'
 
 /** Custom node / edge type key: FlowCanvas renders it with FlowNodeCard / FlowEdgePath. */
 export const FLOWGATE_NODE_TYPE = 'flowgate'
@@ -98,9 +101,13 @@ export interface FlowGateNodeData {
   integrationBlockedConflict?: boolean
   /** the card is held (Hold). */
   hold?: boolean
+  /** F137: the card is discarded (greyed, "⊘ 폐기됨"). */
+  discarded?: boolean
   /** the card's document holds a question still unanswered (the [Q] mark). */
   question?: boolean
   questionWait?: readonly { seq: number; state: string; code: string | null; message: string | null }[]
+  /** F57-3 (Q-10): whose turn the [Q] is — `ai_answering` ("AI 답변 중") / `awaiting_human` ("사람 답 대기"); absent: not told. */
+  questionState?: 'ai_answering' | 'awaiting_human'
   bodyUnreadable?: boolean
   /**
    * flowgate.v02test.0077: the card number in its Flow (`#3`, after the kind name) and its short id (`F74-3`, the hover
@@ -113,6 +120,19 @@ export interface FlowGateNodeData {
    * (kept, never carried over automatically) — the `미인계` chip; absent when none.
    */
   uncarried?: { files: number; attempts: number; unknown: boolean }
+  /**
+   * F116-5: the card's line as the server computed it — only its `data-line-no` mark: no line name is written on a card;
+   * absent for a card on no line or not read yet.
+   */
+  line?: LineBandView
+  /** F116: another line is focused (a click on its card or arrow): this card is faded. */
+  lineDimmed?: boolean
+  /** F116-5: a join card (its own shape). */
+  join?: boolean
+  /** A command card's ✎ (its command count) and head-row run icon (how its last run ended); absent on other cards. */
+  commandCard?: CommandCardView
+  /** The stored command card its ✎ opens the commands window of; absent until the card is stored (a `tmp_` card). */
+  commandCardRef?: CommandCardRef
 }
 
 /** integration states the card chip names (an integrated / absent one says nothing). */
@@ -146,6 +166,14 @@ export interface FlowGateEdgeData {
   protected?: boolean
   /** an execution line into a node the work is going through now. */
   running?: boolean
+  /**
+   * F116-5: the line the arrow carries (line 2 on) and its color — the arrow is drawn in it, its run state told by the
+   * stroke; absent for line 1 (the run state colors) and no line.
+   */
+  lineNo?: number
+  lineColor?: string
+  /** F116: another line is focused: this arrow is faded. */
+  lineDimmed?: boolean
 }
 
 /** flowgate.v02.0056 F2-1: the approval fields (FlowGateApprovalOptions) ride along; absent = no [승인]. */
@@ -156,6 +184,10 @@ export interface VueFlowNodeOptions extends Partial<FlowGateApprovalOptions> {
   marks?: FlowRunMarks
   /** each card's Hold as the session judges it (by node id); absent = from the node runs. */
   holds?: ReadonlyMap<string, boolean>
+  /** F137: the discarded cards as the session judges them (by node id); absent = from the node runs. */
+  discards?: ReadonlyMap<string, boolean>
+  /** F116: the focused line (lineBands lineFocus): the cards off it are faded. Absent / null = every line shown. */
+  focusLine?: LineFocus | null
 }
 
 export function toVueFlowNodes(
@@ -171,7 +203,7 @@ export function toVueFlowNodes(
     const connectable = node.structureEditable === true && !!node.definition && !locked
     const selected = selectedIds.has(node.id)
     const data: FlowGateNodeData = { kind: node.kind, title: node.title, state: node.state ?? null, selected }
-    data.documents = cardDocumentButtons(node)
+    data.documents = cardDocumentButtons(node, graph.flowId)
     if (node.cardDocuments?.some(lineWarns)) data.bodyUnreadable = true
     if (node.docType) data.docType = node.docType
     if (node.cardRef) {
@@ -195,7 +227,17 @@ export function toVueFlowNodes(
       data.approvalBlocked = approval.blocked
       data.approvalReason = approval.reason
     }
-    const cardState = node.definition?.nodeType !== 'gate' ? cardStateView(cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id)), node.cardDocuments?.find(line => line.slot === 'report')?.docReviewStatus ?? node.document?.docReviewStatus) : null
+    // A command card has no AI and no document: its footer holds the ✎ of its commands, its head row how they last ended.
+    const commandCard = node.definition?.nodeType === COMMAND_NODE_TYPE
+    if (commandCard) {
+      const view = commandCardView(node.commands)
+      // F133: a card the run holds pending (rewound by the Graph Time Machine, or not opened yet) has not run in it: its
+      // earlier runs stay the Inspector's 실행 기록, never its head-row state (no mark, as every pending card).
+      const pending = cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id))?.status === 'pending'
+      data.commandCard = pending && view.run?.glyph !== 'running' ? { ...view, run: null } : view
+      if (!node.id.startsWith('tmp_')) data.commandCardRef = { flowId: graph.flowId, nodeKey: node.id, short: node.cardRef?.short ?? '', title: node.title }
+    }
+    const cardState = node.definition?.nodeType !== 'gate' && !commandCard ? cardStateView(cardNodeRun(node.nodeRun, marks.nodeRuns.get(node.id)), node.cardDocuments?.find(line => line.slot === 'report')?.docReviewStatus ?? node.document?.docReviewStatus) : null
     if (cardState) {
       data.cardState = cardState
     }
@@ -216,14 +258,29 @@ export function toVueFlowNodes(
       ? options.holds.get(node.id)
       : runNode && typeof runNode.hold === 'boolean' ? runNode.hold : node.nodeRun?.hold
     if (hold === true) data.hold = true
+    // F137: a discarded card is drawn greyed with its "⊘ 폐기됨" mark (never held as well).
+    const discarded = options.discards
+      ? options.discards.get(node.id)
+      : runNode && typeof runNode.discarded === 'boolean' ? runNode.discarded : node.nodeRun?.discarded
+    if (discarded === true) {
+      data.discarded = true
+      delete data.hold
+    }
     const question = runNode && typeof runNode.question === 'boolean' ? runNode.question : node.nodeRun?.question
     if (question === true) {
       data.question = true
       data.questionWait = runNode && 'questionWait' in runNode ? runNode.questionWait : node.nodeRun?.questionWait
+      const questionState = runNode && 'questionState' in runNode ? runNode.questionState : node.nodeRun?.questionState
+      if (questionState === 'ai_answering' || questionState === 'awaiting_human') data.questionState = questionState
     }
     // v02gui.0015 T2: from the run read's node run first, as the integration chip.
     const uncarried = runNode && 'uncarriedChanges' in runNode ? runNode.uncarriedChanges : node.nodeRun?.uncarriedChanges
     if (uncarried && uncarried.attempts > 0) data.uncarried = { files: uncarried.files, attempts: uncarried.attempts, unknown: uncarried.unknown }
+    const band = lineBand(graph, node)
+    if (band) data.line = band
+    if (isJoinNode(node)) data.join = true
+    const dimmed = !!options.focusLine && !options.focusLine.nodeIds.has(node.id)
+    if (dimmed) data.lineDimmed = true
     const mapped: FlowGateVueFlowNode = {
       id: node.id,
       type: FLOWGATE_NODE_TYPE,
@@ -235,6 +292,9 @@ export function toVueFlowNodes(
       selected: false,
       focusable: false,
       deletable: false,
+      // Always set (never left out): Vue Flow keeps a node's earlier class when an update omits it, so the fade would
+      // stay after the focus ends.
+      class: dimmed ? 'is-line-dimmed' : '',
     }
     if (options.selectMode) {
       mapped.selectable = true
@@ -254,6 +314,7 @@ export function toVueFlowEdges(
   issues: ReadonlyMap<string, string> = new Map(),
   selectedEdgeId: string | null = null,
   marks: FlowRunMarks = NO_RUN_MARKS,
+  focusLine: LineFocus | null = null,
 ): Edge[] {
   const nodeIds = new Set(graph.nodes.map((node) => node.id))
   const progressed = progressedEdgeIds(graph)
@@ -279,12 +340,20 @@ export function toVueFlowEdges(
       data.issueText = issues.get(edge.id)
     }
     if (edge.id === selectedEdgeId) data.selected = true
+    const color = edge.edgeClass === 'reference' ? null : lineColor(edge.lineNo)
+    if (color && typeof edge.lineNo === 'number') {
+      data.lineNo = edge.lineNo
+      data.lineColor = color
+    }
+    const dimmed = !!focusLine && !focusLine.edgeIds.has(edge.id)
+    if (dimmed) data.lineDimmed = true
     edges.push({
       id: edge.id,
       type: FLOWGATE_EDGE_TYPE,
       source: edge.source,
       target: edge.target,
       data,
+      class: dimmed ? 'is-line-dimmed' : '',
       updatable: false,
       selectable: false,
       focusable: false,

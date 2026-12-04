@@ -79,10 +79,24 @@
     </div>
 
     <div class="project-explorer-body">
+      <!-- flowgate.v02test.0090 F90-33 (Q 659): before 열기 there is no Project. The panel says so and its button opens
+           the existing project window (the taskbar's [프로젝트 열기]); nothing is read here until a Project is open. -->
+      <EmptyState
+        v-if="!projectId"
+        compact
+        :title="t('gui.designer.project_explorer.no_project')"
+        data-test="project-explorer-no-project"
+      >
+        <template #action>
+          <Button size="sm" variant="primary" data-test="project-explorer-open-project" @click="openProjectWindow">
+            {{ t('gui.designer.project_explorer.open_project') }}
+          </Button>
+        </template>
+      </EmptyState>
       <!-- 0060: while the server is unreachable (the App Shell's banner is up) a tree that never loaded says it is
            reconnecting instead of failing; it reads again by itself (useSelfHeal). -->
       <LoadingState
-        v-if="projectId && (loading || (error !== null && offline))"
+        v-else-if="projectId && (loading || (error !== null && offline))"
         size="sm"
         :label="t(reconnecting || offline ? 'gui.designer.project_explorer.reconnecting' : 'gui.designer.project_explorer.loading')"
         data-test="project-explorer-loading"
@@ -285,6 +299,12 @@ const selection = ref<ExplorerSelection>(null)
 // Reported upward so the Designer can tell "nothing chosen yet" from a chosen target
 //. Only changes are reported: entering the Designer emits nothing.
 watch(selection, (next) => emit('update:selection', next))
+
+// flowgate.v02test.0090 F90-33 (Q 659): the no-Project state's button opens the same project window as the taskbar's
+// [프로젝트 열기] (DesignerShell onTaskbarPin). The window reads the list itself; 열기 there sets the current Project.
+function openProjectWindow() {
+  projectStore.openDialog({ window: true })
+}
 
 const rootNodeId = computed(() => (projectId.value ? projectNodeId(projectId.value) : null))
 const projectName = computed(() =>
@@ -719,147 +739,4 @@ watch(
 defineExpose({ refresh })
 </script>
 
-<style scoped>
-.project-explorer {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  height: 100%;
-  color: var(--fg2-text);
-  font-family: var(--fg2-font);
-}
-
-.project-explorer-search svg.is-spinning {
-  animation: project-explorer-spin 0.8s linear infinite;
-}
-
-.project-explorer-search {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 6px 8px 8px;
-}
-
-.project-explorer-search-field {
-  position: relative;
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  min-width: 0;
-}
-
-.project-explorer-search :deep(.ui-input) {
-  height: var(--fg2-control-h-sm);
-  padding-right: 32px;
-}
-
-.project-explorer-search-clear {
-  position: absolute;
-  right: 2px;
-  width: 24px;
-  height: 24px;
-}
-
-.project-explorer-search.is-unavailable {
-  opacity: 0.46;
-  filter: saturate(0.55);
-}
-
-.project-explorer-archive-filter {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 8px 6px;
-  font-size: 11px;
-  color: var(--fg2-muted);
-}
-
-.project-explorer-cards {
-  margin: 0 8px 6px;
-  border: 1px solid var(--fg2-line);
-  border-radius: var(--fg2-control-radius-sm);
-  overflow: hidden;
-}
-
-.project-explorer-cards-head {
-  padding: 3px 8px;
-  border-bottom: 1px solid var(--fg2-line);
-  font-size: 11px;
-  color: var(--fg2-muted);
-}
-
-.project-explorer-card {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 26px;
-  padding: 3px 8px;
-  border: 0;
-  background: transparent;
-  color: var(--fg2-control-fg);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.project-explorer-card:hover,
-.project-explorer-card.is-first {
-  background: var(--fg2-line);
-  color: var(--fg2-text);
-}
-
-.project-explorer-card:focus-visible {
-  outline: 2px solid var(--fg2-focus);
-  outline-offset: -2px;
-}
-
-.project-explorer-card-id {
-  flex: none;
-  font-family: var(--fg2-font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
-  font-size: 11.5px;
-  color: var(--fg2-muted-2);
-}
-
-.project-explorer-card-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.project-explorer-card-key {
-  flex: none;
-  padding: 0 4px;
-  border: 1px solid var(--fg2-line);
-  border-radius: 4px;
-  font-family: inherit;
-  font-size: 10.5px;
-  color: var(--fg2-muted);
-}
-
-.project-explorer-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 0 4px 8px;
-}
-
-.project-explorer-refresh-error {
-  margin: 0 4px 6px;
-}
-
-.project-explorer-reconnecting {
-  margin: 0 8px 6px;
-  font-size: 11px;
-  color: var(--fg2-muted);
-}
-
-@keyframes project-explorer-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-</style>
+<style scoped src="./projectExplorer.css"></style>

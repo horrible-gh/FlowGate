@@ -174,7 +174,7 @@ def tmp_db():
 @pytest.fixture(scope="module", autouse=True)
 def patch_store(tmp_db):
     mock_db, _ = tmp_db
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
 
     original_store = conn_mod.STORE
 
@@ -190,7 +190,7 @@ def patch_store(tmp_db):
 
 @pytest.fixture(scope="module")
 def seed(tmp_db):
-    from modules.flow_gate.db import projects
+    from flowgate.workspace.project.repository import projects
 
     projects.create({"project_id": PROJECT_ID, "project_name": PROJECT_NAME})
     yield
@@ -199,8 +199,8 @@ def seed(tmp_db):
 @pytest.fixture(scope="module")
 def worktree(seed):
     """A real cloned origin + a provisioned group worktree, torn down after."""
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.storage.paths import src_root
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.infra.storage.paths import src_root
 
     tmp = Path(tempfile.mkdtemp(prefix="fg-wt-0280-origin-"))
     bare, seedwt = tmp / "origin.git", tmp / "seedwt"
@@ -257,7 +257,7 @@ class TestWorktreeResolution:
         }
 
     def test_resolver_returns_the_worktree_not_base(self, worktree):
-        from modules.flow_gate.storage.paths import resolve_project_src_root
+        from flowgate.infra.storage.paths import resolve_project_src_root
 
         doc = self._doc()
         resolved = resolve_project_src_root(
@@ -271,7 +271,7 @@ class TestWorktreeResolution:
 
     def test_same_call_without_group_id_lands_in_base(self, worktree):
         """Pins WHY group_id matters — drop it and the run really does go to base."""
-        from modules.flow_gate.storage.paths import resolve_project_src_root
+        from flowgate.infra.storage.paths import resolve_project_src_root
 
         resolved = resolve_project_src_root(PROJECT_ID, "main")
 
@@ -286,7 +286,7 @@ class TestWorktreeResolution:
         file-not-found when the runner resolved base. The resolved root must be the
         tree that actually holds the group's work.
         """
-        from modules.flow_gate.storage.paths import resolve_project_src_root
+        from flowgate.infra.storage.paths import resolve_project_src_root
 
         (worktree["worktree"] / "branch_only.txt").write_text("work\n", encoding="utf-8")
 
@@ -302,8 +302,8 @@ class TestWorktreeResolution:
         Verified through the REAL resolver — a recorded-call assertion (0152) passes
         even if the two call sites resolve to different places.
         """
-        from modules.flow_gate.services import test_run_service
-        from modules.flow_gate.storage import paths as storage_paths
+        from flowgate.delivery.verify.runs import service as test_run_service
+        from flowgate.infra.storage import paths as storage_paths
 
         doc = self._doc()
         resolved: list = []
@@ -346,8 +346,8 @@ class TestWorktreeResolution:
 
     def test_run_records_the_worktree_it_used(self, worktree, monkeypatch):
         """'s bookkeeping, exercised against a real worktree."""
-        from modules.flow_gate.services import test_run_service
-        from modules.flow_gate.storage import paths as storage_paths
+        from flowgate.delivery.verify.runs import service as test_run_service
+        from flowgate.infra.storage import paths as storage_paths
 
         doc = self._doc()
         monkeypatch.setattr(test_run_service.db_docs, "get_by_id", lambda _id: doc)
@@ -391,10 +391,10 @@ class TestReleasedWorktree:
         pruned directory falls back. The low-level ledger fact stays truthful for
         observability — effective_src_root_ex still reports worktree_unregistered.
         """
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.storage import paths as storage_paths
-        from modules.flow_gate.storage.paths import resolve_project_src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.infra.storage import paths as storage_paths
+        from flowgate.infra.storage.paths import resolve_project_src_root
 
         before = resolve_project_src_root(PROJECT_ID, "main", group_id=GROUP)
         assert before == worktree["worktree"]
@@ -417,7 +417,7 @@ class TestReleasedWorktree:
             db_git.register_worktree(GROUP, PROJECT_ID, WORK_BRANCH)
 
     def test_reregistering_restores_the_worktree(self, worktree):
-        from modules.flow_gate.storage.paths import resolve_project_src_root
+        from flowgate.infra.storage.paths import resolve_project_src_root
 
         assert resolve_project_src_root(
             PROJECT_ID, "main", group_id=GROUP

@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 os.environ.setdefault("TESTING","1")
 os.environ.setdefault("FLOWGATE_AGENT_PEPPER","test-only-pepper")
-from modules.flow_gate.services import agent_registry as ar
-from modules.flow_gate.api.v1 import agent_routes as routes
+from flowgate.ai.agents import registry as ar
+from flowgate.ai.agents import routes
 
 ROOT=Path(__file__).resolve().parents[3]
 MIG=ROOT/"sql"/"migrations"

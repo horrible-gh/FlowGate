@@ -40,14 +40,14 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.api import token_routes as _token_routes_mod  # noqa: E402
-from modules.flow_gate.api.v1 import ai_invoke_routes as routes  # noqa: E402
-from modules.flow_gate.db import tokens as db_tokens  # noqa: E402
-from modules.flow_gate.db import workflow_sequences as db_wfseq  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service  # noqa: E402
-from modules.flow_gate.services import mutation_policy as policy  # noqa: E402
-from modules.flow_gate.services import test_run_service  # noqa: E402
-from modules.flow_gate.services import workflow_decision_service as wfd  # noqa: E402
+from flowgate.account.identity.tokens import routes as _token_routes_mod  # noqa: E402
+from flowgate.ai.invoke import routes  # noqa: E402
+from flowgate.account.identity.repository import tokens as db_tokens  # noqa: E402
+from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq  # noqa: E402
+from flowgate.ai.invoke import service as ai_invoke_service  # noqa: E402
+from flowgate.workspace.document.core import mutation_policy as policy  # noqa: E402
+from flowgate.delivery.verify.runs import service as test_run_service  # noqa: E402
+from flowgate.flow.workflow.decision import service as wfd  # noqa: E402
 
 RUN_ID = "aiv_test_0393_000001"
 USER = "4d96c7c2-c0be-4f4e-8594-bd65d2a8fa39"
@@ -346,7 +346,7 @@ def test_continuous_tsr_head_forwards_ai_run_id_to_test_run_issuer(monkeypatch):
     monkeypatch.setattr(db_wfseq, "get_effective_head", lambda _sid: head)
     monkeypatch.setattr(db_wfseq, "get_predecessor_result_doc_id",
                         lambda _sid, _hid: pred_doc["doc_id"])
-    # advance_workflow does `from modules.flow_gate.db import tokens as _db_tokens` inline,
+    # advance_workflow does `from flowgate.account.identity.repository import tokens as _db_tokens` inline,
     # which resolves to this same cached module object — patching it here is enough.
     monkeypatch.setattr(db_tokens, "get_unconsumed_by_doc_ref", lambda _doc_ref: None)
 

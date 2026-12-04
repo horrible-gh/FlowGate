@@ -15,8 +15,9 @@ os.environ.setdefault("TESTING", "1")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing-only-32c")
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
-from modules.flow_gate.services import chat_command_service, terminal_prompt as terminal  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
+from flowgate.interaction.chat.runtime import command as chat_command_service
+from flowgate.ai.prompt import terminal_prompt as terminal  # noqa: E402
 
 PROVIDER = {"id": "provider", "kind": "openai", "api_base_url": "https://api.example", "api_model": "test"}
 LOCALES = ["ko", "en", "ja"]

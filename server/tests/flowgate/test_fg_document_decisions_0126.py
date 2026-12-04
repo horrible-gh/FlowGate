@@ -21,9 +21,9 @@ pytestmark = pytest.mark.usefixtures("legacy_cards")
 
 @pytest.fixture()
 def decisions_env(env, monkeypatch):
-    from flowgate.card_documents import routes
-    from flowgate.graph_policies import fork
-    from modules.flow_gate.graph_workflow.domain import policies
+    from flowgate.flow.card.documents import routes
+    from flowgate.flow.graph.policies import fork
+    from flowgate.flow.graph.model import policies
     # Install the same branch validators as startup in this isolated fixture.
     validators = dict(policies._registered)
     validators.update({key: impl for key, _value, _version, impl in fork.SLOTS})
@@ -38,14 +38,14 @@ def _url(key, flow=FA):
 
 
 def _body(doc_id, text="saved body"):
-    from modules.flow_gate.db import documents
-    from modules.flow_gate.storage.paths import get_storage_root
-    from modules.flow_gate.storage.body import record_body_saved
-    from modules.flow_gate.graph_workflow.services.flow_guard import run_in_document_guard
+    from flowgate.workspace.document.repository import documents
+    from flowgate.infra.storage.paths import get_storage_root
+    from flowgate.infra.storage.body import record_body_saved
+    from flowgate.flow.graph.canvas.flow_guard import run_in_document_guard
     def save():
         path = get_storage_root("flowgate", create=True) / "docs" / f"{doc_id}.md"
         path.parent.mkdir(parents=True, exist_ok=True)
-        content = f"---\ntitle: {doc_id}\n---\n{text}"
+        content = text if text.startswith("---\n") else f"---\ntitle: {doc_id}\n---\n{text}"
         path.write_text(content, encoding="utf-8")
         doc = documents.update(doc_id, {"file_path": f"docs/{doc_id}.md"})
         record_body_saved(doc, source="decision_test", file_path=doc["file_path"], size=len(content.encode()))
@@ -58,7 +58,7 @@ def _card(env, kind="T", count=1):
     keys = [first["key_map"][f"tmp_{i}"] for i in range(count)]
     for key in keys:
         for line in first["card_documents"][key]:
-            if line["slot"] in ("instruction", "report", "plan"):
+            if line["slot"] in ("instruction", "scenario", "report", "plan"):
                 _body(line["doc_id"])
     return keys[0] if count == 1 else keys
 
@@ -106,10 +106,10 @@ def test_b1_before_run_round_trip_durable_actor_and_history(decisions_env):
     assert rows[1]["reason"] == "graph_document_rejected"
     assert _rows(env, "graph_runs") == [] and _rows(env, "graph_card_completions") == []
     assert _rows(env, "document_reviews") == []
-    from flowgate.card_documents import decision_repository
+    from flowgate.flow.card.documents import decision_repository
     importlib.reload(decision_repository)
     assert _get(env, key)["documents"]["instruction"]["human_decision"]["valid"]
-    from modules.flow_gate.db import documents
+    from flowgate.workspace.document.repository import documents
     doc = documents.get_by_id(rows[0]["doc_id"])
     history = doc["rejection_history"]
     history = json.loads(history) if isinstance(history, str) else history
@@ -137,7 +137,7 @@ def test_b3_failure_after_first_write_rolls_back_badges_history_receipt_and_sse(
     env = decisions_env
     key = _card(env)
     body = _request(env, key)
-    from flowgate.card_documents import decisions
+    from flowgate.flow.card.documents import decisions
     original = decisions._record
     def fail(*args, **kwargs):
         original(*args, **kwargs)
@@ -175,8 +175,8 @@ def test_b3_b9_cascade_checks_both_documents_and_saves(decisions_env, damage):
 def test_b3_omit_and_single_output_use_required_outputs(decisions_env):
     env = decisions_env
     key = _card(env)
-    from flowgate.card_settings import repository
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     with_flow_guard(FA, lambda: repository.put(FA, key, "instruction", "omit", "u_kim"))
     instruction = _get(env, key)["documents"]["instruction"]["doc_id"]
     _body(instruction, "")
@@ -232,8 +232,8 @@ def test_b9_body_edit_invalidates_evidence_and_projection_without_deleting_histo
     assert not current["documents"]["instruction"]["human_decision"]["valid"]
     assert current["documents"]["instruction"]["doc_review_status"] == "pending_review"
     assert len(_rows(env)) == 2
-    from flowgate.card_documents import lines
-    from modules.flow_gate.db import documents
+    from flowgate.flow.card.documents import lines
+    from flowgate.workspace.document.repository import documents
     doc = documents.get_by_id(before["documents"]["instruction"]["doc_id"])
     shown = lines.lines_by_node(FA, {doc["doc_id"]: doc}, [key])[key]
     assert next(s for s in shown if s["slot"] == "instruction")["doc_review_status"] == "pending_review"
@@ -252,7 +252,7 @@ def test_b11_actual_action_authority_and_flow_permission(decisions_env, monkeypa
     key = _card(env)
     body = _request(env, key)
     _post(env, key, body, status=403, headers={"Authorization": "Bearer user:u_lee"})
-    from modules.flow_gate.graph_workflow.api import envelope
+    from flowgate.flow.graph.http import envelope
     monkeypatch.setattr(envelope, "has_permission", lambda *args: False)
     _post(env, key, body, status=403)
     assert _rows(env) == []
@@ -262,9 +262,9 @@ def test_b11_real_jwt_and_worker_token_boundary(decisions_env, monkeypatch):
     env = decisions_env
     key = _card(env)
     body = _request(env, key)
-    from modules.flow_gate.graph_workflow.api import envelope
-    from modules.flow_gate.services import auth_outbound
-    from modules.flow_gate.auth import jwt_service
+    from flowgate.flow.graph.http import envelope
+    from flowgate.ai.source import auth_outbound
+    from flowgate.account.identity.auth import jwt_service
     monkeypatch.setattr(envelope, "verify_bearer", auth_outbound.verify_bearer)
     token, _ = jwt_service.create_access_token("u_kim", "kim", [], is_admin=False)
     _post(env, key, body, headers={"Authorization": "Bearer " + token})
@@ -296,8 +296,8 @@ def test_b11_time_machine_fence_and_ownership_conflict(decisions_env, monkeypatc
     env = decisions_env
     key = _card(env)
     body = _request(env, key)
-    from flowgate.card_documents import decision_context
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.flow.card.documents import decision_context
+    from flowgate.flow.graph.engine.errors import GraphApiError
     from types import SimpleNamespace
     monkeypatch.setattr(decision_context.engine_router, "read_ownership",
                         lambda flow: SimpleNamespace(state="conflict", sequence_root_doc_id=None))
@@ -317,8 +317,8 @@ def test_b9_historical_context_and_settings_changes_refuse(decisions_env):
     body["expected_context"]["graph_revision_no"] = 99
     _post(env, key, body, status=409)
     body = _request(env, key)
-    from flowgate.card_settings import repository
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.card.settings import repository
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     with_flow_guard(FA, lambda: repository.bump_version(FA, key))
     _post(env, key, body, status=409)
     assert _rows(env) == []
@@ -327,8 +327,8 @@ def test_b9_historical_context_and_settings_changes_refuse(decisions_env):
 def test_commit_events_have_context_and_never_emit_before_commit(decisions_env, monkeypatch):
     env = decisions_env
     key = _card(env)
-    from modules.flow_gate.graph_workflow.services import canvas_events
-    from modules.flow_gate.db.connection import in_transaction
+    from flowgate.flow.graph.canvas import canvas_events
+    from flowgate.infra.db.connection import in_transaction
     seen = []
     def send(event):
         assert not in_transaction()
@@ -344,10 +344,10 @@ def test_commit_events_have_context_and_never_emit_before_commit(decisions_env, 
 
 
 def _runtime(env, keys):
-    from modules.flow_gate.graph_workflow.services import graph_service
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
-    from modules.flow_gate.graph_workflow.store import definition_store, run_store
-    from modules.flow_gate.db.connection import get_store
+    from flowgate.flow.graph.engine import graph_service
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.store import definition_store, run_store
+    from flowgate.infra.db.connection import get_store
     response = env["client"].post(f"/api/v1/flows/{FA}/graph/revisions", json={"draft_version": 1}, headers=_h())
     assert response.status_code == 201, response.text
     attempts = {}
@@ -369,14 +369,15 @@ def test_card_activity_locks_only_its_node(decisions_env, decided, monkeypatch, 
     key, independent = _card(env, count=2)
     attempts = _runtime(env, [key, independent])
     body = _request(env, key)
-    from flowgate.card_settings import legacy_adapter, review_stage
+    from flowgate.flow.card.settings.runtime import run_reads
+    from flowgate.flow.card.settings.review import stage as review_stage
     if activity in ("requested", "running"):
         _sql(env["db"], "INSERT INTO graph_attempt_runs "
              "(exec_id, attempt_id, run_id, kind, status, created_at, request_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
              ("exec_busy", attempts[key], "run_decision_test", "write", activity, "now", "{}"))
     elif activity == "review":
         doc_id = body["doc_id"]
-        monkeypatch.setattr(legacy_adapter, "review_loop_active", lambda d: d == doc_id)
+        monkeypatch.setattr(run_reads, "review_loop_active", lambda d: d == doc_id)
     else:
         monkeypatch.setattr(review_stage, "_handoff_pending", lambda flow, k: k == key)
     answer = _post(env, key, body, status=409)
@@ -397,7 +398,7 @@ def test_t3_required_before_any_completed_rejection_write(decisions_env, decided
     if effect == "done":
         _sql(env["db"], "UPDATE graph_node_runs SET status = 'done' WHERE node_key = ?", (key,))
     elif effect in ("recorded", "applied"):
-        from flowgate.card_completion import repository
+        from flowgate.flow.card.completion import repository
         repository.insert({"run_id": "run_decision_test", "group_id": FA, "node_key": key,
                            "attempt_id": attempts[key], "result_doc_id": doc["doc_id"],
                            "revision_no": doc["revision_no"], "cause": "human_submitted", "actor_kind": "user"})
@@ -425,8 +426,8 @@ def test_b9_run_and_attempt_change_refuse_old_context(decisions_env, decided):
     _runtime(env, [key])
     _post(env, key, before_run, status=409)
     before_attempt = _request(env, key)
-    from modules.flow_gate.graph_workflow.store import run_store
-    from modules.flow_gate.graph_workflow.services.flow_guard import with_flow_guard
+    from flowgate.flow.graph.store import run_store
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
     def next_attempt():
         run_store.end_attempt("run_decision_test", key)
         run_store.open_attempt("run_decision_test", key, 1)
@@ -478,12 +479,12 @@ def test_additive_migration_can_rerun_without_erasing_history(decisions_env):
 
 def test_ts_admission_and_human_decision_share_transaction_and_commit_notifications(decisions_env, monkeypatch, tmp_path):
     from test_fg_card_approval_0056 import TS_AUTOMATED
-    from modules.flow_gate.services import test_basis_service, test_run_service as runner
-    from modules.flow_gate.db.connection import in_transaction
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.delivery.verify.runs import basis as test_basis_service, service as runner
+    from flowgate.infra.db.connection import in_transaction
+    from flowgate.infra.storage.paths import get_storage_root
     env = decisions_env
     key = _card(env, "TS")
-    ts = _get(env, key)["documents"]["instruction"]["doc_id"]
+    ts = _get(env, key)["documents"]["scenario"]["doc_id"]
     path = get_storage_root("flowgate", create=True) / "docs" / f"{ts}.md"
     path.write_text(TS_AUTOMATED, encoding="utf-8")
     (tmp_path / "tests").mkdir(exist_ok=True)
@@ -497,22 +498,23 @@ def test_ts_admission_and_human_decision_share_transaction_and_commit_notificati
         notices.append(run["run_id"])
     monkeypatch.setattr(runner, "_emit_started", notice)
     monkeypatch.setattr(runner, "_broadcast", lambda *args, **kwargs: None)
-    body = _request(env, key, "instruction")
-    _post(env, key, body, "instruction")
-    _post(env, key, body, "instruction")
+    body = _request(env, key, "scenario")
+    _post(env, key, body, "scenario")
+    _post(env, key, body, "scenario")
     assert len(_sql(env["db"], "SELECT * FROM test_runs WHERE doc_id = ?", (ts,))) == 1
     assert len(notices) == 1
-    assert _get(env, key)["documents"]["instruction"]["human_decision"]["actor_id"] == "u_kim"
-    _post(env, key, _request(env, key, "instruction", "reject", "reject-ts"), "instruction", status=409)
+    assert _get(env, key)["documents"]["scenario"]["human_decision"]["actor_id"] == "u_kim"
+    _post(env, key, _request(env, key, "scenario", "reject", "reject-ts"), "scenario", status=409)
 
 
 def test_ts_admission_failure_rolls_back_human_decision(decisions_env, monkeypatch, tmp_path):
     from test_fg_card_approval_0056 import TS_AUTOMATED
-    from modules.flow_gate.services import test_basis_service, test_run_service as runner, spec_execution_service
-    from modules.flow_gate.storage.paths import get_storage_root
+    from flowgate.delivery.verify.runs import basis as test_basis_service, service as runner
+    from flowgate.ai.invoke import spec_execution as spec_execution_service
+    from flowgate.infra.storage.paths import get_storage_root
     env = decisions_env
     key = _card(env, "TS")
-    ts = _get(env, key)["documents"]["instruction"]["doc_id"]
+    ts = _get(env, key)["documents"]["scenario"]["doc_id"]
     (get_storage_root("flowgate", create=True) / "docs" / f"{ts}.md").write_text(TS_AUTOMATED, encoding="utf-8")
     (tmp_path / "tests").mkdir(exist_ok=True)
     (tmp_path / "tests/test_x.py").write_text("def test_tc_1():\n    assert True\n", encoding="utf-8")
@@ -521,13 +523,13 @@ def test_ts_admission_failure_rolls_back_human_decision(decisions_env, monkeypat
         assert len(_rows_in_transaction()) == 1
         raise RuntimeError("admission failed after decision")
     def _rows_in_transaction():
-        from modules.flow_gate.db.connection import get_store
+        from flowgate.infra.db.connection import get_store
         return get_store()._fetch_all("SELECT * FROM graph_document_decisions")
     monkeypatch.setattr(spec_execution_service, "admit_on_approval", fail)
     before = len(env["events"])
-    _post(env, key, _request(env, key, "instruction"), "instruction", status=500)
+    _post(env, key, _request(env, key, "scenario"), "scenario", status=500)
     assert _rows(env) == [] and _rows(env, "graph_document_decision_requests") == []
-    assert _get(env, key)["documents"]["instruction"]["doc_review_status"] is None
+    assert _get(env, key)["documents"]["scenario"]["doc_review_status"] is None
     assert len(env["events"]) == before
 
 

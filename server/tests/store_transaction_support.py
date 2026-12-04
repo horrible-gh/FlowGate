@@ -65,7 +65,7 @@ class NullTransactionDB:
 
 def install_null_transaction_store(monkeypatch) -> NullTransactionDB:
     """Point db.connection.STORE at a NullTransactionDB and return that backend."""
-    from modules.flow_gate.db import connection as db_connection
+    from flowgate.infra.db import connection as db_connection
 
     backend = NullTransactionDB()
     store = db_connection.FlowGateStore.__new__(db_connection.FlowGateStore)
@@ -143,7 +143,7 @@ def build_live_sqlite_db(path) -> LiveSqliteDB:
 
 def install_live_sqlite_store(monkeypatch, db: LiveSqliteDB) -> LiveSqliteDB:
     """Point db.connection.STORE at a migrated live SQLite backend."""
-    from modules.flow_gate.db import connection as db_connection
+    from flowgate.infra.db import connection as db_connection
 
     store = db_connection.FlowGateStore.__new__(db_connection.FlowGateStore)
     store._db, store._sq = db, None

@@ -17,13 +17,13 @@ pytestmark = pytest.mark.usefixtures('legacy_cards', 'completions')
 
 
 def _open_with_stale_report(e, monkeypatch):
-    from flowgate.card_completion import legacy_adapter
+    from flowgate.flow.card.completion import run_records
     k = graph(e, names=('a',)); key = k['a']
     report = _get(e, key)['documents']['report']['doc_id']; _body(report, '')
     confirm(e); _command(e)
     assert state(e, key)['status'] == 'open'
     _body(report)
-    monkeypatch.setattr(legacy_adapter, 'stale_documents', lambda flow_id, node_key: {report} if node_key == key else set())
+    monkeypatch.setattr(run_records, 'stale_documents', lambda flow_id, node_key: {report} if node_key == key else set())
     return key, report
 
 
@@ -35,8 +35,8 @@ def test_stale_report_is_decidable_by_a_person(decisions_env, decided, monkeypat
 
 
 def test_approving_a_stale_report_completes_the_card(decisions_env, decided, monkeypatch):
-    from flowgate.card_completion import human
-    from flowgate.card_documents import decision_context
+    from flowgate.flow.card.completion import human
+    from flowgate.flow.card.documents import decision_context
     e = decisions_env; key, report = _open_with_stale_report(e, monkeypatch)
     n, _r, _c, _d = decision_context.current(FA, key)
     assert human.evidence(FA, n) is None              # unapproved stale output is no completion evidence

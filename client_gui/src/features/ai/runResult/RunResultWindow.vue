@@ -60,6 +60,13 @@
       <p v-if="result.failure" class="run-result-issue" data-test="run-result-failure">
         <span class="run-result-label">{{ t('gui.runResult.label.reason') }}</span> {{ failureLine(tr, has, result) }}
       </p>
+      <!-- F138 TC4: a refused card AI's real cause — what was blocked, which AI (whose), what to do, its reason code. -->
+      <div v-if="cause" class="run-result-cause" data-test="run-result-cause">
+        <strong class="run-result-cause-title" data-test="run-result-cause-title">{{ cause.title }}</strong>
+        <span v-if="cause.ai" class="run-result-cause-ai" data-test="run-result-cause-ai">{{ cause.ai }}</span>
+        <span v-if="cause.action" class="run-result-cause-action" data-test="run-result-cause-action">{{ cause.action }}</span>
+        <code class="run-result-cause-code" data-test="run-result-cause-code">{{ cause.code }}</code>
+      </div>
       <p v-if="held" class="run-result-issue is-held" data-test="run-result-hold">
         <span class="run-result-label">{{ t('gui.runResult.label.hold_reason') }}</span> {{ t('gui.runResult.hold_reason') }}
       </p>
@@ -93,6 +100,7 @@ import {
   countsLabel,
   failureLine,
   nextLabel,
+  refusalCause,
   scopeLabel,
   stateLabel,
   stepLines,
@@ -143,6 +151,7 @@ const held = computed(() => (props.result ? isReviewHold(props.result) : false))
 const heldCards = computed(() => (props.result ? heldCount(props.result) : 0))
 const stepHeld = computed(() => (props.result?.nodes ?? []).slice(0, steps.value.lines.length).map(isHeldNode))
 const attachmentLine = computed(() => attachmentPendingLine(tr, props.result))
+const cause = computed(() => (props.result?.failure ? refusalCause(tr, has, props.result) : null))
 </script>
 
 <style scoped>
@@ -172,4 +181,10 @@ const attachmentLine = computed(() => attachmentPendingLine(tr, props.result))
 .run-result-issue.is-held { padding: 9px 11px; border: 1px solid #6b5326; border-radius: 7px; background: #2a2213; color: #ffd79a; font-size: 12px; }
 .run-result-issue.is-held .run-result-label { color: #ffd79a; font-weight: 700; margin-right: 4px; }
 .run-result-attachments { margin: 0; color: var(--fg2-status-warning-fg, #e3b341); }
+.run-result-cause { display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border: 1px solid #7f1d1d; border-radius: 7px; background: #1a1420;
+  font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.run-result-cause-title { color: var(--fg2-status-danger-fg, #fca5a5); font-size: 13px; }
+.run-result-cause-ai { color: var(--fg2-text); }
+.run-result-cause-action { color: var(--fg2-muted); }
+.run-result-cause-code { align-self: flex-start; padding: 0 5px; border-radius: 4px; background: var(--fg2-control-surface-flat, #13203a); color: var(--fg2-muted); font-size: 11px; }
 </style>

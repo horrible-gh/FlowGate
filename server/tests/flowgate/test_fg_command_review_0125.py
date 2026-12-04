@@ -48,9 +48,9 @@ LOOP_1, LOOP_2, LOOP_3 = "air_cmd_rereview_1", "air_cmd_rereview_2", "air_cmd_re
 
 @pytest.fixture()
 def completions(env):
-    """``flowgate.card_completion`` registered as ``startup`` does (its ports and its install mark): a node is done by its
+    """``flowgate.flow.card.completion`` registered as ``startup`` does (its ports and its install mark): a node is done by its
     completion record only, as in production (``test_fg_card_intervention_0119``)."""
-    from flowgate.card_completion import integration
+    from flowgate.flow.card.completion import integration
 
     integration.register()
     yield
@@ -61,26 +61,26 @@ def completions(env):
 
 def _review_row(doc_id, revision_no, verdict, run_id):
     """A review the loop wrote for ``revision_no`` (``document_reviews``)."""
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     return db_reviews.insert_review(doc_id, revision_no, B, verdict, "[]", None, "t", review_run_id=run_id)
 
 
 def _revised(doc_id, revision_no):
     """The loop's AI rework of a rejected result registered again (``rejected`` + submit -> ``revised``)."""
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     db_documents.update(doc_id, {"revision_no": revision_no, "doc_review_status": "revised"})
 
 
 def _doc(doc_id):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     return db_documents.get_by_id(doc_id)
 
 
 def _mark(doc_id):
-    from flowgate.card_settings import stage_assignment as sa
+    from flowgate.flow.card.settings.stages import assignment as sa
 
     return sa.mark(_doc(doc_id))
 
@@ -166,7 +166,7 @@ def _pass(env, a, seq, result, run_id):
 def _assert_spent(env, a, result, latest, seqs=1):
     """``a`` stuck: in review, its latest result review spent, the document ``revised`` with its latest revision
     unreviewed, intervention ``review_not_passed:review_count_exhausted``, no completion record."""
-    from modules.flow_gate.db import document_reviews as db_reviews
+    from flowgate.workspace.document.repository import document_reviews as db_reviews
 
     reviews = _reviews(env, a)
     assert len(reviews) == seqs and reviews[-1]["verdict"] == EXHAUSTED
@@ -174,7 +174,8 @@ def _assert_spent(env, a, result, latest, seqs=1):
     assert (doc["doc_review_status"], int(doc["revision_no"])) == ("revised", latest)
     assert db_reviews.get_latest_for_revision(result, latest) is None
     assert node_run(env, a)["status"] == "review"
-    assert _wire(env, a)["intervention"] == {"kind": "needs_intervention", "reason": NOT_PASSED}
+    held = {k: v for k, v in _wire(env, a)["intervention"].items() if k != "stop_detail"}   # F98-4: an added field
+    assert held == {"kind": "needs_intervention", "reason": NOT_PASSED}
     assert _records(env, a) == []
 
 
@@ -194,8 +195,8 @@ def test_1_a_spent_count_on_an_ai_rework_leaves_the_revised_revision_unreviewed_
 
 def test_2_reads_a_memo_an_edit_request_and_a_document_approval_ask_no_new_review(
         env, decided, monkeypatch, starts, memo_routes, invoke):
-    from flowgate.card_settings import review_stage
-    from modules.flow_gate.graph_workflow.api import v01_contact
+    from flowgate.flow.card.settings.review import stage as review_stage
+    from flowgate.flow.graph.http import v01_contact
 
     post, requested = invoke
     a, _a2, result, latest = _spent(env, monkeypatch, starts, "step", follow=False)
@@ -215,7 +216,7 @@ def test_2_reads_a_memo_an_edit_request_and_a_document_approval_ask_no_new_revie
     _read(env)
     assert len(_reviews(env, a)) == 1 and len(_loops(starts, requested)) == 1
     assert node_run(env, a)["status"] == "review"
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
     db_documents.update(result, {"doc_review_status": "approved"})  # a person's document approval
     v01_contact.after_review_decided(FA, result, "approve")
     _read(env)

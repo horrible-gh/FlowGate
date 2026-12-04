@@ -54,10 +54,10 @@ from test_fg_auto_approval_0105 import (
 
 def test_a_lost_run_end_whose_review_cannot_start_is_retried_up_to_the_limit(pre_feature_attempts, env, decided,
                                                                               monkeypatch):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import auto_approval
 
     key, result, _token = _in_review(env, monkeypatch, (("review_count", 1), ("instruction", "omit")))
-    monkeypatch.setattr(legacy_adapter, "default_reviewer", lambda project_id: None)
+    monkeypatch.setattr(auto_approval, "default_reviewer", lambda project_id: None)
     calls = _recorded_start_run(monkeypatch)
     _lost_run_end(monkeypatch, env, key)
     for _ in range(LIMIT + 1):
@@ -65,7 +65,7 @@ def test_a_lost_run_end_whose_review_cannot_start_is_retried_up_to_the_limit(pre
     assert calls == [] and _waits(env) == [(result, "review_not_started")] * LIMIT
     assert _review_status(result) == "pending_review"
 def test_a_review_still_working_is_never_approved_even_when_no_ai_is_told_working(env, decided, monkeypatch):
-    from flowgate.card_settings import review_stage
+    from flowgate.flow.card.settings.review import stage as review_stage
 
     key, result, _token = _in_review(env, monkeypatch, REVIEWED)
     _loop_row(result, "rework")

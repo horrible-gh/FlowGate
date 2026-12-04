@@ -1,4 +1,9 @@
-"""Explicit chat fork/join: real draft persistence, validation, rollback, legacy compatibility."""
+"""Explicit chat fork/join: real draft persistence, validation, rollback, legacy compatibility.
+
+F116-2 (requirement 3.4): a chat may no longer join two lines in a plain card: the diamond below is refused with
+``graph_join_card_required`` before anything is written (a join card comes with F116-4). The tests that used the
+diamond only as a vehicle place a chain instead; the AND join run is checked on a diamond drawn before the rule.
+"""
 import pytest
 
 from test_fg_card_settings import legacy_cards, FA, db_path, decided, env, node, put_draft
@@ -9,10 +14,10 @@ pytestmark = pytest.mark.usefixtures("legacy_cards", "topology_policies")
 
 @pytest.fixture()
 def topology_policies(monkeypatch):
-    from modules.flow_gate.graph_workflow.domain import policies
-    from modules.flow_gate.graph_workflow.services import graph_validation_ports
-    from flowgate.graph_validation.validator import validate_graph
-    from flowgate.graph_policies import fork, join, gate, start
+    from flowgate.flow.graph.model import policies
+    from flowgate.flow.graph.ports import graph_validation_ports
+    from flowgate.flow.graph.validation.validator import validate_graph
+    from flowgate.flow.graph.policies import fork, join, gate, start
     for module in (fork, join, gate, start):
         for key, value, version, impl in module.SLOTS:
             monkeypatch.setitem(policies._registered, key, impl)
@@ -29,32 +34,57 @@ def diamond():
         link("card:0", "card:2"), link("card:1", "card:2"), link("card:2", "$end")]}
 
 
+def chain():
+    return {"cards": [{"label": "A"}, {"label": "B"}, {"label": "C"}], "links": [
+        link("$after", "card:0"), link("card:0", "card:1"), link("card:1", "card:2"), link("card:2", "$end")]}
+
+
+def drawn_before_join_rule(place):
+    """A placement as a chat made it before the F116-2 join rule (only this placement skips the rule)."""
+    from flowgate.flow.graph.engine import line_service
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(line_service, "require_join_rule", lambda *args, **kwargs: None)
+        return place()
+
+
 def seed(env):
     put_draft(env, FA, 0, [node("tmp_r", "R")])
     return _draft()["nodes"][0]["node_key"]
 
 
-def test_diamond_saved_once_with_instruction_lines(env, decided):
-    from flowgate.chat_control import service
+def test_diamond_refused_and_fork_saved_once_with_instruction_lines(env, decided):
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
     root = seed(env)
-    result = service.place(_group(), "u_kim", diamond(), "en")
+    before = _draft()
+    with pytest.raises(GraphApiError) as caught:
+        service.place(_group(), "u_kim", diamond(), "en")
+    assert caught.value.code == "graph_join_card_required"
+    assert _draft() == before
+    result = service.place(_group(), "u_kim", {"cards": [{"label": "A"}, {"label": "B"}, {"label": "C"}],
+        "gate": False, "links": [link("$after", "card:0"), link("$after", "card:1"), link("card:0", "card:2")]}, "en")
     a, b, c = [card["node_key"] for card in result["cards"]]
-    end = result["gate"]["node_key"]
     assert _draft()["draft_version"] == 2
-    assert {(e["source"], e["target"]) for e in _draft()["edges"]} == {
-        (root, a), (root, b), (a, c), (b, c), (c, end)}
+    assert {(e["source"], e["target"]) for e in _draft()["edges"]} == {(root, a), (root, b), (a, c)}
     assert all(card["instruction"]["doc_id"] for card in result["cards"])
 
 
 def test_fork_without_end_then_join_existing_branches(env, decided, monkeypatch):
-    from flowgate.chat_control import service
+    from flowgate.interaction.chat.control import service
     seed(env)
     first = service.place(_group(), "u_kim", {"cards": [{}, {}], "gate": False,
         "links": [link("$after", "card:0"), link("$after", "card:1")]})
     a, b = [c["node_key"] for c in first["cards"]]
-    # New join card, fed by both pre-existing branches.
-    second = service.place(_group(), "u_kim", {"cards": [{}], "after": a,
-        "links": [link("$after", "card:0"), link(b, "card:0"), link("card:0", "$end")]})
+    # F116-2: a new plain card fed by both branches (two lines) is refused, nothing written.
+    from flowgate.flow.graph.engine.errors import GraphApiError
+    join = {"cards": [{}], "after": a, "links": [link("$after", "card:0"), link(b, "card:0"), link("card:0", "$end")]}
+    before_join = _draft()
+    with pytest.raises(GraphApiError) as caught:
+        service.place(_group(), "u_kim", join)
+    assert caught.value.code == "graph_join_card_required"
+    assert _draft() == before_join
+    # New join card, fed by both pre-existing branches, as drawn before the rule; the rest runs with the rule on.
+    second = drawn_before_join_rule(lambda: service.place(_group(), "u_kim", join))
     c = second["cards"][0]["node_key"]
     assert {e["source"] for e in _draft()["edges"] if e["target"] == c} == {a, b}
     # Add a third branch, then attach it to the existing work-card join.
@@ -64,18 +94,21 @@ def test_fork_without_end_then_join_existing_branches(env, decided, monkeypatch)
     owned = []
     monkeypatch.setattr(service, "_record_owner", lambda flow, keys, owner: owned.extend(keys))
     before = {(e["source"], e["target"]) for e in _draft()["edges"]}
-    joined = service.place(_group(), "u_kim", {"cards": [], "after": d, "join": c,
-        "links": [link("$after", "$end")]})
+    attach = {"cards": [], "after": d, "join": c, "links": [link("$after", "$end")]}
+    with pytest.raises(GraphApiError) as caught:            # F116-2: a third line into the plain join card
+        service.place(_group(), "u_kim", attach)
+    assert caught.value.code == "graph_join_card_required"
+    joined = drawn_before_join_rule(lambda: service.place(_group(), "u_kim", attach))
     assert joined["cards"] == [] and joined["join"] == c and joined["gate"] is None
     assert owned == []
     assert {(e["source"], e["target"]) for e in _draft()["edges"]} == before | {(d, c)}
 
 
 def test_reuse_confirm_insertion_and_settings_roles_mapping(env, decided, monkeypatch):
-    from flowgate.chat_control import service
+    from flowgate.interaction.chat.control import service
     seed(env)
     initial = service.place(_group(), "u_kim", {"cards": [{}]})
-    payload = diamond()
+    payload = chain()
     payload["cards"][1]["roles"] = {"instruction": {"kind": "not_used"}}
     payload["cards"][2]["settings"] = {"review_count": 0}
     chosen = []
@@ -103,8 +136,8 @@ def test_reuse_confirm_insertion_and_settings_roles_mapping(env, decided, monkey
     ({"cards": [{}], "join": "gn_x"}, "invalid_request"),
 ])
 def test_invalid_request_does_not_change_draft(env, decided, payload, code):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
     seed(env)
     before = _draft()
     with pytest.raises(GraphApiError) as caught:
@@ -114,8 +147,8 @@ def test_invalid_request_does_not_change_draft(env, decided, payload, code):
 
 
 def test_protected_join_rejected_without_changes(env, decided, monkeypatch):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
     seed(env)
     first = service.place(_group(), "u_kim", {"cards": [{}]})
     end = first["gate"]["node_key"]
@@ -129,21 +162,21 @@ def test_protected_join_rejected_without_changes(env, decided, monkeypatch):
 
 
 def test_invalid_empty_flow_does_not_create_start_card(env, decided):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
     assert _draft() is None
     with pytest.raises(GraphApiError):
         service.place(_group(), "u_kim", {"cards": [{}], "links": [link("$after", "card:0")]})
     assert _draft() is None
-    result = service.place(_group(), "u_kim", diamond())
+    result = service.place(_group(), "u_kim", chain())
     assert result["root"]["created"] and _draft()["draft_version"] == 1
 
 
 def test_diamond_starts_both_branches_and_leaves_join_pending(env, decided):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.store import run_store
     seed(env)
-    result = service.place(_group(), "u_kim", diamond())
+    result = drawn_before_join_rule(lambda: service.place(_group(), "u_kim", diamond()))
     for card in result["cards"]:
         _ai_card(card["node_key"])
         _write_instruction(card["instruction"]["doc_id"], "Implement the change.")
@@ -156,10 +189,10 @@ def test_diamond_starts_both_branches_and_leaves_join_pending(env, decided):
     assert rows[c]["status"] == "pending"
     # Exercise the real frontier and AND policy on the graph this API saved:
     # one approval waits; the last approval opens C once; replay cannot reopen C.
-    from flowgate.graph_policies import fork, join
-    from modules.flow_gate.graph_workflow.services import graph_service
-    from modules.flow_gate.graph_workflow.store import definition_store
-    from modules.flow_gate.graph_workflow.domain.frontier import NodeRun, RunState, propagate
+    from flowgate.flow.graph.policies import fork, join
+    from flowgate.flow.graph.engine import graph_service
+    from flowgate.flow.graph.store import definition_store
+    from flowgate.flow.graph.model.frontier import NodeRun, RunState, propagate
     graph = graph_service.as_graph(definition_store.revision(FA, run["revision_no"]))
     rules = {key: impl for key, _, _, impl in fork.SLOTS + join.SLOTS}
     states = {k: NodeRun(k, "pending") for k in graph.node_keys()}
@@ -173,8 +206,8 @@ def test_diamond_starts_both_branches_and_leaves_join_pending(env, decided):
 
 
 def test_excluded_source_join_is_rejected_without_writes(env, decided):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
     put_draft(env, FA, 0, [node("tmp_r", "R"), node("tmp_orphan", "T")])
     root = next(n["node_key"] for n in _draft()["nodes"] if n["doc_type"] == "R")
     orphan = next(n["node_key"] for n in _draft()["nodes"] if n["doc_type"] == "T")
@@ -188,13 +221,13 @@ def test_excluded_source_join_is_rejected_without_writes(env, decided):
 
 
 def test_late_role_failure_rolls_back_topology_and_documents(env, decided, monkeypatch):
-    from flowgate.chat_control import service
-    from modules.flow_gate.graph_workflow.services.errors import GraphApiError
+    from flowgate.interaction.chat.control import service
+    from flowgate.flow.graph.engine.errors import GraphApiError
     from test_fg_card_settings import _sql
     seed(env)
     before = _draft()
     docs = _sql(env["db"], "SELECT doc_id FROM documents ORDER BY doc_id")
-    payload = diamond()
+    payload = chain()
     payload["cards"][0]["roles"] = {"instruction": {"kind": "not_used"}}
     monkeypatch.setattr(service.placement_roles, "precheck", lambda *a: None)
     def refuse(*args):

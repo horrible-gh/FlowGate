@@ -36,8 +36,8 @@ from test_fg_card_settings_review import (
 def card_outputs_port():
     """(T-3): the card's required outputs port (``card_completion_ports.pending_outputs``),
     registered as ``startup`` registers it — it replaced the removed card approval port."""
-    from flowgate.card_completion import outputs
-    from modules.flow_gate.graph_workflow.services import card_completion_ports as ports
+    from flowgate.flow.card.completion import outputs
+    from flowgate.flow.graph.ports import card_completion_ports as ports
 
     ports.register(ports.PENDING_OUTPUTS, outputs.pending_outputs)
     yield
@@ -52,7 +52,7 @@ NO_REVIEW = (("instruction", "omit"),)
 
 def _non_admin(monkeypatch):
     """Nobody holds ``document.approve`` (the approve button's stub as for a non-admin issuer)."""
-    from modules.flow_gate.workflow.routers import workflow
+    from flowgate.flow.workflow.pipeline import routes as workflow
 
     monkeypatch.setattr(workflow, "_get_user_permissions", lambda u: {"document.read"})
 
@@ -88,16 +88,16 @@ def _active_exec(env, key):
 def _lost_run_end(monkeypatch, env, key, *, review_exec=True, **ending):
     """The node's AI run ended and its run-end stage never followed it (``on_run_ended`` lost): its durable rows say how
     it ended; the review run's row works for the node's current attempt unless ``review_exec`` is False."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
-    real = legacy_adapter.ai_run_record
+    real = run_reads.ai_run_record
     rows = {WORK_RUN: {"run_id": WORK_RUN, "group_id": FA, "doc_ref": f"{FA}.0001-R", "action_scope": "new",
                        "mode": "single", "issued_to": "u_kim", "provider_id": "aip_assignee", "end_reason": "exited",
                        "stop_code": None, "graph_exec_id": None, "document_review_loop": None, **ending},
             REVIEW_RUN: {"run_id": REVIEW_RUN, "group_id": FA, "action_scope": "review", "mode": "single",
                          "issued_to": "u_kim", "graph_exec_id": _active_exec(env, key) if review_exec else None,
                          "document_review_loop": {"current_stage": "stopped"}}}
-    monkeypatch.setattr(legacy_adapter, "ai_run_record", lambda rid: dict(rows[rid]) if rid in rows else real(rid))
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda rid: dict(rows[rid]) if rid in rows else real(rid))
 
 
 def _stored(env, key, field, value_json):
@@ -115,17 +115,20 @@ def _passed_loop(env, result, stop_reason="review_passed"):
 
 
 def _verdict(monkeypatch, passed=True):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: passed)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: passed)
 
 
-LIMIT = 3          # ``flowgate.card_intervention.reasons.SYSTEM_ERROR_RETRY_LIMIT`` (asserted below)
+LIMIT = 3          # ``flowgate.flow.card.intervention.reasons.SYSTEM_ERROR_RETRY_LIMIT`` (asserted below)
 
 
 def _intervention(env, key):
     shown = _node_run(env, key)
-    return shown["awaiting_approval"], shown["intervention"], shown["approval_wait_reason"]
+    found = shown["intervention"]
+    if isinstance(found, dict):                 # F98-4: the loop's cause (stop_detail) is an added field, not compared here
+        found = {k: v for k, v in found.items() if k != "stop_detail"}
+    return shown["awaiting_approval"], found, shown["approval_wait_reason"]
 
 
 def _reads(env, n=LIMIT + 1):
@@ -134,7 +137,7 @@ def _reads(env, n=LIMIT + 1):
 
 
 def test_the_retry_limit_is_the_packages():
-    from flowgate.card_intervention import reasons
+    from flowgate.flow.card.intervention import reasons
 
     assert reasons.SYSTEM_ERROR_RETRY_LIMIT == LIMIT
     assert reasons.retry_due([]) and reasons.retry_due(["approval_refused"] * (LIMIT - 1))
@@ -152,7 +155,7 @@ def _review_starts(monkeypatch, env, result):
     only the starts that are no such replay are recorded."""
     import traceback
 
-    from modules.flow_gate.services import ai_invoke_service
+    from flowgate.ai.invoke import service as ai_invoke_service
 
     calls = []
 
@@ -182,7 +185,7 @@ def test_review_none_is_approved_automatically_for_an_admin_or_a_non_admin_issue
 
 @pytest.mark.parametrize("admin", [True, False])
 def test_a_passed_review_is_approved_automatically_for_an_admin_or_a_non_admin_issuer(env, decided, monkeypatch, admin):
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     key, result, _token = _in_review(env, monkeypatch, REVIEWED)
     if not admin:
@@ -199,7 +202,7 @@ def test_a_passed_review_is_approved_automatically_for_an_admin_or_a_non_admin_i
 @pytest.mark.parametrize("stop_reason", ["review_count_exhausted", "review_verdict_hold", "review_stalled"])
 def test_a_review_that_did_not_pass_after_its_rework_needs_intervention_and_tells_why(env, decided, monkeypatch,
                                                                                        stop_reason):
-    from modules.flow_gate.services import ai_run_end_hooks
+    from flowgate.ai.invoke import run_end_hooks as ai_run_end_hooks
 
     key, result, _token = _in_review(env, monkeypatch, REVIEWED)
     ai_run_end_hooks.run_ended({"run_id": REVIEW_RUN, "group_id": FA, "doc_ref": result, "action_scope": "review",
@@ -219,13 +222,13 @@ def test_a_review_that_did_not_pass_after_its_rework_needs_intervention_and_tell
 
 def _refused(monkeypatch):
     """The document fails the gates the automatic completion asks (``completion_gates``, T-1), injected here."""
-    from flowgate.card_settings import legacy_adapter
-    from modules.flow_gate.workflow import pipeline_service
+    from flowgate.flow.card.settings.runtime import auto_approval
+    from flowgate.flow.workflow.pipeline import service as pipeline_service
 
     def refuse(_doc):
         raise pipeline_service.TransitionError("expected_revision")
 
-    monkeypatch.setattr(legacy_adapter, "completion_gates", refuse)
+    monkeypatch.setattr(auto_approval, "completion_gates", refuse)
 
 
 
@@ -306,7 +309,7 @@ def _instruction_lost(env, monkeypatch, settings=(), *, current_attempt=True):
     lost); its execution is over and the run, with nothing working any more, goes idle. The durable row of that AI run
     (``ai_run_record``) is a mock: it ran for the node's current attempt unless ``current_attempt`` is False; a review
     run's row (``REVIEW_RUN``) runs for it too. -> (node key, the instruction)."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
     from test_fg_card_settings import AI, _run_one_card, _start, setting
     from test_fg_card_settings_review import (
         INSTRUCTION_RUN, _admin_and_reviewer, _executions_ended, _start_ai, _write_written,
@@ -324,7 +327,7 @@ def _instruction_lost(env, monkeypatch, settings=(), *, current_attempt=True):
     _write_written(instruction)
     env["jobs"].clear()
     exec_id = _active_exec(env, key)
-    real = legacy_adapter.ai_run_record
+    real = run_reads.ai_run_record
     rows = {INSTRUCTION_RUN: {"run_id": INSTRUCTION_RUN, "group_id": FA, "doc_ref": instruction, "action_scope": "edit",
                               "mode": "single", "issued_to": "u_kim", "provider_id": "aip_assignee",
                               "end_reason": "exited", "stop_code": None,
@@ -332,9 +335,9 @@ def _instruction_lost(env, monkeypatch, settings=(), *, current_attempt=True):
             REVIEW_RUN: {"run_id": REVIEW_RUN, "group_id": FA, "action_scope": "review", "mode": "single",
                          "issued_to": "u_kim", "graph_exec_id": exec_id,
                          "document_review_loop": {"current_stage": "stopped"}}}
-    monkeypatch.setattr(legacy_adapter, "ai_run_record", lambda rid: dict(rows[rid]) if rid in rows else real(rid))
+    monkeypatch.setattr(run_reads, "ai_run_record", lambda rid: dict(rows[rid]) if rid in rows else real(rid))
     _executions_ended()
-    legacy_adapter.settle_graph_run(FA)
+    run_reads.settle_graph_run(FA)
     assert _run_status(env)[0] == "idle" and _stage(env, key) == ("open", "instruction")
     assert _review_status(instruction) != "approved" and env["jobs"] == []
     return key, instruction

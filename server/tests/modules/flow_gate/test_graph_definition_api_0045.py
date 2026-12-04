@@ -37,22 +37,22 @@ GRAPH_TABLES = ("graph_drafts", "graph_draft_nodes", "graph_draft_edges", "graph
 @pytest.fixture(autouse=True)
 def registered_card_ports(monkeypatch):
     """Exercise production card lines without depending on an earlier startup lifespan."""
-    from flowgate.card_documents import integration
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.flow.card.documents import integration
+    from flowgate.flow.graph.ports import card_document_ports
 
     # Restore any handlers an earlier suite installed when this test finishes.
     monkeypatch.setattr(card_document_ports, "_handlers", {})
     # Wire startup's required run ports while preserving the caller's registries.
-    from flowgate.graph_run import integration as graph_run
-    from modules.flow_gate.graph_workflow.services import run_state_ports
-    from modules.flow_gate.services import graph_execution_hooks, graph_source_hooks
+    from flowgate.flow.graph.run import integration as graph_run
+    from flowgate.flow.graph.ports import run_state_ports
+    from flowgate.flow.graph.ports import graph_execution_hooks, graph_source_hooks
     monkeypatch.setattr(run_state_ports, "_handlers", dict(run_state_ports._handlers))
     monkeypatch.setattr(graph_execution_hooks, "_handler", graph_execution_hooks._handler)
     for attr in ("_handler", "_mutation_handler", "_fence_handler"):
         monkeypatch.setattr(graph_source_hooks, attr, getattr(graph_source_hooks, attr))
     graph_run.register()
-    from flowgate.graph_validation.run_scope import run_scope
-    from modules.flow_gate.graph_workflow.domain import run_scope_ports
+    from flowgate.flow.graph.validation.run_scope import run_scope
+    from flowgate.flow.graph.model import run_scope_ports
     monkeypatch.setattr(run_scope_ports, "_handler", run_scope)
     integration.register()
     try:
@@ -63,8 +63,8 @@ def registered_card_ports(monkeypatch):
 
 @pytest.fixture()
 def db_path():
-    from modules.flow_gate.db import _SqliteDbAdapter
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import _SqliteDbAdapter
+    from flowgate.infra.db import connection as conn_mod
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         path = f.name
@@ -91,14 +91,23 @@ def db_path():
 
 @pytest.fixture()
 def env(db_path, monkeypatch, tmp_path):
-    from modules.flow_gate.db import _SqliteTxnAdapter
-    from modules.flow_gate.graph_workflow.api import canvas_routes, envelope, graph_routes
-    from modules.flow_gate.graph_workflow.services import canvas_events
+    from flowgate.infra.db import _SqliteTxnAdapter
+    from flowgate.flow.graph.http import canvas_routes, envelope, graph_routes
+    from flowgate.flow.graph.canvas import canvas_events
 
     # with the card document ports registered (startup / an earlier lifespan in
     # this process) a draft save files the cards' documents; keep them in a temp storage root.
     monkeypatch.setenv("FLOWGATE_STORAGE_DIR", str(tmp_path / "storage"))
     monkeypatch.setattr(_SqliteTxnAdapter, "cursor", property(lambda self: self._cur), raising=False)
+    # The seed writes documents before any app lifespan registers the document write gate. Register the real gate
+    # (``tests/flowgate/fg_harness_write_gate``: only the harness's own direct row writes bypass it) instead of
+    # inheriting whatever an earlier test module left in the process-wide port table: run first in a session, or in
+    # another order, the split modules (``_part02``~``_part04``) otherwise error on setup with 409
+    # card_document_edit_required.
+    monkeypatch.syspath_prepend(str(_SERVER_DIR / "tests" / "flowgate"))
+    import fg_harness_write_gate
+
+    fg_harness_write_gate.install(monkeypatch)
     state = {"denied": set(), "events": []}
 
     def fake_verify(request):
@@ -133,7 +142,7 @@ def _sql(db, sql, params=()):
 
 
 def _doc(flow, seq, typ, title, review=None, status="open", **extra):
-    from modules.flow_gate.db import documents as db_documents
+    from flowgate.workspace.document.repository import documents as db_documents
 
     doc_id = f"{flow}.{seq:04d}-{typ}"
     db_documents.create({"doc_id": doc_id, "project_id": "flowgate", "module": "v02", "group_id": flow,
@@ -144,9 +153,9 @@ def _doc(flow, seq, typ, title, review=None, status="open", **extra):
 
 
 def _seed(db):
-    from modules.flow_gate.db import groups as db_groups
-    from modules.flow_gate.db import projects as db_projects
-    from modules.flow_gate.db import workflow_sequences as ws
+    from flowgate.workspace.project.repository import groups as db_groups
+    from flowgate.workspace.project.repository import projects as db_projects
+    from flowgate.flow.workflow.repository import workflow_sequences as ws
 
     db_projects.create({"project_id": "flowgate", "project_name": "flowgate"})
     for uid in ("u_kim", "u_park"):
@@ -183,8 +192,16 @@ def edge(ref, source, target):
 
 
 def put_draft(env, flow, version, nodes, edges, **kw):
-    return env["client"].put(f"/api/v1/flows/{flow}/graph/draft",
-                             json={"draft_version": version, "nodes": nodes, "edges": edges}, headers=_h(**kw))
+    """The draft route, seeding a Flow as drawn before the F116-2 join rule (the validation scenarios draw plain cards
+    that join branches); the rule itself is tested in ``tests/flowgate/test_graph_lines_f116_2.py``."""
+    from flowgate.flow.graph.engine import line_service
+    rule = line_service.require_join_rule
+    line_service.require_join_rule = lambda *args, **kwargs: None
+    try:
+        return env["client"].put(f"/api/v1/flows/{flow}/graph/draft",
+                                 json={"draft_version": version, "nodes": nodes, "edges": edges}, headers=_h(**kw))
+    finally:
+        line_service.require_join_rule = rule
 
 
 def validate(env, flow, version):

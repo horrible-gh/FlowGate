@@ -7,16 +7,16 @@ from contextlib import contextmanager
 
 import pytest
 
-from modules.flow_gate.documents import tr2_service as tr2
+from flowgate.delivery.report.tr2 import service as tr2
 from tests.flowgate.test_card_document_edit_0127 import env  # noqa: F401 — real transactional store
-from modules.flow_gate.documents.constants import WORK_PLAN_PAIR_MAP, WORK_PLAN_SET_TYPES
-from modules.flow_gate.documents.type_code import (
+from flowgate.workspace.document.core.constants import WORK_PLAN_PAIR_MAP, WORK_PLAN_SET_TYPES
+from flowgate.workspace.document.core.type_code import (
     doc_code_seq_text, doc_id_type_code, is_valid_type_code, parse_doc_code,
     parse_step_key,
 )
-from modules.flow_gate.numbering.id_formatter import extract_numeric_suffix
-from modules.flow_gate.services import workflow_decision_service as decisions
-from modules.flow_gate.services.tool_registry import MUTATING_STEP_TYPES, kind_for_step
+from flowgate.workspace.project.numbering.id_formatter import extract_numeric_suffix
+from flowgate.flow.workflow.decision import service as decisions
+from flowgate.ai.source.tools.registry import MUTATING_STEP_TYPES, kind_for_step
 
 
 def _body():
@@ -114,9 +114,9 @@ def test_target_fingerprint_raw_bytes_and_absence(tmp_path):
 
 
 def test_single_writer_revision_cas_never_touches_file_on_stale_request(env, monkeypatch):
-    from modules.flow_gate.db import documents
-    from flowgate.card_document_edit import integration
-    from modules.flow_gate.graph_workflow.services import card_document_ports
+    from flowgate.workspace.document.repository import documents
+    from flowgate.flow.card.document_edit import integration
+    from flowgate.flow.graph.ports import card_document_ports
     monkeypatch.setattr(card_document_ports, "_handlers", dict(card_document_ports._handlers))
     integration.register()
     doc_id = env.doc["doc_id"]
@@ -129,7 +129,7 @@ def test_single_writer_revision_cas_never_touches_file_on_stale_request(env, mon
     monkeypatch.setattr(tr2, "mutation_block", lambda _doc: None)
     monkeypatch.setattr(tr2, "resolve_source_root", lambda *_: root)
     monkeypatch.setattr(tr2, "canonical_path_for_doc", lambda _: path)
-    from modules.flow_gate.storage import body as body_storage, paths
+    from flowgate.infra.storage import body as body_storage, paths
     evidence = []
     monkeypatch.setattr(body_storage, "record_body_saved",
                         lambda doc, **fields: evidence.append((doc["doc_id"], fields)))

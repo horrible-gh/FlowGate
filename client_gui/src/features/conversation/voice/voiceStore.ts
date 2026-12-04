@@ -208,6 +208,22 @@ export async function installModel(selection: VoiceSelection, then: AfterInstall
   schedulePoll(id)
 }
 
+/**
+ * Administrator: installs an installed model again — its service's program, the tools it needs and the model files are
+ * fetched, verified and tested, then overwrite the old ones. Other models stay; the default and on/off stay as they
+ * were (voice that was on comes back on). A failed or cancelled reinstall leaves the previous installation as it was.
+ */
+export async function reinstallModel(selection: VoiceSelection): Promise<void> {
+  state.installError = null
+  state.lastInstalled = null
+  const id = await run(() => startVoiceInstall(selection, true))
+  rememberInstall(id)
+  afterInstall = { installId: id, then: null }
+  state.install = { installId: id, service: selection.service, model: selection.model, step: 'queued', receivedBytes: 0, totalBytes: 0, done: false, error: null, reinstall: true }
+  if (state.status) state.status = { ...state.status, state: 'installing' }
+  schedulePoll(id)
+}
+
 export async function cancelInstall(): Promise<void> {
   const job = state.install
   if (!job || job.done) return

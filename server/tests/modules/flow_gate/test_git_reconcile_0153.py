@@ -24,9 +24,10 @@ from tests.modules.flow_gate.test_git_preserve_ref_0153 import (  # noqa: F401
     merge_commit, names, on, open_session, parents_of, preserve_refs, project, publish,
     push_timeout, ref_value, reflog, repo, saved, unknown_session,
 )
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import approval_intent, preserve
-from modules.flow_gate.services.git import reconcile_plan as rp
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.gate.publish import approval_intent
+from flowgate.infra.git import preserve
+from flowgate.delivery.gate.merge.finalize import reconcile_plan as rp
 
 pytestmark = pytest.mark.skipif(__import__('shutil').which('git') is None, reason='git binary unavailable')
 

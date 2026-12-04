@@ -26,11 +26,11 @@ def _provider_registry():
 
 def test_human_ai_review_apply_conflict_and_history_flow(seed, storage_root, tmp_path):
     """Chain real response identifiers/revisions/tags through the complete WP flow."""
-    from modules.flow_gate.db import documents as db_docs
-    from modules.flow_gate.db import workflow_sequences as db_wfseq
-    from modules.flow_gate.db.connection import FlowGateStore, get_store
-    from modules.flow_gate.services import work_plan_service as wp
-    from modules.flow_gate.workflow.pipeline_service import transition_document_review
+    from flowgate.workspace.document.repository import documents as db_docs
+    from flowgate.flow.workflow.repository import workflow_sequences as db_wfseq
+    from flowgate.infra.db.connection import FlowGateStore, get_store
+    from flowgate.flow.workplan.plan import service as wp
+    from flowgate.flow.workflow.pipeline.service import transition_document_review
 
     # The shared focused fixture intentionally disables registered SQL. Restore the
     # production fallback loader so this integration test exercises workflow CRUD.
@@ -39,10 +39,10 @@ def test_human_ai_review_apply_conflict_and_history_flow(seed, storage_root, tmp
     client = _client()
     providers = _provider_registry()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan._providers",
+        "flowgate.flow.workplan.plan.routes._providers",
         return_value=providers,
     ), patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0091-WP",
     ):
         created_response = client.post("/api/v1/documents/work-plan", json={
@@ -273,17 +273,17 @@ def test_human_ai_review_apply_conflict_and_history_flow(seed, storage_root, tmp
 
 def test_unavailable_snapshot_provider_is_readable_and_warned(seed, storage_root):
     """An old candidate remains readable but is never substituted into a run."""
-    from modules.flow_gate.db.connection import FlowGateStore, get_store
+    from flowgate.infra.db.connection import FlowGateStore, get_store
 
     store = get_store()
     store._sql = FlowGateStore._sql.__get__(store, type(store))
     client = _client()
     available = _provider_registry()
     with patch(
-        "modules.flow_gate.documents.routers.work_plan._providers",
+        "flowgate.flow.workplan.plan.routes._providers",
         return_value=available,
     ), patch(
-        "modules.flow_gate.documents.routers.work_plan.numbering_service.reserve_document",
+        "flowgate.flow.workplan.plan.routes.numbering_service.reserve_document",
         return_value="0093-WP",
     ):
         created = client.post("/api/v1/documents/work-plan", json={
@@ -308,7 +308,7 @@ def test_unavailable_snapshot_provider_is_readable_and_warned(seed, storage_root
         )
         assert saved.status_code == 200, saved.text
 
-    with patch("modules.flow_gate.documents.routers.work_plan._providers", return_value=[]):
+    with patch("flowgate.flow.workplan.plan.routes._providers", return_value=[]):
         view = client.get(f"/api/v1/documents/{doc_id}/work-plan")
         assert view.status_code == 200, view.text
         assert view.json()["body"]["steps"][0]["provider_display_name"] == "Claude Opus"

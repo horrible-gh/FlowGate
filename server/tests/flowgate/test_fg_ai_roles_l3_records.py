@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 import urllib.error
 import pytest
 from fastapi import HTTPException
-from flowgate.ai_roles import invocations as inv, record_store as store, invocation_view as view
+from flowgate.ai.roles import invocations as inv, record_store as store, invocation_view as view
 from test_fg_card_settings import db_path, env, _h, FA, _sql  # noqa: F401
 
 CLI = {"id": "aip_card", "name": "Display is not a model", "exec_type": "cli", "kind": "copilot",
@@ -163,7 +163,7 @@ def test_p8_permissions_cursor_config_secrets_and_failure(env, monkeypatch):
     assert client.get(url).status_code == 401
     assert client.get(url, headers={"Authorization": "Bearer worker"}).status_code == 401
     assert client.get(url.replace(FA, 'flowgate.v99.9999'), headers=_h()).status_code == 404
-    from modules.flow_gate.graph_workflow.api import envelope
+    from flowgate.flow.graph.http import envelope
     monkeypatch.setattr(envelope, "has_permission", lambda *a: False)
     assert client.get(url, headers=_h()).status_code == 403
     monkeypatch.setattr(envelope, "has_permission", lambda *a: True)
@@ -177,15 +177,15 @@ def test_p8_permissions_cursor_config_secrets_and_failure(env, monkeypatch):
 
 @pytest.mark.parametrize("failure", ["http", "transport", "timeout"])
 def test_fake_api_second_turn_failure_is_partial_and_call_failed(env, monkeypatch, failure):
-    from modules.flow_gate.services import ai_invoke_service as svc
-    from modules.flow_gate.services.ai_invoke import worker
+    from flowgate.ai.invoke import service as svc
+    from flowgate.ai.invoke.engine import worker
     r = run()
     r.update(project_id="flowgate", group_id=FA, docs_target=1, raw_token="fake-token-only", token_id="fake-token-id",
              doc_ref=None, action_scope="new", mode="single")
     monkeypatch.setattr(svc.ai_settings_service, "get_provider_secret", lambda *a: "fake-key-only")
     monkeypatch.setattr(svc, "_remaining_sec", lambda *a: 60)
     monkeypatch.setattr(worker, "_provider_prompt", lambda *a: "fake prompt")
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
     monkeypatch.setattr(graph_execution_hooks, "call", lambda *a, **kw: None)
     count = []
     def post(*args, **kwargs):
@@ -208,8 +208,9 @@ def test_fake_api_second_turn_failure_is_partial_and_call_failed(env, monkeypatc
 
 
 def test_fake_cli_uses_full_output_and_normalized_operator_command(env, monkeypatch, tmp_path):
-    from modules.flow_gate.services import ai_invoke_service as svc
-    from modules.flow_gate.services.ai_invoke import worker, provider_cli
+    from flowgate.ai.invoke import service as svc
+    from flowgate.ai.invoke.engine import worker
+    from flowgate.ai.invoke.engine.providers import cli as provider_cli
     r = run()
     r.update(scratch_dir=str(tmp_path), token_scratch_dir=str(tmp_path), raw_token="fake-token-only", api_base_url="")
     output = ('{"type":"assistant.message","data":{"model":"x"}}\n' + 'irrelevant\n' * 2000).encode()
@@ -230,7 +231,7 @@ def test_fake_cli_uses_full_output_and_normalized_operator_command(env, monkeypa
 
 
 def test_s3_final_prefix_precedes_graph_and_question_handoffs(env, monkeypatch):
-    from modules.flow_gate.services.ai_invoke import finalize
+    from flowgate.ai.invoke.engine import finalize
     r = run()
     launch(r)
     r.update(group_id=FA, end_reason="exited", stop_code="question_pending", graph_end_owned=True)
@@ -247,7 +248,7 @@ def test_s3_final_prefix_precedes_graph_and_question_handoffs(env, monkeypatch):
     for name in ("_auto_resume_answered_question_chain", "_auto_resume_test_gate_chain",
                  "_continue_question_responder_chain", "_dispatch_question_responder"):
         monkeypatch.setattr(finalize, name, successor)
-    from modules.flow_gate.services import graph_execution_hooks
+    from flowgate.flow.graph.ports import graph_execution_hooks
     monkeypatch.setattr(graph_execution_hooks, "call", lambda *a, **kw: None)
     finalize._finalize_run(r)
     assert len(checkpoints) == 7
@@ -314,8 +315,9 @@ def test_cli_execution_lease_refusal_keeps_its_launch_refused_detail(env):
 @pytest.mark.parametrize("failed_turn", [1, 2])
 def test_fake_api_non_object_response_keeps_startup_and_later_turn_classification(
         env, monkeypatch, body, kind, failed_turn):
-    from modules.flow_gate.services import ai_invoke_service as svc, graph_execution_hooks
-    from modules.flow_gate.services.ai_invoke import worker
+    from flowgate.ai.invoke import service as svc
+    from flowgate.flow.graph.ports import graph_execution_hooks
+    from flowgate.ai.invoke.engine import worker
 
     r = run()
     r.update(project_id="flowgate", group_id=FA, docs_target=1, raw_token="fake-token-only",

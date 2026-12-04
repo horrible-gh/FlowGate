@@ -102,14 +102,15 @@ def test_approval_general_retry_cap_still_applies_to_transients(approval_retry_p
     (128, "fatal: Authentication failed for 'https://example.invalid/repo'", "auth"),
     (128, "Permission denied (publickey).", "auth"),
     (128, "fatal: cannot lock ref 'refs/remotes/origin/main'", "ref_lock"),
-    (128, "fatal: Unable to create '/repo/.git/index.lock': File exists.", "ref_lock"),
+    (128, "fatal: Unable to create '/repo/.git/index.lock': File exists.", "index_lock"),  # F128-3
     (128, "fatal: unable to access 'https://example.invalid': unspecified error", "unknown"),
     (128, "unexpected 401 bytes received", "unknown"),
     (128, "permission denied", "unknown"),
     (1, "timeout_expired", "unknown"),
 ])
 def test_approval_command_errors_are_conservatively_classified(returncode, stderr, cause):
-    from modules.flow_gate.services.git import command, finalize
+    from flowgate.infra.git import command
+    from flowgate.delivery.gate.merge.finalize import service as finalize
     proc = subprocess.CompletedProcess(["git", "fetch"], returncode, "", stderr)
     error = finalize._command_error(proc, "fetch")
     record = finalize._attempt_error(error)
@@ -118,7 +119,7 @@ def test_approval_command_errors_are_conservatively_classified(returncode, stder
     assert command.git_failure_details(proc, "fetch") == {"stage": "fetch", "cause": cause}
 @pytest.mark.parametrize("budget_expired", [False, True])
 def test_approval_run_git_timeout_has_a_cause_for_subprocess_and_budget_timeout(monkeypatch, budget_expired):
-    from modules.flow_gate.services.git import command
+    from flowgate.infra.git import command
 
     def timeout(*args, **kwargs):
         if budget_expired:

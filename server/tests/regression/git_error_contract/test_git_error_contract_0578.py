@@ -11,7 +11,7 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 _SERVER_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.services.git.credentials import GitServiceError, git_error_envelope
+from flowgate.infra.git.credentials import GitServiceError, git_error_envelope
 
 
 def test_constructor_compatibility_and_round_trip():

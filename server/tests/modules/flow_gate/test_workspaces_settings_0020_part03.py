@@ -35,13 +35,13 @@ class TestWorkspaces:
 
 
     def test_legacy_role_api_keeps_the_workspace_in_step(self, store):
-        from modules.flow_gate.settings import user_admin_service
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.identity.users import admin as user_admin_service
+        from flowgate.account.identity.workspaces import service as ws
 
         user_admin_service.assign_project_role("u_free", "beta", "role_worker", granted_by="u_admin")
         assert ws.member_role("ws_default", "u_free") == "member"
         ws.sync("ws_default")
-        assert _role(store, "u_free", "beta") == "role_worker"
+        assert _role(store, "u_free", "beta") == "role_developer"
         user_admin_service.revoke_project_role("u_free", "beta")
         ws.sync("ws_default")
         assert _role(store, "u_free", "beta") is None
@@ -50,7 +50,7 @@ class TestLegacyRbacRoleRoutes:
     workspace: no project access without workspace membership."""
 
     def _workspace(self, store, default_member="none"):
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.identity.workspaces import service as ws
 
         wid = ws.create_workspace(ADMIN, "Data Platform", "u_admin")["workspace_id"]
         for pid in ("gamma", "delta"):
@@ -61,7 +61,7 @@ class TestLegacyRbacRoleRoutes:
         return wid
 
     def test_grant_to_an_outsider_makes_a_member_with_access_to_that_project_only(self, store):
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.identity.workspaces import service as ws
 
         wid = self._workspace(store, default_member="dev")
         assert ws.member_role(wid, "u_free") is None
@@ -76,24 +76,25 @@ class TestLegacyRbacRoleRoutes:
         assert (_role(store, "u_free", "gamma"), _role(store, "u_free", "delta")) == ("role_viewer", None)
 
     def test_revoke_route_records_the_exception_so_a_sync_keeps_it_revoked(self, store):
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.identity.workspaces import service as ws
 
         wid = self._workspace(store, default_member="dev")
         ws.add_member(ADMIN, wid, "u_free", "member")
-        assert _role(store, "u_free", "gamma") == "role_worker"
+        assert _role(store, "u_free", "gamma") == "role_developer"
         resp = _rbac_client(ADMIN).delete("/rbac/users/u_free/roles/gamma")
         assert resp.status_code == 204
         assert _role(store, "u_free", "gamma") is None
         ws.sync(wid)
         assert _role(store, "u_free", "gamma") is None
-        assert _role(store, "u_free", "delta") == "role_worker"
+        assert _role(store, "u_free", "delta") == "role_developer"
 
-    def test_a_project_manager_cannot_pull_an_outsider_into_the_workspace(self, store, monkeypatch):
-        from modules.flow_gate.rbac.routers import rbac_admin
-        from modules.flow_gate.settings import workspace_service as ws
+    def test_a_project_manager_cannot_pull_an_outsider_into_the_workspace(self, store):
+        from flowgate.account.identity.workspaces import service as ws
 
         wid = self._workspace(store)
-        monkeypatch.setattr(rbac_admin, "get_user_permissions", lambda uid, pid: {"perm_role_assign"})
+        # u_dev really manages gamma (project admin role), but is no workspace owner/admin
+        granted = _rbac_client(ADMIN).post("/rbac/users/u_dev/roles", json={"project_id": "gamma", "role_id": "role_admin"})
+        assert granted.status_code == 201 and ws.member_role(wid, "u_dev") == "member"
         client = _rbac_client(_user("u_dev"))
         resp = client.post("/rbac/users/u_free/roles", json={"project_id": "gamma", "role_id": "role_worker"})
         assert resp.status_code == 403
@@ -102,10 +103,10 @@ class TestLegacyRbacRoleRoutes:
         ws.add_member(ADMIN, wid, "u_free", "member")
         resp = client.post("/rbac/users/u_free/roles", json={"project_id": "gamma", "role_id": "role_worker"})
         assert resp.status_code == 201  # an existing member: the project-level grant stands
-        assert _role(store, "u_free", "gamma") == "role_worker"
+        assert _role(store, "u_free", "gamma") == "role_developer"
 
     def test_disabled_workspace_and_custom_roles_take_no_grant(self, store):
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.identity.workspaces import service as ws
 
         wid = self._workspace(store)
         store._execute("INSERT INTO roles(role_id,role_name,is_system,created_at,updated_at) "
@@ -119,7 +120,7 @@ class TestLegacyRbacRoleRoutes:
         assert _role(store, "u_free", "gamma") is None and ws.member_role(wid, "u_free") is None
 
     def test_system_roles_are_not_workspace_bound(self, store):
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.identity.workspaces import service as ws
 
         resp = _rbac_client(ADMIN).post("/rbac/users/u_free/roles",
                                         json={"project_id": "__SYSTEM__", "role_id": "role_manager"})
@@ -128,8 +129,8 @@ class TestLegacyRbacRoleRoutes:
         assert ws.member_role("ws_default", "u_free") is None
 
     def test_settings_user_create_with_project_roles_goes_through_the_workspace(self, store):
-        from modules.flow_gate.settings import user_admin_service
-        from modules.flow_gate.settings import workspace_service as ws
+        from flowgate.account.identity.users import admin as user_admin_service
+        from flowgate.account.identity.workspaces import service as ws
 
         wid = self._workspace(store, default_member="review")
         created = user_admin_service.create_user({
@@ -138,4 +139,4 @@ class TestLegacyRbacRoleRoutes:
         }, created_by="u_admin")
         uid = created["user_id"]
         assert ws.member_role(wid, uid) == "member"
-        assert (_role(store, uid, "gamma"), _role(store, uid, "delta")) == ("role_worker", None)
+        assert (_role(store, uid, "gamma"), _role(store, uid, "delta")) == ("role_developer", None)

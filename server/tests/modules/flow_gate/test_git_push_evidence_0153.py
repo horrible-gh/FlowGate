@@ -19,9 +19,11 @@ from urllib.parse import quote, quote_plus
 import pytest
 
 from tests.modules.flow_gate.test_git_integration_0115 import patch_store, tmp_db  # noqa: F401
-from modules.flow_gate.services import git_service as gs
-from modules.flow_gate.services.git import branch_merge, command, credentials, branch_merge_publish
-from modules.flow_gate.db import projects, groups
+from flowgate.delivery.gate.merge import review as gs
+from flowgate.delivery.gate.merge.branches import merge as branch_merge
+from flowgate.infra.git import command, credentials
+from flowgate.delivery.gate.publish import branch_merge as branch_merge_publish
+from flowgate.workspace.project.repository import projects, groups
 
 PROJECT = 'evidence0153'
 LOCAL = 'a' * 40
@@ -42,7 +44,7 @@ def preserve_gate_passes(monkeypatch):
     the gate is passed here (no Git command, no state beyond the preserve_* fields) and
     every the earlier implementation command/state assertion stays exactly as it was. The gate itself is
     proven against real Git in test_git_preserve_ref_0153.py."""
-    from modules.flow_gate.services.git import preserve
+    from flowgate.infra.git import preserve
 
     def passed(context, status):
         sha = context.get('merge_commit')
@@ -102,12 +104,12 @@ def publish(session, monkeypatch, result, branch=False, secret=None):
     (-1, 'timeout_expired', 'timeout'),
     (128, 'fatal: Authentication failed for host', 'auth'),
     (128, 'Permission denied (publickey).', 'auth'),
-    (128, 'connection reset by peer', 'unknown'),
+    (128, 'connection reset by peer', 'network'),   # a broken connection (flowgate.v02test.0128)
     (128, 'Could not resolve host: example.invalid', 'network'),
     (128, 'HTTP 401', 'unknown'), (128, 'permission denied', 'unknown'),
     (128, '', 'unknown'), (128, 'first\nlast useful\n\n', 'unknown'),
     (128, 'x' * 600, 'unknown'),
-], ids=['timeout', 'auth', 'publickey', 'unknown', 'dns', 'http', 'permission',
+], ids=['timeout', 'auth', 'publickey', 'reset', 'dns', 'http', 'permission',
         'empty', 'multiline', 'long'])
 def test_push_evidence_is_persisted(session, monkeypatch, branch, rc, err, cause):
     mid, ctx, row = session
@@ -190,7 +192,7 @@ def test_secrets_never_reach_context_or_output(session, monkeypatch, caplog, lea
     ('Could not resolve host', 'network', 'Could not resolve host'),
     ('cannot lock ref refs/heads/main', 'ref_lock', 'cannot lock ref'),
     ('timeout_expired', 'timeout', 'timeout_expired'),
-    ('connection reset by peer', 'unknown', SECRET),
+    ('unexpected server reply', 'unknown', SECRET),
 ], ids=['auth-overlap', 'network-overlap', 'ref-lock-overlap', 'timeout-overlap', 'unknown'])
 def test_runner_classifies_raw_then_scrubs(session, monkeypatch, tmp_path, caplog, err, cause, secret):
     mid, ctx, row = session
@@ -216,11 +218,12 @@ def test_runner_classifies_raw_then_scrubs(session, monkeypatch, tmp_path, caplo
     assert secret not in exposed
     for value in SECRETS:
         assert value not in exposed
-    assert len(calls) == 1
+    # flowgate.v02test.0128: a remote command is retried by _run_git unless it would fail again (auth).
+    assert len(calls) == (1 if cause == 'auth' else 3)
 
 
 def test_scrub_full_text_overlap_encoded_and_bounded_gate_contract():
-    from flowgate.gate_decisions.redact import scrub
+    from flowgate.delivery.gate.decisions.publish.redact import scrub
     assert credentials._scrub(None, '', None) == ''
     assert credentials._scrub('long-secret short', 'short', 'long-secret') == '*** ***'
     assert credentials._scrub('abcdef', 'abc', 'abcdef') == '***'
@@ -242,7 +245,7 @@ def test_runner_timeout_preserves_classification_and_budget(monkeypatch, tmp_pat
         proc = command._run_git(['push', 'origin', 'main'], secret='timeout_expired')
     assert proc.returncode == -1 and proc.cause == 'timeout'
     assert proc.stderr == '***'
-    assert len(calls) == (0 if expired_budget else 1)
+    assert len(calls) == (0 if expired_budget else 3)   # retried within the budget (flowgate.v02test.0128)
 
 
 @pytest.mark.parametrize('required', [False, True])

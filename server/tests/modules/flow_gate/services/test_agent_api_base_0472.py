@@ -14,7 +14,7 @@ os.environ.setdefault("DB_TYPE", "sqlite")
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 from config import settings  # noqa: E402
-from modules.flow_gate.services import ai_invoke_service as svc  # noqa: E402
+from flowgate.ai.invoke import service as svc  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

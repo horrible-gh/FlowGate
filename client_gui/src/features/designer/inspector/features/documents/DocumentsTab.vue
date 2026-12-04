@@ -37,7 +37,7 @@
         <span v-if="view.current.hasAiReview" data-test="documents-current-ai-review">{{ t(k('ai_reviewed')) }}</span>
       </div>
       <div v-if="view.current.rejectionReason" data-test="documents-rejection-reason">
-        <InspectorReason tone="danger" :text="t(k('rejection_reason'), { reason: view.current.rejectionReason })" />
+        <InspectorReason tone="danger" :text="t(k('rejection_reason'), { reason: reasonText(view.current.rejectionReason) })" />
       </div>
       <InspectorPaneState v-if="status === 'loading' && !stale" state="loading" />
       <InspectorPaneState v-else-if="errorKey" state="error" :message="t(k(errorKey))" retryable @retry="reload" />
@@ -75,8 +75,23 @@
       <ul class="inspector-documents-list">
         <li v-for="item in view.rejections" :key="item.key" data-test="documents-rejection">
           <span v-if="item.rejectedAt" class="inspector-documents-time">{{ item.rejectedAt }}</span>
-          <span class="inspector-documents-text">{{ item.reason }}</span>
+          <span class="inspector-documents-text">{{ reasonText(item.reason) }}</span>
           <span v-if="item.aiResponse" class="inspector-documents-sub" data-test="documents-rejection-ai">{{ t(k('rejections.ai_response'), { text: item.aiResponse }) }}</span>
+        </li>
+      </ul>
+    </section>
+
+    <!-- F57-5 (0057 0001-R 3.3): the card record of the report section's policy check — policy rejections of the
+         attempt with their reasons (no card review round) and the "방침 미충족" mark of a report passed after the cap. -->
+    <section v-if="reportPolicy" class="inspector-documents-section" data-test="documents-report-policy" :data-rejections="reportPolicy.rejections" :data-unmet="reportPolicy.unmet">
+      <h4 class="inspector-documents-heading">{{ t(k('policy.title')) }}</h4>
+      <div class="inspector-documents-meta">
+        <InspectorStatusChip v-if="reportPolicy.unmet" :label="t(k('policy.unmet'))" tone="warning" data-test="documents-report-policy-unmet" />
+        <span v-if="reportPolicy.rejections" data-test="documents-report-policy-count">{{ t(k('policy.count'), { n: reportPolicy.rejections }) }}</span>
+      </div>
+      <ul v-if="reportPolicy.reasons.length" class="inspector-documents-list">
+        <li v-for="(item, index) in reportPolicy.reasons" :key="index" data-test="documents-report-policy-reason">
+          <span class="inspector-documents-text">{{ t(k('policy.reason'), { n: item.seq ?? index + 1, reason: item.reason }) }}</span>
         </li>
       </ul>
     </section>
@@ -107,7 +122,9 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { documentHistoryReasonText } from '@/features/documentWindow'
 import { cardDocumentContext, DocumentIoGroup } from '../../openDocument'
 import InspectorOpenButton from '../../parts/InspectorOpenButton.vue'
 import InspectorPaneState from '../../../../../components/inspector/InspectorPaneState.vue'
@@ -125,6 +142,17 @@ const { t, te } = useI18n()
 const k = (key: string) => `gui.inspector.documents.${key}`
 
 const { view, availability, status, stale, errorKey, reload, open } = useDocuments(() => props.target)
+
+/** F57-5: the card's report policy record (its node run's `report_policy`), or null when it records nothing. */
+const reportPolicy = computed(() => {
+  const record = props.target.nodeRun?.reportPolicy
+  return record && (record.rejections > 0 || record.unmet) ? record : null
+})
+
+/** A rejection reason as shown: a known server code is translated, a person's own reason stays as written. */
+function reasonText(value: string | null): string {
+  return documentHistoryReasonText(value, (key) => t(k(key)))
+}
 
 /** Display text of a review status; an unknown value shows as sent. */
 function reviewText(value: string): string {

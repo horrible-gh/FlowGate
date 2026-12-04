@@ -55,7 +55,7 @@ def test_0683_approve_from_review_completes_and_releases_the_target(proj):
     assert _plan_finalize(p, "develop").target_branch == "develop"
 def test_0683_abort_from_review_releases_the_target(proj):
     """(6) the review stage can abort: merge --abort → aborted → release → resolver stopped."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     p = proj
     merge_id, before = _review_pending(p)
     result = svc.abort_merge(None, merge_id, project_id=p.pid)["result"]
@@ -67,7 +67,7 @@ def test_0683_abort_from_review_releases_the_target(proj):
     assert _plan_finalize(p, "develop").target_branch == "develop"
 def test_0683_reject_keeps_the_workspace_and_the_claim(proj):
     """(7) reject is resolver rework, not a release: the target stays claimed."""
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.merge import review as svc
     p = proj
     merge_id, _before = _review_pending(p)
     result = svc.reject_merge_review(

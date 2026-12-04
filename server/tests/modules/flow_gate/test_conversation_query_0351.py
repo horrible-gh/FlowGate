@@ -14,11 +14,11 @@ from unittest.mock import patch
 
 import pytest
 
-from modules.flow_gate.db import connection
-from modules.flow_gate.db import conversation_turns as turns
-from modules.flow_gate.services import conversation_events
-from modules.flow_gate.services import conversation_query_service as query
-from modules.flow_gate.services import conversation_turn_service as append_service
+from flowgate.infra.db import connection
+from flowgate.workspace.conversation.repository import conversation_turns as turns
+from flowgate.workspace.conversation.turns import events as conversation_events
+from flowgate.workspace.conversation.turns import query
+from flowgate.workspace.conversation.turns import turn as append_service
 
 DOC_ID = "flowgate.default.0351.0002-CH"
 SESSION_ACTOR = {"kind": "session", "user_id": "u1", "user_name": "sjm", "locale": "ko"}
@@ -406,7 +406,7 @@ def test_appended_turn_is_broadcast_as_one_turn_not_a_document_refresh():
         "me": {"participant_key": "provider:cx_opus", "last_written_seq": 14},
     }
     with patch(
-        "modules.flow_gate.api.v1.events.publisher.broadcast_event_threadsafe", return_value=1
+        "flowgate.infra.events.publisher.broadcast_event_threadsafe", return_value=1
     ) as broadcast:
         conversation_events.broadcast_turn_appended(dict(DOC_ROW), result)
     event = broadcast.call_args.args[0]
@@ -424,7 +424,7 @@ def test_appended_turn_is_broadcast_as_one_turn_not_a_document_refresh():
 
 def test_a_broadcast_failure_never_propagates_to_the_committed_turn():
     with patch(
-        "modules.flow_gate.api.v1.events.publisher.broadcast_event_threadsafe",
+        "flowgate.infra.events.publisher.broadcast_event_threadsafe",
         side_effect=RuntimeError("no loop"),
     ):
         assert conversation_events.broadcast_turn_appended(
@@ -433,7 +433,7 @@ def test_a_broadcast_failure_never_propagates_to_the_committed_turn():
 
 
 def test_document_explorer_refresh_remains_a_separate_event_type():
-    from modules.flow_gate.api.v1.events.event_types import EventType
+    from flowgate.infra.events.event_types import EventType
 
     assert EventType.CONVERSATION_TURN_APPENDED.value == "conversation_turn_appended"
     assert EventType.DOCUMENT_EXPLORER_REFRESH.value == "document_explorer_refresh"
@@ -442,8 +442,8 @@ def test_document_explorer_refresh_remains_a_separate_event_type():
 # ── Route registration (route table) ──
 
 def test_session_and_worker_query_paths_are_registered_exactly_once():
-    from modules.flow_gate.api.v1 import conversation_routes
-    from modules.flow_gate.documents.routers import conversation_turns as session_routes
+    from flowgate.workspace.conversation.turns import routes as conversation_routes
+    from flowgate.workspace.conversation.turns import document_routes as session_routes
 
     session = [r.path for r in session_routes.router.routes]
     worker = [r.path for r in conversation_routes.router.routes]
@@ -460,8 +460,8 @@ def _session_client():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
 
-    from modules.flow_gate.auth.middleware import get_current_user
-    from modules.flow_gate.documents.routers import conversation_turns as routes
+    from flowgate.account.identity.auth.middleware import get_current_user
+    from flowgate.workspace.conversation.turns import document_routes as routes
 
     app = FastAPI()
     app.include_router(routes.router)
@@ -473,7 +473,7 @@ def _worker_client():
     from fastapi import FastAPI
     from starlette.testclient import TestClient
 
-    from modules.flow_gate.api.v1 import conversation_routes
+    from flowgate.workspace.conversation.turns import routes as conversation_routes
 
     app = FastAPI()
     app.include_router(conversation_routes.router)
@@ -523,7 +523,7 @@ def test_worker_query_uses_the_worker_error_envelope_and_never_consumes_the_toke
         "provider_id": "cx_opus", "consumed_at": None,
     }
     page = {"ok": True, "doc_id": DOC_ID, "turns": [], "head_seq": 0}
-    from modules.flow_gate.api.v1 import conversation_routes
+    from flowgate.workspace.conversation.turns import routes as conversation_routes
 
     with patch.object(conversation_routes.token_service, "inspect_for_replay", return_value=token), \
          patch.object(conversation_routes.db_documents, "get_by_id",
@@ -541,7 +541,7 @@ def test_worker_query_uses_the_worker_error_envelope_and_never_consumes_the_toke
 
 
 def test_worker_query_rejects_a_token_bound_to_another_document():
-    from modules.flow_gate.api.v1 import conversation_routes
+    from flowgate.workspace.conversation.turns import routes as conversation_routes
 
     token = {
         "token_id": "tok_1", "action_scope": "chat",
@@ -584,7 +584,7 @@ def test_worker_read_route_is_async_and_offloads_blocking_work():
 
     routes_path = (
         Path(__file__).resolve().parents[3]
-        / "modules" / "flow_gate" / "api" / "v1" / "conversation_routes.py"
+        / "flowgate" / "workspace" / "conversation" / "turns" / "routes.py"
     )
     findings = find_blocking_calls(
         routes_path.read_text(encoding="utf-8"), filename="conversation_routes.py"

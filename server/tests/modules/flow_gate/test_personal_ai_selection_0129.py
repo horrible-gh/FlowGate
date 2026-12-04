@@ -21,10 +21,10 @@ import pytest
 os.environ.setdefault("TESTING", "1")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from modules.flow_gate.db import ai_providers  # noqa: E402
-from modules.flow_gate.db import connection as db_connection  # noqa: E402
-from modules.flow_gate.settings import ai_settings_service as svc  # noqa: E402
-from modules.flow_gate.settings import workspace_service  # noqa: E402
+from flowgate.ai.providers.repository import ai_providers  # noqa: E402
+from flowgate.infra.db import connection as db_connection  # noqa: E402
+from flowgate.account.settings.ai import service as svc  # noqa: E402
+from flowgate.account.identity.workspaces import service as workspace_service  # noqa: E402
 
 TS = "2026-11-04T00:00:00Z"
 
@@ -89,14 +89,15 @@ def _ids(result):
 
 
 def _listed(user_id):
-    from modules.flow_gate.services.ai_invoke import admission
+    from flowgate.ai.invoke.engine import admission
     return admission.list_runtime_providers("prj", user_id)
 
 
 def test_owner_sees_runnable_own_ai_after_system_ai(world):
-    assert _ids(_listed("alice")) == ["sys_a", "alice_remote"]
+    # F130: a personal local API (this server calls it, public addresses only) is runnable too.
+    assert _ids(_listed("alice")) == ["sys_a", "alice_remote", "alice_api"]
     assert _ids(_listed("bob")) == ["sys_a", "bob_remote"]
-    assert [p["id"] for p in svc.personal_selectable("alice")] == ["alice_remote"]
+    assert [p["id"] for p in svc.personal_selectable("alice")] == ["alice_remote", "alice_api"]
     assert svc.personal_selectable(None) == []
 
 
@@ -116,12 +117,18 @@ def test_system_only_views_are_unchanged(world):
 
 def test_runtime_provider_list_never_carries_the_command_or_the_agent(world):
     listed = _listed("alice")
-    assert set(listed["providers"][1]) == {"id", "name", "exec_type", "kind", "capabilities"}
+    assert set(listed["providers"][1]) == {"id", "name", "exec_type", "kind", "capabilities", "owner"}
+
+
+def test_runtime_provider_list_says_whose_ai_each_one_is(world):
+    # flowgate.v02test.0096: the AI picker groups 내 AI / 시스템 AI by this field.
+    assert [(p["id"], p["owner"]) for p in _listed("alice")["providers"]] == [
+        ("sys_a", "system"), ("alice_remote", "user"), ("alice_api", "user")]
 
 
 def test_allowlist_exemption_applies_to_the_owner_only(world, monkeypatch):
     monkeypatch.setattr(workspace_service, "allowed_resource_ids", lambda project_id, kind: set())
-    assert _ids(_listed("alice")) == ["alice_remote"]
+    assert _ids(_listed("alice")) == ["alice_remote", "alice_api"]
     assert _ids(_listed("bob")) == ["bob_remote"]
     assert _ids(svc.resolve_effective("prj")) == []
 
@@ -131,8 +138,11 @@ def test_explicit_selection_is_owner_only(world):
     assert svc.selectable_provider("prj", "alice_remote", "bob") is None
     assert svc.selectable_provider("prj", "alice_remote", None) is None
     assert svc.selectable_provider("prj", "sys_a", "bob")["id"] == "sys_a"
-    for pid in ("alice_off", "alice_local", "alice_noagent", "alice_api", "sys_off"):
+    for pid in ("alice_off", "alice_local", "alice_noagent", "sys_off"):
         assert svc.selectable_provider("prj", pid, "alice") is None
+    # F130: a personal local API is selectable by its owner only.
+    assert svc.selectable_provider("prj", "alice_api", "alice")["id"] == "alice_api"
+    assert svc.selectable_provider("prj", "alice_api", "bob") is None
     assert svc.provider_selectable_any_owner("prj", "alice_remote") is True
     assert svc.provider_selectable_any_owner("prj", "alice_local") is False
 
@@ -152,6 +162,9 @@ def test_run_fence_returns_a_user_row_to_its_owner_only(world):
       "target_agent_id": "agt"}, None, None),
     ({"enabled": True, "owner_scope": "user", "exec_type": "cli", "exec_location": "remote",
       "target_agent_id": "agt"}, set(), None),
+    # F130: a personal local API runs too (this server calls it for its owner, public addresses only).
+    ({"enabled": True, "owner_scope": "user", "exec_type": "api", "exec_location": "local",
+      "target_agent_id": None}, set(), None),
     # Everything else keeps its cause.
     ({"enabled": True, "owner_scope": "user", "exec_type": "cli", "exec_location": "local",
       "target_agent_id": None}, None, "personal_not_runnable"),
@@ -161,18 +174,18 @@ def test_run_fence_returns_a_user_row_to_its_owner_only(world):
       "target_agent_id": "agt"}, None, "inactive"),
 ])
 def test_card_role_availability_of_an_own_ai(monkeypatch, row, allowed, cause):
-    from flowgate.ai_roles import availability
+    from flowgate.ai.roles import availability
     monkeypatch.setattr(availability, "lookup", lambda provider_id: row)
     monkeypatch.setattr(availability.workspace_service, "allowed_resource_ids", lambda *a: allowed)
     assert availability.check_availability("X", "card", project_id="p") == cause
 
 
 def test_ai_group_offers_and_shows_own_ai_per_viewer(world):
-    from modules.flow_gate.services import ai_group_service as groups
-    assert set(groups._available("alice")) == {"sys_a", "alice_remote"}
+    from flowgate.ai.groups import service as groups
+    assert set(groups._available("alice")) == {"sys_a", "alice_remote", "alice_api"}
     assert set(groups._available()) == {"sys_a"}
     with groups.viewer("alice"):
-        assert set(groups._available()) == {"sys_a", "alice_remote"}
+        assert set(groups._available()) == {"sys_a", "alice_remote", "alice_api"}
         assert groups._connection("alice_remote", groups._available(), {})["status"] == "available"
     with groups.viewer("bob"):
         # Another user's AI in a shared group: listed by name, unavailable, never "broken".

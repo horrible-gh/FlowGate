@@ -14,7 +14,7 @@ test_remote_conflict_session_root_0478.py and test_remote_tool_read_lines_0507.p
 """
 from __future__ import annotations
 
-from modules.flow_gate.services import api_server_tools, tool_registry
+from flowgate.ai.source.tools import api_server as api_server_tools, registry as tool_registry
 
 LOCALES = ("ko", "ja", "en")
 
@@ -120,7 +120,7 @@ def test_source_alias_to_operation_mapping_is_unchanged():
 
 
 def test_no_new_merge_context_operation_was_added():
-    from modules.flow_gate.services import remote_tool_service
+    from flowgate.ai.source.tools import remote_tool as remote_tool_service
 
     forbidden = {"get_merge_context", "list_merge_context", "merge_context"}
     assert forbidden.isdisjoint(remote_tool_service.OPS)

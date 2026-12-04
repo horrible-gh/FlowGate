@@ -78,7 +78,7 @@ def test_t46_an_instruction_contact_with_an_unreadable_assignment_records_it_onc
     assert _review_status(instruction) == "approved" and len(_unreadable(env)) == 1
 def test_t46_a_result_contact_with_an_unreadable_assignment_records_it_once_and_approves_nothing(env, decided,
                                                                                                monkeypatch):
-    from flowgate.card_settings import manual_stage
+    from flowgate.flow.card.settings.stages import manual as manual_stage
 
     key = _person_card(env, instruction="omit")
     real = manual_stage.person_result
@@ -100,7 +100,8 @@ def test_t46_a_result_contact_with_an_unreadable_assignment_records_it_once_and_
     assert _review_status(report) == "approved" and node_run(env, key)["status"] == "done"
 def test_t46_a_loop_end_contact_with_an_unreadable_assignment_records_it_once_and_approves_nothing(env, decided,
                                                                                                  monkeypatch, starts):
-    from flowgate.card_settings import assigned_review, legacy_adapter
+    from flowgate.flow.card.settings.review import assigned as assigned_review
+    from flowgate.flow.card.settings.runtime import run_reads
 
     key = flow(env, extra_settings=(("instruction", "omit"), ("review_count", 1)))
     roles(key, execution="not_used", review=B)
@@ -108,7 +109,7 @@ def test_t46_a_loop_end_contact_with_an_unreadable_assignment_records_it_once_an
     report = write_line(env, key, "report", "## 결과\n\n본문\n")["doc_id"]
     r1 = one(env, key, "result_review", 1)
     _loop_ended(env, r1, "review_passed")
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
     run, ref = {"run_id": REVIEW_RUN}, (r1["attempt_id"], "result_review", 1)
     repair = _break_reads(monkeypatch, "read")
     assigned_review.after_loop_end(FA, run, ref, False)
@@ -123,7 +124,7 @@ def test_t46_a_loop_end_contact_with_an_unreadable_assignment_records_it_once_an
 @pytest.mark.parametrize("stage", ["instruction", "result", "instruction_review"])
 def test_t46_an_open_node_whose_assignment_cannot_be_read_is_an_error_and_the_read_goes_on(env, decided, monkeypatch,
                                                                                           stage):
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     if stage == "instruction":
         key = _person_card(env)
@@ -135,21 +136,21 @@ def test_t46_an_open_node_whose_assignment_cannot_be_read_is_an_error_and_the_re
         start(env)
         save_instruction(env, key)
         assert one(env, key, "instruction_review", 1)["actor"] == "wait_setup"
-    legacy_adapter.settle_graph_run(FA)
+    run_reads.settle_graph_run(FA)
     assert _run_row(env)["idle_reason"] == "needs_intervention"
     repair = _break_reads(monkeypatch)
-    legacy_adapter.settle_graph_run(FA)
+    run_reads.settle_graph_run(FA)
     assert (_run_row(env)["status"], _run_row(env)["idle_reason"]) == ("idle", "error")      # never no_targets
     wire = _wire(env, key)
     assert (wire["wait_reason"], wire["stage_assignments"]) == (None, None)
     repair()
-    legacy_adapter.settle_graph_run(FA)
+    run_reads.settle_graph_run(FA)
     assert _run_row(env)["idle_reason"] == "needs_intervention"
 def test_e13_a_refused_result_review_loop_fails_with_its_own_code_and_no_other_ai(env, decided, monkeypatch):
     """(T-2 rework): the refused start is a system error. Each run read tries the review again with
     the same AI (a new review assignment, the next seq) until ``SYSTEM_ERROR_RETRY_LIMIT`` tries, then no more; its
     B-1 is recorded once (the tries are the assignments), no other AI is asked and nothing is approved."""
-    from flowgate.card_intervention import reasons
+    from flowgate.flow.card.intervention import reasons
 
     assert reasons.SYSTEM_ERROR_RETRY_LIMIT == LIMIT
     calls: list = []
@@ -177,7 +178,7 @@ def test_e13_a_result_review_whose_start_failed_for_a_moment_starts_on_the_next_
         env, decided, monkeypatch):
     """(T-2 rework): once the admission takes it again, the next run read starts the review (the
     next assignment, the same AI and submission), and its pass completes the card automatically."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     calls: list = []
     key = flow(env, extra_settings=(("instruction", "omit"), ("review_count", 1)))
@@ -194,7 +195,7 @@ def test_e13_a_result_review_whose_start_failed_for_a_moment_starts_on_the_next_
     assert len([c for c in calls if c.get("document_review_loop")]) == 2
     _read(env)
     assert one(env, key, "result_review", 3) is None                 # a review working: nothing tried again
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
     _review_end(env, rr, "review_passed")
     assert _review_status(report) == "approved" and node_run(env, key)["status"] == "done"
     assert one(env, key, "result_review", 2)["verdict"] == "passed"
@@ -225,7 +226,7 @@ def test_e13_a_refused_instruction_review_loop_records_its_code_on_the_node(env,
 def test_e13_an_instruction_review_whose_start_failed_for_a_moment_starts_on_the_next_read(env, decided, monkeypatch):
     """(T-2 rework): the retry that starts the instruction review clears the node's start error
     (no error family any more) and its pass approves the instruction and starts the result stage."""
-    from flowgate.card_settings import legacy_adapter
+    from flowgate.flow.card.settings.runtime import run_reads
 
     calls: list = []
     key = flow(env, extra_settings=(("instruction_review_count", 1), ("instruction_review_ai", B)))
@@ -242,7 +243,7 @@ def test_e13_an_instruction_review_whose_start_failed_for_a_moment_starts_on_the
     assert (ir["actor"], ir["provider_id"], ir["stage_state"], ir["intent_kind"]) == ("ai", B, "active", "execution")
     assert node_run(env, key)["dispatch_error_code"] is None         # the start error is over
     assert _wire(env, key)["intervention"] is None                   # its review works on it
-    monkeypatch.setattr(legacy_adapter, "submission_passed", lambda doc_id: True)
+    monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
     _review_end(env, ir, "review_passed")
     assert _review_status(instruction) == "approved"
     # the result stage's start: this harness ends the loop's execution before its run-end contact, so the run is idle

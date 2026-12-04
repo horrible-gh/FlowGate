@@ -7,10 +7,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.flow_gate.services import chat_settings_service as css
-from modules.flow_gate.services import chat_doc_settings_service as cds
-from modules.flow_gate.services import conversation_turn_service as turns
-from modules.flow_gate.services.ai_invoke import runtime, worker, provider_remote, provider_cli
+from flowgate.interaction.chat.runtime import settings as css
+from flowgate.interaction.chat.runtime import doc_settings as cds
+from flowgate.workspace.conversation.turns import turn as turns
+from flowgate.ai.invoke.engine import runtime, worker
+from flowgate.ai.invoke.engine.providers import remote as provider_remote, cli as provider_cli
 
 
 class Store:
@@ -41,13 +42,13 @@ class Store:
 @pytest.fixture
 def store(migrated_sqlite_db, monkeypatch):
     s = Store(migrated_sqlite_db("chat0043.db"))
-    for name in ["db.user_chat_settings", "db.user_conversation_settings", "db.conversation_turns",
-                 "services.chat_settings_service", "services.conversation_turn_service"]:
-        monkeypatch.setattr(importlib.import_module("modules.flow_gate." + name), "get_store", lambda: s)
+    for name in ["flowgate.interaction.chat.repository.user_chat_settings", "flowgate.interaction.chat.repository.user_chat_execution_limits", "flowgate.workspace.conversation.repository.user_conversation_settings", "flowgate.workspace.conversation.repository.conversation_turns",
+                 "flowgate.interaction.chat.runtime.settings", "flowgate.workspace.conversation.turns.turn"]:
+        monkeypatch.setattr(importlib.import_module(name), "get_store", lambda: s)
     monkeypatch.setattr(css, "resolve_command_policy", lambda *_: "user_approval")
     monkeypatch.setattr(turns, "_validate_document_for_append", lambda doc: {"doc_id": doc})
     monkeypatch.setattr(turns.message_image_service, "for_turn", lambda *_: [])
-    from modules.flow_gate.services import conversation_events
+    from flowgate.workspace.conversation.turns import events as conversation_events
     monkeypatch.setattr(conversation_events, "broadcast_turn_appended", lambda *_: 0)
     return s
 
@@ -67,29 +68,51 @@ def test_settings_preserve_legacy_counts_and_hybrid_limit(store):
     assert initial["checkpoint_max_turns"] == 5
 
 
-@pytest.mark.parametrize("cp,include,expected", [(3, True, 30), (38, True, 37), (38, False, 38), (None, True, 35)])
+@pytest.mark.parametrize("cp,include,expected", [(3, True, 30), (38, True, 37), (38, False, 38), (None, True, 30)])
 def test_hybrid_snapshot(monkeypatch, cp, include, expected):
     monkeypatch.setattr(cds, "checkpoint_safe", lambda *_: (cp, include) if cp else None)
     w = cds.context_window("u", "d", {"context_mode": "checkpoint_recent", "context_turns": 30, "checkpoint_max_turns": 10}, head_seq_of=lambda _: 40)
     assert w["after_seq"] == expected
     assert w["through_seq"] == 40
-    assert w["limit"] == (10 if cp else 5)
+    assert w["limit"] == 10
+    assert w["folded"] == expected
 
 
-def test_timeout_persisted_per_chat_and_user(store):
-    assert cds.get_settings("u", "a")["timeout_minutes"] is None
-    cds.save_settings("u", "a", {"timeout_minutes": 31}, project_id=None)
-    assert cds.get_settings("u", "a")["timeout_minutes"] == 31
-    assert cds.get_settings("u", "b")["timeout_minutes"] is None
-    assert cds.get_settings("other", "a")["timeout_minutes"] is None
-    cds.save_settings("u", "a", {"timeout_minutes": None}, project_id=None)
-    assert cds.get_settings("u", "a")["timeout_minutes"] is None
+@pytest.mark.parametrize("head,maximum,expected", [(89, 6, 83), (3, 6, 0), (0, 6, 0), (89, 1, 88)])
+def test_hybrid_without_checkpoint_uses_configured_maximum(monkeypatch, head, maximum, expected):
+    monkeypatch.setattr(cds, "checkpoint_safe", lambda *_: None)
+    w = cds.context_window("u", "d", {
+        "context_mode": "checkpoint_recent", "context_turns": 30, "checkpoint_max_turns": maximum,
+    }, head_seq_of=lambda _: head)
+    assert (w["after_seq"], w["folded"], w["limit"], w["through_seq"]) == (expected, expected, maximum, head)
+
+
+@pytest.mark.parametrize("cp,include,expected,limit", [(None, True, 84, 5), (38, True, 37, None), (38, False, 38, None)])
+def test_checkpoint_only_window_is_unchanged(monkeypatch, cp, include, expected, limit):
+    monkeypatch.setattr(cds, "checkpoint_safe", lambda *_: (cp, include) if cp else None)
+    w = cds.context_window("u", "d", {
+        "context_mode": "checkpoint", "context_turns": 30, "checkpoint_max_turns": 6,
+    }, head_seq_of=lambda _: 89)
+    assert (w["after_seq"], w["folded"], w["limit"]) == (expected, expected, limit)
+
+
+def test_timeout_persisted_per_user(store):
+    assert css.execution_limits_safe("u")["timeout_seconds"] is None
+    css.save_chat_settings("u", {"timeout_minutes": 31})
+    assert css.execution_limits_safe("u")["timeout_seconds"] == 1860
+    assert css.execution_limits_safe("other")["timeout_seconds"] is None
+    css.save_chat_settings("u", {"timeout_minutes": None})
+    assert css.execution_limits_safe("u")["timeout_seconds"] is None
+    with pytest.raises(cds.ChatDocSettingsError) as refused:
+        cds.save_settings("u", "a", {"timeout_minutes": 31})
+    assert refused.value.reason == "unknown_field"
 
 
 @pytest.mark.parametrize("value", [True, 0, -1, 1.5, "30", 10081])
 def test_timeout_bad_values(value):
-    with pytest.raises(cds.ChatDocSettingsError):
-        cds.save_settings("u", "d", {"timeout_minutes": value}, project_id=None)
+    with pytest.raises(css.ChatSettingsError) as refused:
+        css.validate_patch({"timeout_minutes": value})
+    assert refused.value.field == "timeout_minutes"
 
 
 def seed_turn(s, seq=1, speaker="user", participant="user:u"):
@@ -158,7 +181,7 @@ def test_api_stop_interrupts_wait(monkeypatch):
 
 
 def test_worker_page_hides_deleted_body_and_pins_upper_seq(store, monkeypatch):
-    from modules.flow_gate.services import conversation_query_service as query
+    from flowgate.workspace.conversation.turns import query
     seed_turn(store)
     seed_turn(store, 2)
     seed_turn(store, 3)
@@ -175,12 +198,12 @@ def test_worker_page_hides_deleted_body_and_pins_upper_seq(store, monkeypatch):
     session = query.list_turns(doc_id="d", actor=actor, after_seq=0, limit=10)
     assert len(session["turns"]) == 3
     assert session["turns"][0]["body"] == ""
-    from modules.flow_gate.services import conversation_markdown_service as markdown
+    from flowgate.workspace.conversation.turns import markdown
     assert markdown._row_to_legacy_turn(store._fetch_one("SELECT * FROM conversation_turns WHERE seq=1"))["body"] == "삭제된 메세지"
 
 
 def test_chat_watchdog_ignores_stall_but_enforces_finite_deadline(monkeypatch):
-    from modules.flow_gate.services.ai_invoke import provider_cli as cli
+    from flowgate.ai.invoke.engine.providers import cli
     monkeypatch.setattr(cli, "_svc", lambda: SimpleNamespace(_now_mono=lambda: 90000))
     monkeypatch.setattr(cli, "_absolute_remaining_sec", lambda r: float("inf") if r["chat_timeout_sec"] is None else -1)
     def no_observation(*_):

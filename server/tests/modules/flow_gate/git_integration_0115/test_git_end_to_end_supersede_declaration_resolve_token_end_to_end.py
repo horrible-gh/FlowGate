@@ -71,10 +71,10 @@ from test_git_integration_0115 import TestGitEndToEnd as _Scenario
 class TestGitEndToEnd(_Scenario):
     def test_supersede_declaration_resolve_token_end_to_end(self, origin_repo, monkeypatch):
         """A real zdiff3 session through the resolve-token route."""
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.git_service import GitServiceError
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.delivery.gate.merge.review import GitServiceError
+        from flowgate.infra.storage.paths import src_root
 
         sup = TestConflictSupersede0604
         group = "gitprj.default.0605"

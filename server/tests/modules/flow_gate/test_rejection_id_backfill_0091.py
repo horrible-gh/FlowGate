@@ -12,12 +12,12 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-from modules.flow_gate.db.backfills.rejection_id_backfill import (
+from flowgate.infra.db.backfills.rejection_id_backfill import (
     _backfill_items,
     run_rejection_id_backfill,
 )
-from modules.flow_gate.db.dialect import SQLITE
-from modules.flow_gate.workflow.rejection_identity import legacy_rejection_id
+from flowgate.infra.db.dialect import SQLITE
+from flowgate.flow.workflow.pipeline.rejection_identity import legacy_rejection_id
 
 _SERVER = Path(__file__).resolve().parents[3]
 _MIG = _SERVER / "sql" / "migrations"

@@ -49,15 +49,15 @@ _SERVER_DIR = Path(__file__).resolve().parents[3]
 _QUERIES_JSON = _SERVER_DIR / "sql" / "queries" / "queries.json"
 sys.path.insert(0, str(_SERVER_DIR))
 
-from modules.flow_gate.db import ai_invoke_paused_chains as db_paused  # noqa: E402
-from modules.flow_gate.db import ai_invoke_runs as db_runs  # noqa: E402
-from modules.flow_gate.db import question_items as db_question_items  # noqa: E402
-from modules.flow_gate.db import questions as db_questions  # noqa: E402
-from modules.flow_gate.services import q_answer_invoke_service  # noqa: E402
-from modules.flow_gate.services import q_service  # noqa: E402
-from modules.flow_gate.services.ai_invoke import finalize  # noqa: E402
-from modules.flow_gate.services.ai_invoke import review  # noqa: E402
-from modules.flow_gate.services.ai_invoke import runtime as ai_runtime  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_paused_chains as db_paused  # noqa: E402
+from flowgate.ai.invoke.repository import ai_invoke_runs as db_runs  # noqa: E402
+from flowgate.workspace.question.repository import question_items as db_question_items  # noqa: E402
+from flowgate.workspace.question.repository import questions as db_questions  # noqa: E402
+from flowgate.ai.invoke import q_answer_invoke as q_answer_invoke_service  # noqa: E402
+from flowgate.workspace.question import q as q_service  # noqa: E402
+from flowgate.ai.invoke.engine import finalize  # noqa: E402
+from flowgate.ai.invoke.engine import review  # noqa: E402
+from flowgate.ai.invoke.engine import runtime as ai_runtime  # noqa: E402
 
 _REAL_MARK_RESPONDER_FAILED = q_service.mark_responder_failed
 
@@ -646,7 +646,7 @@ def store(tmp_path, migrated_sqlite_db):
     acols = {r["name"] for r in mock_db._conn.execute("PRAGMA table_info(answers)")}
     assert {"author_requested_provider_id", "author_provider_source", "author_fallback_used"} <= acols
 
-    from modules.flow_gate.db import connection as conn_mod
+    from flowgate.infra.db import connection as conn_mod
     original = conn_mod.STORE
 
     class _PatchedStore(conn_mod.FlowGateStore):
@@ -659,7 +659,9 @@ def store(tmp_path, migrated_sqlite_db):
 
     conn_mod.STORE = _PatchedStore()
 
-    from modules.flow_gate.db import projects, users, groups, documents as db_docs
+    from flowgate.workspace.project.repository import projects, groups
+    from flowgate.account.identity.repository import users
+    from flowgate.workspace.document.repository import documents as db_docs
     projects.create({"project_id": PROJECT, "project_name": "P661"})
     users.create({"user_id": USER, "username": "u661", "email": "u661@e", "password": "x"})
     groups.create({"group_id": SQL_GROUP, "project_id": PROJECT, "module": "none", "title": "G"})
@@ -793,7 +795,7 @@ class TestQServiceGuards:
         assert _item_row(item_id)["responder_state"] == "answered"
 
     def test_mark_failed_records_code_and_announces_once(self, store, monkeypatch):
-        from modules.flow_gate.workflow import event_logger
+        from flowgate.flow.workflow.pipeline import event_logger
 
         item_id = _ai_question()
         db_question_items.claim_responder_dispatch(item_id, RESPONDER, "aip_reviewer", "header")
@@ -823,7 +825,7 @@ class TestQServiceGuards:
         }
 
     def test_escalate_is_owned_by_the_dispatched_run_and_writes_no_answer(self, store, monkeypatch):
-        from modules.flow_gate.workflow import event_logger
+        from flowgate.flow.workflow.pipeline import event_logger
 
         item_id = _ai_question()
         db_question_items.claim_responder_dispatch(item_id, RESPONDER)
@@ -856,7 +858,7 @@ class TestQServiceGuards:
     # -- review rej_01M4HRWSVP3M0BSH findings 3/4: one answer per item, none after escalate --
 
     def test_an_escalated_responder_cannot_answer_afterwards(self, store, monkeypatch):
-        from modules.flow_gate.workflow import event_logger
+        from flowgate.flow.workflow.pipeline import event_logger
 
         monkeypatch.setattr(event_logger, "log_question_responder_event", lambda **kw: {})
         item_id = _ai_question()
@@ -1144,7 +1146,7 @@ class TestQServiceGuards:
         # escalated item is still open, so resume_chain is never reached. the earlier implementation: the gate
         # holds on the parked hop's OWN items, so the item is the requester's -- as it always
         # is in production, a responder is only ever dispatched for those.
-        from modules.flow_gate.services import ai_invoke_service
+        from flowgate.ai.invoke import service as ai_invoke_service
 
         item_id = _ai_question(asker_run=REQUESTER)
         db_question_items.claim_responder_dispatch(item_id, RESPONDER)
@@ -1171,19 +1173,19 @@ class TestQServiceGuards:
 class TestRoutes:
     @pytest.fixture(autouse=True)
     def _perm(self):
-        with patch("modules.flow_gate.api.v1.q_tapi_routes.has_permission", return_value=True):
+        with patch("flowgate.workspace.question.tapi_routes.has_permission", return_value=True):
             yield
 
     def _client(self):
         from fastapi import FastAPI
         from starlette.testclient import TestClient
-        from modules.flow_gate.api.v1 import q_tapi_routes
+        from flowgate.workspace.question import tapi_routes as q_tapi_routes
         app = FastAPI()
         app.include_router(q_tapi_routes.router)
         return TestClient(app, raise_server_exceptions=True)
 
     def _edit_token(self, tmp_path, *, ai_run_id=None, doc_ref=SQL_DOC):
-        from modules.flow_gate.services import token_service
+        from flowgate.account.identity.tokens import service as token_service
         # token_scratch.create refuses a scratch path outside the storage root (pytest's
         # tmp_path always is); the on-disk scratch is irrelevant to these route tests.
         with (
@@ -1196,8 +1198,8 @@ class TestRoutes:
             )["raw_token"]
 
     def _session(self):
-        from modules.flow_gate.auth.jwt_service import create_access_token
-        from modules.flow_gate.db.connection import get_store
+        from flowgate.account.identity.auth.jwt_service import create_access_token
+        from flowgate.infra.db.connection import get_store
         get_store()._db.execute("UPDATE users SET is_active = 1 WHERE user_id = ?", [USER])
         return create_access_token(USER, "u661", [])[0]
 
@@ -1227,7 +1229,7 @@ class TestRoutes:
 
     def test_a_token_bound_run_keeps_its_run_id_even_without_a_live_record(self, store, tmp_path):
         item_id = _ai_question()
-        with patch("modules.flow_gate.services.ai_invoke.runtime.get_run_record", return_value=None):
+        with patch("flowgate.ai.invoke.engine.runtime.get_run_record", return_value=None):
             resp = self._client().post(
                 f"/api/v1/q/{SQL_DOC}/items/{item_id}/answers",
                 json={"body": "answer"},
@@ -1252,14 +1254,15 @@ class TestRoutes:
         assert len(q_service.get_qa_detail(SQL_DOC)["items"]) == 1
 
     def test_escalate_route_requires_the_dispatched_responder_token(self, store, tmp_path, monkeypatch):
-        from modules.flow_gate.workflow import event_logger
+        from flowgate.flow.workflow.pipeline import event_logger
 
         item_id = _ai_question()
         db_question_items.claim_responder_dispatch(item_id, RESPONDER)
         monkeypatch.setattr(event_logger, "log_question_responder_event", lambda **kw: {})
         client = self._client()
         url = f"/api/v1/q/{SQL_DOC}/items/{item_id}/escalate"
-        body = {"reason": "Requirement choice between A and B — business decision."}
+        body = {"reason": "Requirement choice between A and B — business decision.",
+                "policy_item": "UI choices that really need the user's judgement are asked"}
         assert client.post(url, json=body,
                            headers={"Authorization": f"Bearer {self._session()}"}).status_code == 403
         assert client.post(url, json=body,
@@ -1270,6 +1273,13 @@ class TestRoutes:
         assert client.post(url, json={"reason": "  "}, headers={
             "Authorization": f"Bearer {self._edit_token(tmp_path, ai_run_id=RESPONDER)}",
         }).status_code == 422
+        # F57 ⓪ rule 3: a hand-off naming no policy item is refused and the item stays the responder's (the AI's turn)
+        for no_item in ({"reason": body["reason"]}, {"reason": body["reason"], "policy_item": "  "}):
+            refused = client.post(url, json=no_item, headers={
+                "Authorization": f"Bearer {self._edit_token(tmp_path, ai_run_id=RESPONDER)}",
+            })
+            assert refused.status_code == 422 and refused.json()["error"]["code"] == "policy_item_required"
+            assert _item_row(item_id)["responder_state"] == "dispatched"
         resp = client.post(url, json=body, headers={
             "Authorization": f"Bearer {self._edit_token(tmp_path, ai_run_id=RESPONDER)}",
         })

@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import pytest
 
-from modules.flow_gate.documents.routers import documents as docs
-from modules.flow_gate.services import workflow_decision_service as workflow
+from flowgate.workspace.document.core import routes as docs
+from flowgate.flow.workflow.decision import service as workflow
 
 
 WP_ID = "flowgate.default.0600.0004-WP"
@@ -36,7 +36,7 @@ def test_descriptor_preserves_wp_revision_step_without_execution_payload(
         docs.document_service, "get_document",
         lambda doc_id: {"doc_id": doc_id, "type_code": "WP"},
     )
-    from modules.flow_gate.db import workflow_sequences as wfseq
+    from flowgate.flow.workflow.repository import workflow_sequences as wfseq
     monkeypatch.setattr(wfseq, "get_sequence_items", lambda _sid: items)
     head = next(item for item in items if item["item_seq"] == item_seq)
     descriptor = docs._work_plan_instruction_descriptor(9, head)
@@ -118,8 +118,8 @@ def test_auto_approved_workplan_head_without_instruction_document_is_now_server_
     }
     heads = iter([head, None])
     monkeypatch.setattr(workflow.db_wfseq, "get_effective_head", lambda _sid: next(heads, None))
-    from modules.flow_gate.db import users as db_users
-    from modules.flow_gate.workflow.routers import workflow as workflow_router
+    from flowgate.account.identity.repository import users as db_users
+    from flowgate.flow.workflow.pipeline import routes as workflow_router
     monkeypatch.setattr(db_users, "get_by_id", lambda uid: {"user_id": uid, "is_admin": 1})
     monkeypatch.setattr(
         workflow_router, "_get_user_permissions", lambda _user: {"document.approve"},

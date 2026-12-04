@@ -22,7 +22,7 @@ from tests.modules.flow_gate.test_flow_archive_v02test_0002 import (
 def test_worker_token_is_not_a_user(env):
     assert call(env, "post", expected=403, token="worker")["error"]["code"] == "token_kind_not_allowed"
 def test_archive_rechecks_after_get_and_duplicate_requests_are_idempotent(env, monkeypatch):
-    from modules.flow_gate.graph_workflow.store import run_store
+    from flowgate.flow.graph.store import run_store
     seed_run(env)
     seed_decision(env)
     assert call(env)["eligible"]
@@ -38,7 +38,7 @@ def test_archive_rechecks_after_get_and_duplicate_requests_are_idempotent(env, m
     call(env, "post", "restore")
     assert len(env["events"]) == 2
 def test_concurrent_archive_updates_once(env):
-    from modules.flow_gate.graph_workflow.services import flow_archive
+    from flowgate.flow.graph.canvas import flow_archive
     def archive(_):
         return flow_archive.change(FLOW, "reader", True, lambda *args: None)
     with ThreadPoolExecutor(max_workers=2) as pool:

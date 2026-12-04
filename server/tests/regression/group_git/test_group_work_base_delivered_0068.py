@@ -26,7 +26,7 @@ from tests.regression.group_git.test_group_work_base_scope_0665 import (  # noqa
 
 def _seed_documents_directly(monkeypatch):
     """The TR rows below are seeded straight into the store (no card edit in play)."""
-    from modules.flow_gate.graph_workflow.services import card_document_ports as ports
+    from flowgate.flow.graph.ports import card_document_ports as ports
 
     def passthrough(_operation, *args, **_kwargs):
         return next(a for a in reversed(args) if callable(a))()
@@ -49,8 +49,8 @@ def _deliver(proj, gid: str, ref: str) -> str:
 
 
 def test_update_after_the_group_merged_its_own_branch_into_the_work_base(proj, monkeypatch):
-    from modules.flow_gate.db import git_integration as db_git
-    from modules.flow_gate.services import git_service as svc
+    from flowgate.delivery.gate.repository import git_integration as db_git
+    from flowgate.delivery.gate.merge import review as svc
     _seed_documents_directly(monkeypatch)
     gid = proj.group(40, work_base="v0.2")
     c1 = proj.commit(gid, "delivered.txt", "d\n")
@@ -74,8 +74,8 @@ def test_update_after_the_group_merged_its_own_branch_into_the_work_base(proj, m
 
 
 def test_group_work_that_reached_the_work_base_off_its_own_branch_still_fails_rule_6(proj, monkeypatch):
-    from modules.flow_gate.services import git_service as svc
-    from modules.flow_gate.services.git_service import GitServiceError
+    from flowgate.delivery.gate.merge import review as svc
+    from flowgate.delivery.gate.merge.review import GitServiceError
     _seed_documents_directly(monkeypatch)
     gid = proj.group(41, work_base="v0.2")
     branch = gid.replace(".", "_")

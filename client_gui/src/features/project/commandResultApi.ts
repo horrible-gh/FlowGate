@@ -30,6 +30,15 @@ export interface FlowCommandNode {
   readonly detail: string | null
 }
 
+/** F138: why a card's AI was refused at its start — the reason code, the refused AI and its owner (names as the server told them). */
+export interface FlowCommandRefusalCause {
+  readonly reason: string
+  readonly providerId: string | null
+  readonly providerName: string | null
+  /** the personal AI's owner (username); null for a system AI or when not told. */
+  readonly ownerName: string | null
+}
+
 export interface FlowCommandFailure {
   readonly nodeKey: string | null
   readonly title: string | null
@@ -37,6 +46,8 @@ export interface FlowCommandFailure {
   readonly detail: string | null
   readonly at: string | null
   readonly role: string | null
+  /** F138: present only when the server told a refused card AI's cause. */
+  readonly cause?: FlowCommandRefusalCause | null
 }
 
 /** a card of the latest waiting command that waits on a person's intervention. `reason` is the
@@ -90,6 +101,8 @@ export interface FlowCommandMessage {
   readonly launchNo: number | null
   readonly errorText: string | null
   readonly error: boolean
+  /** F138 v3 (C6): a refused start's card AI cause, when the server told it (its sentence goes into the full error). */
+  readonly cause?: FlowCommandRefusalCause | null
 }
 
 export interface FlowCommandResult {
@@ -134,7 +147,15 @@ const count = (value: unknown): number => (typeof value === 'number' && Number.i
 function toFailure(raw: unknown): FlowCommandFailure | null {
   if (!raw || typeof raw !== 'object') return null
   const f = raw as Raw
-  return { nodeKey: str(f.node_key), title: str(f.title), code: String(f.code ?? ''), detail: str(f.detail), at: str(f.at), role: str(f.role) }
+  const cause = toRefusalCause(f.cause)
+  return { nodeKey: str(f.node_key), title: str(f.title), code: String(f.code ?? ''), detail: str(f.detail), at: str(f.at), role: str(f.role), ...(cause ? { cause } : {}) }
+}
+
+function toRefusalCause(raw: unknown): FlowCommandRefusalCause | null {
+  if (!raw || typeof raw !== 'object') return null
+  const c = raw as Raw
+  const reason = str(c.reason)
+  return reason ? { reason, providerId: str(c.provider_id), providerName: str(c.provider_name), ownerName: str(c.owner_name) } : null
 }
 
 function toRoleUses(value: unknown): FlowCommandRoleUse[] {
@@ -152,7 +173,9 @@ function toModel(raw: unknown, many: boolean): FlowCommandModel | null {
 
 function toMessage(raw: Raw, index: number): FlowCommandMessage {
   const kind = raw.kind === 'invocation' ? 'invocation' : 'event'
+  const cause = toRefusalCause(raw.cause)
   return {
+    ...(cause ? { cause } : {}),
     kind,
     key: `${index}:${str(raw.inv_id) ?? str(raw.code) ?? ''}`,
     event: str(raw.event),

@@ -74,10 +74,10 @@ class TestGitEndToEnd(_Scenario):
         # like an ordinary run failure -- the server tells the two apart using the
         # underlying ai-invoke run's end_reason (§4.1 of 0187's cancel branch stamps
         # end_reason="cancelled").
-        from modules.flow_gate.db import git_integration as db_git
-        from modules.flow_gate.services import git_service as svc
-        from modules.flow_gate.services.ai_invoke import diagnostics as ai_diagnostics
-        from modules.flow_gate.storage.paths import src_root
+        from flowgate.delivery.gate.repository import git_integration as db_git
+        from flowgate.delivery.gate.merge import review as svc
+        from flowgate.ai.invoke.engine import diagnostics as ai_diagnostics
+        from flowgate.infra.storage.paths import src_root
 
         group = "gitprj.default.0147"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
