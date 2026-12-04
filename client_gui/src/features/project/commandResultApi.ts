@@ -101,6 +101,8 @@ export interface FlowCommandMessage {
   readonly launchNo: number | null
   readonly errorText: string | null
   readonly error: boolean
+  /** F138 v3 (C6): a refused start's card AI cause, when the server told it (its sentence goes into the full error). */
+  readonly cause?: FlowCommandRefusalCause | null
 }
 
 export interface FlowCommandResult {
@@ -171,7 +173,9 @@ function toModel(raw: unknown, many: boolean): FlowCommandModel | null {
 
 function toMessage(raw: Raw, index: number): FlowCommandMessage {
   const kind = raw.kind === 'invocation' ? 'invocation' : 'event'
+  const cause = toRefusalCause(raw.cause)
   return {
+    ...(cause ? { cause } : {}),
     kind,
     key: `${index}:${str(raw.inv_id) ?? str(raw.code) ?? ''}`,
     event: str(raw.event),

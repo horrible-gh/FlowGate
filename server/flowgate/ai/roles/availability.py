@@ -39,6 +39,29 @@ def check_availability(provider_id, level, user_id=None, project_id=None):
         return "registry_unreadable"
 
 
+# F138 v3 (시안 qek7riij v3 §2): the role assignment stage's cause of an unusable card AI (``check_availability``) as the
+# refusal reason code the screens word -- the run result window's cause box and the AI 사용 불가 badge, the same codes
+# as a start refusal (``ai_disabled`` ...). ``inactive`` splits by whose AI it is (a personal AI's owner or an admin
+# turned it off). Any other cause has no reason code (None: shown as before).
+ASSIGNMENT_REFUSAL_REASONS = {"deleted": "ai_deleted", "not_allowed_in_project": "ai_not_allowed",
+                              "personal_not_runnable": "personal_not_runnable",
+                              "registry_unreadable": "ai_check_unreadable"}
+
+
+def assignment_refusal_reason(cause, provider_id=None, row=None):
+    """The refusal reason code of the assignment cause ``cause`` (see ``ASSIGNMENT_REFUSAL_REASONS``); ``inactive``
+    reads the AI's row (``row`` when the caller has it) -- a system AI is ``system_ai_disabled``, any other (or a row
+    that cannot be read) ``ai_disabled``. Never raises."""
+    if cause != "inactive":
+        return ASSIGNMENT_REFUSAL_REASONS.get(cause)
+    if row is None and isinstance(provider_id, str) and provider_id:
+        try:
+            row = isolated_read(lambda: lookup(provider_id), "fg_role_refusal_read")
+        except Exception:
+            row = None
+    return "system_ai_disabled" if (row or {}).get("owner_scope") == "system" else "ai_disabled"
+
+
 def selectable_ais(user_id):
     def read_rows():
         rows = list(ai_providers.list_scope(None))

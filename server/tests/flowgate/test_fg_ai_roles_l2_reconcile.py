@@ -127,8 +127,9 @@ def test_k3_an_unavailable_instruction_reviewer_waits_and_only_an_explicit_comma
     ir = one(env, key, "instruction_review", 1)
     assert (ir["actor"], ir["cause"]) == ("wait_unavailable", "deleted")
     wire = _wire(env, key)
+    # F138 v3 (C9): the badge's wait reason tells the reason code of the assignment cause ``deleted``
     assert wire["wait_reason"] == {"code": "ai_unavailable", "role": "review", "stage": "instruction_review", "seq": 1,
-                                   "detail": "deleted"}
+                                   "detail": "ai_deleted"}
     assert node_run(env, key)["dispatch_error_code"] == "ai_unavailable:deleted"
     assert _sql(env["db"], "SELECT status, idle_reason FROM graph_runs")[0] == {"status": "idle", "idle_reason": "error"}
     stored(key, "instruction_review_ai", Y)

@@ -178,7 +178,12 @@ export default {
       project_inactive: 'The project is inactive',
       owner_check_unreadable: "The owner's access could not be checked (run again shortly)",
       stored_provider_not_selectable: 'The AI stored on the card cannot be used now',
+      system_ai_disabled: 'An admin turned the card AI off',
+      ai_deleted: 'The card AI was deleted',
+      ai_not_allowed: 'An AI not allowed in this project',
+      ai_check_unreadable: "The AI's details could not be checked",
     },
+    ai_unavailable_tip_more: 'You can see the cause in the run result [Details]',
     // a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // Working (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
     card_states: {

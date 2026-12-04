@@ -92,8 +92,23 @@ export const CARD_INTERVENTION_REASONS: Readonly<Record<string, string>> = {
  * (and the Inspector state pill). An `ai_unavailable` card's reason is then `start_refusal:<reason>`; a reason this
  * screen does not know is shown as its code.
  */
-export const CARD_REFUSAL_REASONS = ['owner_no_project_access', 'owner_inactive', 'owner_missing', 'ai_disabled', 'personal_not_runnable', 'project_inactive', 'owner_check_unreadable', 'stored_provider_not_selectable'] as const
+export const CARD_REFUSAL_REASONS = ['owner_no_project_access', 'owner_inactive', 'owner_missing', 'ai_disabled', 'personal_not_runnable', 'project_inactive', 'owner_check_unreadable', 'stored_provider_not_selectable',
+  // F138 v3 §2: the role assignment stage's causes, told by the server as these codes in the wait's detail
+  'system_ai_disabled', 'ai_deleted', 'ai_not_allowed', 'ai_check_unreadable'] as const
 const REFUSAL_PREFIX = 'start_refusal:'
+
+/**
+ * F138 v3 (C4/C5/C9): the cause the AI 사용 불가 badge's bubble names after "AI 사용 불가 · " — a refused card AI's
+ * reason worded (`cardStateReasonText`); null for another state, or a card whose cause is not told (an older record:
+ * the bubble then says "AI 사용 불가" alone).
+ */
+export function aiUnavailableTipReason(
+  state: { readonly key: string; readonly reason?: string | null } | null | undefined,
+  t: (key: string) => string,
+): string | null {
+  if (state?.key !== 'ai_unavailable' || !state.reason?.startsWith(REFUSAL_PREFIX)) return null
+  return reasonText(state, t)
+}
 
 /** F98-4: the failure causes of a closed review loop (an intervention's `stop_detail`) worded by message key
  * (`gui.designer.center.card_intervention_causes.*`), shown as `<sentence>(<code>)`; any other cause as sent. */
@@ -187,7 +202,9 @@ function runCardStateView(run: CardRunFacts | null | undefined): CardStateView |
     const key = run?.question === true ? 'waiting_answer' : wait.code as CardStateKey
     const tone = key === 'ai_unavailable' ? 'danger' : key === 'ai_setup_required' ? 'warning' : 'neutral'
     // F138 TC4: a refused card AI tells its real cause (the badge's hover), not the bare start_refused code
-    const refusal = key === 'ai_unavailable' ? run?.startRefusalReason?.trim() : ''
+    // F138 v3 (C9): the role assignment stage's cause comes as the wait's detail (`ai_disabled` ...) — the same words
+    const told = wait.detail && (CARD_REFUSAL_REASONS as readonly string[]).includes(wait.detail) ? wait.detail : ''
+    const refusal = key === 'ai_unavailable' ? run?.startRefusalReason?.trim() || told : ''
     const reason = refusal ? `${REFUSAL_PREFIX}${refusal}` : wait.detail || wait.role || null
     const named = key === 'manual_write_wait' ? WRITE_WAIT_LABELS[wait.role ?? ''] : undefined
     const shown = view(key, 'awaiting', tone, reason)

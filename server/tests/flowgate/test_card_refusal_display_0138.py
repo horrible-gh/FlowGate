@@ -189,3 +189,48 @@ def test_a_refused_card_ai_reason_reaches_the_node_wire_and_the_command_result(e
     event = next(m for m in result["messages"] if m.get("event") == "failure" and m.get("code") == "stage_failed")
     assert event["cause"]["reason"] == "owner_no_project_access"
     print("F138 TC4:", json.dumps(failure["cause"], ensure_ascii=False, sort_keys=True), "| run", run.get("run_id"))
+
+
+# ---- 시안 v3 (qek7riij v3): C6 / C8 / C9 / C10 and §2 -------------------------------------------------------------
+
+@pytest.mark.parametrize("cause, owner_scope, reason", [
+    ("inactive", "user", "ai_disabled"), ("inactive", "system", "system_ai_disabled"), ("deleted", None, "ai_deleted"),
+    ("not_allowed_in_project", None, "ai_not_allowed"), ("personal_not_runnable", None, "personal_not_runnable"),
+    ("registry_unreadable", None, "ai_check_unreadable"), ("not_selectable", None, None), (None, None, None)])
+def test_v3_assignment_causes_are_told_as_the_refusal_reason_codes(cause, owner_scope, reason):
+    from flowgate.ai.roles import availability
+    row = {"owner_scope": owner_scope} if owner_scope else None
+    assert availability.assignment_refusal_reason(cause, "aip_x", row=row if cause == "inactive" else None) == reason
+
+
+def test_v3_an_unreadable_inactive_ai_is_told_as_the_personal_ai_turned_off(monkeypatch):
+    from flowgate.ai.roles import availability
+
+    def broken(_pid):
+        raise RuntimeError("registry down")
+    monkeypatch.setattr(availability, "lookup", broken)
+    assert availability.assignment_refusal_reason("inactive", "aip_x") == "ai_disabled"
+
+
+def test_v3_c6_the_refused_record_tells_its_reason_in_place_of_the_generic_detail():
+    from flowgate.flow.graph.run import command_result as cr
+    error = "result: admission_refused (provider_unavailable)\ndetail: The selected AI provider is not enabled for this project."
+    assert cr._with_reason(error, "owner_no_project_access") == \
+        "result: admission_refused (provider_unavailable)\nreason: owner_no_project_access"
+    cause = {"reason": "owner_no_project_access", "provider_id": Y, "provider_name": "n", "owner_name": "o"}
+    failures = [{"node_key": "gn_1", "code": "stage_failed", "cause": cause}]
+    record = {"result": "admission_refused", "target_node_key": "gn_1", "requested_ai_id": Y}
+    assert cr._record_refusal(record, failures) == cause
+    assert cr._record_refusal({**record, "requested_ai_id": "aip_other"}, failures) is None      # another AI's refusal
+    assert cr._record_refusal({**record, "target_node_key": "gn_2"}, failures) is None           # another card's
+    assert cr._record_refusal({**record, "result": "call_failed"}, failures) is None
+
+
+def test_v3_c8_one_refusal_of_a_card_role_and_ai_is_one_message():
+    from flowgate.flow.graph.run import command_result as cr
+    refused = {"result": "admission_refused", "ai_run_id": None, "target_node_key": "gn_1", "inv_role": "execution",
+               "result_detail": "provider_unavailable", "requested_ai_id": Y}
+    launched = {"result": "succeeded", "ai_run_id": "aiv_1", "target_node_key": "gn_1", "inv_role": "execution"}
+    records = [dict(refused, inv_id="r1"), dict(refused, inv_id="r2"), dict(launched, inv_id="l1"),
+               dict(refused, inv_id="r3", inv_role="review"), dict(refused, inv_id="r4", requested_ai_id="aip_z")]
+    assert [r["inv_id"] for r in cr._one_refusal_each(records)] == ["r1", "l1", "r3", "r4"]

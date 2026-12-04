@@ -17,7 +17,7 @@ import type { FlowGateNodeData } from '@/features/designer/center/canvas/vueFlow
 import { CARD_REFUSAL_REASONS, cardStateReasonText, cardStateView, type CardRunFacts } from '@/features/designer/center/graph/cardStateView'
 import RunResultWindow from '@/features/ai/runResult/RunResultWindow.vue'
 import runResultMessages from '@/features/ai/runResult/messages'
-import { REFUSAL_REASONS } from '@/features/ai/runResult/runResultView'
+import { REFUSAL_REASONS, copyText, eventLine, failureLine, messageErrorText, nodeLine, refusalCause } from '@/features/ai/runResult/runResultView'
 import AiRoleSelect from '@/features/ai/roles/AiRoleSelect.vue'
 import { toFlowCommandResult } from '@/features/project/commandResultApi'
 import { toCardAiRoles } from '@/features/document/api/settingsRoleValues'
@@ -25,6 +25,9 @@ import { cardRoleRows } from '@/features/designer/inspector/features/settings/ca
 import { prepareInspectorI18n } from './inspector/support/inspectorSupport'
 
 const i18n = prepareInspectorI18n()
+i18n.global.mergeLocaleMessage('ko', { gui: { runResult: runResultMessages.ko } })
+const tr = (key: string, values?: Record<string, unknown>) => (values ? i18n.global.t(key, values) : i18n.global.t(key))
+const te = (key: string) => i18n.global.te(key, 'ko')
 type Locale = 'ko' | 'en' | 'ja'
 const LOCALES: readonly Locale[] = ['ko', 'en', 'ja']
 const DESIGNER = { ko, en, ja } as const
@@ -54,13 +57,44 @@ describe('TC4 — the AI 사용 불가 badge words the refused card AI reason', 
     expect(cardStateReasonText(cardStateView(refused({ startRefusalReason: 'something_new' })), t)).toBe('something_new')
   })
 
-  it('the hover is on the card head badge: "AI 사용 불가 (카드 AI 소유자에게 프로젝트 권한 없음)"', () => {
+  it('v3 C4: the card head badge shows a 2-line bubble on hover and on keyboard focus, never a title tooltip', async () => {
     const data: FlowGateNodeData = { kind: 'task', title: '카드', state: 'in_progress', selected: false,
       cardState: cardStateView(refused({ startRefusalReason: 'owner_no_project_access' }))! }
-    wrapper = mount(FlowNodeCard, { props: { id: 'gn_refused', data }, global: { plugins: [i18n], stubs: { Handle: true } } })
+    wrapper = mount(FlowNodeCard, { props: { id: 'gn_refused', data }, global: { plugins: [i18n], stubs: { Handle: true } }, attachTo: document.body })
     const badge = wrapper.get('[data-test="designer-canvas-node-card-state"]')
     expect(badge.attributes('data-state')).toBe('ai_unavailable')
-    expect(badge.attributes('title')).toBe('AI 사용 불가 (카드 AI 소유자에게 프로젝트 권한 없음)')
+    expect(badge.attributes('title')).toBeUndefined()
+    expect(badge.attributes('aria-label')).toBe('AI 사용 불가 · 카드 AI 소유자에게 프로젝트 권한 없음')
+    expect(badge.attributes('tabindex')).toBe('0')
+    expect(document.body.querySelector('[data-test="ai-unavailable-tip"]')).toBeNull()
+    await badge.trigger('mouseenter')
+    const tip = document.body.querySelector('[data-test="ai-unavailable-tip"]')!
+    expect(tip.getAttribute('role')).toBe('tooltip')
+    expect(tip.querySelector('[data-test="ai-unavailable-tip-cause"]')!.textContent).toBe('AI 사용 불가 · 카드 AI 소유자에게 프로젝트 권한 없음')
+    expect(tip.querySelector('[data-test="ai-unavailable-tip-more"]')!.textContent).toBe('실행 결과 [상세]에서 원인을 볼 수 있습니다')
+    expect(badge.attributes('aria-describedby')).toBe(tip.id)
+    await badge.trigger('mouseleave')
+    expect(document.body.querySelector('[data-test="ai-unavailable-tip"]')).toBeNull()
+    await badge.trigger('focus')
+    expect(document.body.querySelector('[data-test="ai-unavailable-tip"]')).not.toBeNull()
+  })
+
+  it('v3 C4: a card whose cause is not told (an older record) shows "AI 사용 불가" alone', async () => {
+    const data: FlowGateNodeData = { kind: 'task', title: '카드', state: 'in_progress', selected: false, cardState: cardStateView(refused())! }
+    wrapper = mount(FlowNodeCard, { props: { id: 'gn_old', data }, global: { plugins: [i18n], stubs: { Handle: true } }, attachTo: document.body })
+    await wrapper.get('[data-test="designer-canvas-node-card-state"]').trigger('mouseenter')
+    expect(document.body.querySelector('[data-test="ai-unavailable-tip-cause"]')!.textContent).toBe('AI 사용 불가')
+    expect(document.body.querySelector('[data-test="ai-unavailable-tip-more"]')).toBeNull()
+  })
+
+  it('v3 C9: the role assignment stage\'s cause (the wait\'s detail) is worded, never the bare code', () => {
+    const off = (detail: string) => refused({ dispatchErrorCode: `ai_unavailable:${detail}`, waitReason: { code: 'ai_unavailable', role: 'execution', detail } })
+    const t = (key: string) => (ko.designer.center.card_refusal_reasons as Record<string, string>)[key.split('.').pop()!] ?? key
+    expect(cardStateReasonText(cardStateView(off('ai_disabled')), t)).toBe('소유자가 카드 AI를 꺼 둠')
+    expect(cardStateReasonText(cardStateView(off('system_ai_disabled')), t)).toBe('관리자가 카드 AI를 꺼 둠')
+    expect(cardStateReasonText(cardStateView(off('ai_deleted')), t)).toBe('카드 AI가 삭제됨')
+    expect(cardStateReasonText(cardStateView(off('ai_not_allowed')), t)).toBe('프로젝트에서 허용되지 않은 AI')
+    expect(cardStateReasonText(cardStateView(off('ai_check_unreadable')), t)).toBe('AI 정보 확인 실패')
   })
 })
 
@@ -108,6 +142,49 @@ describe('TC4 — the run result window shows the real cause', () => {
     expect(document.body.querySelector('[data-test="run-result-cause"]')).toBeNull()
   })
 
+  it('v3 C1/C2: the failure line and the steps line say "AI를 시작하지 못했습니다" with no code', () => {
+    wrapper = mount(RunResultWindow, { props: { result: failedResult(OWNER), open: true }, global: { plugins: [i18n] }, attachTo: document.body })
+    const line = document.body.querySelector('[data-test="run-result-failure"]')!.textContent!
+    expect(line).toContain('F138 소유자 AI 작업: AI를 시작하지 못했습니다')
+    expect(line).not.toContain('(')
+    expect(line).not.toContain('start_refused')
+    expect(nodeLine(tr, te, failedResult(OWNER).nodes[0])).toBe('F138 소유자 AI 작업 · 실패 (AI를 시작하지 못했습니다)')
+    // another stage failure keeps its own words
+    const other = { ...failedResult(OWNER).nodes[0], detail: 'review_not_started: document_not_submitted' }
+    expect(nodeLine(tr, te, other)).toBe('F138 소유자 AI 작업 · 실패 (단계를 진행하지 못했습니다)')
+  })
+
+  it('v3 C10: an unusable card AI (role assignment stage) says "AI를 사용할 수 없습니다" with no code, and shows the ai_disabled cause box', () => {
+    const off = toFlowCommandResult({
+      run_id: 'run_6', flow_id: 'f', command_seq: 1, latest: true, scope: 'full', ended: true, state: 'failed', idle_reason: 'error',
+      next_state: 'error', counts: { done: 0, failed: 1, waiting: 0 },
+      nodes: [{ node_key: 'gn_2', title: 'F138 소유자 AI 작업', status: 'open', outcome: 'failed', reason: 'ai_unavailable', detail: 'ai_disabled' }],
+      failure: { node_key: 'gn_2', title: 'F138 소유자 AI 작업', code: 'ai_unavailable', role: 'execution', detail: 'ai_disabled', at: null,
+        cause: { reason: 'ai_disabled', provider_id: 'aip_f138own', provider_name: 'F138 Owner Claude (AG)', owner_name: 'f138_owner' } },
+      failures: [], roles: { instruction: [], execution: [], review: [] }, message_count: 0, messages: [],
+    })
+    expect(failureLine(tr, te, off)).toBe('F138 소유자 AI 작업: AI를 사용할 수 없습니다')
+    expect(refusalCause(tr, te, off)).toEqual({ title: '카드 AI가 꺼져 있습니다(소유자의 AI 설정)', ai: '실행 AI F138 Owner Claude (AG) · 소유자 f138_owner',
+      action: '소유자가 AI 설정에서 켜거나, 카드 AI를 다른 AI로 바꾸세요.', code: 'ai_disabled' })
+  })
+
+  it('v3 C6/C7: [상세] — the 실행 record\'s full error gains the cause\'s sentence; the 오류 line keeps its code', () => {
+    const detail = toFlowCommandResult({
+      run_id: 'run_1', flow_id: 'f', command_seq: 1, latest: true, scope: 'full', ended: true, state: 'failed', idle_reason: 'error',
+      next_state: 'error', counts: { done: 0, failed: 1, waiting: 0 }, nodes: [], failure: null, failures: [],
+      roles: { instruction: [], execution: [], review: [] }, message_count: 2,
+      messages: [
+        { kind: 'invocation', inv_id: 'refused#1', role: 'execution', node_key: 'gn_2', title: 'F138 소유자 AI 작업', result: 'admission_refused',
+          error_text: 'result: admission_refused (provider_unavailable)\nreason: owner_no_project_access', error: true, body: '', body_source: 'none', cause: OWNER },
+        { kind: 'event', event: 'failure', code: 'stage_failed', detail: 'start_refused:provider_unavailable: owner_no_project_access', node_key: 'gn_2', error: true },
+      ],
+    })
+    expect(messageErrorText(tr, te, detail.messages[0])).toBe('result: admission_refused (provider_unavailable)\nreason: owner_no_project_access\n'
+      + 'detail: 카드 AI의 소유자가 이 프로젝트에서 작업할 수 없습니다 (실행 AI F138 Owner Claude (AG) · 소유자 f138_owner)')
+    expect(eventLine(tr, te, detail.messages[1])).toBe('AI를 시작하지 못했습니다 (start_refused:provider_unavailable: owner_no_project_access)')
+    expect(copyText(tr, te, detail, 'ko')).toContain('detail: 카드 AI의 소유자가 이 프로젝트에서 작업할 수 없습니다')
+  })
+
   it('every known reason has its title and action in ko / en / ja', () => {
     for (const locale of LOCALES) {
       const refusal = runResultMessages[locale].refusal as { title: Record<string, string>; action: Record<string, string> }
@@ -123,14 +200,28 @@ describe('TC7 — another user\'s personal AI is shown with its owner badge', ()
   const props = (extra: Record<string, unknown> = {}) => ({ modelValue: { kind: 'assigned', providerId: 'aip_f138own' }, providers: [{ id: 'aip_sys', name: 'Claude Opus 5.5' }],
     label: '실행 AI', displayName: 'F138 Owner Claude (AG)', state: 'assigned_ok', plain: true, ...extra })
 
-  it('the name without "(없는 AI)" and an owner badge whose hover tells where it runs', () => {
-    wrapper = mount(AiRoleSelect, { props: props({ ownerName: 'f138_owner' }), global: { plugins: [i18n] } })
+  it('the name without "(없는 AI)" and an owner badge whose hover tells where it runs', async () => {
+    wrapper = mount(AiRoleSelect, { props: props({ ownerName: 'f138_owner' }), global: { plugins: [i18n] }, attachTo: document.body })
     expect((wrapper.get('select').element as HTMLSelectElement).value).toBe('assigned:aip_f138own')
     expect(wrapper.get('option[value="assigned:aip_f138own"]').text()).toBe('F138 Owner Claude (AG)')
     const badge = wrapper.get('[data-test="ai-role-owner"]')
     expect(badge.text()).toContain('f138_owner의 개인 AI')
-    expect(badge.attributes('title')).toContain('소유자의 Agent에서, 소유자의 프로젝트 권한으로 실행됩니다')
-    expect(badge.attributes('title')).toContain('이 AI로 되돌리는 것은 소유자만 할 수 있습니다')
+    // v3 C11: the chip is inside the select box, right after the AI name (not a sibling of the select)
+    const field = wrapper.get('.ai-role-field')
+    expect(field.find('select').exists()).toBe(true)
+    expect(field.find('[data-test="ai-role-value"]').text()).toContain('F138 Owner Claude (AG)')
+    expect(field.find('[data-test="ai-role-owner"]').exists()).toBe(true)
+    // v3 C12: a bubble, never a title tooltip — 🔒, the owner in bold, where it runs; then who may change it
+    expect(badge.attributes('title')).toBeUndefined()
+    expect(badge.attributes('aria-label')).toContain('소유자의 Agent에서, 소유자의 프로젝트 권한으로 실행됩니다')
+    await badge.trigger('mouseenter')
+    const tip = document.body.querySelector('[data-test="ai-role-owner-tip"]')!
+    expect(tip.getAttribute('role')).toBe('tooltip')
+    expect(tip.querySelector('strong')!.textContent).toBe('f138_owner')
+    expect(tip.textContent).toContain('🔒 f138_owner의 개인 AI입니다. 이 카드는 소유자의 Agent에서, 소유자의 프로젝트 권한으로 실행됩니다.')
+    expect(tip.textContent).toContain('다른 AI(시스템 AI·내 AI)로 바꿀 수 있습니다. 이 AI로 되돌리는 것은 소유자만 할 수 있습니다.')
+    await badge.trigger('mouseleave')
+    expect(document.body.querySelector('[data-test="ai-role-owner-tip"]')).toBeNull()
     // the options list never gains another user's AI beyond the stored value itself
     expect(wrapper.findAll('option').map(o => o.attributes('value'))).toEqual(['', 'not_used', 'assigned:aip_sys', 'assigned:aip_f138own'])
   })
