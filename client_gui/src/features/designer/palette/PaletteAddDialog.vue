@@ -100,8 +100,8 @@ import {
   type CustomPaletteItem,
   type PaletteCategoryKey,
   type PaletteItem,
-} from './paletteCatalog'
-import { DEFAULT_PALETTE_ICON, PALETTE_ICON_CHOICES, paletteIconPath } from './paletteIcons'
+} from '@/features/palette/paletteCatalog'
+import { DEFAULT_PALETTE_ICON, PALETTE_ICON_CHOICES, paletteIconPath } from '@/features/palette/paletteIcons'
 
 const props = defineProps<{
   open: boolean

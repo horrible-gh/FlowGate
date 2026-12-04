@@ -73,7 +73,7 @@ import { workPlanWindowMessages } from './messages'
 import type { WorkPlanEditor } from './useWorkPlanEditor'
 import { reviewCountOptions, rowOf, unitOf, cardType } from './workPlanEditModel'
 import { reviewPopoverPlace } from './workPlanReviewPopover'
-import { paletteIconPath } from '@/features/designer/palette/paletteIcons'
+import { paletteIconPath } from '@/features/palette/paletteIcons'
 import { workPlanDocumentNameKey } from './workPlanPresentation'
 
 const props = defineProps<{ editor: WorkPlanEditor }>()

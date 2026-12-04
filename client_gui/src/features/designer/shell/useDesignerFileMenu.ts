@@ -29,7 +29,7 @@ import {
   type ExplorerSelection,
   type ExplorerStateRequest,
   type ProjectExplorerFlowEvent,
-} from '../projectExplorer/projectExplorerTree'
+} from '@/features/project/explorer/projectExplorerTree'
 import type { DesignerRecentLists, DesignerRecentRequest } from '../top/designerTop'
 import type { DesignerLayoutState } from './designerLayout'
 

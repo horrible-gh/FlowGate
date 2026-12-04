@@ -25,7 +25,7 @@
       <button type="button" class="gx-btn" :class="closed ? 'ghost' : 'primary'" :disabled="closed || (operation ? !operation.gate.recovery?.retryable || gateJobs?.busy.value || gateJobs?.readOnly() : !session.canMerge.value)" data-test="git-push-retry" @click="retry">
         {{ t('gui.git.push.retry') }}
       </button>
-      <button v-if="closed" type="button" class="gx-btn ghost" data-test="git-goto-gate" @click="gotoGate">
+      <button v-if="closed && isDesktop" type="button" class="gx-btn ghost" data-test="git-goto-gate" @click="gotoGate">
         {{ t('gui.git.gate_job.goto_gate') }}
       </button>
     </div>
@@ -44,14 +44,17 @@
 // stderr, no long text, no cause guessed on the client.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useDevice } from '@/core/device'
 import { checkOperationErrorKey } from '@/features/document'
-import GateSettingsSummary from '../designer/inspector/features/gateCard/GateSettingsSummary.vue'
+import GateSettingsSummary from '@/features/gate/GateSettingsSummary.vue'
 import { isClosedSessionOperation, isConflictOperation, openGateCard, retryNextText, retryOutcomeText, useGitGateOperations, type GateOperation } from './gateOperations'
 import { useGitPanel } from './gitSession'
 
 const props = defineProps<{ operation?: GateOperation }>()
 const gateJobs = useGitGateOperations()
 const { t } = useI18n()
+// [확인 카드로 이동] selects a card in the Designer centre, which a phone / tablet does not have: not drawn there.
+const { isDesktop } = useDevice()
 const session = useGitPanel().session
 
 const noticeText = computed(() => {

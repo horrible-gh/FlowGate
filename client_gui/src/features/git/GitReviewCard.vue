@@ -10,6 +10,7 @@
           :key="change.path"
           :path="change.path"
           :letter="letterOf(change.status)"
+          :interactive="isDesktop"
           @select="ctx.openDiff('review', change.path, letterOf(change.status))"
         />
         <div v-if="review.changes.length > preview.length" class="gx-files-more is-static">
@@ -57,7 +58,7 @@
       <button type="button" class="gx-btn danger" :disabled="!canReject" data-test="git-review-reject" @click="session.openReject(true)">
         {{ t('gui.git.review.reject') }}
       </button>
-      <button type="button" class="gx-btn ghost" :disabled="!canAbort" data-test="git-review-abort" @click="askAbort">
+      <button v-if="isDesktop" type="button" class="gx-btn ghost" :disabled="!canAbort" data-test="git-review-abort" @click="askAbort">
         {{ t('gui.git.review.abort') }}
       </button>
     </div>
@@ -75,6 +76,7 @@
 // Reject pins the project's default AI (no picker in R/v7) and is disabled without one.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useDevice } from '@/core/device'
 import GitFileRow from './GitFileRow.vue'
 import GitReapproveBlock from './GitReapproveBlock.vue'
 import { useAbortMergeConfirm } from './abortMerge'
@@ -82,6 +84,9 @@ import { FILE_PREVIEW, REJECT_REASON_MAX, useGitPanel } from './gitSession'
 import type { GitFileLetter } from './types'
 
 const { t } = useI18n()
+// [병합 중단] and re-approval (GitReapproveBlock) end the merge session: PC screen only. The file diff the rows open is the
+// Designer centre's, which a phone / tablet does not have, so the rows are not pressable there.
+const { isDesktop } = useDevice()
 const ctx = useGitPanel()
 const session = ctx.session
 

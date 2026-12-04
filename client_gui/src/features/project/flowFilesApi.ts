@@ -1,4 +1,4 @@
-import { extractApiErrorMessage, getRequest } from '@shared/api'
+import api, { extractApiErrorMessage, getRequest } from '@shared/api'
 import { branchOrNull, countOrNull, groupGitPath, loadError, toSlashes } from './gitApiShared'
 import type { FlowChangeSet, FlowFileDiff, FlowFileNode, FlowFileTree, GroupScopeFloor } from './types'
 
@@ -95,6 +95,38 @@ export async function fetchFlowFileTree(projectId: string, groupId: string): Pro
     }
   } catch (error) {
     throw new Error(extractApiErrorMessage(error, 'Failed to load the Flow file tree.'))
+  }
+}
+
+/**
+ * HEAD /api/v1/projects/{pid}/files/src-content?group_id= — the size in bytes of one file of the Flow
+ * worktree, from the Content-Length the server sets without reading the file. Lets a caller refuse a
+ * file too large to show before its body is requested. null when the answer carries no usable size.
+ */
+export async function fetchSourceFileSize(projectId: string, groupId: string, path: string): Promise<number | null> {
+  try {
+    const response = await api.head(`/api/v1/projects/${encodeURIComponent(projectId)}/files/src-content`, {
+      params: { path, group_id: groupId },
+    })
+    const header = String(response.headers?.['content-length'] ?? '').trim()
+    const size = header === '' ? Number.NaN : Number(header)
+    return Number.isFinite(size) && size >= 0 ? size : null
+  } catch (error) {
+    throw loadError(error, 'Failed to read the file.')
+  }
+}
+
+/** GET /api/v1/projects/{pid}/files/src-content?group_id= — one file of the Flow worktree as UTF-8 text. */
+export async function fetchSourceFileText(projectId: string, groupId: string, path: string): Promise<string> {
+  try {
+    const response = await getRequest<string>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/files/src-content`,
+      { path, group_id: groupId },
+      { responseType: 'text', transformResponse: (data: unknown) => data },
+    )
+    return typeof response.data === 'string' ? response.data : String(response.data ?? '')
+  } catch (error) {
+    throw loadError(error, 'Failed to read the file.')
   }
 }
 

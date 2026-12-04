@@ -6,7 +6,7 @@ import { documentErrorOf, runCurrentRead, runGateReceiptsRead, runGateDecide, se
 import { INSPECTOR_SELECTION } from '../inspector/inspectorHost'
 import type { InspectorTarget } from '../inspector/inspectorTarget'
 import { useInspectorEvents } from '../inspector/useInspectorResource'
-import { useGateRecoveryRefresh } from './useGateRecoveryRefresh'
+import { useGateRecoveryRefresh } from '@/features/gate/useGateRecoveryRefresh'
 
 export const GATE_RUN_EVENTS = ['graph_run_status_changed', 'graph_node_state_changed', 'gate_publish_job_changed', 'git_status_changed', 'git_pending_changed', 'git_finalize_done'] as const
 export const gateRunEventMatches = (frame: { groupId: string | null }, scope: { flowId: string }) => frame.groupId === scope.flowId

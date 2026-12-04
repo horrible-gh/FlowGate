@@ -325,6 +325,45 @@ describe('Designer File Explorer — 변경됨 against the configured project Ba
     expect(rowPaths(w)).toEqual(['docs', 'src'])
   })
 
+  it('opens nothing while the change list failed, then opens the diff a changed file needs once it answers', async () => {
+    server.changes = () => 'fail'
+    const w = await mountExplorer()
+    await expand(w, 'src')
+    // Without the comparison the row has no badge, which does not make it unchanged.
+    expect(row(w, 'src/app.ts').find('[data-test="dfx-status"]').exists()).toBe(false)
+    await row(w, 'src/app.ts').trigger('dblclick')
+    await settle()
+    expect(w.emitted('open')).toBeUndefined()
+    expect(w.emitted('open-diff')).toBeUndefined()
+    expect(w.get('[data-test="dfx-open-unconfirmed"]').text()).toContain('app.ts')
+    server.changes = defaultServer().changes
+    await w.get('[data-test="dfx-open-retry"]').trigger('click')
+    await settle()
+    expect(w.emitted('open')).toBeUndefined()
+    expect(w.emitted('open-diff')![0][0]).toMatchObject({ status: 'M', baseBranch: 'v0.2' })
+    expect(w.find('[data-test="dfx-open-unconfirmed"]').exists()).toBe(false)
+  })
+
+  it('holds an open asked before the change list answers and runs it on the answer', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const answer = getRequest.getMockImplementation()!
+    getRequest.mockImplementation(async (url: string, params?: Record<string, unknown>) => {
+      if (String(url).endsWith('/changes')) await gate
+      return answer(url, params)
+    })
+    const w = await mountExplorer()
+    await expand(w, 'src')
+    await row(w, 'src/new.ts').trigger('keydown', { key: 'Enter' })
+    await settle()
+    expect(w.emitted('open')).toBeUndefined()
+    expect(w.emitted('open-diff')).toBeUndefined()
+    release()
+    await settle()
+    expect(w.emitted('open')).toBeUndefined()
+    expect(w.emitted('open-diff')![0][0]).toMatchObject({ status: 'A', baseBranch: 'v0.2' })
+  })
+
   it('says so when nothing changed against the Base', async () => {
     server.changes = (base) => ({ base_branch: base ?? null, changes: [] })
     const w = await mountExplorer()

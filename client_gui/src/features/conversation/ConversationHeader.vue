@@ -15,6 +15,9 @@
     >
       <span aria-hidden="true">☰</span>
     </button>
+    <!-- F91-4: a container may put its own middle in the head row (the mobile frame's "프로젝트 › 플로우 ▾"); the title
+         input is then not shown. Without the slot the head is as before. -->
+    <slot name="title">
     <input
       ref="titleEl"
       v-model="titleDraft"
@@ -30,6 +33,7 @@
       @keydown.esc.prevent="revertTitle"
       @blur="commitTitle"
     />
+    </slot>
     <!-- flowgate.v02test.0067 #2: the Flow's card run and the chat's own AI call, told apart (either, both or none). -->
     <span v-if="flowRunning" class="conv-head-st conv-head-st--flow" data-test="conv-flow-running" role="status">
       <span class="conv-head-dot" aria-hidden="true" />{{ t('gui.conversation.header.flow_running') }}
@@ -366,5 +370,30 @@ onBeforeUnmount(() => {
   font: inherit;
   cursor: pointer;
   text-decoration: underline;
+}
+</style>
+
+<style>
+/* F91: phones and tablets — 44px targets, 16px title text (no iOS zoom), a taller chat list. */
+html[data-device]:not([data-device='desktop']) .conv-head {
+  height: 52px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-head-btn {
+  width: 44px;
+  height: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-title-input {
+  height: 44px;
+  font-size: 16px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-list-pop {
+  max-height: 60vh;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-list-item {
+  min-height: 44px;
 }
 </style>

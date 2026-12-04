@@ -9,7 +9,8 @@ import App from './App.vue'
 import StartupLoadingView from './views/StartupLoadingView.vue'
 import { ensureValidAccessToken, isAuthRejection, startTokenAutoRefresh, flushPendingTreeReports } from '@shared/api'
 import { loadCurrentUser, setCurrentUser } from '@/core/auth/currentUser'
-import { startFlowAttachmentOperations } from '@/features/designer/flowAttachments/operations'
+import { installDevice } from '@/core/device'
+import { startFlowAttachmentOperations } from '@/features/flowAttachments/operations'
 
 // Mirrors client/src/main/main.ts's bootstrap exactly (the earlier implementation: auth reuse, not a
 // second policy): recover the access token for an F5 refresh, rotate it up-front if
@@ -35,6 +36,7 @@ function retryCurrentUser(attempt: number): void {
 }
 
 async function initializeApp() {
+  installDevice()
   registerAppMessages(i18n)
   // the Flow attachment work manager listens for the end of the session from here, once.
   startFlowAttachmentOperations()

@@ -4,9 +4,9 @@
  */
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
-import InspectorPaneState from '@/features/designer/inspector/parts/InspectorPaneState.vue'
-import InspectorReason from '@/features/designer/inspector/parts/InspectorReason.vue'
-import InspectorStatusChip from '@/features/designer/inspector/parts/InspectorStatusChip.vue'
+import InspectorPaneState from '@/components/inspector/InspectorPaneState.vue'
+import InspectorReason from '@/components/inspector/InspectorReason.vue'
+import InspectorStatusChip from '@/components/inspector/InspectorStatusChip.vue'
 import { prepareInspectorI18n } from './support/inspectorSupport'
 
 const i18n = prepareInspectorI18n()

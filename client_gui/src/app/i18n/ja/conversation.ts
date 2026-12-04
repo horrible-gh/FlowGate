@@ -262,6 +262,7 @@ export default {
       // the Flow's Graph run only allows switching to read mode.
       source_locked: 'このフローの Graph 実行中（実行中・一時停止中・停止中）または実行状態の確認前は、読み取りモードへの切り替えのみ可能です',
       manual_copy_title: 'クリップボードにコピーできませんでした。下の内容を手動でコピーしてください。',
+      more_tools: 'その他のツール',
       manual_copy_again: 'もう一度コピー',
     },
     // message images: pasted / dropped into the composer, shown on the message.

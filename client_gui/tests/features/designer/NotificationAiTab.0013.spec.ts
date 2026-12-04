@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import { defineComponent, h } from 'vue'
-import NotificationAiTab from '@/features/designer/top/notifications/NotificationAiTab.vue'
-import NotificationAiDetailHost from '@/features/designer/top/notifications/NotificationAiDetailHost.vue'
-import { aiNotificationDetail } from '@/features/designer/top/notifications/aiNotificationDetailWindow'
-import { aiNotificationState, aiNotificationTitle, relativeNotificationTime } from '@/features/designer/top/notifications/notificationAiModel'
+import NotificationAiTab from '@/features/notifications/NotificationAiTab.vue'
+import NotificationAiDetailHost from '@/features/notifications/NotificationAiDetailHost.vue'
+import { aiNotificationDetail } from '@/features/notifications/aiNotificationDetailWindow'
+import { aiNotificationState, aiNotificationTitle, relativeNotificationTime } from '@/features/notifications/notificationAiModel'
 const mocks = vi.hoisted(() => ({ get: vi.fn(), open: vi.fn() }))
 vi.mock('@shared/api', () => ({ getRequest: mocks.get, postRequest: vi.fn() }))
 vi.mock('@/features/documentWindow/documentWindows', () => ({ openDocumentWindow: mocks.open }))

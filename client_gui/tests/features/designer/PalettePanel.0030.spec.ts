@@ -8,7 +8,7 @@ import { nextTick } from 'vue'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import PalettePanel from '@/features/designer/palette/PalettePanel.vue'
-import { PALETTE_DRAG_MIME, paletteNodeSpec, type CustomPaletteItem, type PaletteItemDefinition } from '@/features/designer/palette/paletteCatalog'
+import { PALETTE_DRAG_MIME, paletteNodeSpec, type CustomPaletteItem, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import { blockedRequests } from '../../setup/blockNetwork'
 
 registerAppMessages(i18n)

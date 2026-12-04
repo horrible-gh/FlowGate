@@ -5,18 +5,18 @@
 //
 // Project Explorer: `<ProjectExplorer:active-flow-id @select-group
 // @select-flow @activate-flow />`. Opening a Flow tab / Canvas stays with the Designer.
-export { default as ProjectExplorer } from './projectExplorer/ProjectExplorer.vue'
+export { default as ProjectExplorer } from '@/features/project/explorer/ProjectExplorer.vue'
 export type {
   ProjectExplorerFlowEvent,
   ProjectExplorerGroupEvent,
-} from './projectExplorer/projectExplorerTree'
-// File Explorer of the active Flow.
-export { default as DesignerFileExplorer } from './fileExplorer/DesignerFileExplorer.vue'
+} from '@/features/project/explorer/projectExplorerTree'
+// File Explorer of the active Flow (features/files).
+export { DesignerFileExplorer } from '@/features/files'
 export type {
   ChangeStatus,
   DesignerFileIntent,
   ExplorerFilter,
-} from './fileExplorer/fileExplorerModel'
+} from '@/features/files'
 // Designer Shell (Top + Body(Left + Center(Workspace + Bottom) + Right)).
 // the Designer Center (center/: Flow Tabs + read-only Canvas) is assembled
 // inside the Shell only and has no consumer outside it, so it adds no export here.

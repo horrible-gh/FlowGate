@@ -25,7 +25,7 @@ import {
   type CardSettingsField,
 } from '@/features/designer/inspector/features/settings/cardSettingsModel'
 import { AI_ADVANCED_FIELDS, AI_FIELDS, AI_GEAR_FIELDS } from '@/features/designer/inspector/features/settings/cardRolesModel'
-import messages from '@/features/designer/inspector/features/settings/messages'
+import messages from '@/features/ai/cardSettings/messages'
 import { useSettingsFieldText, type FieldView } from '@/features/designer/inspector/features/settings/useSettingsFieldText'
 import { prepareInspectorI18n } from '../support/inspectorSupport'
 

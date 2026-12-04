@@ -1,6 +1,6 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { flowNodeStateDisplay } from '../center/canvas/flowNodeKinds'
+import { flowNodeStateDisplay } from '../../palette/flowNodeKinds'
 import { cardStateReasonText, inspectorCardState, type InspectorTarget } from './inspectorTarget'
 
 export type PillTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'

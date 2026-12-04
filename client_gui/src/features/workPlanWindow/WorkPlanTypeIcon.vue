@@ -12,7 +12,7 @@
 // the type (workPlanTypeIcon over DEFAULT_PALETTE_ITEMS, paletteIconPath). No table or color of its own: a type with
 // no Palette accent is drawn in the theme's muted color. Decorative — the name next to it says the type.
 import { computed } from 'vue'
-import { paletteIconPath } from '@/features/designer/palette/paletteIcons'
+import { paletteIconPath } from '@/features/palette/paletteIcons'
 import { workPlanTypeIcon } from './workPlanEditModel'
 
 const props = defineProps<{

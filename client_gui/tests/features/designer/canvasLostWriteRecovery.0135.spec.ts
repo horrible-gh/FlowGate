@@ -20,7 +20,7 @@ import { createDesignerCenterSession } from '@/features/designer/center/designer
 import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import type { FlowGraphSource } from '@/features/designer/center/graph/flowGraphSource'
 import { createServerFlowGraphSource } from '@/features/designer/center/graph/serverFlowGraphSource'
-import { DEFAULT_PALETTE_ITEMS, paletteItemDefinition, paletteNodeSpec, readPaletteDragData, writePaletteDragData } from '@/features/designer/palette/paletteCatalog'
+import { DEFAULT_PALETTE_ITEMS, paletteItemDefinition, paletteNodeSpec, readPaletteDragData, writePaletteDragData } from '@/features/palette/paletteCatalog'
 
 const getRequest = vi.hoisted(() => vi.fn())
 const putRequest = vi.hoisted(() => vi.fn())

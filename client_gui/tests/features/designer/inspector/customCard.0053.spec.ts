@@ -18,7 +18,7 @@ import {
   paletteItemDefinition,
   paletteNodeSpec,
   type PaletteCategoryKey,
-} from '@/features/designer/palette/paletteCatalog'
+} from '@/features/palette/paletteCatalog'
 import { closeAllDocumentWindows } from '@/features/documentWindow'
 import { prepareInspectorI18n, selectionOf } from './support/inspectorSupport'
 import { installProjectEventStream, removeProjectEventStream } from './support/projectEventStream'

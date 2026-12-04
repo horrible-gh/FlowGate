@@ -9,7 +9,7 @@ import { fetchRun } from '@/features/conversation/api'
 import { dyingMessagePreview, hiddenDyingLines } from '@/features/conversation/dyingMessage'
 import TimelineActivity from '@/features/conversation/TimelineActivity.vue'
 import type { AiRunState, StatusActivity } from '@/features/conversation/types'
-import { aiNotificationDetail, closeAiNotificationDetail } from '@/features/designer/top/notifications/aiNotificationDetailWindow'
+import { aiNotificationDetail, closeAiNotificationDetail } from '@/features/notifications/aiNotificationDetailWindow'
 
 // flowgate.v02test.0107 F107-14: a remote CLI run that ended without a reply turn shows its last message
 // (다잉메세지) clamped to 3 screen lines under the no-reply badge, and [전체 보기] opens the existing detail window.

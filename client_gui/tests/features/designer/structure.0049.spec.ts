@@ -23,7 +23,7 @@ describe('features/designer/minimap structure (flowgate.v02.0049)', () => {
       /^vue-i18n$/,
       /^\.\/[A-Za-z]+(\.vue)?$/,
       /^\.\.\/center\/canvasView$/,
-      /^\.\.\/center\/canvas\/flowNodeKinds$/,
+      /^\.\.\/\.\.\/palette\/flowNodeKinds$/,
       /^\.\.\/center\/canvas\/vueFlowMapping$/,
       /^\.\.\/center\/graph\/flowGraph$/,
       // (D consistent minimap attachment sides, the earlier implementation): the lines join the sides the Canvas

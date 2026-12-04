@@ -75,10 +75,10 @@
 import { reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { FlowRef } from '@/features/project'
+import { DesignerFileExplorer } from '@/features/files'
 import IconButton from '../../../components/ui/IconButton.vue'
-import DesignerFileExplorer from '../fileExplorer/DesignerFileExplorer.vue'
-import ProjectExplorer from '../projectExplorer/ProjectExplorer.vue'
-import type { ExplorerSelection, ExplorerStateRequest, ProjectExplorerFlowEvent } from '../projectExplorer/projectExplorerTree'
+import ProjectExplorer from '@/features/project/explorer/ProjectExplorer.vue'
+import type { ExplorerSelection, ExplorerStateRequest, ProjectExplorerFlowEvent } from '@/features/project/explorer/projectExplorerTree'
 import ExplorerModeTabs from './ExplorerModeTabs.vue'
 import type { DesignerLeftMode } from './designerLayout'
 

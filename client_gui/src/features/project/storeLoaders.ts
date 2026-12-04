@@ -37,6 +37,8 @@ import {
   fetchFlowGitExecution,
   fetchMergeReviewFileDiff,
   fetchProjectGitStatus,
+  fetchSourceFileSize,
+  fetchSourceFileText,
   sourceMutationRefusal,
   suggestProjectSlug,
   uploadSourceFiles as uploadSourceFilesApi,
@@ -101,6 +103,14 @@ export function loadProjectGitStatus(projectId: string): Promise<ProjectGitStatu
 
 export function loadFlowFileTree(projectId: string, groupId: string): Promise<FlowFileTree> {
   return fetchFlowFileTree(projectId, groupId)
+}
+
+export function loadSourceFileSize(projectId: string, groupId: string, path: string): Promise<number | null> {
+  return fetchSourceFileSize(projectId, groupId, path)
+}
+
+export function loadSourceFileText(projectId: string, groupId: string, path: string): Promise<string> {
+  return fetchSourceFileText(projectId, groupId, path)
 }
 
 export function loadFlowChanges(projectId: string, groupId: string, options: { base?: string } = {}): Promise<FlowChangeSet> {
