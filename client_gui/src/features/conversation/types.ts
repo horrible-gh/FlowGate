@@ -384,19 +384,8 @@ export interface ProviderList {
   defaultProviderId: string | null
 }
 
-/**
- * the signed-in user's settings of one chat (GET/PATCH
- * /documents/{doc_id}/conversation/settings): the AI picked in that chat (null = my default AI) and its context
- * checkpoint (null = none). The checkpoint applies only while the context setting is "체크포인트 사용".
- */
+/** The signed-in user's context checkpoint of one chat (GET/PATCH /documents/{doc_id}/conversation/settings). */
 export interface ChatDocSettings {
-  /** 채팅 최대 시간 in seconds (null = 제한 없음, 60~604800). */
-  timeoutSeconds?: number | null
-  /** 명령 실행 제한 in seconds (null = not set, shown as 300; 0 = 제한 없음; 1~1800). */
-  commandTimeoutSeconds?: number | null
-  /** F95 카드 후속 처리: wake-ups after a card run this chat started stops (null = not set, shown as 3; 0 = 안 함; 1~10). */
-  cardFollowupLimit?: number | null
-  providerId: string | null
   checkpointSeq: number | null
   /** 'include' = send from the checkpoint message, 'exclude' = from the next message; null without a checkpoint. */
   checkpointKind: CheckpointKind | null
@@ -405,10 +394,6 @@ export interface ChatDocSettings {
 export type CheckpointKind = 'include' | 'exclude'
 
 export interface ChatDocSettingsPatch {
-  timeout_seconds?: number | null
-  command_timeout_seconds?: number | null
-  card_followup_limit?: number | null
-  provider_id?: string | null
   context_checkpoint_seq?: number | null
   context_checkpoint_kind?: CheckpointKind
 }
@@ -423,7 +408,7 @@ export type CommandPolicy = 'user_approval' | 'always_approve' | 'reject'
 
 /** GET/PATCH /me/chat-settings. */
 export interface ChatSettings {
-  /** The open chat's per-chat 채팅 최대 시간 / 명령 실행 제한 (ChatDocSettings), carried with my settings for the ⚙ window. */
+  /** Mine, one value each (null = default): chat timeout, command timeout, card follow-up limit. */
   timeoutSeconds?: number | null
   commandTimeoutSeconds?: number | null
   cardFollowupLimit?: number | null
@@ -439,6 +424,8 @@ export interface ChatSettings {
   sourceAccessModes: SourceAccessMode[]
   /** 명령 승인 — mine, saved through /me/chat-settings like send action. */
   commandPolicy: CommandPolicy
+  /** The AI picked in the Flow of sourceAccessScope (null = my default AI). */
+  providerId?: string | null
 }
 
 /**
@@ -462,7 +449,6 @@ export interface MyAiPrefsUpdate {
 }
 
 export interface ChatSettingsPatch {
-  /** Per-chat values: saved through the chat's settings, not /me/chat-settings. */
   timeout_seconds?: number | null
   command_timeout_seconds?: number | null
   card_followup_limit?: number | null
@@ -472,6 +458,8 @@ export interface ChatSettingsPatch {
   context_turns?: number
   source_access_mode?: SourceAccessMode
   command_policy?: CommandPolicy
+  /** The Flow's AI; needs the Flow scope. */
+  provider_id?: string | null
 }
 
 /** why the run's last connection failed (its fallback_history entry). */

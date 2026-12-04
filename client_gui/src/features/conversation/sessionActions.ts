@@ -6,7 +6,7 @@ import type { SessionActionsMembers, SessionContext, StopOutcome } from './sessi
 import { isNoResponse, isSourceLocked, messageOf } from './sessionHelpers'
 import { forgetStartStop, readStartStops, rememberStartStop } from './sessionOutbox'
 import { mergeTurns, upsertActivity } from './timeline'
-import type { ChatDocSettingsPatch, ChatSettingsPatch, CheckpointKind, CommandDecision, CommandRequestActivity, ConversationActivity, SourceAccessMode } from './types'
+import type { ChatSettingsPatch, CheckpointKind, CommandDecision, CommandRequestActivity, ConversationActivity, SourceAccessMode } from './types'
 
 export function createSessionActions(ctx: SessionContext): SessionActionsMembers {
   const { applySettings, cancelFlowWait, chatProviders, followUp, isCurrentChat, loadActivities, loadSettings,
@@ -61,11 +61,13 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     state.selectedProviderId = providerId
     state.providerOrigin = 'user_pick'
     const chatId = state.activeChatId
-    // stored as this chat's pick; a draft keeps it until its first send makes the chat.
+    // the user's own pick settles the chat's (or the draft's) AI: a Flow's AI still being read is not waited for.
+    if (source.fetchChatDocSettings) {
+      state.chatProviderStatus = 'ready'
+      state.chatProviderError = null
+    }
+    // stored as the Flow's pick; a draft keeps it until its first send makes the chat.
     if (!chatId || !source.saveChatDocSettings) return
-    // the user's own pick settles the chat's AI (a stored pick still being read is not waited for).
-    state.chatProviderStatus = 'ready'
-    state.chatProviderError = null
     const key = ownerKey(chatId)
     if (!changed && chatProviders.get(key)?.providerId === providerId) return
     chatProviders.set(key, { providerId, origin: 'user_pick' })
@@ -270,53 +272,18 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     if (state.savingSettings || state.pendingSourceMode) return false
     const gen = ctx.scopeGen
     const scope = state.scope ? { ...state.scope } : null
-    if ('source_access_mode' in patch && !scope) return false
+    if (('source_access_mode' in patch || 'provider_id' in patch) && !scope) return false
     const request = ++ctx.settingsRequest
+    const mark = ctx.settingsMark()
+    // What this save sends is confirmed by its answer; the rest of the answer never undoes a newer confirmed value.
+    const savedLimits = 'timeout_seconds' in patch || 'command_timeout_seconds' in patch || 'card_followup_limit' in patch
     state.savingSettings = true
-    let docSaved = null as { chatId: string; chatGeneration: number; timeoutSeconds: number | null; commandTimeoutSeconds: number | null; cardFollowupLimit: number | null } | null
     try {
-      // 채팅 최대 시간 / 명령 실행 제한 / 카드 후속 처리 are the chat's own settings; the rest is mine (/me/chat-settings).
-      const { timeout_seconds, command_timeout_seconds, card_followup_limit, ...userPatch } = patch
-      const chatId = state.activeChatId
-      const chatGeneration = ctx.chatGen
-      let timeoutSeconds = state.settings.timeoutSeconds ?? null
-      let commandTimeoutSeconds = state.settings.commandTimeoutSeconds ?? null
-      let cardFollowupLimit = state.settings.cardFollowupLimit ?? null
-      if ('timeout_seconds' in patch || 'command_timeout_seconds' in patch || 'card_followup_limit' in patch) {
-        if (!chatId || !source.saveChatDocSettings) return false
-        const docPatch: ChatDocSettingsPatch = {}
-        if ('timeout_seconds' in patch) docPatch.timeout_seconds = timeout_seconds
-        if ('command_timeout_seconds' in patch) docPatch.command_timeout_seconds = command_timeout_seconds
-        if ('card_followup_limit' in patch) docPatch.card_followup_limit = card_followup_limit
-        const saved = await source.saveChatDocSettings(chatId, docPatch)
-        timeoutSeconds = saved.timeoutSeconds ?? null
-        commandTimeoutSeconds = saved.commandTimeoutSeconds ?? null
-        cardFollowupLimit = saved.cardFollowupLimit ?? null
-        docSaved = { chatId, chatGeneration, timeoutSeconds, commandTimeoutSeconds, cardFollowupLimit }
-      }
-      // Only the chat's own times changed (e.g. the 대화 tab's context is being typed and not valid yet): nothing to
-      // send to /me/chat-settings, the confirmed times are taken as they are.
-      if (docSaved && !Object.keys(userPatch).length) {
-        if (!isCurrentChat(docSaved.chatId, docSaved.chatGeneration) || !settingsCurrent(gen, scope) || request !== ctx.settingsRequest) return false
-        state.settings.timeoutSeconds = timeoutSeconds
-        state.settings.commandTimeoutSeconds = commandTimeoutSeconds
-        state.settings.cardFollowupLimit = cardFollowupLimit
-        return true
-      }
-      const settings = await source.saveChatSettings(userPatch, scope ?? undefined)
-      if (chatId && !isCurrentChat(chatId, chatGeneration)) return false
-      settings.timeoutSeconds = timeoutSeconds
-      settings.commandTimeoutSeconds = commandTimeoutSeconds
-      settings.cardFollowupLimit = cardFollowupLimit
-      return settingsCurrent(gen, scope) && request === ctx.settingsRequest && applySettings(settings, scope)
+      // Every value of the window is mine: one PATCH of /me/chat-settings.
+      const settings = await source.saveChatSettings(patch, scope ?? undefined)
+      return settingsCurrent(gen, scope) && request === ctx.settingsRequest &&
+        applySettings(settings, scope, { mark, write: true, savedLimits, savedPick: 'provider_id' in patch })
     } catch (error) {
-      // F108-6: the chat's own PATCH may have been stored before /me/chat-settings failed. Those times are on the
-      // server now, so they are kept in the confirmed settings (the window redraws them); only the rest goes back.
-      if (docSaved && isCurrentChat(docSaved.chatId, docSaved.chatGeneration)) {
-        state.settings.timeoutSeconds = docSaved.timeoutSeconds
-        state.settings.commandTimeoutSeconds = docSaved.commandTimeoutSeconds
-        state.settings.cardFollowupLimit = docSaved.cardFollowupLimit
-      }
       if (settingsCurrent(gen, scope)) notify('danger', 'settings_failed', messageOf(error))
       return false
     } finally {
@@ -330,10 +297,11 @@ export function createSessionActions(ctx: SessionContext): SessionActionsMembers
     const gen = ctx.scopeGen
     const scope = { ...state.scope }
     const request = ++ctx.settingsRequest
+    const mark = ctx.settingsMark()
     state.pendingSourceMode = mode
     try {
       const settings = await source.saveChatSettings({ source_access_mode: mode }, scope)
-      if (settingsCurrent(gen, scope) && request === ctx.settingsRequest) applySettings(settings, scope)
+      if (settingsCurrent(gen, scope) && request === ctx.settingsRequest) applySettings(settings, scope, { mark, write: true })
     } catch (error) {
       if (settingsCurrent(gen, scope)) notify('danger', 'source_mode_failed', messageOf(error))
     } finally {

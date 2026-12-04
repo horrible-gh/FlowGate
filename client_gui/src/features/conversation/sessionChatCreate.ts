@@ -7,10 +7,10 @@ import type { CreateChatContext, CreateChatResult, CreatedChat, FirstSendHold } 
 import { isNoResponse, isTerminalCreateFailure, messageOf, newCreateIntent, sameAudio, sameImageIds } from './sessionHelpers'
 import { patchStoredSend, readStoredSends } from './sessionOutbox'
 import type { PendingTurn } from './timeline'
-import type { ChatAutoTitle, ChatSummary, ConversationScope, ProviderOrigin } from './types'
+import type { ChatAutoTitle, ChatSummary, ConversationScope } from './types'
 
 export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateMembers {
-  const { activeChat, applyChatProvider, chatProviders, clearChat, draftOwnerKey, forgetFailedSend,
+  const { activeChat, chatProviders, clearChat, draftOwnerKey, forgetFailedSend, loadDraftProvider,
     manualTitlesPending, notify, notifyIfCurrent, outbox, persistChatProvider, persistSend, publishOutbox,
     reloadChats, scopedOwnerKey, selectChat, sendOwners, settleStoredSend, source, state, storeSendPhase, touchTitle,
     unlistedChats, visiblePending } = ctx
@@ -62,11 +62,12 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
     state.creatingChat = true
     const gen = ctx.scopeGen
     const draftGen = ctx.chatGen
-    // the AI picked in the draft, taken now — not when the create answers, by which time the
+    // the AI of the draft, taken now — not when the create answers, by which time the
     // screen may show another chat (and that chat's AI).
     const draftPick = context?.providerId ?? state.selectedProviderId
-    // Once stored it is the chat's stored pick; one the user made in the draft stays their pick.
-    const draftOrigin: ProviderOrigin = state.providerOrigin === 'user_pick' ? 'user_pick' : 'stored'
+    // Only an AI the user picked in the draft becomes the Flow's new pick. Otherwise the draft is on the Flow's stored
+    // AI (or my default AI when the Flow has none) and nothing is stored: the Flow's AI is never overwritten by a send.
+    const pickedInDraft = state.providerOrigin === 'user_pick'
     // a try of the same draft re-sends its intent; the server answers the chat an earlier try
     // made (its answer lost, the chat committed late) instead of making another one. the earlier change: a held
     // first message names its own intent (one restored after F5 keeps the intent of the page that sent it).
@@ -108,12 +109,12 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
       if (ctx.createIntent?.key === intent) ctx.createIntent = null
       // the held first message belongs to this chat from now on — also when the screen moved on.
       if (context?.heldSendId) handOverFirstSend(context.heldSendId, scope, created.id)
-      // the AI picked in the draft becomes the new chat's own pick.
+      // the AI the user picked in the draft becomes the pick of the new chat's Flow.
       // stored before anything else is checked — also when the screen left the draft while the
-      // chat was being made: a chat left without its pick reopened later on my default AI.
-      if (draftPick && source.saveChatDocSettings && !ctx.disposed) {
-        chatProviders.set(scopedOwnerKey(scope, created.id), { providerId: draftPick, origin: draftOrigin })
-        persistChatProvider(created.id, draftPick)
+      // chat was being made: a chat left without its pick reopened later on another AI.
+      if (pickedInDraft && draftPick && source.saveChatDocSettings && !ctx.disposed) {
+        chatProviders.set(scopedOwnerKey(scope, created.id), { providerId: draftPick, origin: 'user_pick' })
+        persistChatProvider(created.id, draftPick, scope)
       }
       if (!currentDraft()) return finish('cancelled')
       // A list read that failed (or does not show it yet) still gets the chat the server made.
@@ -149,10 +150,9 @@ export function createSessionChatCreate(ctx: SessionContext): SessionChatCreateM
     clearChat()
     state.activeChatId = null
     state.pending = visiblePending()
-    // a new chat starts on my default AI, not on the AI of the chat left behind.
-    state.chatProviderStatus = 'ready'
-    state.chatProviderError = null
-    if (source.fetchChatDocSettings) applyChatProvider(null)
+    // a new chat starts on its Flow's AI (my default AI when the Flow has none still offered); while the Flow's AI is
+    // not known yet the draft waits for it instead of sending on my default AI.
+    void loadDraftProvider()
   }
 
   function showDraft(intentId: string | null): void {

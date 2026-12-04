@@ -176,7 +176,7 @@ def get_conversation_settings(
     doc_id: str,
     current_user: dict = Depends(get_current_user),
 ):
-    """flowgate.v02test.0025: the caller's settings of this chat (its AI and context checkpoint)."""
+    """The caller's settings of this chat (its context checkpoint)."""
     _conversation_doc(doc_id)
     return {
         "ok": True,
@@ -192,9 +192,9 @@ def patch_conversation_settings(
     body: dict = Body(...),
     current_user: dict = Depends(get_current_user),
 ):
-    """Save only the sent fields: ``provider_id`` (null = my default AI), ``context_checkpoint_seq``
-    (null = no checkpoint) and ``context_checkpoint_kind`` (``include`` = from this message, ``exclude`` = from the
-    next message; defaults to ``include`` with a seq). 422 names the refused field."""
+    """Save only the sent fields: ``context_checkpoint_seq`` (null = no checkpoint) and ``context_checkpoint_kind``
+    (``include`` = from this message, ``exclude`` = from the next message; defaults to ``include`` with a seq).
+    Any other field (the AI and execution limits live in /me/chat-settings) is a 422 ``unknown_field``."""
     doc = _conversation_doc(doc_id)
     try:
         settings = chat_doc_settings_service.save_settings(

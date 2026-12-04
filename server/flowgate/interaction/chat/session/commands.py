@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from flowgate.infra.storage import filesystem as storage_fs
-from flowgate.interaction.chat.runtime import doc_settings as chat_doc_settings_service
+from flowgate.interaction.chat.runtime import settings as chat_settings_service
 
 from flowgate.interaction.chat.session import activity
 from flowgate.interaction.chat.session import command_policy as policy
@@ -674,7 +674,7 @@ def _create_request(run: dict, payload: object, *, token_id: Optional[str] = Non
     except policy.CommandPolicyError as exc:
         raise c.ConversationError(422, exc.code, exc.message) from exc
     timeout_seconds = command.timeout_seconds
-    limit = chat_doc_settings_service.get_settings(run.get("issued_to"), run["doc_ref"])["command_timeout_seconds"]
+    limit = chat_settings_service.execution_limits_safe(run.get("issued_to"))["command_timeout_seconds"]
     if limit == 0:
         timeout_seconds = 0
     elif limit is not None:

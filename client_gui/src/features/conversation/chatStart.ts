@@ -151,6 +151,8 @@ export function createChatStart({ session, source, defaultTitle }: ChatStartOpti
       try { return settle(chatId, await session.send(text, undefined, trace, snapshot)) } finally { finish() }
     }
     if (starting.value || !text.trim() || !state.scope || !draftIntentId.value) return false
+    // The draft's AI is its Flow's stored AI: nothing is sent (or stored as the Flow's AI) before it is known.
+    if (state.chatProviderStatus !== 'ready') return false
     const origin: DraftSendSnapshot = snapshot ?? { owner: { ...state.scope, userId: draftUserId(), intentId: draftIntentId.value, chatId: null }, body: text, revision: 0 }
     if (!ownsScreen(origin)) return false
     // the AI chosen now is the one of this first message, whatever the picker shows once the

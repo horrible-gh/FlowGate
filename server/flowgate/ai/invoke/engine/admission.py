@@ -2213,8 +2213,8 @@ def start_run(
             timeout_sec = test_execution_budget["ai_judge_timeout_sec"]
     chat_timeout_sec = None
     if action_scope == "chat":
-        from flowgate.interaction.chat.runtime import doc_settings as chat_doc_settings_service
-        chat_timeout_sec = chat_doc_settings_service.get_settings(issued_to, doc_ref)["timeout_seconds"]
+        from flowgate.interaction.chat.runtime import settings as chat_settings_service
+        chat_timeout_sec = chat_settings_service.execution_limits_safe(issued_to)["timeout_seconds"]
         timeout_sec = chat_timeout_sec
     # only a Graph node's own single 'new' run opens the no-output retry
     # path with its card's restart pick; every other single run stays one-shot.

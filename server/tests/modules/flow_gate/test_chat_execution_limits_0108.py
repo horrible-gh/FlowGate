@@ -5,6 +5,7 @@ import os
 import sqlite3
 import sys
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,8 +14,11 @@ from fastapi import FastAPI
 from starlette.testclient import TestClient
 
 from flowgate.account.identity.auth.middleware import get_current_user
-from flowgate.workspace.conversation.repository import user_conversation_settings as settings_db
-from flowgate.interaction.chat.runtime import doc_settings as settings
+from flowgate.interaction.chat.repository import user_chat_command_policy as policy_db
+from flowgate.interaction.chat.repository import user_chat_execution_limits as limits_db
+from flowgate.interaction.chat.repository import user_chat_settings as chat_settings_db
+from flowgate.interaction.chat.runtime import settings
+from flowgate.interaction.chat.runtime import settings_routes
 from flowgate.interaction.chat.runtime import command as commands
 from flowgate.delivery.report.self_check import executor
 
@@ -33,24 +37,25 @@ class Store:
         row = self.db.execute(sql, params).fetchone()
         return dict(row) if row else None
 
+    @contextmanager
+    def transaction(self):
+        yield self
+
 
 @pytest.fixture
 def store(migrated_sqlite_db, monkeypatch):
     db = sqlite3.connect(str(migrated_sqlite_db("chat_limits_0108.db")), check_same_thread=False)
     value = Store(db)
-    monkeypatch.setattr(settings_db, "get_store", lambda: value)
+    for module in (limits_db, chat_settings_db, policy_db, settings):
+        monkeypatch.setattr(module, "get_store", lambda: value)
     yield value
     db.close()
 
 
 @pytest.fixture
 def client(store, monkeypatch):
-    from flowgate.workspace.document.core import service as document_service
-    from flowgate.workspace.conversation.turns import document_routes as conversation_turns
-    monkeypatch.setattr(document_service, "get_document",
-                        lambda doc: {"doc_id": doc, "type_code": "CH", "project_id": "p"})
     app = FastAPI()
-    app.include_router(conversation_turns.router)
+    app.include_router(settings_routes.router)
     app.dependency_overrides[get_current_user] = lambda: {"user_id": "u"}
     with TestClient(app) as client:
         yield client
@@ -59,14 +64,14 @@ def client(store, monkeypatch):
 @pytest.mark.parametrize("seconds", [None, 60, 61, 604800])
 @pytest.mark.parametrize("command", [None, 0, 1, 1800])
 def test_settings_round_trip(client, seconds, command):
-    url = "/documents/chat/conversation/settings"
+    url = "/me/chat-settings"
     response = client.patch(url, json={"timeout_seconds": seconds, "command_timeout_seconds": command})
     assert response.status_code == 200, response.text
     saved = client.get(url).json()["settings"]
     assert saved["timeout_seconds"] == seconds
     assert saved["command_timeout_seconds"] == command
-    assert settings.get_settings("other", "chat")["timeout_seconds"] is None
-    assert settings.get_settings("u", "other")["command_timeout_seconds"] is None
+    assert settings.execution_limits_safe("other")["timeout_seconds"] is None
+    assert settings.execution_limits_safe("other")["command_timeout_seconds"] is None
 
 
 @pytest.mark.parametrize("field,value", [
@@ -75,17 +80,18 @@ def test_settings_round_trip(client, seconds, command):
     ("command_timeout_seconds", v) for v in (-1, 1801, True, 1.5, "1")
 ])
 def test_settings_invalid_422(client, field, value):
-    response = client.patch("/documents/chat/conversation/settings", json={field: value})
+    response = client.patch("/me/chat-settings", json={field: value})
     assert response.status_code == 422
-    assert response.json()["field"] == field
+    assert response.json()["error"]["field"] == field
 
 
 def test_legacy_patch_and_seconds_precedence(store):
-    assert settings.save_settings("u", "chat", {"timeout_minutes": 31}, project_id=None)["timeout_seconds"] == 1860
-    value = settings.save_settings("u", "chat", {"timeout_minutes": 31, "timeout_seconds": 61}, project_id=None)
-    assert value["timeout_seconds"] == 61
-    assert value["timeout_minutes"] == 2
-    assert settings.save_settings("u", "chat", {"timeout_minutes": None}, project_id=None)["timeout_seconds"] is None
+    def saved(patch):
+        return settings.save_chat_settings("u", patch)["settings"]["timeout_seconds"]
+
+    assert saved({"timeout_minutes": 31}) == 1860
+    assert saved({"timeout_minutes": 31, "timeout_seconds": 61}) == 61
+    assert saved({"timeout_minutes": None}) is None
 
 
 def test_upgrade_preserves_legacy_values_and_command_history():
@@ -115,8 +121,8 @@ def test_upgrade_preserves_legacy_values_and_command_history():
     (600, None, 600), (60, 90, 60), (600, 90, 90), (1, None, 1), (1800, None, 1800),
 ])
 def test_request_uses_requester_and_chat_settings(store, monkeypatch, tmp_path, limit, ai, expected):
-    settings.save_settings("owner", "chat", {"command_timeout_seconds": limit}, project_id=None)
-    settings.save_settings("other", "chat", {"command_timeout_seconds": 7}, project_id=None)
+    settings.save_chat_settings("owner", {"command_timeout_seconds": limit})
+    settings.save_chat_settings("other", {"command_timeout_seconds": 7})
     monkeypatch.setattr(commands, "_authorize_run", lambda *a: None)
     monkeypatch.setattr(commands, "worktree_root", lambda *a, **kw: tmp_path)
     monkeypatch.setattr(commands.policy, "resolve", lambda *a: None)
@@ -208,7 +214,7 @@ def test_windows_wait_zero_is_unlimited():
 @pytest.mark.parametrize("limit,ai,expected", [(None, None, 300), (0, 90, 0), (600, None, 600), (60, 90, 60), (600, 90, 90)])
 def test_conversation_command_path(store, monkeypatch, tmp_path, limit, ai, expected):
     from flowgate.interaction.chat.session import commands as modern
-    settings.save_settings("owner", "chat", {"command_timeout_seconds": limit}, project_id=None)
+    settings.save_chat_settings("owner", {"command_timeout_seconds": limit})
     monkeypatch.setattr(modern, "_authorize_run", lambda *a: None)
     monkeypatch.setattr(modern, "_require_command_access", lambda *a: None)
     monkeypatch.setattr(modern, "worktree_root", lambda *a, **kw: tmp_path)
