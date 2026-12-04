@@ -116,6 +116,10 @@ class Settings(BaseSettings):
     FLOWGATE_RELOAD: bool = False
     FLOWGATE_WORKERS: int = 1
 
+    # Install lock read by stg.py / install_app (F143 FR-1); declared so the same .env loads.
+    # Plain str: the app does not use it, so no value may block boot.
+    INSTALL_LOCK: str = ""
+
     # run schema migrations + backfill scan at every
     # boot. Set false on remote-DB deployments where boot latency matters and
     # migrations are applied at deploy time instead.
