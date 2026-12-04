@@ -56,8 +56,8 @@
 // the container's 전체 / 변경됨 filter on the left of the actions.
 import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import IconButton from '../../../components/ui/IconButton.vue'
-import Input from '../../../components/ui/Input.vue'
+import IconButton from '../../components/ui/IconButton.vue'
+import Input from '../../components/ui/Input.vue'
 
 const props = defineProps<{ query: string; searchOpen: boolean; refreshing: boolean; disabled?: boolean }>()
 const emit = defineEmits<{

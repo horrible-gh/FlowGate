@@ -8,7 +8,7 @@
 // domain-free Badge primitive.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Badge from '../../../components/ui/Badge.vue'
+import Badge from '../../components/ui/Badge.vue'
 import type { ChangeStatus } from './fileExplorerModel'
 
 const props = defineProps<{ status: ChangeStatus }>()

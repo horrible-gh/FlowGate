@@ -54,13 +54,23 @@ export function toChangeStatus(raw: string): ChangeStatus {
   return 'M'
 }
 
+/** Statuses keyed by normalized path. The map has no prototype, so a path such as `constructor`
+ *  or `__proto__` is just a key; read it through `statusOf`, never `statuses[path]`. */
 export function toStatusMap(changes: FlowChangeEntry[]): Record<string, ChangeStatus> {
-  const out: Record<string, ChangeStatus> = {}
+  const out = Object.create(null) as Record<string, ChangeStatus>
   for (const change of changes) {
     const path = normalizePath(change.path || '')
     if (path) out[path] = toChangeStatus(change.status)
   }
   return out
+}
+
+/** The status registered for `path`, or null. Only the map's own entries count: an inherited
+ *  member (`constructor`, `toString`, ...) is never a change status, whatever the map's prototype. */
+export function statusOf(statuses: Record<string, ChangeStatus> | null | undefined, path: string): ChangeStatus | null {
+  if (!statuses) return null
+  const key = normalizePath(path)
+  return Object.prototype.hasOwnProperty.call(statuses, key) ? statuses[key] : null
 }
 
 function ancestorsOf(path: string): string[] {
@@ -167,7 +177,7 @@ export function flattenRows(
         depth,
         hasChildren: isFolder && kids.length > 0,
         expanded,
-        status: !isFolder && statuses ? (statuses[normalizePath(node.path)] ?? null) : null,
+        status: isFolder ? null : statusOf(statuses, node.path),
         changedCount: isFolder ? changedUnder(node.path) : 0,
       })
       if (expanded) walk(node.id, depth + 1)

@@ -17,9 +17,9 @@ const MENU_KEY = "Symbol.for('flowgate.designer.contextMenu')"
 const AREA_FILES = [
   'features/designer/center/FlowTabStrip.vue',
   'features/designer/center/canvas/FlowCanvas.vue',
-  'features/designer/fileExplorer/DesignerFileExplorer.vue',
   'features/designer/palette/PalettePanel.vue',
   'features/designer/projectExplorer/ProjectExplorer.vue',
+  'features/files/DesignerFileExplorer.vue',
 ]
 const files = readdirSync(partRoot).filter((name) => /\.(ts|vue)$/.test(name))
 const importsOf = (source: string) => [...source.matchAll(/(?:import|export)\s+(?:[^'";]*?\s+from\s*)?['"]([^'"]+)['"]/g)].map((m) => m[1])

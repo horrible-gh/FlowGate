@@ -38,14 +38,14 @@ describe('features/designer structure (0024 T0005)', () => {
   it('owns no API/transport/store of its own: data comes only through the features/project public surface', () => {
     for (const file of FILES) {
       for (const spec of importsOf(read(file))) {
-        expect(spec, rel(file)).not.toMatch(/^@shared\/|^axios$|^pinia$|^vue-router$|^@\/features\/(?!(project|conversation|git|document|documentWindow)$)/)
+        expect(spec, rel(file)).not.toMatch(/^@shared\/|^axios$|^pinia$|^vue-router$|^@\/features\/(?!(project|conversation|git|document|documentWindow|files)$)/)
         expect(spec, rel(file)).not.toMatch(/features\/project\/(api|store|types)/)
       }
     }
   })
 
   it('has no Base branch name literal or fallback anywhere in the Designer explorer or the Flow API wrappers', () => {
-    const sources = [...FILES, join(SRC, 'features/project/api.ts')]
+    const sources = [...FILES, ...filesUnder(join(SRC, 'features/files')), join(SRC, 'features/project/api.ts')]
     for (const file of sources) {
       const src = read(file)
       expect(src, rel(file)).not.toMatch(/['"`]main['"`]/)
@@ -57,16 +57,6 @@ describe('features/designer structure (0024 T0005)', () => {
     const OWNED = /^features\/designer\/(fileExplorer\/|shared\/|index\.ts$)/
     const names = FILES.map(rel).filter((name) => OWNED.test(name)).sort()
     expect(names).toEqual([
-      'features/designer/fileExplorer/DesignerFileExplorer.vue',
-      'features/designer/fileExplorer/FileExplorerToolbar.vue',
-      'features/designer/fileExplorer/FileFilter.vue',
-      'features/designer/fileExplorer/FileRow.vue',
-      'features/designer/fileExplorer/FileScopeHeader.vue',
-      'features/designer/fileExplorer/FileTree.vue',
-      'features/designer/fileExplorer/FolderRow.vue',
-      'features/designer/fileExplorer/StatusBadge.vue',
-      'features/designer/fileExplorer/fileExplorerModel.ts',
-      'features/designer/fileExplorer/useFlowFileExplorer.ts',
       'features/designer/index.ts',
       'features/designer/shared/ExplorerIcon.vue',
       'features/designer/shared/ExplorerRowFrame.vue',

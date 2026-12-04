@@ -10,7 +10,7 @@ import {
 } from '@/features/project'
 import { toStatusMap, type ChangeState } from './fileExplorerModel'
 
-// data adapter between the Designer File Explorer and the
+// data adapter between the File Explorer and the
 // features/project store. Nothing here talks to the server directly:
 //   tree      -> loadFlowFileTree     (Flow worktree, untracked included)
 //   Base/slot -> loadProjectGitStatus (project Base branch + writable slot)
@@ -29,6 +29,7 @@ export function useFlowFileExplorer(projectId: Ref<string | null>, flow: Ref<Flo
   const projectStore = useProjectStore()
 
   const nodes = ref<FlowFileNode[]>([])
+  const branch = ref<string | null>(null)
   const commit = ref<string | null>(null)
   const loading = ref(false)
   // Blocking (nothing rendered yet) vs non-blocking (a refresh failed over a rendered tree).
@@ -62,6 +63,7 @@ export function useFlowFileExplorer(projectId: Ref<string | null>, flow: Ref<Flo
 
   function resetScope() {
     nodes.value = []
+    branch.value = null
     commit.value = null
     renderedKey.value = null
     slotWritable.value = false
@@ -143,6 +145,7 @@ export function useFlowFileExplorer(projectId: Ref<string | null>, flow: Ref<Flo
     readActivity(activityResult)
     if (treeResult.status === 'fulfilled') {
       nodes.value = treeResult.value.nodes
+      branch.value = treeResult.value.branch || null
       commit.value = treeResult.value.commit
       renderedKey.value = key
       refreshError.value = false
@@ -218,7 +221,7 @@ export function useFlowFileExplorer(projectId: Ref<string | null>, flow: Ref<Flo
   })
 
   return {
-    nodes, commit, loading, error, refreshError, changes,
-    projectBaseBranch, slotWritable, aiBusy, aiActivityKnown, reload,
+    nodes, branch, commit, loading, error, refreshError, changes,
+    projectBaseBranch, slotWritable, aiBusy, aiActivityKnown, reading, reload,
   }
 }

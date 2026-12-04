@@ -13,9 +13,10 @@
     <EmptyState v-if="!resolvedProjectId" compact :title="t('gui.designer.file_explorer.no_project')" data-test="dfx-no-project" />
     <EmptyState v-else-if="!flow" compact :title="t('gui.designer.file_explorer.no_flow')" data-test="dfx-no-flow" />
     <template v-else>
-      <FileScopeHeader :group-label="groupLabel" :branch="flow.branch" :readonly="!canMutate" :busy="busy" />
+      <FileScopeHeader :group-label="scopeGroupLabel" :branch="flow.branch || branch" :readonly="!canMutate" :busy="busy" />
 
       <div class="dfx-body" @contextmenu="onBlankContext">
+        <FileRootRow :project-name="projectName" :branch="branch || flow.branch" :commit="commit" />
         <LoadingState v-if="loading && !nodes.length" size="sm" :label="t(reconnecting ? 'gui.designer.file_explorer.reconnecting' : 'gui.designer.file_explorer.loading')" />
         <ErrorState v-else-if="error" compact :title="t('gui.designer.file_explorer.load_failed')" data-test="dfx-load-error">
           <template #action>
@@ -27,6 +28,12 @@
             {{ t('gui.designer.file_explorer.refresh_failed') }}
             <template #action>
               <Button variant="secondary" size="sm" data-test="dfx-refresh-retry" @click="reload">{{ t('gui.common.retry') }}</Button>
+            </template>
+          </Alert>
+          <Alert v-if="openBlocked" class="dfx-refresh-alert" tone="warning" data-test="dfx-open-unconfirmed">
+            {{ t('gui.designer.file_explorer.open_unconfirmed', { name: openBlocked.path.split('/').pop() }) }}
+            <template #action>
+              <Button variant="secondary" size="sm" data-test="dfx-open-retry" @click="retryOpen">{{ t('gui.common.retry') }}</Button>
             </template>
           </Alert>
 
@@ -68,25 +75,40 @@
             :label="t('gui.designer.file_explorer.tree_label')"
             @toggle="toggleFolder"
             @select="selectNode"
-            @open="openNode"
+            @open="requestOpen"
             @open-diff="openDiffNode"
             @context="onContext"
           />
         </template>
       </div>
     </template>
+
+    <FileViewerWindow
+      v-for="viewer in viewers"
+      :key="viewer.key"
+      :project-id="viewer.projectId"
+      :group-id="viewer.groupId"
+      :path="viewer.path"
+      :version="viewer.version"
+      :index="viewer.index"
+      @close="closeViewer(viewer.key)"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
-// Designer File Explorer container. Receives the
+// File Explorer container (Designer left Dock; the mobile file screen later). Receives the
 // Project / Group / active-Flow context, owns filter / search / expansion / selection
-// state, and forwards select / open / open-diff / context intents to the Designer. It does
-// not open editors, resolve conflicts, merge, or switch Dock tabs.
+// state, and forwards select / open / open-diff / context intents to its host.
+// Opening a file (double click / Enter, or `openPath` from the host) shows it in a read-only
+// viewer window (FileViewerWindow); a changed file (M / A / D) opens the Designer's existing
+// Git › 수정 확인 diff instead, through the context menu the Designer provides (none elsewhere).
+// Which of the two a file needs is known only once the project Base comparison has answered, so
+// an open asked before that waits for it, and one whose comparison failed opens nothing.
 //
 // Project context comes from the `projectId` prop, or — when the prop is omitted — the
-// current Project of features/project. The active Flow is always handed in by the Designer
-// (`flow`), because which Flow is active is the Designer's decision.
+// current Project of features/project. The active Flow is always handed in by the host
+// (`flow`), because which Flow is active is the host's decision.
 //
 // Mutating file actions are not offered here; a Designer that attaches them gets
 // `canMutate` with every intent. It folds in the readonly/busy props, the slot's
@@ -100,19 +122,21 @@
 import { computed, inject, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useProjectStore, type FlowFileNode, type FlowRef } from '@/features/project'
-import Alert from '../../../components/ui/Alert.vue'
-import Button from '../../../components/ui/Button.vue'
-import EmptyState from '../../../components/ui/EmptyState.vue'
-import ErrorState from '../../../components/ui/ErrorState.vue'
-import LoadingState from '../../../components/ui/LoadingState.vue'
+import Alert from '../../components/ui/Alert.vue'
+import Button from '../../components/ui/Button.vue'
+import EmptyState from '../../components/ui/EmptyState.vue'
+import ErrorState from '../../components/ui/ErrorState.vue'
+import LoadingState from '../../components/ui/LoadingState.vue'
 import FileExplorerToolbar from './FileExplorerToolbar.vue'
+import FileRootRow from './FileRootRow.vue'
 import FileScopeHeader from './FileScopeHeader.vue'
 import FileFilter from './FileFilter.vue'
 import FileTree from './FileTree.vue'
+import FileViewerWindow from './FileViewerWindow.vue'
 import { useFlowFileExplorer } from './useFlowFileExplorer'
 import { useRequestRecovery } from '@shared/requestRecovery'
 import {
-  changedViewNodes, normalizePath, searchNodes,
+  changedViewNodes, normalizePath, searchNodes, statusOf,
   type ChangeStatus, type DesignerFileIntent, type ExplorerFilter,
 } from './fileExplorerModel'
 
@@ -120,6 +144,7 @@ const props = withDefaults(defineProps<{
   /** Omit to follow the current Project of features/project. */
   projectId?: string | null
   flow: FlowRef | null
+  /** Omit to read the Flow's Group from the cached project tree. */
   groupLabel?: string | null
   readonly?: boolean
   /** Extra busy signal from the Designer (e.g. a save in progress); AI activity is read here. */
@@ -150,7 +175,7 @@ const resolvedProjectId = computed<string | null>(() =>
 )
 const flowRef = computed(() => props.flow)
 const {
-  nodes, commit, loading, error, refreshError, changes, slotWritable, aiBusy, aiActivityKnown, reload,
+  nodes, branch, commit, loading, error, refreshError, changes, slotWritable, aiBusy, aiActivityKnown, reading, reload,
 } = useFlowFileExplorer(resolvedProjectId, flowRef)
 
 const reconnecting = useRequestRecovery(
@@ -158,6 +183,30 @@ const reconnecting = useRequestRecovery(
   () => loading.value,
   notice => notice.path === `/api/v1/projects/${encodeURIComponent(resolvedProjectId.value ?? '')}/git/groups/${encodeURIComponent(props.flow?.groupId ?? '')}/tree`,
 )
+
+const projectName = computed(() => {
+  const pid = resolvedProjectId.value ?? ''
+  return projectStore.projects.find((project) => project.id === pid)?.name || pid
+})
+
+/** The Flow's Group (a `module` above its node) in any cached variant of the project tree. */
+const scopeGroupLabel = computed<string | null>(() => {
+  if (props.groupLabel) return props.groupLabel
+  const pid = resolvedProjectId.value
+  const gid = props.flow?.groupId
+  if (!pid || !gid) return null
+  for (const terminal of [false, true]) {
+    for (const archived of [false, true]) {
+      const tree = projectStore.getCachedGroupTree(pid, terminal, archived)
+      if (!tree) continue
+      const byId = new Map(tree.map((node) => [node.id, node]))
+      let node = byId.get(gid)
+      while (node && node.kind !== 'module') node = node.parentId ? byId.get(node.parentId) : undefined
+      if (node) return node.title || node.label
+    }
+  }
+  return null
+})
 
 const filter = ref<ExplorerFilter>('all')
 const query = ref('')
@@ -226,6 +275,7 @@ function selectNode(node: FlowFileNode) {
 function openNode(node: FlowFileNode) {
   selected.value = normalizePath(node.path)
   emit('open', intent(node))
+  openViewer(node)
 }
 
 function openDiffNode(node: FlowFileNode, status: ChangeStatus) {
@@ -233,11 +283,115 @@ function openDiffNode(node: FlowFileNode, status: ChangeStatus) {
   if (changes.value.kind !== 'ready') return
   selected.value = normalizePath(node.path)
   emit('open-diff', { ...intent(node), status, baseBranch: changes.value.baseBranch })
+  showChanges(node)
 }
 
 function onContext(node: FlowFileNode, event: MouseEvent) {
   emit('context', { ...intent(node), event })
   openContextMenu(event, node)
+}
+
+/** A file the tree shows now (the 변경됨 view's virtual deleted rows included), by path. */
+function shownFile(path: string): FlowFileNode | null {
+  const match = (node: FlowFileNode) => node.type === 'file' && normalizePath(node.path) === path
+  return visible.value.nodes.find(match) ?? nodes.value.find(match) ?? null
+}
+
+/** Opens a file of the shown tree the way a double click does — for a host's own gesture (e.g. a tap). */
+function openPath(path: string): boolean {
+  const node = shownFile(normalizePath(path))
+  return node ? requestOpen(node) : false
+}
+
+// ── opening waits for the Base comparison ─────────────────────────────────────────────────────
+// The rows appear as soon as the tree answers, before the change list does, and a row without a
+// badge then only means "not known yet". So a double click / Enter / openPath decides between the
+// viewer and 수정 확인 only once the comparison has answered: asked earlier, the open waits for it;
+// when the comparison fails (or names no usable Base) nothing opens, and a notice offers to read it
+// again. Without a configured Base there is nothing to compare against, so the viewer opens.
+interface OpenRequest { scope: string; path: string }
+const pendingOpen = ref<OpenRequest | null>(null)
+const openBlocked = ref<OpenRequest | null>(null)
+const scopeOf = () => `${resolvedProjectId.value ?? ''}:${props.flow?.groupId ?? ''}`
+
+function openDecision(): 'go' | 'wait' | 'blocked' | 'drop' {
+  const state = changes.value
+  if (state.kind === 'ready') return 'go'
+  if (state.kind === 'unresolved' && state.reason === 'base_unconfigured') return 'go'
+  if (state.kind === 'loading' || reading.value) return 'wait'
+  // No scope, or the tree itself failed: no row is shown to open.
+  if (state.kind === 'idle') return 'drop'
+  return 'blocked'
+}
+
+/** Opens a shown file whose change status is known: 수정 확인 when it differs from the Base, else the viewer. */
+function openKnown(path: string): boolean {
+  const node = shownFile(path)
+  if (!node) return false
+  const status = statusOf(statuses.value, path)
+  if (status) openDiffNode(node, status)
+  else openNode(node)
+  return true
+}
+
+function requestOpen(node: FlowFileNode): boolean {
+  if (node.type !== 'file') return false
+  const path = normalizePath(node.path)
+  selected.value = path
+  openBlocked.value = null
+  const decision = openDecision()
+  if (decision === 'go') return openKnown(path)
+  if (decision === 'drop') return false
+  pendingOpen.value = { scope: scopeOf(), path }
+  // A failed comparison is read again for this open; its answer settles the request.
+  if (decision === 'blocked') void reload()
+  return true
+}
+
+function settlePendingOpen() {
+  if (openBlocked.value && openDecision() === 'go') openBlocked.value = null
+  const pending = pendingOpen.value
+  if (!pending) return
+  if (pending.scope !== scopeOf()) {
+    pendingOpen.value = null
+    return
+  }
+  const decision = openDecision()
+  if (decision === 'wait') return
+  pendingOpen.value = null
+  if (decision === 'go') openKnown(pending.path)
+  else if (decision === 'blocked') openBlocked.value = pending
+}
+
+function retryOpen() {
+  const blocked = openBlocked.value
+  openBlocked.value = null
+  if (!blocked || blocked.scope !== scopeOf()) return
+  pendingOpen.value = blocked
+  void reload()
+}
+
+watch([changes, reading], settlePendingOpen)
+
+// ── read-only viewer windows ──────────────────────────────────────────────────────────────────
+
+interface OpenViewer { key: string; projectId: string; groupId: string; path: string; version: number; index: number }
+const viewers = ref<OpenViewer[]>([])
+let viewerIndex = 0
+
+function openViewer(node: FlowFileNode) {
+  const projectId = resolvedProjectId.value
+  const groupId = props.flow?.groupId
+  if (!projectId || !groupId || node.type !== 'file') return
+  const path = normalizePath(node.path)
+  const key = `${projectId}:${groupId}:${path}`
+  const open = viewers.value.find((viewer) => viewer.key === key)
+  if (open) open.version += 1
+  else viewers.value = [...viewers.value, { key, projectId, groupId, path, version: 0, index: viewerIndex++ }]
+}
+
+function closeViewer(key: string) {
+  viewers.value = viewers.value.filter((viewer) => viewer.key !== key)
 }
 
 // ── the earlier change the earlier implementation: the Designer context menu ───────────────────────────────────────────
@@ -259,8 +413,18 @@ interface FileContextMenu {
     expand?: () => boolean
     fallback?: HTMLElement | null
   }): boolean
+  /** Git › 수정 확인 of one file against the project Base; `alive` is asked again right before the read. */
+  fileChanges?(target: { projectId: string; flowId: string; path: string }, alive: () => boolean): boolean
 }
 const contextMenu = inject<FileContextMenu | null>(Symbol.for('flowgate.designer.contextMenu'), null)
+
+function showChanges(node: FlowFileNode) {
+  const projectId = resolvedProjectId.value
+  const flowId = props.flow?.groupId
+  if (!contextMenu?.fileChanges || !projectId || !flowId) return
+  const path = normalizePath(node.path)
+  contextMenu.fileChanges({ projectId, flowId, path }, () => props.flow?.groupId === flowId && !!statusOf(statuses.value, path))
+}
 
 /** The node as the tree shows it now (a refresh may have removed it), by path and type. */
 function shownNode(path: string, type: FlowFileNode['type']): FlowFileNode | null {
@@ -278,7 +442,7 @@ function menuAvailability(path: string, type: FlowFileNode['type']) {
     virtualDeleted: !nodes.value.some((real) => real.id === node.id),
     canRead: node.permissions.includes('read'),
     git: changes.value.kind === 'ready' ? 'linked' as const : 'unavailable' as const,
-    hasChanges: !!statuses.value?.[path],
+    hasChanges: !!statusOf(statuses.value, path),
   }
 }
 
@@ -290,7 +454,7 @@ function openContextMenu(event: MouseEvent, node: FlowFileNode) {
   const scope = { projectId, flowId, path, commit: commit.value }
   const target = node.type === 'folder'
     ? { ...scope, kind: 'folder' as const, root: false }
-    : { ...scope, kind: 'file' as const, change: statuses.value?.[path] ?? null }
+    : { ...scope, kind: 'file' as const, change: statusOf(statuses.value, path) }
   const fallback = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   contextMenu.file(event, {
     target,
@@ -327,6 +491,8 @@ watch(
       expandedPaths.value = new Set()
       query.value = ''
       searchOpen.value = false
+      pendingOpen.value = null
+      openBlocked.value = null
       if (!props.selectedPath) selected.value = null
     }
     void reload()
@@ -338,8 +504,8 @@ watch(() => props.refreshToken, (next, prev) => {
   if (next !== prev) void reload()
 })
 
-// A Designer can also ask for a refresh imperatively (e.g. after its own save).
-defineExpose({ reload })
+// A host can also ask for a refresh (e.g. after its own save) or open a file itself.
+defineExpose({ reload, openPath })
 </script>
 
 <style scoped>

@@ -735,6 +735,13 @@ export default {
       changes_failed_short: 'Change check failed',
       folder_changed: '{n} changed file(s)',
       open_diff: 'View changes',
+      root_label: 'Project root',
+      viewer_loading: 'Reading the file...',
+      viewer_failed: 'Failed to read the file.',
+      viewer_empty: 'The file is empty.',
+      viewer_binary: 'Not a text file, so it is not shown.',
+      viewer_too_large: 'The file is too large to show.',
+      open_unconfirmed: 'Could not check whether {name} has changed, so it was not opened.',
       status: {
         M: 'Modified',
         A: 'Added',

@@ -33,9 +33,9 @@
 // reports the intent, so a collapsed folder still shows that something changed inside.
 import { useI18n } from 'vue-i18n'
 import type { FlowFileNode } from '@/features/project'
-import ExplorerIcon from '../shared/ExplorerIcon.vue'
-import ExplorerRowFrame from '../shared/ExplorerRowFrame.vue'
-import TreeCaret from '../shared/TreeCaret.vue'
+import ExplorerIcon from '@/features/designer/shared/ExplorerIcon.vue'
+import ExplorerRowFrame from '@/features/designer/shared/ExplorerRowFrame.vue'
+import TreeCaret from '@/features/designer/shared/TreeCaret.vue'
 import type { ExplorerRow } from './fileExplorerModel'
 
 defineProps<{ row: ExplorerRow; selected?: boolean }>()
