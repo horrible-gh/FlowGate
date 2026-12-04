@@ -41,7 +41,7 @@ def login_env(monkeypatch):
 
 def test_login_options_and_unavailable(login_env, monkeypatch):
     monkeypatch.setattr(os_auth, "available", lambda: False)
-    assert login_env.client.get("/auth/login-options").json() == {"os_login": False}
+    assert login_env.client.get("/auth/login-options").json() == {"os_login": False, "admin_setup_failed": False}
     r = login_env.client.post("/auth/os-login", json={"username": "alice", "password": "secret"})
     assert (r.status_code, r.json()["detail"]) == (503, "os_login_unavailable")
     login_env.backend.assert_not_called()

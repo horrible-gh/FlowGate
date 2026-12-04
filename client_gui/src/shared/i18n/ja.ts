@@ -25,6 +25,7 @@ export default {
       os_back: `${PRODUCT_NAME} アカウントでログイン`,
       os_unavailable: 'このサーバーでは OS ログインを使えません。',
       contact_admin: '管理者にお問い合わせください。',
+      admin_setup_failed: '管理者を作成できませんでした — サーバーログを確認してください。',
       required: 'ユーザー名とパスワードを入力してください。',
       submit: 'ログイン',
       forgot_password: 'パスワードをお忘れですか？',
