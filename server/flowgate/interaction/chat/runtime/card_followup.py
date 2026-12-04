@@ -182,8 +182,8 @@ def _arm(caller) -> bool:
         if _close(flow_id):
             _end(armed)
         return False
-    from flowgate.interaction.chat.runtime import doc_settings
-    limit = doc_settings.card_followup_limit_safe(user_id, chat_doc_id)
+    from flowgate.interaction.chat.runtime import settings as chat_settings
+    limit = chat_settings.card_followup_limit_safe(user_id)
     return limit > 0 and used < limit
 
 
@@ -196,8 +196,8 @@ def on_run_stopped(flow_id: str, run_id: str, reason: str) -> None:
     row = get(flow_id)
     if row is None or row.get("state") != ARMED:
         return
-    from flowgate.interaction.chat.runtime import doc_settings
-    limit = doc_settings.card_followup_limit_safe(row["user_id"], row["chat_doc_id"])
+    from flowgate.interaction.chat.runtime import settings as chat_settings
+    limit = chat_settings.card_followup_limit_safe(row["user_id"])
     mode = _mode(row["user_id"], row["project_id"], flow_id)
     used = int(row.get("wakes_used") or 0)
     if mode not in WAKE_MODES or limit <= 0 or used >= limit:
@@ -315,12 +315,18 @@ def start_chat(row: dict, run_id: str, reason: str, number: int, limit: int, loc
     from flowgate.ai.prompt import invoke_mention as invoke_mention_service
     from flowgate.account.identity.tokens import service as token_service
     from flowgate.flow.graph.engine.nodes.ai_node_starter import api_base_url
-    from flowgate.interaction.chat.runtime import doc_settings
+    from flowgate.interaction.chat.runtime import settings as chat_settings
     from flowgate.workspace.conversation.media.image_delivery import ConversationMention
 
     flow_id, project_id, user_id, doc_id = row["group_id"], row["project_id"], row["user_id"], row["chat_doc_id"]
     module = _module_of(flow_id)
-    provider_id = doc_settings.get_settings(user_id, doc_id).get("provider_id")
+    # The Flow's AI while it can still be selected; otherwise the AI the screen shows as my default, named
+    # explicitly: admission without a choice takes the system AI chain, which leaves my own default AI out.
+    provider_id = chat_settings.flow_provider_for_run(user_id, project_id, flow_id)
+    origin = "stored" if provider_id else None
+    if provider_id is None:
+        provider_id = chat_settings.default_provider_for_run(user_id, project_id)
+        origin = "default_fallback" if provider_id else None
     base = api_base_url(user_id)
     section = wake_section(flow_id, run_id, reason, number, limit, locale)
 
@@ -344,7 +350,7 @@ def start_chat(row: dict, run_id: str, reason: str, number: int, limit: int, loc
         continuation_target_seq=None, continuation_review_mode=False, continuation_instruction_mode=None,
         continuation_locale=None, issued_to=user_id, api_base_url=base, mention_builder=mention_builder,
         provider_id=provider_id, provider_pinned=True if provider_id else None,
-        client_provider_origin="stored" if provider_id else None,
+        client_provider_origin=origin,
     )
     run = str((result or {}).get("run_id") or "")
     return run or None

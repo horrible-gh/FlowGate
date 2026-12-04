@@ -37,6 +37,11 @@ same reason as the source mode:
 saving it alone must never create (or change) the ``user_chat_settings`` row that
 ``is_default`` reads. The three existing fields keep their values, domains and
 precedence untouched.
+
+The chat execution limits (``timeout_seconds``, ``command_timeout_seconds``,
+``card_followup_limit``) are one value per user in ``user_chat_execution_limits``, and
+the chat AI (``provider_id``) is one value per user and Flow in
+``user_chat_flow_provider``; both stay out of ``user_chat_settings`` for the same reason.
 """
 from __future__ import annotations
 
@@ -45,6 +50,8 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from flowgate.interaction.chat.repository import user_chat_command_policy as command_policy_store
+from flowgate.interaction.chat.repository import user_chat_execution_limits as execution_limits_store
+from flowgate.interaction.chat.repository import user_chat_flow_provider as flow_provider_store
 from flowgate.interaction.chat.repository import user_chat_settings as chat_settings_store
 from flowgate.interaction.chat.repository import user_chat_source_access as source_access_store
 from flowgate.infra.db.connection import get_store, now_iso
@@ -91,10 +98,21 @@ ONE_SHOT_CLAIM_STALE_SEC = 600
 # working against a test double for that store that implements .get()/.upsert() only).
 _LEGACY_SETTING_FIELDS = ("send_action", "context_mode", "context_turns", "checkpoint_max_turns")
 
+# Chat execution limits: NULL = default (chat timeout: the run default, command timeout:
+# the command's own 300 s, card follow-up: 3).
+TIMEOUT_SECONDS_MIN, TIMEOUT_SECONDS_MAX = 60, 604800
+TIMEOUT_MINUTES_MIN, TIMEOUT_MINUTES_MAX = 1, 10080
+COMMAND_TIMEOUT_MIN, COMMAND_TIMEOUT_MAX = 0, 1800
+CARD_FOLLOWUP_DEFAULT = 3
+CARD_FOLLOWUP_MAX = 10
+_LIMIT_FIELDS = ("timeout_seconds", "command_timeout_seconds", "card_followup_limit")
+
 # Validation order is fixed so that a request with several bad fields always reports
 # the same one. source_access_mode is appended last -- the
 # three legacy fields keep their original relative order and error precedence.
-PATCH_FIELDS = (*_LEGACY_SETTING_FIELDS, "source_access_mode", "command_policy")
+PATCH_FIELDS = (*_LEGACY_SETTING_FIELDS, "source_access_mode", "command_policy",
+                "timeout_seconds", "timeout_minutes", "command_timeout_seconds", "card_followup_limit",
+                "provider_id")
 
 
 class ChatSettingsError(ValueError):
@@ -153,6 +171,93 @@ def resolve_command_policy(user_id: Optional[str]) -> str:
     return _normalize_enum((row or {}).get("command_policy"), COMMAND_POLICY_DOMAIN, COMMAND_POLICY_DEFAULT)
 
 
+def _limit_value(value: Any, low: int, high: int) -> Optional[int]:
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        return None
+    return value
+
+
+def execution_limits_safe(user_id: Optional[str]) -> dict:
+    """The user's chat execution limits for the run paths (None = default). Never raises."""
+    limits = {field: None for field in _LIMIT_FIELDS}
+    if not user_id:
+        return limits
+    try:
+        row = execution_limits_store.get(user_id) or {}
+    except Exception:  # noqa: BLE001 -- a setting must never stop a chat
+        _log.warning("chat execution limits unavailable; using defaults (user_id=%s)", user_id)
+        return limits
+    limits["timeout_seconds"] = _limit_value(row.get("timeout_seconds"), TIMEOUT_SECONDS_MIN, TIMEOUT_SECONDS_MAX)
+    limits["command_timeout_seconds"] = _limit_value(
+        row.get("command_timeout_seconds"), COMMAND_TIMEOUT_MIN, COMMAND_TIMEOUT_MAX)
+    limits["card_followup_limit"] = _limit_value(row.get("card_followup_limit"), 0, CARD_FOLLOWUP_MAX)
+    return limits
+
+
+def card_followup_limit_safe(user_id: Optional[str]) -> int:
+    """How many wake-ups a card run started from a chat may use (0 = off). Never raises."""
+    value = execution_limits_safe(user_id)["card_followup_limit"]
+    return CARD_FOLLOWUP_DEFAULT if value is None else value
+
+
+def flow_provider_safe(user_id: Optional[str], project_id: Optional[str], group_id: Optional[str]) -> Optional[str]:
+    """The AI picked in this Flow, or None (= the user's default AI). Never raises."""
+    if not user_id or not project_id or not group_id:
+        return None
+    try:
+        row = flow_provider_store.get(user_id, project_id, group_id)
+    except Exception:  # noqa: BLE001 -- a setting must never stop a chat
+        _log.warning("chat flow AI unavailable; using the default AI (user_id=%s)", user_id)
+        return None
+    value = (row or {}).get("provider_id")
+    return value if isinstance(value, str) and value else None
+
+
+def flow_provider_for_run(user_id: Optional[str], project_id: Optional[str], group_id: Optional[str]) -> Optional[str]:
+    """The Flow's AI for a run started without the screen (card follow-up), or None.
+
+    None when the stored AI can no longer be selected in the project (disabled, taken out of
+    the project's AI list, not runnable for this user): the run then starts on the user's
+    default AI instead of being refused by admission. The stored pick itself is kept so the
+    screen can still say which AI it was. Never raises.
+    """
+    provider_id = flow_provider_safe(user_id, project_id, group_id)
+    if provider_id is None:
+        return None
+    from flowgate.account.settings.ai import service as ai_settings_service
+
+    try:
+        selectable = ai_settings_service.selectable_provider(project_id, provider_id, user_id)
+    except Exception:  # noqa: BLE001 -- a setting must never stop a chat
+        _log.warning("chat flow AI could not be checked; using the default AI (user_id=%s)", user_id)
+        return None
+    return provider_id if selectable is not None else None
+
+
+def default_provider_for_run(user_id: Optional[str], project_id: Optional[str]) -> Optional[str]:
+    """The AI the chat screen shows as my default in this project, for a run started without the screen.
+
+    The same value as the runtime provider list the screen reads (``list_runtime_providers``'s
+    ``default_provider_id``): my own runnable AI when it is my default, else the project's default
+    for me. Passed to admission as an explicit choice, because admission without one starts on the
+    system AI chain and leaves my own AI out. None when it cannot be read. Never raises.
+    """
+    if not user_id or not project_id:
+        return None
+    from flowgate.account.settings.ai import service as ai_settings_service
+
+    try:
+        personal = ai_settings_service.personal_selectable(user_id)
+        mine = ai_settings_service.personal_default_id(user_id, personal)
+        if mine:
+            return mine
+        value = ai_settings_service.resolve_effective(project_id, user_id).get("default_provider_id")
+    except Exception:  # noqa: BLE001 -- a setting must never stop a chat
+        _log.warning("chat default AI could not be read; admission picks it (user_id=%s)", user_id)
+        return None
+    return value if isinstance(value, str) and value else None
+
+
 def _normalize_enum(value: Any, allowed: tuple[str, ...], fallback: str) -> str:
     if value is None:
         return fallback
@@ -192,25 +297,24 @@ def resolve_chat_settings(user_id: Optional[str], scope: Optional[tuple[str, str
     never depend on whether a ``user_chat_settings`` row exists, and ``is_default``
     below is computed from that legacy row alone, exactly as before this T.
     """
-    source_access_mode = (
-        source_access_store.resolve_source_access_mode(user_id, *scope) if user_id and scope else SOURCE_ACCESS_DEFAULT
-    )
-    command_policy = resolve_command_policy(user_id)
+    merged = {
+        "source_access_mode": (
+            source_access_store.resolve_source_access_mode(user_id, *scope) if user_id and scope else SOURCE_ACCESS_DEFAULT
+        ),
+        "command_policy": resolve_command_policy(user_id),
+        **execution_limits_safe(user_id),
+    }
+    if scope:
+        merged["provider_id"] = flow_provider_safe(user_id, *scope)
 
     if not user_id:
         # Nobody to look up. Same treatment as somebody who has never saved, rather
         # than a second set of defaults living somewhere else.
-        settings = defaults()
-        settings["source_access_mode"] = source_access_mode
-        settings["command_policy"] = command_policy
-        return settings, True
+        return {**defaults(), **merged}, True
 
     row = chat_settings_store.get(user_id)
     if row is None:
-        settings = defaults()
-        settings["source_access_mode"] = source_access_mode
-        settings["command_policy"] = command_policy
-        return settings, True
+        return {**defaults(), **merged}, True
 
     return {
         "send_action": _normalize_enum(
@@ -222,8 +326,7 @@ def resolve_chat_settings(user_id: Optional[str], scope: Optional[tuple[str, str
         "context_turns": _normalize_turns(row.get("context_turns")),
         "checkpoint_max_turns": _normalize_turns(row.get("checkpoint_max_turns", 5)),
         "updated_at": row.get("updated_at"),
-        "source_access_mode": source_access_mode,
-        "command_policy": command_policy,
+        **merged,
     }, False
 
 
@@ -243,23 +346,82 @@ def resolve_chat_settings_safe(user_id: Optional[str], scope: Optional[tuple[str
         fallback = defaults()
         fallback["source_access_mode"] = SOURCE_ACCESS_DEFAULT
         fallback["command_policy"] = COMMAND_POLICY_DEFAULT
+        fallback.update({field: None for field in _LIMIT_FIELDS})
+        if scope:
+            fallback["provider_id"] = None
         return fallback
 
 
-def validate_patch(patch: dict) -> None:
+def _range_error(field: str, low: int, high: int) -> ChatSettingsError:
+    return ChatSettingsError(field, f"{field} must be null or an integer from {low} to {high}.")
+
+
+def _check_limit(field: str, value: Any, low: int, high: int) -> Optional[int]:
+    if value is not None and (type(value) is not int or not low <= value <= high):
+        raise _range_error(field, low, high)
+    return value
+
+
+def _check_provider(value: Any, user_id: Optional[str], scope: Optional[tuple[str, str]]) -> Optional[str]:
+    if scope is None:
+        raise ChatSettingsError("provider_id", "project_id and group_id are required.")
+    if value is not None and not isinstance(value, str):
+        raise ChatSettingsError("provider_id", "provider_id must be a string or null.")
+    value = (value or "").strip()
+    if not value:
+        return None
+    from flowgate.account.settings.ai import service as ai_settings_service
+
+    try:
+        selectable = ai_settings_service.selectable_provider(scope[0], value, user_id)
+    except LookupError:
+        selectable = None
+    if selectable is None:
+        raise ChatSettingsError("provider_id", "provider_id is not an AI you can select in this project.")
+    return value
+
+
+def _limit_values(patch: dict) -> dict:
+    """The execution limits a PATCH sets, normalized (seconds win over the minutes alias)."""
+    values: dict = {}
+    if "timeout_minutes" in patch:
+        minutes = _check_limit("timeout_minutes", patch["timeout_minutes"], TIMEOUT_MINUTES_MIN, TIMEOUT_MINUTES_MAX)
+        values["timeout_seconds"] = minutes * 60 if minutes is not None else None
+    if "timeout_seconds" in patch:
+        values["timeout_seconds"] = _check_limit(
+            "timeout_seconds", patch["timeout_seconds"], TIMEOUT_SECONDS_MIN, TIMEOUT_SECONDS_MAX)
+    if "command_timeout_seconds" in patch:
+        values["command_timeout_seconds"] = _check_limit(
+            "command_timeout_seconds", patch["command_timeout_seconds"], COMMAND_TIMEOUT_MIN, COMMAND_TIMEOUT_MAX)
+    if "card_followup_limit" in patch:
+        values["card_followup_limit"] = _check_limit(
+            "card_followup_limit", patch["card_followup_limit"], 0, CARD_FOLLOWUP_MAX)
+    return values
+
+
+def validate_patch(patch: dict, *, user_id: Optional[str] = None, scope: Optional[tuple[str, str]] = None) -> dict:
     """Raise ChatSettingsError on the first bad field, in PATCH_FIELDS order.
 
     Unknown keys are refused rather than ignored.  Silently dropping one is how "I
     saved it and nothing changed" happens, and that has no trace to follow afterwards.
+
+    Returns the normalized execution limits and ``provider_id`` the PATCH sets.
     """
     for key in patch:
         if key not in PATCH_FIELDS:
             raise ChatSettingsError(key, f"unknown field: {key}.")
 
+    values: dict = {}
     for field in PATCH_FIELDS:
         if field not in patch:
             continue
         value = patch[field]
+        if field in ("timeout_seconds", "timeout_minutes", "command_timeout_seconds", "card_followup_limit"):
+            _limit_values({field: value})
+            continue
+        if field == "provider_id":
+            values["provider_id"] = _check_provider(value, user_id, scope)
+            continue
         if value is None:
             raise ChatSettingsError(field, f"{field} must not be null.")
         if field == "send_action" and value not in SEND_ACTION_DOMAIN:
@@ -293,6 +455,8 @@ def validate_patch(patch: dict) -> None:
                 field,
                 "command_policy must be one of " + ", ".join(COMMAND_POLICY_DOMAIN) + ".",
             )
+    values.update(_limit_values(patch))
+    return values
 
 
 def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tuple[str, str]] = None) -> dict:
@@ -310,7 +474,7 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
     §12.2) -- ``source_access_store.upsert`` is called on its own, outside any legacy
     upsert call.
     """
-    validate_patch(patch)
+    values = validate_patch(patch, user_id=user_id, scope=scope)
     if "source_access_mode" in patch and scope is None:
         raise ChatSettingsError("source_access_mode", "project_id and group_id are required.")
     if patch and user_id:
@@ -322,7 +486,8 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
         legacy_patch = {key: patch[key] for key in _LEGACY_SETTING_FIELDS if key in patch}
         source_mode = patch.get("source_access_mode")
         command_policy = patch.get("command_policy")
-        if legacy_patch or source_mode is not None or command_policy is not None:
+        limits = {key: values[key] for key in _LIMIT_FIELDS if key in values}
+        if legacy_patch or source_mode is not None or command_policy is not None or limits or "provider_id" in values:
             now = now_iso()
             with get_store().transaction():
                 if legacy_patch:
@@ -338,23 +503,34 @@ def save_chat_settings(user_id: Optional[str], patch: dict, scope: Optional[tupl
                     # own storage; a command-only PATCH leaves the legacy
                     # row (and therefore is_default) exactly as it was.
                     command_policy_store.upsert(user_id, command_policy, now)
-    return settings_response(user_id, scope)
+                if limits:
+                    execution_limits_store.upsert(user_id, limits, now)
+                if "provider_id" in values:
+                    flow_provider_store.upsert(user_id, *scope, values["provider_id"], now)
+    # Only a PATCH that saves the source mode answers after the one-shot claim sweep; saving
+    # the AI, the limits or the other settings leaves the edit_once claim state as it was.
+    return settings_response(user_id, scope, recover="source_access_mode" in patch)
 
 
-def settings_response(user_id: Optional[str], scope: Optional[tuple[str, str]] = None) -> dict:
+def settings_response(user_id: Optional[str], scope: Optional[tuple[str, str]] = None, *,
+                      recover: bool = True) -> dict:
     """The envelope both /me/chat-settings verbs answer with (scenario 1).
 
-    runs the stale/corrupted one-shot claim recovery sweep for this
-    user before reading, so a claim nobody will ever commit (a dead worker, a crashed
-    tab) does not keep blocking a fresh ``edit_once`` claim forever.
+    With ``recover`` (GET, and a PATCH that saves ``source_access_mode``) it runs the
+    stale/corrupted one-shot claim recovery sweep for this user before reading, so a claim
+    nobody will ever commit (a dead worker, a crashed tab) does not keep blocking a fresh
+    ``edit_once`` claim forever.
     """
-    if user_id and scope:
+    if recover and user_id and scope:
         recover_stale_claim(user_id, *scope)
     settings, is_default = resolve_chat_settings(user_id, scope)
     stored_defaults = defaults()
     stored_defaults.pop("updated_at", None)
     stored_defaults["source_access_mode"] = SOURCE_ACCESS_DEFAULT
     stored_defaults["command_policy"] = COMMAND_POLICY_DEFAULT
+    stored_defaults.update({field: None for field in _LIMIT_FIELDS})
+    if scope:
+        stored_defaults["provider_id"] = None
     return {
         "ok": True,
         "settings": settings,
@@ -389,7 +565,8 @@ def recover_stale_claim(user_id: str, project_id: str, group_id: str) -> str:
     callers that need to see which branch ran can inspect it; nothing here raises for
     an ordinary AVAILABLE row.
 
-    Called from :func:`settings_response` and from ``token_service.issue()``'s
+    Called from :func:`settings_response` (GET, and a PATCH that saves the source mode)
+    and from ``token_service.issue()``'s
     pre-claim step -- no other call site should be added; both already
     reach every user who could be looking at a stuck claim.
     """

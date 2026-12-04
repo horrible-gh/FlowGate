@@ -1,6 +1,7 @@
 """chat AI settings.
 
-1. Each chat keeps its own AI pick (per user), validated against what the user may select.
+1. Each Flow keeps one AI pick (per user), validated against what the user may select; the chat route
+   keeps only the checkpoint.
 2. The [checkpoint] context mode: the chat's checkpoint (from this message / from the next message) decides the
    window of BOTH context paths (the CLI/Agent mention and the API model read); without one the last 5 turns go;
    [recent] / [all] ignore a stored checkpoint.
@@ -60,6 +61,12 @@ _STORE_MODULES = (
     "flowgate.ai.providers.repository.user_ai_defaults",
     "flowgate.ai.providers.repository.user_ai_order",
     "flowgate.workspace.conversation.repository.user_conversation_settings",
+    "flowgate.interaction.chat.repository.user_chat_flow_provider",
+    "flowgate.interaction.chat.repository.user_chat_execution_limits",
+    "flowgate.interaction.chat.repository.user_chat_settings",
+    "flowgate.interaction.chat.repository.user_chat_command_policy",
+    "flowgate.interaction.chat.repository.user_chat_source_access",
+    "flowgate.interaction.chat.runtime.settings",
 )
 
 
@@ -348,7 +355,7 @@ class TestCheckpointReachesBothContextPaths:
         assert cds.checkpoint_seq_safe("u1", DOC_A) is None
 
 
-# ── 1. per-chat AI + settings route ──────────────────────────────────────────
+# ── 1. Flow AI + chat settings route ──────────────────────────────────────────
 
 def _client(monkeypatch, user_id="u1"):
     from flowgate.workspace.document.core import service as document_service
@@ -363,37 +370,42 @@ def _client(monkeypatch, user_id="u1"):
     return TestClient(app)
 
 
+FLOW_X = (PROJECT, "flowgate.v02test.0025")
+FLOW_Y = (PROJECT, "flowgate.v02test.0026")
+
+
 class TestChatAiSelection:
-    def test_each_chat_keeps_its_own_ai(self, store, monkeypatch):
-        client = _client(monkeypatch)
-        assert client.patch(f"/documents/{DOC_A}/conversation/settings", json={"provider_id": "sys_remote"}).status_code == 200
-        assert client.patch(f"/documents/{DOC_B}/conversation/settings", json={"provider_id": "my_remote"}).status_code == 200
+    def test_each_flow_keeps_its_own_ai(self, store):
+        css.save_chat_settings("u1", {"provider_id": "sys_remote"}, FLOW_X)
+        css.save_chat_settings("u1", {"provider_id": "my_remote"}, FLOW_Y)
+        assert css.resolve_chat_settings("u1", FLOW_X)[0]["provider_id"] == "sys_remote"
+        assert css.flow_provider_safe("u1", *FLOW_Y) == "my_remote"
 
-        a = client.get(f"/documents/{DOC_A}/conversation/settings").json()["settings"]
-        b = client.get(f"/documents/{DOC_B}/conversation/settings").json()["settings"]
-        assert (a["provider_id"], b["provider_id"]) == ("sys_remote", "my_remote")
-
-    def test_a_pick_is_per_user(self, store, monkeypatch):
-        _client(monkeypatch, "u1").patch(f"/documents/{DOC_A}/conversation/settings", json={"provider_id": "my_remote"})
-        other = _client(monkeypatch, "u2").get(f"/documents/{DOC_A}/conversation/settings").json()["settings"]
-        assert other["provider_id"] is None
+    def test_a_pick_is_per_user(self, store):
+        css.save_chat_settings("u1", {"provider_id": "my_remote"}, FLOW_X)
+        assert css.flow_provider_safe("u2", *FLOW_X) is None
 
     @pytest.mark.parametrize("pid", ["my_local", "other_remote", "sys_off", "nope"])
-    def test_an_ai_the_user_cannot_select_is_refused(self, store, monkeypatch, pid):
-        response = _client(monkeypatch).patch(f"/documents/{DOC_A}/conversation/settings", json={"provider_id": pid})
-        assert response.status_code == 422
-        assert response.json()["field"] == "provider_id"
-        assert cds.get_settings("u1", DOC_A)["provider_id"] is None
+    def test_an_ai_the_user_cannot_select_is_refused(self, store, pid):
+        with pytest.raises(css.ChatSettingsError) as refused:
+            css.save_chat_settings("u1", {"provider_id": pid}, FLOW_X)
+        assert refused.value.field == "provider_id"
+        assert css.flow_provider_safe("u1", *FLOW_X) is None
 
-    def test_fields_are_saved_independently(self, store, monkeypatch):
-        client = _client(monkeypatch)
-        client.patch(f"/documents/{DOC_A}/conversation/settings", json={"provider_id": "sys_local"})
-        client.patch(f"/documents/{DOC_A}/conversation/settings", json={"context_checkpoint_seq": 7})
-        settings = client.get(f"/documents/{DOC_A}/conversation/settings").json()["settings"]
-        assert (settings["provider_id"], settings["context_checkpoint_seq"]) == ("sys_local", 7)
-        client.patch(f"/documents/{DOC_A}/conversation/settings", json={"provider_id": None})
-        settings = client.get(f"/documents/{DOC_A}/conversation/settings").json()["settings"]
-        assert (settings["provider_id"], settings["context_checkpoint_seq"]) == (None, 7)
+    def test_null_goes_back_to_the_default_ai(self, store):
+        css.save_chat_settings("u1", {"provider_id": "sys_local"}, FLOW_X)
+        assert css.save_chat_settings("u1", {"provider_id": None}, FLOW_X)["settings"]["provider_id"] is None
+
+    @pytest.mark.parametrize("field,value", [
+        ("provider_id", "sys_remote"), ("timeout_seconds", 60), ("timeout_minutes", 1),
+        ("command_timeout_seconds", 0), ("card_followup_limit", 1),
+    ])
+    def test_the_chat_route_refuses_the_moved_fields(self, store, monkeypatch, field, value):
+        response = _client(monkeypatch).patch(f"/documents/{DOC_A}/conversation/settings", json={field: value})
+        assert response.status_code == 422
+        assert (response.json()["field"], response.json()["reason"]) == (field, "unknown_field")
+        settings = _client(monkeypatch).get(f"/documents/{DOC_A}/conversation/settings").json()["settings"]
+        assert set(settings) == {"context_checkpoint_seq", "context_checkpoint_kind", "updated_at"}
 
     def test_checkpoint_kind_round_trip(self, store, monkeypatch):
         client = _client(monkeypatch)
@@ -423,10 +435,10 @@ class TestChatAiSelection:
         assert response.status_code == 422
         assert response.json()["field"] == field
 
-    def test_a_deleted_ai_reads_as_no_pick(self, store, monkeypatch):
-        _client(monkeypatch).patch(f"/documents/{DOC_A}/conversation/settings", json={"provider_id": "sys_remote"})
+    def test_a_deleted_ai_reads_as_no_pick(self, store):
+        css.save_chat_settings("u1", {"provider_id": "sys_remote"}, FLOW_X)
         store._execute("UPDATE ai_providers SET deleted_at = 't2' WHERE provider_id = 'sys_remote'")
-        assert cds.get_settings("u1", DOC_A)["provider_id"] is None
+        assert css.flow_provider_safe("u1", *FLOW_X) is None
 
 
 # ── 3. display order over system AI and my AI ────────────────────────────────

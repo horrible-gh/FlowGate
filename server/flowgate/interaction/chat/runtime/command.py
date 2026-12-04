@@ -43,7 +43,6 @@ from flowgate.account.identity.repository import tokens as db_tokens
 from flowgate.infra.db.connection import now_iso
 from flowgate.interaction.chat.runtime import command_policy as policy
 from flowgate.interaction.chat.runtime import settings as chat_settings_service
-from flowgate.interaction.chat.runtime import doc_settings as chat_doc_settings_service
 from flowgate.delivery.gate.merge import review as git_service
 from flowgate.delivery.report.self_check import executor
 from flowgate.delivery.report.self_check.service import _redact
@@ -454,9 +453,7 @@ def _create_request(run: dict, payload: object, *, token_id: Optional[str] = Non
     except policy.ChatCommandPolicyError as exc:
         raise ChatCommandError(422, exc.code, exc.message) from exc
     timeout_seconds = command.timeout_seconds
-    limit = chat_doc_settings_service.get_settings(
-        run.get("issued_to"), run["doc_ref"],
-    )["command_timeout_seconds"]
+    limit = chat_settings_service.execution_limits_safe(run.get("issued_to"))["command_timeout_seconds"]
     if limit == 0:
         timeout_seconds = 0
     elif limit is not None:

@@ -104,7 +104,8 @@ export const DEFAULT_PALETTE_ITEMS: readonly BuiltinPaletteItem[] = [
 /**
  * F116-5: the join card (F116-4: node type `join`, palette id `join`, no document) — the only card that takes arrows
  * from two or more lines (requirement 3.3 / 3.4). Offered in the Canvas menu's add-card submenu next to the default
- * items; it is not one of the Palette's default items (their list and names stay as they are). Its name is
+ * items, and shown by the Palette (PalettePanel) in the 제어 section after them, so it can be dragged or clicked like
+ * any other card. It is still not one of DEFAULT_PALETTE_ITEMS (their list and names stay as they are). Its name is
  * `gui.designer.lines.join_card`.
  */
 export const JOIN_PALETTE_ITEM: BuiltinPaletteItem = {

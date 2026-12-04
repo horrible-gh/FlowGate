@@ -58,6 +58,8 @@ import PaletteAddDialog from './PaletteAddDialog.vue'
 import PaletteCard from './PaletteCard.vue'
 import {
   DEFAULT_PALETTE_ITEMS,
+  JOIN_CARD_LABEL_KEY,
+  JOIN_PALETTE_ITEM,
   PALETTE_CATEGORY_GLYPHS,
   groupPaletteItems,
   paletteItemDefinition,
@@ -96,14 +98,21 @@ const { t } = useI18n()
 
 const localCustomItems = ref<CustomPaletteItem[]>([])
 const customList = computed<readonly CustomPaletteItem[]>(() => props.customItems ?? localCustomItems.value)
-const allItems = computed<PaletteItem[]>(() => [...props.items, ...customList.value])
+// F116: the join card (합류) sits in the 제어 section after the default items, so it can be dragged or clicked like
+// any other card. It is not one of DEFAULT_PALETTE_ITEMS (their list and names are checked against the server).
+const joinItems = computed<BuiltinPaletteItem[]>(() =>
+  props.items.some((item) => item.id === JOIN_PALETTE_ITEM.id) ? [] : [JOIN_PALETTE_ITEM],
+)
+const allItems = computed<PaletteItem[]>(() => [...props.items, ...joinItems.value, ...customList.value])
 const sections = computed(() => groupPaletteItems(allItems.value))
 
 const selectedId = ref<string | null>(null)
 const addOpen = ref(false)
 
 function labelOf(item: PaletteItem): string {
-  return item.custom ? item.label : t(`gui.designer.palette.items.${item.labelKey}`)
+  if (item.custom) return item.label
+  if (item.id === JOIN_PALETTE_ITEM.id) return t(JOIN_CARD_LABEL_KEY)
+  return t(`gui.designer.palette.items.${item.labelKey}`)
 }
 
 function definitionOf(item: PaletteItem): PaletteItemDefinition {

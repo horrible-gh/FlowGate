@@ -40,6 +40,11 @@ class ChatSettingsPatch(BaseModel):
     send_action: Any = None
     context_mode: Any = None
     context_turns: Any = None
+    timeout_seconds: Any = None
+    timeout_minutes: Any = None
+    command_timeout_seconds: Any = None
+    card_followup_limit: Any = None
+    provider_id: Any = None
 
 
 def _invalid_request(exc: chat_settings_service.ChatSettingsError) -> JSONResponse:
@@ -58,11 +63,20 @@ def _invalid_request(exc: chat_settings_service.ChatSettingsError) -> JSONRespon
     )
 
 
-def _settings_scope(user: dict, project_id: Optional[str], group_id: Optional[str]):
+def _scope_field(patch: dict) -> str:
+    """The field a scope the PATCH cannot use is reported on: the first scoped field it sends
+    (PATCH_FIELDS order), so an AI pick with a half scope names provider_id."""
+    for field in ("source_access_mode", "provider_id"):
+        if field in patch:
+            return field
+    return "source_access_mode"
+
+
+def _settings_scope(user: dict, project_id: Optional[str], group_id: Optional[str], field: str = "source_access_mode"):
     if project_id is None and group_id is None:
         return None
     if not project_id or not group_id:
-        raise chat_settings_service.ChatSettingsError("source_access_mode", "project_id and group_id must be supplied together.")
+        raise chat_settings_service.ChatSettingsError(field, "project_id and group_id must be supplied together.")
     # Use the conversation adapters and its document-read permission, as activity does.
     if not backends.has_permission(user, "project.document.read", project_id):
         raise HTTPException(status_code=403, detail="Forbidden")
@@ -72,7 +86,7 @@ def _settings_scope(user: dict, project_id: Optional[str], group_id: Optional[st
     if group is None:
         raise HTTPException(status_code=404, detail="Group not found")
     if str(group.get("project_id") or "") != project_id:
-        raise chat_settings_service.ChatSettingsError("source_access_mode", "group does not belong to the project.")
+        raise chat_settings_service.ChatSettingsError(field, "group does not belong to the project.")
     return project_id, group_id
 
 
@@ -89,7 +103,7 @@ def get_my_chat_settings(user=Depends(get_current_user), project_id: Optional[st
 def patch_my_chat_settings(body: ChatSettingsPatch, user=Depends(get_current_user), project_id: Optional[str] = None, group_id: Optional[str] = None):
     patch = body.model_dump(exclude_unset=True)
     try:
-        scope = _settings_scope(user, project_id, group_id)
+        scope = _settings_scope(user, project_id, group_id, _scope_field(patch))
         return chat_settings_service.save_chat_settings(user["user_id"], patch, scope)
     except chat_settings_service.ChatSettingsError as exc:
         return _invalid_request(exc)

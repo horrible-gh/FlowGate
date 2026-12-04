@@ -17,8 +17,8 @@
 //   providers      GET   /api/v1/ai-invoke/providers?project=
 //   AI call        POST  /api/v1/ai-invoke/start (action_scope chat) · GET /ai-invoke/{run}
 //                  POST  /api/v1/ai-invoke/{run}/cancel · GET /ai-invoke/active?group_id=
-//   chat settings  GET/PATCH /api/v1/me/chat-settings
-//   per-chat       GET/PATCH /api/v1/documents/{doc_id}/conversation/settings  { provider_id, context_checkpoint_seq, context_checkpoint_kind }
+//   chat settings  GET/PATCH /api/v1/me/chat-settings  (with the Flow scope: also the Flow's provider_id)
+//   per-chat       GET/PATCH /api/v1/documents/{doc_id}/conversation/settings  { context_checkpoint_seq, context_checkpoint_kind }
 //   mention copy   POST  /api/v1/token/issue                        (action_scope chat)
 
 export { ConversationRequestError, splitGroupId } from './apiRequest'
