@@ -761,16 +761,132 @@ def kill_process_tree(proc: subprocess.Popen) -> None:
                 logger.warning("process kill failed for %s", proc.pid, exc_info=True)
         return
 
+    # Linux: a descendant can leave the launcher's process group -- the Claude CLI starts
+    # every shell command it runs with its own session (setsid), so `bash` / `sleep` /
+    # a build it launched would survive killpg(proc.pid) re-parented to PID 1 (F137
+    # discard on a running card). Freeze and collect the whole descendant tree from
+    # /proc first; the group kill below then only catches what that walk could not see.
+    escaped: frozenset = frozenset()
+    if sys.platform.startswith("linux") and _is_real_pid(proc.pid):
+        try:
+            escaped = _linux_freeze_process_tree(proc.pid)
+        except Exception:
+            logger.warning("process tree walk failed for %s", proc.pid, exc_info=True)
+            escaped = frozenset()
+
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except ProcessLookupError:
-        return
+        pass
     except Exception:
         logger.warning("process group kill failed for %s", proc.pid, exc_info=True)
         try:
             proc.kill()
         except Exception:
             logger.warning("process kill failed for %s", proc.pid, exc_info=True)
+    for pid in escaped:
+        _signal_pid(pid, signal.SIGKILL)
+
+
+# Rounds of "read /proc -> SIGSTOP what is new" before the kill. A frozen process cannot
+# fork, so each round can only find children forked before their parent was stopped; the
+# tree normally settles in one or two rounds.
+_TREE_FREEZE_ROUNDS = 8
+
+
+def _is_real_pid(pid) -> bool:
+    return isinstance(pid, int) and not isinstance(pid, bool) and pid > 1
+
+
+def _signal_pid(pid: int, sig: int) -> None:
+    try:
+        os.kill(pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+    except OSError:
+        logger.warning("signal %s to process %s failed", sig, pid, exc_info=True)
+
+
+def _linux_proc_stat(pid: int) -> Optional[tuple[int, int, int]]:
+    """(ppid, pgid, sid) of *pid* read from `/proc/<pid>/stat`, or None if it is gone."""
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as fh:
+            data = fh.read()
+    except OSError:
+        return None
+    # field 2 (comm) is parenthesised and may itself contain spaces or ')'.
+    end = data.rfind(b")")
+    if end < 0:
+        return None
+    fields = data[end + 1:].split()
+    try:
+        return int(fields[1]), int(fields[2]), int(fields[3])
+    except (IndexError, ValueError):
+        return None
+
+
+def _linux_process_table() -> Optional[dict[int, tuple[int, int, int]]]:
+    """{pid: (ppid, pgid, sid)} for every readable `/proc` entry, or None if unreadable."""
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return None
+    table = {}
+    for name in entries:
+        if not name.isdigit():
+            continue
+        stat = _linux_proc_stat(int(name))
+        if stat is not None:
+            table[int(name)] = stat
+    return table
+
+
+def _linux_tree_members(root_pid: int, table: dict[int, tuple[int, int, int]]) -> set[int]:
+    """root_pid, everything in its group/session, every descendant by parent link, and the
+    group/session members of any of those (a process whose intermediate parent already
+    exited is re-parented to PID 1 but still shares the group of a live `setsid` member)."""
+    children: dict[int, list[int]] = {}
+    for pid, (ppid, _pgid, _sid) in table.items():
+        children.setdefault(ppid, []).append(pid)
+    members: set[int] = set()
+    leaders = {root_pid}
+    while leaders:
+        frontier = [pid for pid, (_ppid, pgid, sid) in table.items()
+                    if pid not in members and (pgid in leaders or sid in leaders)]
+        frontier.extend(pid for pid in leaders if pid in table and pid not in members)
+        found: set[int] = set()
+        while frontier:
+            pid = frontier.pop()
+            if pid in members or pid in found:
+                continue
+            found.add(pid)
+            frontier.extend(children.get(pid, ()))
+        members |= found
+        leaders = found
+    members.discard(os.getpid())
+    members.discard(1)
+    members.discard(0)
+    return members
+
+
+def _linux_freeze_process_tree(root_pid: int) -> frozenset:
+    """SIGSTOP root_pid's whole descendant tree (see `_linux_tree_members`) and return it.
+
+    The caller SIGKILLs every returned PID; a stopped process cannot fork, exit by itself
+    or be re-parented away mid-walk, so the set it kills is the set it froze.
+    """
+    stopped: set[int] = set()
+    for _ in range(_TREE_FREEZE_ROUNDS):
+        table = _linux_process_table()
+        if table is None:
+            break
+        fresh = _linux_tree_members(root_pid, table) - stopped
+        if not fresh:
+            break
+        for pid in fresh:
+            _signal_pid(pid, signal.SIGSTOP)
+        stopped |= fresh
+    return frozenset(stopped)
 
 
 def _linux_process_group_snapshot(pgid: int) -> Optional[frozenset]:
