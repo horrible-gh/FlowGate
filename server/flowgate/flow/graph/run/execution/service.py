@@ -335,7 +335,7 @@ def _reopen_refusal(ctx, row, attempt_id, *, automatic=False, rerun=False):
             return "assignment"                                # no rejected server report in review any more
     elif not automatic and node_dispatch.redispatch_kind(ctx, row) != node_dispatch.REOPEN:
         return "assignment"                                    # the current stage assignment (held nodes: NONE)
-    if key in frozenset(hold.held(ctx.flow_id) or ()):
+    if key in frozenset(hold.held(ctx.flow_id) or ()) or key in _discard().discarded(ctx.flow_id):
         return "held"
     if _time_machine().busy(ctx.flow_id):
         return "time_machine_in_progress"
@@ -1322,7 +1322,9 @@ _ACTIONS = {
     "uncarried_wire": workspace.uncarried_wire,
     "hold_command": result_merge.hold_command, "propagation_held": result_merge.propagation_held,
     # the Flow's held node keys, never opened (``run_apply.read_run_state`` -> ``RunState.held``).
-    "held_nodes": hold.held,
+    "held_nodes": lambda flow_id: _discard().not_openable(flow_id),
+    # F137: the Flow's discarded node keys (``RunState.discarded``): never opened, never waited for.
+    "discarded_nodes": lambda flow_id: _discard().discarded(flow_id),
     # gates waiting for a round split after an abandoned recovery, never opened either (not a Hold).
     "opening_held": lambda flow_id: _settle().opening_held(flow_id),
     # (T-2): a run read's idle reason, a stored ``waiting_approval`` read as waiting_confirm /
@@ -1336,6 +1338,11 @@ _ACTIONS = {
     # a card whose run state changed is put back into the Flow's draft when a save left it out.
     "node_state_changed": lambda ctx, node_key, to_status: _draft_restore().on_node_state(ctx, node_key, to_status),
 }
+
+
+def _discard():
+    from flowgate.flow.graph.run import discard
+    return discard
 
 
 def _draft_restore():

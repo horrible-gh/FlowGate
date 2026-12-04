@@ -2097,7 +2097,9 @@
         "chat.slot_document",
         "chat.slot_document.revise",
         "attachments.upload_request",
-        "document.relations"
+        "document.relations",
+        "cards.discard",
+        "cards.discard_cancel"
       ],
       "aliases": []
     },

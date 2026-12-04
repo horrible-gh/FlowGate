@@ -232,6 +232,18 @@
             @click="copyText(target.docId, 'doc')"
           >{{ t(copiedWhat === 'doc' ? 'gui.designer.inspector.header.doc_id_copied' : 'gui.designer.inspector.header.copy_doc_id') }}</button>
           <slot name="menu" :close="close" />
+          <!-- F137: 폐기… / 폐기 취소 — the Canvas card menu's own items (a disabled one names why). -->
+          <button
+            v-for="action in cardActions ?? []"
+            :key="action.key"
+            type="button"
+            role="menuitem"
+            class="inspector-header-menu-item"
+            :class="{ 'is-danger': action.key === 'discard' }"
+            :disabled="action.disabled"
+            :data-test="`designer-inspector-${action.key.replace('_', '-')}`"
+            @click="close(); emit('card-action', action.key)"
+          >{{ actionLabel(action) }}</button>
         </template>
       </Dropdown>
     </header>
@@ -253,9 +265,20 @@ import { useInspectorTitleEdit } from './useInspectorTitleEdit'
 
 const props = defineProps<{
   target: InspectorTarget
+  /** F137: the card's 폐기… / 폐기 취소 items now (empty / absent: none). */
+  cardActions?: readonly { readonly key: 'discard' | 'discard_cancel'; readonly disabled: boolean; readonly reason: string | null }[] | null
 }>()
 
-const { t } = useI18n()
+const emit = defineEmits<{ 'card-action': [key: 'discard' | 'discard_cancel'] }>()
+
+const { t, te } = useI18n()
+
+/** F137: worded as the Canvas card menu words it. */
+function actionLabel(action: { readonly key: string; readonly reason: string | null }): string {
+  const label = t(`gui.designer.center.card_menu.${action.key}`)
+  const reasonKey = action.reason ? `gui.designer.center.card_menu.reasons.${action.reason}` : ''
+  return reasonKey && te(reasonKey) ? t('gui.designer.center.card_menu.with_reason', { label, reason: t(reasonKey) }) : label
+}
 
 /** flowgate.v02.0070 T#4 (B4): the Canvas card's kind display (a 버그 (B) root: the bug glyph, red accent and name). */
 const kind = computed(() => flowNodeKindView(props.target.nodeKind, props.target.docType))
@@ -432,6 +455,11 @@ onScopeDispose(() => {
 
 .inspector-header-menu-item:hover:not(:disabled) {
   background: #15345a;
+}
+
+/* F137: 폐기… reads as a change to read twice. */
+.inspector-header-menu-item.is-danger:not(:disabled) {
+  color: var(--fg2-status-danger-fg, #ff8a8a);
 }
 
 .inspector-header-menu-item:disabled {

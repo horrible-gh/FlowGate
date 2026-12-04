@@ -231,6 +231,8 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
   integrationBlockedBy?: string | null
   /** the card is held (Hold); absent when not sent. */
   hold?: boolean
+  /** F137: the card is discarded; absent when not sent. */
+  discarded?: boolean
   /** the card's AI asked a question still unanswered; absent when not sent. */
   question?: boolean
   /**
@@ -480,6 +482,8 @@ export interface FlowGraphDefinitionNode {
   assignee: FlowGraphAssignee | null
   /** the card's Hold as the Graph read tells it (`hold`); absent = not told. */
   hold?: boolean
+  /** F137: the card is discarded (`discarded`); absent = not told. */
+  discarded?: boolean
 }
 
 export interface FlowGraphDefinitionEdge {

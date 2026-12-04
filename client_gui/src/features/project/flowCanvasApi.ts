@@ -126,6 +126,7 @@ function toNodeRun(raw: Raw | null | undefined): FlowCanvasNodeRun | null {
     // the card whose merge this one waits for (its node key), kept only when sent.
     ...('integration_blocked_by' in raw ? { integrationBlockedBy: str(raw.integration_blocked_by) } : {}),
     ...(typeof raw.hold === 'boolean' ? { hold: raw.hold } : {}),
+    ...(typeof raw.discarded === 'boolean' ? { discarded: raw.discarded } : {}),     // F137
     ...(typeof raw.question === 'boolean' ? { question: raw.question } : {}),
     ...('question_wait' in raw ? { questionWait: toQuestionWait(raw.question_wait) } : {}),
     // F57-3 (Q-10): whose turn the card's question is ("AI 답변 중" / "사람 답 대기"), kept only when sent.

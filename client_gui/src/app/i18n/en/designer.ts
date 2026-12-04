@@ -79,10 +79,37 @@ export default {
     hold: 'Hold',
     // the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — a run does not open this card',
+    // F137 — a discarded card's mark and the discard confirmation.
+    discarded: '⊘ Discarded',
+    discarded_icon: 'Discarded card — a run does not open it, and the cards below it and the Flow do not wait for it',
+    discard: {
+      title: 'Discard card',
+      confirm_line: 'Discard the card "{card}".',
+      keep_line: 'The card is not deleted: it stays greyed as "Discarded", with its instruction and report kept.',
+      flow_line: 'If it is running or waiting for review, its AI work stops; the cards below it and the Flow go on without it.',
+      undo_line: 'Use "Undo discard" in the same menu to take it back.',
+      reason_label: 'Reason (optional)',
+      reason_placeholder: 'e.g. no longer needed after the requirement changed',
+      confirm: 'Discard',
+      cancel: 'Cancel',
+      close: 'Close',
+      running: 'Discarding…',
+      failed: 'Could not discard the card.',
+      cancel_failed: 'Could not undo the discard.',
+      refusals: {
+        graph_discard_done_node: 'A done card cannot be discarded. Use "Rewind from here".',
+        graph_run_locked: 'The run is stopping; try again in a moment.',
+        graph_time_machine_in_progress: 'A rewind is in progress; try again later.',
+        flow_disposed: 'Cards of a disposed Flow cannot change.',
+        node_not_found: 'The card was not found. Refresh the screen.',
+      },
+    },
     card_menu: {
       hold_set: 'Set Hold',
       hold_release: 'Release Hold',
       time_machine: 'Rewind from here (Graph Time Machine)',
+      discard: 'Discard…',
+      discard_cancel: 'Undo discard',
       with_reason: '{label} — {reason}',
       reasons: {
         run_locked: 'cannot change while the run runs',

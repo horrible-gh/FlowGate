@@ -286,6 +286,13 @@ provide(Symbol.for('flowgate.designer.bottomDockInspector'), {
       lineDocId: node.cardDocuments?.find((line) => line.slot === 'plan')?.docId ?? null,
     }
   },
+  // F137: the card's 폐기… / 폐기 취소 in the Inspector ⋯ menu — the Canvas card menu's own items and path.
+  cardActions(flowId: string, nodeKey: string) {
+    return props.center.cardMenu(flowId, nodeKey).filter((item) => item.key === 'discard' || item.key === 'discard_cancel')
+  },
+  chooseCardAction(flowId: string, nodeKey: string, key: 'discard' | 'discard_cancel') {
+    props.center.chooseCardMenu(flowId, nodeKey, key)
+  },
   host(intent: { readonly kind: string; readonly nodeId?: string; readonly tool?: string; readonly flowId?: string; readonly originClientId?: string }) {
     const flowId = props.center.state.activeFlowId
     if (intent.kind === 'select-node' && flowId !== null && intent.nodeId) props.center.selectNode(flowId, intent.nodeId)

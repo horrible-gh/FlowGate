@@ -79,10 +79,37 @@ export default {
     hold: 'Hold',
     // flowgate.v02.0061 T#15 — the Hold mark, a card's context menu and the Graph Time Machine dialog.
     hold_icon: 'Hold — 이 카드는 실행에서 열리지 않습니다',
+    // F137 — a discarded card's mark and the discard confirmation.
+    discarded: '⊘ 폐기됨',
+    discarded_icon: '폐기된 카드 — 실행에서 열리지 않고, 아래 카드와 Flow는 이 카드를 기다리지 않습니다',
+    discard: {
+      title: '카드 폐기',
+      confirm_line: '「{card}」 카드를 폐기합니다.',
+      keep_line: '카드는 지우지 않고 회색 「폐기됨」으로 남습니다. 지시서·레포트도 그대로 보존됩니다.',
+      flow_line: '실행 중이거나 검수 대기 중이면 AI 작업을 멈추고, 아래 카드와 Flow는 이 카드를 기다리지 않고 진행합니다.',
+      undo_line: '실수했다면 같은 메뉴의 「폐기 취소」로 되돌릴 수 있습니다.',
+      reason_label: '사유 (선택)',
+      reason_placeholder: '예: 요구사항이 바뀌어 필요 없어짐',
+      confirm: '폐기',
+      cancel: '취소',
+      close: '닫기',
+      running: '폐기하는 중…',
+      failed: '폐기하지 못했습니다.',
+      cancel_failed: '폐기를 취소하지 못했습니다.',
+      refusals: {
+        graph_discard_done_node: '완료된 카드는 폐기할 수 없습니다. 「여기부터 되돌리기」를 쓰세요.',
+        graph_run_locked: '실행을 멈추는 중이라 지금은 바꿀 수 없습니다. 잠시 뒤 다시 시도하세요.',
+        graph_time_machine_in_progress: '되돌리기 작업 중이라 지금은 바꿀 수 없습니다.',
+        flow_disposed: '폐기된 Flow의 카드는 바꿀 수 없습니다.',
+        node_not_found: '카드를 찾을 수 없습니다. 화면을 새로 고치세요.',
+      },
+    },
     card_menu: {
       hold_set: 'Hold 설정',
       hold_release: 'Hold 해제',
       time_machine: '여기부터 되돌리기 (Graph Time Machine)',
+      discard: '폐기…',
+      discard_cancel: '폐기 취소',
       with_reason: '{label} — {reason}',
       reasons: {
         run_locked: '실행 중에는 바꿀 수 없음',

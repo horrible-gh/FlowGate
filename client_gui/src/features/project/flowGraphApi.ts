@@ -99,6 +99,8 @@ function toDefinitionNode(raw: Raw): FlowGraphDefinitionNode {
     assignee: toAssignee(raw.assignee),
     // every node of the draft and the revision says whether its card is held.
     ...(typeof raw.hold === 'boolean' ? { hold: raw.hold } : {}),
+    // F137: whether the card is discarded (absent = not told).
+    ...(typeof raw.discarded === 'boolean' ? { discarded: raw.discarded } : {}),
   }
 }
 

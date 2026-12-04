@@ -628,9 +628,11 @@ def run_payload(run_id: str, with_nodes: bool) -> Optional[dict]:
     if with_nodes:
         attempts = run_store.current_attempts(run_id)
         held = frozenset(graph_execution_hooks.call("held_nodes", run["group_id"]) or ())          #
+        discarded = frozenset(graph_execution_hooks.call("discarded_nodes", run["group_id"]) or ())  # F137
         asked = question_nodes(run_id, run["group_id"])                                           # 0063
         gates = gate_wire(run, rows)                                                              #
-        out["node_runs"] = [{**node_run_wire(r, run["group_id"], attempts.get(r["node_key"]), held, asked),
+        out["node_runs"] = [{**node_run_wire(r, run["group_id"], attempts.get(r["node_key"]), held, asked,
+                                             discarded),
                              **({"gate": gates[r["node_key"]]} if r["node_key"] in gates else {})} for r in rows]
     return out
 
@@ -848,7 +850,7 @@ def _instant(value) -> Optional[datetime]:
 
 
 def node_run_wire(row: dict, flow_id: str, attempt_id: Optional[str] = None, held: Optional[frozenset] = None,
-                  asked: Optional[frozenset] = None) -> dict:
+                  asked: Optional[frozenset] = None, discarded: Optional[frozenset] = None) -> dict:
     """``stage`` (``instruction`` / ``result``, null for a node no AI starts) and the
     card run's ``instruction_doc_id`` (null until known). the earlier implementation: the node's current ``attempt_id`` (its active
     attempt, else its last ended one; null for a node not opened since migration 151). the earlier implementation: that attempt's
@@ -859,6 +861,8 @@ def node_run_wire(row: dict, flow_id: str, attempt_id: Optional[str] = None, hel
     from flowgate.flow.graph.ports import graph_execution_hooks
     if held is None:
         held = frozenset(graph_execution_hooks.call("held_nodes", flow_id) or ())
+    if discarded is None:                      # F137: the card is discarded (never shown held as well)
+        discarded = frozenset(graph_execution_hooks.call("discarded_nodes", flow_id) or ())
     if asked is None:
         asked = question_nodes(row["run_id"], flow_id)
     dispatch = dispatch_block(row)
@@ -893,7 +897,8 @@ def node_run_wire(row: dict, flow_id: str, attempt_id: Optional[str] = None, hel
             "approval_wait_reason": reason,                                                         # B-2
             "intervention": state,                                                                  # T-2
             "stage": row.get("stage"), "instruction_doc_id": row.get("instruction_doc_id"),
-            "attempt_id": attempt_id, "hold": row["node_key"] in held, "question": row["node_key"] in asked,
+            "attempt_id": attempt_id, "hold": row["node_key"] in held and row["node_key"] not in discarded,
+            "discarded": row["node_key"] in discarded, "question": row["node_key"] in asked,
             "question_wait": waits, "question_state": question_state,
             "node_running": running, "node_running_cause": running_cause(flow_id, row, running), **stage_view(flow_id, row, attempt_id, reason),
             **uncarried_changes(row, attempt_id)}

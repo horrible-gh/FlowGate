@@ -421,7 +421,11 @@ def _orphaned_review_loop(ctx, row: dict) -> bool:
 
 def idle_reason(ctx, rows: list[dict], state) -> str:
     """Why a run with no work going on and nothing its command may open is idle (the order: module docstring).
-    IDLE_GATE_PUBLISH means a parked reservation with no other human wait; priority stays unchanged."""
+    IDLE_GATE_PUBLISH means a parked reservation with no other human wait; priority stays unchanged.
+    F137: a discarded card's row waits for nothing and blocks nothing: it is left out."""
+    gone = getattr(state, "discarded", frozenset())
+    if gone:
+        rows = [r for r in rows if r.get("node_key") not in gone]
     complete, reason = _completion(ctx, state)
     blocked = question_blocked(ctx, rows) if complete else frozenset()
     if blocked is QUESTIONS_UNREAD:

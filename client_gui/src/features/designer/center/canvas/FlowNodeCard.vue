@@ -35,7 +35,8 @@
        was (same top padding); the buttons are 20x20 with a 13px icon. -->
   <div
     class="flow-node-card"
-    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true }"
+    :class="{ 'is-selected': data.selected, 'is-unknown': kind.key === 'unknown' && !data.join, 'has-issue': data.issue === true, 'has-conflict': data.integration === 'conflict', 'is-join': data.join === true, 'is-discarded': data.discarded === true }"
+    :data-discarded="data.discarded ? 'true' : undefined"
     :style="{ '--flow-node-accent': kind.accent }"
     data-test="designer-canvas-node"
     :data-node-id="id"
@@ -63,7 +64,7 @@
       <span v-if="data.cardLocal" class="flow-node-no" :title="data.cardShort" data-test="designer-canvas-node-no">{{ data.cardLocal }}</span>
       <!-- F138 v3 (C4): an AI 사용 불가 card's icon shows its bubble (AiUnavailableTip) on hover and keyboard focus, never a
            title tooltip; its screen reader label is the bubble's first line. -->
-      <span v-if="!data.hold && !data.commandCard && headerState && headerGlyph" ref="stateBadge" class="flow-node-state is-card is-icon"
+      <span v-if="!data.hold && !data.discarded && !data.commandCard && headerState && headerGlyph" ref="stateBadge" class="flow-node-state is-card is-icon"
         :class="`flow-node-state--${headerGlyph!.tone}`" role="img" :aria-label="aiTip && aiTipReason ? aiTipLine : headerTitle"
         :title="aiTip ? undefined : headerTitle" :data-test="data.gateState ? 'designer-canvas-node-gate-state' : data.cardState ? 'designer-canvas-node-card-state' : 'designer-canvas-node-state'"
         :data-state="headerState.key" :data-phase="data.cardState?.phase"
@@ -76,7 +77,7 @@
       <AiUnavailableTip v-if="aiTip" :open="aiTipOpen" :anchor="stateBadge" :label="aiTipLabel" :reason="aiTipReason" :id="aiTipId" />
       <!-- A command card's state is how its last run ended: the same head-row icon as any card state (shown only, never
            pressed); the words are its hover. -->
-      <span v-if="!data.hold && data.commandCard?.run" class="flow-node-state is-card is-icon"
+      <span v-if="!data.hold && !data.discarded && data.commandCard?.run" class="flow-node-state is-card is-icon"
         :class="`flow-node-state--${data.commandCard.run.tone}`" role="img" :aria-label="commandRunTitle"
         :title="commandRunTitle" data-test="designer-canvas-node-command-run"
         :data-glyph="data.commandCard.run.glyph">
@@ -129,6 +130,13 @@
         </svg>
         <span class="flow-node-sr">{{ uncarriedLabel }}</span>
       </span>
+      <!-- F137: a discarded card: the "⊘ 폐기됨" mark at the end of its head row (no state, no Hold). -->
+      <span
+        v-if="data.discarded"
+        class="flow-node-discarded"
+        :title="t('gui.designer.center.discarded_icon')"
+        data-test="designer-canvas-node-discarded"
+      >{{ t('gui.designer.center.discarded') }}</span>
       <span
         v-if="data.hold"
         class="flow-node-hold"
