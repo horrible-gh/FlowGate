@@ -34,6 +34,17 @@ describe('target state controls incoming line colours, independent of deletion p
     expect(edges.every(e => !('waiting' in e.data!))).toBe(true)
     expect(edges[0]!.data?.deletable).toBe(!progressedEdgeIds(g).has('B1>C'))
   })
+  it.each([
+    [{ targetState: 'in_progress' }], [{ targetState: 'review' }], [{ running: true }],
+  ])('F146: a line into a discarded card never flows (%o) and flows again once the discard is cancelled', async props => {
+    const w = mount(FlowEdgePath, { props: { id: 'e', sourceX: 0, sourceY: 0, targetX: 300, targetY: 0, ...props,
+      targetDiscarded: true }, global: { plugins: [i18n] } })
+    expect(w.get('.flow-edge').attributes('data-progress')).toBe('pending')
+    expect(w.get('.flow-edge').classes()).not.toContain('flow-edge-running')
+    await w.setProps({ targetDiscarded: false })
+    expect(w.get('.flow-edge').attributes('data-progress')).toBe('running')
+    w.unmount()
+  })
   it('a completed source waiting for another input uses a neutral solid line', () => {
     const data = toVueFlowEdges(graph('draft'))[0]!.data!
     const w = mount(FlowEdgePath, { props: { id: 'e', sourceX: 0, sourceY: 0, targetX: 300, targetY: 0, ...data }, global: { plugins: [i18n] } })

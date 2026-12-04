@@ -181,7 +181,11 @@ def protect_placement(flow_id: str, nodes: list, edges: list, run=None, *, actor
     before = definition_store.revision(flow_id, int(run["revision_no"]))
     if before is None:
         raise GraphApiError(409, "revision_not_found", {"flow_id": flow_id})
+    # F146: a discarded card is never waited for (F137, ``discard``), so it closes no card before it either: its
+    # node run keeps its open / review state, but it is left out of the started next cards here.
+    from flowgate.flow.graph.run import discard
     started = {r["node_key"] for r in run_store.node_runs(run["run_id"]) if r["status"] in STARTED}
+    started -= discard.discarded(flow_id)
     if not started:
         return
     old_pairs = {(e["source"], e["target"]) for e in before["edges"]}
