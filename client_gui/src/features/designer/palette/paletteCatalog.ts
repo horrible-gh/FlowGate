@@ -101,6 +101,26 @@ export const DEFAULT_PALETTE_ITEMS: readonly BuiltinPaletteItem[] = [
   builtin(COMMAND_PALETTE_ITEM_ID, 'control', 'exec', null, 'play', flowNodeKindDisplay('exec').accent),
 ]
 
+/**
+ * F116-5: the join card (F116-4: node type `join`, palette id `join`, no document) — the only card that takes arrows
+ * from two or more lines (requirement 3.3 / 3.4). Offered in the Canvas menu's add-card submenu next to the default
+ * items; it is not one of the Palette's default items (their list and names stay as they are). Its name is
+ * `gui.designer.lines.join_card`.
+ */
+export const JOIN_PALETTE_ITEM: BuiltinPaletteItem = {
+  id: 'join',
+  category: 'control',
+  nodeKind: 'join',
+  docType: null,
+  icon: 'branch',
+  accent: '#2dd4bf',
+  custom: false,
+  labelKey: 'join',
+}
+
+/** F116-5: the i18n key of the join card's name. */
+export const JOIN_CARD_LABEL_KEY = 'gui.designer.lines.join_card'
+
 export function isPaletteCategory(value: string): value is PaletteCategoryKey {
   return (PALETTE_CATEGORIES as readonly string[]).includes(value)
 }
@@ -248,6 +268,7 @@ export function placedPaletteDefinition(
   translate: (key: string) => string,
 ): PaletteItemDefinition {
   if (definition.custom) return definition
+  if (definition.itemId === JOIN_PALETTE_ITEM.id) return { ...definition, label: translate(JOIN_CARD_LABEL_KEY) }
   const item = DEFAULT_PALETTE_ITEMS.find((candidate) => candidate.id === definition.itemId)
   return item ? { ...definition, label: translate(`gui.designer.palette.items.${item.labelKey}`) } : definition
 }
@@ -258,14 +279,16 @@ export function placedPaletteDefinition(
  * custom node. The node kind for drawing is the item's own kind key.
  */
 export function paletteNodeSpec(definition: PaletteItemDefinition): {
-  nodeType: 'document' | 'gate' | 'custom' | 'exec'
+  nodeType: 'document' | 'gate' | 'custom' | 'exec' | 'join'
   docType: string | null
   paletteItemId: string
   label: string
   kind: string
 } {
+  // F116-5: the join card is a node of its own type (no document, no settings).
   const nodeType = definition.docType ? 'document' : definition.custom ? 'custom'
-    : definition.itemId === COMMAND_PALETTE_ITEM_ID ? 'exec' : 'gate'
+    : definition.itemId === COMMAND_PALETTE_ITEM_ID ? 'exec'
+    : definition.itemId === JOIN_PALETTE_ITEM.id ? 'join' : 'gate'
   return {
     nodeType,
     docType: nodeType === 'document' ? definition.docType : null,

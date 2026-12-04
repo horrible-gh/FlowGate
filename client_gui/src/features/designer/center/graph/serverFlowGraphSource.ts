@@ -80,6 +80,8 @@ export interface FlowCanvasLoaders {
   timeMachineFlowRunNode?(runId: string, nodeKey: string): Promise<{ run: FlowRun; timeMachine: FlowRunTimeMachine }>
   /** a card's title save; absent = no inline title edit. */
   saveFlowNodeTitle?(flowId: string, nodeKey: string, title: string): Promise<FlowCanvasTitleState>
+  /** F116-5: a branch card's continuing arrow (F116-2 mainline); absent = no such arrow menu. */
+  setFlowLineMainline?(flowId: string, source: string, target: string | null): Promise<void>
 }
 
 /** a card's Hold write through the card settings (features/document settingsNodeHoldWrite). */
@@ -192,6 +194,8 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
       ...(node.titleState !== undefined ? { titleState: node.titleState } : {}),
       // flowgate.v02test.0077: the card's display ids, as sent (absent from an older server).
       ...(node.cardRef !== undefined ? { cardRef: node.cardRef } : {}),
+      // F116-5: the card's line, as the server computed it.
+      ...(node.line !== undefined ? { line: node.line } : {}),
       ...(node.commands !== undefined ? { commands: node.commands } : {}),
     })),
     edges: canvas.edges.map((edge) => ({
@@ -200,6 +204,8 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
       target: edge.target,
       edgeClass: edge.edgeClass,
       editable: edge.editable,
+      ...(edge.lineNo !== undefined ? { lineNo: edge.lineNo } : {}),
+      ...(edge.continuesLine !== undefined ? { continuesLine: edge.continuesLine } : {}),
     })),
     ownership: canvas.ownership.state,
     viewport: canvas.viewport,
@@ -214,6 +220,7 @@ export function toFlowGraph(canvas: FlowCanvas): FlowGraph {
     // with the revision it runs and its event sequence (the Time Machine confirmation's basis).
     // and the band's facts it sent (toRun keeps only those).
     ...(canvas.run !== undefined ? { run: canvas.run ? toGraphRun(canvas.run) : null } : {}),
+    ...(canvas.lines !== undefined ? { lines: canvas.lines } : {}),
   }
 }
 
@@ -384,6 +391,9 @@ export function createServerFlowGraphSource(
         : undefined,
     saveNodeTitle: loaders.saveFlowNodeTitle
       ? async (_projectId, flowId, nodeKey, title) => ({ ...(await loaders.saveFlowNodeTitle!(flowId, nodeKey, title)) })
+      : undefined,
+    setLineMainline: loaders.setFlowLineMainline
+      ? (_projectId, flowId, source, target) => loaders.setFlowLineMainline!(flowId, source, target)
       : undefined,
   }
 }

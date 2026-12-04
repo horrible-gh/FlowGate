@@ -12,6 +12,7 @@ import socket
 import subprocess
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Optional
 
@@ -32,7 +33,6 @@ from flowgate.infra.process import process_runner
 from flowgate.infra.storage import filesystem as storage_fs
 from flowgate.infra.storage import paths as storage_paths
 from flowgate.workspace.project.settings.command_template import (
-    StreamMasker,
     UnresolvedVariableError,
     no_mask,
     output_mask,
@@ -41,10 +41,6 @@ from flowgate.workspace.project.settings.command_template import (
 
 logger = logging.getLogger(__name__)
 
-# A masked service log is copied in reads of at most this many bytes.
-_SERVICE_LOG_READ_MAX = 65536
-# How long finalize waits for the masked log copy to drain before closing the log.
-_SERVICE_LOG_PUMP_JOIN_SEC = 5
 
 CASE_TIMEOUT_SEC = 600
 RUN_TIMEOUT_SEC = 3600
@@ -774,7 +770,7 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
     saved without its own limit.
     """
     from flowgate.flow.card.documents import repository as documents
-    from flowgate.flow.card.settings import fields, repository as settings
+    from flowgate.flow.card.settings import fields, repository as settings, run_defaults
     stored = {}
     if doc.get("group_id"):
         keys = {row["node_key"] for row in documents.rows(doc["group_id"])
@@ -793,14 +789,17 @@ def execution_time_settings(doc: dict, cases: Optional[list] = None) -> dict:
         else:
             cases = []
     runs = fixed if mode == "fixed" else max(1, sum(c.get("execution_mode") != "automated" for c in cases))
-    seconds = fields.seconds_value(stored, "ai_judge_run_sec", 120)
-    return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec", 120),
+    # The card's value, else the runner's own default, else the system's.
+    default = run_defaults.for_flow(doc.get("group_id"))["ai_judge_run_sec"]
+    seconds = fields.seconds_value(stored, "ai_judge_run_sec", default)
+    return {"auto_case_timeout_sec": fields.seconds_value(stored, "auto_case_timeout_sec",
+                                                          test_spec_service.CASE_TIMEOUT_DEFAULT),
             "ai_judge_mode": mode, "ai_judge_run_sec": seconds, "ai_judge_runs": runs,
             "ai_judge_timeout_sec": seconds * runs}
 
 
 def automatic_case_timeout(doc: dict) -> int:
-    """The limit of a case without its own ``timeout_sec``: its card's earlier value, else 2 min."""
+    """The limit of a case without its own ``timeout_sec``: its card's earlier value, else the default."""
     return execution_time_settings(doc, cases=[])["auto_case_timeout_sec"]
 
 
@@ -880,11 +879,14 @@ def _build_test_run_mention(
     continuous: bool = False,
     locale: Optional[str] = None,
     specification: bool = False,
+    ref_doc_ids: Optional[list] = None,
 ) -> str:
+    """F116-4: ``ref_doc_ids`` (a Graph card right after a join card: the result documents of the lines it joined) are
+    listed after the TS in the reference section; none keeps the mention byte for byte."""
     if specification:
         return _build_spec_result_mention(
             doc=doc, api_base_url=api_base_url, raw_token=raw_token,
-            continuous=continuous, locale=locale,
+            continuous=continuous, locale=locale, ref_doc_ids=ref_doc_ids,
         )
     continuous_block = ""
     hand_off_note = ""
@@ -913,9 +915,7 @@ def _build_test_run_mention(
         "---\n"
         "Run the approved TS document through FlowGate. Do not edit the document in this step.\n"
         f"{hand_off_note}\n"
-        "## Reference document\n"
-        "---\n"
-        f"GET {api_base_url}/document/{doc['doc_id']}\n\n"
+        f"{_reference_section(api_base_url, doc['doc_id'], ref_doc_ids)}"
         "## Artifact registration\n"
         "---\n"
         f"POST {api_base_url}/inbox\n"
@@ -928,6 +928,15 @@ def _build_test_run_mention(
     )
 
 
+def _reference_section(api_base_url: str, doc_id: str, ref_doc_ids: Optional[list] = None) -> str:
+    """The test-run mention's reference section: the TS, then ``ref_doc_ids`` (F116-4) each once."""
+    refs = [d for d in dict.fromkeys(ref_doc_ids or []) if d and d != doc_id]
+    if not refs:
+        return f"## Reference document\n---\nGET {api_base_url}/document/{doc_id}\n\n"
+    listed = "".join(f"GET {api_base_url}/document/{d}\n" for d in (doc_id, *refs))
+    return f"## Reference documents\n---\n{listed}\n"
+
+
 def _build_spec_result_mention(
     *,
     doc: dict,
@@ -935,6 +944,7 @@ def _build_spec_result_mention(
     raw_token: str,
     continuous: bool = False,
     locale: Optional[str] = None,
+    ref_doc_ids: Optional[list] = None,
 ) -> str:
     """Hand-off for a specification TS: ai/manual/external result entry only.
 
@@ -1028,9 +1038,7 @@ def _build_spec_result_mention(
         f"{entry_block}\n\n"
         "Automated Cases -- server run only (do not submit):\n"
         f"{server_block}\n\n"
-        "## Reference document\n"
-        "---\n"
-        f"GET {api_base_url}/document/{doc['doc_id']}\n\n"
+        f"{_reference_section(api_base_url, doc['doc_id'], ref_doc_ids)}"
         "## Artifact registration\n"
         "---\n"
         f"POST {api_base_url}/inbox\n"
@@ -1156,7 +1164,7 @@ def _shape_case_item(case: dict) -> dict:
 
 def load_test_run_embed(doc_id: str) -> tuple[Optional[dict], list[dict]]:
     try:
-        runs = db_test_runs.list_by_doc(doc_id)
+        runs = db_test_runs.list_by_doc(doc_id) or db_test_runs.list_by_tsr_doc(doc_id)  # F134: a report (TSR) is read with the runs that wrote it
     except Exception:
         return None, []
     history = [shape_run(row, include_cases=False) for row in runs]
@@ -1378,6 +1386,10 @@ def record_spec_results(
             if basis else db_test_runs.latest_spec_run(doc_id, revision_no)
         )
         previous: dict = {}
+        # F134: the execution's own run is no earlier record -- a result kept from it is not "carried from" itself.
+        carried_from = (previous_run or {}).get("run_id")
+        if carried_from and carried_from == execution_run_id:
+            carried_from = None
         if previous_run is not None:
             for stored in db_test_runs.list_cases(previous_run["run_id"]):
                 if stored.get("case_status") is None:
@@ -1387,11 +1399,11 @@ def record_spec_results(
                     continue  # nothing was ever recorded for it — stays NOT_RUN
                 previous[test_spec_service.case_id_key(row["case_id"])] = {
                     **row,
-                    "carried_from_run_id": row.get("carried_from_run_id") or previous_run["run_id"],
+                    "carried_from_run_id": row.get("carried_from_run_id") or carried_from,
                 }
         mapped = test_spec_service.map_results(
             parsed["cases"], normalized, previous=previous,
-            previous_run_id=(previous_run or {}).get("run_id"),
+            previous_run_id=carried_from,
         )
         summary = test_spec_service.compute_overall(mapped["cases"])
         if mapped["unmapped"] and summary["overall"] == "PASS":
@@ -2858,12 +2870,17 @@ def _execute_case(
                                        "duration_ms": duration_ms, "actual": None,
                                        "comparison_result": None}, idx, total)
         return
+    argv, cwd, env_ref = _test_request(cmd, case["cmd"], mask, port, scratch, root)
+    # an assert grades the whole stdout (``stdout_copy``), not the queue's output tail
+    stdout_path = scratch / f"stdout-{uuid.uuid4().hex[:12]}.txt" if case.get("assert_mode") else None
     result, exit_code, output, stdout_raw = _run_shell_command(
         cmd,
         root,
         automatic_case_timeout(doc),
-        env,
+        env_ref,
         active,
+        request=(argv, cwd),
+        stdout_path=stdout_path,
     )
     if active is not None and active.cancel_event.is_set():
         # Cancelled while the command was in flight (checked right after communicate()
@@ -2922,12 +2939,14 @@ def _execute_step_command(
     except UnresolvedVariableError as exc:
         _mark_unknown_variable(step, started, exc)
         return "fail"
+    argv, cwd, env_ref = _test_request(cmd, step["cmd"], mask, port, scratch, root)
     result, exit_code, output, _stdout_raw = _run_shell_command(
         cmd,
         root,
         timeout,
-        env,
+        env_ref,
         active,
+        request=(argv, cwd),
     )
     if active is not None and active.cancel_event.is_set():
         return "cancelled"
@@ -2950,6 +2969,13 @@ def _start_service_step(
     services: list[dict],
     active: Optional[_ActiveRun] = None,
 ) -> Optional[str]:
+    """A long-running service (F127-6): registered on the command queue (test card line, no time
+    limit) and not waited for. It holds one of the line's concurrency like any command, so the run
+    needs room for its services plus one command; when the line's concurrency is smaller the step
+    fails at once instead of leaving the cases waiting. ``_finalize_services`` cancels it and
+    writes its output tail (masked) to the service log."""
+    from flowgate.infra.process import command_limits, command_queue, command_requests
+
     if active is not None and active.cancel_event.is_set():
         return "cancelled"
     started = time.monotonic()
@@ -2959,45 +2985,43 @@ def _start_service_step(
         _mark_unknown_variable(step, started, exc)
         return "fail"
     log_path = scratch / f"{step['case_no'].lower()}-service.log"
-    log_handle = document_write_ports.write_gate("paths", [log_path], lambda: log_path.open("ab"))
-    eff_cmd, eff_cwd = process_runner.unc_safe_shell(cmd, root)
-    kwargs = _popen_kwargs(root, env)
-    kwargs["cwd"] = eff_cwd
-    # Unmasked output goes straight to the log as before. When a registered variable was
-    # substituted, the output is piped and copied into the log already masked.
-    masked = mask is not no_mask
-    kwargs["stdout"] = subprocess.PIPE if masked else log_handle
-    kwargs["stderr"] = subprocess.STDOUT
-    try:
-        proc = subprocess.Popen(eff_cmd, **kwargs)
-    except Exception as exc:
-        log_handle.close()
+    concurrency = command_limits.limits(command_limits.TEST).concurrency
+    need = len(services) + 2                 # the services so far, this one, one case command
+    if concurrency < need:
         db_test_runs.mark_case_finished(
             case_id=step["id"],
             result="fail",
             exit_code=None,
             duration_ms=int((time.monotonic() - started) * 1000),
-            output_tail=mask(str(exc))[-OUTPUT_TAIL_CHARS:],
+            output_tail=SERVICE_CONCURRENCY_TEXT.format(concurrency=concurrency, need=need),
         )
         return "fail"
-    pump = None
-    if masked:
-        pump = threading.Thread(target=_pump_masked_log, args=(proc.stdout, log_handle, mask),
-                                daemon=True, name="test-service-log")
-        pump.start()
+    argv, cwd, env_ref = _test_request(cmd, step["cmd"], mask, port, scratch, root)
+    try:
+        queued = command_queue.enqueue(command_limits.TEST, argv, cwd, env_ref=env_ref, timeout_seconds=0)
+    except Exception as exc:
+        queued = {"status": "failed", "error_code": str(exc)}
+    if queued.get("status") in command_queue.db.TERMINAL:
+        reason = command_requests.refusal(queued)
+        db_test_runs.mark_case_finished(
+            case_id=step["id"],
+            result="fail",
+            exit_code=None,
+            duration_ms=int((time.monotonic() - started) * 1000),
+            output_tail=mask(command_requests.refusal_text(reason) if reason else str(queued.get("error_code")))[-OUTPUT_TAIL_CHARS:],
+        )
+        return "fail"
+    handle = command_requests.QueueHandle(queued["run_id"])
     if active is not None:
-        # T item 1: registration-vs-cancel race — if cancel already fired between the
-        # is_set() check above and Popen returning, kill this proc immediately.
-        _add_service_proc(active, proc)
+        # registration-vs-cancel race: a cancel that already fired cancels it at once
+        _add_service_proc(active, handle)
     services.append(
         {
             "step": step,
-            "proc": proc,
+            "proc": handle,
             "log_path": log_path,
-            "log_handle": log_handle,
             "started": started,
             "mask": mask,
-            "pump": pump,
         }
     )
     db_test_runs.update_case_observation(
@@ -3047,57 +3071,81 @@ def _mark_step_timeout(step: dict, output_tail: str) -> None:
 
 
 def _run_case_command(cmd: str, root: Path) -> tuple[str, Optional[int], str]:
-    result, exit_code, output, _stdout_raw = _run_shell_command(cmd, root, CASE_TIMEOUT_SEC, None)
+    result, exit_code, output, _stdout_raw = _run_shell_command(cmd, root, CASE_TIMEOUT_SEC, "child")
     return result, exit_code, output
+
+
+SERVICE_CONCURRENCY_TEXT = ("test card line concurrency {concurrency} < {need} (services + 1 command); "
+                            "raise it in Command execution settings")
+
+
+def _test_request(cmd: str, template: str, mask, port: int, scratch: Path,
+                  root: Path) -> tuple[list[str], str, str]:
+    """``(argv, cwd, env_ref)`` of a test card shell command. A command carrying registered values
+    (``mask``) is resolved again where it starts (``testrun`` env builder), so those values never
+    reach the queue row."""
+    from flowgate.infra.process import command_requests
+    masked = mask is not no_mask
+    env_ref = command_requests.env_ref("testrun", port=port, scratch=str(scratch), root=str(root),
+                                       command=template if masked else None)
+    if masked:
+        cwd = process_runner.unc_safe_shell("", root)[1] or os.getcwd()
+        return command_requests.indirect_shell_argv(), cwd, env_ref
+    argv, cwd = command_requests.shell_request(cmd, root)
+    return argv, cwd, env_ref
 
 
 def _run_shell_command(
     cmd: str,
     root: Path,
     timeout: int,
-    env: Optional[dict[str, str]],
+    env_ref: Optional[str],
     active: Optional[_ActiveRun] = None,
+    *,
+    request: Optional[tuple[list[str], str]] = None,
+    stdout_path: Optional[Path] = None,
 ) -> tuple[str, Optional[int], str, str]:
     """Run cmd; returns (result, exit_code, combined_output, raw_stdout).
 
     raw_stdout excludes stderr so assert grading of
     stdout_*/json_* modes never sees a false match/mismatch from interleaved stderr text
     that the legacy combined `output`/`output_tail` intentionally still includes.
+
+    F127-6: registered on the command queue (test card line) and waited for; ``request`` is the
+    ``(argv, cwd)`` from ``_test_request`` (else ``cmd`` through the shell). ``combined_output``
+    keeps each stream's last 64 KiB; with ``stdout_path`` the command's whole stdout is also written
+    there (``stdout_copy``) and ``raw_stdout`` is that whole stdout, as before the queue.
     """
-    eff_cmd, eff_cwd = process_runner.unc_safe_shell(cmd, root)
-    kwargs = {
-        "shell": True,
-        "stdout": subprocess.PIPE,
-        "stderr": subprocess.PIPE,
-    }
-    kwargs.update(_popen_kwargs(root, env, include_stdio=False))
-    kwargs["cwd"] = eff_cwd
-
-    proc = subprocess.Popen(eff_cmd, **kwargs)
+    from flowgate.infra.process import command_limits, command_queue, command_requests
+    argv, cwd = request or command_requests.shell_request(cmd, root)
+    if stdout_path is not None:
+        argv = command_requests.stdout_copy_argv(stdout_path, argv)
+    queued = command_queue.enqueue(command_limits.TEST, argv, cwd, env_ref=env_ref, timeout_seconds=timeout)
+    handle = command_requests.QueueHandle(queued["run_id"])
     if active is not None:
-        # T item 1: if cancel already fired between the caller's is_set() check and
-        # Popen returning here, this kills the proc immediately instead of leaving it
-        # live and untracked.
-        _set_current_proc(active, proc)
+        # T item 1: if cancel already fired before the request was registered, it is
+        # cancelled at once instead of being left queued and untracked.
+        _set_current_control(active, handle)
     try:
-        try:
-            stdout, stderr = proc.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired as exc:
-            _kill_process_tree(proc)
-            try:
-                stdout, stderr = proc.communicate(timeout=5)
-            except Exception:
-                stdout = getattr(exc, "output", None)
-                stderr = getattr(exc, "stderr", None)
-            output = _safe_decode(stdout) + _safe_decode(stderr)
-            return "timeout", None, output, _safe_decode(stdout)
-
-        result = "pass" if proc.returncode == CASE_EXIT_PASS else "fail"
-        output = _safe_decode(stdout) + _safe_decode(stderr)
-        return result, proc.returncode, output, _safe_decode(stdout)
+        result = command_requests.outcome(command_queue.wait(handle.run_id))
     finally:
         if active is not None:
-            _clear_current_proc(active, proc)
+            _clear_current_control(active, handle)
+    output = result.stdout_tail + result.stderr_tail
+    stdout = result.stdout_tail
+    if stdout_path is not None:
+        try:
+            stdout = _safe_decode(stdout_path.read_bytes())
+        except OSError:
+            pass                             # never started: the tail (empty) stands
+    if result.timed_out:
+        return "timeout", None, output, stdout
+    if result.refusal is not None:
+        return "fail", None, command_requests.refusal_text(result.refusal), ""
+    if result.unfinished:
+        return "fail", None, output or str(result.error_code or "command_failed"), stdout
+    verdict = "pass" if result.exit_code == CASE_EXIT_PASS else "fail"
+    return verdict, result.exit_code, output, stdout
 
 
 def _popen_kwargs(
@@ -3156,29 +3204,6 @@ def _resolve_test_command(value: str, port: int, scratch: Path):
     cmd = _replace_placeholders(value, port, scratch)
     resolved, variable_mask = resolve_for_run(cmd, {"FLOWGATE_SCRATCH": str(scratch)})
     return resolved, output_mask(variable_mask)
-
-
-def _pump_masked_log(stream, log_handle, mask) -> None:
-    """Copy a service's output into its log with secret values masked, so the raw value
-    never reaches the file. StreamMasker holds back the bytes that could still be the
-    start of a value, so a value split between two reads or holding a newline is masked
-    whole; the held bytes are written (masked) when the output ends."""
-    masker = StreamMasker(mask)
-    try:
-        for chunk in iter(lambda: stream.read1(_SERVICE_LOG_READ_MAX), b""):
-            data = masker.feed(chunk)
-            if data:
-                log_handle.write(data)
-                log_handle.flush()
-        log_handle.write(masker.finish())
-        log_handle.flush()
-    except Exception:
-        pass        # the log was closed by finalize, or the pipe broke: nothing more to copy
-    finally:
-        try:
-            stream.close()
-        except Exception:
-            pass
 
 
 def _mark_unknown_variable(step: dict, started: float, exc: UnresolvedVariableError) -> int:
@@ -3288,35 +3313,33 @@ def _is_json_subset(expected, actual) -> bool:
 
 
 def _finalize_services(services: list[dict], active: Optional[_ActiveRun] = None) -> None:
+    """F127-6: each service is a queued request; one still running is cancelled and waited for
+    (its tree ended), then its output tail is written masked to the service log."""
+    from flowgate.infra.process import command_queue
     for service in services:
-        proc = service["proc"]
-        log_handle = service["log_handle"]
-        try:
-            log_handle.flush()
-        except Exception:
-            pass
-        exit_code = proc.poll()
-        duration_ms = None
-        if exit_code is not None:
-            duration_ms = int((time.monotonic() - service["started"]) * 1000)
-        else:
-            _kill_process_tree(proc)
+        handle = service["proc"]
+        current = command_queue.db.get(handle.run_id)
+        ended = current is not None and current["status"] in command_queue.db.TERMINAL
+        duration_ms = int((time.monotonic() - service["started"]) * 1000) if ended else None
+        if not ended:
+            handle.cancel()
+        row = command_queue.wait(handle.run_id) or current or {}
         if active is not None:
-            _remove_service_proc(active, proc)
-        pump = service.get("pump")
-        if pump is not None:
-            # the masked copy drains what the stopped service last wrote before the log closes
-            pump.join(timeout=_SERVICE_LOG_PUMP_JOIN_SEC)
-        try:
-            log_handle.close()
-        except Exception:
-            pass
+            _remove_service_proc(active, handle)
+        exit_code = row.get("exit_code") if ended else None
         mask = service.get("mask") or no_mask
+        text = mask((row.get("stdout_tail") or "") + (row.get("stderr_tail") or ""))
+        log_path = service["log_path"]
+        try:
+            document_write_ports.write_gate(
+                "paths", [log_path], lambda: log_path.write_text(text, encoding="utf-8", errors="replace"))
+        except Exception:
+            logger.warning("test service log write failed: %s", log_path.name, exc_info=True)
         db_test_runs.update_case_observation(
             case_id=service["step"]["id"],
             exit_code=exit_code,
             duration_ms=duration_ms,
-            output_tail=mask(_read_tail(service["log_path"], OUTPUT_TAIL_CHARS)),
+            output_tail=text[-OUTPUT_TAIL_CHARS:],
         )
 
 
@@ -3342,7 +3365,11 @@ def _remove_scratch(path: Path) -> bool:
     return True
 
 
-def _kill_process_tree(proc: subprocess.Popen) -> None:
+def _kill_process_tree(proc) -> None:
+    from flowgate.infra.process import command_requests
+    if isinstance(proc, command_requests.QueueHandle):
+        proc.cancel()                        # a queued service (F127-6): its worker ends the tree
+        return
     process_runner.kill_process_tree(proc)
 
 
@@ -3397,6 +3424,13 @@ _TSR_BASIS_VALIDITY = {
 }
 
 
+_TSR_NO_SOURCE = {
+    "ko": "비교할 소스 없음 — 소스 저장소 없이 기록된 결과",
+    "en": "no source to compare — recorded without a source worktree",
+    "ja": "比較するソースなし — ソースリポジトリなしで記録された結果",
+}
+
+
 def _tsr_basis_section(meta: dict, locale: str) -> str:
     """What the result was made on: the execution Basis summary, no Bundle id."""
     from flowgate.delivery.verify.runs import basis as test_basis_service
@@ -3419,6 +3453,10 @@ def _tsr_basis_section(meta: dict, locale: str) -> str:
     if judged.get("state"):
         texts = _TSR_BASIS_VALIDITY.get(locale) or _TSR_BASIS_VALIDITY["ko"]
         text = texts.get(judged["state"], judged["state"])
+        if not basis and judged["state"] == "valid":
+            # F134: no Basis and nothing to measure (a project without a source worktree) is "valid" only as "the
+            # record stands"; the report must not claim it matches a source that does not exist.
+            text = (_TSR_NO_SOURCE.get(locale) or _TSR_NO_SOURCE["ko"])
         reasons = judged.get("reasons") or []
         lines.append("- current_source: " + text + (" (" + ", ".join(reasons) + ")" if reasons else ""))
     return "\n".join(lines) + "\n"
@@ -3465,10 +3503,11 @@ def _pending_report(doc: dict, run: dict, cases: list[dict], *, state: str,
     }
     if state == "queued" and reported:
         state = "running"
+    from flowgate.delivery.verify.runs.card_changes import scenario_name as card_changes_scenario_name  # noqa: PLC0415
     content = test_spec_service.render_pending_report_markdown(
         doc=doc, run=run, cases=cases, selected_case_ids=selected, title=title, state=state,
         reason=reason, kept=_kept_verdicts(doc, run.get("revision_no") or 0, selected),
-        reported=reported, locale=locale,
+        reported=reported, locale=locale, ts_name=card_changes_scenario_name(doc, locale),
     )
     return content, title
 

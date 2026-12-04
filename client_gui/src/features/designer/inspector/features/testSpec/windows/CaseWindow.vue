@@ -28,7 +28,7 @@
         <!-- F81: a code case's own time limit, right under the check (a manual case runs no command, so it has none).
              [number][unit ▾], 1 to 30 minutes; a value outside is moved to the nearest edge and the line under it says so. -->
         <div v-if="draft.check === 'code'" class="field" role="group" :aria-label="t(k('timeout'))" data-test="case-timeout-field"><span>{{ t(k('timeout')) }}</span><div class="control">
-          <InspectorDurationInput :model-value="draft.timeout_sec" :min="CASE_TIMEOUT.min" :max="CASE_TIMEOUT.max" :disabled="locked" :label="t(k('timeout'))" test-id="case-timeout" @update:model-value="setTimeoutSec" />
+          <InspectorDurationInput :model-value="draft.timeout_sec" :min="CASE_TIMEOUT.min" :max="CASE_TIMEOUT.max" :disabled="locked || timeoutReading" :label="t(k('timeout'))" test-id="case-timeout" @update:model-value="setTimeoutSec" />
           <span class="hint" data-test="case-timeout-hint">{{ t(k('timeout_hint')) }}</span>
         </div></div>
         <!-- The result is on the window from the start: four buttons, anyone may press one, and who did is shown. -->
@@ -63,7 +63,7 @@
       <!-- Existing card footer: [삭제] · [저장] · [닫기]. Unimplemented actions stay hidden. -->
       <div class="case-bar">
         <Button v-if="!adding" size="sm" variant="secondary" class="case-delete" :disabled="!card.can('caseDelete').enabled || conflict || confirming" :title="deleteReason" data-test="case-delete" @click="confirming = true">{{ t(k('delete')) }}</Button>
-        <Button size="sm" variant="primary" :disabled="!valid || locked || conflict || checking" :loading="checking" :title="saveReason" data-test="case-save" @click="save">{{ t(k('save')) }}</Button>
+        <Button size="sm" variant="primary" :disabled="!valid || locked || conflict || checking || timeoutReading" :loading="checking || timeoutReading" :title="saveReason" data-test="case-save" @click="save">{{ t(k('save')) }}</Button>
         <Button size="sm" variant="secondary" data-test="case-close" @click="close">{{ t(k('close')) }}</Button>
       </div>
       <!-- The text and evidence windows of this case: modeless, beside the case window, any number at once. -->
@@ -92,7 +92,7 @@ import { useI18n } from 'vue-i18n'
 import ModelessShell from '@/components/ui/ModelessShell.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
-import { testSpecCasePayload, type TestCaseResult, type TestEvidenceKind } from '@/features/document'
+import { settingsMyCodeCaseTimeout, testSpecCasePayload, type TestCaseResult, type TestEvidenceKind } from '@/features/document'
 import Textarea from '@/components/ui/Textarea.vue'
 import { documentHistoryWhen, TestEvidenceRows as EvidenceRows, TestEvidenceWindow as EvidenceWindow, useTestEvidence } from '@/features/documentWindow'
 import InspectorReason from '../../../parts/InspectorReason.vue'
@@ -100,16 +100,45 @@ import InspectorPaneState from '../../../parts/InspectorPaneState.vue'
 import InspectorSegment from '../../../parts/InspectorSegment.vue'
 import InspectorDurationInput from '../../../parts/InspectorDurationInput.vue'
 import type { InspectorTarget } from '../../../inspectorTarget'
-import { besideSpot, caseDraft, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
+import { besideSpot, caseDraft, newCaseDraft, addedCase, mergeCase, pinMatches, runChanged, scenarioSnapshot, sessionDraft, timeoutChanged, useScenarioWindow, notifySaved, CASE_TIMEOUT, NEW_CASE_TIMEOUT, type CaseDraft } from './scenarioWindowModel'
 const props = defineProps<{ target: InspectorTarget }>()
 const { t, locale } = useI18n()
 const k = (key: string) => `gui.inspector.testSpec.window.case.${key}`
 const { card, shell, state, close, current, geometry } = useScenarioWindow(() => props.target, 'case')
 const confirming = ref(false), checking = ref(false)
 const adding = computed(() => state.value?.caseId === '__new__')
+/**
+ * flowgate.v02test.0123 F123-3: a new code case's first time limit is my effective one (내 설정 › 카드 실행 시간), read when a
+ * new case opens. A new case drawn before the answer takes it too while its time limit is untouched.
+ * Until the read ends, the new case's time limit cannot be changed and it cannot be saved ([저장] waits for the read), so a
+ * new case is never saved with the system's 5 minutes while my own value is still coming; only a failed read leaves 5 minutes.
+ */
+const myCaseTimeout = ref<number | null>(null)
+let myCaseTimeoutRead: Promise<void> | null = null
+const myCaseTimeoutReading = ref(false)
+const timeoutReading = computed(() => adding.value && myCaseTimeoutReading.value)
+watch(adding, (now) => {
+  if (!now) return
+  myCaseTimeoutReading.value = true
+  const read: Promise<void> = settingsMyCodeCaseTimeout().then((seconds) => {
+    if (seconds === null) return
+    myCaseTimeout.value = seconds
+    const d = adding.value ? draft.value : null
+    if (d && d.timeout_sec === d.timeoutShown && d.timeout_sec === NEW_CASE_TIMEOUT && seconds !== d.timeout_sec) {
+      const first = Math.min(CASE_TIMEOUT.max, Math.max(CASE_TIMEOUT.min, seconds))
+      d.timeout_sec = first
+      d.timeoutShown = first
+    }
+  }).finally(() => {
+    if (myCaseTimeoutRead !== read) return
+    myCaseTimeoutRead = null
+    myCaseTimeoutReading.value = false
+  })
+  myCaseTimeoutRead = read
+}, { immediate: true })
 const draft = computed(() => {
   const c = card.value, item = c?.cases.value.find(item => item.caseId === state.value?.caseId)
-  if (c && adding.value) return sessionDraft<CaseDraft>(c.drafts, 't2:case:__new__', () => newCaseDraft(c.cases.value, c.view.value?.details?.title ?? null, c.view.value?.tsDocId ?? null))
+  if (c && adding.value) return sessionDraft<CaseDraft>(c.drafts, 't2:case:__new__', () => newCaseDraft(c.cases.value, c.view.value?.details?.title ?? null, c.view.value?.tsDocId ?? null, myCaseTimeout.value))
   return c && item ? sessionDraft<CaseDraft>(c.drafts, `t2:case:${item.caseId}`, () => caseDraft(item, c.cases.value, c.view.value?.details?.title ?? null, c.view.value?.tsDocId ?? null, c.view.value?.caseTimeouts?.[item.caseId] ?? null)) : null
 })
 /** Which case the window edits: its id and, once written, its title. */
@@ -311,6 +340,8 @@ async function commit(deleting: boolean) {
   if (commandCode.value) return
   checking.value = true
   try {
+    // A new case is saved only after my own first time limit is read (or the read failed): see myCaseTimeoutRead.
+    while (adding.value && myCaseTimeoutRead) await myCaseTimeoutRead
     await c.reload()
     if (!current() || draft.value !== d || conflict.value || c.test.status.value !== 'ready' || !c.can(op).enabled) return
     if (!d.pin || pinStale.value) return

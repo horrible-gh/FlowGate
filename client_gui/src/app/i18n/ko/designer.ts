@@ -129,14 +129,9 @@ export default {
       notice_changed: '확인을 연 뒤 실행 상태가 바뀌었습니다. 다시 확인하세요.',
       notice_unavailable: '지금은 되돌릴 수 없습니다. 닫고 다시 시도하세요.',
       done_line: '선택한 카드부터 되돌렸습니다.',
-      done_reverts: '반영결과 기준으로 복원하고 되돌리기 커밋 {n}건을 반영결과에 기록했습니다.',
-      step_check: '되돌리기 전 확인 — 대상 파일이 지금 "반영 후"와 같은지 먼저 봅니다.',
-      step_restore: '같으면 그 파일에만 "반영 전" 내용을 직접 씁니다 (최신 카드·커밋부터 역순).',
-      step_keep: '다른 파일과 커밋 안 된 변경은 건드리지 않습니다.',
-      step_commit: '카드마다 되돌리기 커밋을 남기고 반영결과에 기록합니다.',
-      conflict_rule: '지금 파일이 "반영 후"와 다르면(커밋 안 된 변경 포함) 덮어쓰지 않고 충돌 창으로 넘깁니다. stash는 쓰지 않습니다.',
       title_conflict: '되돌리기 — 충돌 해결 필요',
-      conflict_line: '"반영 후"와 다른 파일이 있어 덮어쓰지 않고 충돌 창으로 넘겼습니다.',
+      conflict_line: '"반영 후"와 다른 파일 {count}개는 덮어쓰지 않고 충돌 창으로 넘겼습니다.',
+      conflict_more: '외 {rest}개 · 전체 목록은 충돌 창에 있습니다',
       conflict_next: 'Git 패널의 충돌 창에서 해결하면 나머지 파일을 마저 되돌리고, 충돌 해결 커밋과 되돌리기 커밋을 반영결과에 남깁니다. 충돌을 포기하면 바뀌기 전 그대로 돌아갑니다.',
       progress_done: '{card} — 확인 → "반영 전"으로 복원 → 되돌리기 커밋 {commit}',
       progress_empty: '{card} — 되돌릴 내용 없음 (이미 반영 전)',
@@ -153,6 +148,7 @@ export default {
       confirm: '되돌리기',
       cancel: '취소',
       close: '확인',
+      dismiss: '닫기',
     },
     node_kinds: {
       requirement: '요구사항',
@@ -186,6 +182,8 @@ export default {
       review_count_exhausted: '검수 횟수를 모두 사용했고 마지막 수정본은 아직 검수되지 않았습니다. `다음 단계` 또는 `전체 실행`으로 다시 검수하세요. 승인만으로는 완료되지 않습니다.',
       // flowgate.v02gui.0015 T3
       action_required_new_attempt: 'Q&A 답변에서 새 attempt가 필요하다고 정했지만 아직 열리지 않아 카드를 다시 부르지 않았습니다. `다음 단계` 또는 `전체 실행`을 누르면 새 attempt로 다시 엽니다. 검토 중인 카드는 중지한 뒤 실행하세요.',
+      // flowgate.v02test.F134
+      review_retry_exhausted: '검수가 통과하지 못한 채 끝나 카드가 멈췄습니다. `다음 단계` 또는 `전체 실행`을 누르면 다시 진행합니다.',
     },
     // flowgate.v02test.F98-4 — an intervention's failure cause (the closed review loop's stop_detail), shown as `<문구>(<코드>)`;
     // other causes are shown as sent (cardInterventionCauseText).
@@ -195,6 +193,9 @@ export default {
       provider_failed: 'AI 제공자 오류',
       timeout: '제한 시간 초과',
       providers_exhausted: '실행할 수 있는 AI 제공자 없음',
+      // flowgate.v02test.F134 — the review loop's own stops, shown as the sentence alone.
+      auto_reject_failed: '검수 결과로 자동 반려하지 못함',
+      awaiting_author_revision: '작성자의 수정 대기',
     },
     // flowgate.v02.0056 F2-1 — a Graph card's state on the Canvas and in the Inspector (cardStateView.ts):
     // 작업 중 (two kinds while it runs) · 승인 대기 · 승인됨, and the rest.
@@ -280,6 +281,10 @@ export default {
       node_not_found: '카드를 찾을 수 없습니다.',
       flow_disposed: '폐기된 플로우는 변경할 수 없습니다.',
     },
+  },
+  // F116-5: the join card's name (the Canvas writes no line name, number or branch).
+  lines: {
+    join_card: '합류',
   },
   // flowgate.v02.0030 — Designer Palette part (categories, default items, add dialog).
   palette: {

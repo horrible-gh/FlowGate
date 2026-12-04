@@ -524,6 +524,44 @@ def _env_path(env: dict) -> str:
     return next((value for key, value in env.items() if key.upper() == "PATH"), "")
 
 
+def command_env(env: dict, root: Path) -> dict:
+    """A run_command Case's env: the spec run's env with the controlled PATH of ``root`` (also
+    built again where the queued command starts, ``command_requests`` ``testrun``)."""
+    path_value, _ = command_policy.controlled_path(root, _env_path(env))
+    out = {key: value for key, value in env.items() if key.upper() != "PATH"}
+    out["PATH"] = path_value
+    return out
+
+
+def _queued_case(argv: list[str], cwd: Path, env_ref: str, timeout: int, active):
+    """F127-6: one Case process registered on the command queue (test card line) and waited
+    for; a cancel of the run cancels it (``_set_current_control``)."""
+    from flowgate.delivery.verify.runs import service as runner
+    from flowgate.infra.process import command_limits, command_queue, command_requests
+    queued = command_queue.enqueue(command_limits.TEST, argv, cwd, env_ref=env_ref, timeout_seconds=timeout)
+    handle = command_requests.QueueHandle(queued["run_id"])
+    if active is not None:
+        runner._set_current_control(active, handle)
+    try:
+        return command_requests.outcome(command_queue.wait(
+            handle.run_id, cancelled=(lambda: active.cancel_event.is_set()) if active is not None else None))
+    finally:
+        if active is not None:
+            runner._clear_current_control(active, handle)
+
+
+def _not_run(result) -> str | None:
+    """Why a queued Case never gave a result (refused, could not start, interrupted), else None."""
+    from flowgate.infra.process import command_requests
+    if result.refusal is not None:
+        return command_requests.refusal_text(result.refusal)
+    if result.spawn_failed:
+        return "process owner unavailable: " + (result.stderr_tail or result.error_code or "")
+    if result.unfinished and not result.timed_out and not result.cancelled:
+        return str(result.error_code or "command_failed")
+    return None
+
+
 def _command_args(loc: dict, junit_path: Path) -> list[str]:
     """run_command arguments with the placeholders filled; ``{target}`` is cwd-relative."""
     command = loc["command"]
@@ -542,7 +580,7 @@ def _command_args(loc: dict, junit_path: Path) -> list[str]:
 
 
 def _automatic_timeout(active) -> int:
-    """A Case saved before its own time limit existed: the value its card had (else 2 min)."""
+    """A Case saved before its own time limit existed: the value its card had (else the default)."""
     from flowgate.delivery.verify.runs import service as runner
     run_id = getattr(active, "run_id", None)
     run = db_test_runs.get_run(run_id) if run_id else None
@@ -561,38 +599,29 @@ class ExistingRunnerAdapter:
     @staticmethod
     def run_pytest(nodeid: str, root: Path, scratch: Path, active,
                    case: dict | None = None) -> tuple[str, str, int | None, str]:
-        """One pytest node in the run root, through the shared execution layer (D#1 §3-3).
+        """One pytest node in the run root, through the command queue (F127-6, test card line).
 
-        Process ownership, timeout, cancel and output tails are tr_self_check_executor's
+        Process ownership, timeout, cancel and output tails are the queue's controller's
         (the layer TR Self-check and Chat use); the command, its environment and what the
         result means stay the spec run's own.
         """
         from flowgate.delivery.verify.runs import service as runner
-        from flowgate.delivery.report.self_check import executor as executor
+        from flowgate.infra.process import command_requests
         junit_path = scratch / ("junit_" + str(abs(hash(nodeid))) + ".xml")
-        # Server secrets filtered out, project variables kept (v02.0089 the earlier implementation). This one env
-        # is every sink executor.spawn feeds: the Windows child, the POSIX supervisor and
-        # the supervisor->child JSON.
-        env = process_runner.child_env(runner._execution_env(runner._allocate_port(), scratch),
+        # Server secrets filtered out, project variables kept (v02.0089 the earlier implementation). The
+        # same env is built again where the command starts (``testrun`` env builder).
+        port = runner._allocate_port()
+        env = process_runner.child_env(runner._execution_env(port, scratch),
                                        policy=process_runner.CHILD_ENV_POLICY_DEFAULT)
         argv = [_python(env), "-m", "pytest", nodeid, "-q", "-p", "no:cacheprovider",
                 "--junitxml=" + str(junit_path)]
         timeout = _case_timeout(case, active)
-        cancelled = active.cancel_event if active is not None else threading.Event()
-        try:
-            control, _ownership = executor.spawn(argv, root, env, timeout,
-                                                 getattr(active, "run_id", None) or "spec-run")
-        except executor.OwnershipError as exc:
-            return "error", "", None, "process owner unavailable: " + str(exc)
-        if active is not None:
-            runner._set_current_control(active, control)
-        try:
-            outcome = executor.wait(control, timeout, cancelled)
-        finally:
-            if active is not None:
-                runner._clear_current_control(active, control)
-            control.close()
-        output = (outcome.stdout_tail or "") + (outcome.stderr_tail or "")
+        outcome = _queued_case(argv, root, command_requests.env_ref(
+            "testrun", port=port, scratch=str(scratch), root=str(root), command=None), timeout, active)
+        reason = _not_run(outcome)
+        if reason is not None:
+            return "error", "", None, reason
+        output = outcome.stdout_tail + outcome.stderr_tail
         if outcome.timed_out:
             result = "timeout"
         else:
@@ -613,7 +642,7 @@ class ExistingRunnerAdapter:
         written to ``{junit}`` is read as evidence and a failed test in it is a FAIL.
         """
         from flowgate.delivery.verify.runs import service as runner
-        from flowgate.delivery.report.self_check import executor as executor
+        from flowgate.infra.process import command_requests
         command = loc["command"]
         junit_path = scratch / ("junit_" + str(abs(hash(case["case_id"]))) + ".xml")
         args = _command_args(loc, junit_path)
@@ -630,7 +659,8 @@ class ExistingRunnerAdapter:
                 evidence.append({"kind": "log", "value": log[-4000:]})
             return {**base, "status": "BLOCKED", "actual": actual, "evidence": evidence}
 
-        env = process_runner.child_env(runner._execution_env(runner._allocate_port(), scratch),
+        port = runner._allocate_port()
+        env = process_runner.child_env(runner._execution_env(port, scratch),
                                        policy=process_runner.CHILD_ENV_POLICY_DEFAULT)
         path_value, _ = command_policy.controlled_path(root, _env_path(env))
         try:
@@ -638,27 +668,17 @@ class ExistingRunnerAdapter:
             resolved = command_policy.resolve_command(command["program"], args, root, path_value)
         except command_policy.PolicyError as exc:
             return blocked("command refused: " + exc.code)
-        env = {key: value for key, value in env.items() if key.upper() != "PATH"}
-        env["PATH"] = path_value
         argv = [resolved.executable, *resolved.argv_prefix, *args]
         timeout = _case_timeout(case, active)
-        cancelled = active.cancel_event if active is not None else threading.Event()
-        try:
-            control, _ownership = executor.spawn(argv, cwd, env, timeout,
-                                                 getattr(active, "run_id", None) or "spec-run")
-        except executor.OwnershipError as exc:
-            return blocked("process owner unavailable: " + str(exc))
-        if active is not None:
-            runner._set_current_control(active, control)
-        try:
-            outcome = executor.wait(control, timeout, cancelled)
-        finally:
-            if active is not None:
-                runner._clear_current_control(active, control)
-            control.close()
+        # the env (``command_env``) is built again where the queued command starts
+        outcome = _queued_case(argv, cwd, command_requests.env_ref(
+            "testrun", port=port, scratch=str(scratch), root=str(root), path=True, command=None), timeout, active)
+        reason = _not_run(outcome)
+        if reason is not None:
+            return blocked(reason)
         base["exit_code"] = None if outcome.timed_out else outcome.exit_code
         base["stderr_tail"] = outcome.stderr_tail or outcome.stdout_tail or ""
-        output = ((outcome.stdout_tail or "") + (outcome.stderr_tail or ""))[-4000:]
+        output = (outcome.stdout_tail + outcome.stderr_tail)[-4000:]
         if outcome.timed_out:
             return blocked(f"timeout after {timeout}s", output)
         status = "PASS" if outcome.exit_code == 0 else "FAIL"

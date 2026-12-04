@@ -109,6 +109,7 @@
     <GraphTimeMachineDialog
       :dialog="timeMachine"
       :titles="timeMachineTitles"
+      :numbers="timeMachineNumbers"
       @confirm="center.confirmTimeMachine()"
       @close="center.closeTimeMachine()"
       @open-conflict="openTimeMachineConflict"
@@ -310,6 +311,14 @@ const cardDiscardTitles = computed(() => {
   const load = flowId ? props.center.state.graphs[flowId] : undefined
   return new Map(load?.status === 'ready' ? load.graph.nodes.map((node) => [node.id, node.title] as const) : [])
 })
+/** F133-2: the dialog's Flow's card numbers by node key, as the canvas card head shows them (cardRef.local, "#2"). */
+const timeMachineNumbers = computed(() => {
+  const flowId = timeMachine.value?.flowId
+  const load = flowId ? props.center.state.graphs[flowId] : undefined
+  const numbers = new Map<string, string>()
+  if (load?.status === 'ready') for (const node of load.graph.nodes) if (node.cardRef?.local) numbers.set(node.id, node.cardRef.local)
+  return numbers
+})
 </script>
 
 <style scoped>
@@ -346,5 +355,16 @@ const cardDiscardTitles = computed(() => {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* F116-9: the notices (refused edit, revision) are strips in this column, never laid over the
+   Canvas — the Canvas takes the height they leave, so however small it is, no notice covers a card. The Canvas
+   fills its own box (absolute, inset 0) — here it is a flex item instead. It keeps at least 30% of the area:
+   the refused-edit strip is capped (25%) and shrinks and scrolls inside, never the Canvas down to nothing. */
+.designer-center-canvas-area > :deep(.flow-canvas) {
+  position: relative;
+  inset: auto;
+  flex: 1 1 0;
+  min-height: 30%;
 }
 </style>

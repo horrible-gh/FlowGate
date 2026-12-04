@@ -26,7 +26,7 @@
        connection is dragged; keys typed into any text field never reach the Canvas keys (remove, undo, Escape).
        inside the Designer (its context menu injected) a right click on a card, a line or the blank
        Canvas goes to the Designer context menu, which also carries the card's menu above; the right button's press and
-       its held move / release never reach Vue Flow (the menu's gesture guard on this root). -->
+       its held move / release never reach Vue Flow (the menu's gesture guard on this root).
        flowgate.v02.0064 T#4: keys typed into any text field never reach the Canvas keys (remove, undo, Escape).
        flowgate.v02.0070 T#1 (B1): a card only shows its title; it is edited in the Inspector header.
        flowgate.v02gui.0020: a card held in a drag stays under the pointer when the Graph is drawn again meanwhile
@@ -43,6 +43,7 @@
     :data-selected-node-ids="selection.join(' ')"
     :data-select-mode="selectMode ? 'true' : 'false'"
     :data-selected-edge-id="selectedEdge?.id ?? ''"
+    :data-focused-line="focus?.lineNo ?? ''"
     :data-zoom="String(liveViewport.zoom)"
     :data-move-step="moveStep ?? ''"
     :data-editable="editable ? 'true' : 'false'"
@@ -143,6 +144,8 @@
           :deletable="edgeProps.data?.deletable === true"
           :protected-target="edgeProps.data?.protected === true"
           :running="edgeProps.data?.running === true"
+          :line-color="edgeProps.data?.lineColor ?? null"
+          :line-no="edgeProps.data?.lineNo ?? null"
           @remove="removeEdge(edgeProps.id)"
         />
       </template>
@@ -179,6 +182,10 @@
 //
 // Pan bound: the view never goes further up or left than CANVAS_EDGE_MARGIN past the top-most /
 // left-most Node; right and down stay open. Vue Flow applies it to pan, zoom, fit and restore.
+//
+// F116 line focus: on a Flow that branches into lines, a click on a card or an arrow keeps that line bright and fades
+// the others (lineBands lineFocus); a second click on the same card / arrow, or a click on the blank Canvas, shows
+// every line again. Not in [선택] mode, and nothing fades on a Flow of one line.
 //
 // Edge selection is the Canvas's own (one Edge or none, never together
 // with a selected Node): a click on an Edge selects it, a click on a Node or the pane clears it.
@@ -240,6 +247,7 @@ import type { FlowGraph } from '../graph/flowGraph'
 import type { FlowDraftIssue } from '../graph/flowGraphSource'
 import FlowEdgePath from './FlowEdgePath.vue'
 import { routeEdges } from './edgeRouting'
+import { focusedLine, lineFocus } from './lineBands'
 import { nodeRect } from './edgeGeometry'
 import FlowNodeCard from './FlowNodeCard.vue'
 import { toVueFlowEdges, toVueFlowNodes } from './vueFlowMapping'
@@ -370,6 +378,19 @@ function graphIdOf(id: string): string {
   return id
 }
 
+// ── F116: the line focus ─────────────────────────────────────────────────────────────────────────────────────
+/** The person clicked the focused card / arrow again: every line is shown until the selection changes. */
+const lineFocusReleased = ref(false)
+/** The focused line's cards and arrows, or null (every line shown). */
+const focus = computed(() => {
+  if (props.selectMode || lineFocusReleased.value) return null
+  const lineNo = focusedLine(props.graph, selection.value, selectedEdgeId.value)
+  return lineNo === null ? null : lineFocus(props.graph, lineNo)
+})
+watch(() => `${selection.value.join(' ')}|${selectedEdgeId.value ?? ''}`, () => {
+  lineFocusReleased.value = false
+})
+
 const nodes = computed(() => {
   void heldRedraw.value
   const mapped = toVueFlowNodes(props.graph, selection.value, issueMap.value, {
@@ -379,6 +400,7 @@ const nodes = computed(() => {
     marks: props.marks,
     holds: props.holds,
     discards: props.discards,
+    focusLine: focus.value,
   })
   if (heldAt.size === 0) return mapped
   const names = heldRenames()
@@ -390,7 +412,7 @@ const nodes = computed(() => {
 })
 const edges = computed(() => {
   void heldRedraw.value
-  const drawn = toVueFlowEdges(props.graph, issueMap.value, selectedEdgeId.value, props.marks)
+  const drawn = toVueFlowEdges(props.graph, issueMap.value, selectedEdgeId.value, props.marks, focus.value)
   const names = heldAt.size === 0 ? heldNames : heldRenames()
   if (names.size === 0) return drawn
   return drawn.map((edge) => (names.has(edge.source) || names.has(edge.target)
@@ -484,6 +506,9 @@ async function applyViewRequest(request: CanvasViewRequest) {
 }
 
 function onNodeClick({ node }: NodeMouseEvent) {
+  // F116: a second click on the card alone selected shows every line again (a third focuses its line once more).
+  const again = selectedEdgeId.value === null && selection.value.length === 1 && selection.value[0] === node.id
+  lineFocusReleased.value = again ? !lineFocusReleased.value : false
   selectedEdgeId.value = null
   // [선택] mode: the click toggled the Node in Vue Flow's selection (onNodesChange sent it up).
   if (props.selectMode) return
@@ -592,6 +617,8 @@ function onCanvasContextMenu(event: MouseEvent) {
 // ── the earlier change the earlier implementation: Edge selection and removal ───────────────────────────────────────
 
 function onEdgeClick({ edge }: EdgeMouseEvent) {
+  // F116: a second click on the selected arrow shows every line again.
+  lineFocusReleased.value = selectedEdgeId.value === edge.id ? !lineFocusReleased.value : false
   selectedEdgeId.value = edge.id
   // The whole Node selection ends, one Node or a [선택] group (selectedNodeId is null for a group).
   if (selection.value.length > 0) emit('select-node', null)

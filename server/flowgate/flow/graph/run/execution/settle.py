@@ -83,6 +83,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+from flowgate.flow.graph.model.graph_model import JOIN_NODE_TYPE
 from flowgate.flow.graph.run import run_state as engine
 from flowgate.flow.graph.run.execution import scheduling
 
@@ -111,6 +112,13 @@ COMMAND_NODE_TYPE = "exec"                              # the command card (``gr
 
 def _node_type(ctx, key: str) -> Optional[str]:
     return (ctx.node_rows.get(key) or {}).get("node_type")
+
+
+def _join_card(ctx, key: str) -> bool:
+    """F116-4: a join card hands no work out (no token, as a gate) and waits for no person: while open its merge is
+    an integration (working while pending / integrating, ``merge_conflict`` once it conflicts or fails), never a failed
+    dispatch, an intervention or a confirm wait."""
+    return _node_type(ctx, key) == JOIN_NODE_TYPE
 
 
 def _gate_reserved(ctx) -> dict:
@@ -152,6 +160,8 @@ def _intervention_kind(ctx, row: dict) -> Optional[str]:
     T-2 rework: a card open in its instruction stage whose instruction's automatic path failed: ``system_error``."""
     if row["status"] not in ("review", "open") or _node_type(ctx, row["node_key"]) == COMMAND_NODE_TYPE:
         return None                                                       # a command card has no writer to wait on
+    if _join_card(ctx, row["node_key"]):
+        return None
     found = engine.intervention(ctx.flow_id, row, _node_type(ctx, row["node_key"]))
     return found.get("kind") if found else None
 
@@ -170,6 +180,8 @@ def _needs_intervention(ctx, row: dict) -> bool:
     if node_type == COMMAND_NODE_TYPE:
         return False                                    # a command card: the server runs it, or it failed (``_failed``)
     if node_type == engine.GATE_NODE_TYPE:
+        return False
+    if _join_card(ctx, row["node_key"]):
         return False
     from flowgate.flow.card.intervention.judge import question_pending
     if question_pending(ctx.flow_id, row):
@@ -247,7 +259,8 @@ def _writer_failed(ctx, row: dict) -> bool:
     """An open non-gate with a failed dispatch or a finished writer missing its result. the earlier implementation (T-A1): a writer that
     ended asking and waits for its answers (``write_failure`` ``question_pending``) has not failed: no ``error``."""
     from flowgate.flow.graph.run.execution.service import QUESTION_PENDING, write_failure
-    return row["status"] == "open" and _node_type(ctx, row["node_key"]) != engine.GATE_NODE_TYPE and (
+    return row["status"] == "open" and _node_type(ctx, row["node_key"]) != engine.GATE_NODE_TYPE \
+        and not _join_card(ctx, row["node_key"]) and (
         row.get("dispatch_token_issued") is None or bool(row.get("dispatch_error_code"))
         or write_failure(row) not in (None, "", QUESTION_PENDING) or _assignment_unreadable(ctx, row))
 
@@ -526,6 +539,28 @@ def _end_cleanup(ctx) -> None:
     from flowgate.delivery.gate.decisions.publish import auto_archive, cleanup
     cleanup.request(ctx)
     auto_archive.request(ctx)
+    _line_cleanup(ctx)
+
+
+def _line_cleanup(ctx) -> None:
+    """F116-3: after the completion's commit, outside every guard, the run's line branches are settled
+    (``lines.end_of_run``): a line the Flow branch holds is closed, an unmerged one keeps its branch for the branch
+    merge and loses its worktree. Never raises into the completion."""
+    jobs = getattr(ctx, "jobs", None)
+    if jobs is None:
+        return
+    flow_id, project_id = getattr(ctx, "flow_id", None), getattr(ctx, "project_id", None)
+    if not flow_id:
+        return
+
+    def job() -> None:
+        from flowgate.flow.graph.run.execution import lines
+        from flowgate.workspace.project.repository import groups as db_groups
+        try:
+            lines.end_of_run(project_id or (db_groups.get_by_id(flow_id) or {}).get("project_id"), flow_id)
+        except Exception:  # noqa: BLE001 -- a job after the commit never fails the completion it follows
+            _log.exception("line cleanup after the completion of %s failed", flow_id)
+    jobs.append(job)
 
 
 def settle_run(ctx) -> None:

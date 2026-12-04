@@ -893,7 +893,9 @@ def _validate_target_agents(existing: dict[str, dict], providers: list[dict],
     """Validate the effective saved mode, preserving omitted fields and legacy NULLs.
 
     Ownership/existence errors deliberately share a reason. Availability is checked
-    only for a new assignment; online state and capabilities belong to execution.
+    only for a new assignment; online state belongs to execution. F130: a remote API
+    connection needs a target Agent too, and a new assignment needs one that reports the
+    ``ai_api`` capability (its model calls run on that Agent).
     """
     from flowgate.ai.agents.registry import AgentError, AgentService
 
@@ -901,19 +903,20 @@ def _validate_target_agents(existing: dict[str, dict], providers: list[dict],
     registry = AgentService(_ai_db.get_store(), owner_user_id=owner_user_id)
     for index, (incoming, row) in enumerate(zip(providers, rows)):
         old = existing.get(incoming.get("id")) or {}
-        remote_cli = row["exec_type"] == "cli" and row["exec_location"] == "remote"
+        remote = row["exec_location"] == "remote" and row["exec_type"] in ("cli", "api")
+        remote_api = remote and row["exec_type"] == "api"
         target = incoming.get("target_agent_id", old.get("target_agent_id"))
         target = (target or "").strip() or None
-        row["target_agent_id"] = target if remote_cli else None
-        if not remote_cli:
+        row["target_agent_id"] = target if remote else None
+        if not remote:
             continue
-        unchanged = (old.get("exec_type") == "cli"
+        unchanged = (old.get("exec_type") == row["exec_type"]
                      and old.get("exec_location") == "remote"
                      and old.get("target_agent_id") == target)
         reason = None
         if target is None:
             if not unchanged:
-                reason = "required_for_remote_cli"
+                reason = "required_for_remote_api" if remote_api else "required_for_remote_cli"
         else:
             try:
                 agent = registry.get(target)
@@ -925,6 +928,9 @@ def _validate_target_agents(existing: dict[str, dict], providers: list[dict],
                 if not unchanged and (not agent["enabled"]
                                       or agent["registration_status"] != "registered"):
                     reason = "target_agent_unavailable"
+                elif (not unchanged and remote_api
+                      and not (agent.get("effective_capabilities") or {}).get("ai_api")):
+                    reason = "target_agent_no_api"
         if reason:
             errors.append({"index": index, "field": "target_agent_id", "reason": reason})
     if errors:
@@ -1054,8 +1060,32 @@ def save_user_settings(owner_user_id: str, providers: Optional[list[dict]]) -> d
         raise AiSettingsValidationError(errors)
     existing = {r["provider_id"]: r for r in _ai_db.list_user(owner_user_id)}
     rows, _id_map = _merge_rows(existing, providers or [], with_access=False, owner_user_id=owner_user_id)
+    _validate_personal_api_endpoints(existing, rows)
     _ai_db.replace_user_scope(owner_user_id, rows, set(existing))
     return get_user_settings(owner_user_id, include_catalog=False)
+
+
+def _validate_personal_api_endpoints(existing: dict[str, dict], rows: list[dict]) -> None:
+    """F130: this server calls a user's own local API connection at the address its owner
+    typed, so a new or changed one must point to a public internet address: a loopback,
+    private, link-local or other non-public host (``localhost`` included) is refused as
+    ``api_base_url: private_address``. An unchanged row is not looked up again; every call
+    is guarded anyway (providers.endpoint_guard). System AI is not checked."""
+    from flowgate.ai.providers import endpoint_guard
+
+    errors = []
+    for index, row in enumerate(rows):
+        if row["exec_type"] != "api" or (row.get("exec_location") or "local") != "local":
+            continue
+        old = existing.get(row["provider_id"]) or {}
+        if (old.get("exec_type") == "api" and (old.get("exec_location") or "local") == "local"
+                and old.get("api_base_url") == row.get("api_base_url")):
+            continue
+        if endpoint_guard.url_blocked(row.get("api_base_url")):
+            errors.append({"index": index, "field": "api_base_url",
+                           "reason": endpoint_guard.REASON_PRIVATE})
+    if errors:
+        raise AiSettingsValidationError(errors)
 
 
 # ── Display order over system AI and my AI ────────────
@@ -1218,17 +1248,19 @@ def build_preset_command_for_project(
 # ── Effective resolution ────────────────────────────────────────
 
 def is_personal_runnable(row: Optional[dict]) -> bool:
-    """A user's own AI that a run can execute: enabled, CLI, run on
-    a remote Agent and assigned to one. A local CLI / API personal AI would run on this server,
-    so it stays out exactly as before (it never appears in a selection list or a run)."""
-    return bool(
-        row
-        and (row.get("owner_scope") or _ai_db.OWNER_SYSTEM) == _ai_db.OWNER_USER
-        and row.get("enabled")
-        and (row.get("exec_type") or "cli") == "cli"
-        and row.get("exec_location") == "remote"
-        and row.get("target_agent_id")
-    )
+    """A user's own AI that a run can execute (enabled): a remote CLI or a remote API assigned
+    to an Agent (F130: that Agent makes the API calls), or (F130) a local API, which this
+    server calls for its owner, toward public addresses only (providers.personal_api). A
+    personal local CLI would run a program and a shell on this server, so it stays out
+    exactly as before (it never appears in a selection list or a run)."""
+    if not (row and (row.get("owner_scope") or _ai_db.OWNER_SYSTEM) == _ai_db.OWNER_USER
+            and row.get("enabled")):
+        return False
+    exec_type = row.get("exec_type") or "cli"
+    if exec_type == "api" and (row.get("exec_location") or "local") == "local":
+        return True
+    return bool(exec_type in ("cli", "api") and row.get("exec_location") == "remote"
+                and row.get("target_agent_id"))
 
 
 def _chain_entry(row: dict) -> dict:
@@ -1358,6 +1390,13 @@ def get_provider_secret(project_id: Optional[str], provider_id: str) -> Optional
     master key cannot read it — fail-closed, never "no key configured".
     """
     return _ai_db.get_secret(project_id, provider_id)
+
+
+def get_user_provider_secret(owner_user_id: str, provider_id: str) -> Optional[str]:
+    """Raw api_key of a user's own API AI (F130): for the Job input of that owner's Agent
+    (remote API), or for this server's call of their local API (personal_api). Same rules as
+    get_provider_secret: never into a response or a log."""
+    return _ai_db.get_user_secret(owner_user_id, provider_id)
 
 
 # ── Per-document-type provider assignment ─────────

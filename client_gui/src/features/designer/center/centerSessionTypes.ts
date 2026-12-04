@@ -256,6 +256,12 @@ export interface DesignerCenterSession {
   readonly activeCanValidate: ComputedRef<boolean>
   /** Read the Flow again, dropping local draft edits a refused save left. */
   reloadDraft(flowId: string): void
+  /**
+   * F116-5: makes the arrow the one that continues its source card's line (F116-2 mainline) and reads the Flow again, so
+   * the lines not pinned yet are numbered and banded anew at once. A refusal is told through the draft notice. Whether
+   * the server took it (false: nothing to change, not offered now, or refused).
+   */
+  continueLine(flowId: string, edgeId: string): Promise<boolean>
 
   // the Flow's server run (run/flowRunControl.ts).
   /** The source can run Flows (the sample source cannot). */

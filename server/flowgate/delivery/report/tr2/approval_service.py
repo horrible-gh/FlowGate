@@ -19,7 +19,6 @@ from flowgate.delivery.report.tr2 import precheck as tr2_precheck, service as tr
 from flowgate.delivery.report.tr2 import command_admission as admission
 from flowgate.delivery.report.tr2.apply_adapter import adapter
 from flowgate.delivery.gate.merge import review as git_service
-from flowgate.infra.process import process_runner
 from flowgate.delivery.verify.runs import command as test_command_service
 from flowgate.workspace.document.core.mutation_policy import assert_group_mutation_allowed
 from flowgate.infra.storage import paths as storage_paths
@@ -63,6 +62,22 @@ def _check_commands(doc: dict, spec: dict) -> list[dict]:
         admission.classify_gate_commands(doc["project_id"], spec["gate"]["commands"]))
 
 
+def _queued_command(cmd: str, root: Path, timeout: int, attempt_id: str) -> tuple[bool, int | None, str]:
+    """``(timed out, exit code, combined output)`` of one gate command, as ``run_command`` gave it.
+    F127-6: registered on the command queue (Self-check line) and waited for."""
+    from flowgate.infra.process import command_limits, command_queue, command_requests
+    argv, cwd = command_requests.shell_request(cmd, root)
+    result = command_requests.outcome(command_queue.run(
+        command_limits.SELFCHECK, argv, cwd, env_ref="child", timeout_seconds=timeout,
+        source_ref=f"tr2:{attempt_id}"))
+    output = result.stdout_tail + result.stderr_tail
+    if result.refusal is not None:
+        output = command_requests.refusal_text(result.refusal)
+    elif result.unfinished and not output:
+        output = result.error_code or "command_failed"
+    return result.timed_out, None if result.timed_out or result.unfinished else result.exit_code, output
+
+
 def _run_validation(root: Path, commands: list[dict], attempt_id: str) -> dict:
     if not commands:
         return {"status": "skipped_no_commands", "commands": []}
@@ -83,8 +98,8 @@ def _run_validation(root: Path, commands: list[dict], attempt_id: str) -> dict:
         thread.start()
         start = time.monotonic()
         try:
-            timed_out, exit_code, output = process_runner.run_command(
-                item["command"], root, max(1, min(COMMAND_TIMEOUT_SEC, int(remaining))), None)
+            timed_out, exit_code, output = _queued_command(
+                item["command"], root, max(1, min(COMMAND_TIMEOUT_SEC, int(remaining))), attempt_id)
         except Exception as exc:
             timed_out, exit_code, output = False, None, str(exc)
         finally:

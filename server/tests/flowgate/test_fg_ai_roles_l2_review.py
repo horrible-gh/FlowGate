@@ -295,8 +295,17 @@ def test_k14_the_rework_target_of_each_purpose_is_never_the_reviewer():
 
 def test_g11_k1_an_ai_test_card_writes_ts_then_tsr_reviewed_by_b_and_reworked_by_x(env, decided, monkeypatch, starts):
     from flowgate.flow.card.settings.runtime import run_reads
+    from flowgate.flow.graph.canvas.flow_guard import with_flow_guard
+    from flowgate.flow.graph.ports import card_document_ports as ports
 
-    key = flow(env, "TS", extra_settings=(("review_count", 1),))
+    # the TS approval runs its own effect inside the generated-document boundary; the harness wires no document write
+    # ports, so that boundary is the Flow guard here (what the real one holds)
+    monkeypatch.setitem(ports._handlers, ports.DEDICATED_DOCUMENT_WRITE,
+                        lambda action, doc, effect: with_flow_guard(doc["group_id"], effect))
+
+    # the scenario review follows the card's review count unless its own count is stored: none here (the TS is approved
+    # by the system), one round for the report
+    key = flow(env, "TS", extra_settings=(("review_count", 1), ("case_review_count", 0)))
     roles(key, A, X, B)
     start(env)
     ia = one(env, key, "instruction")
@@ -312,7 +321,8 @@ def test_g11_k1_an_ai_test_card_writes_ts_then_tsr_reviewed_by_b_and_reworked_by
     record_starts(monkeypatch, starts)
     _run_ended(WORK_RUN, provider_id=X)
     rr = one(env, key, "result_review", 1)
-    assert (rr["actor"], rr["provider_id"], rr["rework_provider_id"], rr["author"]) == ("ai", B, X, "ai")
+    # F134: the report (TSR) is the server's -- its review has no rework AI
+    assert (rr["actor"], rr["provider_id"], rr["rework_provider_id"]) == ("ai", B, None)
     monkeypatch.setattr(run_reads, "submission_passed", lambda doc_id: True)
     _review_end(env, rr, "review_passed")
     assert _review_status(result) == "approved" and node_run(env, key)["status"] == "done"

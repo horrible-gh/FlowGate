@@ -5,7 +5,9 @@
        `wrap`: the controls go on to a next line when they do not fit beside each other
        (a choice with its status note, a branch with two switches) instead of running past the row. -->
   <div class="inspector-control-row" :class="{ 'is-wrap': wrap }" data-test="inspector-control-row" :data-label="label">
-    <span class="inspector-control-label" :title="hint ?? undefined">{{ label }}</span>
+    <!-- flowgate.v02test.0123 F123-3: `mark` — a small mark drawn right after the label text (the card ⚙'s `●` for a time
+         setting the card keeps its own value for), so it takes no room beside the controls. -->
+    <span class="inspector-control-label" :title="hint ?? undefined">{{ label }}<slot name="mark" /></span>
     <span class="inspector-control-value"><slot /></span>
   </div>
 </template>

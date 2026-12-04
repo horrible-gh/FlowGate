@@ -495,3 +495,14 @@
   line-height: 16px;
   white-space: nowrap;
 }
+
+/* F116-5: a join card — a double frame with round ends on a striped ground, told apart from a work card at a glance. */
+.flow-node-card.is-join {
+  border: 4px double var(--flow-node-accent);
+  border-radius: 32px;
+  background: repeating-linear-gradient(135deg, #12293b 0 9px, #0e2132 9px 18px);
+}
+
+.flow-node-card.is-join .flow-node-head {
+  padding-left: 16px;
+}

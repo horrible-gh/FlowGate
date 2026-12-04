@@ -60,6 +60,9 @@ SPECS: dict[str, Spec] = {spec.key: spec for spec in (
     Spec("command_card_cpu", "int", 1, 1, 1024),
     Spec("command_card_ram_mb", "int", 2048, 64, 1024 * 1024),
     Spec("command_card_concurrency", "int", 2, 0, 64),
+    Spec("command_test_cpu", "int", 2, 1, 1024),            # test cards (F127-5)
+    Spec("command_test_ram_mb", "int", 3072, 64, 1024 * 1024),
+    Spec("command_test_concurrency", "int", 1, 0, 64),
     Spec("command_ram_budget_mb", "int", 0, 0, 1024 * 1024),
     Spec("command_wait_sec", "int", 1800, 1, 86400),
     # Job handling

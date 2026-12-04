@@ -50,7 +50,9 @@ def test_legacy_instruction_row_hidden_and_document_preserved(decisions_env):
     assert lines.line_document(FA, key, "instruction", "document", "TS") is None
     assert lines.line_document(FA, key, "scenario", "document", "TS")["doc_id"] == doc_id
     found = stage_assignment.instruction_line_document(FA, {"node_key": key, "node_type": "document", "doc_type": "TS"}, {"instruction_type": "TS"})
-    assert found == {"doc_id": doc_id, "written": True}
+    # F134: the line still finds the preserved document, but a description with no case is no written scenario —
+    # the card's AI writes its cases instead of the review taking it.
+    assert found == {"doc_id": doc_id, "written": False}
     assert documents.get_by_id(doc_id) == original
     assert test_run_service._read_doc_content_or_empty(original) == text
     assert "Historical brief, keep this text." in text

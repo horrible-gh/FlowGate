@@ -8,7 +8,7 @@ import { defineComponent, h } from 'vue'
 
 vi.mock('@/features/settings/systemRuntimeApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/settings/systemRuntimeApi')>()
-  return { ...actual, getCommandLimits: vi.fn(), getCommandLimitsStatus: vi.fn(), saveCommandLimits: vi.fn() }
+  return { ...actual, getCommandLimits: vi.fn(), getCommandLimitsStatus: vi.fn(), saveCommandLimits: vi.fn(), forceEndCommand: vi.fn() }
 })
 vi.mock('@/features/settings/components/SettingsShell.vue', () => ({
   default: defineComponent({ setup: (_p, { slots }) => () => h('div', slots.default?.()) }),
@@ -19,28 +19,29 @@ vi.mock('@/features/settings/components/systemNav', () => ({ useSystemNav: () =>
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import CommandBudgetBar from '@/features/settings/components/CommandBudgetBar.vue'
-import { amountText, budgetBar, concurrencyState, gb, limitTotal, overBudget, parseAmount } from '@/features/settings/components/commandBudget'
+import { amountText, budgetBar, concurrencyState, gb, limitTotal, overBudget, parseAmount, queueRows, queueTime } from '@/features/settings/components/commandBudget'
 import * as api from '@/features/settings/systemRuntimeApi'
-import type { CommandLimitsStatus, CommandLimitsView, RuntimeItem } from '@/features/settings/systemRuntimeApi'
+import type { CommandLimitsStatus, CommandLimitsView, CommandQueue, CommandQueueItem, RuntimeItem } from '@/features/settings/systemRuntimeApi'
 import SystemCommandSettingsView from '@/features/settings/views/SystemCommandSettingsView.vue'
 
 registerAppMessages(i18n)
 const getLimits = vi.mocked(api.getCommandLimits)
 const getStatus = vi.mocked(api.getCommandLimitsStatus)
 const saveLimits = vi.mocked(api.saveCommandLimits)
+const forceEnd = vi.mocked(api.forceEndCommand)
 
 const int = (key: string, value: number, def: number, min: number, max: number): RuntimeItem =>
   ({ key, kind: 'int', value, default: def, min, max })
 
 function limits(over: Partial<Record<'ai_ram' | 'card_n' | 'budget', number>> = {}, enforced = true): CommandLimitsView {
-  const line = (name: 'selfcheck' | 'ai' | 'card', cpu: number, ram: number, n: number) => ({
+  const line = (name: 'selfcheck' | 'ai' | 'card' | 'test', cpu: number, ram: number, n: number) => ({
     line: name,
     cpu: int(`command_${name}_cpu`, cpu, cpu, 1, 16),
     ram_mb: int(`command_${name}_ram_mb`, ram, ram, 64, 1048576),
     concurrency: int(`command_${name}_concurrency`, n, 2, 0, 64),
   })
   return {
-    lines: [line('selfcheck', 2, 3072, 2), line('ai', 2, over.ai_ram ?? 3072, 2), line('card', 1, 2048, over.card_n ?? 2)],
+    lines: [line('selfcheck', 2, 3072, 2), line('ai', 2, over.ai_ram ?? 3072, 2), line('card', 1, 2048, over.card_n ?? 2), line('test', 2, 3072, 1)],
     budget: { ...int('command_ram_budget_mb', 0, 0, 0, 1048576), effective_mb: over.budget ?? 16384, source: 'auto', auto_mb: 16384 },
     wait_sec: int('command_wait_sec', 1800, 1800, 1, 86400),
     selfcheck: {
@@ -53,14 +54,17 @@ function limits(over: Partial<Record<'ai_ram' | 'card_n' | 'budget', number>> = 
   }
 }
 
+const emptyQueue = (): CommandQueue => ({ waiting: [], running: [] })
+
 function status(enforced = true): CommandLimitsStatus {
   return {
     ram_limit: enforced ? { enforced: true, mechanism: 'cgroup_v2', reason: null } : { enforced: false, mechanism: null, reason: 'cgroup_not_delegated' },
     budget: { value_mb: 16384, source: 'auto', auto_mb: 16384, reserved_mb: 3072, limit_total_mb: 16384, applied: enforced, physical_mb: 28672 },
     lines: [
-      { line: 'selfcheck', cpu: 2, ram_mb: 3072, concurrency: 2, running: 1, waiting: 2, peak_7d_mb: 2662.4 },
-      { line: 'ai', cpu: 2, ram_mb: 3072, concurrency: 2, running: 0, waiting: 0, peak_7d_mb: null },
-      { line: 'card', cpu: 1, ram_mb: 2048, concurrency: 2, running: 0, waiting: 0, peak_7d_mb: null },
+      { line: 'selfcheck', cpu: 2, ram_mb: 3072, concurrency: 2, running: 1, waiting: 2, peak_7d_mb: 2662.4, queue: emptyQueue() },
+      { line: 'ai', cpu: 2, ram_mb: 3072, concurrency: 2, running: 0, waiting: 0, peak_7d_mb: null, queue: emptyQueue() },
+      { line: 'card', cpu: 1, ram_mb: 2048, concurrency: 2, running: 0, waiting: 0, peak_7d_mb: null, queue: emptyQueue() },
+      { line: 'test', cpu: 2, ram_mb: 3072, concurrency: 1, running: 0, waiting: 0, peak_7d_mb: null, queue: emptyQueue() },
     ],
     processors: 16,
   }
@@ -77,6 +81,7 @@ beforeEach(() => {
   getLimits.mockReset().mockResolvedValue(limits())
   getStatus.mockReset().mockResolvedValue(status())
   saveLimits.mockReset()
+  forceEnd.mockReset().mockResolvedValue({ ended: true })
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -121,8 +126,8 @@ describe('명령 실행 screen', () => {
     const wrapper = await screen()
     expect(getLimits).toHaveBeenCalledTimes(1)
     expect(getStatus).toHaveBeenCalled()
-    const rows = wrapper.findAll('tbody tr')
-    expect(rows.map((r) => r.attributes('data-line'))).toEqual(['selfcheck', 'ai', 'card'])
+    const rows = wrapper.findAll('tbody tr[data-line]')
+    expect(rows.map((r) => r.attributes('data-line'))).toEqual(['selfcheck', 'ai', 'card', 'test'])
     const selfcheck = wrapper.get('tr[data-line="selfcheck"]')
     expect(selfcheck.text()).toContain('셀프체크')
     expect((selfcheck.get('[data-setting="command_selfcheck_ram_mb"] input').element as HTMLInputElement).value).toBe('3')
@@ -362,6 +367,139 @@ describe('명령 실행 screen — review fixes', () => {
       for (const key of ['budget.now_unknown', 'budget.budget_unknown', 'budget.unknown', 'budget.blocked',
         'budget.row_hint_unknown', 'limits.over_budget', 'limits.over_budget_tip']) {
         expect(i18n.global.te(`gui.settings.commands.${key}`, locale), `${locale} ${key}`).toBe(true)
+      }
+    }
+  })
+})
+
+// ── F127-7: the test-card line and the waiting · running list of the execution queue ──
+
+const item = (id: string, line: CommandQueueItem['line'], status: CommandQueueItem['status'], enqueued: string | null,
+  started: string | null = null, summary: string | null = `cmd ${id}`): CommandQueueItem =>
+  ({ request_id: id, line, summary, status, enqueued_at: enqueued, started_at: started })
+
+function withQueue(rows: Partial<Record<CommandQueueItem['line'], CommandQueue>>): CommandLimitsStatus {
+  const base = status()
+  return { ...base, lines: base.lines.map((l) => ({ ...l, queue: rows[l.line] ?? emptyQueue() })) }
+}
+
+describe('queueRows — one list from the lines', () => {
+  it('merges every line oldest first; no time goes last; a repeated request shows once', () => {
+    const a = item('a', 'ai', 'queued', '2026-12-03T14:30:05+09:00')
+    const b = item('b', 'card', 'running', '2026-12-03T14:30:01+09:00', '2026-12-03T14:30:02+09:00')
+    const c = item('c', 'test', 'queued', null)
+    const d = item('d', 'selfcheck', 'queued', '2026-12-03T14:29:59+09:00')
+    const rows = queueRows([
+      { queue: { waiting: [a], running: [] } },
+      { queue: { waiting: [c], running: [b] } },
+      { queue: { waiting: [d, a], running: [] } },
+      {},
+    ])
+    expect(rows.map((r) => r.request_id)).toEqual(['d', 'b', 'a', 'c'])
+  })
+  it('a time is shown as month-day and clock; none is empty', () => {
+    expect(queueTime(null)).toBe('')
+    expect(queueTime('2026-12-03T14:30:05+09:00')).toMatch(/^12-0[23] \d\d:\d\d:05$/)
+    expect(queueTime('not a time')).toBe('not a time')
+  })
+})
+
+describe('명령 실행 screen — queue list (F127-7)', () => {
+  it('the limit table has a 테스트카드 line with its own limits', async () => {
+    const wrapper = await screen()
+    const test = wrapper.get('tr[data-line="test"]')
+    expect(test.text()).toContain('테스트카드')
+    expect((test.get('[data-setting="command_test_cpu"] input').element as HTMLInputElement).value).toBe('2')
+    expect((test.get('[data-setting="command_test_ram_mb"] input').element as HTMLInputElement).value).toBe('3')
+    expect(test.get('[data-testid="concurrency-state"]').text()).toBe('한 번에 하나')
+    wrapper.unmount()
+  })
+
+  it('an empty queue says so in one line', async () => {
+    const wrapper = await screen()
+    expect(wrapper.get('[data-testid="queue-empty"]').text()).toBe('대기·실행 중인 명령 없음')
+    expect(wrapper.find('[data-testid="queue-table"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('lists waiting and running requests of every line, oldest first, from the status only', async () => {
+    getStatus.mockResolvedValue(withQueue({
+      ai: { running: [item('cr_1', 'ai', 'running', '2026-12-03T14:30:00+09:00', '2026-12-03T14:30:01+09:00', 'pytest -q tests/x.py')],
+        waiting: [item('cr_3', 'ai', 'queued', '2026-12-03T14:30:20+09:00')] },
+      test: { running: [], waiting: [item('cr_2', 'test', 'queued', '2026-12-03T14:30:10+09:00', null, null)] },
+    }))
+    const wrapper = await screen()
+    const rows = wrapper.findAll('[data-testid="queue-table"] tbody tr')
+    expect(rows.map((r) => r.attributes('data-request'))).toEqual(['cr_1', 'cr_2', 'cr_3'])
+    expect(rows.map((r) => r.attributes('data-status'))).toEqual(['running', 'queued', 'queued'])
+    expect(rows[0].findAll('td')[0].text()).toBe('AI 명령')
+    expect(rows[0].get('[data-testid="queue-summary"]').text()).toBe('pytest -q tests/x.py')
+    expect(rows[0].get('[data-testid="queue-status"]').text()).toBe('실행 중')
+    expect(rows[0].get('[data-testid="queue-started"]').text()).not.toBe('—')
+    expect(rows[1].findAll('td')[0].text()).toBe('테스트카드')
+    expect(rows[1].get('[data-testid="queue-summary"]').text()).toBe('—')
+    expect(rows[1].get('[data-testid="queue-status"]').text()).toBe('대기')
+    expect(rows[1].get('[data-testid="queue-started"]').text()).toBe('—')
+    expect(wrapper.find('[data-testid="queue-empty"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('a status without queue lists (an older server) reads as an empty queue', async () => {
+    const base = status()
+    getStatus.mockResolvedValue({ ...base, lines: base.lines.map(({ queue: _queue, ...rest }) => rest) })
+    const wrapper = await screen()
+    expect(wrapper.get('[data-testid="queue-empty"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('the list follows the next status read', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = await screen()
+      expect(wrapper.find('[data-testid="queue-empty"]').exists()).toBe(true)
+      getStatus.mockResolvedValue(withQueue({ card: { running: [], waiting: [item('cr_9', 'card', 'queued', '2026-12-03T14:31:00+09:00')] } }))
+      await vi.advanceTimersByTimeAsync(5000)
+      await flushPromises()
+      expect(wrapper.findAll('[data-testid="queue-table"] tbody tr')).toHaveLength(1)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('[강제종료] ends the row at once, with no confirmation and no message', async () => {
+    const stuck = withQueue({
+      selfcheck: { running: [item('scr_1', 'selfcheck', 'running', '2026-11-28T10:00:00+09:00', '2026-11-28T10:00:01+09:00')], waiting: [] },
+      ai: { running: [item('cr_1', 'ai', 'running', '2026-12-03T14:30:00+09:00', '2026-12-03T14:30:01+09:00')], waiting: [] },
+    })
+    getStatus.mockResolvedValue(stuck)
+    const wrapper = await screen()
+    const row = wrapper.get('tr[data-request="scr_1"]')
+    expect(row.get('[data-testid="queue-force-end"]').text()).toBe('강제종료')
+    getStatus.mockResolvedValue(withQueue({ ai: stuck.lines.find((l) => l.line === 'ai')!.queue! }))
+    await row.get('[data-testid="queue-force-end"]').trigger('click')
+    expect(wrapper.find('tr[data-request="scr_1"]').exists()).toBe(false)   // gone before the answer
+    await flushPromises()
+    expect(forceEnd).toHaveBeenCalledWith('selfcheck', 'scr_1')
+    expect(wrapper.findAll('[data-testid="queue-table"] tbody tr').map((r) => r.attributes('data-request'))).toEqual(['cr_1'])
+    expect(document.body.querySelector('[role="dialog"], [role="alert"], [role="status"]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('a refused [강제종료] shows the row again on the next read', async () => {
+    getStatus.mockResolvedValue(withQueue({ ai: { running: [item('cr_1', 'ai', 'running', '2026-12-03T14:30:00+09:00')], waiting: [] } }))
+    forceEnd.mockRejectedValue(new Error('refused'))
+    const wrapper = await screen()
+    await wrapper.get('tr[data-request="cr_1"] [data-testid="queue-force-end"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('tr[data-request="cr_1"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('the queue messages exist in ko, en and ja', () => {
+    for (const locale of ['ko', 'en', 'ja']) {
+      for (const key of ['title', 'summary', 'status', 'enqueued', 'started', 'queued', 'running', 'empty', 'force_end']) {
+        expect(i18n.global.te(`gui.settings.commands.queue.${key}`, locale), `${locale} ${key}`).toBe(true)
       }
     }
   })

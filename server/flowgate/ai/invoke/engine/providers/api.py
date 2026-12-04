@@ -392,6 +392,73 @@ class _TrackedHTTPSHandler(urllib.request.HTTPSHandler):
             context=self._context)
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """A redirect answer stays an HTTPError: a public endpoint cannot bounce the call inward."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _public_connection(base, handle):
+    """``base`` (abortable through ``handle`` when given) that connects only to checked public
+    addresses (endpoint_guard.create_connection resolves the host at connect time)."""
+    from flowgate.ai.providers import endpoint_guard
+    cls = _tracked_connection(base, handle) if handle is not None else base
+
+    class _PublicConnection(cls):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._create_connection = endpoint_guard.create_connection
+
+    return _PublicConnection
+
+
+class _PublicHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, handle):
+        super().__init__()
+        self._handle = handle
+
+    def http_open(self, req):
+        return self.do_open(_public_connection(http.client.HTTPConnection, self._handle), req)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, handle):
+        super().__init__()
+        self._handle = handle
+
+    def https_open(self, req):
+        return self.do_open(
+            _public_connection(http.client.HTTPSConnection, self._handle), req,
+            context=self._context)
+
+
+def public_http_post(url: str, headers: dict, body: dict, timeout: Optional[float], handle=None) -> dict:
+    """F130: the wire of a personal local API connection (a user's own API AI this server
+    calls). Same answer and errors as ``_http_post_json``, but only public addresses are
+    connected to, no redirect is followed and no environment proxy is used; a refused
+    address ends as ``URLError`` whose reason is ``endpoint_guard.BlockedAddressError``."""
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", **headers},
+        method="POST",
+    )
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), _NoRedirectHandler(),
+        _PublicHTTPHandler(handle), _PublicHTTPSHandler(handle))
+    with opener.open(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def is_blocked_address_error(exc: BaseException) -> bool:
+    """A call refused by the personal local API endpoint guard."""
+    from flowgate.ai.providers.endpoint_guard import BlockedAddressError
+    if isinstance(exc, urllib.error.URLError):
+        exc = exc.reason
+    return isinstance(exc, BlockedAddressError)
+
+
 def _http_post_json(url: str, headers: dict, body: dict, timeout: float, handle=None) -> dict:
     req = urllib.request.Request(
         url,
@@ -458,9 +525,13 @@ def classify_http_error(exc: BaseException) -> Optional[str]:
 
 def probe_api_completion(
     *, kind: str, base_url: Optional[str], model: Optional[str], credential: Optional[str],
-    prompt: str, timeout: float, handle, max_tokens: int = 100,
+    prompt: str, timeout: float, handle, max_tokens: int = 100, post=None,
 ) -> ProbeOutcome:
-    """One prompt/response round trip over the ai_invoke wire, abortable through `handle`."""
+    """One prompt/response round trip over the ai_invoke wire, abortable through `handle`.
+
+    ``post``: the wire to use instead of this server's ``_http_post_json`` -- a remote API
+    connection passes its Agent transport (``remote_api.AgentTransport``). A failure of the
+    Agent leg itself ends as PROBE_LAUNCH_FAILED with its secret-free code in ``detail``."""
     if not base_url or not model or not credential:
         return ProbeOutcome(PROBE_LAUNCH_FAILED)
     base = base_url.rstrip("/")
@@ -477,12 +548,19 @@ def probe_api_completion(
         headers = {"Authorization": "Bearer " + credential}
         body = {"model": model, "messages": messages}
     try:
-        data = _http_post_json(url, headers, body, timeout, handle=handle)
+        data = (post or _http_post_json)(url, headers, body, timeout, handle=handle)
     except ProbeCancelled:
         return ProbeOutcome(PROBE_CANCELLED)
     except Exception as exc:  # noqa: BLE001 - classified below, never surfaced with secrets
         if handle.cancelled:
             return ProbeOutcome(PROBE_CANCELLED)
+        from flowgate.ai.invoke.engine.providers.remote_api import RemoteApiError
+        if isinstance(exc, RemoteApiError):
+            return ProbeOutcome(PROBE_LAUNCH_FAILED, detail=str(exc))
+        if is_blocked_address_error(exc):
+            # F130: a personal local API address that is not public; nothing was sent.
+            from flowgate.ai.providers.endpoint_guard import CODE_BLOCKED
+            return ProbeOutcome(PROBE_LAUNCH_FAILED, detail=CODE_BLOCKED)
         if _is_timeout_error(exc):
             return ProbeOutcome(PROBE_TIMEOUT)
         cause = classify_http_error(exc)
@@ -506,11 +584,12 @@ def probe_api_completion(
 def _call_anthropic(
     base_url: str, model: str, key: str, conversation: list[dict], timeout: float,
     tool_name: str, tool_desc: str, tool_schema: dict, force_tool: bool = False,
-    max_tokens: Optional[int] = None,
+    max_tokens: Optional[int] = None, post=None,
 ) -> tuple[Optional[str], Optional[dict], dict]:
+    # ``post``: a remote API connection's Agent transport; None = this server's wire.
     multi = isinstance(tool_name, list)
     specs = tool_name if multi else [{"name": tool_name, "description": tool_desc, "schema": tool_schema}]
-    data = _svc()._http_post_json(
+    data = (post or _svc()._http_post_json)(
         f"{base_url}/v1/messages",
         {"x-api-key": key, "anthropic-version": ANTHROPIC_VERSION},
         {
@@ -539,11 +618,12 @@ def _call_anthropic(
 
 def _call_openai(
     base_url: str, model: str, key: str, conversation: list[dict], timeout: float,
-    tool_name: str, tool_desc: str, tool_schema: dict, force_tool: bool = False,
+    tool_name: str, tool_desc: str, tool_schema: dict, force_tool: bool = False, post=None,
 ) -> tuple[Optional[str], Optional[dict], dict]:
+    # ``post``: a remote API connection's Agent transport; None = this server's wire.
     multi = isinstance(tool_name, list)
     specs = tool_name if multi else [{"name": tool_name, "description": tool_desc, "schema": tool_schema}]
-    data = _svc()._http_post_json(
+    data = (post or _svc()._http_post_json)(
         f"{base_url.rstrip('/')}/chat/completions",
         {"Authorization": f"Bearer {key}"},
         {

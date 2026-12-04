@@ -453,6 +453,13 @@ describe('the test report as saved (flowgate.v02.0053 T#4)', () => {
     expect(testReportRows(REPORT.replace('# 테스트 레포트 — 로그인 시나리오', '# 로그인 시나리오 검수본'))).toBeNull()
   })
 
+  it('F134: a report that names its scenario by its card (spaces in the name) reads the same', () => {
+    const named = (text: string) => text.replace('TS flowgate.v02.0053.0022-TS revision 1', 'F3-2(로그인 시나리오 작성)의 시나리오 revision 1')
+    expect(named(REPORT)).not.toBe(REPORT)
+    expect(testReportRows(named(REPORT))).toEqual(testReportRows(REPORT))
+    expect(testReportRows(named(PENDING))).toEqual(testReportRows(PENDING))
+  })
+
   it('reads the report of a run without a result yet: its Cases, a verdict only where the text has one', () => {
     expect(testReportRows(PENDING)!.map((row) => [row.caseId, row.status, row.required, row.expected, row.actual])).toEqual([
       ['C-1', null, true, '대시보드', null],

@@ -84,6 +84,40 @@ export interface FlowGraphNode {
    * The Canvas keeps dragging a card held through that rename under the name it grabbed it with. Absent otherwise.
    */
   readonly renamedFrom?: string
+  /**
+   * F116-5: the line the card is on as the server computed it (number, `_02` suffix, head, pinned), null for a card on no
+   * line; absent when not read (a sample source, an older server, a card placed since the last read).
+   */
+  readonly line?: FlowGraphNodeLine | null
+}
+
+/** F116-5: a card's line (the Canvas read's `line`). */
+export interface FlowGraphNodeLine {
+  readonly lineNo: number
+  readonly suffix: string | null
+  readonly head: boolean
+  readonly pinned: boolean
+}
+
+/** F116-5: one line of the drawn definition (the Canvas read's `lines.lines[]`). */
+export interface FlowGraphLine {
+  readonly lineNo: number
+  readonly suffix: string | null
+  readonly headNodeKey: string | null
+  readonly pinned: boolean
+  readonly edgeIds: readonly string[]
+  /** The line's branch when the Flow has a git branch, else null. */
+  readonly branch: string | null
+}
+
+/** F116-5: the lines of the drawn definition (the Canvas read's `lines`). */
+export interface FlowGraphLines {
+  /** The Flow branch (line 1) when the Flow has a git branch, else null (document-only: no branch names). */
+  readonly flowBranch: string | null
+  readonly lines: readonly FlowGraphLine[]
+  /** Each branch card's chosen continuing arrow (absent for a branch card on its default). */
+  readonly mainlines: ReadonlyArray<{ readonly source: string; readonly target: string }>
+  readonly violations: ReadonlyArray<{ readonly nodeKey: string; readonly lines: readonly number[] }>
 }
 
 /**
@@ -235,6 +269,10 @@ export interface FlowGraphEdge {
   readonly edgeClass?: string | null
   /** Meaning: an execution edge of an editable draft (it may be removed). */
   readonly editable?: boolean
+  /** F116-5: the line the arrow carries (server computed), null when none; absent when not read. */
+  readonly lineNo?: number | null
+  /** F116-5: the arrow continues the line of both its cards; absent when not read. */
+  readonly continuesLine?: boolean
 }
 
 /** The Flow's Graph draft as the Canvas shows it (P0008 §3 `graph.draft` / `view`). */
@@ -302,6 +340,11 @@ export interface FlowGraph {
   readonly holds?: Readonly<Record<string, boolean>>
   /** F137: the discarded cards the same Graph read tells (`discarded`), by node key. Absent: not read. */
   readonly discards?: Readonly<Record<string, boolean>>
+  /**
+   * F116-5: the lines of the drawn definition as the server computed them, null when none are drawn. Absent: not read
+   * (a sample source, an older server) — the Canvas then draws no line bands.
+   */
+  readonly lines?: FlowGraphLines | null
 }
 
 /**

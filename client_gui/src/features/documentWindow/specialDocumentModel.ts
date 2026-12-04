@@ -209,7 +209,7 @@ const REPORT_REASON = '[\\w.:\\-]+'
 const REPORT_WORDS: Readonly<Record<'ko' | 'en' | 'ja', ReportWords>> = {
   ko: {
     title: '테스트 레포트 — {name}',
-    kind: '> 문서 성격: 시험성적서 (TS {doc_id} revision {revision} 의 Case ID별 결과)',
+    kind: '> 문서 성격: 시험성적서 ({ts} revision {revision} 의 Case ID별 결과)',
     run: '> 결과 기록: {run_id} · 기록 시각 {at}',
     overall: '> 종합 판정(서버 계산, 필수 Case 기준): **{overall}** — {gate}',
     gate_pass: '시험 gate 통과',
@@ -250,7 +250,7 @@ const REPORT_WORDS: Readonly<Record<'ko' | 'en' | 'ja', ReportWords>> = {
   },
   en: {
     title: 'Test Report — {name}',
-    kind: '> Document: test report (per-Case-ID results of TS {doc_id} revision {revision})',
+    kind: '> Document: test report (per-Case-ID results of {ts} revision {revision})',
     run: '> Result record: {run_id} · recorded at {at}',
     overall: '> Overall (server-computed from required cases): **{overall}** — {gate}',
     gate_pass: 'test gate passed',
@@ -291,7 +291,7 @@ const REPORT_WORDS: Readonly<Record<'ko' | 'en' | 'ja', ReportWords>> = {
   },
   ja: {
     title: 'テストレポート — {name}',
-    kind: '> 文書種別: 試験成績書 (TS {doc_id} revision {revision} のCase ID別結果)',
+    kind: '> 文書種別: 試験成績書 ({ts} revision {revision} のCase ID別結果)',
     run: '> 結果記録: {run_id} · 記録時刻 {at}',
     overall: '> 総合判定(サーバー計算・必須Case基準): **{overall}** — {gate}',
     gate_pass: '試験ゲート通過',
@@ -350,7 +350,8 @@ const REPORT_CODE = '`[^`\\s]*`'
 const REPORT_SHAPES: readonly ReportShape[] = Object.values(REPORT_WORDS).map((words) => ({
   words,
   title: reportLine(`# ${words.title}`, { name: '.+' }),
-  kind: reportLine(words.kind),
+  // F134: the scenario is named by its card (`F3-2(Checkout)'s scenario`, with spaces) or, as before, `TS <doc_id>`
+  kind: reportLine(words.kind, { ts: '.+' }),
   run: reportLine(words.run),
   overall: reportLine(words.overall, { overall: REPORT_STATUS, gate: `${escapeRegExp(words.gate_pass)}|${escapeRegExp(words.gate_block)}` }),
   footer: reportLine(words.footer),

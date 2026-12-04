@@ -228,3 +228,16 @@ export async function confirmFlowGraphRevision(
     throw toGraphError(error, 'Failed to confirm the flow graph.')
   }
 }
+
+/**
+ * F116-5: PUT /api/v1/flows/{flowId}/graph/lines/mainline (F116-2) — which arrow of a branch card continues its line
+ * (`target` null: back to the default, the arrow connected first). The lines not pinned yet are numbered again; a
+ * refusal (`graph_line_mainline_invalid`, ...) rejects with FlowGraphApiError.
+ */
+export async function setFlowLineMainline(flowId: string, source: string, target: string | null): Promise<void> {
+  try {
+    await putRequest<Raw>(`${graphPath(flowId)}/lines/mainline`, { source, target }, canvasHeaders())
+  } catch (error) {
+    throw toGraphError(error, 'Failed to change the arrow that continues the line.')
+  }
+}
