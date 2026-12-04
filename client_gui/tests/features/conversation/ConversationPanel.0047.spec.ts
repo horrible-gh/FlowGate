@@ -143,7 +143,8 @@ describe('v9 layout (R0001 §2.3)', () => {
     const more = find('conv-more-btn')
     expect(more.attributes('aria-label')).toBe('추가 메뉴')
     await more.trigger('click')
-    expect(find('conv-more-menu').findAll('[role="menuitem"]').map((i) => i.text())).toEqual(['⧉멘션 복사', '◆AI 호출'])
+    // F91-10: 대화 설정 is first in the DOM; CSS shows it only when the composer is narrower than 370px.
+    expect(find('conv-more-menu').findAll('[role="menuitem"]').map((i) => i.text())).toEqual(['⚙대화 설정', '⧉멘션 복사', '◆AI 호출'])
     await find('conv-copy-mention').trigger('click')
     await flushPromises()
     expect(source.issueChatMention).toHaveBeenCalledWith(A)
