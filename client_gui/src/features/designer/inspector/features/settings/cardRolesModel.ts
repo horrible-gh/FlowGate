@@ -26,7 +26,9 @@ export function cardRoleRows(roles: CardAiRoles | null | undefined, instruction:
     const field = `${role}_role` as `${AiRole}_role`
     const written = role === 'instruction' && instructionWritten
     const selected: AiRoleValue | null = written ? { kind: 'not_used' } : field in pending ? pending[field] as AiRoleValue : item.selected
-    return [{ role, field, ...item, held: (role === 'instruction' && instruction === 'omit') || written, written, selected }]
+    // F138 TC7: the owner chip belongs to the AI the server read — a pick sent and not answered yet shows none.
+    const ownerName = selected?.kind === 'assigned' && selected.providerId === item.providerId ? item.ownerName ?? null : null
+    return [{ role, field, ...item, held: (role === 'instruction' && instruction === 'omit') || written, written, selected, ownerName }]
   })
 }
 

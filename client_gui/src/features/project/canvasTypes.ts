@@ -204,6 +204,8 @@ export interface FlowCanvasNodeRun extends RoleRunFields {
   dispatchErrorCode?: string | null
   /** node_run.dispatch.error_detail, the failed AI call's short cause; absent when not sent. */
   dispatchErrorDetail?: string | null
+  /** F138: node_run.dispatch.start_failure.reason, why the card's AI was refused (`owner_no_project_access`, ...); absent when not sent. */
+  startRefusalReason?: string | null
   status: string | null
   openedAt: string | null
   finishedAt: string | null

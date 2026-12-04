@@ -271,9 +271,10 @@ def dispatch_block(row: dict) -> Optional[dict]:
 
 
 # the node wire's ``dispatch.start_failure`` — the safe detail of the admission refusal that
-# made the node's current start error (``node_dispatch._start_failure_info``: code, message, phase, retryable, run_id)
+# made the node's current start error (``node_dispatch._start_failure_info``: code, message, phase, retryable, run_id,
+# and F138's refused card AI: reason, requested_provider_id)
 START_FAILURE_KEY = "start_failure"
-_START_FAILURE_FIELDS = ("code", "message", "phase", "retryable", "run_id")
+_START_FAILURE_FIELDS = ("code", "message", "phase", "retryable", "run_id", "reason", "requested_provider_id")
 
 
 def start_failure_of(row: dict) -> Optional[dict]:
