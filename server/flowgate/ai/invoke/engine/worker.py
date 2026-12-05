@@ -2641,6 +2641,9 @@ def _conversation_turn_register(run: dict, raw_token: str, tool_input: dict) -> 
     from flowgate.ai.source import encoding_probe
     reply = tool_input.get("body") or ""
     probe = encoding_probe.probe_for(run.get("token_id"))
+    # A model that copied the probe line from its instructions must not leave a second
+    # one behind: the receiver only removes the last probe line.
+    reply = encoding_probe.strip_trailing_probes(reply, probe)
     if reply.strip() and probe:
         reply = f"{reply.rstrip()}\n{probe}"
     body = {
@@ -2975,6 +2978,16 @@ def _attach_document_probe(body: dict, token_rec) -> None:
     token_id = token_rec.get("token_id") if isinstance(token_rec, dict) else None
     probe = encoding_probe.probe_for(str(token_id or ""))
     if not probe or not isinstance(content, str) or not content.strip():
+        return
+    # Same as the chat reply: drop probe line(s) the model wrote itself, keeping the
+    # author's own trailing newline, so exactly one probe line is sent.
+    while True:
+        without, status, _received = encoding_probe.split_document_probe(content, probe)
+        if status != encoding_probe.PROBE_MATCHED:
+            break
+        content = without
+    if not content.strip():
+        body["content"] = content
         return
     separator = "" if content.endswith("\n") else "\n"
     body["content"] = f"{content}{separator}{probe}\n"
