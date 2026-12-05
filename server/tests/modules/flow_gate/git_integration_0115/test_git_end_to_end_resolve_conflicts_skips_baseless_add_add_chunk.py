@@ -89,7 +89,7 @@ class TestGitEndToEnd(_Scenario):
         _git(["pull", "origin", "main"], cwd=seedwt)
 
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0112")
+        wt = src_root("GitProj", "fg/flow/default/0112")
         # added independently on the group side — no common ancestor for this path
         (wt / "onlynew.py").write_text('"group-only addition"\n', encoding="utf-8")
 
@@ -113,7 +113,7 @@ class TestGitEndToEnd(_Scenario):
             '"mainline-only addition"\n'
             "=======\n"
             '"group-only addition"\n'
-            ">>>>>>> gitprj_default_0112\n",
+            ">>>>>>> fg/flow/default/0112\n",
             encoding="utf-8",
         )
         no_base = svc.list_conflicts(group, merge_id)

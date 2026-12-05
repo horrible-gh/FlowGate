@@ -47,9 +47,10 @@ def test_SB2_SB3_update_history_is_unverified_and_a_manual_same_subject_merge_ca
     proj.wt_git(gid, "branch", "feature", fork)
     proj.wt_git(gid, "checkout", "-q", "feature")
     proj.commit(gid, "feature.txt", "f\n")
-    proj.wt_git(gid, "checkout", "-q", gid.replace(".", "_"))
+    branch = _state(gid)["branch"]
+    proj.wt_git(gid, "checkout", "-q", branch)
     proj.wt_git(gid, "-c", "user.name=FlowGate", "-c", "user.email=flowgate@localhost",
-                "merge", "--no-ff", "feature", "-m", f"Merge base 'v0.2' into '{gid.replace('.', '_')}'")
+                "merge", "--no-ff", "feature", "-m", f"Merge base 'v0.2' into '{branch}'")
     feature_sha = proj.wt_git(gid, "rev-parse", "feature")
     _forget_floor(gid)
 

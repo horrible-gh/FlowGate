@@ -52,7 +52,7 @@ _GIT = shutil.which("git") is not None
 PROJECT_ID = "wtprj"
 PROJECT_NAME = "WtProj"
 GROUP = "wtprj.default.0280"
-WORK_BRANCH = "wtprj_default_0280"
+WORK_BRANCH = "fg/flow/default/0280"
 
 
 def _run_git(args, cwd=None):
@@ -265,7 +265,7 @@ class TestWorktreeResolution:
         )
 
         assert resolved == worktree["worktree"]
-        assert resolved.name == WORK_BRANCH
+        assert resolved.as_posix().endswith("/" + WORK_BRANCH)
         # The whole point: passing branch="main" must NOT land in the base tree.
         assert resolved != worktree["base"].resolve()
 

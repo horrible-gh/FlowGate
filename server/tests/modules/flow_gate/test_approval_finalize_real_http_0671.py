@@ -159,7 +159,9 @@ def _job(group_id: str) -> dict:
 
 
 def _branch(group_id: str) -> str:
-    return group_id.replace(".", "_")
+    from flowgate.infra.git.worktree.service import worktree_branch_name
+
+    return worktree_branch_name(PROJECT, "default", group_id)
 
 
 def _base() -> Path:

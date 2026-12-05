@@ -1384,7 +1384,7 @@ def _make_untracked_collision(
     the exact the regression collision. Returns the worktree Path."""
     module = group.split(".", 2)[1]
     assert svc.ensure_worktree(project_id, module, group) == "ok"
-    wt = src_root(project_name, group.replace(".", "_"))
+    wt = src_root(project_name, db_git.get_state(group)["branch"])
     (wt / path).write_text(content, encoding="utf-8")
     _seed_wf_done_root(group, project_id=group.split(".", 1)[0])
     db_git.set_status(group, "awaiting_choice")
@@ -1496,7 +1496,7 @@ class TestGroupExplorerUntracked:
         from flowgate.infra.storage.paths import src_root
 
         assert svc.ensure_worktree("grpexpprj", "default", self.GROUP) == "ok"
-        return src_root("GrpExpProj", "grpexpprj_default_0150")
+        return src_root("GrpExpProj", "fg/flow/default/0150")
 
 
 
@@ -1959,7 +1959,7 @@ class TestApiConflictToolLoop0608:
         _git(["commit", "-m", f"{group} base"], cwd=seedwt)
         _git(["push", "origin", "main"], cwd=seedwt)
         assert svc.ensure_worktree("gitapiprj", "default", group) == "ok"
-        put(src_root("GitApiProj", group.replace(".", "_")), 2)
+        put(src_root("GitApiProj", db_git.get_state(group)["branch"]), 2)
         put(seedwt, 1)
         _git(["add", "-A"], cwd=seedwt)
         _git(["commit", "-m", f"{group} main side"], cwd=seedwt)

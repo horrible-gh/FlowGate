@@ -75,7 +75,7 @@ class TestGitEndToEnd(_Scenario):
 
         group = "gitprj.default.0105"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0105")
+        wt = src_root("GitProj", "fg/flow/default/0105")
         (wt / "local-only.txt").write_text("not pushed yet\n", encoding="utf-8")
         _seed_wf_done_root(group, project_id=group.split(".", 1)[0])
         db_git.set_status(group, "awaiting_choice")

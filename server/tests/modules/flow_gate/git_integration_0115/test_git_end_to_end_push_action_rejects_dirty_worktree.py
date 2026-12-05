@@ -80,7 +80,7 @@ class TestGitEndToEnd(_Scenario):
 
         group = "gitprj.default.0106"
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0106")
+        wt = src_root("GitProj", "fg/flow/default/0106")
         (wt / "feature.txt").write_text("branch only\n", encoding="utf-8")
         _seed_wf_done_root(group, project_id=group.split(".", 1)[0])
         db_git.set_status(group, "awaiting_choice")
@@ -94,7 +94,7 @@ class TestGitEndToEnd(_Scenario):
         # nothing was committed or pushed; the group is still finalize-able.
         assert _git(["status", "--porcelain"], cwd=wt).strip() == "?? feature.txt"
         heads = _git(["ls-remote", "--heads", str(origin_repo["bare"])])
-        assert "refs/heads/gitprj_default_0106" not in heads
+        assert "refs/heads/fg/flow/default/0106" not in heads
         assert db_git.get_state(group)["status"] == "awaiting_choice"
 
 

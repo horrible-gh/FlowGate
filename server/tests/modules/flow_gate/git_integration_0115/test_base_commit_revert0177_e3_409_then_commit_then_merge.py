@@ -77,7 +77,7 @@ class TestBaseCommitRevert0177(_Scenario):
 
         group = "baseprj.default.0301"
         assert svc.ensure_worktree("baseprj", "default", group) == "ok"
-        wt = src_root("BaseProj", "baseprj_default_0301")
+        wt = src_root("BaseProj", "fg/flow/default/0301")
         (wt / "work.txt").write_text("group work\n", encoding="utf-8")
         _seed_wf_done_root(group, project_id=group.split(".", 1)[0])
         db_git.set_status(group, "awaiting_choice")

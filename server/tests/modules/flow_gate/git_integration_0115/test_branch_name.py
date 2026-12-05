@@ -73,8 +73,14 @@ class TestBranchName(_Scenario):
 
         assert (
             svc.worktree_branch_name("flowgate", "default", "flowgate.default.0115")
-            == "flowgate_default_0115"
+            == "fg/flow/default/0115"
         )
+
+    def test_legacy_name_kept_for_old_groups(self):
+        from flowgate.infra.git.worktree import service as wt
+
+        assert wt.legacy_worktree_branch_name("flowgate", "default", "flowgate.default.0115") == "flowgate_default_0115"
+        assert wt.worktree_branch_name("flowgate", "My Mod", "flowgate.My Mod.0115") == "fg/flow/my-mod/0115"
 
 
     def test_sanitize_rules(self):

@@ -105,7 +105,7 @@ class TestConfigurableAuthor0237(_Scenario):
         self._set_author("Shin", "shin@example.com")
         group = "authprj.default.0300"
         assert svc.ensure_worktree("authprj", "default", group) == "ok"
-        wt = src_root("AuthProj", "authprj_default_0300")
+        wt = src_root("AuthProj", "fg/flow/default/0300")
         (wt / "feature.txt").write_text("work\n", encoding="utf-8")
 
         _seed_wf_done_root(group, project_id=group.split(".", 1)[0])

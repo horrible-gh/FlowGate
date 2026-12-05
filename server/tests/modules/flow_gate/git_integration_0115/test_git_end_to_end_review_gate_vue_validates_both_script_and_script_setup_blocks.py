@@ -88,7 +88,7 @@ class TestGitEndToEnd(_Scenario):
         _git(["pull", "origin", "main"], cwd=seedwt)
 
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0135")
+        wt = src_root("GitProj", "fg/flow/default/0135")
         (wt / "bad.vue").write_text(
             "<script setup>\nconst groupOnly = 1\n</script>\n", encoding="utf-8",
         )
