@@ -1,9 +1,5 @@
 <template>
-  <!-- The phone / tablet screen. Phone: one pane at a time and the five tabs (bottom bar, or a left rail on a phone held
-       sideways). Tablet: two columns held upright ([프로젝트 · Git · 파일] | 대화), three held sideways (프로젝트 | 대화 |
-       [Git · 파일]); More opens from the column head as a sheet. A tablet window too narrow for three columns (a split
-       window) gets two, and one narrower than a phone's gets the phone layout. Every layout is the same tree with other
-       grid areas, so turning the device or resizing the window keeps every pane and what was typed. -->
+  <!-- Phone: one pane and the tabs. Tablet: the chat, with the list and Git · 파일 beside it (sideways) or over it (upright). -->
   <div
     class="mshell"
     :class="[`is-${layout}`, { 'is-keyboard': keyboardOpen }]"
@@ -11,63 +7,136 @@
     data-test="mobile-shell"
   >
     <main class="mshell-main">
-      <div v-if="tablet" class="mshell-tabs" :inert="sheetOpen || undefined" data-test="mobile-tablet-tabs">
-        <div class="mshell-seg" role="tablist" :aria-label="t('label')">
+      <!-- While a sheet or the drawer is open everything behind it is inert: no focus, no Tab stop, no click. -->
+      <div
+        v-show="shown.home"
+        ref="sideEl"
+        class="mshell-side"
+        :inert="sideInert || undefined"
+        :role="modal === 'drawer' ? 'dialog' : undefined"
+        :aria-modal="modal === 'drawer' ? 'true' : undefined"
+        :aria-label="layout === 'drawer' ? t('list') : undefined"
+        :tabindex="modal === 'drawer' ? -1 : undefined"
+        data-test="mobile-tablet-side"
+      >
+        <section class="mshell-pane is-home" data-test="mobile-pane-home">
+          <MobileHome v-if="ctx.state.homeStep === 'home'" />
+          <MobileProjectPicker v-else-if="ctx.state.homeStep === 'projects'" />
+          <MobileFlowPicker v-else />
+        </section>
+        <div v-if="tablet" class="mshell-side-foot" data-test="mobile-tablet-side-foot">
           <button
-            v-for="tab in columnTabs"
-            :key="tab"
             type="button"
-            role="tab"
-            class="mshell-seg-tab"
-            :class="{ 'is-on': tab === columnTab }"
-            :aria-selected="tab === columnTab"
-            :data-tab="tab"
-            @click="selectColumn(tab)"
-          >{{ t(tab) }}</button>
+            class="mshell-icon-btn"
+            :aria-label="t('home')"
+            :title="t('home')"
+            data-test="mobile-tablet-home"
+            @click="ctx.showHome('home')"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 11l8-7 8 7" /><path d="M6 9.5V20h12V9.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="mshell-icon-btn"
+            :class="{ 'is-on': alertsOpen }"
+            :aria-label="t('alerts')"
+            :title="t('alerts')"
+            :aria-expanded="alertsOpen"
+            data-test="mobile-tablet-alerts"
+            @click="openAlerts"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="mshell-icon-btn"
+            :class="{ 'is-on': moreOpen }"
+            :aria-label="t('more')"
+            :title="t('more')"
+            :aria-expanded="moreOpen"
+            data-test="mobile-tablet-more"
+            @click="ctx.showTab('more')"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" />
+            </svg>
+          </button>
+          <span class="mshell-foot-gap" />
+          <button
+            v-if="layout === 'sidebar'"
+            type="button"
+            class="mshell-icon-btn"
+            :aria-label="t('collapse')"
+            :title="t('collapse')"
+            data-test="mobile-tablet-collapse"
+            @click="setSidebar(false)"
+          >
+            <span aria-hidden="true">⇤</span>
+          </button>
+          <button
+            v-else
+            type="button"
+            class="mshell-icon-btn"
+            :aria-label="t('close')"
+            :title="t('close')"
+            data-test="mobile-drawer-close"
+            @click="closeDrawer"
+          >
+            <span aria-hidden="true">✕</span>
+          </button>
         </div>
-        <button
-          ref="moreBtn"
-          type="button"
-          class="mshell-more-btn"
-          :class="{ 'is-on': shown.more }"
-          :aria-label="t('more')"
-          :title="t('more')"
-          :aria-expanded="shown.more"
-          data-test="mobile-tablet-more"
-          @click="ctx.showTab('more')"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-            <circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" />
-          </svg>
-        </button>
       </div>
-      <!-- While the More sheet is open everything behind it is inert: no focus, no Tab stop, no click. -->
-      <section v-show="shown.home" class="mshell-pane is-home" :inert="sheetOpen || undefined" data-test="mobile-pane-home">
-        <MobileHome v-if="ctx.state.homeStep === 'home'" />
-        <MobileProjectPicker v-else-if="ctx.state.homeStep === 'projects'" />
-        <MobileFlowPicker v-else />
-      </section>
-      <section v-show="shown.chat" class="mshell-pane is-chat" :inert="sheetOpen || undefined" data-test="mobile-pane-chat">
+      <section v-show="shown.chat" class="mshell-pane is-chat" :inert="modal !== null || undefined" data-test="mobile-pane-chat">
         <MobileConversation :active="shown.chat" />
       </section>
-      <section
-        v-if="visited.git"
-        v-show="shown.git"
-        class="mshell-pane is-tool"
-        :inert="sheetOpen || undefined"
-        data-test="mobile-pane-git"
+      <div
+        v-show="shown.git || shown.files"
+        ref="toolEl"
+        class="mshell-tool"
+        :inert="toolInert || undefined"
+        :role="modal === 'sheet' ? 'dialog' : tablet ? 'region' : undefined"
+        :aria-modal="modal === 'sheet' ? 'true' : undefined"
+        :aria-label="tablet ? t('tools') : undefined"
+        :tabindex="modal === 'sheet' ? -1 : undefined"
+        data-test="mobile-tablet-tool"
       >
-        <MobileGitPane :active="shown.git" />
-      </section>
-      <section
-        v-if="visited.files"
-        v-show="shown.files"
-        class="mshell-pane is-tool"
-        :inert="sheetOpen || undefined"
-        data-test="mobile-pane-files"
-      >
-        <MobileFilesPane :active="shown.files" />
-      </section>
+        <div v-if="tablet" class="mshell-tool-head">
+          <div class="mshell-seg" role="tablist" :aria-label="t('tools')">
+            <button
+              v-for="tab in TOOL_TABS"
+              :key="tab"
+              type="button"
+              role="tab"
+              class="mshell-seg-tab"
+              :class="{ 'is-on': tab === toolTab }"
+              :aria-selected="tab === toolTab"
+              :data-tab="tab"
+              @click="toolTab = tab"
+            ><span class="mshell-seg-label">{{ t(tab) }}</span></button>
+          </div>
+          <button
+            ref="toolCloseBtn"
+            type="button"
+            class="mshell-icon-btn"
+            :aria-label="t('close')"
+            :title="t('close')"
+            data-test="mobile-tool-close"
+            @click="closeTool"
+          >
+            <span aria-hidden="true">✕</span>
+          </button>
+        </div>
+        <section v-if="visited.git" v-show="shown.git" class="mshell-pane is-tool" data-test="mobile-pane-git">
+          <MobileGitPane :active="shown.git" />
+        </section>
+        <section v-if="visited.files" v-show="shown.files" class="mshell-pane is-tool" data-test="mobile-pane-files">
+          <MobileFilesPane :active="shown.files" />
+        </section>
+      </div>
       <section
         v-if="visited.more"
         v-show="shown.more"
@@ -83,7 +152,7 @@
           <button
             ref="sheetCloseBtn"
             type="button"
-            class="mshell-sheet-close"
+            class="mshell-icon-btn"
             :aria-label="t('close')"
             :title="t('close')"
             data-test="mobile-more-close"
@@ -94,17 +163,43 @@
         </div>
         <MobileMorePane :active="shown.more" />
       </section>
+      <section
+        v-if="alertsOpen"
+        ref="alertsEl"
+        class="mshell-pane is-more"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="t('alerts')"
+        tabindex="-1"
+        data-test="mobile-tablet-alerts-sheet"
+      >
+        <div class="mshell-sheet-bar">
+          <h2 class="mshell-sheet-title">{{ t('alerts') }}</h2>
+          <button
+            ref="alertsCloseBtn"
+            type="button"
+            class="mshell-icon-btn"
+            :aria-label="t('close')"
+            :title="t('close')"
+            data-test="mobile-alerts-close"
+            @click="closeAlerts"
+          >
+            <span aria-hidden="true">✕</span>
+          </button>
+        </div>
+        <MoreNotifications />
+      </section>
     </main>
-    <div v-if="tablet && shown.more" class="mshell-scrim" aria-hidden="true" @click="closeMore" />
+    <div v-if="modal" class="mshell-scrim" aria-hidden="true" data-test="mobile-scrim" @click="closeModal" />
     <MobileNav v-if="!tablet" class="mshell-nav" :layout="layout === 'rail' ? 'rail' : 'bottom'" :current="ctx.state.tab" @select="ctx.showTab" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import { PHONE_MAX_SHORT_SIDE, useDevice } from '@/core/device'
 import MobileNav from './MobileNav.vue'
-import { useMobileContext } from './mobileContext'
+import { MOBILE_TABLET_CHROME, useMobileContext, type MobileTab, type MobileTabletChrome } from './mobileContext'
 import { useMobileMessages } from './mobileMessages'
 import MobileFilesPane from './panes/MobileFilesPane.vue'
 import MobileGitPane from './panes/MobileGitPane.vue'
@@ -114,81 +209,222 @@ import MobileFlowPicker from './screens/MobileFlowPicker.vue'
 import MobileHome from './screens/MobileHome.vue'
 import MobileProjectPicker from './screens/MobileProjectPicker.vue'
 
-type ColumnTab = 'project' | 'git' | 'files'
+const MoreNotifications = defineAsyncComponent(() => import('./panes/more/MoreNotifications.vue'))
+
+type Layout = 'bottom' | 'rail' | 'sidebar' | 'drawer'
 type ToolTab = 'git' | 'files'
+type Modal = 'more' | 'alerts' | 'drawer' | 'sheet'
+
+const TOOL_TABS: readonly ToolTab[] = ['git', 'files']
 
 const ctx = useMobileContext()
 const device = useDevice()
 
 const t = useMobileMessages('tablet', {
-  ko: { label: '칸 메뉴', project: '프로젝트', git: 'Git', files: '파일', more: '더보기', close: '닫기' },
-  en: { label: 'Panel menu', project: 'Project', git: 'Git', files: 'Files', more: 'More', close: 'Close' },
-  ja: { label: 'パネルメニュー', project: 'プロジェクト', git: 'Git', files: 'ファイル', more: 'その他', close: '閉じる' },
+  ko: { list: '목록', tools: 'Git·파일', git: 'Git', files: '파일', home: '홈', alerts: '알림', more: '더보기', collapse: '목록 접기', close: '닫기' },
+  en: { list: 'List', tools: 'Git · Files', git: 'Git', files: 'Files', home: 'Home', alerts: 'Notifications', more: 'More', collapse: 'Hide list', close: 'Close' },
+  ja: { list: '一覧', tools: 'Git・ファイル', git: 'Git', files: 'ファイル', home: 'ホーム', alerts: '通知', more: 'その他', collapse: '一覧を閉じる', close: '閉じる' },
 })
 
-// The device kind follows the screen, not the window, so a tablet in a split window stays a tablet. The layout also
-// looks at the window width: three columns need THREE_COLUMN_MIN_WIDTH, and a window narrower than a phone's short
-// side (the phone / tablet line) gets the phone layout, so the chat and the tabs always keep a usable width.
-const THREE_COLUMN_MIN_WIDTH = 900
+// The device kind follows the screen; a window narrower than a phone's short side gets the phone layout.
+const SIDEBAR_MIN_WIDTH = 900
+// Below this width opening the Git · 파일 panel folds the sidebar (1024px: chat 664px instead of 384px).
+const AUTO_COLLAPSE_BELOW = 1180
+const SIDEBAR_KEY = 'fg_mobile_sidebar_collapsed'
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 0)
 
-const layout = computed<'bottom' | 'rail' | 'two' | 'three'>(() => {
+const layout = computed<Layout>(() => {
   const kind = device.kind.value
   if (kind === 'phone-landscape') return 'rail'
   if (kind === 'tablet-portrait' || kind === 'tablet-landscape') {
     if (windowWidth.value < PHONE_MAX_SHORT_SIDE) return 'bottom'
-    return kind === 'tablet-landscape' && windowWidth.value >= THREE_COLUMN_MIN_WIDTH ? 'three' : 'two'
+    return kind === 'tablet-landscape' && windowWidth.value >= SIDEBAR_MIN_WIDTH ? 'sidebar' : 'drawer'
   }
   return 'bottom'
 })
-/** Laid out in tablet columns (two or three). */
-const tablet = computed(() => layout.value === 'two' || layout.value === 'three')
+const isTabletLayout = (value: Layout | undefined) => value === 'sidebar' || value === 'drawer'
+const tablet = computed(() => isTabletLayout(layout.value))
 
-// Tablet columns. Upright, the left column shows one of 프로젝트 · Git · 파일; sideways, 프로젝트 gets its own column on the
-// left and the tabbed column moves to the right with Git · 파일. The mobile context's tab drives both, so a pane
-// that asks for a tab (Home → flows, a Flow opened, Git) works as on a phone.
-const sideTab = ref<ColumnTab>('project')
 const toolTab = ref<ToolTab>('git')
+const toolOpen = ref(false)
+const drawerOpen = ref(false)
 const moreOpen = ref(false)
+const alertsOpen = ref(false)
+const sidebarCollapsed = ref(readSidebarCollapsed())
+const sidebarAutoCollapsed = ref(false)
+const sidebarShown = computed(() => !sidebarCollapsed.value && !sidebarAutoCollapsed.value)
 
-watch(
-  () => ctx.state.tab,
-  (tab) => {
-    if (tab === 'home') sideTab.value = 'project'
-    else if (tab === 'git' || tab === 'files') sideTab.value = toolTab.value = tab
-    moreOpen.value = tab === 'more'
-  },
-  { immediate: true },
-)
+function readSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
-const columnTabs = computed<ColumnTab[]>(() => (layout.value === 'three' ? ['git', 'files'] : ['project', 'git', 'files']))
-const columnTab = computed<ColumnTab>(() => (layout.value === 'three' ? toolTab.value : sideTab.value))
+watch(sidebarCollapsed, (collapsed) => {
+  try {
+    localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0')
+  } catch {
+    // Storage off: the choice lasts until reload.
+  }
+})
 
-function selectColumn(tab: ColumnTab): void {
-  ctx.showTab(tab === 'project' ? 'home' : tab)
+/** The sheet or drawer that covers the chat (with the scrim), if any. */
+const modal = computed<Modal | null>(() => {
+  if (!tablet.value) return null
+  if (moreOpen.value) return 'more'
+  if (alertsOpen.value) return 'alerts'
+  if (layout.value !== 'drawer') return null
+  if (drawerOpen.value) return 'drawer'
+  return toolOpen.value ? 'sheet' : null
+})
+const sideInert = computed(() => modal.value !== null && modal.value !== 'drawer')
+const toolInert = computed(() => modal.value !== null && modal.value !== 'sheet')
+
+// Tablet tab = what is in front ('more', 'home' for the drawer, else 'chat'); a pane asking for a tab opens that part.
+function frontTab(): MobileTab {
+  if (moreOpen.value) return 'more'
+  if (layout.value === 'drawer' && drawerOpen.value) return 'home'
+  return 'chat'
+}
+
+function syncTab(): void {
+  const tab = frontTab()
+  if (ctx.state.tab !== tab) ctx.showTab(tab)
+}
+
+function applyAutoCollapse(): void {
+  if (layout.value !== 'sidebar' || !toolOpen.value || sidebarCollapsed.value) return
+  if (windowWidth.value < AUTO_COLLAPSE_BELOW) sidebarAutoCollapsed.value = true
+}
+
+function setSidebar(show: boolean): void {
+  sidebarCollapsed.value = !show
+  sidebarAutoCollapsed.value = false
+}
+
+function openTool(tab?: ToolTab): void {
+  if (tab) toolTab.value = tab
+  drawerOpen.value = false
+  if (toolOpen.value) return
+  toolOpen.value = true
+  applyAutoCollapse()
+}
+
+// Only a sidebar the panel folded comes back; one the user folded stays folded.
+function closeTool(): void {
+  toolOpen.value = false
+  sidebarAutoCollapsed.value = false
+}
+
+function closeDrawer(): void {
+  drawerOpen.value = false
+  syncTab()
 }
 
 function closeMore(): void {
   moreOpen.value = false
-  if (ctx.state.tab === 'more') ctx.showTab(sideTab.value === 'project' ? 'home' : sideTab.value)
+  syncTab()
 }
+
+function openAlerts(): void {
+  moreOpen.value = false
+  drawerOpen.value = false
+  alertsOpen.value = true
+  syncTab()
+}
+
+function closeAlerts(): void {
+  alertsOpen.value = false
+}
+
+function closeModal(): void {
+  if (modal.value === 'more') closeMore()
+  else if (modal.value === 'alerts') closeAlerts()
+  else if (modal.value === 'drawer') closeDrawer()
+  else if (modal.value === 'sheet') closeTool()
+}
+
+function toggleList(): void {
+  if (layout.value === 'sidebar') setSidebar(!sidebarShown.value)
+  else if (layout.value === 'drawer') {
+    drawerOpen.value = true
+    syncTab()
+  }
+}
+
+function toggleTool(): void {
+  if (toolOpen.value) closeTool()
+  else openTool()
+  syncTab()
+}
+
+function handleTab(tab: MobileTab, entering = false): void {
+  if (!tablet.value) return
+  moreOpen.value = tab === 'more'
+  if (tab !== 'chat') alertsOpen.value = false
+  if (tab === 'more') drawerOpen.value = false
+  else if (tab === 'home') {
+    if (layout.value === 'drawer') drawerOpen.value = true
+    else if (!entering) setSidebar(true)
+  } else if (tab === 'git' || tab === 'files') openTool(tab)
+  else drawerOpen.value = false
+  syncTab()
+}
+
+watch(
+  () => ctx.state.tab,
+  (tab) => handleTab(tab),
+)
+
+// A Flow opened from the notifications sheet closes it.
+watch(
+  () => ctx.state.flow,
+  () => {
+    alertsOpen.value = false
+  },
+)
+
+watch(
+  layout,
+  (now, before) => {
+    // A drawer left open turns into the shown sidebar.
+    const keepList = now === 'sidebar' && before === 'drawer' && drawerOpen.value
+    if (now !== 'drawer') drawerOpen.value = false
+    if (!isTabletLayout(now)) {
+      alertsOpen.value = false
+      return
+    }
+    if (keepList) setSidebar(true)
+    else applyAutoCollapse()
+    if (isTabletLayout(before)) syncTab()
+    else handleTab(ctx.state.tab, true)
+  },
+  { immediate: true },
+)
+
+const chrome: MobileTabletChrome = reactive({
+  visible: tablet,
+  listShown: computed(() => (layout.value === 'drawer' ? drawerOpen.value : layout.value === 'sidebar' && sidebarShown.value)),
+  toolOpen: computed(() => toolOpen.value),
+  toggleList,
+  toggleTool,
+})
+provide(MOBILE_TABLET_CHROME, chrome)
 
 const shown = computed(() => {
   const tab = ctx.state.tab
-  switch (layout.value) {
-    case 'two':
-      return {
-        home: sideTab.value === 'project',
-        chat: true,
-        git: sideTab.value === 'git',
-        files: sideTab.value === 'files',
-        more: moreOpen.value,
-      }
-    case 'three':
-      return { home: true, chat: true, git: toolTab.value === 'git', files: toolTab.value === 'files', more: moreOpen.value }
-    default:
-      return { home: tab === 'home', chat: tab === 'chat', git: tab === 'git', files: tab === 'files', more: tab === 'more' }
+  if (tablet.value) {
+    return {
+      home: layout.value === 'drawer' ? drawerOpen.value : sidebarShown.value,
+      chat: true,
+      git: toolOpen.value && toolTab.value === 'git',
+      files: toolOpen.value && toolTab.value === 'files',
+      more: moreOpen.value,
+    }
   }
+  return { home: tab === 'home', chat: tab === 'chat', git: tab === 'git', files: tab === 'files', more: tab === 'more' }
 })
 
 // A pane is mounted when it is first shown and then kept.
@@ -201,10 +437,7 @@ watch(
   { immediate: true },
 )
 
-// Opening a Flow from the Home cards (이어서 하기) leaves the Home step on 'home'. On a tablet the project column stays
-// beside the chat, so it moves on to the open Flow's project tree (the Flow's project is already current). Only a newly
-// opened Flow moves it: right after sign-in no Flow is open and Home stays, and the tree's 홈으로 still goes back to
-// Home. The phone keeps its Home tab as it was.
+// Tablet: a newly opened Flow moves the list from Home on to that Flow's project tree.
 watch(
   [tablet, () => ctx.state.flow?.flowId ?? null],
   ([isTablet, flowId]) => {
@@ -216,31 +449,50 @@ watch(
   { immediate: true },
 )
 
-// The More sheet on a tablet is modal: the panes behind it are inert while it is open (see the template), focus moves
-// to its close button when it opens and back to the ⋯ button when it closes.
-const sheetOpen = computed(() => tablet.value && moreOpen.value)
-const moreBtn = ref<HTMLButtonElement | null>(null)
+// The sheets and the drawer are modal: focus moves into one when it opens and back to what opened it when it closes.
+const sideEl = ref<HTMLElement | null>(null)
+const toolEl = ref<HTMLElement | null>(null)
+const toolCloseBtn = ref<HTMLButtonElement | null>(null)
 const sheetEl = ref<HTMLElement | null>(null)
 const sheetCloseBtn = ref<HTMLButtonElement | null>(null)
+const alertsEl = ref<HTMLElement | null>(null)
+const alertsCloseBtn = ref<HTMLButtonElement | null>(null)
+let opener: HTMLElement | null = null
+
+function modalEl(which: Modal): HTMLElement | null {
+  if (which === 'more') return sheetEl.value
+  if (which === 'alerts') return alertsEl.value
+  return which === 'drawer' ? sideEl.value : toolEl.value
+}
+
+function focusTarget(which: Modal): HTMLElement | null {
+  if (which === 'more') return sheetCloseBtn.value ?? sheetEl.value
+  if (which === 'alerts') return alertsCloseBtn.value ?? alertsEl.value
+  return which === 'drawer' ? sideEl.value : (toolCloseBtn.value ?? toolEl.value)
+}
+
+watch(modal, (now, before) => {
+  if (now && !before) opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+})
 
 watch(
-  sheetOpen,
-  (open, wasOpen) => {
-    if (open) {
-      const target = sheetCloseBtn.value ?? sheetEl.value
-      target?.focus()
+  modal,
+  (now, before) => {
+    if (now) {
+      if (now !== before) focusTarget(now)?.focus()
       return
     }
-    if (!wasOpen) return
+    if (!before) return
     // Give focus back unless the user already put it somewhere else.
     const active = document.activeElement
-    if (!active || active === document.body || sheetEl.value?.contains(active)) moreBtn.value?.focus()
+    if (!active || active === document.body || modalEl(before)?.contains(active)) opener?.focus()
+    opener = null
   },
   { flush: 'post' },
 )
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && !event.defaultPrevented && sheetOpen.value) closeMore()
+  if (event.key === 'Escape' && !event.defaultPrevented && modal.value) closeModal()
 }
 
 // The on-screen keyboard shrinks the visual viewport, not the page: the shell follows the visual viewport so the
@@ -336,72 +588,134 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-/* ── Tablet: two columns upright, three sideways. ── */
-.mshell.is-two,
-.mshell.is-three {
+/* The list and Git · 파일 holders: on a phone each is one full pane like the chat. */
+.mshell-side,
+.mshell-tool {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mshell-side > .mshell-pane,
+.mshell-tool > .mshell-pane {
+  flex: 1 1 auto;
+  height: auto;
+}
+
+/* ── Tablet: the chat is the page. ── */
+.mshell.is-sidebar,
+.mshell.is-drawer {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
 
-.mshell.is-two .mshell-main,
-.mshell.is-three .mshell-main {
+.mshell.is-sidebar .mshell-main,
+.mshell.is-drawer .mshell-main {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   padding-bottom: var(--fg2-safe-bottom);
 }
 
-.mshell.is-two .mshell-main {
-  /* 40 : 60, the left column at least 300px for its three tabs but never more than half: the chat always keeps half
-     of a narrow window, and the columns never add up to more than the window. */
-  grid-template-columns: minmax(min(300px, 50%), 2fr) minmax(0, 3fr);
-  grid-template-areas:
-    'tabs chat'
-    'side chat';
-}
-
-.mshell.is-three .mshell-main {
-  /* 27 : 43 : 30 of the width, and only from THREE_COLUMN_MIN_WIDTH up (narrower windows get two columns), so at
-     900px the columns are about 243 / 387 / 270px and none of them is squeezed out or cut off. */
-  grid-template-columns: minmax(0, 27fr) minmax(0, 43fr) minmax(0, 30fr);
-  grid-template-areas:
-    'project chat tabs'
-    'project chat side';
-}
-
-.mshell-tabs {
-  grid-area: tabs;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 52px;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--fg2-line);
-  background: var(--fg2-panel);
-}
-
-.mshell.is-two .mshell-pane.is-home,
-.mshell.is-two .mshell-pane.is-tool,
-.mshell.is-three .mshell-pane.is-tool {
-  grid-area: side;
-}
-
-.mshell.is-three .mshell-pane.is-home {
-  grid-area: project;
-  border-right: 1px solid var(--fg2-line-strong);
-}
-
-.mshell.is-two .mshell-pane.is-chat,
-.mshell.is-three .mshell-pane.is-chat {
+.mshell.is-sidebar .mshell-pane.is-chat,
+.mshell.is-drawer .mshell-pane.is-chat {
   grid-area: chat;
 }
 
-.mshell.is-two .mshell-pane.is-chat {
+/* Sideways: [sidebar 280 | chat | Git · 파일 360]; a hidden side takes no room. */
+.mshell.is-sidebar .mshell-main {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'side chat tool';
+}
+
+.mshell.is-sidebar .mshell-side {
+  grid-area: side;
+  width: 280px;
+  border-right: 1px solid var(--fg2-line-strong);
+}
+
+.mshell.is-sidebar .mshell-tool {
+  grid-area: tool;
+  width: 360px;
   border-left: 1px solid var(--fg2-line-strong);
 }
 
-.mshell.is-three .mshell-tabs,
-.mshell.is-three .mshell-pane.is-tool {
+/* Upright: the chat alone; the list is a drawer from the left, Git · 파일 a sheet from the right. */
+.mshell.is-drawer .mshell-main {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'chat';
+}
+
+.mshell.is-drawer .mshell-side,
+.mshell.is-drawer .mshell-tool {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  z-index: 30;
+  height: auto;
+  background: var(--fg2-bg);
+  box-shadow: var(--fg2-pop-shadow);
+}
+
+.mshell.is-drawer .mshell-side {
+  left: 0;
+  width: min(320px, 90vw);
+  padding: var(--fg2-safe-top) 0 var(--fg2-safe-bottom) var(--fg2-safe-left);
+  border-right: 1px solid var(--fg2-line-strong);
+}
+
+.mshell.is-drawer .mshell-tool {
+  right: 0;
+  width: min(420px, 90vw);
+  padding: var(--fg2-safe-top) var(--fg2-safe-right) var(--fg2-safe-bottom) 0;
   border-left: 1px solid var(--fg2-line-strong);
+}
+
+.mshell-side:focus,
+.mshell-tool:focus {
+  outline: none;
+}
+
+.mshell-side-foot,
+.mshell-tool-head,
+.mshell-sheet-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 8px;
+  background: var(--fg2-panel);
+}
+
+.mshell-side-foot {
+  gap: 12px;
+  border-top: 1px solid var(--fg2-line);
+}
+
+.mshell-foot-gap {
+  flex: 1;
+}
+
+.mshell-tool-head {
+  gap: 12px;
+  border-bottom: 1px solid var(--fg2-line);
+}
+
+.mshell-sheet-bar {
+  justify-content: flex-end;
+}
+
+.mshell-sheet-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0 0 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fg2-fs-body);
+  font-weight: 700;
 }
 
 .mshell-seg {
@@ -416,13 +730,14 @@ onBeforeUnmount(() => {
 }
 
 .mshell-seg-tab {
+  position: relative;
   flex: 1 1 0;
   min-width: 0;
-  min-height: 44px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 0 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   border: 0;
   border-radius: var(--fg2-control-radius-sm);
   background: transparent;
@@ -432,37 +747,59 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+/* The whole 44px row height is the tab's target; the label, not the button, clips. */
+.mshell-seg-tab::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+}
+
+.mshell-seg-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mshell-seg-tab.is-on {
   background: var(--fg2-status-info-bg);
   color: var(--fg2-status-info-fg);
   font-weight: 700;
 }
 
-.mshell-more-btn,
-.mshell-sheet-close {
+/* A 32px icon button; the clear ::after makes the 44px target. */
+.mshell-icon-btn {
+  position: relative;
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: 32px;
+  height: 32px;
   display: grid;
   place-items: center;
+  padding: 0;
   border: 0;
-  border-radius: var(--fg2-control-radius);
+  border-radius: var(--fg2-control-radius-sm);
   background: transparent;
   color: var(--fg2-text);
   font: inherit;
+  font-size: 16px;
   cursor: pointer;
 }
 
-.mshell-more-btn svg {
-  width: 22px;
-  height: 22px;
+.mshell-icon-btn::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
 }
 
-.mshell-more-btn.is-on {
+.mshell-icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.mshell-icon-btn.is-on {
   color: var(--fg2-status-info-fg);
 }
 
-/* More, on a tablet: a sheet over the right edge. */
 .mshell-scrim {
   position: fixed;
   inset: 0;
@@ -471,13 +808,14 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--fg2-bg) 60%, transparent);
 }
 
-.mshell.is-two .mshell-pane.is-more,
-.mshell.is-three .mshell-pane.is-more {
+/* More, on a tablet: a sheet over the right edge. */
+.mshell.is-sidebar .mshell-pane.is-more,
+.mshell.is-drawer .mshell-pane.is-more {
   position: fixed;
   top: 0;
   right: 0;
   bottom: 0;
-  z-index: 30;
+  z-index: 31;
   width: min(420px, 90vw);
   height: auto;
   padding: var(--fg2-safe-top) var(--fg2-safe-right) var(--fg2-safe-bottom) 0;
@@ -486,17 +824,8 @@ onBeforeUnmount(() => {
   box-shadow: var(--fg2-pop-shadow);
 }
 
-.mshell-sheet-bar {
-  flex: none;
-  display: flex;
-  justify-content: flex-end;
-  padding: 4px 8px 0;
-  background: var(--fg2-panel);
-}
-
 .mshell-seg-tab:focus-visible,
-.mshell-more-btn:focus-visible,
-.mshell-sheet-close:focus-visible {
+.mshell-icon-btn:focus-visible {
   outline: 2px solid var(--fg2-focus);
   outline-offset: -2px;
 }

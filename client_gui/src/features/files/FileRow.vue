@@ -137,16 +137,22 @@ function openDiff() {
   display: inline-flex;
 }
 
-/* Phones and tablets: 44px rows, and the diff button is always shown (there is no hover) at 44px x 44px, which is
-   the row's own height. */
+/* Touch (F91-13): 34px rows; the diff button is always shown at 28px, its touch area 44px wide and row-high. */
 html[data-device]:not([data-device='desktop']) .dx-row {
-  min-height: 44px;
+  min-height: 34px;
 }
 
 html[data-device]:not([data-device='desktop']) .dfx-diff-btn {
+  position: relative;
   display: inline-flex;
   justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+html[data-device]:not([data-device='desktop']) .dfx-diff-btn::after {
+  content: '';
+  position: absolute;
+  inset: -3px -8px;
 }
 </style>

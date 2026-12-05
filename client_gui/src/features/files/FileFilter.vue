@@ -87,10 +87,17 @@ const baseText = computed(() =>
   cursor: pointer;
 }
 
-/* Phones and tablets: 44px tabs. */
+/* Phones and tablets (F91-13): 32px tabs; the touch area grows 6px up and down (44px), not sideways (the tabs touch). */
 html[data-device]:not([data-device='desktop']) .dfx-filter-tab {
-  min-height: 44px;
-  padding: 0 14px;
+  position: relative;
+  min-height: 32px;
+  padding: 0 12px;
+}
+
+html[data-device]:not([data-device='desktop']) .dfx-filter-tab::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
 }
 
 .dfx-filter-tab:hover {

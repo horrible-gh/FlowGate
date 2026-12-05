@@ -179,9 +179,11 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   flex: none;
 }
 
+/* F91-13: PC-like visible sizes; the 44px touch areas are transparent ::after boxes. */
 .mflows-create-btn,
 .mflows-empty-btn {
-  min-height: 44px;
+  position: relative;
+  min-height: 32px;
   padding: 0 14px;
   border: 1px solid var(--fg2-line-strong);
   border-radius: var(--fg2-control-radius);
@@ -190,6 +192,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   font: inherit;
   font-size: var(--fg2-fs-body);
   cursor: pointer;
+}
+
+.mflows-create-btn::after,
+.mflows-empty-btn::after {
+  content: '';
+  position: absolute;
+  inset: -7px -1px; /* 1px border: 44px high */
 }
 
 .mflows-menu {
@@ -207,7 +216,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 
 .mflows-menu-item {
   width: 100%;
-  min-height: 48px;
+  min-height: 36px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -229,11 +238,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 }
 
 .mflows-switch {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 48px;
+  min-height: 36px;
   margin: 8px 12px 0;
   padding: 0 12px;
   border: 1px solid var(--fg2-line-strong);
@@ -243,6 +253,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.mflows-switch::after {
+  content: '';
+  position: absolute;
+  inset: -5px -1px; /* 1px border: 44px high */
 }
 
 .mflows-switch-name {
@@ -265,13 +281,17 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
   min-height: 0;
 }
 
-/* The PC tree, made for fingers: 44px rows, a larger search, and no Group ⋯ (its menu is the Designer's). */
+/* The PC tree for fingers: 34px rows, 44px search field, 32px icon buttons with 44px ::after areas, no Group ⋯. */
 .mflows-tree :deep(.explorer-row) {
-  min-height: 44px;
+  min-height: 34px;
 }
 
 .mflows-tree :deep(.row-menu) {
   display: none;
+}
+
+.mflows-tree :deep(.project-explorer-search) {
+  gap: 12px;
 }
 
 .mflows-tree :deep(.project-explorer-search .ui-input) {
@@ -279,12 +299,22 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 }
 
 .mflows-tree :deep(.project-explorer-search .ui-icon-btn) {
-  min-width: 44px;
-  min-height: 44px;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.mflows-tree :deep(.project-explorer-search > .ui-icon-btn) {
+  position: relative;
+}
+
+.mflows-tree :deep(.project-explorer-search .ui-icon-btn::after) {
+  content: '';
+  position: absolute;
+  inset: -7px; /* 1px border + 6px = 44×44 */
 }
 
 .mflows-tree :deep(.project-explorer-archive-filter) {
-  min-height: 44px;
+  min-height: 32px;
   font-size: var(--fg2-fs-sub);
 }
 

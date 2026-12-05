@@ -216,9 +216,11 @@ async function signOut(): Promise<void> {
   font-weight: 700;
 }
 
+/* F91-13: 36px rows, 8px apart; a transparent ::after keeps a 44px touch area without overlapping the next row. */
 .mmore-item {
+  position: relative;
   width: 100%;
-  min-height: 48px;
+  min-height: 36px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -232,6 +234,12 @@ async function signOut(): Promise<void> {
   font-size: var(--fg2-fs-body);
   text-align: left;
   cursor: pointer;
+}
+
+.mmore-item::after {
+  content: '';
+  position: absolute;
+  inset: -5px -1px; /* 1px border: 44px high, as wide as the row */
 }
 
 .mmore-item.is-danger {
