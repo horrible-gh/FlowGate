@@ -557,85 +557,160 @@ defineExpose({ focus: () => inputEl.value?.focus() })
 <style scoped src="./conversationComposer.css"></style>
 
 <style>
-/* F91: phones and tablets (`data-device` other than desktop). 16px text so iOS does not zoom into the input, 44px
-   targets for fingers; the PC keeps the rules above. Unscoped so the composer's own child controls are reached. */
+/* F91: phones and tablets (`data-device` other than desktop). 16px text so iOS does not zoom into the input; the PC
+   keeps the rules above. Unscoped so the composer's own child controls are reached. */
+/* F91-13: 44px input line; PC-like buttons with 44px touch areas (::before where the button already has an ::after). */
 html[data-device]:not([data-device='desktop']) .conv-input {
   height: 44px;
   min-height: 44px;
+  margin-right: 4px;
   padding: 12px 10px 10px;
   font-size: 16px;
 }
 
+/* Mic and send: 36×36, the same 4px margins, 8px apart, 4px from the input and the right edge, bottoms on one line. */
 html[data-device]:not([data-device='desktop']) .conv-pill {
-  grid-template-columns: minmax(0, 1fr) auto 46px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding-right: 4px;
 }
 
 html[data-device]:not([data-device='desktop']) .conv-pill.has-side-stop {
-  grid-template-columns: minmax(0, 1fr) auto 46px 46px;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
 }
 
 html[data-device]:not([data-device='desktop']) .conv-pill.is-compact {
-  grid-template-columns: 44px minmax(0, 1fr) auto 46px;
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
 }
 
 html[data-device]:not([data-device='desktop']) .conv-pill.is-compact.has-side-stop {
-  grid-template-columns: 44px minmax(0, 1fr) auto 46px 46px;
+  grid-template-columns: 44px minmax(0, 1fr) auto auto auto;
 }
 
 html[data-device]:not([data-device='desktop']) .conv-pill.is-compact .conv-input {
   max-height: 44px;
 }
 
-html[data-device]:not([data-device='desktop']) .conv-send {
-  width: 44px;
-  height: 44px;
-  margin: 0 1px 0 0;
-}
-
+html[data-device]:not([data-device='desktop']) .conv-send,
 html[data-device]:not([data-device='desktop']) .conv-pill .cvb-mic {
-  width: 44px;
-  height: 44px;
+  position: relative;
+  width: 36px;
+  height: 36px;
+  margin: 4px 0;
 }
 
+html[data-device]:not([data-device='desktop']) .conv-pill .cvb-mic,
+html[data-device]:not([data-device='desktop']) .conv-pill .conv-stop-side {
+  margin-right: 8px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-send::after,
+html[data-device]:not([data-device='desktop']) .conv-pill .cvb-mic::after {
+  content: '';
+  position: absolute;
+  inset: -5px; /* from the padding box: 1px border + 4px = 44×44 */
+}
+
+/* The row below the input: 32px buttons, 12px apart, so the 44px areas meet without overlapping. */
 html[data-device]:not([data-device='desktop']) .conv-assist {
   height: auto;
-  min-height: 44px;
+  min-height: 32px;
   flex-wrap: wrap;
-  row-gap: 4px;
+  gap: 12px;
+  margin-top: 6px;
 }
 
-/* The source mode group keeps its 1px frame outside the 44px buttons (46px in all). */
+/* The source mode group: 44px wide cells in a 32px frame; the areas grow up and down only (the cells touch). */
 html[data-device]:not([data-device='desktop']) .conv-assist .csm {
-  height: 46px;
+  height: 32px;
+  overflow: visible;
 }
 
 html[data-device]:not([data-device='desktop']) .conv-assist .csm button {
   width: 44px;
-  height: 44px;
+  height: 30px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-assist .csm button:first-child {
+  border-radius: calc(var(--fg2-control-radius-sm) - 1px) 0 0 calc(var(--fg2-control-radius-sm) - 1px);
+}
+
+html[data-device]:not([data-device='desktop']) .conv-assist .csm button:last-child {
+  border-radius: 0 calc(var(--fg2-control-radius-sm) - 1px) calc(var(--fg2-control-radius-sm) - 1px) 0;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-assist .csm button::before {
+  content: '';
+  position: absolute;
+  inset: -7px -1px -7px 0; /* over the 1px divider to the next cell */
+}
+
+html[data-device]:not([data-device='desktop']) .conv-assist .csm button:last-child::before {
+  inset: -7px 0;
 }
 
 html[data-device]:not([data-device='desktop']) .conv-assist .conv-attach,
 html[data-device]:not([data-device='desktop']) .conv-assist .csx-btn,
 html[data-device]:not([data-device='desktop']) .conv-assist .ctm-btn {
-  width: 44px;
-  height: 44px;
+  position: relative;
+  width: 32px;
+  height: 32px;
 }
 
 html[data-device]:not([data-device='desktop']) .conv-assist .cmp-model-btn {
-  height: 44px;
+  position: relative;
+  height: 32px;
 }
 
-/* F91-10: the AI picker's icon button (composer below 420px) is 44×44 for fingers. */
+html[data-device]:not([data-device='desktop']) .conv-assist .conv-attach::before,
+html[data-device]:not([data-device='desktop']) .conv-assist .csx-btn::before,
+html[data-device]:not([data-device='desktop']) .conv-assist .ctm-btn::before,
+html[data-device]:not([data-device='desktop']) .conv-assist .cmp-model-btn::before {
+  content: '';
+  position: absolute;
+  inset: -7px; /* 1px border + 6px */
+}
+
+/* F91-10: the AI picker's icon button (composer below 420px); 32×32 like the other icon buttons. */
 @container (max-width: 419.98px) {
   html[data-device]:not([data-device='desktop']) .conv-assist .cmp-model-btn {
-    width: 44px;
+    width: 32px;
   }
 }
 
+/* Menu and list rows: content height; the whole row is the target. */
 html[data-device]:not([data-device='desktop']) .conv-compose .cmp-model-opt,
-html[data-device]:not([data-device='desktop']) .conv-compose .ctm-item,
+html[data-device]:not([data-device='desktop']) .conv-compose .ctm-item {
+  min-height: 36px;
+}
+
+/* Quick messages: 32px chips; 6px strip padding (offset by a -6px margin) keeps the scroll box from cutting the areas. */
+html[data-device]:not([data-device='desktop']) .conv-compose .conv-quick-scroll {
+  padding-block: 6px;
+  margin-block: -6px;
+}
+
 html[data-device]:not([data-device='desktop']) .conv-compose .conv-quick button {
-  min-height: 44px;
+  position: relative;
+  min-height: 32px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-compose .conv-quick-btn,
+html[data-device]:not([data-device='desktop']) .conv-compose .conv-quick-act {
+  min-width: 44px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-compose .conv-quick-del {
+  min-width: 32px;
+}
+
+html[data-device]:not([data-device='desktop']) .conv-compose .conv-quick button::after {
+  content: '';
+  position: absolute;
+  inset: -7px -1px; /* 1px border + 6px */
+}
+
+html[data-device]:not([data-device='desktop']) .conv-compose .conv-quick .conv-quick-del::after {
+  inset: -6px 0;
 }
 </style>
 

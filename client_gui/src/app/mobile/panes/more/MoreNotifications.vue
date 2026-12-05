@@ -423,10 +423,12 @@ function typeLabel(code: string): string {
   background: var(--fg2-control-surface-flat);
 }
 
+/* F91-13: PC-like sizes with 44px ::after touch areas; the touching tabs grow up and down only. */
 .mnoti-tab {
+  position: relative;
   flex: 1 1 0;
   min-width: 0;
-  min-height: 44px;
+  min-height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -439,6 +441,12 @@ function typeLabel(code: string): string {
   font: inherit;
   font-size: var(--fg2-fs-body);
   cursor: pointer;
+}
+
+.mnoti-tab::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
 }
 
 .mnoti-tab.is-on {
@@ -458,9 +466,10 @@ function typeLabel(code: string): string {
 }
 
 .mnoti-refresh {
+  position: relative;
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: 32px;
+  height: 32px;
   display: grid;
   place-items: center;
   border: 0;
@@ -468,6 +477,12 @@ function typeLabel(code: string): string {
   background: transparent;
   color: var(--fg2-text);
   cursor: pointer;
+}
+
+.mnoti-refresh::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
 }
 
 .mnoti-refresh:disabled {
@@ -608,8 +623,9 @@ function typeLabel(code: string): string {
 }
 
 .mnoti-more {
+  position: relative;
   width: 100%;
-  min-height: 44px;
+  min-height: 36px;
   margin-top: 6px;
   border: 1px solid var(--fg2-line);
   border-radius: var(--fg2-control-radius);
@@ -618,6 +634,13 @@ function typeLabel(code: string): string {
   font: inherit;
   font-size: var(--fg2-fs-body);
   cursor: pointer;
+}
+
+.mnoti-more::after,
+.mnoti-answer::after {
+  content: '';
+  position: absolute;
+  inset: -5px -1px; /* 1px border: 44px high */
 }
 
 .mnoti-qrow {
@@ -633,8 +656,9 @@ function typeLabel(code: string): string {
 }
 
 .mnoti-answer {
+  position: relative;
   min-width: 64px;
-  min-height: 44px;
+  min-height: 36px;
   padding: 0 14px;
   align-self: center;
   border: 1px solid var(--fg2-line-strong);

@@ -63,23 +63,33 @@ const QuestionPolicyPanel = defineAsyncComponent(() => import('@/features/ai/pol
   margin-bottom: 8px;
 }
 
-/* Touch size: 44px controls, and 16px text in the fields (a smaller one makes iOS zoom the page). */
-.membed :deep(button:not(.radio):not(.grip)),
-.membed :deep(select),
-.membed :deep(input:not([type='checkbox']):not([type='radio'])),
-.membed :deep(textarea),
-.membed :deep(.fgs-row) {
-  min-height: 44px;
-}
-
+/* Touch: 44px fields with 16px text (no iOS zoom). F91-13: 36px buttons with 44px ::after areas, content-high rows. */
 .membed :deep(select),
 .membed :deep(input:not([type='checkbox']):not([type='radio'])),
 .membed :deep(textarea) {
+  min-height: 44px;
   font-size: 16px;
 }
 
+.membed :deep(.fgs-row) {
+  min-height: 36px;
+}
+
 .membed :deep(button:not(.radio):not(.grip)) {
-  min-width: 44px;
+  position: relative;
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.membed :deep(button:not(.radio):not(.grip)::after) {
+  content: '';
+  position: absolute;
+  /* centred, at least 44×44 whatever the button's border */
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
 }
 
 .membed.is-agents :deep(.agent-page-head) {

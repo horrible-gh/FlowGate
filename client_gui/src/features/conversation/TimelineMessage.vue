@@ -344,14 +344,36 @@ async function onBodyClick(event: MouseEvent): Promise<void> {
 <style scoped src="./timelineMessage.css"></style>
 
 <style>
-/* F91: phones and tablets have no hover — the code copy button is always shown; 44px targets. */
+/* F91: no hover on touch, so the code copy button is always shown. F91-13: 18px header, 44px ::after touch areas. */
 html[data-device]:not([data-device='desktop']) .tl-md .code-copy-btn {
   opacity: 1;
 }
 
 html[data-device]:not([data-device='desktop']) .tl-copy,
+html[data-device]:not([data-device='desktop']) .tl-more .tlm-btn,
 html[data-device]:not([data-device='desktop']) .tl-retry {
-  min-width: 44px;
-  min-height: 44px;
+  position: relative;
+}
+
+html[data-device]:not([data-device='desktop']) .tl-copy::after,
+html[data-device]:not([data-device='desktop']) .tl-more .tlm-btn::after {
+  content: '';
+  position: absolute;
+  inset: -13px -14px -15px; /* 1px border: 44×44, reaching 4px above the bubble */
+}
+
+html[data-device]:not([data-device='desktop']) .tl-retry::after {
+  content: '';
+  position: absolute;
+  right: -6px;
+  bottom: -13px; /* 4px below the bubble */
+  left: -6px;
+  height: 44px;
+}
+
+/* ⧉ and ⋯ are 26px apart so their 44px areas do not overlap. */
+html[data-device]:not([data-device='desktop']) .tl-copy + .tl-more,
+html[data-device]:not([data-device='desktop']) .tl-copy + .tl-sr + .tl-more {
+  margin-left: 21px;
 }
 </style>

@@ -24,6 +24,7 @@
       :title="headerTitle"
       :flow-running="flowRunning || session.flowRunning.value"
       :chat-running="session.running.value"
+      :list-icon="chatListIcon"
       @select="session.selectChat"
       @rename="start.rename"
       @create="onCreate"
@@ -185,8 +186,10 @@ const props = withDefaults(
      * name of a message's file chip calls it. Resolves false when the file or the window is not there.
      */
     focusAttachment?: (flowId: string, key: string) => Promise<boolean>
+    /** F91-18: the head's chat list icon (see ConversationHeader's `listIcon`). */
+    chatListIcon?: 'menu' | 'message'
   }>(),
-  { source: undefined, readOnly: false, sourceLocked: false, flowRunning: false, subscribeEvents: undefined, active: true, attachmentRequestRow: undefined, attachmentRequestBulk: undefined, attachmentsOpen: false, attachmentsPending: 0, focusAttachment: undefined },
+  { chatListIcon: 'menu', source: undefined, readOnly: false, sourceLocked: false, flowRunning: false, subscribeEvents: undefined, active: true, attachmentRequestRow: undefined, attachmentRequestBulk: undefined, attachmentsOpen: false, attachmentsPending: 0, focusAttachment: undefined },
 )
 
 // The server's "no" for changing this project's documents (a chat is one): the input, send and the message menus go off
