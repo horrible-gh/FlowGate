@@ -175,7 +175,7 @@ function closeDesigner(): void {
   left: calc(12px + var(--fg2-safe-left));
   bottom: calc(12px + var(--fg2-safe-bottom));
   z-index: var(--fg2-overlay-z);
-  min-height: 44px;
+  min-height: 36px;
   padding: 0 16px;
   border: 1px solid var(--fg2-line-strong);
   border-radius: var(--fg2-control-radius-pill);
@@ -185,6 +185,13 @@ function closeDesigner(): void {
   font-size: var(--fg2-fs-body);
   box-shadow: var(--fg2-overlay-shadow);
   cursor: pointer;
+}
+
+/* F91-13: shown on touch devices only — 36px pill, 44px touch area. */
+.gui-view-mobile::after {
+  content: '';
+  position: absolute;
+  inset: -5px; /* 1px border + 4px */
 }
 
 /* Full-screen workspace route: no Topbar row, no Sidebar column, at every width. */

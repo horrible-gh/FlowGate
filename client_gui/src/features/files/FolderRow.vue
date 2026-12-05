@@ -54,9 +54,9 @@ const { t } = useI18n()
   white-space: nowrap;
 }
 
-/* Phones and tablets: 44px rows. */
+/* Phones and tablets (F91-13): 34px rows; the whole row is the target. */
 html[data-device]:not([data-device='desktop']) .dx-row {
-  min-height: 44px;
+  min-height: 34px;
 }
 
 .dfx-folder-changed {
