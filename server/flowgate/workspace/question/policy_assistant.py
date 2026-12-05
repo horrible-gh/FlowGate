@@ -28,6 +28,11 @@ UNKNOWN_VARIABLE = "unknown_variable"
 # (CH): the final turn returns the whole draft and is the slowest one. A remote Agent's queue and
 # start-up time no longer count against this: TIMEOUT starts when the Job is STARTED (see _remote).
 TIMEOUT = 240
+# F149 (0002-CH): a remote Agent CLI (e.g. a High model) can need far longer than TIMEOUT to write the
+# whole draft, and cutting it off throws the draft away. It gets REMOTE_TIMEOUT from STARTED. The Agent
+# itself is given REMOTE_AGENT_MARGIN more, so the server's own deadline comes first and reads as a timeout.
+REMOTE_TIMEOUT = 900
+REMOTE_AGENT_MARGIN = 60
 # Output ceiling of one API reply: a 4000-character Korean draft plus message and JSON must never be cut off.
 MAX_TOKENS = 8000
 _log = logging.getLogger(__name__)
@@ -50,9 +55,14 @@ class Reply(BaseModel):
 # (CH): up to two more times (three in all), also after a timeout or a transient run failure; a
 # second timeout ends it so the user never waits more than two TIMEOUTs on one reply. An AI that is off or
 # misconfigured (provider_unavailable, remote_agent_*, provider_launch_failed) is not asked again.
+# F149 (0002-CH): after a timeout the same AI is not given the same job again: it is told to stop asking and
+# write the draft now, so the policy box still gets filled.
 MAX_ATTEMPTS = 3
 RETRY_SILENT = {"timeout", "execution_failed", "transport_failed", "remote_execution_failed"}
 RETRY_NOTES = {
+    "timeout": "Your previous reply took too long and was stopped. Ask no more questions and skip any remaining "
+               "assessment: reply now with a one-sentence message and the complete policy draft in policy, "
+               "written from the conversation so far and kept short (under 2000 characters).",
     "reply_invalid": "Your previous reply could not be read. Reply again with ONLY the JSON object described "
                      "above: no text, heading or code fence before or after it.",
     "policy_too_long": "Your previous policy draft was longer than 4000 characters. Reply again in the same JSON "
@@ -187,10 +197,11 @@ def parse_reply(text):
 
 
 def _ask(provider, text, user_id, request_id):
-    note, timeouts = "", 0
+    notes, timeouts = [], 0
     for attempt in range(1, MAX_ATTEMPTS + 1):
         answer = None
         try:
+            note = "".join("\n" + item for item in notes)
             answer = _execute(provider, text + note, user_id, request_id)
             return parse_reply(answer)
         except ValueError as exc:
@@ -204,7 +215,9 @@ def _ask(provider, text, user_id, request_id):
             retriable = code in RETRY_NOTES or code in RETRY_SILENT
             if not retriable or attempt == MAX_ATTEMPTS or timeouts > 1:
                 raise
-            note = "\n" + RETRY_NOTES[code] if code in RETRY_NOTES else note
+            # every note given stays on the later attempts (a draft-now note is not dropped by a format note)
+            if code in RETRY_NOTES and RETRY_NOTES[code] not in notes:
+                notes.append(RETRY_NOTES[code])
 
 
 def _remote(provider, text, user_id, request_id):
@@ -232,10 +245,10 @@ def _remote(provider, text, user_id, request_id):
     mask = combine_masks(command_mask, workdir_mask)
     owner = agent_jobs.retrieval_owner_for(request_id)
     svc.enqueue_remote_cli(command_line=command, stdin_text=provider_cli._cli_stdin(provider["kind"], text),
-        cwd=workdir, timeout_seconds=TIMEOUT,
+        cwd=workdir, timeout_seconds=REMOTE_TIMEOUT + REMOTE_AGENT_MARGIN,
         job_id=job, attempt_id=attempt, target_agent_id=target,
         requested_by_user_id=requester, ai_run_id=request_id, retrieval_owner=owner)
-    # (CH): TIMEOUT counts from STARTED. Before that the server itself ends a Job nobody claimed
+    # (CH): REMOTE_TIMEOUT counts from STARTED. Before that the server itself ends a Job nobody claimed
     # (AI_CLAIM_WAIT_SECONDS) or started (AI_START_WAIT_SECONDS); this cap only guards against a stuck row.
     waiting_until = time.monotonic() + agent_jobs.AI_CLAIM_WAIT_SECONDS + agent_jobs.AI_START_WAIT_SECONDS + 30
     deadline = None
@@ -249,6 +262,9 @@ def _remote(provider, text, user_id, request_id):
                 if result.get("status") != "DONE" and result.get("started_at") is None:
                     # Never picked up or never started (the Agent was busy or gone): a wait, not a bad run.
                     raise ValueError("timeout")
+                if result.get("status") == "TIMED_OUT":
+                    # F149 (0002-CH): the Agent stopped a run that was too long; like card runs, a timeout.
+                    raise ValueError("timeout")
                 if (not result.get("collected") or result.get("child_exit_code") != 0
                         or result.get("status") != "DONE"):
                     raise ValueError("remote_execution_failed")
@@ -260,7 +276,7 @@ def _remote(provider, text, user_id, request_id):
                     Path("__remote_no_last_message_file__")) or "")
             now = time.monotonic()
             if deadline is None and row["status"] == "STARTED":
-                deadline = now + TIMEOUT
+                deadline = now + REMOTE_TIMEOUT
             if deadline is None and now >= waiting_until:
                 raise ValueError("timeout")
             if deadline is not None and now >= deadline:
