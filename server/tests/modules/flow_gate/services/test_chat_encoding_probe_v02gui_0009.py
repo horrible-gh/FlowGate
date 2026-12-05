@@ -328,3 +328,20 @@ def test_api_worker_reply_carries_the_probe(monkeypatch):
     assert payload["body"] == f"답변입니다??\n{PROBE}"
     text, probe_status, _ = encoding_probe.split_probe(payload["body"], PROBE)
     assert probe_status == "matched" and text == "답변입니다??"
+
+    # A model that copied the probe line into its own answer must not leave a second
+    # one: the receiver removes only the last probe line, so the copy would be shown.
+    status, _resp = worker._conversation_turn_register(
+        run, "raw", {"body": f"답변입니다??\n{PROBE}\n\n{PROBE}\n"})
+    assert status == 201
+    payload = json.loads(sent["data"].decode("ascii"))
+    assert payload["body"] == f"답변입니다??\n{PROBE}"
+
+
+def test_strip_trailing_probes_removes_only_intact_probe_lines():
+    assert encoding_probe.strip_trailing_probes(f"a\n{PROBE}\n{PROBE}", PROBE) == "a"
+    assert encoding_probe.strip_trailing_probes("a", PROBE) == "a"
+    assert encoding_probe.strip_trailing_probes(f"{PROBE}\nb", PROBE) == f"{PROBE}\nb"
+    broken = "a\nfg-probe:0000000000-?"
+    assert encoding_probe.strip_trailing_probes(broken, PROBE) == broken
+    assert encoding_probe.strip_trailing_probes(f"a\n{PROBE}", None) == f"a\n{PROBE}"

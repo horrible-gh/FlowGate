@@ -265,6 +265,10 @@ def test_api_run_attaches_the_probe_and_the_server_splits_it_back():
     empty = {"content": "  "}
     worker._attach_document_probe(empty, {"token_id": TOKEN_ID})
     assert empty == {"content": "  "}
+    # A model that already ended the body with the probe line gets exactly one, not two.
+    copied = {"content": f"body text\n{PROBE}\n"}
+    worker._attach_document_probe(copied, {"token_id": TOKEN_ID})
+    assert copied == {"content": f"body text\n{PROBE}\n"}
 
 
 def test_submit_help_names_this_tokens_probe(monkeypatch):
