@@ -13,10 +13,7 @@
     <EmptyState v-if="!resolvedProjectId" compact :title="t('gui.designer.file_explorer.no_project')" data-test="dfx-no-project" />
     <EmptyState v-else-if="!flow" compact :title="t('gui.designer.file_explorer.no_flow')" data-test="dfx-no-flow" />
     <template v-else>
-      <FileScopeHeader :group-label="scopeGroupLabel" :branch="flow.branch || branch" :readonly="!canMutate" :busy="busy" />
-
       <div class="dfx-body" @contextmenu="onBlankContext">
-        <FileRootRow :project-name="projectName" :branch="branch || flow.branch" :commit="commit" />
         <LoadingState v-if="loading && !nodes.length" size="sm" :label="t(reconnecting ? 'gui.designer.file_explorer.reconnecting' : 'gui.designer.file_explorer.loading')" />
         <ErrorState v-else-if="error" compact :title="t('gui.designer.file_explorer.load_failed')" data-test="dfx-load-error">
           <template #action>
@@ -129,8 +126,6 @@ import EmptyState from '../../components/ui/EmptyState.vue'
 import ErrorState from '../../components/ui/ErrorState.vue'
 import LoadingState from '../../components/ui/LoadingState.vue'
 import FileExplorerToolbar from './FileExplorerToolbar.vue'
-import FileRootRow from './FileRootRow.vue'
-import FileScopeHeader from './FileScopeHeader.vue'
 import FileFilter from './FileFilter.vue'
 import FileTree from './FileTree.vue'
 import FileViewerWindow from './FileViewerWindow.vue'
@@ -145,8 +140,6 @@ const props = withDefaults(defineProps<{
   /** Omit to follow the current Project of features/project. */
   projectId?: string | null
   flow: FlowRef | null
-  /** Omit to read the Flow's Group from the cached project tree. */
-  groupLabel?: string | null
   readonly?: boolean
   /** Extra busy signal from the Designer (e.g. a save in progress); AI activity is read here. */
   busy?: boolean
@@ -156,7 +149,6 @@ const props = withDefaults(defineProps<{
   tapToOpen?: boolean
 }>(), {
   projectId: undefined,
-  groupLabel: null,
   readonly: false,
   busy: false,
   selectedPath: null,
@@ -179,7 +171,7 @@ const resolvedProjectId = computed<string | null>(() =>
 )
 const flowRef = computed(() => props.flow)
 const {
-  nodes, branch, commit, loading, error, refreshError, changes, slotWritable, aiBusy, aiActivityKnown, reading, reload,
+  nodes, commit, loading, error, refreshError, changes, slotWritable, aiBusy, aiActivityKnown, reading, reload,
 } = useFlowFileExplorer(resolvedProjectId, flowRef)
 
 const reconnecting = useRequestRecovery(
@@ -187,30 +179,6 @@ const reconnecting = useRequestRecovery(
   () => loading.value,
   notice => notice.path === `/api/v1/projects/${encodeURIComponent(resolvedProjectId.value ?? '')}/git/groups/${encodeURIComponent(props.flow?.groupId ?? '')}/tree`,
 )
-
-const projectName = computed(() => {
-  const pid = resolvedProjectId.value ?? ''
-  return projectStore.projectNameOf(pid) || pid
-})
-
-/** The Flow's Group (a `module` above its node) in any cached variant of the project tree. */
-const scopeGroupLabel = computed<string | null>(() => {
-  if (props.groupLabel) return props.groupLabel
-  const pid = resolvedProjectId.value
-  const gid = props.flow?.groupId
-  if (!pid || !gid) return null
-  for (const terminal of [false, true]) {
-    for (const archived of [false, true]) {
-      const tree = projectStore.getCachedGroupTree(pid, terminal, archived)
-      if (!tree) continue
-      const byId = new Map(tree.map((node) => [node.id, node]))
-      let node = byId.get(gid)
-      while (node && node.kind !== 'module') node = node.parentId ? byId.get(node.parentId) : undefined
-      if (node) return node.title || node.label
-    }
-  }
-  return null
-})
 
 const filter = ref<ExplorerFilter>('all')
 const query = ref('')

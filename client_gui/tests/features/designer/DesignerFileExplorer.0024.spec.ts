@@ -142,7 +142,7 @@ async function settle() {
 async function mountExplorer(props: Record<string, unknown> = {}, pinia: Pinia = createPinia()) {
   setActivePinia(pinia)
   const wrapper = mount(DesignerFileExplorer, {
-    props: { projectId: PID, flow: FLOW_A, groupLabel: '인증', ...props },
+    props: { projectId: PID, flow: FLOW_A, ...props },
     global: { plugins: [i18n, pinia] },
   })
   mounted.push(wrapper)
@@ -160,13 +160,13 @@ async function expand(w: VueWrapper, path: string) {
 }
 
 describe('Designer File Explorer — tree, scope and interaction', () => {
-  it('shows the active Flow tree with its scope, folders first, and expands/collapses by click and keys', async () => {
+  it('shows the active Flow tree, folders first, and expands/collapses by click and keys', async () => {
     const w = await mountExplorer()
-    // the active Flow name is not repeated above the tree.
-    expect(w.find('[data-test="dfx-scope-name"]').exists()).toBe(false)
+    // F152: nothing sits above the tree — no scope line (Group / branch / state) and no root row.
+    expect(w.find('[data-test="dfx-scope"]').exists()).toBe(false)
+    expect(w.find('[data-test="dfx-root"]').exists()).toBe(false)
     expect(w.text()).not.toContain('로그인 오류 수정')
-    expect(w.get('[data-test="dfx-scope-group"]').text()).toBe('인증')
-    expect(w.get('[data-test="dfx-scope-branch"]').text()).toBe('flow-0001')
+    expect(w.text()).not.toContain('flow-0001')
     expect(rowPaths(w)).toEqual(['docs', 'src', 'README.md'])
     expect(w.get('[role="tree"]').exists()).toBe(true)
 
@@ -382,8 +382,6 @@ describe('Designer File Explorer — readonly / permission / busy protection', (
   it('is writable only with a writable slot, a confirmed idle AI state and no readonly/busy prop', async () => {
     const w = await mountExplorer()
     expect((await selectIntent(w)).canMutate).toBe(true)
-    expect(w.find('[data-test="dfx-scope-readonly"]').exists()).toBe(false)
-    expect(w.find('[data-test="dfx-scope-busy"]').exists()).toBe(false)
   })
 
   it.each([
@@ -394,11 +392,10 @@ describe('Designer File Explorer — readonly / permission / busy protection', (
     ['AI activity unknown', () => { server.active = 'fail' }, {}, 'readonly'],
     ['readonly prop', () => {}, { readonly: true }, 'readonly'],
     ['busy prop', () => {}, { busy: true }, 'busy'],
-  ] as const)('locks mutation when %s', async (_name, arrange, props, flag) => {
+  ] as const)('locks mutation when %s', async (_name, arrange, props) => {
     arrange()
     const w = await mountExplorer(props)
     expect((await selectIntent(w)).canMutate).toBe(false)
-    expect(w.find(`[data-test="dfx-scope-${flag}"]`).exists()).toBe(true)
   })
 
   it('drops the previous writable state when switching to a Flow whose status cannot be read', async () => {
@@ -412,7 +409,6 @@ describe('Designer File Explorer — readonly / permission / busy protection', (
     await row(w, 'lib/search.ts').trigger('click')
     const all = w.emitted('select')!
     expect((all[all.length - 1][0] as { canMutate: boolean }).canMutate).toBe(false)
-    expect(w.find('[data-test="dfx-scope-readonly"]').exists()).toBe(true)
   })
 
   it('drops write access when a refresh of the same Flow cannot confirm it', async () => {
