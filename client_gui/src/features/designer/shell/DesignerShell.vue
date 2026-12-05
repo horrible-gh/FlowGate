@@ -162,7 +162,6 @@
       :cancel-label="t('gui.designer.archive.cancel')" icon="alert" data-test="designer-archive-confirm"
       @confirm="confirmArchive" @cancel="archiveConfirmFlowId = null" />
     <ToastHost :toasts="shownToasts" :dismiss-label="t('gui.common.close')" placement="top" @dismiss="dismissToast" />
-    <DesignerRestoreNotice :notice="restoreNotice" @close-tabs="restore.closeAllTabs" />
   </div>
 </template>
 
@@ -255,7 +254,7 @@ import DesignerOpenDialog from '../fileMenu/DesignerOpenDialog.vue'
 import { PALETTE_DRAG_MIME, type PaletteItemDefinition } from '@/features/palette/paletteCatalog'
 import DesignerContextMenu from '../contextMenu/DesignerContextMenu.vue'
 import { useDesignerContextMenu, type DesignerMenuServerDeps, type MenuActionResult } from '../contextMenu/attach/designerMenuConnector'
-import type { ExplorerSelection } from '@/features/project/explorer/projectExplorerTree'
+import { projectNodeId, type ExplorerSelection } from '@/features/project/explorer/projectExplorerTree'
 import {
   DESIGNER_ARRANGE_GROUPS,
   arrangeSelectionMinimum,
@@ -281,7 +280,6 @@ import { useShellToasts, v01RunErrorKey } from './useShellToasts'
 import { useRunResults } from './useRunResults'
 import { useDesignerFileMenu, type FileMenuDialog } from './useDesignerFileMenu'
 import { useDesignerRestore } from './useDesignerRestore'
-import DesignerRestoreNotice from './DesignerRestoreNotice.vue'
 import { useFlowArchive } from './useFlowArchive'
 
 const emit = defineEmits<{
@@ -397,6 +395,15 @@ watch(projectId, () => { flowBaseTarget.value = null }, { flush: 'sync' })
 // The Project Explorer's current selection, kept for Group Close (which Group to fold) and for the
 // default Group of New Flow. It is not a work target (0042): nothing here activates on it.
 const explorerSelection = ref<ExplorerSelection>(null)
+// F150: the open Project the Explorer selection is in — its root row, or the cached tree that holds its Group / Flow row.
+function selectedProjectId(): string | null {
+  const selected = explorerSelection.value
+  if (!selected) return null
+  const open = projectStore.openProjectIds
+  if (selected.kind === 'project') return open.find((pid) => projectNodeId(pid) === selected.id) ?? null
+  return open.find((pid) => [false, true].some((terminal) => [false, true].some((archived) =>
+    projectStore.getCachedGroupTree(pid, terminal, archived)?.some((node) => node.id === selected.id)))) ?? null
+}
 // The open Groups the Project Explorer reports (update:expanded); the F5 restore keeps them.
 const explorerExpanded = ref<readonly string[]>([])
 
@@ -445,10 +452,15 @@ function onTopCommand(command: DesignerTopCommand) {
     case 'project.open':
       projectStore.openDialog()
       return
-    case 'project.close':
-      projectStore.closeCurrentProject(center.state.tabs.map((tab) => tab.projectId))
+    case 'project.close': {
+      // F150: the Project of the row selected in the Explorer, else the active tab's.
+      const tabProjectIds = center.state.tabs.map((tab) => tab.projectId)
+      const selected = selectedProjectId()
+      if (selected) projectStore.closeProject(selected, tabProjectIds)
+      else projectStore.closeCurrentProject(tabProjectIds)
       projectStore.clearDesignerSession()
       return
+    }
     case 'group.new':
       dialog.value = 'group-new'
       return
@@ -589,7 +601,6 @@ function onTopCommand(command: DesignerTopCommand) {
 
 const restore = useDesignerRestore({ center, layout, projectId, explorerSelection, explorerExpanded, runResult, requestExplorer, menuToast })
 const restoreError = restore.restoreError
-const restoreNotice = restore.notice
 
 const {
   archiveState, archiveRunActive, archiveRunActiveFor, archiveReason, archiveConfirmFlowId,

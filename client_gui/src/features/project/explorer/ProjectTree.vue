@@ -21,7 +21,7 @@
       :menu="menu"
       @select="emit('select-project', $event)"
       @toggle="emit('toggle', $event)"
-      @contextmenu="emit('context', $event, { kind: 'project' })"
+      @contextmenu="emit('context', $event, { kind: 'project', more: true })"
       @menu="emit('context', $event, { kind: 'project', more: true })"
     >
       <slot name="notice" />
