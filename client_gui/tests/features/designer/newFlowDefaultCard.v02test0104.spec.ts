@@ -2,14 +2,13 @@
  * F104-2 (flowgate.v02test.0104.0001-R, A: R1~R4): a new Flow's default 요구사항 card is placed and saved whichever of
  * the canvas read and the archive read answers first. While the archive state is unknown the Flow is read only, so
  * the seed waits for it instead of being dropped; an archived Flow gets no card; a card that could not be placed or
- * saved is told on the Canvas. The earlier seed tests ran without `readArchive` and could not see this race.
+ * saved is stored as the Flow's draft notice (F146: no strip shows it on the Canvas). The earlier seed tests ran without `readArchive` and could not see this race.
  */
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@shared/i18n'
 import { registerAppMessages } from '@/app/i18n'
 import { createDesignerCenterSession, type CanvasNodeSpec, type DesignerCenterSession } from '@/features/designer/center/designerCenterSession'
-import DraftActionNotice from '@/features/designer/center/edit/DraftActionNotice.vue'
 import type { FlowGraph } from '@/features/designer/center/graph/flowGraph'
 import type { FlowDraftContent, FlowGraphSource } from '@/features/designer/center/graph/flowGraphSource'
 
@@ -234,24 +233,5 @@ describe('F104-2 new Flow default 요구사항 card vs the archive read', () => 
     await settle()
     expect(session.state.edits.f1?.notice).toEqual({ kind: 'error', code: 'default_card_save_failed' })
     session.dispose()
-  })
-
-  it('shows the default card notices in their own words: not placed (drag it) apart from not saved yet (retried)', () => {
-    i18n.global.locale.value = 'ko'
-    const text = (code: string) => {
-      const w = mount(DraftActionNotice, { props: { notice: { kind: 'error', code } }, global: { plugins: [i18n] } })
-      const alert = w.get('[data-test="designer-draft-notice"]')
-      expect(alert.attributes('data-code')).toBe(code)
-      const shown = alert.text()
-      w.unmount()
-      return shown
-    }
-    for (const code of ['default_card_not_placed', 'default_card_archive_unknown']) {
-      expect(text(code)).toContain('기본 요구사항 카드를 놓지 못했습니다')
-      expect(text(code)).toContain('팔레트')
-    }
-    const saving = text('default_card_save_failed')
-    expect(saving).toContain('아직 저장하지 못했습니다')
-    expect(saving).not.toContain('팔레트')
   })
 })
