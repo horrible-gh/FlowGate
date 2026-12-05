@@ -7,7 +7,7 @@
 export const contextMenuMessages = {
   ko: {
     baseBranch: '베이스 브랜치', archive: '아카이브', restore: '복원', groupArchive: '그룹 아카이브', groupRestore: '그룹 복원', groupDelete: '그룹 삭제',
-    menu: '메뉴', newGroup: '새 그룹', projectInfo: '프로젝트 정보', newFlow: '새 플로우',
+    menu: '메뉴', newGroup: '새 그룹', projectInfo: '프로젝트 정보', newFlow: '새 플로우', refresh: '새로 고침', closeProject: '프로젝트 닫기',
     rename: '이름 변경', info: '정보', delete: '삭제', open: '열기', newFolder: '새 폴더',
     newFile: '새 파일', download: '다운로드', upload: '업로드', git: 'Git', changes: '수정 확인',
     revert: '되돌리기', history: '이력', close: '닫기', closeOthers: '다른 탭 닫기', closeAll: '전체 닫기',
@@ -17,7 +17,7 @@ export const contextMenuMessages = {
   },
   en: {
     baseBranch: 'Base branch', archive: 'Archive', restore: 'Restore', groupArchive: 'Archive group', groupRestore: 'Restore group', groupDelete: 'Delete group',
-    menu: 'Menu', newGroup: 'New group', projectInfo: 'Project information', newFlow: 'New flow',
+    menu: 'Menu', newGroup: 'New group', projectInfo: 'Project information', newFlow: 'New flow', refresh: 'Refresh', closeProject: 'Close project',
     rename: 'Rename', info: 'Information', delete: 'Delete', open: 'Open', newFolder: 'New folder',
     newFile: 'New file', download: 'Download', upload: 'Upload', git: 'Git', changes: 'View changes',
     revert: 'Revert', history: 'History', close: 'Close', closeOthers: 'Close other tabs', closeAll: 'Close all tabs',
@@ -27,7 +27,7 @@ export const contextMenuMessages = {
   },
   ja: {
     baseBranch: 'ベースブランチ', archive: 'アーカイブ', restore: '復元', groupArchive: 'グループをアーカイブ', groupRestore: 'グループを復元', groupDelete: 'グループを削除',
-    menu: 'メニュー', newGroup: '新規グループ', projectInfo: 'プロジェクト情報', newFlow: '新規フロー',
+    menu: 'メニュー', newGroup: '新規グループ', projectInfo: 'プロジェクト情報', newFlow: '新規フロー', refresh: '再読み込み', closeProject: 'プロジェクトを閉じる',
     rename: '名前を変更', info: '情報', delete: '削除', open: '開く', newFolder: '新規フォルダー',
     newFile: '新規ファイル', download: 'ダウンロード', upload: 'アップロード', git: 'Git', changes: '変更を確認',
     revert: '元に戻す', history: '履歴', close: '閉じる', closeOthers: '他のタブを閉じる', closeAll: 'すべて閉じる',

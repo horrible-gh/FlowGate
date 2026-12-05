@@ -41,9 +41,6 @@ export default {
     tab_chat_end: { done: 'チャットの回答が終わりました', failed: 'チャットの回答が完了しませんでした' },
     graph_loading: 'グラフを読み込み中',
     graph_load_failed: 'グラフを読み込めませんでした',
-    draft_action_failed: "操作を完了できませんでした。最新のフローを確認してから、もう一度お試しください。({code})",
-    default_card_failed: "新しいフローの既定の要件カードを配置できませんでした。パレットから要件カードをドラッグして配置してください。({code})",
-    default_card_save_failed: "新しいフローの既定の要件カードをまだ保存できていません。カードはキャンバスに残り、保存を自動で再試行します。({code})",
     document_storage_unwritable: '保存失敗: 文書ストレージエラー。編集内容は保持されています。',
     retry: '再試行',
     sample_data: 'サンプルデータ',
@@ -406,6 +403,7 @@ export default {
     no_groups: 'グループがありません。',
     no_flows: 'フローがありません。',
     group_menu: 'グループメニュー',
+    project_menu: 'プロジェクトメニュー',
     no_results: '一致するプロジェクト・グループ・フローがありません。',
     reconnecting: '再接続中…',
     // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
@@ -479,5 +477,13 @@ export default {
     tool_palette: 'パレット',
     tool_conversation: '会話',
     tool_git: 'Git',
+    // F148-6: the notice after a restore from localStorage.
+    restore_notice: {
+      title: '前回の作業画面を再度開きました',
+      summary: 'プロジェクト {projects}件 · Flow タブ {tabs}件',
+      summary_active: 'プロジェクト {projects}件 · Flow タブ {tabs}件 · アクティブ {flow}({project})',
+      dropped: '削除された Flow {count}件を除いて開きました。',
+      close_tabs: 'タブをすべて閉じる',
+    },
   },
 }

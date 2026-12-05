@@ -462,6 +462,7 @@ export default {
     imported: '가져왔습니다.',
     import_permission: '프로젝트 설정 권한이 필요합니다',
     import_exists: '같은 이름의 로컬 브랜치({name})가 이미 있어 가져오지 않았습니다.',
+    import_reserved: 'fg/ 로 시작하는 이름은 FlowGate 전용이라 가져올 수 없습니다.',
     import_failed: '원격 브랜치를 가져오지 못했습니다. 원격 연결을 확인하세요.',
     search_placeholder: '검색',
     close: '닫기',

@@ -102,7 +102,6 @@
           :discards="discards"
           @node-menu="chooseCardMenu"
         />
-        <DraftActionNotice :notice="edit?.notice ?? null" />
         <RevisionNotice v-if="load?.status === 'ready'" :graph="load.graph" />
       </template>
     </div>
@@ -142,7 +141,6 @@ import { cardNodeRun } from './graph/cardStateView'
 import type { FlowGraphNodeRun } from './graph/flowGraph'
 import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
 import RevisionNotice from './RevisionNotice.vue'
-import DraftActionNotice from './edit/DraftActionNotice.vue'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
 import CardDiscardDialog from './run/CardDiscardDialog.vue'
 
@@ -208,7 +206,7 @@ const discards = computed(() => (activeTab.value ? (props.center.cardDiscards?.(
  */
 /** how each Flow's last chat answer ended, as the finish event said (taken once by the marks). */
 const chatFinishes: Record<string, FlowTabChatEnd> = {}
-const tabChatStates = useFlowChatActivity(() => props.center.state.projectId, () => props.center.state.tabs.map(tab => tab.flowId),
+const tabChatStates = useFlowChatActivity(() => [...new Set(props.center.state.tabs.map(tab => tab.projectId))], () => props.center.state.tabs.map(tab => tab.flowId),
   (flowId, failed) => { chatFinishes[flowId] = failed ? 'failed' : 'done' })
 // Read the same current gate and integration facts as the Canvas, for every open Flow.
 const tabConflicts = computed(() => {
@@ -261,6 +259,7 @@ const tabArchived = computed(() => ({ ...archiveShown }))
 
 const tabMarks = useFlowTabMarks({
   projectId: () => props.center.state.projectId,
+  projectOf: (flowId) => props.center.state.tabs.find((tab) => tab.flowId === flowId)?.projectId ?? null,
   tabs: () => props.center.state.tabs.map((tab) => tab.flowId),
   activeFlowId: () => props.center.state.activeFlowId,
   runs: () => {
@@ -357,10 +356,10 @@ const timeMachineNumbers = computed(() => {
   overflow: hidden;
 }
 
-/* F116-9: the notices (refused edit, revision) are strips in this column, never laid over the
-   Canvas — the Canvas takes the height they leave, so however small it is, no notice covers a card. The Canvas
-   fills its own box (absolute, inset 0) — here it is a flex item instead. It keeps at least 30% of the area:
-   the refused-edit strip is capped (25%) and shrinks and scrolls inside, never the Canvas down to nothing. */
+/* F116-9: the revision notice is a strip in this column, never laid over the Canvas — the Canvas takes the
+   height it leaves, so however small it is, no notice covers a card. The Canvas fills its own box (absolute,
+   inset 0) — here it is a flex item instead, keeping at least 30% of the area.
+   F146: no strip tells a refused edit or line change on the Canvas any more (the refusal strip is removed). */
 .designer-center-canvas-area > :deep(.flow-canvas) {
   position: relative;
   inset: auto;

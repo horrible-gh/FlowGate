@@ -332,6 +332,20 @@ def test_a_record_made_before_lines_merges_into_the_flow_branch_and_waits_in_its
         == [2, 10, None, None, None, None]
 
 
+def test_a_fg_flow_branch_names_its_lines_under_fg_line():
+    flow_branch = "fg/flow/v02test/0147"
+    assert lines.branch_of(flow_branch, 1) == flow_branch
+    assert lines.branch_of(flow_branch, 2) == "fg/line/v02test/0147/02"
+    names = ("fg/line/v02test/0147/02", "fg/line/v02test/0147/10", "fg/line/v02test/0147/2",
+             "fg/line/v02test/0147/002", "fg/line/v02test/0147/01", "fg/flow/v02test/0147_02",
+             "fg/line/v02test/01470/02", flow_branch)
+    assert [lines.line_no_of(flow_branch, n) for n in names] == [2, 10, None, None, None, None, None, None]
+    assert lines.merge_branch({"line_no": 2, "line_branch": "fg/line/v02test/0147/02"}, flow_branch) \
+        == "fg/line/v02test/0147/02"
+    with pytest.raises(port.GraphSourceError):
+        lines.merge_branch({"line_no": 2, "line_branch": "fg/flow/v02test/0147_02"}, flow_branch)
+
+
 # -- an existing line branch: reused, moved forward, or refused --------------------------------------------------------
 
 def test_an_existing_line_branch_moves_forward_but_is_never_moved_off_work_it_holds(flow):
@@ -666,6 +680,28 @@ def test_the_group_slot_cleanup_takes_the_line_worktrees_and_only_merged_line_br
     assert repo.git("for-each-ref", "--format=%(refname:short)", "refs/heads/group_*") == "group_03"
     worktree_service._cleanup_line_slots(repo.group, "proj", "group", force=True)   # a disposed group
     assert repo.git("for-each-ref", "refs/heads/group_*") == ""
+
+
+def test_the_group_slot_cleanup_takes_the_fg_line_worktrees_beside_the_flow_worktree(flow):
+    from flowgate.infra.git.worktree import service as worktree_service
+    repo = flow.repo
+    base = repo.git("rev-parse", "HEAD")
+    flow_branch = "fg/flow/m/0001"
+    repo.git("branch", flow_branch, base)
+    flow_root = lines.attach(repo.group, flow.storage / "src" / "proj" / flow_branch, flow_branch)
+    roots = {}
+    for number in ("02", "03"):
+        name = "fg/line/m/0001/" + number
+        repo.git("branch", name, base)
+        roots[name] = lines.attach(repo.group, flow.storage / "src" / "proj" / name, name)
+        assert flow_root not in roots[name].parents
+        _work(roots[name], number + ".txt")
+    _commit_in(repo.group, "merge", "--no-ff", "-qm", "Merge line 2", "fg/line/m/0001/02")
+    worktree_service._cleanup_line_slots(repo.group, "proj", flow_branch, force=False)
+    assert not any(root.exists() for root in roots.values()) and flow_root.is_dir()
+    assert repo.git("for-each-ref", "--format=%(refname:short)", "refs/heads/fg/line") == "fg/line/m/0001/03"
+    worktree_service._cleanup_line_slots(repo.group, "proj", flow_branch, force=True)
+    assert repo.git("for-each-ref", "refs/heads/fg/line") == ""
 
 
 # -- wiring: the run read and the run's end ---------------------------------------------------------------------------

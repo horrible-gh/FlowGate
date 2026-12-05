@@ -43,7 +43,9 @@ def group(p: Proj, seq: int, *, wf_done: bool = False) -> str:
 
 
 def branch(gid: str) -> str:
-    return gid.replace(".", "_")
+    from flowgate.infra.git.worktree.service import worktree_branch_name
+    pid, module, _ = gid.split(".", 2)
+    return worktree_branch_name(pid, module, gid)
 
 
 def work(p: Proj, gid: str, path: str, content: str) -> str:

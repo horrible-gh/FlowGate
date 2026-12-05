@@ -7,6 +7,7 @@
     "Check the applicable instructions and work scope before proceeding.",
     "Read the full user policy in question/policy. Use question/precheck to look for prior answers.",
     "Make changes in the assigned workspace and report the changed files. In continuous runs, proceed with decisions you can make independently. Register a document question when missing information prevents progress. For bounded TR verification see submit/self_check.",
-    "Never record the Bearer token in logs, work reports, or other artifacts."
+    "Never record the Bearer token in logs, work reports, or other artifacts.",
+    "FlowGate creates branches. Do not create regular branches (`refs/heads`) for backups or temporary merges. Keep backups in the hidden ref `refs/flowgate/backup/<Flow>/<timestamp>`, and do temporary merges on a detached HEAD. Never create or rename a branch that starts with `fg/`."
   ]
 }

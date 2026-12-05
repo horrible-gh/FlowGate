@@ -41,9 +41,6 @@ export default {
     tab_chat_end: { done: '채팅 답변이 끝났습니다', failed: '채팅 답변이 끝나지 못했습니다' },
     graph_loading: '그래프를 불러오는 중',
     graph_load_failed: '그래프를 불러오지 못했습니다',
-    draft_action_failed: "작업을 완료하지 못했습니다. 최신 플로우를 확인한 뒤 다시 시도하세요. ({code})",
-    default_card_failed: "새 플로우의 기본 요구사항 카드를 놓지 못했습니다. 팔레트에서 요구사항 카드를 끌어다 놓으세요. ({code})",
-    default_card_save_failed: "새 플로우의 기본 요구사항 카드를 아직 저장하지 못했습니다. 카드는 화면에 그대로 있고 자동으로 다시 저장합니다. ({code})",
     document_storage_unwritable: '저장 실패: 문서 저장소 오류. 편집 내용은 유지됩니다.',
     retry: '다시 시도',
     sample_data: '샘플 데이터',
@@ -413,6 +410,7 @@ export default {
     no_groups: '그룹이 없습니다.',
     no_flows: '플로우가 없습니다.',
     group_menu: '그룹 메뉴',
+    project_menu: '프로젝트 메뉴',
     no_results: '일치하는 프로젝트, 그룹, 플로우가 없습니다.',
     reconnecting: '다시 연결하는 중…',
     // flowgate.v02test.0077 — Flow / card numbers in the sidebar.
@@ -486,5 +484,13 @@ export default {
     tool_palette: '팔레트',
     tool_conversation: '대화',
     tool_git: 'Git',
+    // F148-6: the notice after a restore from localStorage.
+    restore_notice: {
+      title: '지난번 작업 화면을 다시 열었습니다',
+      summary: '프로젝트 {projects}개 · Flow 탭 {tabs}개',
+      summary_active: '프로젝트 {projects}개 · Flow 탭 {tabs}개 · 활성 {flow}({project})',
+      dropped: '지워진 Flow {count}개는 빼고 열었습니다.',
+      close_tabs: '탭 모두 닫기',
+    },
   },
 }

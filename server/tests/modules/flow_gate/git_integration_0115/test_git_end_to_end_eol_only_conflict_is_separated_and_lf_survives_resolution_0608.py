@@ -97,7 +97,7 @@ class TestGitEndToEnd(_Scenario):
         _git(["push", "origin", "main"], cwd=seedwt)
 
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0608")
+        wt = src_root("GitProj", "fg/flow/default/0608")
         theirs = lines[:]
         theirs[5] = "msg_5: 'text 5 (group)',\n"
         (wt / "i18n_en.ts").write_bytes("".join(theirs).encode())

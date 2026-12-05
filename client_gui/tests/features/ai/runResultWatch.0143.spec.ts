@@ -554,7 +554,8 @@ describe('R7 — F5: the watch comes back from the snapshot, a shown result is n
       expect(saved.watches).toEqual([{ flowId: 'f', runId: 'run_1', commandSeq: 5, afterSeq: 4 }])
       // Through the snapshot as sessionStorage keeps it.
       const snapshot = parseDesignerSession(JSON.stringify({
-        v: 1, projectId: 'p', explorer: { selection: null, expandedGroupIds: [] }, tabs: [{ flowId: 'f', name: 'F', groupId: null }],
+        v: 2, projectId: 'p', projects: [{ projectId: 'p', expandedGroupIds: [] }], explorer: { selection: null, expandedGroupIds: [] },
+        tabs: [{ projectId: 'p', flowId: 'f', name: 'F', groupId: null }],
         activeFlowId: 'f', leftMode: 'project', rightTool: 'palette', runWatches: saved.watches, runSeen: saved.seen,
       }))!
       expect(snapshot.runWatches).toEqual(saved.watches)
@@ -600,7 +601,7 @@ describe('R7 — F5: the watch comes back from the snapshot, a shown result is n
 
   it('the snapshot keeps only the entries that read, and the shown results stay bounded', async () => {
     const snapshot = parseDesignerSession(JSON.stringify({
-      v: 1, projectId: 'p', explorer: { selection: null, expandedGroupIds: [] }, tabs: [], activeFlowId: null,
+      v: 2, projectId: 'p', projects: [{ projectId: 'p', expandedGroupIds: [] }], explorer: { selection: null, expandedGroupIds: [] }, tabs: [], activeFlowId: null,
       leftMode: 'project', rightTool: 'palette',
       runWatches: [{ flowId: 'f', runId: 'run_1', commandSeq: 5, afterSeq: 4 }, { flowId: '', runId: 'r' }, 'x',
         { flowId: 'g', runId: null, commandSeq: 3, afterSeq: 1 }],
@@ -610,7 +611,7 @@ describe('R7 — F5: the watch comes back from the snapshot, a shown result is n
     expect(snapshot.runWatches).toEqual([{ flowId: 'f', runId: 'run_1', commandSeq: 5, afterSeq: 4 }])
     expect(snapshot.runSeen).toEqual([{ flowId: 'f', keys: ['a'] }])
     const plain = parseDesignerSession(JSON.stringify({
-      v: 1, projectId: 'p', explorer: { selection: null, expandedGroupIds: [] }, tabs: [], activeFlowId: null,
+      v: 2, projectId: 'p', projects: [{ projectId: 'p', expandedGroupIds: [] }], explorer: { selection: null, expandedGroupIds: [] }, tabs: [], activeFlowId: null,
       leftMode: 'project', rightTool: 'palette',
     }))!
     expect('runWatches' in plain).toBe(false)

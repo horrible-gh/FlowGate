@@ -91,7 +91,7 @@ class TestGitEndToEnd(_Scenario):
         _git(["push", "origin", "main"], cwd=seedwt)
 
         assert svc.ensure_worktree("gitprj", "default", group) == "ok"
-        wt = src_root("GitProj", "gitprj_default_0149")
+        wt = src_root("GitProj", "fg/flow/default/0149")
         (wt / "flags.txt").write_text("enabled = theirs_rule\n", encoding="utf-8")
 
         (seedwt / "flags.txt").write_text("enabled = ours_rule\n", encoding="utf-8")
