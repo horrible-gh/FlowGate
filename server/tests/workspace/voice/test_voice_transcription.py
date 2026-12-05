@@ -1,0 +1,217 @@
+"""Transcription: POST /voice/transcriptions, POST /voice/test and the audio conversion step."""
+import pytest
+
+from flowgate.workspace.voice import preferences
+from flowgate.workspace.voice.errors import VoiceError
+from flowgate.workspace.voice.runtime import MAX_AUDIO_BYTES, convert
+from testkit.fakes.workspace_voice import WAV
+
+FILE = {"file": ("voice.wav", WAV, "audio/wav")}
+TINY = {"voice_service": "fake-whisper", "voice_model": "tiny"}
+
+
+def code(response):
+    return response.json()["error"]["code"]
+
+
+# ── POST /voice/transcriptions ──────────────────────────────────────────────
+
+def test_transcription_returns_the_text_of_the_default_model(client, voice):
+    voice.ready("fake-whisper", "base")
+
+    response = client.post("/api/v1/voice/transcriptions", files=FILE)
+
+    body = response.json()
+    assert response.status_code == 200 and body["ok"] is True and body["text"] == voice.transcript
+    assert (body["service"], body["model"]) == ("fake-whisper", "base") and isinstance(body["elapsed_ms"], int)
+    assert voice.starts == [("fake-whisper", "base.bin")] and voice.transcriptions == ["decoded.wav"]
+
+
+def test_transcription_uses_the_model_named_in_the_request(client, voice):
+    voice.ready("fake-whisper", "base")
+    voice.mark_installed("fake-whisper", "tiny")
+
+    response = client.post("/api/v1/voice/transcriptions", files=FILE, data={"service": "fake-whisper", "model": "tiny"})
+
+    assert response.status_code == 200 and response.json()["model"] == "tiny"
+    assert voice.starts == [("fake-whisper", "tiny.bin")]
+
+
+def test_transcription_uses_the_users_saved_model_choice(worker_client, voice):
+    voice.ready("fake-whisper", "base")
+    voice.mark_installed("fake-whisper", "tiny")
+    preferences.save(worker_client.user["user_id"], TINY)
+
+    response = worker_client.post("/api/v1/voice/transcriptions", files=FILE)
+
+    assert response.status_code == 200 and response.json()["model"] == "tiny"
+
+
+def test_transcription_falls_back_to_the_default_when_the_saved_choice_was_removed(client, worker_client, voice):
+    voice.ready("fake-whisper", "base")
+    voice.mark_installed("fake-whisper", "tiny")
+    preferences.save(worker_client.user["user_id"], TINY)
+    assert client.delete("/api/v1/voice/services/fake-whisper/models/tiny").status_code == 200
+
+    response = worker_client.post("/api/v1/voice/transcriptions", files=FILE)
+
+    assert response.status_code == 200 and response.json()["model"] == "base"
+
+
+def test_transcription_while_voice_is_off_is_refused_before_the_audio_is_read(client, voice):
+    voice.mark_installed("fake-whisper", "base")
+    voice.configure(default=("fake-whisper", "base"))
+
+    response = client.post("/api/v1/voice/transcriptions", files={"file": ("a.wav", b"not audio", "audio/wav")})
+
+    assert response.status_code == 409 and code(response) == "voice_disabled"
+
+
+def test_transcription_without_a_default_model_is_refused(client, voice):
+    voice.configure(enabled=True)
+
+    response = client.post("/api/v1/voice/transcriptions", files=FILE)
+
+    assert response.status_code == 409 and code(response) == "voice_not_installed"
+
+
+def test_transcription_without_credentials_is_refused(api_client, voice):
+    assert api_client().post("/api/v1/voice/transcriptions", files=FILE).status_code == 401
+
+
+def test_transcription_without_a_file_is_rejected(client, voice):
+    response = client.post("/api/v1/voice/transcriptions", data={"service": "fake-whisper"})
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("fields, status, error", [
+    ({"service": "fake-whisper"}, 422, "voice_invalid_selection"),
+    ({"service": "nope", "model": "base"}, 404, "voice_unknown_service"),
+    ({"service": "fake-whisper", "model": "tiny"}, 409, "voice_not_installed"),
+    ({"service": "sherpa-onnx", "model": "sensevoice-small-int8"}, 410, "voice_model_retired"),
+])
+def test_transcription_selection_errors_have_their_own_codes(client, voice, fields, status, error):
+    voice.ready("fake-whisper", "base")
+
+    response = client.post("/api/v1/voice/transcriptions", files=FILE, data=fields)
+
+    assert response.status_code == status and code(response) == error
+
+
+def test_transcription_of_an_empty_file_is_refused(client, voice):
+    voice.ready("fake-whisper", "base")
+
+    response = client.post("/api/v1/voice/transcriptions", files={"file": ("a.wav", b"", "audio/wav")})
+
+    assert response.status_code == 413 and code(response) == "voice_audio_too_large"
+
+
+def test_transcription_of_something_that_is_not_audio_is_refused(client, voice):
+    voice.ready("fake-whisper", "base")
+
+    response = client.post("/api/v1/voice/transcriptions", files={"file": ("a.txt", b"not audio at all", "text/plain")})
+
+    assert response.status_code == 415 and code(response) == "voice_unsupported_format"
+    assert voice.commands == []
+
+
+@pytest.mark.parametrize("data", [WAV, bytes.fromhex("1a45dfa3") + b"\0" * 8, b"\0\0\0\x18ftypM4A ", b"ID3\x04\0\0\0",
+                                  b"\xff\xfb\x90\0"], ids=["wav", "webm", "m4a", "mp3-tag", "mp3-frame"])
+def test_transcription_accepts_every_supported_container(client, voice, data):
+    voice.ready("fake-whisper", "base")
+
+    response = client.post("/api/v1/voice/transcriptions", files={"file": ("a.bin", data, "application/octet-stream")})
+
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("switch, value, status, error", [
+    ("convert_fails", True, 415, "voice_unsupported_format"),
+    ("decoded_seconds", 0, 415, "voice_unsupported_format"),
+    ("decoded_seconds", 121, 422, "voice_duration_exceeded"),
+    ("convert_times_out", True, 422, "voice_conversion_timeout"),
+])
+def test_transcription_reports_what_the_conversion_found(client, voice, switch, value, status, error):
+    voice.ready("fake-whisper", "base")
+    setattr(voice, switch, value)
+
+    response = client.post("/api/v1/voice/transcriptions", files=FILE)
+
+    assert response.status_code == status and code(response) == error
+
+
+def test_transcription_reports_an_engine_that_fails(client, voice):
+    voice.ready("fake-whisper", "base")
+    voice.break_engine()
+
+    response = client.post("/api/v1/voice/transcriptions", files=FILE)
+
+    assert response.status_code == 503 and code(response) == "voice_module_unavailable"
+
+
+# ── POST /voice/test ────────────────────────────────────────────────────────
+
+def test_the_administrator_can_test_a_model_while_voice_is_off(client, voice):
+    voice.mark_installed("fake-whisper", "base")
+    voice.configure(default=("fake-whisper", "base"))
+
+    response = client.post("/api/v1/voice/test", files=FILE)
+
+    assert response.status_code == 200 and response.json()["text"] == voice.transcript
+
+
+def test_testing_for_an_ordinary_user_or_without_credentials_is_refused(worker_client, api_client, voice):
+    refused = worker_client.post("/api/v1/voice/test", files=FILE)
+
+    assert refused.status_code == 403 and code(refused) == "voice_admin_required"
+    assert api_client().post("/api/v1/voice/test", files=FILE).status_code == 401
+
+
+def test_testing_without_a_file_is_rejected(client, voice):
+    response = client.post("/api/v1/voice/test", data={"service": "fake-whisper", "model": "base"})
+
+    assert response.status_code == 422
+
+
+def test_testing_a_model_that_is_not_installed_is_refused(client, voice):
+    response = client.post("/api/v1/voice/test", files=FILE, data={"service": "fake-whisper", "model": "tiny"})
+
+    assert response.status_code == 409 and code(response) == "voice_not_installed"
+
+
+# ── convert ─────────────────────────────────────────────────────────────────
+
+def test_convert_can_produce_m4a_audio(voice, tmp_path):
+    voice.mark_installed("fake-whisper", "base")
+
+    target = convert(voice.service_dir("fake-whisper"), WAV, tmp_path, m4a=True)
+
+    assert target == tmp_path / "audio.m4a" and target.read_bytes() == b"m4a"
+    assert any("aac" in command for command in voice.commands)
+
+
+def test_convert_reports_an_m4a_encoder_that_fails(voice, tmp_path):
+    voice.mark_installed("fake-whisper", "base")
+    voice.encode_fails = True
+
+    with pytest.raises(VoiceError) as caught:
+        convert(voice.service_dir("fake-whisper"), WAV, tmp_path, m4a=True)
+
+    assert (caught.value.code, caught.value.status_code) == ("voice_conversion_failed", 422)
+
+
+def test_convert_refuses_audio_over_the_size_limit(voice, tmp_path):
+    with pytest.raises(VoiceError) as caught:
+        convert(voice.service_dir("fake-whisper"), b"RIFF" + b"\0" * MAX_AUDIO_BYTES, tmp_path)
+
+    assert (caught.value.code, caught.value.status_code) == ("voice_audio_too_large", 413)
+
+
+def test_convert_without_an_installed_ffmpeg_is_refused(voice, tmp_path):
+    voice.service_dir("fake-whisper").mkdir(parents=True)
+
+    with pytest.raises(VoiceError) as caught:
+        convert(voice.service_dir("fake-whisper"), WAV, tmp_path)
+
+    assert (caught.value.code, caught.value.status_code) == ("voice_not_installed", 409)
