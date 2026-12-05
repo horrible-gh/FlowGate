@@ -337,7 +337,7 @@ def _arm_store_fault(env, monkeypatch, stage) -> None:
         "config": (git_service.db_git, "get_config"),
         "lock_evidence": (git_service.db_git, "get_state"),
         "settled_jobs": (group_work_base.db_jobs, "jobs_of_group"),
-        "validate": (git_service.db_git, "get_state_by_branch"),
+        "validate": (git_service.db_git, "list_states_of_project_any"),
         "row_lock": (group_work_base, "lock_group_row"),
     }[stage]
     monkeypatch.setattr(owner, name, faulty(getattr(owner, name)))
