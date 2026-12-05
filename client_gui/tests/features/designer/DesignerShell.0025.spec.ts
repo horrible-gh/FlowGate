@@ -451,9 +451,12 @@ describe('DesignerShell — UI refinements (T0006)', () => {
     expect(files.text()).not.toMatch(/Base|대비|현재|Flow|플로우/)
     expect(files.text()).not.toContain('Canvas')
     expect(files.find('[data-test="dfx-base-label"]').exists()).toBe(false)
-    // F152: no scope line and no root row above the tree, not even the read-only state.
+    // F152: no scope line above the tree, not even the read-only state; the root row shows the
+    // project name only, without the gray branch / commit text.
     expect(files.find('[data-test="dfx-scope"]').exists()).toBe(false)
-    expect(files.find('[data-test="dfx-root"]').exists()).toBe(false)
+    expect(files.find('[data-test="dfx-root"]').exists()).toBe(true)
+    expect(files.find('[data-test="dfx-root-branch"]').exists()).toBe(false)
+    expect(files.find('[data-test="dfx-root-commit"]').exists()).toBe(false)
     expect(files.find('[data-path="src"]').exists()).toBe(true)
   })
 

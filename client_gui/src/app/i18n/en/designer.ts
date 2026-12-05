@@ -439,6 +439,7 @@ export default {
     changes_failed_short: 'Change check failed',
     folder_changed: '{n} changed file(s)',
     open_diff: 'View changes',
+    root_label: 'Project root',
     viewer_loading: 'Reading the file...',
     viewer_failed: 'Failed to read the file.',
     viewer_empty: 'The file is empty.',

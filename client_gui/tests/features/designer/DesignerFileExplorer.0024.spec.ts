@@ -162,9 +162,15 @@ async function expand(w: VueWrapper, path: string) {
 describe('Designer File Explorer — tree, scope and interaction', () => {
   it('shows the active Flow tree, folders first, and expands/collapses by click and keys', async () => {
     const w = await mountExplorer()
-    // F152: nothing sits above the tree — no scope line (Group / branch / state) and no root row.
+    // F152: no scope line (Group / branch / state) above the tree; the root row keeps only the
+    // project icon and name, without the gray branch / commit text.
     expect(w.find('[data-test="dfx-scope"]').exists()).toBe(false)
-    expect(w.find('[data-test="dfx-root"]').exists()).toBe(false)
+    expect(w.get('[data-test="dfx-root"]').attributes('aria-label')).toBe(i18n.global.t('gui.designer.file_explorer.root_label'))
+    expect(w.get('[data-test="dfx-root-name"]').text()).toBe(PID)
+    expect(w.find('[data-test="dfx-root-branch"]').exists()).toBe(false)
+    expect(w.find('[data-test="dfx-root-commit"]').exists()).toBe(false)
+    expect(w.get('[data-test="dfx-root"]').attributes('title')).toBeUndefined()
+    expect(w.text()).not.toContain('c0ffee')
     expect(w.text()).not.toContain('로그인 오류 수정')
     expect(w.text()).not.toContain('flow-0001')
     expect(rowPaths(w)).toEqual(['docs', 'src', 'README.md'])
