@@ -141,7 +141,6 @@ import { cardNodeRun } from './graph/cardStateView'
 import type { FlowGraphNodeRun } from './graph/flowGraph'
 import { gateHeaderState } from '../inspector/features/gateCard/gateHeaderModel'
 import RevisionNotice from './RevisionNotice.vue'
-import DraftActionNotice from './edit/DraftActionNotice.vue'
 import GraphTimeMachineDialog from './run/GraphTimeMachineDialog.vue'
 import CardDiscardDialog from './run/CardDiscardDialog.vue'
 
