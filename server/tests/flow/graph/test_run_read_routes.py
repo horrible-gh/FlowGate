@@ -1,0 +1,209 @@
+"""Read routes of runs: ``GET /flows/{flow_id}/runs`` (page of the Flow's runs), ``GET /runs/{run_id}``,
+``GET /runs/{run_id}/command-result``, ``GET /flows/{flow_id}/runs/revision-adoption`` (the pre-confirm assessment) and
+``GET /flows/{flow_id}/nodes/{node_key}/ai-invocations``."""
+import pytest
+
+from flowgate.flow.graph.store import definition_store
+from testkit.seed import flow_graph
+
+
+@pytest.fixture
+def line(flow, admin_user, held_ai):
+    return flow_graph.working_line(flow, admin_user, 2)
+
+
+def runs_path(flow):
+    return f"/api/v1/flows/{flow['group_id']}/runs"
+
+
+def test_run_list_of_a_flow_without_runs_is_empty(client, flow):
+    response = client.get(runs_path(flow))
+
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    assert (body["total"], body["items"], body["limit"], body["offset"]) == (0, [], 20, 0)
+
+
+def test_run_list_pages_the_flow_runs(client, flow, admin_user, line):
+    run = flow_graph.start(flow, admin_user)
+
+    first = client.get(runs_path(flow), params={"limit": 1})
+    beyond = client.get(runs_path(flow), params={"limit": 1, "offset": 1})
+
+    assert first.status_code == 200, first.json()
+    assert first.json()["total"] == 1
+    assert [item["run_id"] for item in first.json()["items"]] == [run["run_id"]]
+    assert beyond.json()["items"] == [] and beyond.json()["offset"] == 1
+
+
+@pytest.mark.parametrize("params, field", [
+    ({"limit": "0"}, "limit"),
+    ({"limit": "101"}, "limit"),
+    ({"limit": "x"}, "limit"),
+    ({"offset": "-1"}, "offset"),
+])
+def test_run_list_with_an_invalid_page_is_refused(client, flow, params, field):
+    response = client.get(runs_path(flow), params=params)
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "invalid_request"
+    assert [item["field"] for item in error["params"]["errors"]] == [field]
+
+
+def test_run_list_is_refused_without_credentials_permission_or_flow(api_client, client, flow, outsider):
+    assert api_client().get(runs_path(flow)).status_code == 401
+    assert api_client(outsider).get(runs_path(flow)).status_code == 403
+    assert client.get(f"/api/v1/flows/{flow['group_id']}x/runs").status_code == 404
+
+
+def test_run_read_answers_the_run_with_its_cards(client, flow, admin_user, line):
+    run = flow_graph.start(flow, admin_user)
+
+    response = client.get(f"/api/v1/runs/{run['run_id']}")
+
+    assert response.status_code == 200, response.json()
+    body = response.json()["run"]
+    assert body["run_id"] == run["run_id"] and body["status"] == "running"
+    assert {node["node_key"] for node in body["node_runs"]} == set(line["keys"].values())
+    assert body["open_node_keys"] == [line["keys"]["a"]]
+
+
+def test_run_read_is_refused_without_credentials_permission_or_run(api_client, client, flow, outsider, admin_user,
+                                                                   line):
+    run = flow_graph.start(flow, admin_user)
+
+    assert api_client().get(f"/api/v1/runs/{run['run_id']}").status_code == 401
+    assert api_client(outsider).get(f"/api/v1/runs/{run['run_id']}").status_code == 403
+    assert client.get(f"/api/v1/runs/{run['run_id']}x").status_code == 404
+
+
+def test_run_read_with_a_malformed_canvas_client_id_is_refused(client, flow, admin_user, line):
+    run = flow_graph.start(flow, admin_user)
+
+    response = client.get(f"/api/v1/runs/{run['run_id']}", headers={"x-canvas-client-id": "a/b"})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_command_result_answers_the_latest_command_of_the_run(client, flow, admin_user, line):
+    run = flow_graph.start(flow, admin_user, mode="full")
+
+    response = client.get(f"/api/v1/runs/{run['run_id']}/command-result")
+
+    assert response.status_code == 200, response.json()
+    result = response.json()["command_result"]
+    assert result["run_id"] == run["run_id"]
+    assert result["command_seq"] >= 1
+
+
+def test_command_result_of_a_command_the_run_never_had_is_not_found(client, flow, admin_user, line):
+    run = flow_graph.start(flow, admin_user)
+
+    response = client.get(f"/api/v1/runs/{run['run_id']}/command-result", params={"command_seq": "99999"})
+
+    assert response.status_code == 404
+    error = response.json()["error"]
+    assert error["code"] == "command_not_found" and error["params"]["command_seq"] == 99999
+
+
+@pytest.mark.parametrize("command_seq", ["0", "x", "-3"])
+def test_command_result_with_a_seq_that_is_not_positive_is_refused(client, flow, admin_user, line, command_seq):
+    run = flow_graph.start(flow, admin_user)
+
+    response = client.get(f"/api/v1/runs/{run['run_id']}/command-result", params={"command_seq": command_seq})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["params"]["errors"] == [{"field": "command_seq", "reason": "not_positive_integer"}]
+
+
+def test_command_result_is_refused_without_credentials_or_permission(api_client, flow, outsider, admin_user, line):
+    run = flow_graph.start(flow, admin_user)
+    path = f"/api/v1/runs/{run['run_id']}/command-result"
+
+    assert api_client().get(path).status_code == 401
+    assert api_client(outsider).get(path).status_code == 403
+
+
+def test_revision_adoption_without_a_run_is_adoptable(client, flow, admin_user):
+    flow_graph.linear(flow, admin_user, 1)
+
+    response = client.get(f"{runs_path(flow)}/revision-adoption")
+
+    assert response.status_code == 200, response.json()
+    assert response.json()["adoptable"] is True and response.json()["target"] is None
+
+
+def test_revision_adoption_while_the_run_is_running_tells_the_refusal(client, flow, admin_user, line):
+    run = flow_graph.start(flow, admin_user)
+
+    response = client.get(f"{runs_path(flow)}/revision-adoption")
+
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    assert body["adoptable"] is False
+    assert body["error"]["code"] == "run_already_active" and body["error"]["status"] == 409
+    assert body["error"]["params"]["run_id"] == run["run_id"] and body["error"]["message"]
+
+
+def test_a_newer_revision_with_an_added_card_is_adoptable_and_the_next_command_adopts_it(client, flow, admin_user):
+    first = flow_graph.linear(flow, admin_user, 1)
+    run = flow_graph.start(flow, admin_user)
+    record = definition_store.revision(flow["group_id"], first["revision_no"])
+    body = {"draft_version": 0,
+            "nodes": [dict(node, client_key=None) for node in record["nodes"]]
+            + [{"client_key": "tmp_b", "node_type": "custom", "label": "Added"}],
+            "edges": [dict(edge, client_key=None) for edge in record["edges"]]}
+    saved = client.put(f"/api/v1/flows/{flow['group_id']}/graph/draft", json=body).json()
+    confirmed = client.post(f"/api/v1/flows/{flow['group_id']}/graph/revisions",
+                            json={"draft_version": saved["draft_version"], "base_revision_no": first["revision_no"]})
+    assert confirmed.status_code == 201, confirmed.json()
+
+    assessment = client.get(f"{runs_path(flow)}/revision-adoption")
+    command = client.post(runs_path(flow), json={"mode": "full"})
+
+    assert assessment.status_code == 200, assessment.json()
+    assert assessment.json()["adoptable"] is True and assessment.json()["target"] == "revision"
+    assert command.status_code == 201, command.json()
+    assert command.json()["run"]["run_id"] == run["run_id"]
+    assert command.json()["run"]["revision_no"] == confirmed.json()["revision_no"]
+
+
+def test_revision_adoption_is_refused_without_credentials_permission_or_flow(api_client, client, flow, outsider):
+    assert api_client().get(f"{runs_path(flow)}/revision-adoption").status_code == 401
+    assert api_client(outsider).get(f"{runs_path(flow)}/revision-adoption").status_code == 403
+    assert client.get(f"/api/v1/flows/{flow['group_id']}x/runs/revision-adoption").status_code == 404
+    malformed = client.get(f"{runs_path(flow)}/revision-adoption", headers={"x-canvas-client-id": "?"})
+    assert malformed.status_code == 422
+
+
+def test_ai_invocations_of_a_card_without_any_are_an_empty_page(client, flow, admin_user):
+    keys = flow_graph.linear(flow, admin_user, 1)["keys"]
+
+    response = client.get(f"/api/v1/flows/{flow['group_id']}/nodes/{keys['a']}/ai-invocations")
+
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    assert body["node_key"] == keys["a"] and body["invocations"] == [] and body["next_cursor"] is None
+
+
+@pytest.mark.parametrize("params, field", [
+    ({"limit": "0"}, "query.limit"),
+    ({"limit": "two"}, "query.limit"),
+    ({"before_seq": "3"}, "query.before_inv_id"),
+    ({"color": "red"}, "query.color"),
+])
+def test_ai_invocations_with_an_invalid_query_are_refused(client, flow, params, field):
+    response = client.get(f"/api/v1/flows/{flow['group_id']}/nodes/gn_a/ai-invocations", params=params)
+
+    assert response.status_code == 422
+    assert field in [item["field"] for item in response.json()["error"]["params"]["errors"]]
+
+
+def test_ai_invocations_are_refused_without_credentials_permission_or_flow(api_client, client, flow, outsider):
+    path = f"/api/v1/flows/{flow['group_id']}/nodes/gn_a/ai-invocations"
+
+    assert api_client().get(path).status_code == 401
+    assert api_client(outsider).get(path).status_code == 403
+    assert client.get(f"/api/v1/flows/{flow['group_id']}x/nodes/gn_a/ai-invocations").status_code == 404
