@@ -427,8 +427,6 @@ export default {
     reconnecting: '다시 연결하는 중…',
     title: '파일',
     tree_label: '현재 플로우 파일 트리',
-    readonly: '읽기 전용',
-    busy: 'AI 작업 중',
     search: '찾기',
     search_placeholder: '파일/폴더 이름 찾기',
     filter_label: '파일 필터',

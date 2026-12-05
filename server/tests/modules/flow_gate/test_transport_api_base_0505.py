@@ -156,9 +156,10 @@ class TestResolveTransportApiBase:
         monkeypatch.setattr(settings, "FLOWGATE_AGENT_API_BASE", "not a valid origin")
         run = _run(PROD_OPERATOR)
         resolved = svc._resolve_transport_api_base(run)
-        # PROD_OPERATOR's own scheme (https) and path are kept -- only the host moves
-        # to loopback, exactly like the no-override dev-type computation.
-        assert resolved == "https://127.0.0.1:8089/flowgate/api/v1"
+        # PROD_OPERATOR's path is kept; the host moves to loopback and the scheme to
+        # plain http, because this server has no TLS listener of its own (https here
+        # belongs to the proxy in front).
+        assert resolved == "http://127.0.0.1:8089/flowgate/api/v1"
         assert "flowgate.example" not in resolved
 
     def test_reset_attempt_state_clears_the_cache_for_the_next_attempt(self, tmp_path):

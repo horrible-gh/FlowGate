@@ -420,8 +420,6 @@ export default {
     reconnecting: '再接続中…',
     title: 'ファイル',
     tree_label: '現在のフローのファイルツリー',
-    readonly: '読み取り専用',
-    busy: 'AI 作業中',
     search: '検索',
     search_placeholder: 'ファイル/フォルダ名を検索',
     filter_label: 'ファイルフィルター',

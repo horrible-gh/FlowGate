@@ -27,7 +27,10 @@ def _agent_base_unset(monkeypatch):
     ("operator", "expected"),
     [
         ("http://flowgate.stg/flowgate/api/v1", "http://127.0.0.1:8089/flowgate/api/v1"),
-        ("https://flowgate.stg/flowgate/api/v1/", "https://127.0.0.1:8089/flowgate/api/v1"),
+        # https means a TLS proxy in front: this server itself only speaks plain http on
+        # FLOWGATE_PORT, so neither the proxy's scheme nor its port is reused.
+        ("https://flowgate.stg/flowgate/api/v1/", "http://127.0.0.1:8089/flowgate/api/v1"),
+        ("https://flowgate.stg:8443/flowgate/api/v1", "http://127.0.0.1:8089/flowgate/api/v1"),
         ("http://10.1.2.3:9010/x", "http://127.0.0.1:9010/x"),
         ("http://localhost:8088/x?q=1", "http://127.0.0.1:8088/x?q=1"),
         ("http://[::1]:8123/x", "http://127.0.0.1:8123/x"),

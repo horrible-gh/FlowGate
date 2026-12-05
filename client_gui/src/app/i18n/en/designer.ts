@@ -420,8 +420,6 @@ export default {
     reconnecting: 'Reconnecting…',
     title: 'Files',
     tree_label: 'Current Flow file tree',
-    readonly: 'Read-only',
-    busy: 'AI running',
     search: 'Find',
     search_placeholder: 'Find a file or folder name',
     filter_label: 'File filter',
