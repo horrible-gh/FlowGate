@@ -187,6 +187,9 @@ def issue(
     continuation_auto_approve_item_seqs: Optional[list] = None,
     failure_origin_target_run_id: Optional[str] = None,
     failure_origin_before_marker: Optional[str] = None,
+    # the screen a chat AI call was made from ("mobile" / "desktop"; None = not told). Stored on a chat token
+    # only and never changed afterwards (flowgate.account.identity.tokens.client_device).
+    client_device: Optional[str] = None,
 ) -> dict:
     """Issue a token → return dict containing (raw_token, token_id, expires_at, scratch_dir).
 
@@ -277,6 +280,7 @@ def issue(
         # "execute" for a chat token issued in execute mode, else NULL.
         # Fixed at issue time like source_access.
         "command_access": None,
+        "client_device": client_device if action_scope == "chat" else None,
     }
 
     def _create_and_log() -> None:

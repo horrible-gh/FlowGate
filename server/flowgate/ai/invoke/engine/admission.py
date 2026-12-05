@@ -1410,6 +1410,9 @@ def start_run(
     # (user_pick / stored / last_answered / default_fallback; validated by the route). Recorded
     # on the run only -- provider selection never reads it.
     client_provider_origin: Optional[str] = None,
+    # a chat call's screen (mobile / desktop; validated by the route). Fixed on the chat token and kept on
+    # the run record; flowgate.account.identity.tokens.client_device reads it.
+    client_device: Optional[str] = None,
     # only meaningful for
     # action_scope="resolve_conflict" — whether THIS hop is the merge review's
     # explicit [수정 적용] conversation turn (vs. the ordinary resolve/[반려] retry/
@@ -2008,6 +2011,7 @@ def start_run(
                 continuation_auto_approve_item_seqs=(
                     continuation_auto_approve_item_seqs if mode == "continuous" else None
                 ),
+                client_device=client_device if action_scope == "chat" else None,
             )
             mention = mention_builder(issue["raw_token"], issue["scratch_dir"])
         if not mention:
@@ -2416,6 +2420,7 @@ def start_run(
         "chain_source": chain_source,
         "selected_provider_source": selected_provider_source,
         "client_provider_origin": client_provider_origin,
+        "client_device": client_device if action_scope == "chat" else None,
         "fallback_allowed": selected_provider_source == "project_default",
         "action_scope": action_scope,
         # The settings marker is cleared before the worker starts. Keep the winning

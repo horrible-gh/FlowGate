@@ -24,6 +24,17 @@ export async function fetchProviders(projectId: string): Promise<ProviderList> {
 
 // ── Chat AI run ──────────────────────────────────────────────────────────────────────
 /**
+ * F91: the screen this call is made from, read off `<html data-device>` (core/device keeps it): the mobile screen
+ * (a phone or tablet layout) or the PC screen. Unset (no device installed) sends nothing. The server fixes it on the
+ * call: a chat called from the mobile screen works in the chat alone.
+ */
+function clientDevice(): 'mobile' | 'desktop' | undefined {
+  const kind = typeof document !== 'undefined' ? document.documentElement.dataset.device : undefined
+  if (!kind) return undefined
+  return kind === 'desktop' ? 'desktop' : 'mobile'
+}
+
+/**
  * flowgate.v02.0152: `clientRequestId` names one [AI 호출] press. The session sends the same id again when a /start
  * got no answer, and the server answers that resend with the run the first request admitted (running or finished)
  * instead of starting a second one; 409 `start_pending` means the first request is still being admitted.
@@ -47,6 +58,7 @@ export async function startChatRun(chatId: string, providerId: string | null, cl
       ...(clientRequestId ? { client_request_id: clientRequestId } : {}),
       // how the AI was chosen (user_pick / stored / last_answered / default_fallback).
       ...(providerOrigin ? { client_provider_origin: providerOrigin } : {}),
+      ...(clientDevice() ? { client_device: clientDevice() } : {}),
     }),
   )
   return data?.run_id ?? null

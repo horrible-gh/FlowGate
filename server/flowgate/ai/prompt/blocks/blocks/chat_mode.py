@@ -17,7 +17,7 @@ EXECUTE_MODE_NOTE = (
 
 def current_mode_section(
     *, source_access: Optional[str], command_access: Optional[str] = None,
-    one_shot_claimed: bool = False, locale: str = "ko",
+    one_shot_claimed: bool = False, locale: str = "ko", cards: bool = True,
 ) -> str:
     """A claim flag can label an actual write grant; it can never upgrade a read grant."""
     if source_access == "read_write":
@@ -56,6 +56,11 @@ def current_mode_section(
         }
         policy = "The user chose this mode. Do not ask them to change modes; finish within this mode. If a higher mode is indispensable, mention it only once in one line."
         once = "Editing is allowed for this invocation; if you run cards it carries on to the calls made when they stop, and returns to read mode when the work is over."
+    if not cards:
+        # A chat with no card surface (called from the mobile screen): only the first sentence applies --
+        # editing is allowed for this invocation. The part about running cards is left out, nothing replaces it.
+        cut = {"ko": ". ", "ja": "。"}.get(locale, ";")
+        once = once.split(cut)[0] + ("。" if locale == "ja" else ".")
     lines = [f"## {title}", "---", names[mode], rules["edit" if mode == "edit_once" else mode], policy]
     if mode == "edit_once":
         lines.append(once)

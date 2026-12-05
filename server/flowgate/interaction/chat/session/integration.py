@@ -87,7 +87,7 @@ def provide_chat_tools(run) -> list[dict]:
     # the Flow's card questions (Q) — list and answer. Offered in every mode: an answer is
     # judged by the user's document create permission alone (Q#600), never by the chat's edit mode.
     tools.extend(chat_questions.descriptors())
-    return tools + chat_tools.descriptors({
+    tools = tools + chat_tools.descriptors({
         chat_tools.READ_TOOL: chat_adapter.read_card_document_call_handler,
         chat_tools.REVISE_TOOL: chat_adapter.revise_card_document_call_handler,
         # doc_id read / existing-body edit / new-document create.
@@ -95,6 +95,12 @@ def provide_chat_tools(run) -> list[dict]:
         chat_tools.REVISE_DOC_TOOL: chat_documents.revise_document_call_handler,
         chat_tools.CREATE_DOC_TOOL: chat_documents.create_document_call_handler,
     })
+    # F91: a chat called from the mobile screen works in the chat alone -- its run is offered no card tool
+    # (the tool does not exist for it; nothing is refused or explained). client_device owns the judgement.
+    from flowgate.account.identity.tokens import client_device
+    if client_device.run_hides_cards(run):
+        tools = [tool for tool in tools if tool.get("name") in client_device.CARDLESS_TOOLS]
+    return tools
 
 
 def _run_was_cancelled(run: dict) -> bool:
