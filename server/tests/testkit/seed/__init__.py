@@ -7,6 +7,6 @@
 
 Every builder needs the ``store`` fixture (or ``client``, which includes it) to be active.
 """
-from testkit.seed import cards, documents, flows, projects, users
+from testkit.seed import cards, conversations, documents, flows, projects, providers, tokens, users
 
-__all__ = ["cards", "documents", "flows", "projects", "users"]
+__all__ = ["cards", "conversations", "documents", "flows", "projects", "providers", "tokens", "users"]
