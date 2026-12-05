@@ -598,3 +598,72 @@ def test_opening_a_join_card_twice_requests_its_merge_once(harness):
     join.open_join(ctx, {"node_key": "j"})
     assert len(ctx.jobs) == 1
     assert workspace.attempt(attempt)["integration_status"] == "pending"
+
+
+# -- v02test.0150: a join card is never done while a predecessor's result is outside its branch ----------------------
+
+def _unmerged_result(repo, item, tmp_path, name="late.txt"):
+    """The card's result left on no branch (its merge never reached its line): a commit on the card's input that only
+    its attempt records as its result, with no integration."""
+    row = workspace.attempt(item.attempt)
+    side = tmp_path / "side"
+    repo.git("worktree", "add", "--detach", str(side), row["input_commit"])
+    (side / name).write_text(name, encoding="utf-8")
+    _commit_in(side, "add", "-A")
+    _commit_in(side, "commit", "-qm", "feat: unmerged " + row["node_key"])
+    sha = workspace.git._rev_parse(side, "HEAD")
+    repo.git("worktree", "remove", "--force", str(side))
+    run_store._affected("UPDATE graph_node_attempts SET result_commit = ?, integrated_commit = NULL, "
+                        "integration_status = NULL WHERE attempt_id = ?", [sha, item.attempt])
+    assert not _holds(repo, sha, "group") and not _holds(repo, sha, "group_02")
+    return sha
+
+
+def test_a_join_card_merges_a_result_no_line_branch_holds_by_its_commit(flow, monkeypatch, tmp_path):
+    repo = flow.repo
+    approve = _join_engine(flow, monkeypatch)
+    flow.definition = _definition(EDGES)
+    _a, b, c = _lines_done(flow, approve)
+    c_result = workspace.attempt(c.attempt)["result_commit"]
+    stray = _unmerged_result(repo, b, tmp_path)
+
+    attempt, jobs = _open_join(monkeypatch)
+    assert [(number, name) for number, name, _tip in join.remaining(join.target(workspace.attempt(attempt)),
+                                                                    workspace.attempt(attempt))] \
+        == [(2, "group_02"), (join.RESULT_LINE, "b")]
+    for job in jobs:
+        job()
+
+    head = repo.git("rev-parse", "group")
+    row = workspace.attempt(attempt)
+    assert (row["integration_status"], row["status"]) == ("integrated", "ended"), row
+    assert approve.done[-1] == "j" and row["result_commit"] == head
+    # line 2 first, then the result no branch held, by its commit: both are on the join card's branch
+    assert _holds(repo, c_result, "group") and _holds(repo, stray, "group")
+    assert (repo.group / "late.txt").read_text(encoding="utf-8") == "late.txt"
+    assert _parents(repo, head)[1] == stray
+    assert repo.git("log", "-1", "--format=%s", head) == "Merge result of card 'b' into group"
+    assert "FlowGate-Join-Node: b" in repo.git("log", "-1", "--format=%b", head)
+    assert join.missing(row, join.target(row)) == []
+
+
+def test_a_join_card_whose_branch_misses_a_result_at_its_end_fails_and_is_not_done(flow, monkeypatch, tmp_path):
+    repo = flow.repo
+    approve = _join_engine(flow, monkeypatch)
+    flow.definition = _definition(EDGES)
+    _a, b, _c = _lines_done(flow, approve)
+    stray = _unmerged_result(repo, b, tmp_path)
+    line_one = repo.git("rev-parse", "group")
+    # the merge list comes back empty (as it did when only line branches were looked at): the end still checks
+    monkeypatch.setattr(join, "remaining", lambda _found, _row=None: [])
+
+    attempt, jobs = _open_join(monkeypatch)
+    for job in jobs:
+        job()
+
+    row = workspace.attempt(attempt)
+    assert (row["integration_status"], row["integration_reason"]) == ("failed", join.INPUT_MISSING), row
+    assert row["status"] == "active" and _node("j")["status"] == "open" and "j" not in approve.done
+    assert "join_merged" not in approve.seen.events
+    assert stray in [sha for _key, _attempt, sha in join.missing(row, join.target(row))]
+    assert repo.git("rev-parse", "group") == line_one
