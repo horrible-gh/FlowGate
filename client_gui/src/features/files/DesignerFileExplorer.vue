@@ -14,6 +14,7 @@
     <EmptyState v-else-if="!flow" compact :title="t('gui.designer.file_explorer.no_flow')" data-test="dfx-no-flow" />
     <template v-else>
       <div class="dfx-body" @contextmenu="onBlankContext">
+        <FileRootRow :project-name="projectName" />
         <LoadingState v-if="loading && !nodes.length" size="sm" :label="t(reconnecting ? 'gui.designer.file_explorer.reconnecting' : 'gui.designer.file_explorer.loading')" />
         <ErrorState v-else-if="error" compact :title="t('gui.designer.file_explorer.load_failed')" data-test="dfx-load-error">
           <template #action>
@@ -127,6 +128,7 @@ import ErrorState from '../../components/ui/ErrorState.vue'
 import LoadingState from '../../components/ui/LoadingState.vue'
 import FileExplorerToolbar from './FileExplorerToolbar.vue'
 import FileFilter from './FileFilter.vue'
+import FileRootRow from './FileRootRow.vue'
 import FileTree from './FileTree.vue'
 import FileViewerWindow from './FileViewerWindow.vue'
 import { useFlowFileExplorer } from './useFlowFileExplorer'
@@ -169,6 +171,11 @@ const projectStore = useProjectStore()
 const resolvedProjectId = computed<string | null>(() =>
   props.projectId !== undefined ? props.projectId : (projectStore.currentProject?.id ?? null),
 )
+
+const projectName = computed(() => {
+  const pid = resolvedProjectId.value ?? ''
+  return projectStore.projectNameOf(pid) || pid
+})
 const flowRef = computed(() => props.flow)
 const {
   nodes, commit, loading, error, refreshError, changes, slotWritable, aiBusy, aiActivityKnown, reading, reload,

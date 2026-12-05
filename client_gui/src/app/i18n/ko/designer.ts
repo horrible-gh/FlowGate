@@ -446,6 +446,7 @@ export default {
     changes_failed_short: '변경 확인 실패',
     folder_changed: '변경된 파일 {n}개',
     open_diff: '변경 내용 보기',
+    root_label: '프로젝트 루트',
     viewer_loading: '파일을 읽는 중...',
     viewer_failed: '파일을 읽지 못했습니다.',
     viewer_empty: '빈 파일입니다.',
