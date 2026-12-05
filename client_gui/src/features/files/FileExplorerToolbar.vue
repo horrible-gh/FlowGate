@@ -126,10 +126,21 @@ async function toggleSearch() {
   font-size: 12px;
 }
 
-/* Phones and tablets: the search / refresh buttons and the search box are 44px (the icon button's 28px is for a mouse). */
+/* Phones and tablets: 44px search box. F91-13: 32px search / refresh buttons, 12px apart, 44px ::after touch areas. */
+html[data-device]:not([data-device='desktop']) .dfx-toolbar-acts {
+  gap: 12px;
+}
+
 html[data-device]:not([data-device='desktop']) .dfx-toolbar-acts :deep(.ui-icon-btn) {
-  min-width: 44px;
-  min-height: 44px;
+  position: relative;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+html[data-device]:not([data-device='desktop']) .dfx-toolbar-acts :deep(.ui-icon-btn::after) {
+  content: '';
+  position: absolute;
+  inset: -7px; /* 1px border + 6px = 44×44 */
 }
 
 html[data-device]:not([data-device='desktop']) .dfx-search :deep(.ui-input) {

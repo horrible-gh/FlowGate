@@ -19,23 +19,31 @@ const emit = defineEmits<{ back: [] }>()
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 52px;
+  min-height: 44px;
   padding: 4px 8px;
   border-bottom: 1px solid var(--fg2-line);
   background: var(--fg2-panel);
 }
 
+/* F91-13: a 32px back button; the transparent ::after keeps a 44px touch area. */
 .mhead-back {
+  position: relative;
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: 32px;
+  height: 32px;
   border: 0;
   border-radius: var(--fg2-control-radius);
   background: transparent;
   color: var(--fg2-text);
-  font-size: 28px;
+  font-size: 24px;
   line-height: 1;
   cursor: pointer;
+}
+
+.mhead-back::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
 }
 
 .mhead-title {

@@ -550,20 +550,37 @@ watch(() => wt.state.mergeTarget, () => { if (open.value === 'push') open.value 
 .gq-notice b { color:#b9c9db; font-weight:600 }
 .gq-notice.is-warn b { color:#ffc072 }
 .gq-notice.is-error b { color:#ff96a6 }
-/* F91: phones and tablets (`data-device` other than desktop): rows and buttons at least 44px. */
-html[data-device]:not([data-device='desktop']) .mseg button,
+/* F91 / F91-17 (phones, tablets): 44px only on inputs; buttons 32px (segments 30px) with a 44px ::after; file rows 34px. */
+html[data-device]:not([data-device='desktop']) .inp,
+html[data-device]:not([data-device='desktop']) .pick { min-height:44px; font-size:16px }
+html[data-device]:not([data-device='desktop']) .li { min-height:34px }
+html[data-device]:not([data-device='desktop']) .one,
+html[data-device]:not([data-device='desktop']) .bar,
+html[data-device]:not([data-device='desktop']) .sub { gap:12px }
+html[data-device]:not([data-device='desktop']) .sub { margin-top:12px }
+html[data-device]:not([data-device='desktop']) .mseg { overflow:visible }
+html[data-device]:not([data-device='desktop']) .mseg button { position:relative; height:30px; min-width:44px }
+html[data-device]:not([data-device='desktop']) .mseg button:first-child { border-radius:5px 0 0 5px }
+html[data-device]:not([data-device='desktop']) .mseg button:last-child { border-radius:0 5px 5px 0 }
+html[data-device]:not([data-device='desktop']) .mseg button::after { content:''; position:absolute; inset:-7px -1px -7px 0 }
+html[data-device]:not([data-device='desktop']) .mseg button:last-child::after { inset:-7px 0 }
 html[data-device]:not([data-device='desktop']) .big,
-html[data-device]:not([data-device='desktop']) .inp,
-html[data-device]:not([data-device='desktop']) .pick,
 html[data-device]:not([data-device='desktop']) .tb,
-html[data-device]:not([data-device='desktop']) .gq-link { min-height:44px }
-html[data-device]:not([data-device='desktop']) .inp,
-html[data-device]:not([data-device='desktop']) .pick { font-size:16px }
-html[data-device]:not([data-device='desktop']) .li { min-height:44px }
-html[data-device]:not([data-device='desktop']) .fold,
-html[data-device]:not([data-device='desktop']) .gq-files { min-height:44px; display:flex; align-items:center }
-html[data-device]:not([data-device='desktop']) .atop { min-height:44px }
+html[data-device]:not([data-device='desktop']) .gq-link { position:relative; height:32px }
+html[data-device]:not([data-device='desktop']) .tb { min-width:44px }
+html[data-device]:not([data-device='desktop']) .gq-link { min-width:32px }
+html[data-device]:not([data-device='desktop']) .gq-files { position:relative; display:inline-flex; align-items:center; min-height:32px }
+html[data-device]:not([data-device='desktop']) .fold { position:relative; min-height:32px }
 html[data-device]:not([data-device='desktop']) .ib,
-html[data-device]:not([data-device='desktop']) .ib.sm,
-html[data-device]:not([data-device='desktop']) .gq-diff { min-width:44px; min-height:44px }
+html[data-device]:not([data-device='desktop']) .ib.sm { position:relative; width:32px; height:32px }
+html[data-device]:not([data-device='desktop']) .big::after,
+html[data-device]:not([data-device='desktop']) .tb::after,
+html[data-device]:not([data-device='desktop']) .gq-link::after,
+html[data-device]:not([data-device='desktop']) .gq-files::after,
+html[data-device]:not([data-device='desktop']) .fold::after,
+html[data-device]:not([data-device='desktop']) .ib::after { content:''; position:absolute; top:50%; left:50%; width:max(100%, 44px); height:max(100%, 44px); transform:translate(-50%, -50%) }
+/* The diff button in a file row: 28px wide and as high as the row inside its bottom border (34 − 1 = 33px, stretched);
+   the area is 44px wide and as high, so it never reaches the row above or below. */
+html[data-device]:not([data-device='desktop']) .gq-diff { position:relative; align-self:stretch; min-width:28px }
+html[data-device]:not([data-device='desktop']) .gq-diff::after { content:''; position:absolute; inset:0 -8px }
 </style>

@@ -58,9 +58,10 @@ const shortCommit = computed(() => (props.commit ? props.commit.slice(0, 7) : ''
   white-space: nowrap;
 }
 
+/* F91-13: a 34px row on touch screens, like the file and folder rows. */
 @media (pointer: coarse) {
   .dfx-root {
-    min-height: 44px;
+    min-height: 34px;
   }
 }
 </style>

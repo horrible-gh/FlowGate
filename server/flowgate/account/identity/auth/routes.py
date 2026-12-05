@@ -3,7 +3,8 @@ import logging
 from datetime import datetime,timezone
 from typing import Optional
 import jwt
-from fastapi import APIRouter,Depends,HTTPException,Request
+from urllib.parse import urlsplit
+from fastapi import APIRouter,Depends,HTTPException,Request,Response
 from pydantic import BaseModel
 from flowgate.account.identity.repository import users as db_users
 from flowgate.account.identity.auth.backup_codes import generate_codes,hash_codes,store_codes,store_hashes,verify_backup_code
@@ -92,8 +93,27 @@ def _os_audit(user,outcome):
         logging.getLogger("flowgate.auth.os").warning("OS login audit write failed")
 
 @router.get("/login-options")
-def login_options():
-    return {"os_login":os_auth.available()}
+def login_options(request:Request,response:Response):
+    _allow_install_probe(request,response)
+    return {"os_login":os_auth.available(),"admin_setup_failed":_admin_setup_failed()}
+
+def _allow_install_probe(request,response):
+    # F143 FR-3: the install wizard, still open on the old port, reads this on the new port of the same host.
+    origin=request.headers.get("origin") or ""
+    try:
+        o=urlsplit(origin);host=urlsplit("//"+(request.headers.get("host") or "")).hostname
+    except ValueError:return
+    if o.scheme in("http","https") and o.hostname and o.hostname==host and not o.path:
+        response.headers["Access-Control-Allow-Origin"]=origin
+        response.headers["Vary"]="Origin"
+
+def _admin_setup_failed():
+    # F143 FR-5-4: the install wizard's administrator could not be created at start.
+    try:
+        import install_admin
+        return install_admin.setup_failed()
+    except Exception:
+        return False
 
 @router.post("/os-login")
 def os_login(request:Request,body:LoginRequest):

@@ -2,9 +2,18 @@
 from fastapi.routing import APIRoute
 from starlette.routing import Match
 
+# The install app's fixed prefix (install_app.PREFIX without the leading "/"). The main app
+# answers 404 under it whatever CONTEXT is (F143 FR-2).
+INSTALL_PATH = "flowgate/install"
+
+
+def is_install_path(full_path: str) -> bool:
+    path = full_path.strip("/")
+    return path == INSTALL_PATH or path.startswith(INSTALL_PATH + "/")
+
 
 def api_aware_fallback(context: str) -> type[APIRoute]:
-    prefixes = tuple(p for p in (context.strip("/"), "api") if p)
+    prefixes = tuple(p for p in (context.strip("/"), "api", INSTALL_PATH) if p)
 
     class ClientFallbackRoute(APIRoute):
         def matches(self, scope):

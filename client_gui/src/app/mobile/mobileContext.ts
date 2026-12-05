@@ -1,4 +1,4 @@
-import { computed, reactive, readonly } from 'vue'
+import { computed, reactive, readonly, type InjectionKey } from 'vue'
 
 // Where the mobile screen is: the shown tab, the step of the Home tab, and the Flow whose chat is open. Shared by the
 // mobile shell and its panes (Git and Files work on `flow`).
@@ -56,3 +56,14 @@ export type MobileContext = typeof context
 export function useMobileContext(): MobileContext {
   return context
 }
+
+/** What the tablet layout gives the chat head: its ☰ (list sidebar / drawer) and ⑂ (Git · 파일) buttons. */
+export interface MobileTabletChrome {
+  readonly visible: boolean
+  readonly listShown: boolean
+  readonly toolOpen: boolean
+  toggleList(): void
+  toggleTool(): void
+}
+
+export const MOBILE_TABLET_CHROME: InjectionKey<MobileTabletChrome> = Symbol('mobileTabletChrome')

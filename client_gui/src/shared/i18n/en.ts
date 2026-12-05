@@ -25,6 +25,7 @@ export default {
       os_back: `Sign in with a ${PRODUCT_NAME} account`,
       os_unavailable: 'OS sign-in is not available on this server.',
       contact_admin: 'Contact your administrator.',
+      admin_setup_failed: 'Administrator setup failed — check the server log.',
       required: 'Enter a username and password.',
       submit: 'Sign in',
       forgot_password: 'Forgot your password?',

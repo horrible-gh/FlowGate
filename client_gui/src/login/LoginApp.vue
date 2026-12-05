@@ -272,6 +272,7 @@ const status = computed<StatusMessage | null>(() => {
   if (localError.value) return { tone: 'error', lines: [localError.value] }
   const lines = serverErrorLines()
   if (lines.length) return { tone: 'error', lines }
+  if (showLogin.value && auth.adminSetupFailed) return { tone: 'error', lines: [t('auth.login.admin_setup_failed')] }
   if (showLogin.value && auth.notice === 'invite_accepted') {
     return { tone: 'success', lines: [t('auth.invite.accepted')] }
   }

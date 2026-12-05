@@ -36,6 +36,8 @@ export type LoginMode = 'local' | 'os'
 /** GET /auth/login-options (no sign-in needed). */
 interface LoginOptions {
   os_login?: boolean
+  /** F143: the install wizard's administrator could not be created (see the server log). */
+  admin_setup_failed?: boolean
 }
 
 interface UserProfile {
@@ -150,6 +152,7 @@ export const useAuthStore = defineStore('auth', () => {
   const loginMode = ref<LoginMode>('local')
   /** null while GET /auth/login-options is out; false when the server says no or the read failed. */
   const osLoginAvailable = ref<boolean | null>(null)
+  const adminSetupFailed = ref(false)
   /** Failures of the method the form is on now. */
   const failedCount = computed<number>({
     get: () => failedCounts.value[loginMode.value],
@@ -242,7 +245,9 @@ export const useAuthStore = defineStore('auth', () => {
   async function loadLoginOptions() {
     try {
       const response = await getRequest<LoginOptions | { data: LoginOptions }>('/auth/login-options')
-      osLoginAvailable.value = unwrapResponseData(response.data)?.os_login === true
+      const options = unwrapResponseData(response.data)
+      osLoginAvailable.value = options?.os_login === true
+      adminSetupFailed.value = options?.admin_setup_failed === true
     } catch {
       osLoginAvailable.value = false
     }
@@ -512,6 +517,7 @@ export const useAuthStore = defineStore('auth', () => {
     notice,
     loginMode,
     osLoginAvailable,
+    adminSetupFailed,
     isBusy,
     loadLoginOptions,
     setLoginMode,

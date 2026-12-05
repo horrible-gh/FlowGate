@@ -433,11 +433,20 @@ onBeforeUnmount(() => window.removeEventListener('resize', fitViewport))
   }
 }
 
-/* Phones and tablets: the viewer's own buttons are 44px high, like the explorer's. */
+/* Phones and tablets (F91-13): 32px viewer buttons with a 44px-high ::after touch area, like the explorer's. */
 html[data-device]:not([data-device='desktop']) .fv-more-btn,
 html[data-device]:not([data-device='desktop']) .fv-retry {
-  min-height: 44px;
+  position: relative;
+  min-width: 44px;
+  min-height: 32px;
   padding-inline: 14px;
+}
+
+html[data-device]:not([data-device='desktop']) .fv-more-btn::after,
+html[data-device]:not([data-device='desktop']) .fv-retry::after {
+  content: '';
+  position: absolute;
+  inset: -7px -1px; /* 1px border: 44px high */
 }
 </style>
 
@@ -445,14 +454,35 @@ html[data-device]:not([data-device='desktop']) .fv-retry {
 /*
  * The window's −/□ and × come from ModelessShell (a small IconButton, 28px). The shell is outside this feature, and
  * its panel is teleported to <body>, so a scoped rule cannot reach it: this unscoped rule finds the panel that holds
- * a file viewer (:has) and gives its title-bar buttons the 44px phone/tablet size (requirement 3.2-3). It also beats
+ * a file viewer (:has) and gives its title-bar buttons the phone/tablet size (requirement 3.2-3). It also beats
  * the shell's taskbar-style sizes (22px / 26px). Desktop is not matched.
+ * F91-13: 32px buttons, 12px apart, in a title bar of at least 44px; a transparent ::after makes each touch area 44px.
  */
-html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.fv-win) .ui-modeless-titlebar-actions [data-modeless-action] {
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
+html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.fv-win) .ui-modeless-titlebar {
   min-height: 44px;
-  font-size: 18px;
+}
+
+html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.fv-win) .ui-modeless-titlebar-actions {
+  gap: 12px;
+}
+
+html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.fv-win) .ui-modeless-titlebar-actions [data-modeless-action] {
+  position: relative;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  font-size: 16px;
+}
+
+html[data-device]:not([data-device='desktop']) .ui-modeless-panel:has(.fv-win) .ui-modeless-titlebar-actions [data-modeless-action]::after {
+  content: '';
+  position: absolute;
+  /* centred 44×44 whatever the border (1px, or none in the dock style) */
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
 }
 </style>
